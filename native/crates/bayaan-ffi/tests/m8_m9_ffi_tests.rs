@@ -184,9 +184,16 @@ fn ir_and_002_storage_exclusions_protected_caches_and_orphan_sweep() -> TestResu
         assert!(caches.join(dir_name).join("keep.dat").is_file());
     }
 
-    // 5. Storage categories (5), player cache keys (4), localized byte formatting.
+    // 5. Storage categories (5), player cache keys (5 including native session key), localized byte formatting.
     assert_eq!(engine.storage_categories().len(), 5);
-    assert_eq!(engine.storage_clear_player_cache_keys().len(), 4);
+    let clear_keys = engine.storage_clear_player_cache_keys();
+    assert_eq!(clear_keys.len(), 5);
+    assert!(
+        clear_keys
+            .iter()
+            .any(|k| k == "bayaan.mainPlayerSession.v1"),
+        "clear cache keys must include live native player session key"
+    );
     let formatted_en = engine.format_storage_bytes(1_572_864, Some(LanguageCode::En));
     assert_eq!(formatted_en.value, "1.5");
     assert_eq!(formatted_en.unit_i18n_key, "content:units.mb");

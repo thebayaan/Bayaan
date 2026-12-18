@@ -1589,7 +1589,8 @@ impl FfiHifzEngine {
             (Some(s), Some(a)) => Some((s, a)),
             _ => None,
         };
-        let page_pairs: Vec<(u16, u16)> = page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
+        let page_pairs: Vec<(u16, u16)> =
+            page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
         let mut pipeline = HifzPipeline::new_free_follow_v1(
             Arc::clone(&self.reference),
             index,
@@ -1989,7 +1990,7 @@ impl FfiHifzEngine {
             return Ok(None);
         };
         let key = VerseKey::new(surah, ayah)?;
-        let to_page = bayaan_quran::page_for_verse(script, key)?;
+        let to_page = resolve_page_for_word(&self.reference, script, key, word_in_ayah)?;
         match guard.current_page {
             Some(from_page) if from_page != to_page => {
                 guard.current_page = Some(to_page);
@@ -3433,4 +3434,75 @@ pub fn share_format_as_text_message(
         rewayah_slug.as_deref(),
         rewayah_short_label.as_deref(),
     )
+}
+
+/// Resolves the 1-based Mushaf page for `(key, word_in_ayah)`.
+///
+/// For single-page ayahs (all 6,236 ayahs across the 604-page Khatm-al-Ayah scripts), this
+/// returns `bayaan_quran::page_for_verse(script, key)`. When a script's `page_bounds` spans
+/// `key` across multiple consecutive pages (`end_page > start_page`), `word_in_ayah` and the
+/// ayah's word count advance the page proportionally across `start_page..=end_page`.
+fn resolve_page_for_word(
+    reference: &ReferenceIndex,
+    script: MushafScript,
+    key: VerseKey,
+    word_in_ayah: u16,
+) -> Result<u16, BayaanError> {
+    let start_page = bayaan_quran::page_for_verse(script, key)?;
+    let mut end_page = start_page;
+    let total_pages = script.total_pages();
+    while end_page < total_pages {
+        if let Ok(next_bounds) = bayaan_quran::page_bounds(script, end_page + 1)
+            && next_bounds.first_verse == key
+        {
+            end_page += 1;
+        } else {
+            break;
+        }
+    }
+    if end_page == start_page {
+        return Ok(start_page);
+    }
+    let total_words = reference.words_in_ayah(key.surah, key.ayah).unwrap_or(1);
+    Ok(resolve_page_for_word_span(
+        start_page,
+        end_page,
+        total_words,
+        word_in_ayah,
+    ))
+}
+
+fn resolve_page_for_word_span(
+    start_page: u16,
+    end_page: u16,
+    total_words: u16,
+    word_in_ayah: u16,
+) -> u16 {
+    if end_page <= start_page {
+        return start_page;
+    }
+    let span = u32::from(end_page - start_page) + 1;
+    let total = u32::from(total_words.max(1));
+    let clamped_word = u32::from(word_in_ayah).min(total.saturating_sub(1));
+    let offset = (clamped_word * span / total).min(span - 1) as u16;
+    start_page.saturating_add(offset)
+}
+
+#[cfg(test)]
+mod page_turn_tests {
+    use super::*;
+
+    #[test]
+    fn multi_page_ayah_word_index_advances_page_proportionally() {
+        // Synthetic 2-page ayah (pages 48..=49, 128 words): words 0..64 -> page 48, 64..128 -> page 49.
+        assert_eq!(resolve_page_for_word_span(48, 49, 128, 0), 48);
+        assert_eq!(resolve_page_for_word_span(48, 49, 128, 63), 48);
+        assert_eq!(resolve_page_for_word_span(48, 49, 128, 64), 49);
+        assert_eq!(resolve_page_for_word_span(48, 49, 128, 127), 49);
+        // Out-of-range word index clamps cleanly to end_page.
+        assert_eq!(resolve_page_for_word_span(48, 49, 128, 500), 49);
+        // Single-page ayah always stays on start_page.
+        assert_eq!(resolve_page_for_word_span(48, 48, 128, 0), 48);
+        assert_eq!(resolve_page_for_word_span(48, 48, 128, 127), 48);
+    }
 }

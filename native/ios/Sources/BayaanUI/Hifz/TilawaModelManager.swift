@@ -202,6 +202,8 @@ public final class TilawaModelManager {
     public private(set) var state: ModelManagerState
     private var activeTaskIds: [String] = []
     private var activeDownloadTask: Task<Result<Void, Error>, Never>?
+    private var activeDownloadIncludesJudge: Bool = false
+    private var activeDownloadGeneration: UInt64 = 0
 
     /// Production initializer wired to M1's Rust `BayaanEngineProtocol` + `BayaanDownloadExecutor`.
     public init(
@@ -298,8 +300,10 @@ public final class TilawaModelManager {
 
     /// Cancels any active Tilawa model downloads cleanly via `BayaanDownloadExecutor` and Swift Task cancellation.
     public func cancelDownload() {
+        activeDownloadGeneration &+= 1
         activeDownloadTask?.cancel()
         activeDownloadTask = nil
+        activeDownloadIncludesJudge = false
         if let executor = downloadExecutor {
             for taskId in activeTaskIds {
                 executor.cancel(taskId: taskId)
@@ -313,8 +317,21 @@ public final class TilawaModelManager {
 
     /// Downloads, verifies SHA-256 + byte length, and atomically installs required Tilawa `v1`
     /// (+ `secondLook` judge) models. Routes through M1's Rust `downloads.rs` + `BayaanDownloadExecutor`
-    /// whenever available.
+    /// whenever available. Concurrent callers deduplicate onto any in-flight download task (`D3-18`).
     public func ensureModels(includeJudge: Bool = true) async -> Result<Void, Error> {
+        if let existingTask = activeDownloadTask {
+            let existingIncludedJudge = activeDownloadIncludesJudge
+            let existingResult = await existingTask.value
+            if !includeJudge || existingIncludedJudge {
+                return existingResult
+            }
+            if case .failure = existingResult {
+                return existingResult
+            }
+            // Existing download was core-only while caller also needs the judge model;
+            // fall through to verify/download any remaining judge artifact.
+        }
+
         let targets: [HifzModelArtifact] = includeJudge
             ? HifzModelArtifact.v1BundleArtifacts
             : HifzModelArtifact.coreArtifacts
@@ -332,8 +349,15 @@ public final class TilawaModelManager {
             return .success(())
         }
 
+        if let existingTask = activeDownloadTask {
+            return await existingTask.value
+        }
+
         state.isDownloading = true
         state.lastError = nil
+        activeDownloadGeneration &+= 1
+        let myGen = activeDownloadGeneration
+        activeDownloadIncludesJudge = includeJudge
 
         let task = Task<Result<Void, Error>, Never> { @MainActor [weak self] in
             guard let self else { return .failure(CancellationError()) }
@@ -345,9 +369,12 @@ public final class TilawaModelManager {
         }
         activeDownloadTask = task
         let result = await task.value
-        activeDownloadTask = nil
-        state.isDownloading = false
-        state.activeArtifact = nil
+        if activeDownloadGeneration == myGen {
+            activeDownloadTask = nil
+            activeDownloadIncludesJudge = false
+            state.isDownloading = false
+            state.activeArtifact = nil
+        }
         return result
     }
 

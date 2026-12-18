@@ -1510,7 +1510,7 @@ impl Default for FfiAppSettingsSnapshot {
             language: LanguageCode::En,
             reading_theme_id: bayaan_models::DEFAULT_LIGHT_THEME_ID.to_owned(),
             dark_reading_theme_id: bayaan_models::DEFAULT_DARK_THEME_ID.to_owned(),
-            mushaf_script: MushafScript::Madani1421,
+            mushaf_script: MushafScript::Madani1405,
             rewayah: RewayahId::Hafs,
             tajweed_enabled: false,
             rewayah_highlights_enabled: true,

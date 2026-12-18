@@ -101,7 +101,9 @@ final class M8M9BridgeTests: XCTestCase {
         }
 
         XCTAssertEqual(engine.storageCategories().count, 5)
-        XCTAssertEqual(engine.storageClearPlayerCacheKeys().count, 4)
+        let clearKeys = engine.storageClearPlayerCacheKeys()
+        XCTAssertEqual(clearKeys.count, 5)
+        XCTAssertTrue(clearKeys.contains("bayaan.mainPlayerSession.v1"))
         let formatted = engine.formatStorageBytes(bytes: 1_572_864, language: .en)
         XCTAssertEqual(formatted.value, "1.5")
         XCTAssertEqual(formatted.unit, .mb)

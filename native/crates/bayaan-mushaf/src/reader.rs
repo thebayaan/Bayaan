@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::num::NonZeroUsize;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -18,6 +19,7 @@ use bayaan_models::{
     MushafWord, PageLayout, RewayahId, VerseKey,
 };
 use bayaan_quran::{RewayahVerseUnits, VerseUnitSlot};
+use lru::LruCache;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,63 @@ use crate::rewayah_overlays::{
 
 /// Arabic End-of-Ayah ornament codepoint (`U+06DD`).
 const ARABIC_END_OF_AYAH: char = '\u{06DD}';
+
+/// Default maximum number of `(RewayahId, surah)` verse-unit indices retained in LRU memory.
+pub const REWAYAH_UNITS_CACHE_CAPACITY: usize = 32;
+
+/// Strictly bounded LRU cache of derived [`RewayahVerseUnits`] keyed by `(RewayahId, surah)`.
+///
+/// Prevents unbounded memory growth across multi-rewayah / multi-surah sessions and supports
+/// clean eviction under OS memory pressure.
+pub struct BoundedRewayahUnitsCache {
+    cache: LruCache<(RewayahId, u16), Arc<RewayahVerseUnits>>,
+}
+
+impl Default for BoundedRewayahUnitsCache {
+    fn default() -> Self {
+        Self::new(REWAYAH_UNITS_CACHE_CAPACITY)
+    }
+}
+
+impl BoundedRewayahUnitsCache {
+    pub fn new(capacity: usize) -> Self {
+        let cap = NonZeroUsize::new(capacity.max(1)).unwrap_or(NonZeroUsize::MIN);
+        Self {
+            cache: LruCache::new(cap),
+        }
+    }
+
+    pub fn get(&mut self, key: &(RewayahId, u16)) -> Option<Arc<RewayahVerseUnits>> {
+        self.cache.get(key).cloned()
+    }
+
+    pub fn insert(
+        &mut self,
+        key: (RewayahId, u16),
+        units: Arc<RewayahVerseUnits>,
+    ) -> Arc<RewayahVerseUnits> {
+        self.cache.put(key, Arc::clone(&units));
+        units
+    }
+
+    pub fn len(&self) -> usize {
+        self.cache.len()
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.cache.cap().get()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cache.is_empty()
+    }
+
+    pub fn clear(&mut self) -> usize {
+        let count = self.cache.len();
+        self.cache.clear();
+        count
+    }
+}
 
 /// Metadata row from a Mushaf layout SQLite database's `info` table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,7 +320,7 @@ struct AssetsDirBackend {
     qcf_pages: RwLock<Option<Arc<QcfPagesFile>>>,
     rewayah_basmalas: RwLock<HashMap<RewayahId, Arc<RewayahBasmalaOverlay>>>,
     rewayah_diffs: RwLock<HashMap<RewayahId, Arc<RewayahDiffOverlay>>>,
-    rewayah_units: RwLock<HashMap<(RewayahId, u16), Arc<RewayahVerseUnits>>>,
+    rewayah_units: Mutex<BoundedRewayahUnitsCache>,
 }
 
 impl AssetsDirBackend {
@@ -273,7 +332,7 @@ impl AssetsDirBackend {
             qcf_pages: RwLock::new(None),
             rewayah_basmalas: RwLock::new(HashMap::new()),
             rewayah_diffs: RwLock::new(HashMap::new()),
-            rewayah_units: RwLock::new(HashMap::new()),
+            rewayah_units: Mutex::new(BoundedRewayahUnitsCache::default()),
         }
     }
 
@@ -366,10 +425,10 @@ impl AssetsDirBackend {
         if !(1..=114).contains(&surah) {
             return Err(BayaanError::InvalidSurah { surah });
         }
-        if let Ok(guard) = self.rewayah_units.read()
+        if let Ok(mut guard) = self.rewayah_units.lock()
             && let Some(cached) = guard.get(&(rewayah, surah))
         {
-            return Ok(Arc::clone(cached));
+            return Ok(cached);
         }
 
         let words_path = resolve_words_db_path(&self.root, MushafScript::Madani1421, rewayah)?;
@@ -383,12 +442,11 @@ impl AssetsDirBackend {
             format!("{}:{surah}", rewayah.canonical_slug()),
         )?);
 
-        if let Ok(mut guard) = self.rewayah_units.write() {
-            return Ok(Arc::clone(
-                guard
-                    .entry((rewayah, surah))
-                    .or_insert_with(|| Arc::clone(&built)),
-            ));
+        if let Ok(mut guard) = self.rewayah_units.lock() {
+            if let Some(existing) = guard.get(&(rewayah, surah)) {
+                return Ok(existing);
+            }
+            return Ok(guard.insert((rewayah, surah), built));
         }
         Ok(built)
     }
@@ -534,6 +592,9 @@ impl AssetsDirBackend {
     }
 
     fn shrink_pools(&self) -> usize {
+        if let Ok(mut units) = self.rewayah_units.lock() {
+            units.clear();
+        }
         let pools: Vec<Arc<SqliteConnectionPool>> = match self.pools.read() {
             Ok(guard) => guard.values().cloned().collect(),
             Err(_) => return 0,
@@ -738,15 +799,19 @@ impl MushafReader {
                     script
                 };
 
-                if effective_script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, effective_script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
-                    let words_path = resolve_words_db_path(&dir.root, effective_script, rewayah)?;
-                    let words_conn = dir.checkout_path(&words_path)?;
+                    let words_conn = resolve_words_db_path(&dir.root, effective_script, rewayah)
+                        .or_else(|_| {
+                            resolve_words_db_path(&dir.root, MushafScript::Madani1421, rewayah)
+                        })
+                        .ok()
+                        .and_then(|p| dir.checkout_path(&p).ok());
                     return build_page_from_qcf_json(
                         &qcf_data,
-                        Some(&words_conn),
+                        words_conn.as_deref(),
                         effective_script,
                         rewayah,
                         page_number,
@@ -887,7 +952,7 @@ impl MushafReader {
                 query_layout_info(&conn, script)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -929,7 +994,7 @@ impl MushafReader {
                 query_page_for_word_id(&layout_conn, first_word_id, verse_key)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1097,7 +1162,7 @@ impl MushafReader {
                 query_page_line_count(&conn, page_number)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1245,6 +1310,11 @@ fn open_readonly_sqlite(path: &Path) -> BayaanResult<Connection> {
     Connection::open_with_flags(path, flags).map_err(|e| BayaanError::DatabaseError {
         message: format!("failed to open '{}': {e}", path.display()),
     })
+}
+
+fn uses_qcf_json_layout(root: &Path, script: MushafScript) -> bool {
+    script == MushafScript::Madani1441
+        || (script == MushafScript::QcfV2 && resolve_layout_db_path(root, script).is_err())
 }
 
 fn resolve_layout_db_path(root: &Path, script: MushafScript) -> BayaanResult<PathBuf> {
@@ -2353,6 +2423,81 @@ mod tests {
             1
         );
 
+        // RE-02: QcfV2 must also use staged qcf-pages.json when qpc-mushaf-layout.db is absent
+        // (iOS bundle layout), returning accurate Juz/Hizb/layout metadata instead of failing.
+        let info_qcf = reader.layout_info(MushafScript::QcfV2).expect("qcfv2 info");
+        assert_eq!(info_qcf.name, "KFGQPC V4 layout (1441H print)");
+        let page_qcf = reader
+            .load_page(MushafScript::QcfV2, RewayahId::Hafs, 1)
+            .expect("qcfv2 p1");
+        assert_eq!(page_qcf.lines.len(), 3);
+        assert_eq!(page_qcf.juz_number, Some(1));
+        assert_eq!(
+            reader
+                .page_line_count(MushafScript::QcfV2, 1)
+                .expect("qcfv2 line count"),
+            3
+        );
+        assert_eq!(
+            reader
+                .page_for_verse(MushafScript::QcfV2, VerseKey { surah: 1, ayah: 2 })
+                .expect("qcfv2 page for verse 1:2"),
+            1
+        );
+
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bounded_rewayah_units_cache_enforces_lru_cap_and_clears_cleanly() {
+        let mut cache = BoundedRewayahUnitsCache::default();
+        assert_eq!(cache.capacity(), REWAYAH_UNITS_CACHE_CAPACITY);
+
+        for surah in 1..=(REWAYAH_UNITS_CACHE_CAPACITY as u16 + 10) {
+            let base_id = u32::from(surah) * 2;
+            let units = Arc::new(
+                RewayahVerseUnits::build(
+                    RewayahId::Hafs,
+                    &[
+                        VerseUnitSlot {
+                            id: base_id,
+                            surah,
+                            ayah: 1,
+                            word: 1,
+                            text: "بِسْمِ".to_owned(),
+                        },
+                        VerseUnitSlot {
+                            id: base_id + 1,
+                            surah,
+                            ayah: 1,
+                            word: 2,
+                            text: "۝١".to_owned(),
+                        },
+                    ],
+                    format!("hafs:{surah}"),
+                )
+                .expect("build unit"),
+            );
+            cache.insert((RewayahId::Hafs, surah), units);
+            assert!(
+                cache.len() <= REWAYAH_UNITS_CACHE_CAPACITY,
+                "LRU cache must never exceed capacity {REWAYAH_UNITS_CACHE_CAPACITY}"
+            );
+        }
+
+        assert_eq!(cache.len(), REWAYAH_UNITS_CACHE_CAPACITY);
+        assert!(
+            cache.get(&(RewayahId::Hafs, 1)).is_none(),
+            "oldest surah must have been evicted"
+        );
+        assert!(
+            cache
+                .get(&(RewayahId::Hafs, REWAYAH_UNITS_CACHE_CAPACITY as u16 + 10))
+                .is_some(),
+            "most recently inserted surah must be retained"
+        );
+        let evicted = cache.clear();
+        assert_eq!(evicted, REWAYAH_UNITS_CACHE_CAPACITY);
+        assert!(cache.is_empty());
     }
 }

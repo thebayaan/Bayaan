@@ -1071,6 +1071,7 @@ public struct DhikrListItemCardView: View {
 public struct TasbeehCounterView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.scenePhase) private var scenePhase
 
     public static let successColor = Color(bayaanHex: "#22C55E")
 
@@ -1082,6 +1083,12 @@ public struct TasbeehCounterView: View {
 
     @State private var tapScale: CGFloat = 1.0
     @State private var localCount: Int = 0
+    @State private var resolvedCountKey: String
+    @State private var tapAnimationTask: Task<Void, Never>?
+    @State private var debounceFlushTask: Task<Void, Never>?
+    @State private var inFlightCommitTask: Task<Void, Never>?
+    @State private var pendingIncrements: Int = 0
+    @State private var activeCommitCount: Int = 0
 
     public init(
         dhikrId: String,
@@ -1095,10 +1102,21 @@ public struct TasbeehCounterView: View {
         self.superCategory = superCategory
         self.engine = engine
         self.collectionStore = collectionStore
+        self._resolvedCountKey = State(
+            initialValue: AdhkarMetadataLookup.countKey(
+                dhikrId: dhikrId,
+                superCategory: superCategory,
+                engine: engine
+            )
+        )
+    }
+
+    private var keyIdentity: String {
+        "\(superCategory?.id ?? "")|\(dhikrId)"
     }
 
     private var countKey: String {
-        AdhkarMetadataLookup.countKey(dhikrId: dhikrId, superCategory: superCategory, engine: engine)
+        resolvedCountKey
     }
 
     public var body: some View {
@@ -1255,8 +1273,34 @@ public struct TasbeehCounterView: View {
         .onAppear {
             syncCountFromRust()
         }
-        .onChange(of: countKey) { _, _ in
+        .onChange(of: keyIdentity) { _, _ in
+            let previousKey = resolvedCountKey
+            commitPendingIncrements(forKey: previousKey)
+            resolvedCountKey = AdhkarMetadataLookup.countKey(
+                dhikrId: dhikrId,
+                superCategory: superCategory,
+                engine: engine
+            )
             syncCountFromRust()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                // Re-sync on foreground return for midnight rollover and external widget taps.
+                syncCountFromRust()
+            } else {
+                commitPendingIncrements(forKey: countKey)
+            }
+        }
+        .onChange(of: collectionStore.adhkarDailySummary) { _, _ in
+            if pendingIncrements == 0 && activeCommitCount == 0 {
+                localCount = Int(collectionStore.completedCount(for: countKey))
+            }
+        }
+        .onDisappear {
+            tapAnimationTask?.cancel()
+            tapAnimationTask = nil
+            tapScale = 1.0
+            commitPendingIncrements(forKey: countKey)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tasbeeh_counter")
@@ -1264,14 +1308,19 @@ public struct TasbeehCounterView: View {
 
     private func syncCountFromRust() {
         collectionStore.loadAdhkarDailySummary(at: .now())
-        localCount = Int(collectionStore.completedCount(for: countKey))
+        if pendingIncrements == 0 && activeCommitCount == 0 {
+            localCount = Int(collectionStore.completedCount(for: countKey))
+        }
     }
 
     private func animateTap() {
+        tapAnimationTask?.cancel()
         withAnimation(.easeOut(duration: 0.05)) {
             tapScale = 0.95
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        tapAnimationTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(55))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.10)) {
                 tapScale = 1.0
             }
@@ -1280,21 +1329,10 @@ public struct TasbeehCounterView: View {
 
     private func handleTap() {
         animateTap()
-        let safeTarget = UInt32(max(1, targetCount))
-        let now = LocalTimeContext.now()
-        let nextCount: Int
-        if let updated = try? engine.incrementAdhkarProgress(
-            dhikrKey: countKey,
-            time: now,
-            targetCount: safeTarget,
-            wrapAtTarget: false
-        ) {
-            nextCount = Int(updated.count)
-        } else {
-            nextCount = localCount + 1
-        }
+        let nextCount = localCount + 1
         localCount = nextCount
-        collectionStore.loadAdhkarDailySummary(at: now)
+        pendingIncrements += 1
+        scheduleDebouncedFlush()
 
         #if os(iOS)
         BayaanHaptics.impact(.light)
@@ -1304,11 +1342,83 @@ public struct TasbeehCounterView: View {
         #endif
     }
 
-    private func handleReset() {
+    private func scheduleDebouncedFlush() {
+        debounceFlushTask?.cancel()
+        let key = countKey
+        debounceFlushTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            commitPendingIncrements(forKey: key)
+        }
+    }
+
+    private func commitPendingIncrements(forKey key: String) {
+        debounceFlushTask?.cancel()
+        debounceFlushTask = nil
+        guard pendingIncrements > 0 else { return }
+        let countToCommit = pendingIncrements
+        pendingIncrements = 0
+        activeCommitCount += 1
+
+        let previousTask = inFlightCommitTask
+        let eng = engine
+        let safeTarget = UInt32(max(1, targetCount))
         let now = LocalTimeContext.now()
-        try? engine.resetAdhkarProgress(dhikrKey: countKey, time: now)
+        let store = collectionStore
+
+        inFlightCommitTask = Task { @MainActor in
+            await previousTask?.value
+            let lastCount: Int? = await Task.detached(priority: .userInitiated) {
+                var latest: Int?
+                for _ in 0..<countToCommit {
+                    if let updated = try? eng.incrementAdhkarProgress(
+                        dhikrKey: key,
+                        time: now,
+                        targetCount: safeTarget,
+                        wrapAtTarget: false
+                    ) {
+                        latest = Int(updated.count)
+                    }
+                }
+                return latest
+            }.value
+
+            activeCommitCount = max(0, activeCommitCount - 1)
+            store.loadAdhkarDailySummary(at: LocalTimeContext.now())
+            if key == countKey && pendingIncrements == 0 && activeCommitCount == 0 {
+                if let lastCount {
+                    localCount = lastCount
+                } else {
+                    localCount = Int(store.completedCount(for: key))
+                }
+            }
+        }
+    }
+
+    private func handleReset() {
+        debounceFlushTask?.cancel()
+        debounceFlushTask = nil
+        pendingIncrements = 0
         localCount = 0
-        collectionStore.loadAdhkarDailySummary(at: now)
+        activeCommitCount += 1
+
+        let previousTask = inFlightCommitTask
+        let eng = engine
+        let key = countKey
+        let now = LocalTimeContext.now()
+        let store = collectionStore
+
+        inFlightCommitTask = Task { @MainActor in
+            await previousTask?.value
+            await Task.detached(priority: .userInitiated) {
+                try? eng.resetAdhkarProgress(dhikrKey: key, time: now)
+            }.value
+            activeCommitCount = max(0, activeCommitCount - 1)
+            store.loadAdhkarDailySummary(at: LocalTimeContext.now())
+            if key == countKey && pendingIncrements == 0 && activeCommitCount == 0 {
+                localCount = Int(store.completedCount(for: key))
+            }
+        }
 
         #if os(iOS)
         BayaanHaptics.impact(.medium)

@@ -131,6 +131,8 @@ public struct HomeFollowAlongBadgeView: View {
                 .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
                 .foregroundStyle(fg)
                 .lineLimit(1)
+                .minimumScaleFactor(0.70)
+                .allowsTightening(true)
         }
         .padding(.horizontal, BayaanScale.ms(6))
         .padding(.vertical, BayaanScale.ms(2))
@@ -138,7 +140,6 @@ public struct HomeFollowAlongBadgeView: View {
             onDarkImage ? Color.white.opacity(0.18) : theme.text.opacity(0.06),
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
         )
-        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -258,9 +259,14 @@ public struct HomeRecentReciterCardView: View {
     public let tabletLayout: IpadShelfLayoutModel?
     public let engine: (any BayaanEngineProtocol)?
     public let zoomSourceID: String?
+    public let timeClock: PlaybackTimeClock?
     public let onPress: () -> Void
     public let onArtworkPress: (() -> Void)?
     public let onLongPress: () -> Void
+
+    @State private var livePositionMs: UInt64?
+    @State private var liveDurationMs: UInt64?
+    @State private var clockToken: UUID?
 
     public init(
         entry: ListeningHistoryRecord,
@@ -274,6 +280,7 @@ public struct HomeRecentReciterCardView: View {
         tabletLayout: IpadShelfLayoutModel? = nil,
         engine: (any BayaanEngineProtocol)? = nil,
         zoomSourceID: String? = nil,
+        timeClock: PlaybackTimeClock? = nil,
         onPress: @escaping () -> Void,
         onArtworkPress: (() -> Void)? = nil,
         onLongPress: @escaping () -> Void
@@ -289,6 +296,7 @@ public struct HomeRecentReciterCardView: View {
         self.tabletLayout = tabletLayout
         self.engine = engine
         self.zoomSourceID = zoomSourceID
+        self.timeClock = timeClock
         self.onPress = onPress
         self.onArtworkPress = onArtworkPress
         self.onLongPress = onLongPress
@@ -329,10 +337,37 @@ public struct HomeRecentReciterCardView: View {
         return surahName
     }
 
+    private var effectiveProgressFraction: Double {
+        if isCurrentTrack, let posMs = livePositionMs {
+            let durMs = max(liveDurationMs ?? 0, entry.durationMs)
+            if durMs > 0 {
+                return min(1.0, max(0.0, Double(posMs) / Double(durMs)))
+            }
+        }
+        return progressFraction
+    }
+
+    private var effectiveRemainingLabel: String {
+        if isCurrentTrack, let posMs = livePositionMs, let engine {
+            let durMs = max(liveDurationMs ?? 0, entry.durationMs)
+            if durMs > 0 {
+                let durSec = Double(durMs) / 1000.0
+                let posSec = Double(posMs) / 1000.0
+                let remSec = max(0, durSec - posSec)
+                return engine.formatRemainingTime(
+                    remainingSeconds: remSec,
+                    effectiveDurationSeconds: durSec
+                )
+            }
+        }
+        return remainingLabel
+    }
+
     public var body: some View {
         let padding = BayaanScale.ms(6)
         let innerWidth = max(40, cardWidth - padding * 2)
-        let clampedProgress = min(1.0, max(0.0, progressFraction))
+        let clampedProgress = min(1.0, max(0.0, effectiveProgressFraction))
+        let displayRemaining = effectiveRemainingLabel
         let radius = BayaanScale.ms(14)
 
         VStack(alignment: .leading, spacing: 0) {
@@ -361,6 +396,7 @@ public struct HomeRecentReciterCardView: View {
                 .tracking(BayaanTypographyRegistry.safeTracking(-0.3, for: language))
                 .foregroundStyle(theme.text)
                 .lineLimit(1)
+                .minimumScaleFactor(0.80)
                 .padding(.top, BayaanScale.ms(4))
                 .padding(.bottom, BayaanScale.ms(4))
 
@@ -371,6 +407,7 @@ public struct HomeRecentReciterCardView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(-0.2, for: language))
                     .foregroundStyle(theme.text.opacity(0.70))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.80)
 
                 HStack(spacing: BayaanScale.ms(4)) {
                     Group {
@@ -402,8 +439,8 @@ public struct HomeRecentReciterCardView: View {
                     }
                     .frame(height: BayaanScale.ms(4))
 
-                    if !remainingLabel.isEmpty {
-                        Text(remainingLabel)
+                    if !displayRemaining.isEmpty {
+                        Text(displayRemaining)
                             .font(BayaanFont.ui(size: BayaanScale.ms(7.5), weight: .bold, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
@@ -437,10 +474,66 @@ public struct HomeRecentReciterCardView: View {
             triggerImpactLight()
             onLongPress()
         }
+        .onAppear {
+            syncClockAttachment()
+        }
+        .onChange(of: isCurrentTrack) { _, _ in
+            syncClockAttachment()
+        }
+        .onChange(of: isScreenActive) { _, _ in
+            syncClockAttachment()
+        }
+        .onChange(of: isPlaying) { _, _ in
+            if isCurrentTrack, let timeClock {
+                livePositionMs = timeClock.positionMs
+                if timeClock.durationMs > 0 {
+                    liveDurationMs = timeClock.durationMs
+                }
+            }
+        }
+        .onDisappear {
+            detachClock()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(displayReciterName), \(displaySurahTitle)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home_recent_card_\(entry.id)")
+    }
+
+    private func syncClockAttachment() {
+        guard isCurrentTrack, isScreenActive, let timeClock else {
+            detachClock()
+            if !isCurrentTrack {
+                livePositionMs = nil
+                liveDurationMs = nil
+            }
+            return
+        }
+        if timeClock.positionMs > 0 || timeClock.durationMs > 0 {
+            livePositionMs = timeClock.positionMs
+            if timeClock.durationMs > 0 {
+                liveDurationMs = timeClock.durationMs
+            }
+        }
+        guard clockToken == nil else { return }
+        clockToken = timeClock.addObserver { posMs, durMs in
+            let prevPos = livePositionMs ?? 0
+            let delta = posMs >= prevPos ? (posMs - prevPos) : (prevPos - posMs)
+            let durChanged = durMs > 0 && durMs != (liveDurationMs ?? 0)
+            if livePositionMs == nil || delta >= 1000 || durChanged {
+                livePositionMs = posMs
+                if durMs > 0 {
+                    liveDurationMs = durMs
+                }
+            }
+        }
+    }
+
+    private func detachClock() {
+        if let token = clockToken {
+            timeClock?.removeObserver(token)
+            clockToken = nil
+        }
     }
 
     private func triggerImpactLight() {
@@ -664,6 +757,7 @@ public struct HomeBrowseReciterCardView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanZoomNamespace) private var zoomNamespace
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public let reciter: CatalogReciter
     public let isFeatured: Bool
@@ -672,6 +766,8 @@ public struct HomeBrowseReciterCardView: View {
     public let zoomSourceID: String?
     public let onPress: () -> Void
     public let onLongPress: () -> Void
+
+    @State private var lastLongPressUptimeNs: UInt64 = 0
 
     public init(
         reciter: CatalogReciter,
@@ -735,22 +831,45 @@ public struct HomeBrowseReciterCardView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(-0.2, for: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.80)
 
-                HStack(spacing: BayaanScale.ms(4)) {
-                    if !rewayatSubtitle.isEmpty {
-                        Text(rewayatSubtitle)
-                            .font(BayaanFont.ui(
-                                size: BayaanScale.ms(9),
-                                weight: .regular,
-                                language: language
-                            ))
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
+                        if !rewayatSubtitle.isEmpty {
+                            Text(rewayatSubtitle)
+                                .font(BayaanFont.ui(
+                                    size: BayaanScale.ms(9),
+                                    weight: .regular,
+                                    language: language
+                                ))
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                        }
+
+                        if reciter.hasFollowAlongTimestamps {
+                            HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        }
                     }
+                } else {
+                    HStack(spacing: BayaanScale.ms(4)) {
+                        if !rewayatSubtitle.isEmpty {
+                            Text(rewayatSubtitle)
+                                .font(BayaanFont.ui(
+                                    size: BayaanScale.ms(9),
+                                    weight: .regular,
+                                    language: language
+                                ))
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                        }
 
-                    if reciter.hasFollowAlongTimestamps {
-                        HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
-                            .layoutPriority(1)
+                        if reciter.hasFollowAlongTimestamps {
+                            HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                                .layoutPriority(1)
+                        }
                     }
                 }
             }
@@ -758,25 +877,32 @@ public struct HomeBrowseReciterCardView: View {
             .padding(.vertical, BayaanScale.ms(5))
             .frame(maxWidth: .infinity, minHeight: captionHeight, alignment: .leading)
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .m5GlassCard(
-            cornerRadius: radius,
-            fallbackFill: theme.text.opacity(0.04),
-            fallbackBorder: theme.text.opacity(0.06),
-            fallbackBorderWidth: 1
+        .frame(minWidth: size.width, maxWidth: size.width, minHeight: size.height, alignment: .top)
+        .background(
+            theme.text.opacity(0.04),
+            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace, cornerRadius: radius)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.42) {
-            #if os(iOS)
-            BayaanHaptics.impact(.light)
-            #endif
-            onLongPress()
-        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
+                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                onLongPress()
+            }
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityAddTraits(.isButton)
@@ -797,6 +923,8 @@ public struct HomeCircularReciterCardView: View {
     public let zoomSourceID: String?
     public let onPress: () -> Void
     public let onLongPress: () -> Void
+
+    @State private var lastLongPressUptimeNs: UInt64 = 0
 
     public init(
         reciter: CatalogReciter,
@@ -863,30 +991,42 @@ public struct HomeCircularReciterCardView: View {
                     .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: columnWidth)
 
                 if reciter.hasFollowAlongTimestamps {
                     HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .frame(maxWidth: columnWidth)
                 } else {
                     Text(reciterRoleLabel)
                         .font(BayaanFont.ui(size: BayaanScale.ms(8.5), weight: .regular, language: language))
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: columnWidth)
                 }
             }
+            .frame(maxWidth: columnWidth)
         }
         .frame(width: columnWidth)
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace)
         .contentShape(Rectangle())
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.42) {
-            #if os(iOS)
-            BayaanHaptics.impact(.light)
-            #endif
-            onLongPress()
-        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
+                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                onLongPress()
+            }
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityAddTraits(.isButton)
@@ -1220,6 +1360,57 @@ internal enum HomeCardActionLocalization {
             )
         }
     }
+
+    /// Resolves `HomeCardOptionsPlanModel` from Rust and ensures resolved user uploads can always be
+    /// loved or added to playlists even when `reciterId` is nil/custom or `surahNumber` is nil.
+    static func resolvedPlan(
+        for input: HomeCardOptionsInputModel,
+        engine: any BayaanEngineProtocol
+    ) -> HomeCardOptionsPlanModel {
+        let base = engine.resolveHomeCardOptions(input)
+        guard base.isUpload, input.uploadResolved, input.variant == .recent else {
+            return base
+        }
+        var actions = base.actions
+        let hasLove = actions.contains { $0.id == .love }
+        let hasCollection = actions.contains { $0.id == .collection }
+        guard !hasLove || !hasCollection else {
+            return base
+        }
+        let insertIdx = actions.firstIndex(where: { $0.id == .share || $0.id == .remove }) ?? actions.endIndex
+        var additions: [HomeCardActionModel] = []
+        if !hasLove {
+            additions.append(
+                HomeCardActionModel(
+                    id: .love,
+                    labelEn: input.isLoved ? "Remove from loved" : "Add to loved",
+                    sfSymbol: input.isLoved ? "heart.fill" : "heart",
+                    destructive: false
+                )
+            )
+        }
+        if !hasCollection {
+            additions.append(
+                HomeCardActionModel(
+                    id: .collection,
+                    labelEn: "Add to collection",
+                    sfSymbol: "plus.circle",
+                    destructive: false
+                )
+            )
+        }
+        actions.insert(contentsOf: additions, at: insertIdx)
+        return HomeCardOptionsPlanModel(
+            title: base.title,
+            subtitle: base.subtitle,
+            isUpload: base.isUpload,
+            canAddToQueue: base.canAddToQueue,
+            canUseReciter: base.canUseReciter,
+            canUseRecitation: true,
+            canShare: base.canShare,
+            actions: actions
+        )
+    }
 }
 
 // MARK: - Home Card Options Sheet (`components/sheets/HomeCardOptionsSheet.tsx` 1:1)
@@ -1266,7 +1457,7 @@ public struct HomeCardOptionsSheetView: View {
     }
 
     public var body: some View {
-        let plan = engine.resolveHomeCardOptions(request.input)
+        let plan = HomeCardActionLocalization.resolvedPlan(for: request.input, engine: engine)
         let normalActions = plan.actions.filter { !$0.destructive }
         let destructiveActions = plan.actions.filter { $0.destructive }
 

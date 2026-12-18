@@ -15,6 +15,7 @@ public final class BayaanOrientationPolicy {
 
     public private(set) var isMushafPresented: Bool = false
     public private(set) var mushafOrientationLock: MushafOrientationLock = .auto
+    private var pendingGeometryRetryTask: Task<Void, Never>?
 
     public init() {}
 
@@ -57,6 +58,27 @@ public final class BayaanOrientationPolicy {
             return .landscape
         }
     }
+
+    /// Returns `true` when `orientation` is permitted by `mask`.
+    public static func mask(
+        _ mask: UIInterfaceOrientationMask,
+        contains orientation: UIInterfaceOrientation
+    ) -> Bool {
+        switch orientation {
+        case .portrait:
+            return mask.contains(.portrait)
+        case .portraitUpsideDown:
+            return mask.contains(.portraitUpsideDown)
+        case .landscapeLeft:
+            return mask.contains(.landscapeLeft)
+        case .landscapeRight:
+            return mask.contains(.landscapeRight)
+        case .unknown:
+            return true
+        @unknown default:
+            return true
+        }
+    }
     #endif
 
     public func setMushafPresented(_ presented: Bool) {
@@ -65,31 +87,86 @@ public final class BayaanOrientationPolicy {
         if !presented {
             mushafOrientationLock = .auto
         }
-        requestGeometrySync()
+        pendingGeometryRetryTask?.cancel()
+        pendingGeometryRetryTask = nil
+        requestGeometrySync(attempt: 0)
     }
 
     public func setMushafOrientationLock(_ lock: MushafOrientationLock) {
         guard mushafOrientationLock != lock else { return }
         mushafOrientationLock = lock
         if isMushafPresented {
-            requestGeometrySync()
+            pendingGeometryRetryTask?.cancel()
+            pendingGeometryRetryTask = nil
+            requestGeometrySync(attempt: 0)
         }
     }
 
-    private func requestGeometrySync() {
+    /// Re-synchronizes UIKit window geometry immediately after modal dismissal completes
+    /// (e.g. `.fullScreenCover(onDismiss:)`) so dismissing Mushaf from landscape reliably
+    /// returns iPhone to portrait once the UIKit transition transaction settles.
+    public func resyncOrientationAfterDismiss() {
+        pendingGeometryRetryTask?.cancel()
+        pendingGeometryRetryTask = nil
+        requestGeometrySync(attempt: 0)
+    }
+
+    private func requestGeometrySync(attempt: Int) {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom != .pad else { return }
         let mask = supportedInterfaceOrientations
+        let maxAttempts = 3
+        var needsPostTransitionRetry = false
+
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
-                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                var vc = window.rootViewController
+                while let current = vc {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    vc = current.presentedViewController
+                }
             }
-            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in
-                // Geometry updates may be deferred during modal transitions; UIKit still
-                // consults `supportedInterfaceOrientationsFor:` on completion.
+
+            let currentOrientation = windowScene.effectiveGeometry.interfaceOrientation
+            if !Self.mask(mask, contains: currentOrientation) {
+                needsPostTransitionRetry = true
+            }
+
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { [weak self] _ in
+                guard attempt < maxAttempts else { return }
+                Task { @MainActor [weak self] in
+                    self?.scheduleGeometryRetry(nextAttempt: attempt + 1)
+                }
             }
         }
+
+        if needsPostTransitionRetry && attempt < maxAttempts {
+            scheduleGeometryRetry(nextAttempt: attempt + 1)
+        }
+        #else
+        _ = attempt
         #endif
     }
+
+    #if os(iOS)
+    private func scheduleGeometryRetry(nextAttempt: Int) {
+        pendingGeometryRetryTask?.cancel()
+        let delayMs: Int64 = nextAttempt == 1 ? 80 : 200
+        pendingGeometryRetryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingGeometryRetryTask = nil
+
+            let expectedMask = self.supportedInterfaceOrientations
+            let stillMismatched = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .contains { !Self.mask(expectedMask, contains: $0.effectiveGeometry.interfaceOrientation) }
+
+            if stillMismatched {
+                self.requestGeometrySync(attempt: nextAttempt)
+            }
+        }
+    }
+    #endif
 }

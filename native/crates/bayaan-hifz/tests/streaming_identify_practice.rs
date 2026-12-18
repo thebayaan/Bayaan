@@ -870,3 +870,178 @@ fn pipeline_peek_next_word_and_ayah_advance_across_surah_and_clamp_at_quran_end(
     );
     assert_eq!(nas.summary().peeks, 2);
 }
+
+#[test]
+fn identify_and_free_follow_cross_surah_basmala_and_relocation_regression() {
+    let json = r#"{
+      "version": "ref-v3",
+      "inventory": {"id": "tilawa-atomic-v3", "size": 38, "compact_tokens": "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"},
+      "ayahs": [
+        {"s": 1, "a": 1, "w": ["بِسْمِ","ٱللَّهِ","ٱلرَّحْمَـٰنِ","ٱلرَّحِيمِ"], "p": "بiسمi|لAهi|رaحمAنi|رaحIم", "o": [0, 6, 11, 19]},
+        {"s": 1, "a": 2, "w": ["ٱلْحَمْدُ","لِلَّهِ","رَبِّ","ٱلْعَـٰلَمِينَ"], "p": "ءaلحaمدu|لiلAهi|رaبi|عAلaمIن", "o": [0, 8, 14, 19]},
+        {"s": 1, "a": 7, "w": ["صِرَٰطَ","ٱلَّذِينَ","أَنْعَمْتَ","عَلَيْهِمْ"], "p": "صiرAطa|لaذIنa|ءaنعaمتa|عaلaيهiم", "o": [0, 6, 13, 21]},
+        {"s": 2, "a": 1, "w": ["الٓمٓ"], "p": "ءaلiف|لAم|مIم", "o": [0]},
+        {"s": 55, "a": 13, "w": ["فَبِأَىِّ","ءَالَاءِ","رَبِّكُمَا","تُكَذِّبَانِ"], "p": "فaبiءaيi|ءAلAءi|رaبiكuمA|تuكaذiبAن", "o": [0, 8, 15, 24]},
+        {"s": 55, "a": 16, "w": ["فَبِأَىِّ","ءَالَاءِ","رَبِّكُمَا","تُكَذِّبَانِ"], "p": "فaبiءaيi|ءAلAءi|رaبiكuمA|تuكaذiبAن", "o": [0, 8, 15, 24]}
+      ]
+    }"#;
+    let reference = Arc::new(ReferenceIndex::from_json_bytes(json.as_bytes()).expect("ref"));
+    let index = Arc::new(IdentifyIndex::build(&reference));
+
+    let ids_of =
+        |s: &str| -> Vec<u8> { s.chars().filter_map(bayaan_hifz::tokens::id_of).collect() };
+
+    // Scenario 1A: Identify with bare Basmala surfaces 1:1 in `verse_candidates` without
+    // prematurely locking before another Surah follows, then locks onto 1:1 on `finish()`.
+    let mut id_eng = AyahIdentifyEngine::new(
+        Arc::clone(&reference),
+        Arc::clone(&index),
+        IdentifyConfig::default(),
+    );
+    let basmala_logits = synthetic_tilawa_logits(&ids_of("بiسمi|لAهi|رaحمAنi|رaحIم"), 2, 2);
+    let id_upd = id_eng.push_ctc_logits(&basmala_logits);
+    assert_eq!(id_upd.status, IdentifyStatus::Listening);
+    assert_eq!(id_upd.matched, None);
+    assert!(!id_upd.verse_candidates.is_empty());
+    assert_eq!(id_upd.verse_candidates[0].surah, 1);
+    assert_eq!(id_upd.verse_candidates[0].ayah, 1);
+    let id_sum = id_eng.finish();
+    assert_eq!(id_sum.matched, Some((1, 1)));
+
+    // Identify with Basmala followed by Surah 55:13 must NOT false-lock Al-Fatihah; locks 55:13.
+    let mut id_other = AyahIdentifyEngine::new(
+        Arc::clone(&reference),
+        Arc::clone(&index),
+        IdentifyConfig::default(),
+    );
+    let _ = id_other.push_ctc_logits(&basmala_logits);
+    let rahman_logits =
+        synthetic_tilawa_logits(&ids_of("فaبiءaيi|ءAلAءi|رaبiكuمA|تuكaذiبAن"), 2, 2);
+    let id_other_upd = id_other.push_ctc_logits(&rahman_logits);
+    assert_eq!(id_other_upd.matched, Some((55, 13)));
+
+    // Scenario 1B: Free recitation on Page 531 reciting Al-Fatihah 1:1 + 1:2 locks cleanly onto 1:1.
+    let mut pipe1b = HifzPipeline::new_free_follow_v1(
+        Arc::clone(&reference),
+        Arc::clone(&index),
+        Some((55, 13)),
+        vec![(55, 13), (55, 16)],
+        false,
+        true,
+        false,
+        Arc::new(AlternativesTable::default()),
+        Arc::new(V1Constants::default()),
+        Arc::new(FollowerConstants::default()),
+    );
+    let fatihah_logits = synthetic_tilawa_logits(
+        &ids_of("بiسمi|لAهi|رaحمAنi|رaحIم|ءaلحaمدu|لiلAهi|رaبi|عAلaمIن"),
+        2,
+        2,
+    );
+    let diff1b = pipe1b.push_ctc_logits_at(&fatihah_logits, 1_500);
+    assert!(pipe1b.is_locked());
+    assert!(diff1b.new_mistakes.is_empty());
+    assert!(pipe1b.active_marks().is_empty());
+    let snap1b = pipe1b.snapshot();
+    assert_eq!(snap1b[0].surah, 1);
+    assert_eq!(snap1b[0].ayah, 1);
+
+    // Scenario 1C: Bare Basmala + 2s silence stays unlocked -> 55:13 locks -> mid-take Basmala
+    // drops lock cleanly -> 1:2 re-locks onto 1:1 with zero false mistakes!
+    let mut pipe1c = HifzPipeline::new_free_follow_v1(
+        Arc::clone(&reference),
+        Arc::clone(&index),
+        Some((55, 13)),
+        vec![(55, 13), (55, 16)],
+        false,
+        true,
+        false,
+        Arc::new(AlternativesTable::default()),
+        Arc::new(V1Constants::default()),
+        Arc::new(FollowerConstants::default()),
+    );
+    let bas_diff = pipe1c.push_ctc_logits_at(&basmala_logits, 1_000);
+    assert!(!pipe1c.is_locked());
+    assert!(bas_diff.new_mistakes.is_empty());
+    let pause_step = pipe1c.push_pcm_at(&vec![0i16; SAMPLE_RATE * 2], 3_000);
+    assert!(!pipe1c.is_locked());
+    assert!(pause_step.word_updates.is_empty());
+
+    let rah_diff = pipe1c.push_ctc_logits_at(&rahman_logits, 4_500);
+    assert!(pipe1c.is_locked());
+    assert_eq!(pipe1c.snapshot()[0].surah, 55);
+    assert!(rah_diff.new_mistakes.is_empty());
+    assert!(pipe1c.active_marks().is_empty());
+
+    let mid_bas_diff = pipe1c.push_ctc_logits_at(&basmala_logits, 6_000);
+    assert!(!pipe1c.is_locked());
+    assert!(mid_bas_diff.new_mistakes.is_empty());
+
+    let f2_logits = synthetic_tilawa_logits(&ids_of("ءaلحaمدu|لiلAهi|رaبi|عAلaمIن"), 2, 2);
+    let f2_diff = pipe1c.push_ctc_logits_at(&f2_logits, 7_500);
+    assert!(pipe1c.is_locked());
+    assert_eq!(pipe1c.snapshot()[0].surah, 1);
+    assert_eq!(pipe1c.snapshot()[0].ayah, 1);
+    assert!(f2_diff.new_mistakes.is_empty());
+    assert!(pipe1c.active_marks().is_empty());
+}
+
+#[test]
+fn practice_engine_enforces_practice_timeout_ms_on_continuous_silence() {
+    use bayaan_hifz::practice::{PRACTICE_TIMEOUT_MS, PracticeStopReason};
+
+    let reference = load_mini_ref();
+    let index = Arc::new(IdentifyIndex::build(&reference));
+
+    for mode in [PracticeMode::Correction, PracticeMode::Tracking] {
+        let mut engine = PracticeEngine::new(
+            Arc::clone(&reference),
+            Arc::clone(&index),
+            PracticeTarget {
+                from: Some((1, 1)),
+                to: Some((1, 1)),
+                mode,
+                accept: Vec::new(),
+                timeout_ms: PRACTICE_TIMEOUT_MS,
+                dismissed_flag_keys: Vec::new(),
+                engine_version: TilawaEngineVersion::V1,
+            },
+        )
+        .expect("start practice engine");
+
+        let silence_1s = vec![0i16; SAMPLE_RATE];
+        for _ in 0..24 {
+            let step = engine.push_pcm(&silence_1s);
+            assert_eq!(step.window_count, 0);
+            assert_eq!(
+                engine.should_stop_reason(),
+                None,
+                "must not time out before 25s in {mode:?}"
+            );
+            assert!(!engine.is_timed_out());
+        }
+
+        // Cross 25,000 ms (PRACTICE_TIMEOUT_MS) on pure silence -> MUST trigger NotFound!
+        let _ = engine.push_pcm(&silence_1s);
+        let _ = engine.push_pcm(&vec![0i16; SAMPLE_RATE / 2]);
+        assert_eq!(
+            engine.should_stop_reason(),
+            Some(PracticeStopReason::NotFound),
+            "continuous silence >= 25s must trigger PracticeStopReason::NotFound in {mode:?}"
+        );
+        assert!(engine.is_timed_out());
+
+        // Even an empty CTC poll reports the timeout reason cleanly.
+        let upd = engine.push_ctc_logits(&[]);
+        assert_eq!(upd.should_stop_reason, Some(PracticeStopReason::NotFound));
+
+        let summary = engine.finish();
+        assert_eq!(summary.outcome, PracticeOutcome::Nothing);
+        assert!(summary.listened_ms >= PRACTICE_TIMEOUT_MS);
+
+        // Retry resets the timeout state cleanly for attempt 2.
+        let _ = engine.retry_attempt();
+        assert_eq!(engine.should_stop_reason(), None);
+        assert!(!engine.is_timed_out());
+    }
+}

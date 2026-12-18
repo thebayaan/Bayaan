@@ -5,6 +5,24 @@ import SwiftUI
 import UIKit
 #endif
 
+// MARK: - Deepened Light-Mode Active Surah Title Gradient (`RC-13`)
+
+/// WCAG AA (`>= 4.5:1` against Light Cream `#FBFBF8`) jewel-toned gradient stops matching the
+/// hue sequence of `M5GradientPalette.colorsHex` so active Surah titles remain crisp and legible
+/// in Light Mode while Dark Mode retains luminous `M5GradientText` pastels.
+public enum SurahActiveTitlePalette {
+    public static let lightColorsHex: [String] = [
+        "#B91C1C", "#0F766E", "#0369A1", "#15803D", "#B45309", "#4338CA",
+        "#047857", "#92400E", "#BE185D", "#1D4ED8", "#166534", "#9A3412",
+    ]
+
+    public static func lightPair(for seed: Int) -> [Color] {
+        let idx1 = abs(seed) % lightColorsHex.count
+        let idx2 = abs(seed + 4) % lightColorsHex.count
+        return [Color(bayaanHex: lightColorsHex[idx1]), Color(bayaanHex: lightColorsHex[idx2])]
+    }
+}
+
 // MARK: - Exact 1:1 `SurahItem.tsx` Row (`VISUAL_SPEC_M5_M6_M7.json`)
 
 /// Exact 1:1 native SwiftUI port of `develop-ref/components/SurahItem.tsx`:
@@ -36,6 +54,8 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
     public let onLongPress: (() -> Void)?
     public let onOptionsPress: (() -> Void)?
     @ViewBuilder public let optionsMenu: () -> OptionsMenuContent
+
+    @State private var lastLongPressUptimeNs: UInt64 = 0
 
     public init(
         surah: SurahMeta,
@@ -117,7 +137,20 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: BayaanScale.ms(4)) {
                     if isCurrentTrack {
-                        M5GradientText(titleText, font: titleFont, seed: Int(surah.id), lineLimit: 1)
+                        if theme.isDarkMode {
+                            M5GradientText(titleText, font: titleFont, seed: Int(surah.id), lineLimit: 1)
+                        } else {
+                            Text(titleText)
+                                .font(titleFont)
+                                .lineLimit(1)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: SurahActiveTitlePalette.lightPair(for: Int(surah.id)),
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        }
                     } else {
                         Text(titleText)
                             .font(titleFont)
@@ -197,7 +230,7 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             }
 
             // Right options / now-playing indicator zone (`minWidth: ms(50), maxWidth: ms(70)`)
-            if showOptionsButton || isCurrentTrack {
+            if (showOptionsButton && hasInteractiveOptions) || isCurrentTrack {
                 trailingControl
                     .frame(minWidth: BayaanScale.ms(50), maxWidth: BayaanScale.ms(70), alignment: .center)
                     .padding(.trailing, BayaanScale.ms(6))
@@ -209,22 +242,21 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
         .frame(minHeight: tableColumns ? 62 : nil)
         .contentShape(Rectangle())
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             #if os(iOS)
             BayaanHaptics.impact(.light)
             #endif
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.45) {
-            if let onLongPress {
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                onLongPress()
-            }
-        }
+        .modifier(SurahItemOptionalLongPressModifier(onLongPress: onLongPress, lastLongPressUptimeNs: $lastLongPressUptimeNs))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(titleText), \(secondaryText)")
         .accessibilityIdentifier("\(accessibilityIdPrefix)_\(surah.id)")
+    }
+
+    private var hasInteractiveOptions: Bool {
+        OptionsMenuContent.self != EmptyView.self || onOptionsPress != nil
     }
 
     private var revelationPill: some View {
@@ -290,8 +322,29 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                     : "Options for \(surah.name)"
             )
             .accessibilityIdentifier("\(accessibilityIdPrefix)_options_\(surah.id)")
+        } else if isCurrentTrack {
+            PlayerNowPlayingIndicator(isPlaying: isPlaying, surahId: Int(surah.id))
+        }
+    }
+}
+
+private struct SurahItemOptionalLongPressModifier: ViewModifier {
+    let onLongPress: (() -> Void)?
+    @Binding var lastLongPressUptimeNs: UInt64
+
+    func body(content: Content) -> some View {
+        if let onLongPress {
+            content.simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onLongPress()
+                }
+            )
         } else {
-            iconView
+            content
         }
     }
 }
@@ -307,7 +360,7 @@ public extension SurahItemRowView where OptionsMenuContent == EmptyView {
         isDownloading: Bool = false,
         downloadProgress: Double = 0,
         rewayatName: String? = nil,
-        showOptionsButton: Bool = true,
+        showOptionsButton: Bool? = nil,
         tableColumns: Bool = false,
         horizontalInset: CGFloat? = nil,
         accessibilityIdPrefix: String = "surah_row",
@@ -325,7 +378,7 @@ public extension SurahItemRowView where OptionsMenuContent == EmptyView {
             isDownloading: isDownloading,
             downloadProgress: downloadProgress,
             rewayatName: rewayatName,
-            showOptionsButton: showOptionsButton,
+            showOptionsButton: showOptionsButton ?? (onOptionsPress != nil),
             tableColumns: tableColumns,
             horizontalInset: horizontalInset,
             accessibilityIdPrefix: accessibilityIdPrefix,

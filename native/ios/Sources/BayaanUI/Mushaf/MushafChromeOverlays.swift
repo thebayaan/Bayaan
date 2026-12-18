@@ -96,6 +96,9 @@ public struct MushafFloatingHeaderView: View {
     public let onCycleReadingMode: () -> Void
     public let onOpenSettings: () -> Void
     public let onShare: (() -> Void)?
+    public let hifzController: IosRecitationController?
+    public let onOpenRecitationModels: (() -> Void)?
+    public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
 
     public init(
         surahTitle: String,
@@ -113,7 +116,10 @@ public struct MushafFloatingHeaderView: View {
         onOpenQuickJump: @escaping () -> Void,
         onCycleReadingMode: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
-        onShare: (() -> Void)? = nil
+        onShare: (() -> Void)? = nil,
+        hifzController: IosRecitationController? = nil,
+        onOpenRecitationModels: (() -> Void)? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     ) {
         self.surahTitle = surahTitle
         self.currentPage = currentPage
@@ -131,6 +137,9 @@ public struct MushafFloatingHeaderView: View {
         self.onCycleReadingMode = onCycleReadingMode
         self.onOpenSettings = onOpenSettings
         self.onShare = onShare
+        self.hifzController = hifzController
+        self.onOpenRecitationModels = onOpenRecitationModels
+        self.onSyncReadingTheme = onSyncReadingTheme
     }
 
     private var activeLanguage: LanguageCode {
@@ -234,7 +243,7 @@ public struct MushafFloatingHeaderView: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: activeLanguage))
                             .foregroundStyle(themeSpec.text)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.80)
+                            .minimumScaleFactor(0.82)
                         BayaanExtendedIconView(
                             .ioniconsChevronDown,
                             size: BayaanScale.ms(14),
@@ -245,13 +254,14 @@ public struct MushafFloatingHeaderView: View {
                         .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
                         .foregroundStyle(themeSpec.textSecondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.78)
+                        .minimumScaleFactor(0.82)
                 }
                 .padding(.horizontal, BayaanScale.ms(14))
                 .padding(.vertical, BayaanScale.ms(6))
                 .contentShape(RoundedRectangle(cornerRadius: pillRadius, style: .continuous))
             }
             .buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .mushafLiquidGlass(
                 in: RoundedRectangle(cornerRadius: pillRadius, style: .continuous),
                 isDark: themeSpec.isDark,
@@ -311,7 +321,10 @@ public struct MushafFloatingHeaderView: View {
                     if let store {
                         ReadingSettingsPopover(
                             store: store,
+                            hifzController: hifzController,
+                            onOpenRecitationModels: onOpenRecitationModels,
                             onSyncThemeMode: onSyncThemeMode,
+                            onSyncReadingTheme: onSyncReadingTheme,
                             onFallbackPress: onOpenSettings
                         ) {
                             BayaanExtendedIconView(
@@ -1071,7 +1084,7 @@ public struct MushafAudioOptionsSheetView: View {
                         }
                         let start = VerseKey(surah: startSurah, ayah: startAyah)
                         let end = VerseKey(surah: endSurah, ayah: endAyah)
-                        if verseRepeat != 1 || rangeRepeat != 1 || store.hasActiveAbRepeat {
+                        if verseRepeat != 1 || rangeRepeat != 1 {
                             store.configureAbRepeat(
                                 startVerse: start,
                                 endVerse: end,
@@ -1079,6 +1092,8 @@ public struct MushafAudioOptionsSheetView: View {
                                 rangeRepeatCount: rangeRepeat
                             )
                         } else {
+                            // Even at `1x / 1x`, `playMushafSelection` enforces the chosen `end`
+                            // boundary cleanly (both same-surah and cross-surah) and clears A-B repeat (`D3-03`).
                             store.playMushafSelection(startVerse: start, endVerse: end)
                         }
                         dismiss()
@@ -1111,6 +1126,7 @@ public struct MushafAudioOptionsSheetView: View {
             .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
         }
         .onAppear {
+            store.ensureReciterCatalogLoaded()
             seedInitialRange()
             seedInitialReciter()
         }
@@ -1156,6 +1172,18 @@ public struct MushafAudioOptionsSheetView: View {
             endSurah = rangeEnd.surah
             endAyah = rangeEnd.ayah
             verseRepeat = store.verseRepeatCount
+            rangeRepeat = store.rangeRepeatCount
+            return
+        }
+        if store.isAudioActive,
+           let rangeStart = store.repeatRangeStart,
+           let rangeEnd = store.repeatRangeEnd {
+            startSurah = rangeStart.surah
+            startAyah = rangeStart.ayah
+            endSurah = rangeEnd.surah
+            endAyah = rangeEnd.ayah
+            verseRepeat = store.verseRepeatCount
+            rangeRepeat = store.rangeRepeatCount
             return
         }
         if let active = store.activePlayingVerse {

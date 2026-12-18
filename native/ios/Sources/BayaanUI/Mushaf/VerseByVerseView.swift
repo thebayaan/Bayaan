@@ -344,12 +344,19 @@ public struct VerseByVerseView: View {
     ) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
+                // Use eager `VStack` instead of `LazyVStack` because each Mushaf page contains
+                // at most ~35 verses (median ~10): `LazyVStack` with `UIViewRepresentable` Arabic
+                // rows can under-estimate `contentSize` on live Classic -> List switch and clamp
+                // scrolling before reaching bottom verses & the bottom Next Page bar (`RE-12`).
+                VStack(spacing: 0) {
                     Color.clear
                         .frame(height: 0)
                         .id(Self.topScrollAnchorId)
 
-                    // Top metadata row (`ReadingPageView.tsx:511-522`): Surah left, Juz right
+                    // Top metadata row (`ReadingPageView.tsx:511-522`): Surah left, Juz right.
+                    // Fade out cleanly while the floating top chrome pills are visible so the static
+                    // header never collides behind the `<` Back / `[Share | Settings]` glass pills (`RC-07`).
+                    let isFloatingChromeShown = store.isChromeVisible && !store.isSearchMode
                     HStack {
                         Text(surahLabel)
                             .lineLimit(1)
@@ -362,6 +369,16 @@ public struct VerseByVerseView: View {
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 8)
+                    .opacity(isFloatingChromeShown ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.22), value: isFloatingChromeShown)
+                    .allowsHitTesting(false)
+
+                    // Top page-turn navigation bar so List / Verse-by-Verse readers can seamlessly
+                    // navigate backwards/forwards across all 604 pages without a single-page trap (`D3-04`).
+                    if store.currentPage > 1 {
+                        listPageNavigationBar(theme: theme, proxy: proxy, position: "top")
+                            .padding(.bottom, 8)
+                    }
 
                     ForEach(store.verseByVerseItems) { row in
                         VStack(spacing: 0) {
@@ -382,12 +399,9 @@ public struct VerseByVerseView: View {
                         .id(row.id)
                     }
 
-                    // Bottom page numeral (`ReadingPageView.tsx:536`)
-                    Text(localizedDigits("\(store.currentPage)"))
-                        .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 12)
+                    // Bottom Previous / Page N / Next navigation controls (`D3-04`)
+                    listPageNavigationBar(theme: theme, proxy: proxy, position: "bottom")
+                        .padding(.top, 14)
                 }
                 .padding(.horizontal, horizontalPad)
             }
@@ -403,6 +417,11 @@ public struct VerseByVerseView: View {
             .onAppear {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
+            .onChange(of: store.currentPage) { _, _ in
+                if store.searchHighlightedVerse == nil && store.activePlayingVerse == nil {
+                    proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+                }
+            }
             .onChange(of: store.activePlayingVerse) { _, nextKey in
                 scrollToTargetIfLoaded(nextKey, using: proxy)
             }
@@ -416,6 +435,106 @@ public struct VerseByVerseView: View {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
         }
+    }
+
+    @ViewBuilder
+    private func listPageNavigationBar(
+        theme: MushafReadingThemeSpec,
+        proxy: ScrollViewProxy,
+        position: String
+    ) -> some View {
+        let canGoPrev = store.currentPage > 1
+        let canGoNext = store.currentPage < store.totalPages
+        let prevLabel = t("common:keyboard.previousPage", fallbackEn: "Previous Page", fallbackAr: "الصفحة السابقة")
+        let nextLabel = t("common:keyboard.nextPage", fallbackEn: "Next Page", fallbackAr: "الصفحة التالية")
+        let pageDigits = localizedDigits("\(store.currentPage)")
+        let totalDigits = localizedDigits("\(store.totalPages)")
+
+        HStack(spacing: 12) {
+            Button {
+                guard canGoPrev else { return }
+                let target = max(1, store.currentPage - 1)
+                store.onPageSettled(target)
+                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isRTL ? "chevron.right" : "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(prevLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(canGoPrev ? theme.text : theme.textSecondary.opacity(0.35))
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.vs(7))
+                .background(
+                    theme.text.opacity(canGoPrev ? 0.06 : 0.025),
+                    in: Capsule(style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoPrev)
+            .accessibilityIdentifier("reading_list_\(position)_prev_page")
+
+            Spacer(minLength: 4)
+
+            Text("\(pageDigits) / \(totalDigits)")
+                .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("reading_list_\(position)_page_indicator")
+
+            Spacer(minLength: 4)
+
+            Button {
+                guard canGoNext else { return }
+                let target = min(store.totalPages, store.currentPage + 1)
+                store.onPageSettled(target)
+                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(nextLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
+                        .lineLimit(1)
+                    Image(systemName: isRTL ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(canGoNext ? theme.text : theme.textSecondary.opacity(0.35))
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.vs(7))
+                .background(
+                    theme.text.opacity(canGoNext ? 0.06 : 0.025),
+                    in: Capsule(style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoNext)
+            .accessibilityIdentifier("reading_list_\(position)_next_page")
+        }
+        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        .padding(.horizontal, 4)
+    }
+
+    /// Non-breaking joiner gluing the ayah-end rosette (`U+06DD` + digits) to the final word so
+    /// CoreText / SwiftUI line breaking never strands the medallion alone on a blank trailing line.
+    nonisolated public static let ayahMedallionJoiner: String = "\u{00A0}\u{2060}"
+
+    /// Joins Arabic verse words with ordinary spaces and glues any ayah-end medallion to the final
+    /// word using `ayahMedallionJoiner` (`\u{00A0}\u{2060}`).
+    nonisolated public static func joinedArabicVerseText(
+        words: [String],
+        ayahMedallionText: String?
+    ) -> String {
+        let body = words.joined(separator: " ")
+        guard let medallion = ayahMedallionText, !medallion.isEmpty else { return body }
+        return body.isEmpty ? medallion : "\(body)\(ayahMedallionJoiner)\(medallion)"
+    }
+
+    /// Matches Mushaf typography (`shaper.rs:1727`, `decorations.rs:579`, `SkiaLine.tsx:138`):
+    /// Pages 1–2 (Al-Fatihah and Al-Baqarah) render a compact natural centered Basmalah rather
+    /// than the wide kashida-stretched `basm=1` calligraphic form used on Surahs 3–114.
+    nonisolated public static func shouldUseBasmOpentypeFeature(pageNumber: UInt16, surahId: UInt16) -> Bool {
+        pageNumber > 2 && surahId != 2
     }
 
     /// Resolves the Reading List row identifier matching `verseKey` (including merged Rewayah units
@@ -488,7 +607,11 @@ public struct VerseByVerseView: View {
                     fontSize: BayaanScale.ms(26),
                     width: width,
                     textColor: theme.text,
-                    arabicTextWeight: store.arabicTextWeight
+                    arabicTextWeight: store.arabicTextWeight,
+                    useBasmFeature: Self.shouldUseBasmOpentypeFeature(
+                        pageNumber: store.currentPage,
+                        surahId: surahId
+                    )
                 )
             }
         }
@@ -636,7 +759,8 @@ public struct VerseByVerseView: View {
         }()
 
         let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
-        let translationSize = BayaanScale.ms(18) * CGFloat(min(max(0.8, store.fontScale), 1.5))
+        let translationSize = BayaanScale.ms(store.translationFontSizePt)
+        let transliterationSize = BayaanScale.ms(store.transliterationFontSizePt)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
         let wordTokens = interactiveWordTokens(for: row)
         let unitKeys = row.unitKey.map { [$0] } ?? []
@@ -800,9 +924,9 @@ public struct VerseByVerseView: View {
                     )
                 }
                 .padding(.top, BayaanScale.vs(8))
-            } else if store.rewayah == .hafs && store.wbwShowTransliteration && !row.transliteration.isEmpty {
+            } else if store.rewayah == .hafs && store.showTransliterationInVerseMode && !row.transliteration.isEmpty {
                 Text(row.transliteration)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular).italic())
+                    .font(BayaanFont.ui(size: transliterationSize, weight: .regular).italic())
                     .foregroundStyle(theme.textSecondary.opacity(0.85))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, BayaanScale.vs(8))
@@ -1299,6 +1423,7 @@ private final class ReadingSurahDividerCanvasUIView: UIView {
                     let drawX = xOrigin + (width - sAdv.width) * 0.5
 
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     ctx.translateBy(x: centerX, y: centerY)
                     ctx.scaleBy(x: 1.0, y: 0.85)
                     ctx.translateBy(x: -centerX, y: -centerY)
@@ -1330,6 +1455,7 @@ private final class ReadingSurahDividerCanvasUIView: UIView {
                 ctx.saveGState()
                 ctx.beginTransparencyLayer(in: bounds, auxiliaryInfo: nil)
                 ctx.saveGState()
+                ctx.textMatrix = .identity
                 ctx.translateBy(x: centerX, y: centerY)
                 ctx.scaleBy(x: 1.0, y: -1.0)
                 ctx.setFillColor(nameColor.cgColor)
@@ -1402,7 +1528,10 @@ private struct ReadingListArabicTextView: View {
         )
         .frame(width: model.availableWidth, height: measuredH)
         #else
-        let joined = words.map(\.text).joined(separator: " ") + (ayahMedallionText.map { " \($0)" } ?? "")
+        let joined = VerseByVerseView.joinedArabicVerseText(
+            words: words.map(\.text),
+            ayahMedallionText: ayahMedallionText
+        )
         Text(joined)
             .font(MushafFontLoader.shared.arabicReadingFont(size: fontSize))
             .foregroundStyle(textColor)
@@ -1519,7 +1648,7 @@ private enum ReadingListArabicLayoutEngine {
 
         if let medallion = model.ayahMedallionText, !medallion.isEmpty {
             if result.length > 0 {
-                result.append(spaceAttr)
+                result.append(NSAttributedString(string: VerseByVerseView.ayahMedallionJoiner, attributes: baseAttrs))
             }
             result.append(NSAttributedString(string: medallion, attributes: baseAttrs))
         }
@@ -1555,10 +1684,22 @@ private enum ReadingListArabicLayoutEngine {
         var lines: [(line: CTLine, range: CFRange, xOrigin: CGFloat, baselineY: CGFloat)] = []
         var startIdx: CFIndex = 0
         var lineIndex = 0
+        let hasMedallion = model.ayahMedallionText?.isEmpty == false
+        let lastWordRange = wordRanges.last?.range
 
         while startIdx < totalLen {
             let count = CTTypesetterSuggestLineBreak(typesetter, startIdx, maxW)
-            let safeCount = max(1, count)
+            var safeCount = max(1, count)
+            // Defense-in-depth: never strand the ayah-end medallion alone on a trailing line
+            // without the preceding word, even if CoreText suggests a break before `U+06DD`.
+            if hasMedallion,
+               let lastWordRange,
+               startIdx + safeCount < totalLen,
+               startIdx + safeCount >= lastWordRange.location + lastWordRange.length,
+               lastWordRange.location > startIdx
+            {
+                safeCount = lastWordRange.location - startIdx
+            }
             let range = CFRangeMake(startIdx, safeCount)
             let line = CTTypesetterCreateLine(typesetter, range)
             let xOrigin = CGFloat(CTLineGetPenOffsetForFlush(line, model.isCentered ? 0.5 : 1.0, Double(model.availableWidth)))
@@ -1747,6 +1888,7 @@ private struct ReadingBasmalaHeaderView: View {
     let width: CGFloat
     let textColor: Color
     let arabicTextWeight: MushafTextWeight
+    let useBasmFeature: Bool
 
     private var strokeWidth: CGFloat {
         switch arabicTextWeight {
@@ -1772,7 +1914,8 @@ private struct ReadingBasmalaHeaderView: View {
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: UIColor(textColor),
-            strokeWidth: strokeWidth
+            strokeWidth: strokeWidth,
+            useBasmFeature: useBasmFeature
         )
         .frame(width: width, height: computedHeight)
         #else
@@ -1792,6 +1935,7 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
     let fontSize: CGFloat
     let textColor: UIColor
     let strokeWidth: CGFloat
+    let useBasmFeature: Bool
 
     func makeUIView(context: Context) -> ReadingBasmalaCanvasUIView {
         let view = ReadingBasmalaCanvasUIView()
@@ -1808,7 +1952,8 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: textColor,
-            strokeWidth: strokeWidth
+            strokeWidth: strokeWidth,
+            useBasmFeature: useBasmFeature
         )
     }
 }
@@ -1819,32 +1964,23 @@ private final class ReadingBasmalaCanvasUIView: UIView {
     private var fontSize: CGFloat = 26
     private var textColor: UIColor = .label
     private var strokeWidth: CGFloat = 0
+    private var useBasmFeature: Bool = true
 
     func configure(
         text: String,
         fontFilename: String,
         fontSize: CGFloat,
         textColor: UIColor,
-        strokeWidth: CGFloat
+        strokeWidth: CGFloat,
+        useBasmFeature: Bool
     ) {
         self.text = text
         self.fontFilename = fontFilename
         self.fontSize = fontSize
         self.textColor = textColor
         self.strokeWidth = strokeWidth
+        self.useBasmFeature = useBasmFeature
         setNeedsDisplay()
-    }
-
-    private static func fontWithBasmFeature(_ baseFont: CTFont) -> CTFont {
-        let featureSetting: [CFString: Any] = [
-            kCTFontOpenTypeFeatureTag: "basm",
-            kCTFontOpenTypeFeatureValue: 1,
-        ]
-        let attrs: [CFString: Any] = [
-            kCTFontFeatureSettingsAttribute: [featureSetting],
-        ]
-        let descriptor = CTFontDescriptorCreateWithAttributes(attrs as CFDictionary)
-        return CTFontCreateCopyWithAttributes(baseFont, CTFontGetSize(baseFont), nil, descriptor)
     }
 
     override func draw(_ rect: CGRect) {
@@ -1857,35 +1993,57 @@ private final class ReadingBasmalaCanvasUIView: UIView {
         let baselineY = max(0, (bounds.height - (asc + desc)) * 0.5) + asc
         let centerX = bounds.width * 0.5
 
-        if DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text),
-           DigitalKhattBasmalaGlyphs.draw(
-               ctx: ctx,
-               fontFilename: fontFilename,
-               fontSize: fontSize,
-               centerX: centerX,
-               baselineY: baselineY,
-               color: textColor.cgColor,
-               strokeWidth: strokeWidth
-           )
+        if useBasmFeature,
+           DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text),
+           let spec = DigitalKhattBasmalaGlyphs.table(for: fontFilename)
         {
-            return
+            let naturalWidth = spec.totalAdvance * (fontSize / 1000.0)
+            let maxWidth = max(1, bounds.width * 0.94)
+            let effectiveFontSize = naturalWidth > maxWidth
+                ? fontSize * (maxWidth / naturalWidth)
+                : fontSize
+            if DigitalKhattBasmalaGlyphs.draw(
+                ctx: ctx,
+                fontFilename: fontFilename,
+                fontSize: effectiveFontSize,
+                centerX: centerX,
+                baselineY: baselineY,
+                color: textColor.cgColor,
+                strokeWidth: strokeWidth
+            ) {
+                return
+            }
         }
 
-        // Non-Hafs alternate Basmala spelling fallback using CoreText `basm=1`
-        let basmFont = Self.fontWithBasmFeature(ctFont)
+        // Clean compact centered Digital Khatt Basmala without CoreText `basm=1`
+        // (used on Page 2 / Al-Baqarah matching Mushaf typography, and for non-Hafs spellings where
+        // CoreText mishandles Digital Khatt's negative GPOS advances when `basm=1` is enabled).
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.baseWritingDirection = .rightToLeft
-        let attr = NSAttributedString(
+        var drawFont = ctFont
+        var attr = NSAttributedString(
             string: text,
-            attributes: [.font: basmFont, .foregroundColor: textColor, .paragraphStyle: para]
+            attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
         )
-        let line = CTLineCreateWithAttributedString(attr)
+        var line = CTLineCreateWithAttributedString(attr)
+        let naturalLineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let maxLineWidth = max(1, bounds.width * 0.96)
+        if naturalLineWidth > maxLineWidth {
+            let scaledSize = fontSize * (maxLineWidth / naturalLineWidth)
+            drawFont = ReadingListArabicLayoutEngine.resolveFont(filename: fontFilename, size: scaledSize)
+            attr = NSAttributedString(
+                string: text,
+                attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
+            )
+            line = CTLineCreateWithAttributedString(attr)
+        }
         let penX = CGFloat(CTLineGetPenOffsetForFlush(line, 0.5, Double(bounds.width)))
         ctx.saveGState()
         ctx.translateBy(x: penX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
         ctx.textMatrix = .identity
+        ctx.setFillColor(textColor.cgColor)
         if strokeWidth > 0 {
             ctx.setLineWidth(strokeWidth)
             ctx.setLineJoin(.round)

@@ -241,6 +241,31 @@ public struct HomeBrowseAllHeroView: View {
         return tiles
     }
 
+    private struct MosaicCacheKey: Hashable {
+        let seed: Int64
+        let columns: Int
+        let tilesPerColumn: Int
+    }
+
+    @MainActor
+    private static var mosaicCache: [MosaicCacheKey: [[TileSpec]]] = [:]
+
+    @MainActor
+    private static func cachedColumns(seed: Int64, columnsCount: Int, tilesPerColumn: Int) -> [[TileSpec]] {
+        let key = MosaicCacheKey(seed: seed, columns: columnsCount, tilesPerColumn: tilesPerColumn)
+        if let cached = mosaicCache[key] {
+            return cached
+        }
+        let generated = (0..<columnsCount).map { col in
+            generateColumnTiles(seed: seed, colIndex: col, count: tilesPerColumn)
+        }
+        if mosaicCache.count >= 8 {
+            mosaicCache.removeAll(keepingCapacity: true)
+        }
+        mosaicCache[key] = generated
+        return generated
+    }
+
     public var body: some View {
         let isDark = theme.isDarkMode
         let heroTheme = model.theme
@@ -258,9 +283,11 @@ public struct HomeBrowseAllHeroView: View {
         let tileStep = tileSize + tileGap
         let tilesPerColumn = max(12, Int(ceil(cardHeight / tileStep)) + 4)
         let columnsCount = min(Self.columnConfigs.count, max(1, Int(model.animatedColumnCount)))
-        let precomputedColumns = (0..<columnsCount).map { col in
-            Self.generateColumnTiles(seed: sessionSeed, colIndex: col, count: tilesPerColumn)
-        }
+        let precomputedColumns = Self.cachedColumns(
+            seed: sessionSeed,
+            columnsCount: columnsCount,
+            tilesPerColumn: tilesPerColumn
+        )
 
         let rawLabel = resolvedBrowseLabel()
         let labelText = language.isRTL ? rawLabel : rawLabel.uppercased()
@@ -270,7 +297,7 @@ public struct HomeBrowseAllHeroView: View {
             ZStack(alignment: .bottomLeading) {
                 bg
 
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isScreenActive || reduceMotion)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !isScreenActive || reduceMotion)) { timeline in
                     let elapsedMs = max(0, timeline.date.timeIntervalSince(startDate) * 1000.0)
                     Canvas { ctx, size in
                         let totalMosaicWidth = CGFloat(columnsCount) * tileSize + CGFloat(max(0, columnsCount - 1)) * tileGap

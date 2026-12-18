@@ -356,7 +356,10 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @Bindable public var store: MushafReaderStore
+    public let hifzController: IosRecitationController?
+    public let onOpenRecitationModels: (() -> Void)?
     public let onSyncThemeMode: ((BayaanThemeMode) -> Void)?
+    public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
     public let onFallbackPress: () -> Void
     private let label: () -> TriggerLabel
 
@@ -364,12 +367,18 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
 
     public init(
         store: MushafReaderStore,
+        hifzController: IosRecitationController? = nil,
+        onOpenRecitationModels: (() -> Void)? = nil,
         onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil,
         onFallbackPress: @escaping () -> Void,
         @ViewBuilder label: @escaping () -> TriggerLabel
     ) {
         self.store = store
+        self.hifzController = hifzController
+        self.onOpenRecitationModels = onOpenRecitationModels
         self.onSyncThemeMode = onSyncThemeMode
+        self.onSyncReadingTheme = onSyncReadingTheme
         self.onFallbackPress = onFallbackPress
         self.label = label
     }
@@ -412,11 +421,23 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
         .popover(isPresented: $isPresented, arrowEdge: .top) {
             let lang = store.language
             let rtl = store.engine.isLanguageRTL(lang)
-            MushafSettingsSheetView(store: store, onSyncThemeMode: onSyncThemeMode)
-                .environment(\.bayaanLanguage, lang)
-                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-                .frame(width: Self.popoverWidth, height: Self.resolvedPopoverHeight())
-                .presentationCompactAdaptation(.popover)
+            MushafSettingsSheetView(
+                store: store,
+                hifzController: hifzController,
+                onOpenRecitationModels: onOpenRecitationModels.map { openHandler in
+                    {
+                        isPresented = false
+                        openHandler()
+                    }
+                },
+                onSyncThemeMode: onSyncThemeMode,
+                showDragIndicator: false,
+                onSyncReadingTheme: onSyncReadingTheme
+            )
+            .environment(\.bayaanLanguage, lang)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            .frame(width: Self.popoverWidth, height: Self.resolvedPopoverHeight())
+            .presentationCompactAdaptation(.popover)
         }
     }
 }

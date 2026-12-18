@@ -233,18 +233,37 @@ public enum BayaanFont {
         }
     }
 
+    /// Maps a base point size to its nearest Apple HIG `Font.TextStyle` bucket so Dynamic Type
+    /// (`UIFontMetrics`) scales custom UI fonts proportionally from the exact base size at `.large`.
+    public static func textStyle(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<11.5: return .caption2
+        case ..<12.5: return .caption
+        case ..<14.0: return .footnote
+        case ..<15.5: return .subheadline
+        case ..<16.5: return .callout
+        case ..<18.5: return .body
+        case ..<21.0: return .title3
+        case ..<25.0: return .title2
+        case ..<31.0: return .title
+        default: return .largeTitle
+        }
+    }
+
     /// SwiftUI `Font` for UI text using bundled Manrope / IBMPlexSansArabic or OS fallback.
-    /// Uses `fixedSize:` to preserve exact fractional `BayaanScale.ms(...)` point sizes without
-    /// iOS `UIFontMetrics` integer-point quantization (`utils/scale.ts` / React Native `UIFont(name:size:)` parity).
+    /// Uses Dynamic-Type-aware `.custom(name, size:relativeTo:)` / `.system(_:design:weight:)`
+    /// so iOS Larger Text accessibility settings scale UI copy cleanly while preserving exact
+    /// base sizes at the default `.large` Dynamic Type category.
     public static func ui(
         size: CGFloat,
         weight: Font.Weight = .regular,
         language: LanguageCode = .en
     ) -> Font {
+        let style = textStyle(for: size)
         if let name = fontName(for: language, weight: weight) {
-            return .custom(name, fixedSize: size)
+            return .custom(name, size: size, relativeTo: style)
         }
-        return .system(size: size, weight: weight, design: .default)
+        return .system(style, design: .default, weight: weight)
     }
 
     public static func token(

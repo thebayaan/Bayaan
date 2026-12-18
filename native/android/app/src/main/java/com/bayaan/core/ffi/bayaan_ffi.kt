@@ -5093,7 +5093,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() and 0xFFFF) != 52718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() and 0xFFFF) != 55690) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() and 0xFFFF) != 10415) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() and 0xFFFF) != 59324) {
@@ -5465,7 +5465,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() and 0xFFFF) != 3687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() and 0xFFFF) != 49575) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() and 0xFFFF) != 21139) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_download_progress() and 0xFFFF) != 54221) {
@@ -8462,6 +8462,10 @@ public interface BayaanEngineInterface {
     
     /**
      * Resolves the 1-based Mushaf page containing `verse_key` in `script`.
+     *
+     * Uses the O(log 604) static `MADANI_PAGE_BOUNDS` lookup directly (zero locks, zero SQLite
+     * queries, zero JSON scans) for all 604-page Madani and QCF editions — verified 100% exact
+     * across all 6,236 verses — falling back to `MushafReader` only for non-Madani scripts.
      */
     fun `pageForVerse`(`script`: MushafScript, `verseKey`: VerseKey): kotlin.UShort
     
@@ -9068,6 +9072,9 @@ public interface BayaanEngineInterface {
     /**
      * Applies a validated sparse patch to persisted app settings inside `UserDb`,
      * synchronizes active language & analytics consent, and emits `UserDataChanged([Settings])`.
+     *
+     * Serializes the read-modify-write cycle under `app_settings_lock` so concurrent disjoint
+     * patches never clobber each other, and releases the lock BEFORE emitting observer events.
      */
     fun `updateAppSettings`(`patch`: FfiAppSettingsPatch): FfiAppSettingsSnapshot
     
@@ -15744,6 +15751,10 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Resolves the 1-based Mushaf page containing `verse_key` in `script`.
+     *
+     * Uses the O(log 604) static `MADANI_PAGE_BOUNDS` lookup directly (zero locks, zero SQLite
+     * queries, zero JSON scans) for all 604-page Madani and QCF editions — verified 100% exact
+     * across all 6,236 verses — falling back to `MushafReader` only for non-Madani scripts.
      */
     @Throws(BayaanException::class)override fun `pageForVerse`(`script`: MushafScript, `verseKey`: VerseKey): kotlin.UShort {
             return FfiConverterUShort.lift(
@@ -18041,6 +18052,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     /**
      * Applies a validated sparse patch to persisted app settings inside `UserDb`,
      * synchronizes active language & analytics consent, and emits `UserDataChanged([Settings])`.
+     *
+     * Serializes the read-modify-write cycle under `app_settings_lock` so concurrent disjoint
+     * patches never clobber each other, and releases the lock BEFORE emitting observer events.
      */
     @Throws(BayaanException::class)override fun `updateAppSettings`(`patch`: FfiAppSettingsPatch): FfiAppSettingsSnapshot {
             return FfiConverterTypeFfiAppSettingsSnapshot.lift(

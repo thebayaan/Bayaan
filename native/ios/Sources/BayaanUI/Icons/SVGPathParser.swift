@@ -1,12 +1,29 @@
 import CoreGraphics
 import Foundation
+import os
 import SwiftUI
 
 /// Pure-Swift SVG `d` path parser producing `SwiftUI.Path` in a 24x24 (or transformed) coordinate space.
 ///
 /// Supports `M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, and `Z/z`,
 /// including W3C F.6.5/F.6.6 elliptical arc conversion to cubic Bézier segments.
+/// Parsed paths are memoized in thread-safe caches so repeated SwiftUI renders are O(1).
 public enum SVGPathParser {
+    private struct ParsedKey: Hashable, Sendable {
+        let d: String
+        let scaleBits: UInt64
+        let txBits: UInt64
+        let tyBits: UInt64
+        let mirrorBits: UInt64?
+    }
+
+    private struct PathCacheStorage: @unchecked Sendable {
+        var raw: [String: Path] = [:]
+        var parsed: [ParsedKey: Path] = [:]
+    }
+
+    private static let cacheLock = OSAllocatedUnfairLock(initialState: PathCacheStorage())
+
     public static func parse(
         _ d: String,
         scale: CGFloat = 1.0,
@@ -14,6 +31,16 @@ public enum SVGPathParser {
         ty: CGFloat = 0.0,
         mirrorXWidth: CGFloat? = nil
     ) -> Path {
+        let key = ParsedKey(
+            d: d,
+            scaleBits: Double(scale).bitPattern,
+            txBits: Double(tx).bitPattern,
+            tyBits: Double(ty).bitPattern,
+            mirrorBits: mirrorXWidth.map { Double($0).bitPattern }
+        )
+        if let cached = cacheLock.withLock({ $0.parsed[key] }) {
+            return cached
+        }
         var path = parseRaw(d)
         var transform = CGAffineTransform.identity
         if let mirrorWidth = mirrorXWidth {
@@ -25,10 +52,29 @@ public enum SVGPathParser {
             transform = CGAffineTransform(translationX: tx, y: ty).scaledBy(x: scale, y: scale)
             path = path.applying(transform)
         }
-        return path
+        let finalPath = path
+        cacheLock.withLock { storage in
+            if storage.parsed.count < 512 {
+                storage.parsed[key] = finalPath
+            }
+        }
+        return finalPath
     }
 
     public static func parseRaw(_ d: String) -> Path {
+        if let cached = cacheLock.withLock({ $0.raw[d] }) {
+            return cached
+        }
+        let path = parseRawUncached(d)
+        cacheLock.withLock { storage in
+            if storage.raw.count < 512 {
+                storage.raw[d] = path
+            }
+        }
+        return path
+    }
+
+    private static func parseRawUncached(_ d: String) -> Path {
         var path = Path()
         var scanner = ScannerState(d)
 

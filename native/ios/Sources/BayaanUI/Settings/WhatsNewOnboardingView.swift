@@ -103,6 +103,8 @@ public struct WhatsNewOnboardingView: View {
     public let currentVersion: String
 
     @State private var appeared: Bool = false
+    @State private var isClosing: Bool = false
+    @State private var dismissTask: Task<Void, Never>?
     @State private var measuredMaxPageHeight: CGFloat = 0
 
     public init(
@@ -282,6 +284,7 @@ public struct WhatsNewOnboardingView: View {
                         reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.80),
                         value: appeared
                     )
+                    .allowsHitTesting(!isClosing)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                     .accessibilityIdentifier("whats_new_onboarding_modal")
@@ -290,9 +293,24 @@ public struct WhatsNewOnboardingView: View {
             }
             .ignoresSafeArea()
             .onAppear {
-                appeared = true
+                dismissTask?.cancel()
+                dismissTask = nil
+                isClosing = false
+                if reduceMotion {
+                    appeared = true
+                } else {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
+                        appeared = true
+                    }
+                }
             }
             .onDisappear {
+                dismissTask?.cancel()
+                dismissTask = nil
+                if isClosing && controller.isPresented {
+                    controller.dismiss(currentVersion: currentVersion)
+                }
+                isClosing = false
                 appeared = false
                 measuredMaxPageHeight = 0
             }
@@ -300,8 +318,24 @@ public struct WhatsNewOnboardingView: View {
     }
 
     private func closeModal() {
-        appeared = false
-        controller.dismiss(currentVersion: currentVersion)
+        guard !isClosing else { return }
+        isClosing = true
+        if reduceMotion {
+            appeared = false
+            controller.dismiss(currentVersion: currentVersion)
+            isClosing = false
+            return
+        }
+        withAnimation(.easeOut(duration: 0.20)) {
+            appeared = false
+        }
+        dismissTask?.cancel()
+        dismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(210))
+            guard !Task.isCancelled else { return }
+            controller.dismiss(currentVersion: currentVersion)
+            isClosing = false
+        }
     }
 }
 

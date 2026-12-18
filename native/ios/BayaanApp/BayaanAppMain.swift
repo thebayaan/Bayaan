@@ -146,6 +146,8 @@ final class BayaanAppCoordinator {
     @ObservationIgnored private var activeMigrationTask: Task<Void, Never>?
     @ObservationIgnored private var hasScheduledInitialActiveSync: Bool = false
     @ObservationIgnored private var deferredPostLaunchTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingPreRuntimeURLs: [(url: URL, isInitial: Bool)] = []
+    @ObservationIgnored private var pendingPreRuntimeActivities: [(activity: NSUserActivity, isInitial: Bool)] = []
 
     init() {
         startRuntime(processDebugLaunchArgs: true)
@@ -283,7 +285,10 @@ final class BayaanAppCoordinator {
         // 5. Thin SwiftUI projections backed 100% by Rust UserDb & Download Coordinator.
         let store = AppSettingsStore(engine: resolvedRustEngine)
         let collectionStore = UserCollectionStore(engine: resolvedRustEngine)
-        let downloadExecutor = BayaanDownloadExecutor(engine: resolvedRustEngine)
+        let downloadExecutor = BayaanDownloadExecutor(
+            engine: resolvedRustEngine,
+            useBackgroundSession: true
+        )
         let audioSessionCoordinator = BayaanAudioSessionCoordinator.shared
         let audioBackend = AVFoundationAudioBackend(audioSessionCoordinator: BayaanAudioSessionCoordinator.shared)
         let player = BayaanAudioPlayer(
@@ -370,15 +375,25 @@ final class BayaanAppCoordinator {
             _ = activeRuntime.widgetSyncBridge.syncSnapshots(changedKinds: nil, reloadAll: true)
             _ = activeRuntime.carController.refreshSnapshot(forceNotify: false)
         }
+        BayaanAppDelegate.onWidgetBackgroundRefreshAsync = { [weak self] in
+            guard let activeRuntime = self?.runtime else { return }
+            _ = await activeRuntime.widgetSyncBridge.drainPendingTasbeehAsync()
+            _ = await activeRuntime.widgetSyncBridge.syncSnapshotsAsync(changedKinds: nil, reloadAll: true)
+            _ = await activeRuntime.carController.refreshSnapshotAsync(forceNotify: false)
+        }
         #endif
 
         // 6. Phase 2 Async Background Hydration (never blocks first frame!).
         startBackgroundHydration(for: resolvedRustEngine)
 
-        // 7. Schedule 7-day upload orphan sweep & Rust IR-AND-002 download orphan sweep 3000ms post-boot.
-        Task { @MainActor in
+        // 7. Schedule 7-day upload orphan sweep & Rust IR-AND-002 download orphan sweep 3000ms post-boot off MainActor.
+        Task.detached(priority: .utility) { [weak collectionStore] in
             try? await Task.sleep(for: .seconds(3))
-            collectionStore.runUploadOrphanCheckIfDue()
+            if let collectionStore {
+                await MainActor.run {
+                    collectionStore.runUploadOrphanCheckIfDue()
+                }
+            }
             Self.runDownloadOrphanSweep(
                 engine: resolvedRustEngine,
                 bundledAssetsDir: bundledAssetsDirPath
@@ -387,6 +402,19 @@ final class BayaanAppCoordinator {
 
         // 8. Pick up any pending iOS ShareExtension handoffs staged while app was closed (M7 B4).
         checkPendingShareExtensionHandoffs()
+
+        // 8b. Replay any cold-launch URLs / Universal Links / Spotlight items that arrived during
+        //     legacy RN v2 migration or bootstrap retry while `runtime` was nil (`D5-07` / `D4-01`).
+        let queuedURLs = pendingPreRuntimeURLs
+        let queuedActivities = pendingPreRuntimeActivities
+        pendingPreRuntimeURLs.removeAll()
+        pendingPreRuntimeActivities.removeAll()
+        for entry in queuedURLs {
+            handleIncomingURL(entry.url, isInitial: entry.isInitial)
+        }
+        for entry in queuedActivities {
+            handleUserActivity(entry.activity, isInitial: entry.isInitial)
+        }
 
         #if DEBUG
         if processDebugLaunchArgs {
@@ -525,8 +553,9 @@ final class BayaanAppCoordinator {
             runtime.downloadExecutor.refreshTasksFromEngine()
 
         case let .userDataChanged(domains):
-            if domains.contains(.settings) || domains.contains(.analytics) {
-                runtime.settingsStore.refreshFromEngine()
+            let domainSet = Set(domains)
+            if domainSet.contains(.settings) || domainSet.contains(.analytics) {
+                runtime.settingsStore.refreshIfNeeded(domains: domainSet)
                 runtime.analyticsCoordinator.syncConsentToSDK()
             }
             let collectionDomains: Set<UserDataDomain> = [
@@ -534,10 +563,13 @@ final class BayaanAppCoordinator {
                 .lovedTracks, .favoriteReciters, .recentlyPlayed,
                 .adhkar, .uploads, .downloads, .searchHistory,
             ]
-            if !collectionDomains.isDisjoint(with: domains) {
-                runtime.collectionStore.refreshFromEngine()
+            if !collectionDomains.isDisjoint(with: domainSet) {
+                runtime.collectionStore.refreshFromEngine(domains: domainSet)
             }
-            if domains.contains(.recitationLog) {
+            if domainSet.contains(.lovedTracks) {
+                runtime.player.refreshLovedTracksFromEngine()
+            }
+            if domainSet.contains(.recitationLog) {
                 runtime.hifzController.refreshRecitationHistory()
             }
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
@@ -587,7 +619,10 @@ final class BayaanAppCoordinator {
     }
 
     func handleIncomingURL(_ url: URL, isInitial: Bool = false) {
-        guard let runtime else { return }
+        guard let runtime else {
+            pendingPreRuntimeURLs.append((url: url, isInitial: isInitial))
+            return
+        }
         let resolved = BayaanDeepLinkRouter.parseDetailed(
             url.absoluteString,
             engine: runtime.rustEngine,
@@ -606,7 +641,10 @@ final class BayaanAppCoordinator {
             handleIncomingURL(url, isInitial: isInitial)
             return
         }
-        guard let runtime else { return }
+        guard let runtime else {
+            pendingPreRuntimeActivities.append((activity: activity, isInitial: isInitial))
+            return
+        }
         #if os(iOS)
         if activity.activityType == CSSearchableItemActionType,
            let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
@@ -650,7 +688,8 @@ final class BayaanAppCoordinator {
             deferredPostLaunchTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(450))
                 guard !Task.isCancelled, let self, let activeRuntime = self.runtime else { return }
-                self.configureAudioSession()
+                // Do NOT eagerly activate `AVAudioSession(.playback)` on cold launch (`D2-11` / `MINOR-5`);
+                // audio session activates on-demand when playback or mic capture actually begins.
                 activeRuntime.hifzController.refreshRecitationHistory()
                 activeRuntime.widgetSyncBridge.handleAppBecameActive()
                 activeRuntime.carController.scheduleRefresh(delayMilliseconds: 500)
@@ -669,6 +708,13 @@ final class BayaanAppCoordinator {
         guard let runtime else { return }
         _ = runtime.rustEngine.onMemoryPressureReport()
         runtime.hifzController.handleMemoryPressure()
+        BayaanAssetResolver.shared.clearMemoryCaches()
+        MushafFontLoader.shared.clearCache()
+        QCFV4FontCache.shared.clearMemoryCache()
+        QCFPreparedLayoutCache.shared.clear()
+        #if os(iOS)
+        BayaanCarArtworkCache.shared.clearMemoryCaches()
+        #endif
     }
 
     func handleDidEnterBackground() {
@@ -682,7 +728,7 @@ final class BayaanAppCoordinator {
         handleMemoryPressure()
     }
 
-    private static func runDownloadOrphanSweep(
+    nonisolated private static func runDownloadOrphanSweep(
         engine: UniFfiBayaanEngine,
         bundledAssetsDir: String?
     ) {
@@ -718,13 +764,19 @@ final class BayaanAppCoordinator {
             shareCardView: { verseKey in
                 let isArabic = store.language == .ar
                 let surahMeta = try? currentEngine.surah(number: verseKey.surah)
+                let surahNumLabel = isArabic
+                    ? currentEngine.formatNumber(Int64(verseKey.surah))
+                    : "\(verseKey.surah)"
+                let ayahNumLabel = isArabic
+                    ? currentEngine.formatNumber(Int64(verseKey.ayah))
+                    : "\(verseKey.ayah)"
                 let surahName: String = {
                     if let meta = surahMeta {
                         let preferred = isArabic ? meta.nameArabic : meta.name
                         if !preferred.isEmpty { return preferred }
                         if !meta.name.isEmpty { return meta.name }
                     }
-                    return isArabic ? "سورة \(verseKey.surah)" : "Surah \(verseKey.surah)"
+                    return isArabic ? "سورة \(surahNumLabel)" : "Surah \(verseKey.surah)"
                 }()
                 let arabicFromRust = (try? currentEngine.verseShareText(
                     rewayah: store.rewayah,
@@ -746,7 +798,22 @@ final class BayaanAppCoordinator {
                     text: arabicText.isEmpty ? "\(surahName) (\(verseKey.keyString))" : arabicText,
                     basmallahText: nil
                 )
-                let singleRef = "\(surahName) \(verseKey.surah):\(verseKey.ayah)"
+                let selectedTranslation: String? = {
+                    let activeIds = store.activeTranslationIds.filter { !$0.isEmpty }
+                    if !activeIds.isEmpty,
+                       let fetched = try? currentEngine.fetchVerseTranslations(
+                           surah: verseKey.surah,
+                           ayah: verseKey.ayah,
+                           editionIds: [activeIds[0]]
+                       ),
+                       let firstText = fetched.first?.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !firstText.isEmpty
+                    {
+                        return firstText
+                    }
+                    return nil
+                }()
+                let singleRef = "\(surahName) \(surahNumLabel):\(ayahNumLabel)"
                 let fontFilename = currentEngine.studioFontFilenameForRewayah(
                     rewayah: store.rewayah,
                     script: store.mushafScript
@@ -757,6 +824,7 @@ final class BayaanAppCoordinator {
                         input: StudioShareCardInput(
                             verses: [entry],
                             rewayah: store.rewayah,
+                            translation: selectedTranslation,
                             verseRefText: singleRef,
                             linkRefText: singleRef,
                             anchorKey: verseKey.keyString,
@@ -891,20 +959,6 @@ struct BayaanApp: App {
                         }
                     )
                     .id(coordinator.bootstrapGeneration)
-                    .onOpenURL { url in
-                        let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                        coordinator.handleIncomingURL(url, isInitial: isInitial)
-                    }
-                    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                        let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                        coordinator.handleUserActivity(activity, isInitial: isInitial)
-                    }
-                    #if os(iOS)
-                    .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                        let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                        coordinator.handleUserActivity(activity, isInitial: isInitial)
-                    }
-                    #endif
                     .task(id: coordinator.bootstrapGeneration) {
                         if scenePhase == .active {
                             coordinator.handleDidBecomeActive()
@@ -939,6 +993,20 @@ struct BayaanApp: App {
                     .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
                 }
             }
+            .onOpenURL { url in
+                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+                coordinator.handleIncomingURL(url, isInitial: isInitial)
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+                coordinator.handleUserActivity(activity, isInitial: isInitial)
+            }
+            #if os(iOS)
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+                coordinator.handleUserActivity(activity, isInitial: isInitial)
+            }
+            #endif
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {

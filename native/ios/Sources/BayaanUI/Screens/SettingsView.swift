@@ -14,6 +14,7 @@ import UIKit
 /// - ZERO Khatmah, ZERO Reminders, ZERO DeclaredAgeRange, ZERO Release developer sections.
 public struct SettingsView: View {
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
 
@@ -519,7 +520,27 @@ public struct SettingsView: View {
                 script: $script,
                 rewayah: $rewayah,
                 hideBackButtonInSplit: hideBack,
-                onOpenReadingTheme: inSplit ? { splitDetailPath.append(.readingTheme) } : nil
+                onOpenReadingTheme: inSplit ? {
+                    if splitDetailPath.last != .readingTheme {
+                        splitDetailPath.append(.readingTheme)
+                    }
+                } : nil,
+                onOpenRecitationModels: IosRecitationController.activeShared != nil ? {
+                    guard let controller = IosRecitationController.activeShared else { return }
+                    sheetCoordinator?.present(
+                        .recitationIntro(
+                            controller: controller,
+                            onConfirmDownloadAndStart: {
+                                controller.startModelDownload(includeJudge: true, autoStartAfter: false) {
+                                    sheetCoordinator?.dismissActive()
+                                }
+                            },
+                            onNotNow: {
+                                sheetCoordinator?.dismissActive()
+                            }
+                        )
+                    )
+                } : nil
             )
 
         case .readingTheme:

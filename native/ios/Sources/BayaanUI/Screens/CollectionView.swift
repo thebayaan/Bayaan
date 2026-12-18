@@ -157,12 +157,16 @@ public struct CollectionView: View {
             destinationView(for: route)
         }
         .onAppear {
-            collectionStore.refreshFromEngine()
-            handlePendingShareExtensionHandoffs()
-            collectionStore.runUploadOrphanCheckIfDue()
             if !useDirectCategoryRoot, let initialCategory, lastConsumedPushToken != pushCategoryToken {
                 lastConsumedPushToken = pushCategoryToken
                 activeRoute = .category(initialCategory)
+            }
+            // Defer SQLite refresh past the first tab-switch frame so tapping Collection responds instantly.
+            Task { @MainActor in
+                await Task.yield()
+                collectionStore.refreshFromEngine()
+                handlePendingShareExtensionHandoffs()
+                collectionStore.runUploadOrphanCheckIfDue()
             }
         }
         .onChange(of: initialCategory) { _, nextCategory in

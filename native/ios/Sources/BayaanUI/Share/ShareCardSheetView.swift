@@ -83,10 +83,40 @@ public struct InlineShareCardStudioView: View {
         return watermarkText
     }
 
-    private var renderKey: String {
-        let keys = input.verses.map(\.verseKey).joined(separator: ",")
-        let widthKey = Int(previewContainerWidthPt.rounded())
-        return "\(keys)|\(input.rewayah.rawValue)|\(effectiveIsDarkMode)|\(showBasmallah)|\(showWatermark)|\(language.rawValue)|\(digitalKhattFontFilename)|\(widthKey)|\(retryNonce)"
+    private struct PreviewRenderKey: Equatable {
+        let verses: [StudioVerseEntryModel]
+        let translation: String?
+        let verseRefText: String
+        let rewayah: RewayahId
+        let rewayahShortLabel: String?
+        let isDarkMode: Bool
+        let showBasmallah: Bool
+        let showWatermark: Bool
+        let watermarkText: String
+        let language: LanguageCode
+        let digitalKhattFontFilename: String
+        let arabicFontURL: URL?
+        let containerWidthPt: Int
+        let retryNonce: Int
+    }
+
+    private var renderKey: PreviewRenderKey {
+        PreviewRenderKey(
+            verses: input.verses,
+            translation: input.translation,
+            verseRefText: input.verseRefText,
+            rewayah: input.rewayah,
+            rewayahShortLabel: input.rewayahShortLabel,
+            isDarkMode: effectiveIsDarkMode,
+            showBasmallah: showBasmallah,
+            showWatermark: showWatermark,
+            watermarkText: effectiveWatermarkText,
+            language: language,
+            digitalKhattFontFilename: digitalKhattFontFilename,
+            arabicFontURL: arabicFontURL,
+            containerWidthPt: Int(previewContainerWidthPt.rounded()),
+            retryNonce: retryNonce
+        )
     }
 
     public var body: some View {
@@ -387,13 +417,19 @@ public struct InlineShareCardStudioView: View {
             renderFailed = false
             return
         }
+        // Wait for GeometryReader to report a real layout width before running the initial
+        // CoreGraphics render so opening Share Card Studio renders once cleanly.
+        guard previewContainerWidthPt > 40 else {
+            isRenderingPreview = true
+            return
+        }
         isRenderingPreview = true
         renderFailed = false
 
         // Render preview at exact native pixel width (`round(previewWidthPt * displayScale)`)
         // to preserve 1:1 filigree & calligraphy crispness without bilinear resampling!
         let effectiveScale = Double(max(displayScale, 1.0))
-        let targetPtWidth: Double = previewContainerWidthPt > 40 ? Double(previewContainerWidthPt) : 350.43
+        let targetPtWidth = Double(previewContainerWidthPt)
         let previewCanvasWidth = Float(max(320.0, (targetPtWidth * effectiveScale).rounded()))
         let options = StudioShareCardRenderOptions(
             canvasWidth: previewCanvasWidth,
@@ -441,32 +477,14 @@ public struct InlineShareCardStudioView: View {
         let fontURL = arabicFontURL
 
         let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
-            if let fontURL {
-                let opts = StudioShareCardRenderOptions(
-                    canvasWidth: StudioShareCardRenderOptions.exportCanvasWidth,
-                    isDarkMode: dark,
-                    showBasmallah: basm,
-                    showWatermark: watermark,
-                    watermarkText: wmText,
-                    digitalKhattFontFilename: dkFont,
-                    arabicFontURL: fontURL
-                )
-                guard let pngData = studioRenderer.renderPNGData(input: cardInput, options: opts) else {
-                    return nil
-                }
-                let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-                    ?? FileManager.default.temporaryDirectory
-                let url = caches.appendingPathComponent("bayaan-share.png")
-                try? pngData.write(to: url, options: .atomic)
-                return url
-            }
-            return studioRenderer.writeExportPNGToCache(
+            studioRenderer.writeExportPNGToCache(
                 input: cardInput,
                 isDarkMode: dark,
                 showBasmallah: basm,
                 showWatermark: watermark,
                 watermarkText: wmText,
-                digitalKhattFontFilename: dkFont
+                digitalKhattFontFilename: dkFont,
+                arabicFontURL: fontURL
             )
         }.value
 

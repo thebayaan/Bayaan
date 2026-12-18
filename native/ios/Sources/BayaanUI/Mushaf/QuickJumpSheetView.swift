@@ -45,7 +45,7 @@ public struct QuickJumpSheetView: View {
     @State private var sortOrder: SurahSortOrder = .ascending
     @State private var pageInput: String = ""
     @State private var selectedAyahSurah: UInt16 = 2
-    @State private var ayahNumberInput: String = "255"
+    @State private var ayahNumberInput: String = ""
     @State private var expandedHizb: UInt8? = nil
 
     public init(store: MushafReaderStore) {
@@ -445,7 +445,6 @@ public struct QuickJumpSheetView: View {
                 }
             }
             .onAppear {
-                pageInput = "\(store.currentPage)"
                 if let currentSurah = MushafMetadata.surahOnPageFallback(
                     store.currentPage,
                     surahs: store.surahs,
@@ -674,6 +673,8 @@ public struct QuickJumpSheetView: View {
         let parsedPage = UInt16(QuickJumpParser.normalizeDigits(pageInput))
         let isValidPage = parsedPage.map { (1...store.totalPages).contains($0) } ?? false
         let rangeStr = "\(localizedDigits(1))–\(localizedDigits(Int(store.totalPages)))"
+        let currentPageHint = localizedDigits(Int(store.currentPage))
+        let pagePlaceholder = isRTL ? "مثلاً \(currentPageHint)" : "e.g. \(currentPageHint)"
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -683,12 +684,34 @@ public struct QuickJumpSheetView: View {
                         .tracking(headerTracking)
                         .foregroundStyle(theme.sectionLabelColor)
                     HStack(spacing: 10) {
-                        TextField(rangeStr, text: $pageInput)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityIdentifier("quick_jump_page_input")
+                        HStack(spacing: 6) {
+                            TextField(pagePlaceholder, text: $pageInput)
+                                #if os(iOS)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
+                                .foregroundStyle(theme.text)
+                                .accessibilityIdentifier("quick_jump_page_input")
+
+                            if !pageInput.isEmpty {
+                                Button {
+                                    pageInput = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(theme.textSecondary.opacity(0.75))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(t("common:actions.clear", fallbackEn: "Clear", fallbackAr: "مسح"))
+                                .accessibilityIdentifier("quick_jump_page_clear")
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(theme.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(theme.sheetCardBorder, lineWidth: 1)
+                        )
 
                         Button(t("common:keyboard.menus.go", fallbackEn: "Go", fallbackAr: "انتقال")) {
                             if let p = parsedPage, isValidPage {
@@ -918,12 +941,34 @@ public struct QuickJumpSheetView: View {
                         Text("\(t("common:terms.ayah", fallbackEn: "Ayah", fallbackAr: "آية")) (\(ayahRangeStr))")
                             .font(BayaanFont.ui(size: 13.5, weight: .medium, language: activeLanguage))
                             .foregroundStyle(theme.textSecondary)
-                        TextField(ayahRangeStr, text: $ayahNumberInput)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityIdentifier("quick_jump_ayah_input")
+                        HStack(spacing: 6) {
+                            TextField(ayahRangeStr, text: $ayahNumberInput)
+                                #if os(iOS)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
+                                .foregroundStyle(theme.text)
+                                .accessibilityIdentifier("quick_jump_ayah_input")
+
+                            if !ayahNumberInput.isEmpty {
+                                Button {
+                                    ayahNumberInput = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(theme.textSecondary.opacity(0.75))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(t("common:actions.clear", fallbackEn: "Clear", fallbackAr: "مسح"))
+                                .accessibilityIdentifier("quick_jump_ayah_clear")
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(theme.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(theme.sheetCardBorder, lineWidth: 1)
+                        )
                         Button(isRTL ? "فتح" : "Open") {
                             if let ayah = parsedAyah, isValidAyah {
                                 let vk = VerseKey(surah: selectedAyahSurah, ayah: ayah)

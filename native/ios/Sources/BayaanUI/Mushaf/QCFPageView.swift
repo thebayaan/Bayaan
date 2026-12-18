@@ -605,6 +605,11 @@ public struct QCFPageView: View {
         let needsMono: Bool
         let widthInt: Int
         let heightInt: Int
+        let padTopInt: Int
+        let padBottomInt: Int
+        let padHInt: Int
+        let marginLeftInt: Int
+        let centerOpeningPages: Bool
         let retryNonce: Int
     }
 
@@ -617,11 +622,18 @@ public struct QCFPageView: View {
                 needsMono: model.needsMonoOverrideFont,
                 widthInt: Int(size.width.rounded()),
                 heightInt: Int(size.height.rounded()),
+                padTopInt: Int(model.pagePaddingTop.rounded()),
+                padBottomInt: Int(model.pagePaddingBottom.rounded()),
+                padHInt: Int(model.pagePaddingHorizontal.rounded()),
+                marginLeftInt: Int(model.contentMarginLeft.rounded()),
+                centerOpeningPages: model.centerOpeningPages,
                 retryNonce: retryNonce
             )
 
             ZStack {
-                model.themeSpec.background
+                if model.drawsBackground {
+                    model.themeSpec.background
+                }
 
                 #if os(iOS)
                 if let snapshot, snapshot.pageNumber == model.pageNumber {
@@ -830,6 +842,8 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
     private var snapshot: QCFPreparedPageSnapshot?
     private var model: QCFPageRenderModel?
     private var isDraggingSelection: Bool = false
+    private var cachedBasmalaFontSize: CGFloat = 0
+    private var cachedBasmalaCTFont: CTFont?
 
     public var onToggleImmersive: (() -> Void)?
     public var onTapRecitationMark: ((RecitationMistakeSelection) -> Void)?
@@ -1313,6 +1327,9 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }()
 
         ctx.saveGState()
+        // CoreGraphics `saveGState()` does NOT save/restore `textMatrix`: reset to `.identity` so
+        // preceding `NSAttributedString.draw` (e.g. `drawBasmala`) never offsets QCF glyphs (`RC-06`).
+        ctx.textMatrix = .identity
         ctx.setShouldSmoothFonts(false)
         ctx.translateBy(x: 0, y: line.baseline)
         ctx.scaleBy(x: 1.0, y: -1.0)
@@ -1482,6 +1499,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
         if let dividerFont = banner.dividerFont, banner.dividerGlyph != 0 {
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.translateBy(x: centerX, y: centerY)
             ctx.scaleBy(x: 1, y: -0.85)
             ctx.setFillColor(dividerColor)
@@ -1496,6 +1514,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.translateBy(x: centerX, y: centerY)
             ctx.scaleBy(x: 1, y: -1)
             var gid = banner.nameGlyph
@@ -1520,8 +1539,17 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         textColor: UIColor,
         resolver: BayaanAssetResolver
     ) {
-        let basmSize = (contentWidth / 17000.0) * 1000.0 * 0.9
-        guard let ct = resolver.ctFont(filename: "DigitalKhattFont.otf", size: max(12, basmSize)) else { return }
+        let basmSize = max(12, (contentWidth / 17000.0) * 1000.0 * 0.9)
+        let ct: CTFont
+        if let existing = cachedBasmalaCTFont, abs(cachedBasmalaFontSize - basmSize) < 0.05 {
+            ct = existing
+        } else if let created = resolver.ctFont(filename: "DigitalKhattFont.otf", size: basmSize) {
+            cachedBasmalaFontSize = basmSize
+            cachedBasmalaCTFont = created
+            ct = created
+        } else {
+            return
+        }
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.baseWritingDirection = .rightToLeft
@@ -1530,7 +1558,11 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             attributes: [.font: ct, .foregroundColor: textColor, .paragraphStyle: para]
         )
         let sz = attr.size()
+        ctx.saveGState()
         attr.draw(in: CGRect(x: centerX - sz.width * 0.5, y: yTop + (lineHeight - sz.height) * 0.5, width: sz.width + 4, height: sz.height + 4))
+        ctx.restoreGState()
+        // `NSAttributedString.draw(in:)` mutates CoreGraphics `textMatrix`, which `restoreGState` does NOT undo.
+        ctx.textMatrix = .identity
     }
 }
 #endif

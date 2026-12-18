@@ -105,6 +105,8 @@ public struct TabletPlayerLayout: View {
     public let onOpenVerseStudy: (VerseSelectionPayload) -> Void
     public let onGoToReciter: ((String) -> Void)?
     public let onDismiss: (() -> Void)?
+    public let activeTranslationIds: [String]
+    public let tajweedEnabled: Bool
 
     @State private var activePane: TabletPlayerPane
     @State private var showPlayedInQueue: Bool = false
@@ -131,7 +133,9 @@ public struct TabletPlayerLayout: View {
         onOpenMushafLayout: (() -> Void)? = nil,
         onOpenVerseStudy: @escaping (VerseSelectionPayload) -> Void,
         onGoToReciter: ((String) -> Void)? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        activeTranslationIds: [String] = ["saheeh"],
+        tajweedEnabled: Bool = false
     ) {
         self.player = player
         self.engine = engine
@@ -152,6 +156,8 @@ public struct TabletPlayerLayout: View {
         self.onOpenVerseStudy = onOpenVerseStudy
         self.onGoToReciter = onGoToReciter
         self.onDismiss = onDismiss
+        self.activeTranslationIds = activeTranslationIds
+        self.tajweedEnabled = tajweedEnabled
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -303,6 +309,8 @@ public struct TabletPlayerLayout: View {
             showTranslation: showTranslation,
             showWordByWord: showWordByWord,
             arabicFontSize: arabicFontSize,
+            activeTranslationIds: activeTranslationIds,
+            tajweedEnabled: tajweedEnabled,
             bottomInset: bottomInset,
             followAlongUserScrolled: $followAlongUserScrolled,
             onEditUploadDetails: optionsPayload.onEditDetails,
@@ -647,9 +655,9 @@ public struct TabletPlayerLayout: View {
 
     private func transportRow(spread: Bool) -> some View {
         let isLoading = player.currentPlaybackStatus == .loading
-        let showSpinner = isLoading || player.currentPlaybackStatus == .buffering || player.isBuffering
+        let showSpinner = player.showBufferingSpinner
         let canNext = player.capabilities.canNext && !isLoading
-        let isPlaying = player.isActivelyPlaying
+        let isPlaying = player.isActivelyPlaying || isLoading
         let fifteenDigits = ListeningFormatting.localizeDigits("15", language: language)
         let skipBackLabel = BayaanPlayerStudyL10n.tWith(
             "player:a11y.skipBack",
@@ -844,13 +852,13 @@ public struct TabletPlayerLayout: View {
     }
 
     private var ambientToolControl: some View {
-        let active = player.ambientMixer.isMasterEnabled
+        let hasSelectedSound = player.ambientMixer.isMasterEnabled || player.ambientMixer.preferredTrack != nil
         return tabletToolButton(
-            selected: active,
+            selected: hasSelectedSound,
             accessibilityLabel: tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"),
             identifier: "player_ambient_button"
         ) { color in
-            BayaanIconView(.ambient, size: 20, color: color, filled: active)
+            BayaanIconView(.ambient, size: 20, color: color, filled: hasSelectedSound)
         } action: {
             showAmbientPopover.toggle()
         }
@@ -862,7 +870,7 @@ public struct TabletPlayerLayout: View {
                     player.isActivelyPlaying || player.currentPlaybackStatus == .loading
                 }
             )
-            .frame(width: 380, height: player.ambientMixer.isMasterEnabled ? 410 : 320)
+            .frame(width: 380, height: hasSelectedSound ? 410 : 320)
             .background(theme.background)
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
             .environment(\.bayaanLanguage, language)
@@ -1097,7 +1105,7 @@ private struct TabletPlayerReciterPane: View {
                                 player.playSurah(
                                     surah,
                                     reciterId: reciter.id,
-                                    reciterName: reciter.name,
+                                    reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
                                     rewayahId: stream.id,
                                     audioBaseUrl: stream.serverUrl,
                                     rewayahSubtitle: stream.displayName
@@ -1735,6 +1743,8 @@ private struct TabletTextPaneView: View {
     let showTranslation: Bool
     let showWordByWord: Bool
     let arabicFontSize: CGFloat
+    let activeTranslationIds: [String]
+    let tajweedEnabled: Bool
     let bottomInset: CGFloat
     @Binding var followAlongUserScrolled: Bool
     let onEditUploadDetails: (() -> Void)?
@@ -1797,6 +1807,8 @@ private struct TabletTextPaneView: View {
                 showTranslation: showTranslation,
                 showWordByWord: showWordByWord,
                 arabicFontSize: arabicFontSize,
+                activeTranslationIds: activeTranslationIds,
+                tajweedEnabled: tajweedEnabled,
                 topInset: 12,
                 bottomInset: bottomInset,
                 horizontalPadding: 0,

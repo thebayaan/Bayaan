@@ -13,9 +13,14 @@ import SwiftUI
 public final class MushafFontLoader: @unchecked Sendable {
     public static let shared = MushafFontLoader()
 
+    private struct RegisteredFontEntry {
+        let postScriptName: String
+        let cgFont: CGFont
+    }
+
     private let lock = NSLock()
     private let maxCachedFonts = 24
-    private var registeredPostScriptNames: [String: String] = [:]
+    private var registeredFonts: [String: RegisteredFontEntry] = [:]
     private var accessOrder: [String] = []
     private var extraSearchRoots: [URL] = []
 
@@ -61,9 +66,9 @@ public final class MushafFontLoader: @unchecked Sendable {
     public func registerBundledFontIfNeeded(filename: String) -> String? {
         let cacheKey = "bundled:\(filename.lowercased())"
         if let cached = lock.withLock({ () -> String? in
-            guard let name = registeredPostScriptNames[cacheKey] else { return nil }
+            guard let entry = registeredFonts[cacheKey] else { return nil }
             touchLRU(cacheKey)
-            return name
+            return entry.postScriptName
         }) {
             return cached
         }
@@ -76,9 +81,10 @@ public final class MushafFontLoader: @unchecked Sendable {
         guard let psName = cgFont.postScriptName as String?, !psName.isEmpty else {
             return nil
         }
-        lock.withLock {
-            storeLRU(key: cacheKey, postScriptName: psName)
+        let evicted = lock.withLock {
+            storeLRU(key: cacheKey, postScriptName: psName, cgFont: cgFont)
         }
+        Self.unregisterFonts(evicted)
         return psName
     }
 
@@ -195,10 +201,17 @@ public final class MushafFontLoader: @unchecked Sendable {
     }
 
     public func clearCache() {
-        lock.withLock {
-            registeredPostScriptNames.removeAll()
+        let evicted: [CGFont] = lock.withLock {
+            var seenPS = Set<String>()
+            var fonts: [CGFont] = []
+            for entry in registeredFonts.values where seenPS.insert(entry.postScriptName).inserted {
+                fonts.append(entry.cgFont)
+            }
+            registeredFonts.removeAll()
             accessOrder.removeAll()
+            return fonts
         }
+        Self.unregisterFonts(evicted)
     }
 
     public func candidatePaths(
@@ -249,9 +262,9 @@ public final class MushafFontLoader: @unchecked Sendable {
 
     private func resolvePostScriptName(cacheKey: String, candidates: [String]) -> String? {
         if let cached = lock.withLock({ () -> String? in
-            guard let name = registeredPostScriptNames[cacheKey] else { return nil }
+            guard let entry = registeredFonts[cacheKey] else { return nil }
             touchLRU(cacheKey)
-            return name
+            return entry.postScriptName
         }) {
             return cached
         }
@@ -261,18 +274,19 @@ public final class MushafFontLoader: @unchecked Sendable {
             for root in roots {
                 let candidateURL = root.appendingPathComponent(rel)
                 if FileManager.default.fileExists(atPath: candidateURL.path),
-                   let psName = registerFontFile(at: candidateURL) {
-                    lock.withLock {
-                        storeLRU(key: cacheKey, postScriptName: psName)
+                   let registered = registerFontFile(at: candidateURL) {
+                    let evicted = lock.withLock {
+                        storeLRU(key: cacheKey, postScriptName: registered.postScriptName, cgFont: registered.cgFont)
                     }
-                    return psName
+                    Self.unregisterFonts(evicted)
+                    return registered.postScriptName
                 }
             }
         }
         return nil
     }
 
-    private func registerFontFile(at url: URL) -> String? {
+    private func registerFontFile(at url: URL) -> RegisteredFontEntry? {
         guard let provider = CGDataProvider(url: url as CFURL),
               let cgFont = CGFont(provider)
         else {
@@ -281,8 +295,8 @@ public final class MushafFontLoader: @unchecked Sendable {
 
         var error: Unmanaged<CFError>?
         _ = CTFontManagerRegisterGraphicsFont(cgFont, &error)
-        if let psName = cgFont.postScriptName as String? {
-            return psName
+        if let psName = cgFont.postScriptName as String?, !psName.isEmpty {
+            return RegisteredFontEntry(postScriptName: psName, cgFont: cgFont)
         }
         return nil
     }
@@ -311,12 +325,26 @@ public final class MushafFontLoader: @unchecked Sendable {
         accessOrder.append(key)
     }
 
-    private func storeLRU(key: String, postScriptName: String) {
-        registeredPostScriptNames[key] = postScriptName
+    private func storeLRU(key: String, postScriptName: String, cgFont: CGFont) -> [CGFont] {
+        registeredFonts[key] = RegisteredFontEntry(postScriptName: postScriptName, cgFont: cgFont)
         touchLRU(key)
+        var evictedToUnregister: [CGFont] = []
         while accessOrder.count > maxCachedFonts {
             let eldest = accessOrder.removeFirst()
-            registeredPostScriptNames.removeValue(forKey: eldest)
+            if let evicted = registeredFonts.removeValue(forKey: eldest) {
+                let stillReferenced = registeredFonts.values.contains { $0.postScriptName == evicted.postScriptName }
+                if !stillReferenced {
+                    evictedToUnregister.append(evicted.cgFont)
+                }
+            }
+        }
+        return evictedToUnregister
+    }
+
+    private static func unregisterFonts(_ fonts: [CGFont]) {
+        for cgFont in fonts {
+            var error: Unmanaged<CFError>?
+            _ = CTFontManagerUnregisterGraphicsFont(cgFont, &error)
         }
     }
 }
@@ -381,6 +409,7 @@ public final class QCFV4FontCache: @unchecked Sendable {
     private var lruOrder: [String] = []
     private var didSweepLegacy = false
     private var inFlightDownloads: [UInt16: [CheckedContinuation<String, Error>]] = [:]
+    private var prefetchTask: Task<Void, Never>?
 
     public init() {}
 
@@ -432,10 +461,14 @@ public final class QCFV4FontCache: @unchecked Sendable {
 
     /// Clears all in-memory `CGFont` typefaces (invoked on memory warning).
     public func clearMemoryCache() {
-        lock.withLock {
+        let pendingPrefetch: Task<Void, Never>? = lock.withLock {
             cache.removeAll(keepingCapacity: false)
             lruOrder.removeAll(keepingCapacity: false)
+            let task = prefetchTask
+            prefetchTask = nil
+            return task
         }
+        pendingPrefetch?.cancel()
     }
 
     /// Runs the legacy `QCF2\d{3}\.ttf(\.download)?` sweep at most once per app session off-main.
@@ -539,7 +572,8 @@ public final class QCFV4FontCache: @unchecked Sendable {
         }.value
     }
 
-    /// Prefetches neighbor pages `[+1, -1, +2, -2, +3, -3]` at `.utility` priority.
+    /// Prefetches neighbor pages `[+1, -1, +2, -2, +3, -3]` at `.utility` priority,
+    /// cancelling any superseded prefetch task from earlier pages during fast swipes.
     public func prefetchNeighbors(
         around page: UInt16,
         variant: QcfFontVariantKind,
@@ -553,19 +587,25 @@ public final class QCFV4FontCache: @unchecked Sendable {
             return UInt16(next)
         }
         let docsDir = documentsDir ?? Self.defaultDocumentsDirectory().path
-        Task.detached(priority: .utility) { [self] in
-            for target in targets {
-                if Task.isCancelled { return }
-                if self.peekTypeface(page: target, variant: variant) != nil { continue }
-                _ = try? await self.ensureTypeface(
-                    page: target,
-                    variant: variant,
-                    dataSource: dataSource,
-                    downloadExecutor: downloadExecutor,
-                    documentsDir: docsDir
-                )
+        let previousTask: Task<Void, Never>? = lock.withLock {
+            let prev = prefetchTask
+            let nextTask = Task.detached(priority: .utility) { [self] in
+                for target in targets {
+                    if Task.isCancelled { return }
+                    if self.peekTypeface(page: target, variant: variant) != nil { continue }
+                    _ = try? await self.ensureTypeface(
+                        page: target,
+                        variant: variant,
+                        dataSource: dataSource,
+                        downloadExecutor: downloadExecutor,
+                        documentsDir: docsDir
+                    )
+                }
             }
+            prefetchTask = nextTask
+            return prev
         }
+        previousTask?.cancel()
     }
 
     // MARK: - Private M1 Download Executor Bridge & LRU Eviction

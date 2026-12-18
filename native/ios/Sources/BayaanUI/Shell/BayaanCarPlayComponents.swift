@@ -1,4 +1,5 @@
 import BayaanCoreModels
+import CryptoKit
 import Foundation
 import Observation
 #if os(iOS) && canImport(UIKit)
@@ -48,9 +49,12 @@ public final class BayaanCarSnapshotController {
     public private(set) var searchRecents: [CarItemModel] = []
     public private(set) var isCarConnected: Bool = false
 
+    private static let diskQueue = DispatchQueue(label: "com.bayaan.car.disk", qos: .utility)
+
     private let storageDirectoryURL: URL?
     private var lastWrittenSnapshotJson: String?
     private var lastSnapshotSearchRecentIds: [String] = []
+    private var hasMutatedSearchRecents: Bool = false
     private var debounceTask: Task<Void, Never>?
     private var periodicRefreshTask: Task<Void, Never>?
 
@@ -69,7 +73,7 @@ public final class BayaanCarSnapshotController {
                 .first?
                 .appendingPathComponent(Self.snapshotDirectoryName, isDirectory: true)
         }
-        self.searchRecents = loadPersistedSearchRecents()
+        loadPersistedSearchRecentsAsync()
     }
 
     // MARK: - Connection Lifecycle
@@ -88,6 +92,8 @@ public final class BayaanCarSnapshotController {
             _ = refreshSnapshot(forceNotify: true)
             startPeriodicRefreshTimer()
         } else {
+            debounceTask?.cancel()
+            debounceTask = nil
             periodicRefreshTask?.cancel()
             periodicRefreshTask = nil
         }
@@ -98,11 +104,39 @@ public final class BayaanCarSnapshotController {
     @discardableResult
     public func refreshSnapshot(
         time: LocalTimeContext = .now(),
-        forceNotify: Bool = false
+        forceNotify: Bool = false,
+        allowWhenDisconnected: Bool = false
     ) -> CarSnapshotModel? {
+        guard isCarConnected || allowWhenDisconnected else {
+            return latestSnapshot
+        }
         guard let snapshot = try? engine.carBuildSnapshot(time: time) else {
             return latestSnapshot
         }
+        applyBuiltSnapshot(snapshot, forceNotify: forceNotify)
+        return snapshot
+    }
+
+    /// Builds the Rust CarPlay snapshot off `@MainActor` and persists `snapshot.json` on a background queue.
+    @discardableResult
+    public func refreshSnapshotAsync(
+        time: LocalTimeContext = .now(),
+        forceNotify: Bool = false,
+        allowWhenDisconnected: Bool = false
+    ) async -> CarSnapshotModel? {
+        guard isCarConnected || allowWhenDisconnected else {
+            return latestSnapshot
+        }
+        let engineRef = self.engine
+        let snapshot = await Task.detached(priority: .utility) {
+            try? engineRef.carBuildSnapshot(time: time)
+        }.value
+        guard let snapshot else { return latestSnapshot }
+        applyBuiltSnapshot(snapshot, forceNotify: forceNotify)
+        return snapshot
+    }
+
+    private func applyBuiltSnapshot(_ snapshot: CarSnapshotModel, forceNotify: Bool) {
         latestSnapshot = snapshot
         mergeSearchRecents(from: snapshot)
 
@@ -111,14 +145,16 @@ public final class BayaanCarSnapshotController {
            !snapshot.snapshotJson.isEmpty,
            snapshot.snapshotJson != lastWrittenSnapshotJson
         {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let fileURL = dir.appendingPathComponent(Self.snapshotFilename)
-            if let data = snapshot.snapshotJson.data(using: .utf8) {
-                do {
-                    try data.write(to: fileURL, options: .atomic)
-                    lastWrittenSnapshotJson = snapshot.snapshotJson
-                    wroteNewBytes = true
-                } catch {}
+            lastWrittenSnapshotJson = snapshot.snapshotJson
+            wroteNewBytes = true
+            let json = snapshot.snapshotJson
+            let filename = Self.snapshotFilename
+            Self.diskQueue.async {
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let fileURL = dir.appendingPathComponent(filename)
+                if let data = json.data(using: .utf8) {
+                    try? data.write(to: fileURL, options: .atomic)
+                }
             }
         }
 
@@ -132,22 +168,25 @@ public final class BayaanCarSnapshotController {
                 object: self
             )
         }
-        return snapshot
     }
 
     /// 2-second debounced refresh matching `develop-ref/services/car/carSnapshot.ts`.
+    /// Strict no-op while CarPlay is disconnected (snapshot rebuilds cleanly on CarPlay connect).
     public func scheduleRefresh(delayMilliseconds: UInt64 = 2_000) {
         debounceTask?.cancel()
+        debounceTask = nil
+        guard isCarConnected else { return }
         debounceTask = Task { @MainActor [weak self] in
             if delayMilliseconds > 0 {
                 try? await Task.sleep(for: .milliseconds(Int64(delayMilliseconds)))
             }
-            guard !Task.isCancelled, let self else { return }
-            _ = self.refreshSnapshot(forceNotify: true)
+            guard !Task.isCancelled, let self, self.isCarConnected else { return }
+            _ = await self.refreshSnapshotAsync(forceNotify: true)
         }
     }
 
     public func notifyPlaybackChanged() {
+        guard isCarConnected else { return }
         NotificationCenter.default.post(
             name: BayaanCarPlayNotifications.playbackStateDidUpdate,
             object: self
@@ -208,6 +247,7 @@ public final class BayaanCarSnapshotController {
     // MARK: - 6 CarPlay Search Recents Ring Buffer
 
     public func recordSearchRecent(_ item: CarItemModel) {
+        hasMutatedSearchRecents = true
         var next = searchRecents.filter { $0.id != item.id }
         next.insert(item, at: 0)
         if next.count > Self.maxSearchRecents {
@@ -222,6 +262,7 @@ public final class BayaanCarSnapshotController {
     }
 
     public func clearSearchRecents() {
+        hasMutatedSearchRecents = true
         searchRecents = []
         persistSearchRecents([])
         NotificationCenter.default.post(
@@ -257,21 +298,33 @@ public final class BayaanCarSnapshotController {
         }
     }
 
-    private func loadPersistedSearchRecents() -> [CarItemModel] {
-        guard let dir = storageDirectoryURL else { return [] }
-        let url = dir.appendingPathComponent(Self.searchRecentsFilename)
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode([CarItemModel].self, from: data)
-        else { return [] }
-        return Array(decoded.prefix(Self.maxSearchRecents))
+    private func loadPersistedSearchRecentsAsync() {
+        guard let dir = storageDirectoryURL else { return }
+        let filename = Self.searchRecentsFilename
+        let cap = Self.maxSearchRecents
+        Self.diskQueue.async { [weak self] in
+            let url = dir.appendingPathComponent(filename)
+            guard let data = try? Data(contentsOf: url),
+                  let decoded = try? JSONDecoder().decode([CarItemModel].self, from: data)
+            else { return }
+            let loaded = Array(decoded.prefix(cap))
+            guard !loaded.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.hasMutatedSearchRecents, self.searchRecents.isEmpty else { return }
+                self.searchRecents = loaded
+            }
+        }
     }
 
     private func persistSearchRecents(_ items: [CarItemModel]) {
         guard let dir = storageDirectoryURL else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(Self.searchRecentsFilename)
-        if let data = try? JSONEncoder().encode(items) {
-            try? data.write(to: url, options: .atomic)
+        let filename = Self.searchRecentsFilename
+        Self.diskQueue.async {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(filename)
+            if let data = try? JSONEncoder().encode(items) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 
@@ -356,7 +409,7 @@ public final class BayaanCarSnapshotController {
         player: BayaanAudioPlayer
     ) {
         if isSystem {
-            let snapshot = latestSnapshot ?? refreshSnapshot()
+            let snapshot = latestSnapshot ?? refreshSnapshot(allowWhenDisconnected: true)
             guard let spec = snapshot?.systemPlaylists.first(where: { $0.id == playlistId }) else {
                 return
             }
@@ -463,7 +516,7 @@ public final class BayaanCarSnapshotController {
     }
 
     private func playRandom(player: BayaanAudioPlayer) {
-        let snapshot = latestSnapshot ?? refreshSnapshot()
+        let snapshot = latestSnapshot ?? refreshSnapshot(allowWhenDisconnected: true)
         let surahId = snapshot?.surahOfTheDay ?? UInt16.random(in: 1 ... 114)
         let reciterId = snapshot?.topReciterId
             ?? snapshot?.reciters.first?.id
@@ -525,7 +578,7 @@ public final class BayaanCarSnapshotController {
                 // 15-minute situational refresh while connected (`develop-ref/services/car/carSnapshot.ts`)
                 try? await Task.sleep(for: .seconds(15 * 60))
                 guard !Task.isCancelled, let self, self.isCarConnected else { break }
-                _ = self.refreshSnapshot(forceNotify: true)
+                _ = await self.refreshSnapshotAsync(forceNotify: true)
             }
         }
     }
@@ -538,10 +591,10 @@ public final class BayaanCarSnapshotController {
 public final class BayaanCarArtworkCache {
     public static let shared = BayaanCarArtworkCache()
 
-    private static let pixelSize: CGFloat = 256
-    private static let cornerRatio: CGFloat = 12.0 / 46.0
+    private nonisolated static let pixelSize: CGFloat = 256
+    private nonisolated static let cornerRatio: CGFloat = 12.0 / 46.0
     private static let failureBackoffSeconds: TimeInterval = 60
-    private static let maxDiskEntries = 200
+    private nonisolated static let maxDiskEntries = 200
 
     private let memoryCache = NSCache<NSString, UIImage>()
     private var failedUntil: [String: Date] = [:]
@@ -550,12 +603,20 @@ public final class BayaanCarArtworkCache {
 
     private init() {
         memoryCache.countLimit = 180
+        memoryCache.totalCostLimit = 16 * 1024 * 1024 // 16 MB decoded tile ceiling
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-        let dir = caches?.appendingPathComponent("bayaan-car/artwork", isDirectory: true)
-        if let dir {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        self.diskDirectory = dir
+        self.diskDirectory = caches?.appendingPathComponent("bayaan-car/artwork", isDirectory: true)
+    }
+
+    /// Purges in-memory CarPlay tile bitmaps under memory pressure.
+    public func clearMemoryCaches() {
+        memoryCache.removeAllObjects()
+    }
+
+    /// Deterministic cross-launch SHA-256 hex digest (replaces per-process randomized `String.hashValue`).
+    public nonisolated static func stableCacheKeyHash(_ input: String) -> String {
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Returns a crisp 256×256 image immediately for local/monogram/icon tiles or cached URLs,
@@ -583,7 +644,7 @@ public final class BayaanCarArtworkCache {
             if uri.hasPrefix("http://") || uri.hasPrefix("https://") {
                 return remoteImage(
                     urlString: uri,
-                    cacheKey: "asset_\(uri.hashValue)",
+                    cacheKey: "asset_\(Self.stableCacheKeyHash(uri))",
                     placeholder: renderIconTile(name: .playlist, hex: nil, isDark: isDark),
                     onLoaded: onLoaded
                 )
@@ -607,7 +668,7 @@ public final class BayaanCarArtworkCache {
             let placeholder = renderIconTile(name: .reciters, hex: nil, isDark: isDark)
             return remoteImage(
                 urlString: urlString,
-                cacheKey: "url_\(abs(urlString.hashValue))",
+                cacheKey: "url_\(Self.stableCacheKeyHash(urlString))",
                 placeholder: placeholder,
                 onLoaded: onLoaded
             )
@@ -623,10 +684,6 @@ public final class BayaanCarArtworkCache {
         if let cached = memoryCache.object(forKey: cacheKey as NSString) {
             return cached
         }
-        if let disk = loadFromDisk(key: cacheKey) {
-            memoryCache.setObject(disk, forKey: cacheKey as NSString)
-            return disk
-        }
         if let retryAfter = failedUntil[cacheKey], retryAfter > Date() {
             return placeholder
         }
@@ -635,22 +692,34 @@ public final class BayaanCarArtworkCache {
         }
 
         inFlight.insert(cacheKey)
+        let diskDir = diskDirectory
         Task { @MainActor [weak self] in
-            let fetchedData: Data? = await Task.detached(priority: .utility) {
+            // Perform disk lookup, network fetch, rounded tile render, PNG encode, atomic write,
+            // and disk cache pruning completely off `@MainActor`.
+            let loadedImage: UIImage? = await Task.detached(priority: .utility) {
+                if let disk = Self.loadFromDiskOffMain(dir: diskDir, key: cacheKey) {
+                    return disk
+                }
                 guard let (data, response) = try? await URLSession.shared.data(from: url),
                       let http = response as? HTTPURLResponse,
-                      (200 ... 299).contains(http.statusCode)
+                      (200 ... 299).contains(http.statusCode),
+                      let raw = UIImage(data: data)
                 else { return nil }
-                return data
+                let tile = Self.roundedTileOffMain(from: raw)
+                Self.saveToDiskOffMain(tile, dir: diskDir, key: cacheKey)
+                return tile
             }.value
 
             guard let self else { return }
             self.inFlight.remove(cacheKey)
-            if let fetchedData, let raw = UIImage(data: fetchedData) {
-                let loaded = self.roundedTile(from: raw)
-                self.memoryCache.setObject(loaded, forKey: cacheKey as NSString)
-                self.saveToDisk(loaded, key: cacheKey)
-                onLoaded?(loaded)
+            if let loadedImage {
+                self.memoryCache.setObject(
+                    loadedImage,
+                    forKey: cacheKey as NSString,
+                    cost: Self.estimatedImageCost(loadedImage)
+                )
+                self.failedUntil.removeValue(forKey: cacheKey)
+                onLoaded?(loadedImage)
             } else {
                 self.failedUntil[cacheKey] = Date().addingTimeInterval(Self.failureBackoffSeconds)
             }
@@ -744,6 +813,10 @@ public final class BayaanCarArtworkCache {
     }
 
     private func roundedTile(from image: UIImage) -> UIImage {
+        Self.roundedTileOffMain(from: image)
+    }
+
+    private nonisolated static func roundedTileOffMain(from image: UIImage) -> UIImage {
         let size = CGSize(width: Self.pixelSize, height: Self.pixelSize)
         let rect = CGRect(origin: .zero, size: size)
         let radius = Self.pixelSize * Self.cornerRatio
@@ -757,6 +830,14 @@ public final class BayaanCarArtworkCache {
             let origin = CGPoint(x: (size.width - scaled.width) / 2, y: (size.height - scaled.height) / 2)
             image.draw(in: CGRect(origin: origin, size: scaled))
         }
+    }
+
+    private nonisolated static func estimatedImageCost(_ image: UIImage) -> Int {
+        if let cg = image.cgImage {
+            return max(1, cg.bytesPerRow * cg.height)
+        }
+        let dim = Int(Self.pixelSize)
+        return dim * dim * 4
     }
 
     private func drawTile(backgroundColor: UIColor, overlay: (CGRect) -> Void) -> UIImage {
@@ -786,23 +867,24 @@ public final class BayaanCarArtworkCache {
         return UIColor(red: r, green: g, blue: b, alpha: 1.0)
     }
 
-    private func loadFromDisk(key: String) -> UIImage? {
-        guard let dir = diskDirectory else { return nil }
+    private nonisolated static func loadFromDiskOffMain(dir: URL?, key: String) -> UIImage? {
+        guard let dir else { return nil }
         let safe = key.replacingOccurrences(of: "/", with: "_")
         let file = dir.appendingPathComponent("\(safe).png")
         guard let data = try? Data(contentsOf: file) else { return nil }
         return UIImage(data: data)
     }
 
-    private func saveToDisk(_ image: UIImage, key: String) {
-        guard let dir = diskDirectory, let png = image.pngData() else { return }
+    private nonisolated static func saveToDiskOffMain(_ image: UIImage, dir: URL?, key: String) {
+        guard let dir, let png = image.pngData() else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = key.replacingOccurrences(of: "/", with: "_")
         let file = dir.appendingPathComponent("\(safe).png")
         try? png.write(to: file, options: .atomic)
-        pruneDiskIfNeeded(in: dir)
+        pruneDiskIfNeededOffMain(in: dir)
     }
 
-    private func pruneDiskIfNeeded(in dir: URL) {
+    private nonisolated static func pruneDiskIfNeededOffMain(in dir: URL) {
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: [.contentModificationDateKey],

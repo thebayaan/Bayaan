@@ -81,18 +81,19 @@ public enum BayaanKeyMenuId: String, CaseIterable, Hashable, Codable, Sendable, 
     }
 
     public func localizedTitle(engine: (any BayaanEngineProtocol)?) -> String {
+        let isArabic = engine?.currentLanguage() == .ar
         let key: String
         let fallback: String
         switch self {
         case .playback:
             key = "common:keyboard.menus.playback"
-            fallback = "Playback"
+            fallback = isArabic ? "التشغيل" : "Playback"
         case .go:
             key = "common:keyboard.menus.go"
-            fallback = "Go"
+            fallback = isArabic ? "انتقال" : "Go"
         case .reader:
             key = "common:keyboard.menus.reader"
-            fallback = "Reader"
+            fallback = isArabic ? "القارئ" : "Reader"
         }
         guard let engine else { return fallback }
         let translated = engine.translate(key)
@@ -307,8 +308,16 @@ public final class BayaanKeyCommandRegistry {
         onStep: @escaping @MainActor (Int) -> Void
     ) {
         if active {
-            let nextTitle = localizedKeyTitle("sheets:wordView.nextWord", fallback: "Next word")
-            let prevTitle = localizedKeyTitle("sheets:wordView.previousWord", fallback: "Previous word")
+            let nextTitle = localizedKeyTitle(
+                "sheets:wordView.nextWord",
+                fallback: "Next word",
+                arFallback: "الكلمة التالية"
+            )
+            let prevTitle = localizedKeyTitle(
+                "sheets:wordView.previousWord",
+                fallback: "Previous word",
+                arFallback: "الكلمة السابقة"
+            )
             setLayer(
                 .wordStudy,
                 bindings: [
@@ -381,11 +390,17 @@ public final class BayaanKeyCommandRegistry {
         return true
     }
 
-    public func localizedKeyTitle(_ key: String, fallback: String) -> String {
-        guard let engine = engineRef else { return fallback }
+    public func localizedKeyTitle(
+        _ key: String,
+        fallback: String,
+        arFallback: String? = nil
+    ) -> String {
+        let isArabic = engineRef?.currentLanguage() == .ar
+        let resolvedFallback = (isArabic ? arFallback : nil) ?? fallback
+        guard let engine = engineRef else { return resolvedFallback }
         let value = engine.translate(key)
-        if value.isEmpty || value == key || value.contains("keyboard.") {
-            return fallback
+        if value.isEmpty || value == key || value.contains("keyboard.") || value.contains("wordView.") {
+            return resolvedFallback
         }
         return value
     }

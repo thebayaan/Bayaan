@@ -806,6 +806,7 @@ fn is_retryable_failure(http_status: Option<u16>, error_code: &str) -> bool {
 
 #[derive(Debug, Clone)]
 struct TrackedDownload {
+    generation: u64,
     spec: DownloadSpec,
     status: DownloadStatus,
     last_emitted_ms: i64,
@@ -814,6 +815,7 @@ struct TrackedDownload {
 
 #[derive(Debug, Default)]
 struct CoordinatorInner {
+    next_generation: u64,
     tasks: HashMap<String, TrackedDownload>,
     /// Active destination path -> `task_id` index to deduplicate concurrent transfers to the same file.
     active_by_final_path: HashMap<String, String>,
@@ -877,12 +879,15 @@ impl DownloadCoordinator {
             final_path: spec.final_path.clone(),
             updated_at_ms: now_ms,
         };
+        guard.next_generation = guard.next_generation.wrapping_add(1);
+        let generation = guard.next_generation;
         guard
             .active_by_final_path
             .insert(spec.final_path.clone(), spec.task_id.clone());
         guard.tasks.insert(
             spec.task_id.clone(),
             TrackedDownload {
+                generation,
                 spec,
                 status: status.clone(),
                 last_emitted_ms: i64::MIN / 2,
@@ -912,6 +917,9 @@ impl DownloadCoordinator {
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
+        if tracked.status.state.is_terminal() {
+            return Ok(tracked.status.clone());
+        }
         tracked.status.state = DownloadState::Downloading;
         tracked.status.attempt = tracked.status.attempt.saturating_add(1);
         tracked.status.retry_after_ms = None;
@@ -969,27 +977,147 @@ impl DownloadCoordinator {
 
     /// Verifies the staged `.part` file, promotes it atomically on success (or removes it on
     /// corruption), and updates task state to `Completed` or `Failed`.
+    ///
+    /// If `cancel()` ran before or concurrently while the coordinator mutex was released for
+    /// filesystem I/O, this method never resurrects the task to `Completed`, cleans up any
+    /// newly committed file on disk, and returns the `Cancelled` status with a non-commit action.
     pub fn on_completed(
         &self,
         task_id: &str,
         header_expected_bytes: Option<u64>,
         now_ms: i64,
     ) -> BayaanResult<(DownloadCommitAction, DownloadStatus)> {
-        let spec = {
+        self.on_completed_with_commit(task_id, now_ms, |spec| {
+            commit_staged_file_atomic(spec, header_expected_bytes)
+        })
+    }
+
+    fn on_completed_with_commit<F>(
+        &self,
+        task_id: &str,
+        now_ms: i64,
+        commit_fn: F,
+    ) -> BayaanResult<(DownloadCommitAction, DownloadStatus)>
+    where
+        F: FnOnce(&DownloadSpec) -> BayaanResult<DownloadCommitAction>,
+    {
+        let (spec, expected_gen) = {
             let mut guard = self.lock()?;
-            let tracked = guard
-                .tasks
-                .get_mut(task_id)
-                .ok_or_else(|| not_found_task(task_id))?;
-            tracked.status.state = DownloadState::Verifying;
-            tracked.status.updated_at_ms = now_ms;
-            tracked.spec.clone()
+            let (state, part_path, final_path, status, generation, spec) = {
+                let tracked = guard
+                    .tasks
+                    .get_mut(task_id)
+                    .ok_or_else(|| not_found_task(task_id))?;
+                let state = tracked.status.state;
+                if state.is_terminal() {
+                    (
+                        state,
+                        tracked.spec.part_path.clone(),
+                        tracked.spec.final_path.clone(),
+                        tracked.status.clone(),
+                        tracked.generation,
+                        tracked.spec.clone(),
+                    )
+                } else {
+                    tracked.status.state = DownloadState::Verifying;
+                    tracked.status.updated_at_ms = now_ms;
+                    (
+                        state,
+                        tracked.spec.part_path.clone(),
+                        tracked.spec.final_path.clone(),
+                        tracked.status.clone(),
+                        tracked.generation,
+                        tracked.spec.clone(),
+                    )
+                }
+            };
+
+            if state == DownloadState::Cancelled {
+                let active_owns_path = guard.active_by_final_path.contains_key(&final_path);
+                drop(guard);
+                if !active_owns_path {
+                    let _ = std::fs::remove_file(&part_path);
+                }
+                return Ok((
+                    DownloadCommitAction::DeleteCorruptAndFail {
+                        part_path,
+                        reason: "operation cancelled".to_owned(),
+                    },
+                    status,
+                ));
+            }
+            if state.is_terminal() {
+                let action = match state {
+                    DownloadState::Completed => DownloadCommitAction::AlreadyComplete {
+                        final_path,
+                        verified_bytes: status.bytes_done,
+                    },
+                    _ => DownloadCommitAction::DeleteCorruptAndFail {
+                        part_path,
+                        reason: status
+                            .error_message
+                            .clone()
+                            .unwrap_or_else(|| "download already terminated".to_owned()),
+                    },
+                };
+                return Ok((action, status));
+            }
+            (spec, generation)
         };
 
         // Run filesystem I/O & SHA-256 verification outside the coordinator lock.
-        let action = commit_staged_file_atomic(&spec, header_expected_bytes)?;
+        let commit_result = commit_fn(&spec);
 
         let mut guard = self.lock()?;
+        let still_verifying_same_gen = guard.tasks.get(task_id).is_some_and(|t| {
+            t.generation == expected_gen && t.status.state == DownloadState::Verifying
+        });
+        if !still_verifying_same_gen {
+            let active_owns_path = guard.active_by_final_path.contains_key(&spec.final_path);
+            let newer_completed_same_path = guard.tasks.values().any(|t| {
+                t.spec.final_path == spec.final_path
+                    && t.status.state == DownloadState::Completed
+                    && !(t.status.task_id == task_id && t.generation == expected_gen)
+            });
+            let cancelled_status = match guard.tasks.get(task_id) {
+                Some(t) if t.generation == expected_gen => t.status.clone(),
+                _ => DownloadStatus {
+                    task_id: task_id.to_owned(),
+                    kind: spec.kind,
+                    state: DownloadState::Cancelled,
+                    bytes_done: 0,
+                    bytes_total: spec.expected_bytes,
+                    attempt: 0,
+                    retry_after_ms: None,
+                    error_code: Some("cancelled".to_owned()),
+                    error_message: Some("operation cancelled".to_owned()),
+                    final_path: spec.final_path.clone(),
+                    updated_at_ms: now_ms,
+                },
+            };
+            drop(guard);
+
+            // Remove any newly promoted file on disk so a concurrent cancel leaves zero orphans.
+            if !newer_completed_same_path
+                && let Ok(DownloadCommitAction::CommitAtomicRename { ref final_path, .. }) =
+                    commit_result
+            {
+                let _ = std::fs::remove_file(final_path);
+            }
+            if !active_owns_path {
+                let _ = std::fs::remove_file(&spec.part_path);
+            }
+
+            return Ok((
+                DownloadCommitAction::DeleteCorruptAndFail {
+                    part_path: spec.part_path,
+                    reason: "operation cancelled".to_owned(),
+                },
+                cancelled_status,
+            ));
+        }
+
+        let action = commit_result?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
@@ -1039,6 +1167,17 @@ impl DownloadCoordinator {
                 .tasks
                 .get_mut(task_id)
                 .ok_or_else(|| not_found_task(task_id))?;
+            if tracked.status.state.is_terminal() {
+                let reason = tracked
+                    .status
+                    .error_message
+                    .clone()
+                    .unwrap_or_else(|| "download already terminated".to_owned());
+                return Ok((
+                    DownloadRetryDecision::GiveUp { reason },
+                    tracked.status.clone(),
+                ));
+            }
             let attempt = tracked.status.attempt.max(1);
             let decision = self
                 .policy
@@ -1463,14 +1602,16 @@ pub const STORAGE_COLOR_UPLOADS: &str = "#FF9500";
 pub const STORAGE_COLOR_CACHE: &str = "#8E8E93";
 pub const STORAGE_COLOR_FREE: &str = "#E5E5EA";
 
-/// AsyncStorage / UserDb keys cleared by "Clear cache" (`services/player/utils/storage.ts:13-38`).
+/// AsyncStorage / UserDb / native UserDefaults keys cleared by "Clear cache"
+/// (`services/player/utils/storage.ts:13-38` + native `BayaanAudioPlayer` session key).
 ///
 /// Explicitly preserves favorite reciters, loved surahs, downloaded surahs, and user uploads.
-pub const CLEAR_PLAYER_CACHE_STORAGE_KEYS: [&str; 4] = [
+pub const CLEAR_PLAYER_CACHE_STORAGE_KEYS: [&str; 5] = [
     "player-store",
     "player-recently-played-storage",
     "@bayaan/last_track",
     "@bayaan/last_position",
+    "bayaan.mainPlayerSession.v1",
 ];
 
 /// Canonical 5 storage categories displayed in `Settings -> Storage` (`storage.tsx:284-315`).
@@ -2728,5 +2869,148 @@ mod m7_downloads_tests {
         assert_eq!(bar[2]["color_hex"].as_str(), Some(STORAGE_COLOR_UPLOADS));
         assert_eq!(bar[3]["color_hex"].as_str(), Some(STORAGE_COLOR_CACHE));
         assert_eq!(bar[4]["color_hex"].as_str(), Some(STORAGE_COLOR_FREE));
+    }
+
+    #[test]
+    fn on_completed_concurrent_cancel_after_rename_does_not_resurrect_or_leave_orphan() {
+        let dir = std::env::temp_dir().join(format!(
+            "bayaan_d2_18_interleaved_after_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+
+        let plan = plan_qcf_font_download(&dir, 42).expect("plan");
+        let spec = plan.specs[0].clone();
+        let payload = b"verified-qcf-font-payload";
+        std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+            .expect("mkdir qcf");
+        std::fs::write(&spec.part_path, payload).expect("write part");
+
+        let coord = std::sync::Arc::new(DownloadCoordinator::new());
+        coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+        coord.mark_started(&spec.task_id, 1_010).expect("start");
+
+        // Reproduce the exact resurrection race:
+        // 1. on_completed releases the mutex to run commit_staged_file_atomic (which renames .part -> final_path).
+        // 2. While unlocked, another thread calls cancel(&task_id).
+        // 3. on_completed re-acquires the mutex and MUST NOT resurrect Completed AND MUST delete final_path.
+        let coord_for_cancel = std::sync::Arc::clone(&coord);
+        let task_id_for_cancel = spec.task_id.clone();
+        let (action, status) = coord
+            .on_completed_with_commit(&spec.task_id, 1_100, move |s| {
+                let committed = commit_staged_file_atomic(s, Some(payload.len() as u64))?;
+                assert!(
+                    Path::new(&s.final_path).is_file(),
+                    "precondition: rename promoted final_path while coordinator mutex was unlocked"
+                );
+                let cancelled = coord_for_cancel
+                    .cancel(&task_id_for_cancel, 1_050)
+                    .expect("concurrent cancel");
+                assert_eq!(cancelled.state, DownloadState::Cancelled);
+                Ok(committed)
+            })
+            .expect("on_completed must not error on concurrent cancel");
+
+        assert!(
+            matches!(action, DownloadCommitAction::DeleteCorruptAndFail { .. }),
+            "cancelled commit must not report CommitAtomicRename, got {action:?}"
+        );
+        assert_eq!(status.state, DownloadState::Cancelled);
+        assert_eq!(
+            coord
+                .status(&spec.task_id)
+                .expect("status")
+                .expect("tracked")
+                .state,
+            DownloadState::Cancelled,
+            "cancelled task must never be resurrected to Completed"
+        );
+        assert!(
+            !Path::new(&spec.final_path).exists(),
+            "orphan committed file must be removed when cancel raced on_completed"
+        );
+        assert!(!Path::new(&spec.part_path).exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn on_completed_concurrent_cancel_before_rename_keeps_cancelled_and_handles_barrier_race() {
+        let dir = std::env::temp_dir().join(format!(
+            "bayaan_d2_18_interleaved_before_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+
+        let plan = plan_qcf_font_download(&dir, 43).expect("plan");
+        let spec = plan.specs[0].clone();
+        let payload = b"verified-qcf-font-payload-2";
+        std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+            .expect("mkdir qcf");
+        std::fs::write(&spec.part_path, payload).expect("write part");
+
+        let coord = std::sync::Arc::new(DownloadCoordinator::new());
+        coord.enqueue(spec.clone(), 2_000).expect("enqueue");
+        coord.mark_started(&spec.task_id, 2_010).expect("start");
+
+        // Two real threads synchronized via barriers: thread 2 cancels while thread 1 is mid-commit.
+        let entered_commit = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let cancel_done = std::sync::Arc::new(std::sync::Barrier::new(2));
+
+        let c_t2 = std::sync::Arc::clone(&coord);
+        let id_t2 = spec.task_id.clone();
+        let b1_t2 = std::sync::Arc::clone(&entered_commit);
+        let b2_t2 = std::sync::Arc::clone(&cancel_done);
+        let cancel_handle = std::thread::spawn(move || {
+            b1_t2.wait();
+            let st = c_t2.cancel(&id_t2, 2_050).expect("cancel on thread 2");
+            assert_eq!(st.state, DownloadState::Cancelled);
+            b2_t2.wait();
+        });
+
+        let (action, status) = coord
+            .on_completed_with_commit(&spec.task_id, 2_100, move |s| {
+                entered_commit.wait();
+                cancel_done.wait();
+                // cancel() already deleted .part while we were unlocked; commit returns DeleteCorruptAndFail.
+                commit_staged_file_atomic(s, Some(payload.len() as u64))
+            })
+            .expect("on_completed must preserve Cancelled");
+        cancel_handle.join().expect("join cancel thread");
+
+        assert!(matches!(
+            action,
+            DownloadCommitAction::DeleteCorruptAndFail { .. }
+        ));
+        assert_eq!(status.state, DownloadState::Cancelled);
+        assert_eq!(
+            coord
+                .status(&spec.task_id)
+                .expect("status")
+                .expect("tracked")
+                .state,
+            DownloadState::Cancelled,
+            "cancel racing before rename must NOT overwrite Cancelled with Failed"
+        );
+        assert!(!Path::new(&spec.final_path).exists());
+        assert!(!Path::new(&spec.part_path).exists());
+
+        // Re-enqueue after cancel starts a fresh generation that completes cleanly!
+        std::fs::write(&spec.part_path, payload).expect("rewrite part");
+        let re = coord.enqueue(spec.clone(), 3_000).expect("re-enqueue");
+        assert_eq!(re.state, DownloadState::Pending);
+        let (ok_action, ok_status) = coord
+            .on_completed(&spec.task_id, Some(payload.len() as u64), 3_100)
+            .expect("complete new generation");
+        assert!(matches!(
+            ok_action,
+            DownloadCommitAction::CommitAtomicRename { .. }
+        ));
+        assert_eq!(ok_status.state, DownloadState::Completed);
+        assert!(Path::new(&spec.final_path).is_file());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

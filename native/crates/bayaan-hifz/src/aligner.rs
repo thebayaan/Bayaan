@@ -278,9 +278,8 @@ impl Dp {
                     // If CTC/elongation collapse merged a geminated shaddah (`b b` -> `b`) where
                     // the adjacent copy of the exact same phoneme matched cleanly, do not penalise
                     // the collapsed half as a missing consonant.
-                    let collapsed_geminate = j < w
-                        && r[j] == rt
-                        && matches!(self.marks[j], Mark::Exact | Mark::Close);
+                    let collapsed_geminate =
+                        j < w && r[j] == rt && matches!(self.marks[j], Mark::Exact | Mark::Close);
                     self.marks[j - 1] = if collapsed_geminate {
                         Mark::Exact
                     } else if is_soft_token(rt) {
@@ -403,6 +402,21 @@ impl Aligner {
         self.hyp.len()
     }
 
+    /// Snapshot of currently unconsumed hypothesis tokens (used when rolling a free-recitation
+    /// passage window forward so tail tokens spanning the boundary are never dropped).
+    #[must_use]
+    pub(crate) fn pending_hyp_tokens(&self) -> Vec<DecodedToken> {
+        self.hyp
+            .iter()
+            .map(|h| DecodedToken {
+                id: h.id,
+                start_frame: h.start,
+                end_frame: h.end,
+                conf: h.conf,
+            })
+            .collect()
+    }
+
     /// True when the aligner has accumulated a substantial unconsumed hypothesis tail that
     /// clearly does not match the locked passage (matching Tilawa `LOST_AFTER = 24`).
     #[must_use]
@@ -463,7 +477,13 @@ impl Aligner {
         self.status
             .iter()
             .position(|s| *s == WordStatus::Current)
-            .or_else(|| self.status.iter().position(|s| *s == WordStatus::Pending))
+            .or_else(|| {
+                let start = self.settled.min(self.status.len());
+                self.status[start..]
+                    .iter()
+                    .position(|s| *s == WordStatus::Pending)
+                    .map(|rel| start + rel)
+            })
             .unwrap_or(self.status.len())
     }
 
@@ -817,12 +837,7 @@ impl Aligner {
             .hyp_pos
             .iter()
             .filter(|&&p| {
-                p != u32::MAX
-                    && self
-                        .dp
-                        .marks
-                        .get(p as usize)
-                        .is_some_and(|mk| mk.matched())
+                p != u32::MAX && self.dp.marks.get(p as usize).is_some_and(|mk| mk.matched())
             })
             .count();
         let exact_fraction = exact_hits as f32 / m as f32;
@@ -910,8 +925,9 @@ impl Aligner {
                 }
             }
         }
+        type SettleDecision = (usize, Option<(MistakeKind, f32)>, Option<f32>);
         let mut batch_bad = 0usize;
-        let mut decisions: Vec<(usize, Option<(MistakeKind, f32)>, Option<f32>)> = Vec::new();
+        let mut decisions: Vec<SettleDecision> = Vec::new();
         for w in self.settled..last_settle.min(n) {
             if let Some((tw, sf, ef, conf)) = trailing_wrong_word
                 && w == tw
@@ -1073,10 +1089,7 @@ impl Aligner {
             if is_soft_token(rt) {
                 return false;
             }
-            matches!(
-                self.dp.marks.get(p - base),
-                Some(Mark::Sub | Mark::Missing)
-            )
+            matches!(self.dp.marks.get(p - base), Some(Mark::Sub | Mark::Missing))
         });
         // Also catch a wrong leading consonant (e.g. `تَعْلَمُونَ` -> `يَعْلَمُونَ`) where
         // `START_PENALTY (0.15) + gap_cost (0.80) < sub_cost (1.00)` caused DP to leave `ws..lo`
@@ -1477,10 +1490,7 @@ impl Aligner {
                                 prefix_span.unwrap_or((prev_end, resume_start.max(prev_end))),
                             )
                         } else {
-                            (
-                                MistakeKind::Omitted,
-                                (prev_end, resume_start.max(prev_end)),
-                            )
+                            (MistakeKind::Omitted, (prev_end, resume_start.max(prev_end)))
                         };
                         if self.frames[w] == (0, 0) {
                             self.frames[w] = span;

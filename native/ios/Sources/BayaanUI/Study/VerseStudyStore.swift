@@ -227,6 +227,18 @@ public final class VerseStudyStore {
         return notes.filter { $0.basis.isShown }
     }
 
+    /// Gharib-only source citation lookup keyed by `gharib-v1.db` source ID.
+    /// Kept isolated from `rasmSources` because each SQLite DB starts `sources.id` at `1`.
+    public var gharibSourcesById: [UInt32: WordStudySourceModel] {
+        Dictionary(gharibSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Rasm-only source citation lookup keyed by `rasm-v1.db` source ID.
+    /// Kept isolated from `gharibSources` because each SQLite DB starts `sources.id` at `1`.
+    public var rasmSourcesById: [UInt32: WordStudySourceModel] {
+        Dictionary(rasmSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     public var primaryTranslationText: String? {
         translations.first?.text
     }

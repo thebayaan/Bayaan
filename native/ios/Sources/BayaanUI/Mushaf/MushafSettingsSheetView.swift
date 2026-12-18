@@ -19,22 +19,16 @@ public struct MushafSettingsSheetView: View {
     public let hifzController: IosRecitationController?
     public let onOpenRecitationModels: (() -> Void)?
     public let onSyncThemeMode: ((BayaanThemeMode) -> Void)?
+    public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
     public let onOpenReadingTheme: (() -> Void)?
     public let isPushed: Bool
+    public let showDragIndicator: Bool
     private let externalAppearanceMode: Binding<BayaanAppearanceSegment>?
 
-    private static let appearanceModePrefKey = "ui.themeAppearanceMode"
-    private static let scrollDirectionPrefKey = "ui.mushafScrollDirection"
-    private static let transliterationFontSizePrefKey = "ui.mushafTransliterationFontSize"
-    private static let translationFontSizePrefKey = "ui.mushafTranslationFontSize"
     private static let defaultSaheehBasmalaRaw =
         "In the name of Allāh,<sup foot_note=\"195932\">1</sup> the Entirely Merciful, the Especially Merciful.<sup foot_note=\"195933\">2</sup>"
 
     @State private var showReadingTheme: Bool = false
-    @State private var localAppearanceMode: BayaanAppearanceSegment
-    @State private var isVerticalScroll: Bool
-    @State private var transliterationFontSizeLevel: Int
-    @State private var translationFontSizeLevel: Int
     @State private var rewayahAccordionExpanded: Bool = false
     @State private var showDiffLegend: Bool = false
     @State private var showClearHistoryAlert: Bool = false
@@ -48,35 +42,19 @@ public struct MushafSettingsSheetView: View {
         onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil,
         onOpenReadingTheme: (() -> Void)? = nil,
         isPushed: Bool = false,
-        appearanceMode: Binding<BayaanAppearanceSegment>? = nil
+        showDragIndicator: Bool = true,
+        appearanceMode: Binding<BayaanAppearanceSegment>? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     ) {
         self.store = store
         self.hifzController = hifzController
         self.onOpenRecitationModels = onOpenRecitationModels
         self.onSyncThemeMode = onSyncThemeMode
+        self.onSyncReadingTheme = onSyncReadingTheme
         self.onOpenReadingTheme = onOpenReadingTheme
         self.isPushed = isPushed
+        self.showDragIndicator = showDragIndicator
         self.externalAppearanceMode = appearanceMode
-
-        let savedSettings = try? store.engine.getAppSettings()
-        let savedAppearance = savedSettings.flatMap { BayaanAppearanceSegment(rawValue: $0.appearanceMode) }
-            ?? (try? store.engine.getPreference(key: Self.appearanceModePrefKey))
-                .flatMap(BayaanAppearanceSegment.init(rawValue:))
-            ?? .system
-        self._localAppearanceMode = State(initialValue: appearanceMode?.wrappedValue ?? savedAppearance)
-
-        let savedScroll = savedSettings?.scrollDirection
-            ?? (try? store.engine.getPreference(key: Self.scrollDirectionPrefKey))
-            ?? "horizontal"
-        self._isVerticalScroll = State(initialValue: savedScroll == "vertical")
-
-        let savedTranslitLevel = (try? store.engine.getPreference(key: Self.transliterationFontSizePrefKey))
-            .flatMap(Int.init) ?? 3
-        self._transliterationFontSizeLevel = State(initialValue: max(1, min(10, savedTranslitLevel)))
-
-        let savedTransLevel = (try? store.engine.getPreference(key: Self.translationFontSizePrefKey))
-            .flatMap(Int.init) ?? 3
-        self._translationFontSizeLevel = State(initialValue: max(1, min(10, savedTransLevel)))
     }
 
     /// Exact canonical `origin/develop` `constants/readingThemes.ts:29-239` names.
@@ -290,34 +268,56 @@ public struct MushafSettingsSheetView: View {
     }
 
     private var activeAppearanceMode: BayaanAppearanceSegment {
-        externalAppearanceMode?.wrappedValue ?? localAppearanceMode
+        externalAppearanceMode?.wrappedValue ?? store.appearanceMode
     }
 
     private var appearanceModeBinding: Binding<BayaanAppearanceSegment> {
         Binding(
-            get: { externalAppearanceMode?.wrappedValue ?? localAppearanceMode },
+            get: { externalAppearanceMode?.wrappedValue ?? store.appearanceMode },
             set: { next in
-                localAppearanceMode = next
+                store.setAppearanceMode(next)
                 externalAppearanceMode?.wrappedValue = next
-                _ = try? store.engine.updateAppSettings(
-                    AppSettingsPatchModel(appearanceMode: next.rawValue)
-                )
+
+                let targetIsDark: Bool
+                switch next {
+                case .system:
+                    targetIsDark = BayaanAppearanceController.shared.currentSystemIsDark()
+                case .light:
+                    targetIsDark = false
+                case .dark:
+                    targetIsDark = true
+                }
+
+                let resolved: ReadingThemeId
+                if store.readingThemeId.isDark != targetIsDark {
+                    if let currentBayaan = BayaanReadingTheme(rawValue: store.readingThemeId.rawValue) {
+                        let paired = currentBayaan.switchedMode(
+                            to: targetIsDark ? .dark : .light,
+                            using: store.engine
+                        )
+                        resolved = ReadingThemeId.fromId(paired.rawValue) ?? (targetIsDark ? .darkNavy : .cream)
+                    } else {
+                        resolved = targetIsDark ? .darkNavy : .cream
+                    }
+                    store.setReadingTheme(resolved)
+                } else {
+                    resolved = store.readingThemeId
+                }
+
+                onSyncThemeMode?(resolved.mappedThemeMode)
+                if let bayaanTheme = BayaanReadingTheme(rawValue: resolved.rawValue) {
+                    onSyncReadingTheme?(bayaanTheme)
+                }
             }
         )
     }
 
+    private var isVerticalScroll: Bool {
+        store.isVerticalScroll
+    }
+
     private func setVerticalScroll(_ vertical: Bool) {
-        isVerticalScroll = vertical
-        let wireValue = vertical ? "vertical" : "horizontal"
-        _ = try? store.engine.updateAppSettings(
-            AppSettingsPatchModel(scrollDirection: wireValue)
-        )
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.scrollDirectionPrefKey,
-            value: wireValue,
-            updatedAtMs: nowMs
-        )
+        store.setScrollDirection(vertical ? "vertical" : "horizontal")
     }
 
     /// Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark).
@@ -427,34 +427,24 @@ public struct MushafSettingsSheetView: View {
         store.setFontScale(Float(scale))
     }
 
+    private var transliterationFontSizeLevel: Int {
+        store.transliterationFontSizeLevel
+    }
+
+    private var translationFontSizeLevel: Int {
+        store.translationFontSizeLevel
+    }
+
     private func setTransliterationFontSizeLevel(_ level: Int) {
-        let clamped = max(1, min(10, level))
-        transliterationFontSizeLevel = clamped
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.transliterationFontSizePrefKey,
-            value: String(clamped),
-            updatedAtMs: nowMs
-        )
+        store.setTransliterationFontSizeLevel(level)
     }
 
     private func setTranslationFontSizeLevel(_ level: Int) {
-        let clamped = max(1, min(10, level))
-        translationFontSizeLevel = clamped
-        let scale = Float(Self.actualFontSize(forDisplayLevel: clamped)) / 18.0
-        _ = try? store.engine.updateAppSettings(
-            AppSettingsPatchModel(translationFontScale: scale)
-        )
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.translationFontSizePrefKey,
-            value: String(clamped),
-            updatedAtMs: nowMs
-        )
+        store.setTranslationFontSizeLevel(level)
     }
 
     private static func actualFontSize(forDisplayLevel level: Int) -> CGFloat {
-        CGFloat(10 + (max(1, min(10, level)) - 1) * 4)
+        MushafReaderStore.actualFontSize(forDisplayLevel: level)
     }
 
     private var readingThemeBinding: Binding<BayaanReadingThemeID> {
@@ -464,6 +454,9 @@ public struct MushafSettingsSheetView: View {
                 if let mapped = ReadingThemeId.fromId(next.rawValue) {
                     store.setReadingTheme(mapped)
                     onSyncThemeMode?(mapped.mappedThemeMode)
+                    if let bayaanTheme = BayaanReadingTheme(rawValue: mapped.rawValue) {
+                        onSyncReadingTheme?(bayaanTheme)
+                    }
                 }
             }
         )
@@ -498,7 +491,7 @@ public struct MushafSettingsSheetView: View {
             BayaanActionSheetContainer(
                 backgroundColor: theme.background,
                 textColor: theme.text,
-                showDragIndicator: true,
+                showDragIndicator: showDragIndicator,
                 showHairlineBorder: true,
                 fixedHeightFraction: 0.82,
                 dismissAccessibilityIdentifier: "mushaf_settings_done",
@@ -586,6 +579,13 @@ public struct MushafSettingsSheetView: View {
         let rewayahDiffsBinding = Binding<Bool>(
             get: { store.showRewayahDiffs },
             set: { store.setShowRewayahDiffs($0) }
+        )
+        let transliterationBinding = Binding<Bool>(
+            get: { isHafs && store.showTransliterationInVerseMode },
+            set: { next in
+                guard isHafs else { return }
+                store.showTransliterationInVerseMode = next
+            }
         )
         let readingThemeTitle = t("settings:layout.readingTheme", fallback: "Reading Theme")
         let madani1421Label = t("settings:mushafSettings.fonts.dkV2.label", fallback: "Madani 1421")
@@ -824,17 +824,19 @@ public struct MushafSettingsSheetView: View {
                             HStack {
                                 Text(t("settings:mushafSettings.transliteration", fallback: "Transliteration"))
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                    .foregroundStyle(theme.text.opacity(0.85))
+                                    .foregroundStyle(theme.text.opacity(isHafs ? 0.85 : 0.35))
                                 Spacer()
-                                Toggle("", isOn: $store.showTransliterationInVerseMode)
+                                Toggle("", isOn: transliterationBinding)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
+                                    .disabled(!isHafs)
+                                    .opacity(isHafs ? 1.0 : 0.45)
                                     .accessibilityIdentifier("settings_show_transliteration_toggle")
                             }
                             .padding(.vertical, BayaanScale.vs(8))
 
-                            if store.showTransliterationInVerseMode {
+                            if isHafs && store.showTransliterationInVerseMode {
                                 BayaanSheetCardDivider(textColor: theme.text, hairline: true)
                                 fontSizeStepperRow(
                                     label: t("settings:mushafSettings.fontSize", fallback: "Font Size"),
@@ -935,19 +937,14 @@ public struct MushafSettingsSheetView: View {
                                         .foregroundStyle(textTertiaryColor(for: theme))
                                 }
                                 Spacer()
-                                if selected {
-                                    BayaanExtendedIconView(
-                                        .featherCheck,
-                                        size: BayaanScale.ms(18),
-                                        color: theme.text.opacity(0.70)
-                                    )
-                                }
                             }
                             .padding(.horizontal, BayaanScale.ms(14))
                             .padding(.vertical, BayaanScale.vs(12))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                        .accessibilityIdentifier("settings_text_weight_\(weight.rawValue)")
                     }
                 }
 
@@ -1326,6 +1323,7 @@ public struct MushafSettingsSheetView: View {
             )
         }
         .onAppear {
+            store.syncPersistedSettingsFromEngine()
             refreshQcfStatsIfNeeded()
         }
     }
@@ -1352,6 +1350,25 @@ public struct MushafSettingsSheetView: View {
         .contentShape(Rectangle())
     }
 
+    private nonisolated static func stepperIconCanvas(isPlus: Bool, color: Color) -> Canvas<EmptyView> {
+        let renderer: @Sendable (inout GraphicsContext, CGSize) -> Void = { ctx, size in
+            let s = min(size.width, size.height) / 24.0
+            var p = Path()
+            if isPlus {
+                p.move(to: CGPoint(x: 12 * s, y: 5 * s))
+                p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
+            }
+            p.move(to: CGPoint(x: 5 * s, y: 12 * s))
+            p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
+            ctx.stroke(
+                p,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
+            )
+        }
+        return Canvas(renderer: renderer)
+    }
+
     private func fontSizeStepperRow(
         label: String,
         level: Int,
@@ -1366,17 +1383,10 @@ public struct MushafSettingsSheetView: View {
             Spacer()
             HStack(spacing: BayaanScale.ms(8)) {
                 Button(action: onDecrement) {
-                    Canvas { ctx, size in
-                        let s = min(size.width, size.height) / 24.0
-                        var p = Path()
-                        p.move(to: CGPoint(x: 5 * s, y: 12 * s))
-                        p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                        ctx.stroke(
-                            p,
-                            with: .color(level <= 1 ? theme.textSecondary.opacity(0.30) : theme.text),
-                            style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
-                        )
-                    }
+                    Self.stepperIconCanvas(
+                        isPlus: false,
+                        color: level <= 1 ? theme.textSecondary.opacity(0.30) : theme.text
+                    )
                     .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
                     .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
                     .background(theme.text.opacity(0.04), in: Circle())
@@ -1392,19 +1402,10 @@ public struct MushafSettingsSheetView: View {
                     .frame(minWidth: BayaanScale.ms(24))
 
                 Button(action: onIncrement) {
-                    Canvas { ctx, size in
-                        let s = min(size.width, size.height) / 24.0
-                        var p = Path()
-                        p.move(to: CGPoint(x: 12 * s, y: 5 * s))
-                        p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
-                        p.move(to: CGPoint(x: 5 * s, y: 12 * s))
-                        p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                        ctx.stroke(
-                            p,
-                            with: .color(level >= 10 ? theme.textSecondary.opacity(0.30) : theme.text),
-                            style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
-                        )
-                    }
+                    Self.stepperIconCanvas(
+                        isPlus: true,
+                        color: level >= 10 ? theme.textSecondary.opacity(0.30) : theme.text
+                    )
                     .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
                     .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
                     .background(theme.text.opacity(0.04), in: Circle())
@@ -1846,6 +1847,7 @@ public struct MushafSettingsSheetView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isHafs)
+        .accessibilityAddTraits(effectiveOn ? [.isSelected] : [])
         .accessibilityIdentifier("settings_tajweed_toggle")
     }
 

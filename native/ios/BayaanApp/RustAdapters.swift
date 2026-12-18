@@ -1821,6 +1821,8 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         page: UInt16
     ) -> PageDecorationsModel {
         let numbering: BayaanFFI.NumberingSystem = rustEngine.currentLanguage() == .ar ? .arab : .latn
+        let fallbackJuz = MushafMetadata.juzForPage(page, script: script)
+        let fallbackHizb = MushafMetadata.hizbForPage(page, script: script)
         guard let ffi = try? rustEngine.rawEngine.getPageDecorationsForRewayah(
             script: Self.toFfiScript(script),
             rewayah: Self.toFfiRewayah(rewayah),
@@ -1831,11 +1833,11 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
                 pageNumber: page,
                 script: script,
                 pageNumberLocalized: rustEngine.formatNumber(Int64(page)),
-                juzNumber: 1,
-                hizbNumber: 1,
+                juzNumber: fallbackJuz,
+                hizbNumber: fallbackHizb,
                 rubNumber: 0,
-                juzLabelEn: "Juz 1",
-                hizbLabelEn: "Hizb 1",
+                juzLabelEn: "Juz \(fallbackJuz)",
+                hizbLabelEn: "Hizb \(fallbackHizb)",
                 primarySurahNumber: nil,
                 primarySurahNameAr: nil,
                 primarySurahNameEn: nil,
@@ -1844,8 +1846,8 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
                 isHizbBoundary: false
             )
         }
-        let juzNum: UInt8 = ffi.juzNumber ?? 1
-        let hizbNum: UInt8 = ffi.hizbNumber ?? 1
+        let juzNum: UInt8 = ffi.juzNumber ?? fallbackJuz
+        let hizbNum: UInt8 = ffi.hizbNumber ?? fallbackHizb
         let rubNum: UInt8 = ffi.rubNumber ?? 0
         let banners: [SurahBannerDescriptorModel] = ffi.surahBanners.map { b in
             SurahBannerDescriptorModel(
@@ -1989,8 +1991,8 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
                 pageNumber: page,
                 script: script,
                 rewayah: rewayah,
-                juzNumber: 1,
-                hizbNumber: 1,
+                juzNumber: MushafMetadata.juzForPage(page, script: script),
+                hizbNumber: MushafMetadata.hizbForPage(page, script: script),
                 verses: []
             )
         }
@@ -2172,15 +2174,23 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             )
         }
         // Populate classical I'rab, Gharib, and Rasm source citations directly from Rust DBs.
-        var seenIds: Set<UInt32> = []
+        // Each SQLite DB (`gharib-v1.db`, `rasm-v1.db`, `irab-v1.db`) has its own independent
+        // `id` sequence starting at 1, so deduplicate strictly per `(sourceKind, id)` so no
+        // Rasm or I'rab source citation is ever silently dropped on ID collision with Gharib.
+        // Keep Gharib sources first so any legacy ID-only lookup resolves Gharib deterministically.
+        struct SourceDedupKey: Hashable {
+            let kind: UInt8
+            let id: UInt32
+        }
+        var seenKeys: Set<SourceDedupKey> = []
         var sources: [WordStudySourceModel] = []
-        for s in getGharibSources() where seenIds.insert(s.id).inserted {
+        for s in getGharibSources() where seenKeys.insert(SourceDedupKey(kind: 0, id: s.id)).inserted {
             sources.append(s)
         }
-        for s in getRasmSources() where seenIds.insert(s.id).inserted {
+        for s in getRasmSources() where seenKeys.insert(SourceDedupKey(kind: 1, id: s.id)).inserted {
             sources.append(s)
         }
-        for (idx, passage) in irabPassages.enumerated() where seenIds.insert(passage.bookId).inserted {
+        for (idx, passage) in irabPassages.enumerated() where seenKeys.insert(SourceDedupKey(kind: 2, id: passage.bookId)).inserted {
             sources.append(
                 WordStudySourceModel(
                     id: passage.bookId,
@@ -3216,8 +3226,8 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             pageNumber: ffi.pageNumber,
             script: script,
             rewayah: rewayah,
-            juzNumber: ffi.juzNumber ?? 1,
-            hizbNumber: ffi.hizbNumber ?? 1,
+            juzNumber: ffi.juzNumber ?? MushafMetadata.juzForPage(ffi.pageNumber, script: script),
+            hizbNumber: ffi.hizbNumber ?? MushafMetadata.hizbForPage(ffi.pageNumber, script: script),
             surahBasmalas: surahBasmalas,
             verses: verses
         )
@@ -3435,12 +3445,13 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
     }
 
     private static func mapPageLayout(_ ffi: BayaanFFI.PageLayout) -> BayaanCoreModels.PageLayout {
-        BayaanCoreModels.PageLayout(
+        let coreScript = fromFfiScript(ffi.script)
+        return BayaanCoreModels.PageLayout(
             pageNumber: ffi.pageNumber,
-            script: fromFfiScript(ffi.script),
+            script: coreScript,
             rewayah: fromFfiRewayah(ffi.rewayah),
-            juzNumber: ffi.juzNumber ?? 1,
-            hizbNumber: ffi.hizbNumber ?? 1,
+            juzNumber: ffi.juzNumber ?? MushafMetadata.juzForPage(ffi.pageNumber, script: coreScript),
+            hizbNumber: ffi.hizbNumber ?? MushafMetadata.hizbForPage(ffi.pageNumber, script: coreScript),
             lines: ffi.lines.map { line in
                 let lt: BayaanCoreModels.MushafLineType = switch line.lineType {
                 case .surahName: .surahName

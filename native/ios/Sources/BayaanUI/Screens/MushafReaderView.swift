@@ -45,6 +45,7 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
 /// VoiceOver recitation mark announcements, and native iPad `AmbientPopover` (380pt) &
 /// `ReadingSettingsPopover` (400pt × 70% height).
 public struct MushafReaderView: View {
+    @Environment(\.bayaanTheme) private var bayaanTheme
     @Environment(\.bayaanPalette) private var palette
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -70,6 +71,7 @@ public struct MushafReaderView: View {
     public let onReadingModeChanged: ((MushafReadingMode) -> Void)?
     public let onNavigateBack: (() -> Void)?
     public let onShareVerseCard: ((VerseKey) -> Void)?
+    public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
 
     @State private var store: MushafReaderStore
     @State private var recitationAnnouncer = RecitationMarkAnnouncer()
@@ -102,7 +104,8 @@ public struct MushafReaderView: View {
         isFullPlayerPresented: Bool = false,
         onReadingModeChanged: ((MushafReadingMode) -> Void)? = nil,
         onNavigateBack: (() -> Void)? = nil,
-        onShareVerseCard: ((VerseKey) -> Void)? = nil
+        onShareVerseCard: ((VerseKey) -> Void)? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     ) {
         self.engine = engine
         self.player = player
@@ -112,7 +115,7 @@ public struct MushafReaderView: View {
         self._themeMode = themeMode
         self.studyService = studyService
         self.hifzController = hifzController
-        self.ambientMixer = ambientMixer ?? AmbientSoundsMixer()
+        self.ambientMixer = ambientMixer ?? player.ambientMixer
         self.initialReadingThemeId = initialReadingThemeId
         self.initialTajweedEnabled = initialTajweedEnabled
         self.initialReadingMode = initialReadingMode
@@ -123,6 +126,7 @@ public struct MushafReaderView: View {
         self.onReadingModeChanged = onReadingModeChanged
         self.onNavigateBack = onNavigateBack
         self.onShareVerseCard = onShareVerseCard
+        self.onSyncReadingTheme = onSyncReadingTheme
 
         let initialStore = MushafReaderStore(
             engine: engine,
@@ -136,7 +140,8 @@ public struct MushafReaderView: View {
             initialReadingThemeId: initialReadingThemeId,
             initialTajweedEnabled: initialTajweedEnabled,
             initialReadingMode: initialReadingMode,
-            deferInitialLoad: true
+            deferInitialLoad: true,
+            deferCatalogAndSettingsHydration: true
         )
         self._store = State(initialValue: initialStore)
     }
@@ -248,7 +253,8 @@ public struct MushafReaderView: View {
                             recitationWordStatuses: recitationWordStatuses,
                             recitationMarks: marks,
                             recitationRevealedWords: recitationRevealedWords,
-                            recitationRevealedThrough: recitationRevealedThrough
+                            recitationRevealedThrough: recitationRevealedThrough,
+                            recitationFlaggedAyahs: recitationFlaggedAyahs
                         )
                     } else {
                         classicPageReader
@@ -268,11 +274,13 @@ public struct MushafReaderView: View {
                     if isDualSpreadVisible != nextSpread {
                         isDualSpreadVisible = nextSpread
                     }
+                    store.setEffectiveDualSpread(nextSpread)
                 }
                 .onAppear {
                     if isDualSpreadVisible != showDualSpread {
                         isDualSpreadVisible = showDualSpread
                     }
+                    store.setEffectiveDualSpread(showDualSpread)
                 }
             }
             .ignoresSafeArea()
@@ -301,7 +309,13 @@ public struct MushafReaderView: View {
                         onNavigateBack: onNavigateBack,
                         onOpenQuickJump: { showQuickJump = true },
                         onCycleReadingMode: { store.cycleReadingMode() },
-                        onOpenSettings: { presentMushafSettingsSheet() }
+                        onOpenSettings: { presentMushafSettingsSheet() },
+                        hifzController: hifzController,
+                        onOpenRecitationModels: hifzController != nil ? {
+                            pendingStartAfterDownload = false
+                            presentRecitationIntroSheet()
+                        } : nil,
+                        onSyncReadingTheme: onSyncReadingTheme
                     )
                     .transition(.opacity)
                 }
@@ -361,6 +375,7 @@ public struct MushafReaderView: View {
             }
             .onDisappear {
                 store.cancelPendingWork()
+                store.releaseKeepScreenOn()
                 BayaanKeyCommandRegistry.shared.removeLayer(.reader)
                 BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
                 BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
@@ -456,7 +471,19 @@ public struct MushafReaderView: View {
                 }
             }
             .onChange(of: themeMode) { _, nextMode in
-                if store.readingThemeId.mappedThemeMode != nextMode {
+                // Preserve explicit 14-theme choices (e.g. `.sage`, `.rose`, `.darkSepia`, `.charcoal`, `.trueBlackOled`)
+                // whenever `store.readingThemeId` already matches `nextMode` or its light/dark polarity.
+                guard store.readingThemeId.mappedThemeMode != nextMode else { return }
+                let targetIsDark = (nextMode == .dark)
+                guard store.readingThemeId.isDark != targetIsDark else { return }
+                let persistedId: String? = (try? engine.getAppSettings()).map {
+                    targetIsDark ? $0.darkReadingThemeId : $0.readingThemeId
+                }
+                if let persistedId,
+                   let candidate = ReadingThemeId.fromId(persistedId),
+                   candidate.isDark == targetIsDark {
+                    store.setReadingTheme(candidate)
+                } else {
                     store.setReadingTheme(ReadingThemeId.defaultFor(nextMode))
                 }
             }
@@ -509,10 +536,16 @@ public struct MushafReaderView: View {
             }
             .onChange(of: player.playbackState.currentTrack?.id) { _, _ in
                 observeActiveTrackRewayahChange()
+                store.syncMushafContinuationTimestampsIfNeeded()
+            }
+            .onChange(of: store.activePlayingVerse) { _, nextVerse in
+                store.followActivePlayingVersePageIfNeeded(nextVerse)
             }
     }
 
     private func handleReaderAppear() {
+        store.hydrateCatalogAndSettingsIfNeeded()
+        store.applyKeepScreenOn()
         store.refreshAnnotations()
         store.syncPreferredReciter()
         store.onPageSettled(currentPage)
@@ -542,9 +575,21 @@ public struct MushafReaderView: View {
     }
 
     private func applyFallbackSheetModifiers<V: View>(_ content: V) -> some View {
+        let resolvedLang: LanguageCode = language == .en ? store.language : language
+        let resolvedReadingThemeID = BayaanReadingThemeID(rawValue: store.readingThemeId.rawValue) ?? .default
+        let resolvedLayoutDirection: LayoutDirection = engine.isLanguageRTL(resolvedLang) ? .rightToLeft : .leftToRight
         let primary = content
             .sheet(isPresented: $showQuickJump) {
                 QuickJumpSheetView(store: store)
+                    .bayaanTheme(
+                        readingTheme: resolvedReadingThemeID,
+                        accent: bayaanTheme.primaryAccent,
+                        language: resolvedLang,
+                        appearanceMode: store.appearanceMode
+                    )
+                    .environment(\.bayaanLanguage, resolvedLang)
+                    .environment(\.layoutDirection, resolvedLayoutDirection)
+                    .preferredColorScheme(store.themeSpec.isDark ? .dark : .light)
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showSettings : Binding<Bool>.constant(false)) {
@@ -555,10 +600,12 @@ public struct MushafReaderView: View {
                         showSettings = false
                         pendingStartAfterDownload = false
                         presentRecitationIntroSheet()
-                    } : nil
-                ) { mappedMode in
-                    themeMode = mappedMode
-                }
+                    } : nil,
+                    onSyncThemeMode: { mappedMode in
+                        themeMode = mappedMode
+                    },
+                    onSyncReadingTheme: onSyncReadingTheme
+                )
                 .presentationDetents([.large])
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showAudioOptions : Binding<Bool>.constant(false)) {
@@ -881,12 +928,32 @@ public struct MushafReaderView: View {
         onNavigateBack?()
     }
 
+    /// Parses a Mushaf deep-link anchor in either 2-part `"S:A"` or 3-part `"S:A:W"` form.
+    public nonisolated static func parseAnchor(_ raw: String) -> (verseKey: VerseKey, wordPosition: UInt16?)? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 || parts.count == 3,
+              let verseKey = try? VerseKey.parse("\(parts[0]):\(parts[1])")
+        else {
+            return nil
+        }
+        if parts.count == 3 {
+            guard let wordPos = UInt16(parts[2]), wordPos >= 1 else {
+                return nil
+            }
+            return (verseKey, wordPos)
+        }
+        return (verseKey, nil)
+    }
+
     private func applyDeepLinkTarget(_ target: MushafDeepLinkTarget) {
         if let hint = target.rewayahHint, store.rewayah != hint {
             store.setRewayah(hint)
         }
-        let resolvedVerseKey: VerseKey? = target.verseKey
-            ?? target.anchor.flatMap { try? VerseKey.parse($0) }
+        let parsedAnchor = target.anchor.flatMap(Self.parseAnchor)
+        let resolvedVerseKey: VerseKey? = target.verseKey ?? parsedAnchor?.verseKey
+        let resolvedFocusWord: UInt16? = target.focusWord ?? parsedAnchor?.wordPosition
         if let page = target.page {
             store.onPageSettled(page)
         }
@@ -896,8 +963,8 @@ public struct MushafReaderView: View {
             {
                 store.onPageSettled(resolvedPage)
             }
-            store.highlightSearchResult(verseKey: vk, wordPosition: target.focusWord)
-            if let focusWord = target.focusWord {
+            store.highlightSearchResult(verseKey: vk, wordPosition: resolvedFocusWord)
+            if let focusWord = resolvedFocusWord {
                 store.selectedHit = SelectedVerseHit(
                     verseKey: vk,
                     wordPosition: focusWord,
@@ -920,7 +987,8 @@ public struct MushafReaderView: View {
                     } : nil,
                     onSyncThemeMode: { mappedMode in
                         themeMode = mappedMode
-                    }
+                    },
+                    onSyncReadingTheme: onSyncReadingTheme
                 )
             )
         } else {
@@ -1234,6 +1302,7 @@ public struct MushafReaderView: View {
             currentPage: store.currentPage,
             totalPages: store.totalPages,
             isScrollEnabled: store.activeDragSelection == nil,
+            isVerticalScroll: store.isVerticalScroll,
             isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,
@@ -1902,6 +1971,7 @@ public struct MushafReaderView: View {
             enablePinchZoom: true,
             isCompactLandscape: isCompactLandscape,
             isCurrentPage: isRecitationPage,
+            isChromeVisible: store.isChromeVisible && !store.isSearchMode,
             recitationWordStatuses: recitationWordStatuses,
             recitationMarks: activeRecitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
@@ -2039,6 +2109,7 @@ private struct MushafPagedCellContentView: View {
             enablePinchZoom: true,
             isCompactLandscape: renderState.isCompactLandscape,
             isCurrentPage: isRecitationPage,
+            isChromeVisible: store.isChromeVisible && !store.isSearchMode,
             recitationWordStatuses: renderState.recitationWordStatuses,
             recitationMarks: renderState.recitationMarks,
             recitationFlaggedAyahs: renderState.recitationFlaggedAyahs,
@@ -2139,7 +2210,9 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     private let renderState: MushafPagerRenderState
     private var totalPages: Int
     private var currentPage: UInt16
+    private var isVerticalScroll: Bool
     private var isUserInteracting: Bool = false
+    private var isReconfiguringLayout: Bool = false
     private var hasAppliedInitialOffset: Bool = false
     private var lastLayoutSize: CGSize = .zero
     private var flowLayout: UICollectionViewFlowLayout!
@@ -2149,13 +2222,15 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         store: MushafReaderStore,
         renderState: MushafPagerRenderState,
         totalPages: UInt16,
-        initialPage: UInt16
+        initialPage: UInt16,
+        isVerticalScroll: Bool = false
     ) {
         self.store = store
         self.renderState = renderState
         let clampedTotal = max(1, Int(totalPages))
         self.totalPages = clampedTotal
         self.currentPage = min(max(1, initialPage), UInt16(clampedTotal))
+        self.isVerticalScroll = isVerticalScroll
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -2170,7 +2245,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         view.insetsLayoutMarginsFromSafeArea = false
 
         let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .horizontal
+        layout.scrollDirection = isVerticalScroll ? .vertical : .horizontal
         layout.minimumLineSpacing = 0
         layout.minimumInteritemSpacing = 0
         layout.sectionInset = .zero
@@ -2180,14 +2255,17 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         let cv = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         cv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cv.backgroundColor = .clear
-        // Fixed physical LTR index space with reversed page mapping (`index = totalPages - page`):
-        // Page 1 sits rightmost (`index 603`), Page 2 sits immediately to its physical LEFT (`index 602`),
-        // so a single left-to-right swipe settles deterministically onto Page 2 with zero overshoot or ghosting.
+        // Fixed physical LTR index space:
+        // - Horizontal mode uses reversed RTL page mapping (`index = totalPages - page`), so Page 1 sits
+        //   rightmost (`index 603`) and swiping left-to-right advances deterministically to Page 2.
+        // - Vertical mode uses ascending page mapping (`index = page - 1`), so scrolling downward advances
+        //   naturally from Page 1 -> Page 2 -> ... -> Page 604.
         cv.semanticContentAttribute = .forceLeftToRight
         cv.isPagingEnabled = true
         cv.isPrefetchingEnabled = false
         cv.isDirectionalLockEnabled = true
-        cv.alwaysBounceVertical = false
+        cv.alwaysBounceVertical = isVerticalScroll
+        cv.alwaysBounceHorizontal = !isVerticalScroll
         cv.showsHorizontalScrollIndicator = false
         cv.showsVerticalScrollIndicator = false
         cv.contentInsetAdjustmentBehavior = .never
@@ -2204,6 +2282,8 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         let boundsSize = view.bounds.size
         guard boundsSize.width > 0, boundsSize.height > 0 else { return }
         if boundsSize != lastLayoutSize || !hasAppliedInitialOffset {
+            isReconfiguringLayout = true
+            defer { isReconfiguringLayout = false }
             lastLayoutSize = boundsSize
             if flowLayout.itemSize != boundsSize {
                 flowLayout.itemSize = boundsSize
@@ -2218,20 +2298,30 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
 
     private func indexForPage(_ page: UInt16) -> Int {
         let clamped = min(max(1, Int(page)), totalPages)
-        return totalPages - clamped
+        return isVerticalScroll ? (clamped - 1) : (totalPages - clamped)
     }
 
     private func pageForIndex(_ index: Int) -> UInt16 {
         let clamped = min(max(0, index), totalPages - 1)
-        return UInt16(totalPages - clamped)
+        return isVerticalScroll ? UInt16(clamped + 1) : UInt16(totalPages - clamped)
     }
 
     private func applyPageOffset(_ page: UInt16) {
-        let w = collectionView.bounds.width
-        guard w > 0 else { return }
-        let targetX = CGFloat(indexForPage(page)) * w
-        if abs(collectionView.contentOffset.x - targetX) > 0.5 {
-            collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+        let idx = CGFloat(indexForPage(page))
+        if isVerticalScroll {
+            let h = collectionView.bounds.height
+            guard h > 0 else { return }
+            let targetY = idx * h
+            if abs(collectionView.contentOffset.y - targetY) > 0.5 || abs(collectionView.contentOffset.x) > 0.5 {
+                collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+            }
+        } else {
+            let w = collectionView.bounds.width
+            guard w > 0 else { return }
+            let targetX = idx * w
+            if abs(collectionView.contentOffset.x - targetX) > 0.5 || abs(collectionView.contentOffset.y) > 0.5 {
+                collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+            }
         }
     }
 
@@ -2240,6 +2330,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         totalPages: UInt16,
         targetPage: UInt16,
         isScrollEnabled: Bool,
+        isVerticalScroll: Bool,
         isRegularWidth: Bool,
         isCompactLandscape: Bool,
         isRecitationListening: Bool,
@@ -2265,13 +2356,27 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
 
         let nextTotal = max(1, Int(totalPages))
         let clampedTarget = min(max(1, targetPage), UInt16(nextTotal))
-        if nextTotal != self.totalPages {
+        let directionChanged = self.isVerticalScroll != isVerticalScroll
+        let totalChanged = nextTotal != self.totalPages
+
+        if directionChanged || totalChanged {
+            isReconfiguringLayout = true
+            defer { isReconfiguringLayout = false }
+            self.isVerticalScroll = isVerticalScroll
             self.totalPages = nextTotal
+            self.isUserInteracting = false
             self.currentPage = clampedTarget
-            collectionView?.reloadData()
-            if hasAppliedInitialOffset {
-                collectionView?.layoutIfNeeded()
-                applyPageOffset(clampedTarget)
+            if let layout = flowLayout, let cv = collectionView {
+                layout.scrollDirection = isVerticalScroll ? .vertical : .horizontal
+                cv.alwaysBounceVertical = isVerticalScroll
+                cv.alwaysBounceHorizontal = !isVerticalScroll
+                cv.isPagingEnabled = true
+                layout.invalidateLayout()
+                cv.reloadData()
+                if hasAppliedInitialOffset {
+                    cv.layoutIfNeeded()
+                    applyPageOffset(clampedTarget)
+                }
             }
             return
         }
@@ -2310,12 +2415,16 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard hasAppliedInitialOffset, isUserInteracting || scrollView.isDragging || scrollView.isDecelerating else {
+        guard !isReconfiguringLayout,
+              hasAppliedInitialOffset,
+              isUserInteracting || scrollView.isDragging || scrollView.isDecelerating
+        else {
             return
         }
-        let w = scrollView.bounds.width
-        guard w > 0 else { return }
-        let idx = Int((scrollView.contentOffset.x / w).rounded())
+        let axisSize = isVerticalScroll ? scrollView.bounds.height : scrollView.bounds.width
+        guard axisSize > 0 else { return }
+        let axisOffset = isVerticalScroll ? scrollView.contentOffset.y : scrollView.contentOffset.x
+        let idx = Int((axisOffset / axisSize).rounded())
         let midpointPage = pageForIndex(idx)
         if midpointPage != currentPage {
             currentPage = midpointPage
@@ -2338,10 +2447,12 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     }
 
     private func finishPageSettle(_ scrollView: UIScrollView) {
+        guard !isReconfiguringLayout else { return }
         isUserInteracting = false
-        let w = scrollView.bounds.width
-        guard w > 0 else { return }
-        let idx = Int((scrollView.contentOffset.x / w).rounded())
+        let axisSize = isVerticalScroll ? scrollView.bounds.height : scrollView.bounds.width
+        guard axisSize > 0 else { return }
+        let axisOffset = isVerticalScroll ? scrollView.contentOffset.y : scrollView.contentOffset.x
+        let idx = Int((axisOffset / axisSize).rounded())
         let settledPage = pageForIndex(idx)
         if settledPage != currentPage || store.currentPage != settledPage {
             currentPage = settledPage
@@ -2356,6 +2467,7 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     let currentPage: UInt16
     let totalPages: UInt16
     let isScrollEnabled: Bool
+    let isVerticalScroll: Bool
     let isRegularWidth: Bool
     let isCompactLandscape: Bool
     let isRecitationListening: Bool
@@ -2381,7 +2493,8 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             store: store,
             renderState: state,
             totalPages: totalPages,
-            initialPage: currentPage
+            initialPage: currentPage,
+            isVerticalScroll: isVerticalScroll
         )
     }
 
@@ -2391,6 +2504,7 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             totalPages: totalPages,
             targetPage: currentPage,
             isScrollEnabled: isScrollEnabled,
+            isVerticalScroll: isVerticalScroll,
             isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,

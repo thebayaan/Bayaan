@@ -322,6 +322,7 @@ private final class SeamlessAmbientLoopPlayer {
 @MainActor
 @Observable
 public final class AmbientSoundsMixer {
+    public static let preferenceKey = "ambient-store"
     public static let defaultMasterVolume: Float = 0.30
     public static let defaultFadeDurationMs: Int = 500
     public static let defaultFadeStepMs: Int = 25
@@ -345,6 +346,9 @@ public final class AmbientSoundsMixer {
                     syncHardware()
                 }
             }
+            if oldValue != pauseWithMain {
+                persistPreferenceToEngine()
+            }
         }
     }
 
@@ -355,6 +359,8 @@ public final class AmbientSoundsMixer {
     public private(set) var isPausedForMic: Bool = false
     /// `true` while an animated fade-out (e.g. sleep timer or queue completion) is running.
     public private(set) var isFadingOut: Bool = false
+    /// Monotonic counter incremented every time a smooth fade-out executes (useful for diagnostics & tests).
+    public private(set) var fadeOutCount: Int = 0
 
     private weak var boundEngine: (any BayaanEngineProtocol)?
     internal var localizationEngine: (any BayaanEngineProtocol)? { boundEngine }
@@ -368,6 +374,7 @@ public final class AmbientSoundsMixer {
     private var fadeTask: Task<Void, Never>?
     private var crossfadeTask: Task<Void, Never>?
     private var isApplyingRustTransition = false
+    private var isHydratingPreferences = false
     private var isInterrupted = false
     private var hasHydratedPreferences = false
     private let enableAudioHardware: Bool
@@ -429,18 +436,23 @@ public final class AmbientSoundsMixer {
         hydrateSavedPreferenceIfNeeded(from: engine)
     }
 
-    /// Reads persisted/migrated Fixed Key #5 (`ambient-store`) from Rust `UserDb` without
-    /// auto-starting audio playback (`store/ambientStore.ts:102`).
+    /// Reads persisted/migrated Fixed Key #5 (`ambient-store`) from Rust `UserDb` and stages
+    /// the saved track paused-with-main (`isMasterEnabled = true`, `isPausedWithMain = true`,
+    /// `channel.volume = 1.0`) so hardware stays silent on cold launch (`store/ambientStore.ts:102`)
+    /// while resuming cleanly at exact `masterVolume` (never squared) once Quran playback starts.
     private func hydrateSavedPreferenceIfNeeded(from engine: any BayaanEngineProtocol) {
         guard !hasHydratedPreferences else { return }
         hasHydratedPreferences = true
         guard !isMasterEnabled, activeTracks.isEmpty else { return }
-        guard let raw = try? engine.getPreference(key: "ambient-store"),
+        guard let raw = try? engine.getPreference(key: Self.preferenceKey),
               let data = raw.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             return
         }
+        isHydratingPreferences = true
+        defer { isHydratingPreferences = false }
+
         let state = (json["state"] as? [String: Any]) ?? json
         let savedVolume: Float? = {
             if let num = state["volume"] as? NSNumber {
@@ -452,19 +464,55 @@ public final class AmbientSoundsMixer {
         if let vol = savedVolume {
             masterVolume = vol
         }
+        if let savedPauseWithMain = state["pauseWithMain"] as? Bool {
+            pauseWithMain = savedPauseWithMain
+        }
+        if let savedPresetId = state["presetId"] as? String, !savedPresetId.isEmpty {
+            activePresetId = savedPresetId
+        }
         let rawSound = (state["currentSound"] as? String)
             ?? (state["selectedSound"] as? String)
         if let soundName = rawSound?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
            let track = AmbientSoundTrack(rawValue: soundName)
         {
             preferredTrack = track
-            if let vol = savedVolume {
-                var ch = channel(for: track)
-                ch.volume = vol
-                ch.isEnabled = false
-                channels[track] = ch
-            }
+            var ch = channel(for: track)
+            // Keep per-channel gain at unity so `effectiveGain == 1.0 * masterVolume` (never squared).
+            ch.volume = 1.0
+            ch.isEnabled = true
+            channels[track] = ch
+            isMasterEnabled = !isPausedForMic
+            isPausedWithMain = true
+            fadeMultiplier = 1.0
+        } else {
+            preferredTrack = nil
         }
+    }
+
+    /// Persists the active/preferred ambient selection, volume, preset, and `pauseWithMain` flag
+    /// to Rust `UserDb` under Fixed Key #5 (`ambient-store`), matching the schema hydrated on launch.
+    private func persistPreferenceToEngine() {
+        guard !isHydratingPreferences, !isApplyingRustTransition, let boundEngine else { return }
+        let selected = activeTracks.first ?? preferredTrack
+        var statePayload: [String: Any] = [
+            "currentSound": selected?.rawValue ?? NSNull(),
+            "volume": Double(masterVolume),
+            "pauseWithMain": pauseWithMain,
+        ]
+        if let activePresetId {
+            statePayload["presetId"] = activePresetId
+        }
+        let root: [String: Any] = [
+            "state": statePayload,
+            "version": 1,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8)
+        else {
+            return
+        }
+        let nowMs = Int64(max(0, Date().timeIntervalSince1970 * 1000.0))
+        try? boundEngine.setPreference(key: Self.preferenceKey, value: json, updatedAtMs: nowMs)
     }
 
     // MARK: - Rust Unified Transition Application
@@ -500,19 +548,19 @@ public final class AmbientSoundsMixer {
         for effect in transition.effects {
             switch effect {
             case .pauseAllAmbient:
-                cancelFadeTask()
                 if nextPausedForMic {
+                    cancelFadeTask()
                     // Mic-driven pause gates hardware output via `isPausedForMic` without clearing `isMasterEnabled`.
                     syncHardware()
-                } else if isMasterEnabled {
-                    // Non-mic pause (e.g., sleep timer expiry) disables active ambient cleanly.
-                    isMasterEnabled = false
-                    syncHardware()
+                } else if isMasterEnabled && !isFadingOut {
+                    // Non-mic pause (e.g., sleep timer expiry) smoothly fades out active ambient
+                    // instead of hard-cutting `isMasterEnabled = false` before `fadeOut` can run.
+                    fadeOut(durationMs: Self.defaultFadeDurationMs, disableAfter: false)
                 }
             case .stopAllAmbient:
                 cancelFadeTask()
                 if isMasterEnabled || !activeTracks.isEmpty {
-                    clearAllChannelsLocally()
+                    clearAllChannelsLocally(clearPreferred: true)
                     syncHardware()
                 }
             case let .setAmbientTrack(soundId, enabled, volume):
@@ -521,6 +569,11 @@ public final class AmbientSoundsMixer {
                 ch.isEnabled = enabled
                 ch.volume = min(1.0, max(0.0, volume))
                 channels[track] = ch
+                if enabled {
+                    preferredTrack = track
+                } else if preferredTrack == track {
+                    preferredTrack = activeTracks.first
+                }
                 if !nextPausedForMic {
                     isMasterEnabled = !activeTracks.isEmpty
                     if isMasterEnabled {
@@ -541,16 +594,48 @@ public final class AmbientSoundsMixer {
         channels[track] ?? AmbientTrackChannel(track: track, isEnabled: false, volume: track.defaultMixVolume)
     }
 
+    /// Selects a single exclusive ambient sound (`AmbientSoundsPanel.tsx:63-68`), mirroring the
+    /// actual `masterVolume` to Rust and persisting the selection to `UserDb`.
+    public func selectSingleTrack(_ track: AmbientSoundTrack) {
+        cancelFadeTask()
+        for other in AmbientSoundTrack.allCases where other != track {
+            var ch = channel(for: other)
+            if ch.isEnabled {
+                ch.isEnabled = false
+                channels[other] = ch
+                mirrorTrackToRust(ch)
+            }
+        }
+        var selected = channel(for: track)
+        selected.isEnabled = true
+        selected.volume = 1.0
+        channels[track] = selected
+        preferredTrack = track
+        activePresetId = nil
+        isPausedWithMain = false
+        fadeMultiplier = 1.0
+        isMasterEnabled = !isPausedForMic
+        mirrorTrackToRust(selected)
+        persistPreferenceToEngine()
+        syncHardware()
+    }
+
     public func toggleTrack(_ track: AmbientSoundTrack) {
         cancelFadeTask()
         var ch = channel(for: track)
         ch.isEnabled.toggle()
         channels[track] = ch
+        if ch.isEnabled {
+            preferredTrack = track
+        } else if preferredTrack == track {
+            preferredTrack = activeTracks.first
+        }
         activePresetId = nil
         isPausedWithMain = false
         fadeMultiplier = 1.0
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
+        persistPreferenceToEngine()
         syncHardware()
     }
 
@@ -559,11 +644,17 @@ public final class AmbientSoundsMixer {
         var ch = channel(for: track)
         ch.isEnabled = enabled
         channels[track] = ch
+        if enabled {
+            preferredTrack = track
+        } else if preferredTrack == track {
+            preferredTrack = activeTracks.first
+        }
         activePresetId = nil
         isPausedWithMain = false
         fadeMultiplier = 1.0
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
+        persistPreferenceToEngine()
         syncHardware()
     }
 
@@ -575,16 +666,26 @@ public final class AmbientSoundsMixer {
             ch.isEnabled = true
         }
         channels[track] = ch
+        if ch.isEnabled {
+            preferredTrack = track
+        }
         activePresetId = nil
         isPausedWithMain = false
         fadeMultiplier = 1.0
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
+        persistPreferenceToEngine()
         syncHardware()
     }
 
     public func setMasterVolume(_ volume: Float) {
         masterVolume = min(1.0, max(0.0, volume))
+        if !isPausedWithMain {
+            for track in activeTracks {
+                mirrorTrackToRust(channel(for: track))
+            }
+        }
+        persistPreferenceToEngine()
         syncHardware()
     }
 
@@ -594,8 +695,9 @@ public final class AmbientSoundsMixer {
             let fallbackTrack = preferredTrack ?? .rain
             var ch = channel(for: fallbackTrack)
             ch.isEnabled = true
+            ch.volume = 1.0
             channels[fallbackTrack] = ch
-            mirrorTrackToRust(ch)
+            preferredTrack = fallbackTrack
         }
         isPausedWithMain = false
         fadeMultiplier = 1.0
@@ -609,6 +711,7 @@ public final class AmbientSoundsMixer {
                 mirrorTrackToRust(channel(for: track))
             }
         }
+        persistPreferenceToEngine()
         syncHardware()
     }
 
@@ -626,25 +729,34 @@ public final class AmbientSoundsMixer {
                 mirrorTrackToRust(ch)
             }
         }
+        preferredTrack = activeTracks.first
         activePresetId = preset.id
         isPausedWithMain = false
         fadeMultiplier = 1.0
         isMasterEnabled = !isPausedForMic
+        persistPreferenceToEngine()
         syncHardware()
     }
 
     public func stopAll() {
         cancelFadeTask()
-        clearAllChannelsLocally()
+        clearAllChannelsLocally(clearPreferred: true)
         mirrorStopAllToRust()
+        persistPreferenceToEngine()
         syncHardware()
     }
 
-    /// Matches `stopAmbientSampling()` in `AmbientSoundsPanel.tsx`: when the mixer sheet
-    /// closes and main Quran playback is idle/paused, stop ambient sampling automatically.
+    /// When the ambient sheet closes while main Quran playback is idle/paused, silence the
+    /// live preview audio WITHOUT wiping the user's selected sound (`channels` / `preferredTrack`),
+    /// so reopening the sheet displays their selection and pressing Play resumes it seamlessly.
     public func stopSamplingIfMainIdle(isMainActivelyPlaying: Bool) {
-        if !isMainActivelyPlaying && isMasterEnabled {
-            stopAll()
+        if !isMainActivelyPlaying && isMasterEnabled && !activeTracks.isEmpty {
+            cancelFadeTask()
+            if preferredTrack == nil {
+                preferredTrack = activeTracks.first
+            }
+            isPausedWithMain = true
+            syncHardware()
         }
     }
 
@@ -664,6 +776,9 @@ public final class AmbientSoundsMixer {
         if isPrimaryPlaying {
             if isPausedWithMain && isMasterEnabled && !activeTracks.isEmpty {
                 isPausedWithMain = false
+                for track in activeTracks {
+                    mirrorTrackToRust(channel(for: track))
+                }
                 fadeIn(durationMs: Self.defaultFadeDurationMs)
             }
             return
@@ -692,11 +807,12 @@ public final class AmbientSoundsMixer {
             return
         }
 
+        fadeOutCount &+= 1
         if !enableAudioHardware || durationMs <= 0 {
             fadeMultiplier = 0
             isFadingOut = false
             if disableAfter {
-                clearAllChannelsLocally()
+                clearAllChannelsLocally(clearPreferred: true)
                 mirrorStopAllToRust()
             } else {
                 isMasterEnabled = false
@@ -769,11 +885,14 @@ public final class AmbientSoundsMixer {
 
     // MARK: - Private Rust Sync & Lifecycle Helpers
 
-    private func clearAllChannelsLocally() {
+    private func clearAllChannelsLocally(clearPreferred: Bool = true) {
         for track in AmbientSoundTrack.allCases {
             var ch = channel(for: track)
             ch.isEnabled = false
             channels[track] = ch
+        }
+        if clearPreferred {
+            preferredTrack = nil
         }
         activePresetId = nil
         isMasterEnabled = false
@@ -785,9 +904,10 @@ public final class AmbientSoundsMixer {
         guard !isApplyingRustTransition, let boundEngine else { return }
         isApplyingRustTransition = true
         defer { isApplyingRustTransition = false }
+        let scaledVolume = min(1.0, max(0.0, channel.volume * masterVolume))
         if let transition = try? boundEngine.audioSetAmbientM4(
             soundId: channel.track.soundKind,
-            volume: channel.volume,
+            volume: scaledVolume,
             enabled: channel.isEnabled
         ) {
             audioSessionCoordinator?.applyOwnedEffects(from: transition)

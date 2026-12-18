@@ -88,6 +88,8 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
 
     private var lastNowPlaying: BayaanNowPlayingLiveActivityPayload?
     private var lastAdhkarSession: BayaanAdhkarSessionLiveActivityPayload?
+    private var hasEndedNowPlayingWhenOff: Bool = false
+    private var hasEndedAdhkarWhenDisabled: Bool = false
 
     init(
         directoryURL: URL? = BayaanWidgetSyncBridge.resolveWidgetsDirectory(),
@@ -101,18 +103,22 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
 
     func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?) {
         // Enforce `QURAN_LIVE_ACTIVITY_MODE = 'off'` (`config.ts:14`): end any lingering
-        // Quran Live Activity instead of requesting a new one while the feature gate is `.off`.
+        // Quran Live Activity once instead of enqueueing an endless Task chain every 5s.
         guard quranLiveActivityMode != .off else {
             if lastNowPlaying != nil {
                 lastNowPlaying = nil
                 fallbackDriver.updateNowPlaying(nil)
+                hasEndedNowPlayingWhenOff = false
             }
+            guard !hasEndedNowPlayingWhenOff else { return }
+            hasEndedNowPlayingWhenOff = true
             enqueueOperation { queue in
                 await queue.endAllNowPlaying()
             }
             return
         }
 
+        hasEndedNowPlayingWhenOff = false
         guard payload != lastNowPlaying else { return }
         lastNowPlaying = payload
         fallbackDriver.updateNowPlaying(payload)
@@ -163,13 +169,17 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
             if lastAdhkarSession != nil {
                 lastAdhkarSession = nil
                 fallbackDriver.updateAdhkarSession(nil)
+                hasEndedAdhkarWhenDisabled = false
             }
+            guard !hasEndedAdhkarWhenDisabled else { return }
+            hasEndedAdhkarWhenDisabled = true
             enqueueOperation { queue in
                 await queue.endAllAdhkar()
             }
             return
         }
 
+        hasEndedAdhkarWhenDisabled = false
         guard payload != lastAdhkarSession else { return }
         lastAdhkarSession = payload
         fallbackDriver.updateAdhkarSession(payload)
@@ -200,6 +210,8 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
     func endAllActivities() {
         lastNowPlaying = nil
         lastAdhkarSession = nil
+        hasEndedNowPlayingWhenOff = (quranLiveActivityMode == .off)
+        hasEndedAdhkarWhenDisabled = !adhkarLiveActivityEnabled
         fallbackDriver.endAllActivities()
         enqueueOperation { queue in
             await queue.endAllNowPlaying()

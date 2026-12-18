@@ -695,6 +695,7 @@ public struct GharibStudyView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let bundle: WordStudyBundleModel?
+    public let gharibSources: [WordStudySourceModel]?
     public let themeSpec: MushafReadingThemeSpec
     public let fontScale: Float
     public let engine: (any BayaanEngineProtocol)?
@@ -703,11 +704,13 @@ public struct GharibStudyView: View {
 
     public init(
         bundle: WordStudyBundleModel?,
+        gharibSources: [WordStudySourceModel]? = nil,
         themeSpec: MushafReadingThemeSpec,
         fontScale: Float,
         engine: (any BayaanEngineProtocol)? = nil
     ) {
         self.bundle = bundle
+        self.gharibSources = gharibSources
         self.themeSpec = themeSpec
         self.fontScale = fontScale
         self.engine = engine
@@ -719,7 +722,11 @@ public struct GharibStudyView: View {
 
     public var body: some View {
         let entries = bundle?.gharibEntries ?? []
-        let sourcesById = Dictionary(uniqueKeysWithValues: (bundle?.sources ?? []).map { ($0.id, $0) })
+        // `bundle.sources` may combine independent Gharib/Rasm/I'rab SQLite DBs that each start
+        // `sources.id` at 1 (with Gharib ordered first). Prefer explicit `gharibSources` when
+        // supplied and always merge with `uniquingKeysWith` so colliding IDs never trap.
+        let sourceList = gharibSources ?? bundle?.sources ?? []
+        let sourcesById = Dictionary(sourceList.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let titleLabel = tr("sheets:wordStudy.gharib.title", en: "Arabic meaning", ar: "معنى الكلمة")
 
         if entries.isEmpty {

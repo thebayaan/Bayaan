@@ -2,24 +2,76 @@ import BayaanCoreModels
 import Foundation
 import Observation
 
-/// Thread-safe holder for `URLSession` and in-flight retry/commit tasks so
+fileprivate enum DownloadSessionLane: Hashable, Sendable {
+    case background
+    case foreground
+}
+
+fileprivate struct SessionTaskKey: Hashable, Sendable {
+    let lane: DownloadSessionLane
+    let sessionTaskId: Int
+}
+
+/// Thread-safe holder for primary/foreground `URLSession`s and in-flight retry/commit tasks so
 /// `BayaanDownloadExecutor.deinit` cancels and invalidates cleanly under Swift 6
 /// strict concurrency without retaining `self`.
 private final class DownloadLifecycleBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var session: URLSession?
+    private var primarySession: URLSession?
+    private var foregroundSession: URLSession?
+    private var delegateProxy: DownloadSessionDelegateProxy?
+    private var delegateQueue: OperationQueue?
+    private var maxConcurrentTransfers: Int = 3
+    private var isInvalidated: Bool = false
     private var retryTasks: [String: Task<Void, Never>] = [:]
     private var commitTasks: [String: Task<Void, Never>] = [:]
 
-    func setSession(_ session: URLSession?) {
+    func configure(
+        primarySession: URLSession,
+        usesBackgroundSession: Bool,
+        delegateProxy: DownloadSessionDelegateProxy,
+        delegateQueue: OperationQueue,
+        maxConcurrentTransfers: Int
+    ) {
         lock.lock()
-        self.session = session
+        self.primarySession = primarySession
+        self.foregroundSession = usesBackgroundSession ? nil : primarySession
+        self.delegateProxy = delegateProxy
+        self.delegateQueue = delegateQueue
+        self.maxConcurrentTransfers = maxConcurrentTransfers
+        self.isInvalidated = false
         lock.unlock()
     }
 
-    func getSession() -> URLSession? {
+    func getPrimarySession() -> URLSession? {
         lock.lock()
         defer { lock.unlock() }
+        return isInvalidated ? nil : primarySession
+    }
+
+    func clearPrimarySession() {
+        lock.lock()
+        let prev = primarySession
+        primarySession = nil
+        if foregroundSession === prev {
+            foregroundSession = nil
+        }
+        lock.unlock()
+    }
+
+    func getOrCreateForegroundSession() -> URLSession? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isInvalidated else { return nil }
+        if let existing = foregroundSession {
+            return existing
+        }
+        guard let delegateProxy, let delegateQueue else { return nil }
+        let fgConfig = URLSessionConfiguration.default
+        fgConfig.waitsForConnectivity = true
+        fgConfig.httpMaximumConnectionsPerHost = max(maxConcurrentTransfers, 4)
+        let session = URLSession(configuration: fgConfig, delegate: delegateProxy, delegateQueue: delegateQueue)
+        foregroundSession = session
         return session
     }
 
@@ -51,8 +103,13 @@ private final class DownloadLifecycleBox: @unchecked Sendable {
 
     func invalidateAll() {
         lock.lock()
-        let curSession = session
-        session = nil
+        isInvalidated = true
+        let curPrimary = primarySession
+        primarySession = nil
+        let curForeground = foregroundSession
+        foregroundSession = nil
+        delegateProxy = nil
+        delegateQueue = nil
         let curRetries = Array(retryTasks.values)
         retryTasks.removeAll()
         let curCommits = Array(commitTasks.values)
@@ -65,7 +122,29 @@ private final class DownloadLifecycleBox: @unchecked Sendable {
         for task in curCommits {
             task.cancel()
         }
-        curSession?.invalidateAndCancel()
+        curPrimary?.invalidateAndCancel()
+        if let curForeground, curForeground !== curPrimary {
+            curForeground.invalidateAndCancel()
+        }
+    }
+}
+
+/// Thread-safe registry for iOS background `URLSession` completion handlers supplied by
+/// `UIApplicationDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
+private final class BackgroundSessionCompletionRegistry: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handlers: [String: [@Sendable () -> Void]] = [:]
+
+    func register(_ handler: @escaping @Sendable () -> Void, forIdentifier identifier: String) {
+        lock.lock()
+        handlers[identifier, default: []].append(handler)
+        lock.unlock()
+    }
+
+    func drain(forIdentifier identifier: String) -> [@Sendable () -> Void] {
+        lock.lock()
+        defer { lock.unlock() }
+        return handlers.removeValue(forKey: identifier) ?? []
     }
 }
 
@@ -94,12 +173,13 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
+        let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
         let sessionTaskId = downloadTask.taskIdentifier
         let done = UInt64(max(0, totalBytesWritten))
         let total: UInt64? = totalBytesExpectedToWrite > 0 ? UInt64(totalBytesExpectedToWrite) : nil
         let ownerRef = currentOwner()
         Task { @MainActor [weak ownerRef] in
-            ownerRef?.handleSessionProgress(sessionTaskId: sessionTaskId, bytesDone: done, bytesTotal: total)
+            ownerRef?.handleSessionProgress(lane: lane, sessionTaskId: sessionTaskId, bytesDone: done, bytesTotal: total)
         }
     }
 
@@ -108,6 +188,7 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
+        let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
         let sessionTaskId = downloadTask.taskIdentifier
         let httpStatus = (downloadTask.response as? HTTPURLResponse)?.statusCode
         let expectedLen = downloadTask.response?.expectedContentLength ?? -1
@@ -141,6 +222,7 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
                 return
             }
             ownerRef.handleSessionFinishedDownload(
+                lane: lane,
                 sessionTaskId: sessionTaskId,
                 stagedTempURL: stageErrorMessage == nil ? tempStaged : nil,
                 stageErrorMessage: stageErrorMessage,
@@ -160,19 +242,41 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
             return
         }
+        let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
         let sessionTaskId = task.taskIdentifier
         let httpStatus = (task.response as? HTTPURLResponse).map { UInt16(clamping: $0.statusCode) }
         let code = "\(nsError.domain):\(nsError.code)"
         let message = error.localizedDescription
+        let isBackgroundDaemonFailure = (lane == .background)
+            && BayaanDownloadExecutor.isBackgroundSessionTransportError(nsError)
         let ownerRef = currentOwner()
         Task { @MainActor [weak ownerRef] in
             ownerRef?.handleSessionTransportError(
+                lane: lane,
                 sessionTaskId: sessionTaskId,
                 errorCode: code,
                 message: message,
-                httpStatus: httpStatus
+                httpStatus: httpStatus,
+                isBackgroundDaemonFailure: isBackgroundDaemonFailure
             )
         }
+    }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError error: Error?) {
+        guard let error, session.configuration.identifier != nil else { return }
+        let nsError = error as NSError
+        let domain = nsError.domain
+        let code = nsError.code
+        let message = error.localizedDescription
+        let ownerRef = currentOwner()
+        Task { @MainActor [weak ownerRef] in
+            ownerRef?.handleBackgroundSessionInvalidated(domain: domain, code: code, message: message)
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let identifier = session.configuration.identifier ?? BayaanDownloadExecutor.backgroundSessionIdentifier
+        BayaanDownloadExecutor.invokeBackgroundCompletionHandlers(forIdentifier: identifier)
     }
 }
 
@@ -202,20 +306,159 @@ public final class BayaanDownloadExecutor {
         }
     }
 
+    public nonisolated static let backgroundSessionIdentifier = "com.bayaan.app.downloads"
+    private nonisolated static let backgroundCompletionRegistry = BackgroundSessionCompletionRegistry()
+
+    /// Registers the system completion handler received in
+    /// `UIApplicationDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
+    public nonisolated static func registerBackgroundCompletionHandler(
+        _ completionHandler: @escaping @Sendable () -> Void,
+        forIdentifier identifier: String = BayaanDownloadExecutor.backgroundSessionIdentifier
+    ) {
+        backgroundCompletionRegistry.register(completionHandler, forIdentifier: identifier)
+    }
+
+    fileprivate nonisolated static func invokeBackgroundCompletionHandlers(forIdentifier identifier: String) {
+        let callbacks = backgroundCompletionRegistry.drain(forIdentifier: identifier)
+        guard !callbacks.isEmpty else { return }
+        DispatchQueue.main.async {
+            for callback in callbacks {
+                callback()
+            }
+        }
+    }
+
+    /// Exact matcher for surah audio download tasks honoring both `reciterId` AND `rewayatId`
+    /// (`{padded3}_{reciterId}_{rewayatId}.mp3` / `surah:{reciterId}:{rewayatId}:{padded3}`),
+    /// eliminating collisions across multi-rewayat reciters or prefix-overlapping reciter IDs.
+    public nonisolated static func matchesSurahTask(
+        _ task: DownloadStatusModel,
+        reciterId: String,
+        rewayatId: String?,
+        surah: UInt16? = nil
+    ) -> Bool {
+        guard task.kind == .surahAudio else { return false }
+        let normalizedRewayat = rewayatId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasRewayat = normalizedRewayat.map { !$0.isEmpty } ?? false
+
+        if let surah {
+            let padded = String(format: "%03d", Int(surah))
+            let expectedTaskId = hasRewayat
+                ? "surah:\(reciterId):\(normalizedRewayat!):\(padded)"
+                : "surah:\(reciterId):\(padded)"
+            if task.taskId == expectedTaskId {
+                return true
+            }
+        } else {
+            let expectedPrefix = hasRewayat
+                ? "surah:\(reciterId):\(normalizedRewayat!):"
+                : "surah:\(reciterId):"
+            if task.taskId.hasPrefix(expectedPrefix) {
+                let tail = String(task.taskId.dropFirst(expectedPrefix.count))
+                if tail.count == 3, UInt16(tail) != nil {
+                    return true
+                }
+            }
+        }
+
+        let filename = URL(fileURLWithPath: task.finalPath).lastPathComponent
+        guard filename.lowercased().hasSuffix(".mp3") else { return false }
+        let stem = String(filename.dropLast(4))
+        guard let underscoreIdx = stem.firstIndex(of: "_") else { return false }
+        let surahPrefix = String(stem[..<underscoreIdx])
+        guard surahPrefix.count == 3, let parsedSurah = UInt16(surahPrefix) else { return false }
+        if let surah, parsedSurah != surah {
+            return false
+        }
+        let rest = String(stem[stem.index(after: underscoreIdx)...])
+        if hasRewayat, let rw = normalizedRewayat {
+            return rest == "\(reciterId)_\(rw)"
+        }
+        return rest == reciterId
+    }
+
+    /// Extracts the surah number (`1...114`) from a surah audio download task if well-formed.
+    public nonisolated static func surahNumber(fromSurahTask task: DownloadStatusModel) -> UInt16? {
+        guard task.kind == .surahAudio else { return nil }
+        let filename = URL(fileURLWithPath: task.finalPath).lastPathComponent
+        if filename.lowercased().hasSuffix(".mp3"),
+           let underscoreIdx = filename.firstIndex(of: "_")
+        {
+            let prefix = String(filename[..<underscoreIdx])
+            if prefix.count == 3, let num = UInt16(prefix), (1...114).contains(num) {
+                return num
+            }
+        }
+        if let lastColon = task.taskId.lastIndex(of: ":") {
+            let tail = String(task.taskId[task.taskId.index(after: lastColon)...])
+            if let num = UInt16(tail), (1...114).contains(num) {
+                return num
+            }
+        }
+        return nil
+    }
+
+    /// Returns `true` when `(domain, code)` indicates a background `URLSession` daemon/XPC rejection
+    /// or disconnect (`nsurlsessiond` XPC drop on Simulator/unsigned builds, disconnected/shared-container
+    /// background session errors) that should immediately fail over to the foreground `URLSession`.
+    public nonisolated static func isBackgroundSessionTransportFailure(domain: String, code: Int) -> Bool {
+        if domain == NSCocoaErrorDomain {
+            return code == 4097 || code == 4099 || code == 4101
+        }
+        if domain == NSURLErrorDomain {
+            return code == NSURLErrorUnknown
+                || code == NSURLErrorBackgroundSessionWasDisconnected
+                || code == NSURLErrorBackgroundSessionInUseByAnotherProcess
+                || code == NSURLErrorBackgroundSessionRequiresSharedContainer
+        }
+        return false
+    }
+
+    fileprivate nonisolated static func isBackgroundSessionTransportError(_ error: NSError) -> Bool {
+        if isBackgroundSessionTransportFailure(domain: error.domain, code: error.code) {
+            return true
+        }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError,
+           isBackgroundSessionTransportError(underlying)
+        {
+            return true
+        }
+        if let multiple = error.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError],
+           multiple.contains(where: { isBackgroundSessionTransportError($0) })
+        {
+            return true
+        }
+        return false
+    }
+
     public let engine: any BayaanEngineProtocol
     public let documentsDirectory: URL
     public let cachesDirectory: URL
+    public let maxConcurrentTransfers: Int
+    public let usesBackgroundSession: Bool
+
+    /// Becomes `true` if the OS background `URLSession` daemon (`nsurlsessiond`) rejects or drops
+    /// XPC connectivity, automatically routing all subsequent transfers to `foregroundSession`.
+    public private(set) var backgroundSessionUnavailable: Bool = false
 
     /// Live snapshot of all Rust-coordinated download tasks keyed by `taskId`.
     public private(set) var tasks: [String: DownloadStatusModel] = [:]
+
+    /// Current number of active in-flight `URLSessionDownloadTask` transfers (bounded by `maxConcurrentTransfers`).
+    public var activeTransferCount: Int { activeURLTasks.count }
+    /// Current number of queued transfers waiting for a concurrency slot.
+    public var pendingTransferCount: Int { pendingTransferQueue.count }
 
     /// Optional callback invoked on `@MainActor` after Rust verifies and commits a file.
     public var onFileCommitted: (@MainActor (_ spec: DownloadSpecModel, _ finalURL: URL) -> Void)?
 
     private var specsByTaskId: [String: DownloadSpecModel] = [:]
-    private var activeURLTasks: [String: URLSessionDownloadTask] = [:]
-    private var resumeDataByTaskId: [String: Data] = [:]
-    private var taskIdBySessionTaskId: [Int: String] = [:]
+    private var activeURLTasks: [String: (task: URLSessionDownloadTask, lane: DownloadSessionLane)] = [:]
+    private var pendingTransferQueue: [String] = []
+    private var pausingTaskIds: Set<String> = []
+    private var pendingResumeAfterPause: Set<String> = []
+    private var resumeDataByTaskId: [String: (data: Data, lane: DownloadSessionLane)] = [:]
+    private var taskIdBySessionTaskId: [SessionTaskKey: String] = [:]
     private let lifecycle = DownloadLifecycleBox()
     private let dataSession: URLSession
 
@@ -224,7 +467,9 @@ public final class BayaanDownloadExecutor {
         documentsDirectory: URL? = nil,
         cachesDirectory: URL? = nil,
         useBackgroundSession: Bool = false,
-        dataSession: URLSession = .shared
+        dataSession: URLSession = .shared,
+        maxConcurrentTransfers: Int = 3,
+        backgroundSessionIdentifier: String = BayaanDownloadExecutor.backgroundSessionIdentifier
     ) {
         self.engine = engine
         let fm = FileManager.default
@@ -235,11 +480,20 @@ public final class BayaanDownloadExecutor {
             ?? fm.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? fm.temporaryDirectory
         self.dataSession = dataSession
+        self.maxConcurrentTransfers = max(1, maxConcurrentTransfers)
+        self.usesBackgroundSession = useBackgroundSession
 
-        let config: URLSessionConfiguration = useBackgroundSession
-            ? URLSessionConfiguration.background(withIdentifier: "com.bayaan.app.downloads")
-            : URLSessionConfiguration.default
+        let config: URLSessionConfiguration
+        if useBackgroundSession {
+            let bgConfig = URLSessionConfiguration.background(withIdentifier: backgroundSessionIdentifier)
+            bgConfig.sessionSendsLaunchEvents = true
+            bgConfig.isDiscretionary = false
+            config = bgConfig
+        } else {
+            config = URLSessionConfiguration.default
+        }
         config.waitsForConnectivity = true
+        config.httpMaximumConnectionsPerHost = max(self.maxConcurrentTransfers, 4)
 
         let delegateQueue = OperationQueue()
         delegateQueue.name = "com.bayaan.app.downloads.delegate"
@@ -248,7 +502,13 @@ public final class BayaanDownloadExecutor {
 
         let proxy = DownloadSessionDelegateProxy()
         let session = URLSession(configuration: config, delegate: proxy, delegateQueue: delegateQueue)
-        self.lifecycle.setSession(session)
+        self.lifecycle.configure(
+            primarySession: session,
+            usesBackgroundSession: useBackgroundSession,
+            delegateProxy: proxy,
+            delegateQueue: delegateQueue,
+            maxConcurrentTransfers: self.maxConcurrentTransfers
+        )
         proxy.bind(owner: self)
         refreshTasksFromEngine()
     }
@@ -321,7 +581,8 @@ public final class BayaanDownloadExecutor {
         return plan
     }
 
-    /// Enqueues and starts all specs inside a Rust-produced [`DownloadPlanModel`].
+    /// Enqueues and starts all specs inside a Rust-produced [`DownloadPlanModel`]
+    /// through the bounded concurrency queue (`maxConcurrentTransfers`).
     public func execute(plan: DownloadPlanModel) throws {
         let statuses = try engine.downloadEnqueuePlan(plan: plan)
         for status in statuses {
@@ -329,62 +590,82 @@ public final class BayaanDownloadExecutor {
         }
         for spec in plan.specs {
             specsByTaskId[spec.taskId] = spec
-            startTransfer(for: spec)
+            enqueueTransfer(taskId: spec.taskId)
         }
     }
 
-    /// Enqueues and starts a single Rust-produced [`DownloadSpecModel`].
+    /// Enqueues and starts a single Rust-produced [`DownloadSpecModel`]
+    /// through the bounded concurrency queue (`maxConcurrentTransfers`).
     public func execute(spec: DownloadSpecModel) throws {
         let status = try engine.downloadEnqueue(spec: spec)
         tasks[status.taskId] = status
         specsByTaskId[spec.taskId] = spec
-        startTransfer(for: spec)
+        enqueueTransfer(taskId: spec.taskId)
     }
 
     // MARK: - Task Control
 
     public func pause(taskId: String) {
+        pendingTransferQueue.removeAll { $0 == taskId }
+        pendingResumeAfterPause.remove(taskId)
         lifecycle.setRetryTask(nil, for: taskId)
         lifecycle.setCommitTask(nil, for: taskId)
-        if let urlTask = activeURLTasks.removeValue(forKey: taskId) {
-            urlTask.cancel { [weak self] resumeData in
+        if let active = activeURLTasks.removeValue(forKey: taskId) {
+            removeSessionTaskMappings(
+                forTaskId: taskId,
+                key: SessionTaskKey(lane: active.lane, sessionTaskId: active.task.taskIdentifier)
+            )
+            pausingTaskIds.insert(taskId)
+            let lane = active.lane
+            active.task.cancel { [weak self] resumeData in
                 Task { @MainActor in
-                    guard let self else { return }
-                    if let resumeData { self.resumeDataByTaskId[taskId] = resumeData }
+                    self?.finishPause(taskId: taskId, lane: lane, resumeData: resumeData)
                 }
             }
+        } else {
+            removeSessionTaskMappings(forTaskId: taskId, key: nil)
         }
         if let status = try? engine.downloadPause(taskId: taskId) {
             tasks[taskId] = status
         }
+        drainTransferQueue()
     }
 
     public func resume(taskId: String) {
         if let status = try? engine.downloadResume(taskId: taskId) {
             tasks[taskId] = status
         }
-        guard let spec = specsByTaskId[taskId] else { return }
-        if let resumeData = resumeDataByTaskId.removeValue(forKey: taskId),
-           let task = lifecycle.getSession()?.downloadTask(withResumeData: resumeData) {
-            _ = try? engine.downloadMarkStarted(taskId: taskId)
-            activeURLTasks[taskId] = task
-            taskIdBySessionTaskId[task.taskIdentifier] = taskId
-            task.resume()
-            refreshTasksFromEngine()
-        } else {
-            startTransfer(for: spec)
+        guard specsByTaskId[taskId] != nil else { return }
+        if pausingTaskIds.contains(taskId) {
+            // Pause's async `cancel(byProducingResumeData:)` is still in flight — defer resume
+            // until its `resumeData` arrives so we never lose partial progress or race two tasks.
+            pendingResumeAfterPause.insert(taskId)
+            return
         }
+        enqueueTransfer(taskId: taskId)
     }
 
     public func cancel(taskId: String) {
+        pendingTransferQueue.removeAll { $0 == taskId }
+        pausingTaskIds.remove(taskId)
+        pendingResumeAfterPause.remove(taskId)
         lifecycle.setRetryTask(nil, for: taskId)
         lifecycle.setCommitTask(nil, for: taskId)
-        activeURLTasks.removeValue(forKey: taskId)?.cancel()
+        if let active = activeURLTasks.removeValue(forKey: taskId) {
+            removeSessionTaskMappings(
+                forTaskId: taskId,
+                key: SessionTaskKey(lane: active.lane, sessionTaskId: active.task.taskIdentifier)
+            )
+            active.task.cancel()
+        } else {
+            removeSessionTaskMappings(forTaskId: taskId, key: nil)
+        }
         resumeDataByTaskId.removeValue(forKey: taskId)
         specsByTaskId.removeValue(forKey: taskId)
         if let status = try? engine.downloadCancel(taskId: taskId) {
             tasks[taskId] = status
         }
+        drainTransferQueue()
     }
 
     public func refreshTasksFromEngine() {
@@ -393,9 +674,29 @@ public final class BayaanDownloadExecutor {
     }
 
     public func invalidate() {
+        pendingTransferQueue.removeAll()
+        pausingTaskIds.removeAll()
+        pendingResumeAfterPause.removeAll()
         activeURLTasks.removeAll()
         taskIdBySessionTaskId.removeAll()
         lifecycle.invalidateAll()
+    }
+
+    private func finishPause(taskId: String, lane: DownloadSessionLane, resumeData: Data?) {
+        pausingTaskIds.remove(taskId)
+        if let resumeData, !resumeData.isEmpty {
+            resumeDataByTaskId[taskId] = (data: resumeData, lane: lane)
+        }
+        if pendingResumeAfterPause.remove(taskId) != nil, specsByTaskId[taskId] != nil {
+            enqueueTransfer(taskId: taskId)
+        }
+    }
+
+    private func removeSessionTaskMappings(forTaskId taskId: String, key: SessionTaskKey?) {
+        if let key {
+            taskIdBySessionTaskId.removeValue(forKey: key)
+        }
+        taskIdBySessionTaskId = taskIdBySessionTaskId.filter { $0.value != taskId }
     }
 
     // MARK: - Orphan Sweep & Storage Breakdown (Driven by Rust)
@@ -498,29 +799,83 @@ public final class BayaanDownloadExecutor {
             : nil
     }
 
+    // MARK: - Session Lane Routing & Test Seams
+
+    /// Small interactive assets (`.qcfFont`) always use the lazy foreground `URLSession` so page
+    /// fonts download instantaneously without background daemon latency/rejection. Larger assets
+    /// use the background session when enabled and healthy, falling back to foreground automatically
+    /// if `nsurlsessiond` rejects or disconnects XPC.
+    internal func shouldUseBackgroundSession(for kind: DownloadAssetKind) -> Bool {
+        usesBackgroundSession && !backgroundSessionUnavailable && kind != .qcfFont
+    }
+
+    internal func activeSessionIsBackground(forTaskId taskId: String) -> Bool? {
+        activeURLTasks[taskId].map { $0.lane == .background }
+    }
+
+    internal func simulateSessionTransportErrorForTesting(
+        taskId: String,
+        error: NSError,
+        httpStatus: UInt16? = nil
+    ) {
+        guard let active = activeURLTasks[taskId] else { return }
+        let lane = active.lane
+        let sessionTaskId = active.task.taskIdentifier
+        let isBackgroundDaemonFailure = (lane == .background)
+            && Self.isBackgroundSessionTransportError(error)
+        active.task.cancel()
+        handleSessionTransportError(
+            lane: lane,
+            sessionTaskId: sessionTaskId,
+            errorCode: "\(error.domain):\(error.code)",
+            message: error.localizedDescription,
+            httpStatus: httpStatus,
+            isBackgroundDaemonFailure: isBackgroundDaemonFailure
+        )
+    }
+
+    private func resolveSession(for spec: DownloadSpecModel) -> (session: URLSession, lane: DownloadSessionLane)? {
+        if shouldUseBackgroundSession(for: spec.kind), let bgSession = lifecycle.getPrimarySession() {
+            return (bgSession, .background)
+        }
+        if let fgSession = lifecycle.getOrCreateForegroundSession() {
+            return (fgSession, .foreground)
+        }
+        return nil
+    }
+
     // MARK: - Internal Delegate Forwarding Hooks (@MainActor)
 
-    fileprivate func handleSessionProgress(sessionTaskId: Int, bytesDone: UInt64, bytesTotal: UInt64?) {
-        guard let taskId = taskIdBySessionTaskId[sessionTaskId] else { return }
+    fileprivate func handleSessionProgress(
+        lane: DownloadSessionLane,
+        sessionTaskId: Int,
+        bytesDone: UInt64,
+        bytesTotal: UInt64?
+    ) {
+        let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
+        guard let taskId = taskIdBySessionTaskId[key] else { return }
         if let updated = try? engine.downloadOnProgress(taskId: taskId, bytesDone: bytesDone, bytesTotal: bytesTotal) {
             tasks[taskId] = updated
         }
     }
 
     fileprivate func handleSessionFinishedDownload(
+        lane: DownloadSessionLane,
         sessionTaskId: Int,
         stagedTempURL: URL?,
         stageErrorMessage: String?,
         httpStatus: Int?,
         expectedHeaderBytes: UInt64?
     ) {
-        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: sessionTaskId) else {
+        let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
+        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key) else {
             if let stagedTempURL {
                 try? FileManager.default.removeItem(at: stagedTempURL)
             }
             return
         }
         activeURLTasks.removeValue(forKey: taskId)
+        drainTransferQueue()
 
         if let status = httpStatus, !(200..<300).contains(status) {
             if let stagedTempURL {
@@ -566,20 +921,101 @@ public final class BayaanDownloadExecutor {
     }
 
     fileprivate func handleSessionTransportError(
+        lane: DownloadSessionLane,
         sessionTaskId: Int,
         errorCode: String,
         message: String,
-        httpStatus: UInt16?
+        httpStatus: UInt16?,
+        isBackgroundDaemonFailure: Bool
     ) {
-        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: sessionTaskId) else { return }
+        let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
+        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key) else { return }
         activeURLTasks.removeValue(forKey: taskId)
+
+        if lane == .background, httpStatus == nil, (isBackgroundDaemonFailure || backgroundSessionUnavailable) {
+            backgroundSessionUnavailable = true
+            if resumeDataByTaskId[taskId]?.lane == .background {
+                resumeDataByTaskId.removeValue(forKey: taskId)
+            }
+            if specsByTaskId[taskId] != nil {
+                if !pendingTransferQueue.contains(taskId) {
+                    pendingTransferQueue.insert(taskId, at: 0)
+                }
+                drainTransferQueue()
+                return
+            }
+        }
+
         handleFailure(taskId: taskId, errorCode: errorCode, message: message, httpStatus: httpStatus)
+        drainTransferQueue()
     }
 
-    // MARK: - Private Transport Execution
+    fileprivate func handleBackgroundSessionInvalidated(domain: String, code: Int, message: String) {
+        backgroundSessionUnavailable = true
+        lifecycle.clearPrimarySession()
+        let backgroundTaskIds = activeURLTasks.compactMap { (taskId, active) -> String? in
+            active.lane == .background ? taskId : nil
+        }
+        for taskId in backgroundTaskIds {
+            if let active = activeURLTasks.removeValue(forKey: taskId) {
+                removeSessionTaskMappings(
+                    forTaskId: taskId,
+                    key: SessionTaskKey(lane: active.lane, sessionTaskId: active.task.taskIdentifier)
+                )
+            }
+            if specsByTaskId[taskId] != nil, !pendingTransferQueue.contains(taskId) {
+                pendingTransferQueue.insert(taskId, at: 0)
+            }
+        }
+        resumeDataByTaskId = resumeDataByTaskId.filter { $0.value.lane != .background }
+        drainTransferQueue()
+    }
+
+    // MARK: - Private Bounded Concurrency Transport Execution
+
+    private func enqueueTransfer(taskId: String) {
+        guard specsByTaskId[taskId] != nil,
+              activeURLTasks[taskId] == nil,
+              !pausingTaskIds.contains(taskId)
+        else {
+            return
+        }
+        if !pendingTransferQueue.contains(taskId) {
+            pendingTransferQueue.append(taskId)
+        }
+        drainTransferQueue()
+    }
+
+    private func drainTransferQueue() {
+        while activeURLTasks.count < maxConcurrentTransfers, !pendingTransferQueue.isEmpty {
+            let nextTaskId = pendingTransferQueue.removeFirst()
+            guard activeURLTasks[nextTaskId] == nil,
+                  !pausingTaskIds.contains(nextTaskId),
+                  let spec = specsByTaskId[nextTaskId]
+            else {
+                continue
+            }
+            if let savedResume = resumeDataByTaskId.removeValue(forKey: nextTaskId),
+               let resolved = resolveSession(for: spec),
+               savedResume.lane == resolved.lane
+            {
+                if tasks[nextTaskId]?.state != .downloading,
+                   let started = try? engine.downloadMarkStarted(taskId: nextTaskId)
+                {
+                    tasks[nextTaskId] = started
+                }
+                let task = resolved.session.downloadTask(withResumeData: savedResume.data)
+                activeURLTasks[nextTaskId] = (task: task, lane: resolved.lane)
+                taskIdBySessionTaskId[SessionTaskKey(lane: resolved.lane, sessionTaskId: task.taskIdentifier)] = nextTaskId
+                task.resume()
+            } else {
+                startTransfer(for: spec)
+            }
+        }
+    }
 
     private func startTransfer(for spec: DownloadSpecModel) {
-        guard let url = URL(string: spec.url), let session = lifecycle.getSession() else {
+        guard let url = URL(string: spec.url) else {
             _ = try? engine.downloadOnFailed(
                 taskId: spec.taskId,
                 errorCode: "invalid_url",
@@ -589,14 +1025,17 @@ public final class BayaanDownloadExecutor {
             refreshTasksFromEngine()
             return
         }
-        if let started = try? engine.downloadMarkStarted(taskId: spec.taskId) {
+        guard let resolved = resolveSession(for: spec) else { return }
+        if tasks[spec.taskId]?.state != .downloading,
+           let started = try? engine.downloadMarkStarted(taskId: spec.taskId)
+        {
             tasks[spec.taskId] = started
         }
         var request = URLRequest(url: url)
         request.allowsCellularAccess = spec.allowCellular
-        let task = session.downloadTask(with: request)
-        activeURLTasks[spec.taskId] = task
-        taskIdBySessionTaskId[task.taskIdentifier] = spec.taskId
+        let task = resolved.session.downloadTask(with: request)
+        activeURLTasks[spec.taskId] = (task: task, lane: resolved.lane)
+        taskIdBySessionTaskId[SessionTaskKey(lane: resolved.lane, sessionTaskId: task.taskIdentifier)] = spec.taskId
         task.resume()
     }
 
@@ -706,12 +1145,12 @@ public final class BayaanDownloadExecutor {
         refreshTasksFromEngine()
         switch decision {
         case let .retry(delayMs, _):
-            guard let spec = specsByTaskId[taskId] else { return }
+            guard specsByTaskId[taskId] != nil else { return }
             let retryTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
                 guard !Task.isCancelled, let self else { return }
                 self.lifecycle.setRetryTask(nil, for: taskId)
-                self.startTransfer(for: spec)
+                self.enqueueTransfer(taskId: taskId)
             }
             lifecycle.setRetryTask(retryTask, for: taskId)
         case .giveUp:

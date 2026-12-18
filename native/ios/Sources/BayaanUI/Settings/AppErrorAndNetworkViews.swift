@@ -83,13 +83,13 @@ public struct AppErrorScreen: View {
 
         VStack(spacing: 0) {
             Text(title)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(textColor)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 12)
 
             Text(message)
-                .font(.system(size: 15, weight: .regular))
+                .font(.subheadline)
                 .lineSpacing(4)
                 .foregroundStyle(secondaryColor)
                 .multilineTextAlignment(.center)
@@ -98,7 +98,7 @@ public struct AppErrorScreen: View {
             if let onRetry {
                 Button(action: onRetry) {
                     Text(retryLabel)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(bgColor)
                         .padding(.vertical, 12)
                         .padding(.horizontal, 28)
@@ -154,25 +154,33 @@ public final class AppErrorBoundaryState {
             if let engine { return engine.currentLanguage() == .ar }
             return Locale.preferredLanguages.first?.lowercased().hasPrefix("ar") == true
         }()
+        let resolvedAppName: String = {
+            if isArabic && appName == "Bayaan" {
+                return AppErrorScreen.safeText({
+                    engine?.translateLocalized("common:app.name", localizeDigits: true) ?? ""
+                }, key: "common:app.name", fallback: "بيان")
+            }
+            return appName
+        }()
         if canRetry {
             activeErrorMessage = AppErrorScreen.safeText({
                 engine?.translateWithLocalized(
                     key: "home:errorBoundary.message",
-                    params: [TranslationParam(key: "appName", value: appName)],
+                    params: [TranslationParam(key: "appName", value: resolvedAppName)],
                     localizeDigits: true
                 ) ?? ""
             }, key: "home:errorBoundary.message", fallback: isArabic
-                ? "واجه تطبيق \(appName) خطأً غير متوقع في هذه الشاشة. تنزيلاتك والعناصر المحفوظة في أمان."
+                ? "واجه تطبيق \(resolvedAppName) خطأً غير متوقع في هذه الشاشة. تنزيلاتك والعناصر المحفوظة في أمان."
                 : "The app hit an unexpected error on this screen.")
         } else {
             activeErrorMessage = AppErrorScreen.safeText({
                 engine?.translateWithLocalized(
                     key: "home:errorBoundary.repeat",
-                    params: [TranslationParam(key: "appName", value: appName)],
+                    params: [TranslationParam(key: "appName", value: resolvedAppName)],
                     localizeDigits: true
                 ) ?? ""
             }, key: "home:errorBoundary.repeat", fallback: isArabic
-                ? "يواجه تطبيق \(appName) أخطاءً متكررة. يُرجى إغلاق التطبيق تمامًا ثم فتحه من جديد."
+                ? "يواجه تطبيق \(resolvedAppName) أخطاءً متكررة. يُرجى إغلاق التطبيق تمامًا ثم فتحه من جديد."
                 : "The app keeps hitting errors. Close it fully and open it again.")
         }
 

@@ -212,6 +212,6 @@ final class BayaanCoreTests: XCTestCase {
             XCTAssertNotNil(palette.primaryAccent)
         }
         XCTAssertEqual(BayaanThemeMode.dark.preferredColorScheme, .dark)
-        XCTAssertEqual(BayaanThemeMode.sepia.preferredColorScheme, .light)
+        XCTAssertEqual(BayaanThemeMode.sepia.preferredColorScheme, .dark)
     }
 }

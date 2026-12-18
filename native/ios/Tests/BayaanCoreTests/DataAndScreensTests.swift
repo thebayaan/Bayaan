@@ -1422,7 +1422,9 @@ final class DataAndScreensTests: XCTestCase {
             protectedCaches,
             ["com.apple.nsurlsessiond", "io.sentry", "sentry", "bayaan-car", "code_cache", "androidx.work"]
         )
-        XCTAssertEqual(engine.storageClearPlayerCacheKeys().count, 4)
+        let clearKeys = engine.storageClearPlayerCacheKeys()
+        XCTAssertEqual(clearKeys.count, 5)
+        XCTAssertTrue(clearKeys.contains("bayaan.mainPlayerSession.v1"))
 
         let storageRoot = tempDir.appendingPathComponent("storage_ir_and_002", isDirectory: true)
         let docsDir = storageRoot.appendingPathComponent("Documents", isDirectory: true)

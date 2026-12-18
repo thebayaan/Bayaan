@@ -811,6 +811,7 @@ private final class SurahAnNasPreviewUIView: UIView {
             let baselineY = y + asc
             let drawX = xOrigin + (width - dividerAdv) * 0.5
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.setFillColor(dividerColor.cgColor)
             ctx.translateBy(x: 0, y: baselineY)
             ctx.scaleBy(x: 1, y: -1)
@@ -828,6 +829,7 @@ private final class SurahAnNasPreviewUIView: UIView {
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.translateBy(x: headerCenterX, y: headerCenterY)
             ctx.scaleBy(x: 1, y: -1)
             var g = nameGlyph

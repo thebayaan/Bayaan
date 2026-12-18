@@ -266,6 +266,7 @@ public final class UserCollectionStore {
         "#F97316", "#EAB308", "#22C55E", "#06B6D4",
         "#3B82F6", "#84CC16", "#F59E0B", "#10B981",
     ]
+    public static let maxPlaylistNameLength: Int = 50
 
     public let engine: any BayaanEngineProtocol
     public let documentsDirectory: URL
@@ -348,6 +349,84 @@ public final class UserCollectionStore {
         adhkarDailySummary = try? engine.getAdhkarDailySummary(time: time)
     }
 
+    /// Targeted reload refreshing ONLY the `UserDataDomain` projections affected by an
+    /// `EngineEvent.userDataChanged(domains)` event (e.g., `.recentlyPlayed` fired every 5s during
+    /// playback reloads ONLY `listeningHistory`, avoiding 15+ SQLite queries & disk `stat` calls).
+    public func refreshFromEngine(
+        domains: Set<UserDataDomain>,
+        at time: LocalTimeContext = .now()
+    ) {
+        guard !domains.isEmpty else { return }
+        var needsCounts = false
+        var reloadedPlaylists = false
+        var reloadedLoved = false
+
+        if domains.contains(.bookmarks) {
+            bookmarks = engine.listBookmarks()
+            flatBookmarks = (try? engine.listFlatBookmarks()) ?? bookmarks.map {
+                FlatBookmarkModel(
+                    id: $0.id,
+                    verseKey: $0.verseKey.keyString,
+                    surahNumber: $0.verseKey.surah,
+                    ayahNumber: $0.verseKey.ayah,
+                    pageNumber: $0.pageNumber,
+                    label: $0.label,
+                    rewayahId: .hafs,
+                    createdAtMs: $0.createdAtMs,
+                    updatedAtMs: $0.createdAtMs
+                )
+            }
+            needsCounts = true
+        }
+        if domains.contains(.highlights) {
+            highlights = (try? engine.listAnnotatedHighlights()) ?? []
+        }
+        if domains.contains(.notes) {
+            notes = ((try? engine.listMultiVerseNotes()) ?? []).filter {
+                !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            needsCounts = true
+        }
+        if domains.contains(.uploads) {
+            loadCustomRecitersFromEngine()
+            loadUploadsFromEngine()
+            loadPlaylistsFromEngine()
+            loadLovedTracksFromEngine()
+            reloadedPlaylists = true
+            reloadedLoved = true
+            needsCounts = true
+        }
+        if domains.contains(.playlists) && !reloadedPlaylists {
+            loadPlaylistsFromEngine()
+            needsCounts = true
+        }
+        if domains.contains(.favoriteReciters) {
+            loadFavoriteRecitersFromEngine()
+            needsCounts = true
+        }
+        if domains.contains(.lovedTracks) && !reloadedLoved {
+            loadLovedTracksFromEngine()
+            needsCounts = true
+        }
+        if domains.contains(.recentlyPlayed) {
+            loadListeningHistoryFromEngine()
+        }
+        if domains.contains(.downloads) {
+            loadDownloadsFromEngine()
+            needsCounts = true
+        }
+        if domains.contains(.searchHistory) {
+            recentSearches = (try? engine.searchHistoryList(scope: searchScope)) ?? []
+        }
+        if domains.contains(.adhkar) {
+            savedAdhkarIds = Set((try? engine.listFavoriteAdhkarIds()) ?? [])
+            adhkarDailySummary = try? engine.getAdhkarDailySummary(time: time)
+        }
+        if needsCounts {
+            refreshCollectionCounts()
+        }
+    }
+
     public func refreshCollectionCounts() {
         let engineCounts = (try? engine.collectionCounts()) ?? CollectionCountsModel()
         collectionCounts = CollectionCountsModel(
@@ -356,7 +435,7 @@ public final class UserCollectionStore {
             downloads: max(engineCounts.downloads, UInt32(downloadedSurahs.count)),
             lovedSurahs: max(engineCounts.lovedSurahs, UInt32(lovedTracks.count)),
             bookmarks: max(engineCounts.bookmarks, UInt32(flatBookmarks.count)),
-            notes: max(engineCounts.notes, UInt32(notes.count)),
+            notes: UInt32(notes.count),
             uploads: max(engineCounts.uploads, UInt32(uploads.count))
         )
     }
@@ -535,6 +614,50 @@ public final class UserCollectionStore {
         return engine.pickNextPlaylistColor(existingColors: existing)
     }
 
+    /// Validates and normalizes a playlist name against Rust's 1...50 Unicode scalar contract:
+    /// trims whitespace, rejects empty names, and clamps names exceeding 50 scalars instead of
+    /// bypassing validation with an unchecked `try?` fallback.
+    private func sanitizePlaylistName(_ name: String) -> String? {
+        if let valid = try? engine.validatePlaylistName(name) {
+            return valid
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let clamped = String(trimmed.unicodeScalars.prefix(Self.maxPlaylistNameLength))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clamped.isEmpty else { return nil }
+        return try? engine.validatePlaylistName(clamped)
+    }
+
+    /// Strict throwing playlist creation enforcing Rust `validatePlaylistName` (1...50 chars).
+    @discardableResult
+    public func createPlaylistValidated(name: String, colorHex: String? = nil) throws -> UserPlaylist {
+        let validated = try engine.validatePlaylistName(name)
+        let nowMs = Self.nowMs()
+        let resolvedColor = colorHex ?? nextPlaylistColorHex()
+        let id = "playlist_\(nowMs)_\(UUID().uuidString.prefix(8).lowercased())"
+        let record = UserPlaylistRecord(
+            id: id,
+            name: validated,
+            description: nil,
+            color: resolvedColor,
+            createdAtMs: nowMs,
+            updatedAtMs: nowMs,
+            itemCount: 0
+        )
+        try engine.createPlaylist(record)
+        loadPlaylistsFromEngine()
+        refreshCollectionCounts()
+        return playlists.first(where: { $0.id == id })
+            ?? UserPlaylist(
+                id: id,
+                name: validated,
+                accentHex: Self.parseHex(resolvedColor) ?? 0x6366F1,
+                items: [],
+                updatedAtMs: nowMs
+            )
+    }
+
     @discardableResult
     public func createPlaylist(name: String, accentHex: UInt32 = 0x6366F1) -> UserPlaylist {
         createPlaylist(name: name, colorHex: Self.hexString(accentHex))
@@ -543,8 +666,16 @@ public final class UserCollectionStore {
     @discardableResult
     public func createPlaylist(name: String, colorHex: String? = nil) -> UserPlaylist {
         let nowMs = Self.nowMs()
-        let validated = (try? engine.validatePlaylistName(name)) ?? name.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedColor = colorHex ?? nextPlaylistColorHex()
+        guard let validated = sanitizePlaylistName(name) else {
+            return UserPlaylist(
+                id: "",
+                name: "",
+                accentHex: Self.parseHex(resolvedColor) ?? 0x6366F1,
+                items: [],
+                updatedAtMs: nowMs
+            )
+        }
         let id = "playlist_\(nowMs)_\(UUID().uuidString.prefix(8).lowercased())"
         let record = UserPlaylistRecord(
             id: id,
@@ -573,9 +704,21 @@ public final class UserCollectionStore {
         updatePlaylist(id: id, name: name, colorHex: existing.colorHexString)
     }
 
+    /// Strict throwing playlist update enforcing Rust `validatePlaylistName` (1...50 chars).
+    public func updatePlaylistValidated(id: String, name: String, colorHex: String) throws {
+        let validated = try engine.validatePlaylistName(name)
+        _ = try engine.updatePlaylist(
+            id: id,
+            name: validated,
+            description: nil,
+            color: colorHex,
+            updatedAtMs: Self.nowMs()
+        )
+        loadPlaylistsFromEngine()
+    }
+
     public func updatePlaylist(id: String, name: String, colorHex: String) {
-        let validated = (try? engine.validatePlaylistName(name)) ?? name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !validated.isEmpty else { return }
+        guard let validated = sanitizePlaylistName(name) else { return }
         _ = try? engine.updatePlaylist(
             id: id,
             name: validated,
@@ -880,16 +1023,57 @@ public final class UserCollectionStore {
 
     // MARK: - User Audio Uploads (`Documents/user-recitations/<filename>`), Organize, Cascade & ShareExtension
 
+    private struct StagedAudioImport: Sendable {
+        let uploadId: String
+        let filename: String
+        let originalFilename: String
+        let resolvedTitle: String
+        let fileSizeBytes: UInt64
+        let durationMs: UInt64?
+    }
+
+    /// Performs large audio file copy + `AVAudioFile` duration probing strictly off `@MainActor`,
+    /// hopping back only to persist metadata into Rust `UserDb` and refresh observable state.
+    @discardableResult
+    public func importAudioFileAsync(
+        from sourceURL: URL,
+        title: String? = nil,
+        reciterId: String? = nil
+    ) async throws -> UserAudioUpload {
+        let targetDir = uploadsDirectory
+        let staged = try await Task.detached(priority: .userInitiated) {
+            try Self.stageAudioFileOffMain(
+                from: sourceURL,
+                uploadsDirectory: targetDir,
+                title: title
+            )
+        }.value
+        return try commitStagedAudioImport(staged, reciterId: reciterId)
+    }
+
     @discardableResult
     public func importAudioFile(
         from sourceURL: URL,
         title: String? = nil,
         reciterId: String? = nil
     ) throws -> UserAudioUpload {
+        let staged = try Self.stageAudioFileOffMain(
+            from: sourceURL,
+            uploadsDirectory: uploadsDirectory,
+            title: title
+        )
+        return try commitStagedAudioImport(staged, reciterId: reciterId)
+    }
+
+    private nonisolated static func stageAudioFileOffMain(
+        from sourceURL: URL,
+        uploadsDirectory: URL,
+        title: String?
+    ) throws -> StagedAudioImport {
         let access = sourceURL.startAccessingSecurityScopedResource()
         defer {
             if access { sourceURL.stopAccessingSecurityScopedResource() }
-            cleanupTemporaryImportCopyIfSafe(sourceURL)
+            cleanupTemporaryImportCopyIfSafeOffMain(sourceURL, uploadsDirectory: uploadsDirectory)
         }
 
         let fm = FileManager.default
@@ -905,25 +1089,37 @@ public final class UserCollectionStore {
 
         let attrs = try fm.attributesOfItem(atPath: dest.path)
         let size = (attrs[.size] as? UInt64) ?? 0
-        if engine.uploadRequiresLargeFileWarning(fileSizeBytes: size) {
-            largeFileWarningFilename = sourceURL.lastPathComponent
-        }
-
-        let durationMs = Self.probeAudioDurationMsSync(url: dest)
-        let nowMs = Self.nowMs()
+        let durationMs = probeAudioDurationMsSync(url: dest)
         let resolvedTitle = title ?? sourceURL.deletingPathExtension().lastPathComponent
-
-        let record = UserUploadRecord(
-            id: uploadId,
-            localPath: filename,
+        return StagedAudioImport(
+            uploadId: uploadId,
+            filename: filename,
             originalFilename: sourceURL.lastPathComponent,
-            title: resolvedTitle,
+            resolvedTitle: resolvedTitle,
+            fileSizeBytes: size,
+            durationMs: durationMs
+        )
+    }
+
+    private func commitStagedAudioImport(
+        _ staged: StagedAudioImport,
+        reciterId: String?
+    ) throws -> UserAudioUpload {
+        if engine.uploadRequiresLargeFileWarning(fileSizeBytes: staged.fileSizeBytes) {
+            largeFileWarningFilename = staged.originalFilename
+        }
+        let nowMs = Self.nowMs()
+        let record = UserUploadRecord(
+            id: staged.uploadId,
+            localPath: staged.filename,
+            originalFilename: staged.originalFilename,
+            title: staged.resolvedTitle,
             reciterId: reciterId,
             customReciterId: nil,
             surahNumber: nil,
             startVerse: nil,
             endVerse: nil,
-            durationMs: durationMs,
+            durationMs: staged.durationMs,
             rewayah: "hafs",
             style: nil,
             isPersonal: reciterId == nil,
@@ -943,16 +1139,16 @@ public final class UserCollectionStore {
             }
             return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
         }()
-        return uploads.first(where: { $0.id == uploadId }) ?? UserAudioUpload(
-            id: uploadId,
-            title: resolvedTitle,
+        return uploads.first(where: { $0.id == staged.uploadId }) ?? UserAudioUpload(
+            id: staged.uploadId,
+            title: staged.resolvedTitle,
             reciterName: fallbackReciterName,
-            localFilename: filename,
-            fileSizeBytes: size,
+            localFilename: staged.filename,
+            fileSizeBytes: staged.fileSizeBytes,
             createdAtMs: nowMs,
-            originalFilename: sourceURL.lastPathComponent,
+            originalFilename: staged.originalFilename,
             reciterId: reciterId,
-            durationMs: durationMs,
+            durationMs: staged.durationMs,
             isPersonal: reciterId == nil
         )
     }
@@ -1094,6 +1290,106 @@ public final class UserCollectionStore {
         }
         let pending = (try? engine.listPendingShareExtensionHandoffs()) ?? []
         return !pending.isEmpty
+    }
+
+    /// Asynchronous off-main ShareExtension audio pickup: performs all file copies, `AVAudioFile`
+    /// probes, and App Group staging cleanup in `Task.detached(priority: .userInitiated)` so large
+    /// shared audio files never stall `@MainActor`.
+    @discardableResult
+    public func pickupPendingShareExtensionImportsAsync(
+        handoffUrl: String? = nil
+    ) async -> ShareExtensionPostImportActionModel {
+        guard !isShareImportRunning else { return .none }
+        isShareImportRunning = true
+        defer { isShareImportRunning = false }
+
+        let engineRef = self.engine
+        let uploadsDir = self.uploadsDirectory
+        let appGroup = Self.shareExtensionAppGroup
+        let defaultsKey = Self.shareExtensionDefaultsKey
+        let nowMs = Self.nowMs()
+
+        let result: (staged: [StagedAudioImport], processedHandoffIds: [String]) =
+            await Task.detached(priority: .userInitiated) {
+                if let suite = UserDefaults(suiteName: appGroup) {
+                    let rawPayload: String? = {
+                        if let data = suite.data(forKey: defaultsKey) {
+                            return String(data: data, encoding: .utf8)
+                        }
+                        return suite.string(forKey: defaultsKey)
+                    }()
+                    if let rawPayload, !rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if let handoff = try? engineRef.parseShareExtensionHandoff(
+                            handoffUrl: handoffUrl,
+                            payloadJson: rawPayload
+                        ) {
+                            let handoffId = handoff.nonce ?? "share-\(nowMs)-\(UUID().uuidString.prefix(8))"
+                            _ = try? engineRef.recordShareExtensionHandoff(
+                                id: handoffId,
+                                handoff: handoff,
+                                receivedAtMs: nowMs
+                            )
+                        }
+                        suite.removeObject(forKey: defaultsKey)
+                    }
+                }
+
+                let pending = (try? engineRef.listPendingShareExtensionHandoffs()) ?? []
+                let fm = FileManager.default
+                let appGroupDir = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+                var stagedItems: [StagedAudioImport] = []
+                var processedIds: [String] = []
+
+                for record in pending {
+                    for media in record.handoff.audioFiles {
+                        let candidateURL: URL = {
+                            if media.path.hasPrefix("file://"), let parsed = URL(string: media.path) {
+                                return parsed
+                            }
+                            if media.path.hasPrefix("/") {
+                                return URL(fileURLWithPath: media.path)
+                            }
+                            if let appGroupDir {
+                                return appGroupDir.appendingPathComponent(media.path)
+                            }
+                            return URL(fileURLWithPath: media.path)
+                        }()
+                        guard fm.fileExists(atPath: candidateURL.path) else { continue }
+                        let title = media.fileName.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+                        if let staged = try? Self.stageAudioFileOffMain(
+                            from: candidateURL,
+                            uploadsDirectory: uploadsDir,
+                            title: title
+                        ) {
+                            stagedItems.append(staged)
+                            if let appGroupDir,
+                               candidateURL.standardizedFileURL.path.hasPrefix(appGroupDir.standardizedFileURL.path)
+                            {
+                                try? fm.removeItem(at: candidateURL)
+                            }
+                        }
+                    }
+                    processedIds.append(record.id)
+                }
+                return (stagedItems, processedIds)
+            }.value
+
+        var importedIds: [String] = []
+        for staged in result.staged {
+            if let uploaded = try? commitStagedAudioImport(staged, reciterId: nil) {
+                importedIds.append(uploaded.id)
+            }
+        }
+        let finishedAtMs = Self.nowMs()
+        for handoffId in result.processedHandoffIds {
+            _ = try? engine.markShareExtensionHandoffProcessed(id: handoffId, processedAtMs: finishedAtMs)
+        }
+
+        let action = engine.shareExtensionPostImportAction(importedUploadIds: importedIds)
+        if case .none = action {} else {
+            pendingShareExtensionAction = action
+        }
+        return action
     }
 
     /// Picks up pending iOS ShareExtension audio handoffs staged in the App Group
@@ -1466,7 +1762,10 @@ public final class UserCollectionStore {
     }
 
     /// Cleans up temporary picker/inbox copies (`tmp/` or `Caches/`) after safely copying into `Documents/user-recitations/`.
-    private func cleanupTemporaryImportCopyIfSafe(_ sourceURL: URL) {
+    private nonisolated static func cleanupTemporaryImportCopyIfSafeOffMain(
+        _ sourceURL: URL,
+        uploadsDirectory: URL
+    ) {
         let fm = FileManager.default
         let stdPath = sourceURL.standardizedFileURL.path
         let tmpPath = fm.temporaryDirectory.standardizedFileURL.path
@@ -1478,7 +1777,7 @@ public final class UserCollectionStore {
         }
     }
 
-    private static func probeAudioDurationMsSync(url: URL) -> UInt64? {
+    private nonisolated static func probeAudioDurationMsSync(url: URL) -> UInt64? {
         if let file = try? AVAudioFile(forReading: url) {
             let sr = file.processingFormat.sampleRate
             if sr > 0 {

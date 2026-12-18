@@ -169,6 +169,7 @@ internal enum DigitalKhattBasmalaGlyphs {
         var positions = spec.glyphs.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
 
         ctx.saveGState()
+        ctx.textMatrix = .identity
         ctx.translateBy(x: startX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
         ctx.setFillColor(color)
@@ -392,7 +393,12 @@ public struct DKMushafPageView: UIViewRepresentable {
 
 public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
     public var model: DKMushafRenderModel? {
-        didSet { setNeedsDisplay() }
+        didSet {
+            if oldValue?.shapedPage != model?.shapedPage {
+                rebuildLineGeometryCache(for: model?.shapedPage)
+            }
+            setNeedsDisplay()
+        }
     }
     public var onToggleImmersive: (() -> Void)?
     public var onTapRecitationMark: ((RecitationMistakeSelection) -> Void)?
@@ -408,8 +414,73 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let xShift: CGFloat
     }
 
+    private struct CTFontCacheKey: Hashable {
+        let filename: String
+        let sizeTenths: Int
+    }
+
+    private struct CachedLineGeometry {
+        let sortedWords: [ShapedWordRunModel]
+        let tightBoundsByWordId: [UInt32: (minX: CGFloat, maxX: CGFloat)]
+    }
+
     private var lastLineSlots: [LineSlot] = []
     private var isDraggingSelection: Bool = false
+    private var ctFontCache: [CTFontCacheKey: CTFont] = [:]
+    private var lineGeometryByLineNumber: [UInt8: CachedLineGeometry] = [:]
+
+    private func cachedCTFont(
+        filename: String,
+        size: CGFloat,
+        resolver: BayaanAssetResolver
+    ) -> CTFont? {
+        let clampedSize = max(1, size)
+        let key = CTFontCacheKey(
+            filename: filename,
+            sizeTenths: Int((clampedSize * 10.0).rounded())
+        )
+        if let hit = ctFontCache[key] {
+            return hit
+        }
+        guard let font = resolver.ctFont(filename: filename, size: clampedSize) else {
+            return nil
+        }
+        if ctFontCache.count >= 32 {
+            ctFontCache.removeAll(keepingCapacity: true)
+        }
+        ctFontCache[key] = font
+        return font
+    }
+
+    private func rebuildLineGeometryCache(for page: ShapedPageModel?) {
+        lineGeometryByLineNumber.removeAll(keepingCapacity: true)
+        guard let page else { return }
+        for line in page.lines where line.lineType == .ayah {
+            let sorted = line.words.sorted { $0.x < $1.x }
+            var boundsByWordId: [UInt32: (minX: CGFloat, maxX: CGFloat)] = [:]
+            boundsByWordId.reserveCapacity(line.words.count)
+            // Single O(G) pass across glyphs instead of O(W * G) per highlight/overlay pass.
+            for g in line.glyphs {
+                guard let wid = g.wordId else { continue }
+                let gw = CGFloat(g.xAdvance)
+                guard gw > 0 else { continue }
+                let gx = CGFloat(g.x)
+                let gxEnd = gx + gw
+                if let existing = boundsByWordId[wid] {
+                    boundsByWordId[wid] = (min(existing.minX, gx), max(existing.maxX, gxEnd))
+                } else {
+                    boundsByWordId[wid] = (gx, gxEnd)
+                }
+            }
+            for word in sorted where boundsByWordId[word.wordId] == nil {
+                boundsByWordId[word.wordId] = (CGFloat(word.x), CGFloat(word.x + word.width))
+            }
+            lineGeometryByLineNumber[line.lineNumber] = CachedLineGeometry(
+                sortedWords: sorted,
+                tightBoundsByWordId: boundsByWordId
+            )
+        }
+    }
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -801,11 +872,15 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let pageSize = pageAttr.size()
         let pageY = bounds.height - max(28, padBottom * 0.55)
         pageAttr.draw(at: CGPoint(x: (bounds.width - pageSize.width) * 0.5, y: pageY))
+        ctx.textMatrix = .identity
     }
 
     /// Computes exact glyph-run horizontal bounds for a single word (excluding trailing justified
-    /// space and artificial padding) for crisp Rewayah diff & karaoke overlays (`SkiaLine.tsx:430-508`).
+    /// space and artificial padding) in O(1) from the pre-indexed per-line geometry cache.
     private func tightWordXBounds(for word: ShapedWordRunModel, in line: ShapedLineModel) -> (minX: CGFloat, maxX: CGFloat) {
+        if let cached = lineGeometryByLineNumber[line.lineNumber]?.tightBoundsByWordId[word.wordId] {
+            return cached
+        }
         var minX = CGFloat.greatestFiniteMagnitude
         var maxX = -CGFloat.greatestFiniteMagnitude
         for g in line.glyphs where g.wordId == word.wordId {
@@ -893,7 +968,8 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let bandY = slot.yTop
         let bandH = slot.slotHeight
         let bandRadius: CGFloat = 4.0
-        let sortedWords = line.words.sorted { $0.x < $1.x }
+        let sortedWords = lineGeometryByLineNumber[line.lineNumber]?.sortedWords
+            ?? line.words.sorted { $0.x < $1.x }
 
         // Layer -1: Rewayah whole-word diff tint (`rgba(255, 107, 53, 0.30)`) — exact tight glyph-run width
         if !rewayahDiffWordIds.isEmpty {
@@ -1193,7 +1269,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         var scaledSize: CGFloat = lineHeight * 1.05
 
         // 1. Ornamental divider frame (`quran-common.ttf`, glyph U+E000) spanning exact `lineWidth`
-        if let probeFont = resolver.ctFont(filename: "quran-common.ttf", size: 100) {
+        if let probeFont = cachedCTFont(filename: "quran-common.ttf", size: 100, resolver: resolver) {
             var ch = BayaanSurahHeaderGlyphs.dividerChar
             var gid: CGGlyph = 0
             if CTFontGetGlyphsForCharacters(probeFont, &ch, &gid, 1), gid != 0 {
@@ -1202,7 +1278,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 if adv.width > 1 {
                     scaledSize = 100.0 * (lineWidth / adv.width)
                 }
-                if let dividerFont = resolver.ctFont(filename: "quran-common.ttf", size: scaledSize) {
+                if let dividerFont = cachedCTFont(filename: "quran-common.ttf", size: scaledSize, resolver: resolver) {
                     var scaledAdv = CGSize.zero
                     CTFontGetAdvancesForGlyphs(dividerFont, .horizontal, &gid, &scaledAdv, 1)
                     let divAsc = CTFontGetAscent(dividerFont)
@@ -1213,6 +1289,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                     let drawX = xOrigin + (lineWidth - scaledAdv.width) * 0.5
 
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     // Match Skia centered-page Yoga pixel rounding on opening pages 1-2 (`-1/3 pt`);
                     // full 15-line pages (`pageNumber > 2`) start at integer `padTop` with zero ornament shift (`[R4-03]`).
                     let ornamentYOffset: CGFloat = pageNumber <= 2 ? -(1.0 / 3.0) : 0
@@ -1234,7 +1311,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         //    rather than glyph ink bbox.
         let nameSize = scaledSize * 0.40
         if let scalar = BayaanSurahHeaderGlyphs.qcfScalar(for: surahNumber),
-           let qcfFont = resolver.ctFont(filename: "surah-name-qcf.ttf", size: nameSize) {
+           let qcfFont = cachedCTFont(filename: "surah-name-qcf.ttf", size: nameSize, resolver: resolver) {
             var ch = UniChar(scalar.value)
             var gid: CGGlyph = 0
             if CTFontGetGlyphsForCharacters(qcfFont, &ch, &gid, 1), gid != 0 {
@@ -1249,6 +1326,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 ctx.saveGState()
                 ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
                 ctx.saveGState()
+                ctx.textMatrix = .identity
                 // Match Skia `SkParagraph` centering rounding (`+1px @3x` = `+1/3 pt` down in screen Y).
                 ctx.translateBy(x: centerX, y: centerY + (1.0 / 3.0))
                 ctx.scaleBy(x: 1.0, y: -1.0)
@@ -1282,7 +1360,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         guard !line.glyphs.isEmpty else { return }
 
         let fontSize = CGFloat(max(10, line.effectiveFontSize))
-        guard let ctFont = resolver.ctFont(filename: fontFilename, size: fontSize) else {
+        guard let ctFont = cachedCTFont(filename: fontFilename, size: fontSize, resolver: resolver) else {
             return
         }
 
@@ -1346,6 +1424,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         ctx.saveGState()
+        ctx.textMatrix = .identity
         ctx.translateBy(x: slot.xShift, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
 

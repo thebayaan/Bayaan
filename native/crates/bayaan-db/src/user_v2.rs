@@ -1536,7 +1536,6 @@ impl UserDb {
     /// isolating personal uploads (`user_recitation_id`) from catalogue recitations
     /// (`lovedStore.ts::isSameLovedRecitation`).
     pub fn add_favorite_surah(&self, fav: &FavoriteSurah) -> BayaanResult<()> {
-        let _ = VerseKey::max_ayah_for_surah(fav.surah_number)?;
         let reciter = fav.reciter_id.as_deref().unwrap_or("");
         let rewayat = fav.rewayat_id.as_deref().unwrap_or("");
         let upload_id = fav
@@ -1544,6 +1543,7 @@ impl UserDb {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
+        validate_loved_surah_number(fav.surah_number, upload_id)?;
 
         let mut conn = lock_mutex(&self.conn, "user")?;
         let tx = conn.transaction().map_err(map_sqlite_err)?;
@@ -1694,8 +1694,8 @@ impl UserDb {
         rewayat_id: Option<&str>,
         user_recitation_id: Option<&str>,
     ) -> BayaanResult<bool> {
-        let _ = VerseKey::max_ayah_for_surah(surah_number)?;
         let upload_id = user_recitation_id.map(str::trim).filter(|s| !s.is_empty());
+        validate_loved_surah_number(surah_number, upload_id)?;
         let reciter = reciter_id.unwrap_or("");
         let rewayat = rewayat_id.unwrap_or("");
 
@@ -1745,8 +1745,8 @@ impl UserDb {
         user_recitation_id: Option<&str>,
         now_ms: i64,
     ) -> BayaanResult<bool> {
-        let _ = VerseKey::max_ayah_for_surah(surah_number)?;
         let upload_id = user_recitation_id.map(str::trim).filter(|s| !s.is_empty());
+        validate_loved_surah_number(surah_number, upload_id)?;
         let reciter = reciter_id.unwrap_or("");
         let rewayat = rewayat_id.unwrap_or("");
 
@@ -5488,4 +5488,17 @@ fn read_download_packs<P: rusqlite::Params>(
         });
     }
     Ok(out)
+}
+
+/// Validates `surah_number` for loved/favorite recitation rows.
+///
+/// Catalogue recitations (`upload_id.is_none()`) must always reference a valid surah (`1..=114`).
+/// Personal uploads (`upload_id.is_some()`) may legitimately carry `surah_number == 0`
+/// (e.g., `upload_type == "other"` non-surah audio), while any non-zero `surah_number` is still
+/// validated against `1..=114`.
+fn validate_loved_surah_number(surah_number: u16, upload_id: Option<&str>) -> BayaanResult<()> {
+    if upload_id.is_none() || surah_number != 0 {
+        let _ = VerseKey::max_ayah_for_surah(surah_number)?;
+    }
+    Ok(())
 }

@@ -419,6 +419,7 @@ fn storage_5_categories_bar_math_and_byte_formatting_match_contract() {
             "player-recently-played-storage",
             "@bayaan/last_track",
             "@bayaan/last_position",
+            "bayaan.mainPlayerSession.v1",
         ]
     );
 

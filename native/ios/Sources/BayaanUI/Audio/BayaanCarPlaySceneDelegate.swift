@@ -45,8 +45,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     private final class CarPlayRemoteCleanupBox: @unchecked Sendable {
         var nextTarget: Any?
         var previousTarget: Any?
-        var repeatTarget: Any?
-        var rateTarget: Any?
         deinit {
             let center = MPRemoteCommandCenter.shared()
             if let nextTarget {
@@ -54,12 +52,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             }
             if let previousTarget {
                 center.previousTrackCommand.removeTarget(previousTarget)
-            }
-            if let repeatTarget {
-                center.changeRepeatModeCommand.removeTarget(repeatTarget)
-            }
-            if let rateTarget {
-                center.changePlaybackRateCommand.removeTarget(rateTarget)
             }
         }
     }
@@ -214,24 +206,12 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             }
             return .success
         }
-        // Enable `changeRepeatModeCommand` & `changePlaybackRateCommand` (`CarNowPlaying.swift:59-70`)
-        // so CarPlay renders live rate labels (never "0x") and synced repeat button state.
+        // `AVFoundationAudioBackend` already owns the authoritative targets on
+        // `changeRepeatModeCommand` and `changePlaybackRateCommand` — configure CarPlay's
+        // narrower 4-step rate list & enabled flags WITHOUT registering duplicate or no-op targets.
         center.changeRepeatModeCommand.isEnabled = true
-        remoteCleanup.repeatTarget = Self.addCarPlayRemoteTarget(center.changeRepeatModeCommand) { _ in
-            .success
-        }
         center.changePlaybackRateCommand.supportedPlaybackRates = Self.supportedPlaybackRates
         center.changePlaybackRateCommand.isEnabled = true
-        remoteCleanup.rateTarget = Self.addCarPlayRemoteTarget(center.changePlaybackRateCommand) { event in
-            guard let rateEvent = event as? MPChangePlaybackRateCommandEvent else {
-                return .commandFailed
-            }
-            let rate = rateEvent.playbackRate
-            Task { @MainActor in
-                Self.sharedPlayer?.setPlaybackRate(rate)
-            }
-            return .success
-        }
     }
 
     private func removeCarPlayTrackCommandTargets() {
@@ -244,18 +224,17 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             center.previousTrackCommand.removeTarget(token)
             remoteCleanup.previousTarget = nil
         }
-        if let token = remoteCleanup.repeatTarget {
-            center.changeRepeatModeCommand.removeTarget(token)
-            remoteCleanup.repeatTarget = nil
+        // Restore all 7 phone playback speeds immediately on CarPlay disconnect.
+        center.changePlaybackRateCommand.supportedPlaybackRates =
+            BayaanPlaybackConstants.playbackSpeeds.map { NSNumber(value: $0) }
+        // Only disable remote commands when no active phone playback holds the Lock Screen;
+        // otherwise `Self.sharedPlayer?.setCarMode(false)` restores phone remote command state.
+        if Self.sharedPlayer?.lockScreen == nil {
+            center.nextTrackCommand.isEnabled = false
+            center.previousTrackCommand.isEnabled = false
+            center.changeRepeatModeCommand.isEnabled = false
+            center.changePlaybackRateCommand.isEnabled = false
         }
-        if let token = remoteCleanup.rateTarget {
-            center.changePlaybackRateCommand.removeTarget(token)
-            remoteCleanup.rateTarget = nil
-        }
-        center.nextTrackCommand.isEnabled = false
-        center.previousTrackCommand.isEnabled = false
-        center.changeRepeatModeCommand.isEnabled = false
-        center.changePlaybackRateCommand.isEnabled = false
     }
 
     // MARK: - Exact 4 Titled Tabs + Detached Search Tab (`carResolveTabBar`)

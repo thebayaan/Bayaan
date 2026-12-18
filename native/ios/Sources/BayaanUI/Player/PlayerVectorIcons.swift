@@ -281,11 +281,36 @@ public struct PlayerSurahNameQCFView: View {
     }
 
     #if os(iOS)
+    @MainActor
+    private static let glyphCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 128
+        return cache
+    }()
+
+    @MainActor
     private static func renderGlyphImage(
         surahNumber: UInt16,
         fontSize: CGFloat,
         color: UIColor
     ) -> UIImage? {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 1
+        if !color.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            let comps = color.cgColor.components ?? []
+            if comps.count >= 4 {
+                r = comps[0]; g = comps[1]; b = comps[2]; a = comps[3]
+            } else if comps.count >= 2 {
+                r = comps[0]; g = comps[0]; b = comps[0]; a = comps[1]
+            }
+        }
+        let cacheKey = "\(surahNumber)|\(Int((fontSize * 10).rounded()))|\(Int((r * 255).rounded()))_\(Int((g * 255).rounded()))_\(Int((b * 255).rounded()))_\(Int((a * 255).rounded()))" as NSString
+        if let cached = glyphCache.object(forKey: cacheKey) {
+            return cached
+        }
+
         guard let scalar = BayaanSurahHeaderGlyphs.qcfScalar(for: surahNumber),
               let qcfFont = BayaanAssetResolver.shared.ctFont(filename: "surah-name-qcf.ttf", size: fontSize)
         else {
@@ -309,7 +334,7 @@ public struct PlayerSurahNameQCFView: View {
         format.opaque = false
 
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
-        return renderer.image { renderCtx in
+        let image = renderer.image { renderCtx in
             let ctx = renderCtx.cgContext
             let bounds = CGRect(x: 0, y: 0, width: width, height: height)
             let cgColor = color.cgColor
@@ -334,6 +359,8 @@ public struct PlayerSurahNameQCFView: View {
             ctx.endTransparencyLayer()
             ctx.restoreGState()
         }
+        glyphCache.setObject(image, forKey: cacheKey)
+        return image
     }
     #endif
 }
@@ -510,17 +537,24 @@ public struct PlayerVerseTranslationRecord: Sendable {
     public let rawHtml: String
     public let footnotes: [String: String]
     public let editionName: String
+    public let isRTL: Bool
 
-    public init(rawHtml: String, footnotes: [String: String], editionName: String) {
+    public init(
+        rawHtml: String,
+        footnotes: [String: String],
+        editionName: String,
+        isRTL: Bool = false
+    ) {
         self.rawHtml = rawHtml
         self.footnotes = footnotes
         self.editionName = editionName
+        self.isRTL = isRTL
     }
 }
 
-/// Lazily loads bundled `bayaan_data/data/saheeh.json` once into memory so `PlayerQuranView`
+/// Lazily loads bundled `bayaan_data/data/saheeh.json` off the main thread so `PlayerQuranView`
 /// renders exact inline clickable blue `[1]`/`[2]` footnote markers & expandable footnote cards
-/// matching `develop-ref/components/utils/FormattedText.tsx` and `VerseItem.tsx`.
+/// without EVER blocking `@MainActor` with synchronous JSON disk I/O (`D2-23`).
 public final class PlayerBundledTranslationLookup: @unchecked Sendable {
     public static let shared = PlayerBundledTranslationLookup()
 
@@ -531,15 +565,54 @@ public final class PlayerBundledTranslationLookup: @unchecked Sendable {
 
     private let lock = NSLock()
     private var loaded = false
+    private var loading = false
     private var saheehMap: [String: RawSaheehEntry] = [:]
 
     private init() {}
+
+    public var isLoaded: Bool {
+        lock.withLock { loaded }
+    }
+
+    /// Triggers off-main-thread decoding of bundled `saheeh.json` if not yet loaded.
+    public func preloadIfNeeded() {
+        let shouldStart: Bool = lock.withLock {
+            if loaded || loading { return false }
+            loading = true
+            return true
+        }
+        guard shouldStart else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            self.loadSynchronouslyOffMain()
+        }
+    }
+
+    /// Async entry point used by SwiftUI `.task` to hydrate bundled footnotes off `@MainActor`.
+    public func preloadAsync() async {
+        if isLoaded { return }
+        await Task.detached(priority: .userInitiated) { [self] in
+            self.loadSynchronouslyOffMain()
+        }.value
+    }
 
     public func lookup(
         verseKey: VerseKey,
         fallbackPlainText: () -> String
     ) -> PlayerVerseTranslationRecord? {
-        ensureLoaded()
+        if !isLoaded {
+            if Thread.isMainThread {
+                preloadIfNeeded()
+                let plain = fallbackPlainText()
+                guard !plain.isEmpty else { return nil }
+                return PlayerVerseTranslationRecord(
+                    rawHtml: plain,
+                    footnotes: [:],
+                    editionName: "Saheeh International"
+                )
+            } else {
+                loadSynchronouslyOffMain()
+            }
+        }
         let entry: RawSaheehEntry? = lock.withLock { saheehMap[verseKey.keyString] }
         if let entry, !entry.t.isEmpty {
             return PlayerVerseTranslationRecord(
@@ -561,7 +634,20 @@ public final class PlayerBundledTranslationLookup: @unchecked Sendable {
         verseKeys: [VerseKey],
         fallbackPlainText: () -> String
     ) -> PlayerVerseTranslationRecord? {
-        ensureLoaded()
+        if !isLoaded {
+            if Thread.isMainThread {
+                preloadIfNeeded()
+                let plain = fallbackPlainText()
+                guard !plain.isEmpty else { return nil }
+                return PlayerVerseTranslationRecord(
+                    rawHtml: plain,
+                    footnotes: [:],
+                    editionName: "Saheeh International"
+                )
+            } else {
+                loadSynchronouslyOffMain()
+            }
+        }
         var htmlParts: [String] = []
         var mergedFootnotes: [String: String] = [:]
         for key in verseKeys {
@@ -593,7 +679,7 @@ public final class PlayerBundledTranslationLookup: @unchecked Sendable {
         )
     }
 
-    private func ensureLoaded() {
+    private func loadSynchronouslyOffMain() {
         let already = lock.withLock { loaded }
         guard !already else { return }
 
@@ -617,8 +703,11 @@ public final class PlayerBundledTranslationLookup: @unchecked Sendable {
         }
 
         lock.withLock {
-            saheehMap = decoded
-            loaded = true
+            if !loaded {
+                saheehMap = decoded
+                loaded = true
+            }
+            loading = false
         }
     }
 }
@@ -653,6 +742,7 @@ public struct PlayerFormattedTranslationView: View {
                 html: record.rawHtml,
                 baseFontSize: fontSize,
                 textColor: theme.text,
+                isRTL: record.isRTL,
                 onTapFootnote: { fnId in
                     withAnimation(.easeInOut(duration: 0.18)) {
                         activeFootnoteId = (activeFootnoteId == fnId) ? nil : fnId
@@ -660,14 +750,14 @@ public struct PlayerFormattedTranslationView: View {
                 }
             )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .environment(\.layoutDirection, .leftToRight)
+            .environment(\.layoutDirection, record.isRTL ? .rightToLeft : .leftToRight)
             #else
             Text(buildAttributedText())
-                .font(BayaanFont.ui(size: fontSize, weight: .regular, language: .en))
+                .font(BayaanFont.ui(size: fontSize, weight: .regular, language: record.isRTL ? .ar : .en))
                 .foregroundStyle(theme.text)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.layoutDirection, .leftToRight)
+                .environment(\.layoutDirection, record.isRTL ? .rightToLeft : .leftToRight)
                 .environment(\.openURL, OpenURLAction { url in
                     guard url.scheme == "bayaan-fn", let fnId = url.host else {
                         return .systemAction
@@ -849,6 +939,7 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
     let html: String
     let baseFontSize: CGFloat
     let textColor: Color
+    let isRTL: Bool
     let onTapFootnote: (String) -> Void
 
     func makeUIView(context: Context) -> PlayerTranslationUILabel {
@@ -907,7 +998,8 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
         let attr = Self.buildNSAttributedString(
             html: html,
             baseFontSize: baseFontSize,
-            textColor: UIColor(textColor)
+            textColor: UIColor(textColor),
+            isRTL: isRTL
         )
         label.attributedText = attr
         label.accessibilityLabel = attr.string
@@ -937,14 +1029,15 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
     private static func buildNSAttributedString(
         html: String,
         baseFontSize: CGFloat,
-        textColor: UIColor
+        textColor: UIColor,
+        isRTL: Bool
     ) -> NSAttributedString {
         let cleaned = decodeEntities(html)
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byWordWrapping
         para.lineBreakStrategy = []
-        para.alignment = .left
-        para.baseWritingDirection = .leftToRight
+        para.alignment = isRTL ? .right : .left
+        para.baseWritingDirection = isRTL ? .rightToLeft : .leftToRight
 
         guard cleaned.contains("<"),
               let regex = try? NSRegularExpression(

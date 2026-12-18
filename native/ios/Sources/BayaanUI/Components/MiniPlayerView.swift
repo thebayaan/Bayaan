@@ -60,9 +60,8 @@ public struct MiniPlayerView: View {
         if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
             let status = player.currentPlaybackStatus
             let isLoading = status == .loading
-            let isBuffering = status == .buffering || player.isBuffering
-            let showSpinner = isLoading || isBuffering
-            let isPlaying = player.isActivelyPlaying
+            let showSpinner = player.showBufferingSpinner
+            let isPlaying = player.isActivelyPlaying || isLoading
             let subtitle = subtitleText(for: track)
 
             swiftUIMiniPlayerBody(
@@ -119,7 +118,7 @@ public struct MiniPlayerView: View {
 
                             Text(subtitle)
                                 .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
-                                .foregroundStyle(theme.text.opacity(0.50))
+                                .foregroundStyle(theme.text.opacity(0.68))
                                 .lineLimit(1)
                         }
 
@@ -274,8 +273,8 @@ public struct BayaanTabletDockedPlayer: View {
         if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
             let status = player.currentPlaybackStatus
             let isLoading = status == .loading
-            let showSpinner = isLoading || status == .buffering || player.isBuffering
-            let isPlaying = player.isActivelyPlaying
+            let showSpinner = player.showBufferingSpinner
+            let isPlaying = player.isActivelyPlaying || isLoading
             let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
             let artistName = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
             let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(
@@ -349,7 +348,7 @@ public struct BayaanTabletDockedPlayer: View {
 
                                     Text(artistName)
                                         .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
-                                        .foregroundStyle(theme.textSecondary.opacity(0.55))
+                                        .foregroundStyle(theme.textSecondary.opacity(0.85))
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 4)

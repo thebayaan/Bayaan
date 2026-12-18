@@ -175,6 +175,45 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
+/// Ensures `BGTask.setTaskCompleted(success:)` is called at most once across work completion
+/// and iOS expiration callbacks under Swift 6 strict concurrency.
+private final class BackgroundRefreshCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private nonisolated(unsafe) let bgTask: BGTask
+    private var completed = false
+    private var workTask: Task<Void, Never>?
+
+    init(bgTask: BGTask) {
+        self.bgTask = bgTask
+    }
+
+    func bind(task: Task<Void, Never>) {
+        lock.lock()
+        let alreadyCompleted = completed
+        if !alreadyCompleted {
+            workTask = task
+        }
+        lock.unlock()
+        if alreadyCompleted {
+            task.cancel()
+        }
+    }
+
+    func complete(success: Bool) {
+        lock.lock()
+        guard !completed else {
+            lock.unlock()
+            return
+        }
+        completed = true
+        let taskToCancel = success ? nil : workTask
+        workTask = nil
+        lock.unlock()
+        taskToCancel?.cancel()
+        bgTask.setTaskCompleted(success: success)
+    }
+}
+
 /// SwiftUI-safe `UIApplicationDelegate` attached via `@UIApplicationDelegateAdaptor` (`ADR-008`).
 ///
 /// Architectural invariant (`B-4`):
@@ -193,6 +232,8 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
 
     /// Hook set by `BayaanAppCoordinator` so background `BGAppRefreshTask` refreshes Rust widget snapshots.
     static var onWidgetBackgroundRefresh: (@MainActor () -> Void)?
+    /// Optional async background refresh hook cooperating with `BGAppRefreshTask` cancellation on expiration.
+    static var onWidgetBackgroundRefreshAsync: (@MainActor () async -> Void)?
 
     func application(
         _ application: UIApplication,
@@ -293,6 +334,22 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         try? BGTaskScheduler.shared.submit(request)
     }
 
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        final class CompletionBox: @unchecked Sendable {
+            let handler: () -> Void
+            init(_ handler: @escaping () -> Void) { self.handler = handler }
+        }
+        let box = CompletionBox(completionHandler)
+        BayaanDownloadExecutor.registerBackgroundCompletionHandler(
+            { box.handler() },
+            forIdentifier: identifier
+        )
+    }
+
     static func isLegacyReactNativeSession(_ session: UISceneSession) -> Bool {
         guard session.role == .windowApplication else { return false }
         return session.configuration.name == legacyReactNativeSceneConfigurationName
@@ -326,18 +383,34 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
             forTaskWithIdentifier: Self.audioBackgroundTaskIdentifier,
             using: nil
         ) { task in
-            task.setTaskCompleted(success: true)
+            let gate = BackgroundRefreshCompletionGate(bgTask: task)
+            task.expirationHandler = {
+                gate.complete(success: false)
+            }
+            gate.complete(success: true)
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.widgetRefreshBackgroundTaskIdentifier,
             using: nil
         ) { task in
-            nonisolated(unsafe) let bgTask = task
-            Task { @MainActor in
-                Self.onWidgetBackgroundRefresh?()
-                Self.scheduleWidgetBackgroundRefresh()
-                bgTask.setTaskCompleted(success: true)
+            let gate = BackgroundRefreshCompletionGate(bgTask: task)
+            task.expirationHandler = {
+                gate.complete(success: false)
             }
+            let work = Task { @MainActor in
+                Self.scheduleWidgetBackgroundRefresh()
+                guard !Task.isCancelled else {
+                    gate.complete(success: false)
+                    return
+                }
+                if let asyncRefresh = Self.onWidgetBackgroundRefreshAsync {
+                    await asyncRefresh()
+                } else {
+                    Self.onWidgetBackgroundRefresh?()
+                }
+                gate.complete(success: !Task.isCancelled)
+            }
+            gate.bind(task: work)
         }
     }
 }

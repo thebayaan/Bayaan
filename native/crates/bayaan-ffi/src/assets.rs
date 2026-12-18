@@ -15,7 +15,7 @@ use crate::types::BayaanEngineConfig;
 /// Resolved asset file and directory paths discovered from either `bayaan_data/`
 /// or legacy `assets-linked/` layouts.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ResolvedAssetPaths {
+pub struct ResolvedAssetPaths {
     pub mushaf_dir: Option<PathBuf>,
     pub font_dirs: Vec<PathBuf>,
     pub qpc_tajweed_json: Option<PathBuf>,
@@ -42,7 +42,7 @@ impl ResolvedAssetPaths {
     /// Discovers all available Bayaan assets under `root`, supporting both:
     /// - `bayaan_data/`: `databases/`, `fonts/`, `locales/`, `data/`
     /// - `assets-linked/`: `mushaf/`, `db/`, `wbw/`, `locales/i18n-locales/`, `catalogs/`
-    pub(crate) fn discover(root: &Path) -> Self {
+    pub fn discover(root: &Path) -> Self {
         let mut out = Self::default();
         if !root.is_dir() {
             return out;
@@ -82,6 +82,7 @@ impl ResolvedAssetPaths {
         // 4. SQLite databases (`databases/` canonical vs `db/` legacy)
         let db_candidates = [root.join("databases"), root.join("db"), root.to_path_buf()];
         out.search_db = find_file_in_dirs(&db_candidates, &["quran-search-v1.db"]);
+        out.search_text_db = discover_search_text_db(root, out.mushaf_dir.as_deref());
         out.irab_db = find_file_in_dirs(&db_candidates, &["irab-v2.db"]);
         out.timestamps_db = find_file_in_dirs(&db_candidates, &["timestamps.db"]);
         out.adhkar_db = find_file_in_dirs(&db_candidates, &["adhkar.db"]);
@@ -164,7 +165,7 @@ impl ResolvedAssetPaths {
 
     /// Merges explicit overrides from [`BayaanEngineConfig`] with auto-discovered
     /// sibling assets from `mushaf_dir` / `word_study_dir` / `locales_dir` parents.
-    pub(crate) fn from_config(config: &BayaanEngineConfig) -> Self {
+    pub fn from_config(config: &BayaanEngineConfig) -> Self {
         let mut inferred_roots: Vec<PathBuf> = Vec::new();
         if let Some(p) = config.mushaf_dir.as_deref().map(Path::new)
             && let Some(parent) = p.parent()
@@ -197,6 +198,9 @@ impl ResolvedAssetPaths {
         // Explicit config paths always take precedence over discovered paths.
         if let Some(dir) = &config.mushaf_dir {
             let p = PathBuf::from(dir);
+            if let Some(text_db) = find_search_text_db_in_mushaf_dir(&p) {
+                merged.search_text_db = Some(text_db);
+            }
             merged.mushaf_dir = Some(p.clone());
             if !merged.font_dirs.contains(&p) {
                 merged.font_dirs.insert(0, p);
@@ -210,6 +214,11 @@ impl ResolvedAssetPaths {
         }
         if let Some(path) = &config.search_text_db_path {
             merged.search_text_db = Some(PathBuf::from(path));
+        } else if merged.search_text_db.is_none()
+            && let Some(search_db) = &merged.search_db
+            && let Some(parent) = search_db.parent()
+        {
+            merged.search_text_db = discover_search_text_db_near_search_db(parent);
         }
         if let Some(path) = &config.irab_db_path {
             merged.irab_db = Some(PathBuf::from(path));
@@ -405,12 +414,61 @@ pub(crate) fn import_bundled_tafaseer(
     0
 }
 
+fn discover_search_text_db(root: &Path, mushaf_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = mushaf_dir
+        && let Some(found) = find_search_text_db_in_mushaf_dir(dir)
+    {
+        return Some(found);
+    }
+    first_non_empty_file(&[
+        root.join("databases")
+            .join("mushaf")
+            .join("digitalkhatt")
+            .join("digital-khatt-v2.db"),
+        root.join("mushaf")
+            .join("digitalkhatt")
+            .join("digital-khatt-v2.db"),
+        root.join("digitalkhatt").join("digital-khatt-v2.db"),
+        root.join("databases").join("digital-khatt-v2.db"),
+        root.join("db").join("digital-khatt-v2.db"),
+        root.join("digital-khatt-v2.db"),
+    ])
+}
+
+fn find_search_text_db_in_mushaf_dir(mushaf_dir: &Path) -> Option<PathBuf> {
+    first_non_empty_file(&[
+        mushaf_dir.join("digitalkhatt").join("digital-khatt-v2.db"),
+        mushaf_dir.join("digital-khatt-v2.db"),
+    ])
+}
+
+fn discover_search_text_db_near_search_db(search_db_parent: &Path) -> Option<PathBuf> {
+    if let Some(found) = discover_search_text_db(search_db_parent, None) {
+        return Some(found);
+    }
+    if search_db_parent
+        .file_name()
+        .is_some_and(|n| n == "databases" || n == "db")
+        && let Some(grandparent) = search_db_parent.parent()
+    {
+        return discover_search_text_db(grandparent, None);
+    }
+    None
+}
+
 fn first_existing_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| p.is_dir()).cloned()
 }
 
 fn first_existing_file(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| p.is_file()).cloned()
+}
+
+fn first_non_empty_file(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .find(|p| p.is_file() && std::fs::metadata(p).is_ok_and(|m| m.len() > 0))
+        .cloned()
 }
 
 fn find_file_in_dirs(dirs: &[PathBuf], names: &[&str]) -> Option<PathBuf> {

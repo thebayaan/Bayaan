@@ -49,6 +49,10 @@ public struct VerseActionsSheetView: View {
     public let onShareVerseCard: ((VerseKey) -> Void)?
 
     @State private var store: VerseStudyStore
+    @State private var cachedPreviewAttributed: AttributedString = AttributedString()
+    @State private var cachedPreviewKey: String = ""
+    @State private var cachedWordTajweedByPosition: [UInt16: [LineTajweedSpanModel]] = [:]
+    @State private var cachedWordTajweedKey: String = ""
 
     public init(
         verseKey: VerseKey,
@@ -250,9 +254,19 @@ public struct VerseActionsSheetView: View {
         }
         .onAppear {
             store.loadForVerse(verseKey, rewayah: rewayah)
+            refreshArabicPreviewCache()
+            refreshWordTajweedCache()
             syncVerseActionsKeyboardLayer()
         }
+        .task(id: arabicPreviewCacheKey) {
+            refreshArabicPreviewCache()
+        }
+        .task(id: wordTajweedCacheKey) {
+            refreshWordTajweedCache()
+        }
         .onChange(of: store.activeScreen) { _, _ in
+            refreshArabicPreviewCache()
+            refreshWordTajweedCache()
             syncVerseActionsKeyboardLayer()
         }
         .onChange(of: store.isLoading) { _, _ in
@@ -382,24 +396,27 @@ public struct VerseActionsSheetView: View {
                 }
                 cardDivider
                 menuRow(
-                    label: store.activeHighlight != nil
-                        ? tr("sheets:highlight.remove", en: "Remove Highlight", ar: "إزالة التظليل")
-                        : tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
+                    label: tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
                     identifier: "verse_action_highlight",
                     iconView: {
-                        if store.activeHighlight != nil {
-                            BayaanSheetVectorIcon(.featherMinusCircle, size: BayaanScale.ms(18), color: themeSpec.text)
-                        } else {
-                            BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
+                        BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
+                    },
+                    trailingView: {
+                        if let active = store.activeHighlight {
+                            Circle()
+                                .fill(activeHighlightSwatchColor(for: active.colorHex))
+                                .frame(width: BayaanScale.ms(14), height: BayaanScale.ms(14))
+                                .overlay(
+                                    Circle().strokeBorder(
+                                        themeSpec.text.opacity(themeSpec.isDark ? 0.35 : 0.28),
+                                        lineWidth: 1.25
+                                    )
+                                )
+                                .accessibilityHidden(true)
                         }
                     }
                 ) {
-                    if store.activeHighlight != nil {
-                        store.clearHighlight()
-                        dismiss()
-                    } else {
-                        store.openScreen(.highlight)
-                    }
+                    store.openScreen(.highlight)
                 }
                 cardDivider
                 menuRow(
@@ -539,7 +556,6 @@ public struct VerseActionsSheetView: View {
                             size: BayaanScale.ms(16),
                             color: themeSpec.text
                         )
-                        .scaleEffect(x: uiLanguage.isRTL ? -1 : 1, y: 1)
                         Text(store.activeScreen.localizedTitle(engine: engine, language: uiLanguage))
                             .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: uiLanguage))
                     }
@@ -682,8 +698,8 @@ public struct VerseActionsSheetView: View {
                 wordStudy: store.wordStudy,
                 language: uiLanguage,
                 tajweedEnabled: tajweedEnabled,
-                tajweedSpansByPosition: (tajweedEnabled && store.rewayah == .hafs)
-                    ? store.rustWordTajweedSpansByPosition(darkMode: themeSpec.isDark)
+                tajweedSpansByPosition: (tajweedEnabled && store.rewayah == .hafs && cachedWordTajweedKey == wordTajweedCacheKey)
+                    ? cachedWordTajweedByPosition
                     : [:],
                 fontScale: store.fontScale,
                 themeSpec: themeSpec,
@@ -763,7 +779,9 @@ public struct VerseActionsSheetView: View {
                             .frame(width: BayaanScale.ms(44), height: BayaanScale.ms(44))
                             .overlay(
                                 Circle().strokeBorder(
-                                    isSelected ? themeSpec.text.opacity(0.40) : themeSpec.text.opacity(0.08),
+                                    isSelected
+                                        ? themeSpec.text.opacity(0.55)
+                                        : themeSpec.text.opacity(themeSpec.isDark ? 0.18 : 0.22),
                                     lineWidth: isSelected ? 2.5 : 1.5
                                 )
                             )
@@ -782,6 +800,8 @@ public struct VerseActionsSheetView: View {
                             language: uiLanguage
                         )
                     )
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    .accessibilityIdentifier("verse_highlight_swatch_\(swatch.key)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -809,6 +829,7 @@ public struct VerseActionsSheetView: View {
                     .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("verse_highlight_remove")
             }
         }
     }
@@ -1015,23 +1036,33 @@ public struct VerseActionsSheetView: View {
     private var shareVerseSubScreen: some View {
         let request = store.makeShareCardRequest(readingThemeId: themeSpec.id.rawValue)
         let selectedKeys: [VerseKey] = store.hafsKeys.isEmpty ? [store.verseKey] : store.hafsKeys
+        let firstKey = selectedKeys.first ?? store.verseKey
+        let displaySurahName = store.localizedSurahTitle(language: uiLanguage)
         let verses: [StudioVerseEntryModel] = selectedKeys.map { vk in
             // Use `verseShareText` so rewayah-accurate `is_ayah_end` rosettes (`۝`) are preserved!
             let shareText = (try? engine.verseShareText(rewayah: store.rewayah, verseKey: vk))
                 ?? (try? engine.verseArabicText(rewayah: store.rewayah, verseKey: vk))
                 ?? (vk == store.verseKey ? request.arabicText : "")
             let trimmed = shareText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let localizedKey = ListeningFormatting.localizeDigits(vk.keyString, language: uiLanguage)
             return StudioVerseEntryModel(
                 surahNumber: vk.surah,
                 verseKey: vk.keyString,
-                text: trimmed.isEmpty ? "\(request.surahName) (\(vk.keyString))" : trimmed,
+                text: trimmed.isEmpty ? "\(displaySurahName) (\(localizedKey))" : trimmed,
                 // Pass `nil` so Rust `plan_studio_share_card_for_rewayah` applies the rewayah-accurate Basmala!
                 basmallahText: nil
             )
         }
-        let firstKey = selectedKeys.first ?? store.verseKey
-        let singleRef = "\(request.surahName) \(firstKey.surah):\(firstKey.ayah)"
-        let verseRef = "\(request.surahName) \(store.rangeLabel)"
+        let localizedFirstRef = ListeningFormatting.localizeDigits(
+            "\(firstKey.surah):\(firstKey.ayah)",
+            language: uiLanguage
+        )
+        let localizedRangeRef = ListeningFormatting.localizeDigits(
+            store.rangeLabel,
+            language: uiLanguage
+        )
+        let singleRef = "\(displaySurahName) \(localizedFirstRef)"
+        let verseRef = "\(displaySurahName) \(localizedRangeRef)"
         let fontFilename = resolvedShareCardFontFilename
         let input = StudioShareCardInput(
             verses: verses,
@@ -1062,20 +1093,59 @@ public struct VerseActionsSheetView: View {
         }
     }
 
-    /// Borderless `Color(text).alpha(0.04)` preview box (`VerseNoteSheet.tsx:385-390`).
-    private var arabicPreviewBox: some View {
+    private var arabicPreviewCacheKey: String {
+        "\(store.verseKey.keyString)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(store.arabicText)"
+    }
+
+    private var wordTajweedCacheKey: String {
+        "\(store.verseKey.keyString)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(store.wbwWords.count)|\(store.activeScreen == .wordByWord)"
+    }
+
+    private func refreshArabicPreviewCache() {
+        let key = arabicPreviewCacheKey
+        guard cachedPreviewKey != key else { return }
+        guard !store.arabicText.isEmpty else {
+            cachedPreviewAttributed = AttributedString()
+            cachedPreviewKey = key
+            return
+        }
         let showTajweed = tajweedEnabled && store.rewayah == .hafs
         let spans = showTajweed
             ? store.rustSelectionArabicTajweedSpans(darkMode: themeSpec.isDark)
             : []
-        let formatted = TajweedSpanRenderer.attributedString(
+        cachedPreviewAttributed = TajweedSpanRenderer.attributedString(
             text: store.arabicText,
             tajweedSpans: spans,
             defaultColor: themeSpec.text,
             isDarkMode: themeSpec.isDark,
             tajweedEnabled: showTajweed
         )
-        return Text(formatted)
+        cachedPreviewKey = key
+    }
+
+    private func refreshWordTajweedCache() {
+        guard store.activeScreen == .wordByWord else { return }
+        let key = wordTajweedCacheKey
+        guard cachedWordTajweedKey != key else { return }
+        if tajweedEnabled && store.rewayah == .hafs {
+            cachedWordTajweedByPosition = store.rustWordTajweedSpansByPosition(darkMode: themeSpec.isDark)
+        } else {
+            cachedWordTajweedByPosition = [:]
+        }
+        cachedWordTajweedKey = key
+    }
+
+    /// Borderless `Color(text).alpha(0.04)` preview box (`VerseNoteSheet.tsx:385-390`).
+    /// Renders pre-computed Tajweed `AttributedString` from `@State` so typing in the Note `TextEditor`
+    /// never triggers synchronous Rust FFI or attributed-string rebuilds per keystroke.
+    private var arabicPreviewBox: some View {
+        let previewText: Text = {
+            if cachedPreviewKey == arabicPreviewCacheKey {
+                return Text(cachedPreviewAttributed)
+            }
+            return Text(store.arabicText).foregroundColor(themeSpec.text)
+        }()
+        return previewText
             .font(MushafFontLoader.shared.arabicReadingFont(size: 21))
             .lineSpacing(8)
             .multilineTextAlignment(.leading)
@@ -1146,10 +1216,37 @@ public struct VerseActionsSheetView: View {
         )
     }
 
+    private func activeHighlightSwatchColor(for colorHex: String) -> Color {
+        let cleaned = colorHex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = BayaanHighlightPalette.swatches.first(where: {
+            $0.hex.caseInsensitiveCompare(cleaned) == .orderedSame
+                || $0.key.caseInsensitiveCompare(cleaned) == .orderedSame
+        }) {
+            return match.swatchColor
+        }
+        return Color(hexString: cleaned) ?? BayaanHighlightPalette.swatches[0].swatchColor
+    }
+
     private func menuRow<IconView: View>(
         label: String,
         identifier: String? = nil,
         @ViewBuilder iconView: () -> IconView,
+        action: @escaping () -> Void
+    ) -> some View {
+        menuRow(
+            label: label,
+            identifier: identifier,
+            iconView: iconView,
+            trailingView: { EmptyView() },
+            action: action
+        )
+    }
+
+    private func menuRow<IconView: View, TrailingView: View>(
+        label: String,
+        identifier: String? = nil,
+        @ViewBuilder iconView: () -> IconView,
+        @ViewBuilder trailingView: () -> TrailingView,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -1160,6 +1257,7 @@ public struct VerseActionsSheetView: View {
                     .foregroundStyle(themeSpec.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                trailingView()
             }
             .padding(.horizontal, BayaanScale.ms(14))
             .padding(.vertical, BayaanScale.ms(11))
