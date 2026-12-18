@@ -47,6 +47,7 @@ module.exports = {
     {id: 'exclusives', enabled: true},
     {id: 'tajweed', enabled: true},
     {id: 'memorization', enabled: true},
+    {id: 'hifz', enabled: true}, // @ai: the hifz coach (iOS while recitation is)
     {id: 'rewayat', enabled: true},
     {id: 'collection', enabled: true},
   ],

@@ -39,6 +39,7 @@ import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
 import {useSettings} from '@/hooks/useSettings';
 import {useRouter} from 'expo-router';
+import {HifzHomeRow} from '@/components/hifz/HifzHomeRow'; // @ai
 import Color from 'color';
 import {useReciterFollowAlong} from '@/hooks/useFollowAlong';
 import {useBottomInset} from '@/hooks/useBottomInset';
@@ -76,6 +77,7 @@ const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'exclusives', enabled: true},
   {id: 'tajweed', enabled: true},
   {id: 'memorization', enabled: true},
+  {id: 'hifz', enabled: true}, // @ai
   {id: 'rewayat', enabled: true},
   {id: 'collection', enabled: true},
 ];
@@ -813,6 +815,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           theme={theme}
         />
       ) : null,
+
+    hifz: <HifzHomeRow />, // @ai
 
     rewayat:
       rewayatTypes.length > 0 ? (

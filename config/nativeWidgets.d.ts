@@ -17,7 +17,8 @@ export type NativeWidgetId =
   | 'VerseOfTheDayAccessory'
   | 'LiveActivity'
   | 'PlaybackControl'
-  | 'PlaySurahControl';
+  | 'PlaySurahControl'
+  | 'WhichAyahControl';
 
 /** Flag-driven parts of surfaces that otherwise stay. */
 export interface NativeWidgetFeatures {

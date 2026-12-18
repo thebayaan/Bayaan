@@ -158,6 +158,14 @@ describe('choosing the follower', () => {
     });
   });
 
+  // @ai: the second model never holds Tilawa 2.1 back.
+  it('with the follower files but no second model, nothing to download', async () => {
+    mockRecitation.recitationAssetsModule.secondLookModelPath.mockResolvedValueOnce(
+      null,
+    );
+    expect(await host.recitationModelNeedsDownload('v1')).toBe(false);
+  });
+
   afterEach(() => {
     jest.dontMock('@/services/recitation/v1/assets');
     jest.dontMock('@/services/recitation/v1/engine');

@@ -1,4 +1,4 @@
-import {AppState, type NativeEventSubscription} from 'react-native';
+import {AppState, Platform, type NativeEventSubscription} from 'react-native';
 import type {
   ExpectedPassage,
   RecitationMode,
@@ -115,6 +115,15 @@ export interface SessionOptions {
   structural?: boolean;
   /** Which follower: 'v0' (Tilawa 0.4, the default) or 'v1' (the 1.0 preview). */
   engine?: EngineChoice;
+  // @ai-start
+  /**
+   * Keep listening when the phone locks or the reader leaves the app, once
+   * listening has begun. iOS only: the mic keeps running under the audio
+   * background mode. Android needs a microphone foreground service, which
+   * comes with its device pass, so there the background still stops it.
+   */
+  background?: boolean;
+  // @ai-end
 }
 
 /** What configureSession can change on the running session. */
@@ -136,6 +145,12 @@ const MIC_SILENT_MS = 3000;
 export const INTERRUPTION_GIVE_UP_MS = 60 * 1000;
 // The longest a stop waits for the session's beforeStop.
 export const BEFORE_STOP_MS = 5000;
+// @ai-start
+// In the background, a session that has followed no word for this long stops,
+// so a phone left in a pocket does not keep the mic on. Long enough for the
+// pauses of a prayer (ruku, sujud) and between rak'at.
+export const BACKGROUND_IDLE_MS = 2 * 60 * 1000;
+// @ai-end
 
 interface ActiveSession {
   purpose: SessionPurpose;
@@ -153,6 +168,12 @@ interface ActiveSession {
   appStateSub: NativeEventSubscription | null;
   watchdog: ReturnType<typeof setInterval> | null;
   giveUp: ReturnType<typeof setTimeout> | null;
+  /** May listen on in the background (SessionOptions.background, on iOS). */
+  keepsInBackground: boolean;
+  /** Listening on while the app is in the background. */
+  inBackground: boolean;
+  /** Stops a background session that has followed nothing for a while. */
+  backgroundIdle: ReturnType<typeof setTimeout> | null;
 }
 
 let active: ActiveSession | null = null;
@@ -245,6 +266,45 @@ function stopTimers(session: ActiveSession): void {
   session.giveUp = null;
 }
 
+// @ai-start
+/** (Re)starts the background idle timer. */
+function armBackgroundIdle(session: ActiveSession): void {
+  if (session.backgroundIdle) clearTimeout(session.backgroundIdle);
+  session.backgroundIdle = setTimeout(() => {
+    if (active === session) void stopSession('background');
+  }, BACKGROUND_IDLE_MS);
+}
+
+function clearBackgroundIdle(session: ActiveSession): void {
+  if (session.backgroundIdle) clearTimeout(session.backgroundIdle);
+  session.backgroundIdle = null;
+}
+
+/**
+ * The app left the foreground or came back. A session that may listen on in
+ * the background does once it is listening; anything else stops, and a
+ * start still loading never opens the mic (iOS refuses to start recording
+ * from the background anyway).
+ */
+function onAppState(session: ActiveSession, next: string): void {
+  if (active !== session) return;
+  if (next === 'background') {
+    if (!session.keepsInBackground || !session.listening) {
+      void stopSession('background');
+      return;
+    }
+    if (session.inBackground) return;
+    session.inBackground = true;
+    armBackgroundIdle(session);
+    return;
+  }
+  if (next === 'active' && session.inBackground) {
+    session.inBackground = false;
+    clearBackgroundIdle(session);
+  }
+}
+// @ai-end
+
 function release(session: ActiveSession): void {
   if (active === session) {
     active = null;
@@ -254,6 +314,7 @@ function release(session: ActiveSession): void {
   session.appStateSub?.remove();
   session.appStateSub = null;
   stopTimers(session);
+  clearBackgroundIdle(session);
 }
 
 function onInterruption(
@@ -363,6 +424,9 @@ export async function startSession(
     appStateSub: null,
     watchdog: null,
     giveUp: null,
+    keepsInBackground: options.background === true && Platform.OS === 'ios',
+    inBackground: false,
+    backgroundIdle: null,
   };
   active = session;
   setActiveSessionPurpose(options.purpose);
@@ -371,16 +435,19 @@ export async function startSession(
   // with the chunk that raised it (recitationEngine).
   setEngineListener(msg => {
     if (active !== session || !session.listening) return;
+    // @ai A followed word in the background keeps the session going.
+    if (session.inBackground && msg.type === 'word_progress') {
+      armBackgroundIdle(session);
+    }
     handlers.onEvent(msg);
   });
-  // Only the background stops: 'inactive' (Control Center, the call screen,
-  // Siri) passes, and an interruption pauses instead. Listening from the
-  // start, so leaving during a long download never opens the mic later.
-  session.appStateSub = AppState.addEventListener('change', next => {
-    if (next === 'background' && active === session) {
-      void stopSession('background');
-    }
-  });
+  // Only the background stops (or, for a session that may, carries on):
+  // 'inactive' (Control Center, the call screen, Siri) passes, and an
+  // interruption pauses instead. Listening from the start, so leaving during
+  // a long download never opens the mic later.
+  session.appStateSub = AppState.addEventListener('change', next =>
+    onAppState(session, next),
+  );
   handlers.onUpdate({status: 'loading'});
 
   const current = () => run === generation;
@@ -460,6 +527,15 @@ export async function startSession(
     session.mic = mic;
     startWatchdog(session);
     session.listening = true;
+    // @ai-start
+    // Started while the app was already in the background (the Which Ayah?
+    // control, which listens without opening the app): no change event
+    // will come, so the background idle stop starts now.
+    if (session.keepsInBackground && AppState.currentState === 'background') {
+      session.inBackground = true;
+      armBackgroundIdle(session);
+    }
+    // @ai-end
     handlers.onUpdate({status: 'listening', modelWasLoaded: wasLoaded});
     return true;
   } catch (error) {

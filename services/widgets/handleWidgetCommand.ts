@@ -237,7 +237,7 @@ export async function playSurah(
   // Ayah 1 means the start of the surah (a widget's "from the beginning").
   const startSec =
     ayah !== null && ayah > 1 && resolvedRewayat
-      ? (await deps.ayahStartSec(resolvedRewayat, surahId, ayah)) ?? 0
+      ? ((await deps.ayahStartSec(resolvedRewayat, surahId, ayah)) ?? 0)
       : 0;
   await deps.playTracks([track], startSec);
   if (resolvedRewayat) deps.startNewChain(reciter, surahId, resolvedRewayat);
@@ -349,6 +349,14 @@ export async function handleWidgetCommand(
       const {setAdhkarPlaybackFromWidget} =
         require('@/services/adhkar/playback/widgetPlay') as typeof import('@/services/adhkar/playback/widgetPlay');
       setAdhkarPlaybackFromWidget(command.playing);
+      return;
+    }
+    case 'whichAyah': {
+      const {openWhichAyah} =
+        require('@/services/recitation/identify/openWhichAyah') as typeof import('@/services/recitation/identify/openWhichAyah');
+      // In the background the control's intent waits for this, so it
+      // resolves once listening has begun (or could not).
+      await openWhichAyah({background: command.background === true});
       return;
     }
     // @ai-end

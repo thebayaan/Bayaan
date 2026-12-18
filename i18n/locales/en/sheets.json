@@ -382,7 +382,11 @@
       "interrupted": "Listening stopped because another app used audio.",
       "other": "Something went wrong while starting to listen."
     },
-    "stopped": "Listening stopped."
+    "stopped": "Listening stopped.",
+    "quick": {
+      "opening": "Opening it in the Mushaf…",
+      "twins": "The same words are also at {{n}} other places."
+    }
   },
   "recitationIntro": {
     "title": "Follow my recitation",

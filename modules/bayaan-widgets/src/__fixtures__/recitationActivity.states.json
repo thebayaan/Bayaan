@@ -1,0 +1,20 @@
+[
+  {
+    "surahName": "Al-Kahf",
+    "surah": 18,
+    "ayah": 10,
+    "ayahCount": 110,
+    "preview": "Preview text",
+    "recited": 3,
+    "isPaused": false
+  },
+  {
+    "surahName": "الكهف",
+    "surah": 18,
+    "ayah": 110,
+    "ayahCount": 110,
+    "preview": "",
+    "recited": 0,
+    "isPaused": true
+  }
+]
