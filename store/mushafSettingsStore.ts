@@ -630,7 +630,9 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
           readingAids.moveSingleValuesToEnglish(state);
         }
         if (version < 23) {
-          // Tilawa v5 opt-in Tashkeel (Beta) and Tajweed (Alpha) toggles start off.
+          // Upgrade existing installs to Tilawa v5 ('v1'); opt-in Tashkeel (Beta)
+          // and Tajweed (Alpha) toggles start off.
+          state.recitationEngine = 'v1';
           state.recitationCheckTashkeel = false;
           state.recitationCheckTajweed = false;
         }
