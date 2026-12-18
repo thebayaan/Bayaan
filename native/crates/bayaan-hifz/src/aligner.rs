@@ -278,9 +278,8 @@ impl Dp {
                     // If CTC/elongation collapse merged a geminated shaddah (`b b` -> `b`) where
                     // the adjacent copy of the exact same phoneme matched cleanly, do not penalise
                     // the collapsed half as a missing consonant.
-                    let collapsed_geminate = j < w
-                        && r[j] == rt
-                        && matches!(self.marks[j], Mark::Exact | Mark::Close);
+                    let collapsed_geminate =
+                        j < w && r[j] == rt && matches!(self.marks[j], Mark::Exact | Mark::Close);
                     self.marks[j - 1] = if collapsed_geminate {
                         Mark::Exact
                     } else if is_soft_token(rt) {
@@ -838,12 +837,7 @@ impl Aligner {
             .hyp_pos
             .iter()
             .filter(|&&p| {
-                p != u32::MAX
-                    && self
-                        .dp
-                        .marks
-                        .get(p as usize)
-                        .is_some_and(|mk| mk.matched())
+                p != u32::MAX && self.dp.marks.get(p as usize).is_some_and(|mk| mk.matched())
             })
             .count();
         let exact_fraction = exact_hits as f32 / m as f32;
@@ -1095,10 +1089,7 @@ impl Aligner {
             if is_soft_token(rt) {
                 return false;
             }
-            matches!(
-                self.dp.marks.get(p - base),
-                Some(Mark::Sub | Mark::Missing)
-            )
+            matches!(self.dp.marks.get(p - base), Some(Mark::Sub | Mark::Missing))
         });
         // Also catch a wrong leading consonant (e.g. `تَعْلَمُونَ` -> `يَعْلَمُونَ`) where
         // `START_PENALTY (0.15) + gap_cost (0.80) < sub_cost (1.00)` caused DP to leave `ws..lo`
@@ -1499,10 +1490,7 @@ impl Aligner {
                                 prefix_span.unwrap_or((prev_end, resume_start.max(prev_end))),
                             )
                         } else {
-                            (
-                                MistakeKind::Omitted,
-                                (prev_end, resume_start.max(prev_end)),
-                            )
+                            (MistakeKind::Omitted, (prev_end, resume_start.max(prev_end)))
                         };
                         if self.frames[w] == (0, 0) {
                             self.frames[w] = span;

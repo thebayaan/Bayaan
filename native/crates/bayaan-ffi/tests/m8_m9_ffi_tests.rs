@@ -189,7 +189,9 @@ fn ir_and_002_storage_exclusions_protected_caches_and_orphan_sweep() -> TestResu
     let clear_keys = engine.storage_clear_player_cache_keys();
     assert_eq!(clear_keys.len(), 5);
     assert!(
-        clear_keys.iter().any(|k| k == "bayaan.mainPlayerSession.v1"),
+        clear_keys
+            .iter()
+            .any(|k| k == "bayaan.mainPlayerSession.v1"),
         "clear cache keys must include live native player session key"
     );
     let formatted_en = engine.format_storage_bytes(1_572_864, Some(LanguageCode::En));

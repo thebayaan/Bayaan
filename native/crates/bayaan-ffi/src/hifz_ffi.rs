@@ -1589,7 +1589,8 @@ impl FfiHifzEngine {
             (Some(s), Some(a)) => Some((s, a)),
             _ => None,
         };
-        let page_pairs: Vec<(u16, u16)> = page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
+        let page_pairs: Vec<(u16, u16)> =
+            page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
         let mut pipeline = HifzPipeline::new_free_follow_v1(
             Arc::clone(&self.reference),
             index,

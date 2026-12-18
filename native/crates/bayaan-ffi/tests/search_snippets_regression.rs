@@ -154,7 +154,9 @@ fn assert_valid_ayat_al_kursi_snippet(snippet: &str) {
         "end-of-ayah marker U+06DD must be stripped from snippet"
     );
     assert!(
-        !snippet.chars().any(|c| matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{FB50}'..='\u{FDFF}')),
+        !snippet
+            .chars()
+            .any(|c| matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{FB50}'..='\u{FDFF}')),
         "snippet must be plain Unicode Arabic, not QCF PUA/presentation glyphs: {snippet:?}"
     );
 }
@@ -170,7 +172,10 @@ fn discover_populates_search_text_db_across_bundled_linked_flat_and_config_layou
     create_synthetic_words_db(&canonical_words);
 
     let discovered = ResolvedAssetPaths::discover(canonical.path());
-    assert_eq!(discovered.search_text_db.as_deref(), Some(canonical_words.as_path()));
+    assert_eq!(
+        discovered.search_text_db.as_deref(),
+        Some(canonical_words.as_path())
+    );
 
     // Verify open_fast + search_quran attaches real Arabic snippet end-to-end (CI-safe)
     let engine = BayaanEngine::open_fast(
@@ -193,7 +198,13 @@ fn discover_populates_search_text_db_across_bundled_linked_flat_and_config_layou
         )
         .expect("search_quran canonical");
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].verse_key, VerseKey { surah: 2, ayah: 255 });
+    assert_eq!(
+        hits[0].verse_key,
+        VerseKey {
+            surah: 2,
+            ayah: 255
+        }
+    );
     let snippet = hits[0]
         .snippet
         .as_deref()
@@ -219,12 +230,8 @@ fn discover_populates_search_text_db_across_bundled_linked_flat_and_config_layou
     let zero_byte_placeholder = flat
         .path()
         .join("databases/mushaf/digitalkhatt/digital-khatt-v2.db");
-    fs::create_dir_all(
-        zero_byte_placeholder
-            .parent()
-            .expect("placeholder parent"),
-    )
-    .expect("mkdir placeholder parent");
+    fs::create_dir_all(zero_byte_placeholder.parent().expect("placeholder parent"))
+        .expect("mkdir placeholder parent");
     fs::write(&zero_byte_placeholder, b"").expect("write 0-byte placeholder");
     let flat_words = flat.path().join("databases/digital-khatt-v2.db");
     create_synthetic_words_db(&flat_words);
@@ -339,7 +346,13 @@ fn real_assets_discover_and_search_quran_return_arabic_snippet_for_ayat_al_kursi
 
         let kursi = hits
             .iter()
-            .find(|h| h.verse_key == VerseKey { surah: 2, ayah: 255 })
+            .find(|h| {
+                h.verse_key
+                    == VerseKey {
+                        surah: 2,
+                        ayah: 255,
+                    }
+            })
             .expect("search_quran must return Ayat al-Kursi (2:255)");
         let snippet = kursi.snippet.as_deref().expect(
             "RC-09: Ayat al-Kursi hit must have non-None Arabic snippet instead of falling back to 2:255",
@@ -355,7 +368,13 @@ fn real_assets_discover_and_search_quran_return_arabic_snippet_for_ayat_al_kursi
                 let outcome_kursi = result
                     .hits
                     .iter()
-                    .find(|h| h.verse_key == VerseKey { surah: 2, ayah: 255 })
+                    .find(|h| {
+                        h.verse_key
+                            == VerseKey {
+                                surah: 2,
+                                ayah: 255,
+                            }
+                    })
                     .expect("search_quran_outcome must include Ayat al-Kursi (2:255)");
                 let outcome_snippet = outcome_kursi
                     .snippet

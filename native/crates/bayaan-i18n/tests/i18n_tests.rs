@@ -587,15 +587,29 @@ fn integration_loads_real_assets_linked_locales_lazily_if_present() {
         vec![LanguageCode::En, LanguageCode::Ar]
     );
 
-    // Verify all 9 namespaces load cleanly in English & Arabic
+    // Verify all present namespaces load cleanly in English & Arabic (8 on `develop`, 9 when
+    // optional `hifz.json` is also present).
+    let expected_en = NAMESPACES
+        .iter()
+        .filter(|ns| locales_dir.join("en").join(format!("{ns}.json")).is_file())
+        .count();
+    let expected_ar = NAMESPACES
+        .iter()
+        .filter(|ns| locales_dir.join("ar").join(format!("{ns}.json")).is_file())
+        .count();
+    assert!(
+        expected_en >= 8,
+        "expected at least 8 core English namespaces, found {expected_en}"
+    );
+    assert_eq!(expected_en, expected_ar);
     for ns in NAMESPACES {
         assert!(
             store.preload_namespace(ns).is_ok(),
             "failed preloading namespace {ns}"
         );
     }
-    assert_eq!(store.loaded_namespaces(LanguageCode::En).len(), 9);
-    assert_eq!(store.loaded_namespaces(LanguageCode::Ar).len(), 9);
+    assert_eq!(store.loaded_namespaces(LanguageCode::En).len(), expected_en);
+    assert_eq!(store.loaded_namespaces(LanguageCode::Ar).len(), expected_ar);
 
     // Run glossary QA check against real `en/common.json` & `ar/common.json`
     let en_raw = match std::fs::read_to_string(locales_dir.join("en/common.json")) {

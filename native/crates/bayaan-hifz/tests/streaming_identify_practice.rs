@@ -888,11 +888,8 @@ fn identify_and_free_follow_cross_surah_basmala_and_relocation_regression() {
     let reference = Arc::new(ReferenceIndex::from_json_bytes(json.as_bytes()).expect("ref"));
     let index = Arc::new(IdentifyIndex::build(&reference));
 
-    let ids_of = |s: &str| -> Vec<u8> {
-        s.chars()
-            .filter_map(bayaan_hifz::tokens::id_of)
-            .collect()
-    };
+    let ids_of =
+        |s: &str| -> Vec<u8> { s.chars().filter_map(bayaan_hifz::tokens::id_of).collect() };
 
     // Scenario 1A: Identify with bare Basmala surfaces 1:1 in `verse_candidates` without
     // prematurely locking before another Surah follows, then locks onto 1:1 on `finish()`.

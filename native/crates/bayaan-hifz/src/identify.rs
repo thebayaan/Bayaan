@@ -473,8 +473,7 @@ fn verify_ayah_candidate(
         return None;
     }
 
-    let (cost, start_ref, end_ref) =
-        semi_global_align_bounded(hyp, &ref_toks, first_ayah_tok_len);
+    let (cost, start_ref, end_ref) = semi_global_align_bounded(hyp, &ref_toks, first_ayah_tok_len);
     let norm_cost = cost / hyp.len() as f32;
     let base_conf = (1.0 - norm_cost).clamp(0.0, 1.0);
 

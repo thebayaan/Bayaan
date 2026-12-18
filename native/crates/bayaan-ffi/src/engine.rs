@@ -8941,8 +8941,8 @@ impl BayaanEngine {
         surah: u16,
     ) -> Result<Arc<RewayahVerseUnits>, BayaanError> {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
-        if let Some(hit) = lock_state(&self.rewayah_units_cache, "rewayah_units_cache")?
-            .get(&(rewayah, surah))
+        if let Some(hit) =
+            lock_state(&self.rewayah_units_cache, "rewayah_units_cache")?.get(&(rewayah, surah))
         {
             return Ok(hit);
         }
@@ -9993,9 +9993,21 @@ mod tests {
             let cases = [
                 (VerseKey { surah: 1, ayah: 1 }, 1),
                 (VerseKey { surah: 2, ayah: 1 }, 2),
-                (VerseKey { surah: 2, ayah: 255 }, 42),
+                (
+                    VerseKey {
+                        surah: 2,
+                        ayah: 255,
+                    },
+                    42,
+                ),
                 (VerseKey { surah: 18, ayah: 1 }, 293),
-                (VerseKey { surah: 114, ayah: 6 }, 604),
+                (
+                    VerseKey {
+                        surah: 114,
+                        ayah: 6,
+                    },
+                    604,
+                ),
             ];
             for script in [
                 MushafScript::Madani1405,
@@ -10006,7 +10018,8 @@ mod tests {
             ] {
                 for (vk, expected_page) in cases {
                     assert_eq!(
-                        eng.page_for_verse(script, vk).expect("static page_for_verse"),
+                        eng.page_for_verse(script, vk)
+                            .expect("static page_for_verse"),
                         expected_page,
                         "mismatch for {script:?} {vk:?}"
                     );
