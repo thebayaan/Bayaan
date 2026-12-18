@@ -15,12 +15,9 @@ import {
 } from '@shopify/react-native-skia';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {GestureDetector} from 'react-native-gesture-handler';
-import {
-  quranTextService,
-  PAGE_WIDTH,
-  MARGIN,
-  FONTSIZE,
-} from '@/services/mushaf/QuranTextService';
+import {quranTextService} from '@/services/mushaf/QuranTextService'; // @ai
+import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry'; // @ai
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout'; // @ai
 import {
   JustService,
   type JustResultByLine,
@@ -69,6 +66,7 @@ import {useRecitationHiddenText} from './useRecitationHiddenText';
 import {useRecitationMarkColors} from './useRecitationMarkColors';
 import {usePlaybackBasmalaSurah} from '@/store/mushafPlayerStore'; // @ai
 import {usePageTextGestures, type PageTextLayout} from './usePageTextGestures';
+import type {ParagraphHitInfo} from './stockLine';
 import {usePageHighlightColors} from './usePageHighlightColors';
 // @ai-end
 import {
@@ -183,10 +181,31 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // "Couldn't create typeface for SurahNameV4" Sentry exceptions.
   const fontMgr = useMushafFontMgr();
 
+  // @ai-start
+  // The font family comes first: where the text column sits and how large its
+  // letters are depend on it (dkPageGeometry.ts).
+  const uthmaniFont = useMushafSettingsStore(s => s.uthmaniFont);
+  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
+  const rewayah = useMushafSettingsStore(s => s.rewayah);
+  const fontFamily =
+    getRewayahFontFamily(
+      rewayah as Parameters<typeof getRewayahFontFamily>[0],
+    ) ??
+    (mushafRenderer === 'dk_indopak'
+      ? 'DigitalKhattIndoPak'
+      : uthmaniFont === 'v1'
+        ? 'DigitalKhattV1'
+        : 'DigitalKhattV2');
+  // @ai-end
+
   // Calculate rendering dimensions (hoisted above surahHeaderFonts so lineWidth is available)
-  const scale = CONTENT_WIDTH / PAGE_WIDTH;
-  const margin = MARGIN * scale;
-  const lineWidth = CONTENT_WIDTH - 2 * margin;
+  // @ai-start
+  const {margin, lineWidth, fontSize, fontSizeLineWidthRatio} = dkPageGeometry(
+    CONTENT_WIDTH,
+    usesStockLayout(fontFamily),
+    BASE_LINE_HEIGHT,
+  );
+  // @ai-end
 
   // Create scaled SkFont objects for surah header rendering (Skia Text path).
   // `fontMgr` is in the dep array even though we read `quranCommonTypeface`
@@ -214,8 +233,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
 
   const showTajweed = useMushafSettingsStore(s => s.showTajweed);
   const showThemes = useMushafSettingsStore(s => s.showThemes);
-  const uthmaniFont = useMushafSettingsStore(s => s.uthmaniFont);
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
   const showAllahNameHighlight = useMushafSettingsStore(
     s => s.showAllahNameHighlight,
@@ -223,7 +240,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   const allahNameHighlightColorSetting = useMushafSettingsStore(
     s => s.allahNameHighlightColor,
   );
-  const rewayah = useMushafSettingsStore(s => s.rewayah);
   const showRewayahDiffs = useMushafSettingsStore(s => s.showRewayahDiffs);
   const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
   // @ai-start
@@ -252,15 +268,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     showRewayahDiffs,
     textRewayah,
   );
-  const fontFamily =
-    getRewayahFontFamily(
-      rewayah as Parameters<typeof getRewayahFontFamily>[0],
-    ) ??
-    (mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : uthmaniFont === 'v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2');
   const allahNameHighlightColor = useMemo(
     () =>
       getAllahNameHighlightColorHex(
@@ -308,9 +315,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const readyFiredRef = useRef(false);
-
-  const fontSize = FONTSIZE * scale * 0.9;
-  const fontSizeLineWidthRatio = fontSize / lineWidth;
 
   // @ai-start
   // Justification of this page for the text, font and size drawn now. A
@@ -560,8 +564,13 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // SkiaLine's onParagraphReady: register the paragraph, and fire onReady
   // once all expected paragraphs have reported in.
   const handleParagraphReady = useCallback(
-    (lineIndex: number, paragraph: SkParagraph, xPos: number) => {
-      registerParagraph(lineIndex, paragraph, xPos);
+    (
+      lineIndex: number,
+      paragraph: SkParagraph,
+      xPos: number,
+      hit?: ParagraphHitInfo, // @ai
+    ) => {
+      registerParagraph(lineIndex, paragraph, xPos, hit); // @ai
       if (
         !readyFiredRef.current &&
         paragraphCount() >= expectedLineCountRef.current
@@ -732,7 +741,11 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
 
           const yPos = lineYPositions[lineIndex];
 
-          const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
+          const lineInfo = quranTextService.getLineInfo(
+            pageNumber,
+            lineIndex,
+            fontFamily, // @ai
+          );
           let lineMargin = margin;
           if (lineInfo.lineWidthRatio !== 1) {
             const newLineWidth = lineWidth * lineInfo.lineWidthRatio;

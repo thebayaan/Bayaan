@@ -20,7 +20,7 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV';
  * Change this when the fit pass (SkiaLine), JustificationService or a font
  * changes the drawn width of a line.
  */
-const LINE_FIT_FORMAT = 1;
+const LINE_FIT_FORMAT = 2;
 
 /** A line's fit: the words' font size and the px added to every space. */
 export interface LineFit {

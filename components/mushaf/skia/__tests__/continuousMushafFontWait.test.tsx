@@ -5,6 +5,10 @@
  * has the text of the page it opens on, and no page is drawn blank first. The
  * view reports its first content once, when the list has laid out the page
  * asked for (RFC-023 step 5).
+ *
+ * Whether a family is set the stock way (dkStockLayout.ts) is settled when
+ * the fonts load, so the pages of that list are drawn with the text geometry
+ * of the layout in force then.
  */
 
 import React, {act} from 'react';
@@ -15,6 +19,10 @@ interface MockListProps {
   initialScrollIndex: number;
   onContentSizeChange?: (width: number, height: number) => void;
   viewabilityConfig?: object;
+  renderItem: (info: {item: number}) => React.ReactElement<{
+    fontFamily: string;
+    render: RenderConstants;
+  }> | null;
 }
 
 // Shared with the mock factories below (read lazily, after module init).
@@ -138,6 +146,16 @@ jest.mock('../verseUnitDragSelect', () => ({}));
 
 import ContinuousMushafView from '../ContinuousMushafView';
 import {VERTICAL_READER_VIEWABILITY, getMushafLayout} from '../../constants';
+import {
+  buildRenderConstants,
+  type RenderConstants,
+} from '../continuousRenderConstants';
+import {
+  STOCK_LINE_UNITS,
+  setStockDrawingSupported,
+} from '@/services/mushaf/dkStockLayout';
+
+const METRICS = getMushafLayout({width: 390, height: 844, isTablet: false});
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -163,7 +181,7 @@ describe('ContinuousMushafView while the fonts load', () => {
           textColor="#111111"
           dividerColor="#666666"
           initialPage={68}
-          metrics={getMushafLayout({width: 390, height: 844, isTablet: false})}
+          metrics={METRICS}
           onFirstContent={onFirstContent}
         />,
       );
@@ -172,6 +190,8 @@ describe('ContinuousMushafView while the fonts load', () => {
 
   afterEach(() => {
     act(() => renderer.unmount());
+    // The switch of the stock layout is shared by every test of this file.
+    setStockDrawingSupported(false);
   });
 
   it('mounts no list until the fonts are there', () => {
@@ -199,5 +219,37 @@ describe('ContinuousMushafView while the fonts load', () => {
     act(() => onContentSizeChange?.(390, 50000));
     act(() => onContentSizeChange?.(390, 50000));
     expect(onFirstContent).toHaveBeenCalledTimes(1);
+  });
+
+  // The page the list draws for an item: what the view hands its page.
+  const pageOf = (item: number) => {
+    const page = mockList.mounts[0].renderItem({item});
+    if (!page) throw new Error('the list drew no page');
+    return page.props;
+  };
+
+  it('draws its pages with the older text geometry while the stock layout is off', () => {
+    fontsArrive();
+
+    const {fontFamily, render} = pageOf(68);
+    expect(fontFamily).toBe('DigitalKhattV2');
+    expect(render).toEqual(buildRenderConstants(METRICS));
+    expect(render.fontSizeLineWidthRatio).toBe(
+      render.skiaFontSize / render.lineWidth,
+    );
+  });
+
+  // The preload service settles the stock layout of a family just before it
+  // shows the fonts, which is after this view mounted.
+  it('draws them with the stock text geometry when the fonts arrive with the stock layout on', () => {
+    setStockDrawingSupported(true);
+    fontsArrive();
+
+    const {fontFamily, render} = pageOf(68);
+    expect(fontFamily).toBe('DigitalKhattV2');
+    expect(render).toEqual(buildRenderConstants(METRICS, true));
+    // A line of 16,400 units (the em is 100 units in this file).
+    expect(render.fontSizeLineWidthRatio).toBe(100 / STOCK_LINE_UNITS);
+    expect(render).not.toEqual(buildRenderConstants(METRICS));
   });
 });
