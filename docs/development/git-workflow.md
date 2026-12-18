@@ -1,6 +1,6 @@
 # Git Workflow Guidelines for Bayaan
 
-This document outlines the Git branching strategy and workflow practices for the Bayaan project. Following these guidelines will help maintain code quality, streamline collaboration, and ensure smooth deployment processes.
+This document outlines the Git branching strategy and pull request workflow for `thebayaan/Bayaan`.
 
 ## Table of Contents
 
@@ -13,291 +13,155 @@ This document outlines the Git branching strategy and workflow practices for the
 7. [Handling Merge Conflicts](#handling-merge-conflicts)
 8. [Tagging and Releases](#tagging-and-releases)
 
+---
+
 ## Branching Strategy Overview
 
-Bayaan follows a modified Git Flow branching strategy, designed to support continuous development and regular releases. This approach maintains a clean production environment while allowing parallel feature development.
+Bayaan uses **trunk-based development** on a single long-lived branch: **`main`**.
 
-![Git Flow Diagram](https://nvie.com/img/git-model@2x.png)
+- Every feature, bug fix, refactor, and documentation PR branches off `main` and merges directly back into `main`.
+- `main` is protected, always kept buildable and green, and serves as the single source of truth for both the root React Native app and `native/` (Rust + Swift + Kotlin).
+- App Store / Google Play releases are cut via **annotated semantic version tags** (`vX.Y.Z`) on `main` — or, when freezing a submission while `main` keeps moving, via a short-lived `release/X.Y` branch.
+
+*(There is no permanent `develop` branch.)*
+
+---
 
 ## Branch Types
 
-### Long-lived Branches
-
-These branches exist throughout the project's lifetime:
+### Long-lived Branch
 
 #### `main`
-- Contains production-ready code
-- Always deployable
-- Tagged for releases
-- Protected from direct commits
-
-#### `develop`
-- Integration branch for features
-- Contains the latest delivered development changes
-- Source for feature branches
-- Merged into `main` during releases
+- Single source of truth and default branch on GitHub
+- Protected: requires pull requests, passing required status checks (`Prettier, ESLint, TypeScript`), review approval, and resolved review conversations
+- Force-pushes and branch deletion disabled
 
 ### Short-lived Branches
 
-These branches have a limited lifespan:
+All work branches are created from `main`, merged via PR back into `main`, and deleted after merge:
 
-#### Feature Branches
-- Created from: `develop`
-- Merge back into: `develop`
-- Naming: `feature/feature-name`
-- Purpose: New features and non-urgent enhancements
+- **Feature branches (`feat/*` or `feature/*`)**: New capabilities and enhancements
+- **Fix branches (`fix/*`)**: Bug fixes and regressions
+- **Chore / Docs / RFC branches (`chore/*`, `docs/*`, `rfc/*`)**: Tooling, CI, documentation, and architectural RFCs
+- **Hotfix branches (`hotfix/*`)**: Urgent production fixes (merged into `main` and cherry-picked onto an active `release/X.Y` branch if one is frozen for store review)
+- **Release branches (`release/X.Y`, optional)**: Short-lived stabilization branch cut from `main` only when freezing a store submission while unrelated work continues on `main`
 
-#### Hotfix Branches
-- Created from: `main`
-- Merge back into: `main` AND `develop`
-- Naming: `hotfix/issue-description`
-- Purpose: Urgent production fixes
-
-#### Release Branches
-- Created from: `develop`
-- Merge back into: `main` AND `develop`
-- Naming: `release/version-number`
-- Purpose: Preparing for a new production release
+---
 
 ## Naming Conventions
 
-### Branch Names
+Use lowercase kebab-case for branch names:
 
-Follow these patterns for consistency:
+- `feat/description` or `feature/description` — e.g. `feat/native-word-study`
+- `fix/description` — e.g. `fix/native-mushaf-qcf-basmalah`
+- `chore/description` — e.g. `chore/update-uniffi-bindings`
+- `docs/description` — e.g. `docs/update-architecture`
+- `rfc/NNN-short-title` — e.g. `rfc/029-ayah-side-panel`
+- `hotfix/description` — e.g. `hotfix/android-signing`
+- `release/X.Y` — e.g. `release/4.0`
 
-- **Feature branches**: `feature/descriptive-feature-name`
-  - Example: `feature/audio-player-enhancement`
-
-- **Hotfix branches**: `hotfix/brief-issue-description`
-  - Example: `hotfix/android-footnote-spacing`
-
-- **Release branches**: `release/version-number`
-  - Example: `release/1.2.0`
-
-Use kebab-case (lowercase with hyphens) for descriptive parts of branch names.
+---
 
 ## Common Workflows
 
-### Starting a New Feature
+### Starting a Feature or Fix
 
 ```bash
-# Ensure you have the latest develop branch
-git checkout develop
-git pull origin develop
-
-# Create a new feature branch
-git checkout -b feature/your-feature-name
-
-# Make changes, commit, and push
-git add .
-git commit -m "Description of changes"
-git push -u origin feature/your-feature-name
-```
-
-### Creating a Hotfix
-
-```bash
-# Start from main
 git checkout main
 git pull origin main
+git checkout -b fix/your-issue-name
 
-# Create hotfix branch
-git checkout -b hotfix/issue-description
-
-# Make changes, commit, and push
-git add .
-git commit -m "Fix critical issue X"
-git push -u origin hotfix/issue-description
+# Make changes, verify locally, commit, and push
+git add <files>
+git commit -m "fix(native): describe what and why"
+git push -u origin fix/your-issue-name
 ```
 
-### Completing a Feature
+Open a PR targeting `main`.
+
+### Updating Your Branch Before Merge
 
 ```bash
-# Ensure your feature branch is up to date
-git checkout feature/your-feature-name
-git pull origin feature/your-feature-name
-
-# Rebase on latest develop (preferred over merge)
-git checkout develop
-git pull origin develop
-git checkout feature/your-feature-name
-git rebase develop
-
-# Fix any conflicts during rebase
-# Then merge to develop with --no-ff to preserve history
-git checkout develop
-git merge feature/your-feature-name --no-ff -m "Merge feature/your-feature-name into develop"
-git push origin develop
+git fetch origin
+git checkout fix/your-issue-name
+git rebase origin/main
+git push --force-with-lease origin fix/your-issue-name
 ```
 
-### Applying a Hotfix
+*(Or merge `origin/main` into your branch if sharing the branch with others.)*
+
+### Cutting a Release
+
+When releasing directly from `main`:
 
 ```bash
-# After completing and testing the hotfix
-# Merge to main
-git checkout main
-git merge hotfix/issue-description --no-ff -m "Merge hotfix/issue-description"
-git push origin main
-
-# Also merge to develop
-git checkout develop
-git merge hotfix/issue-description --no-ff -m "Merge hotfix/issue-description into develop"
-git push origin develop
-
-# Tag the release on main
-git checkout main
-git tag -a v1.0.1 -m "Version 1.0.1 - Hotfix for issue X"
-git push origin v1.0.1
-```
-
-### Preparing a Release
-
-```bash
-# Create release branch from develop
-git checkout develop
-git pull origin develop
-git checkout -b release/1.2.0
-
-# Make any release-specific changes
-# (version numbers, documentation, etc.)
-git add .
-git commit -m "Prepare version 1.2.0 for release"
-git push -u origin release/1.2.0
-
-# After testing, merge to main
 git checkout main
 git pull origin main
-git merge release/1.2.0 --no-ff -m "Merge release 1.2.0"
-git tag -a v1.2.0 -m "Version 1.2.0"
-git push origin main
-git push origin v1.2.0
-
-# Also merge back to develop
-git checkout develop
-git pull origin develop
-git merge release/1.2.0 --no-ff -m "Merge release 1.2.0 back to develop"
-git push origin develop
+git tag -a v4.0.0 -m "Release v4.0.0"
+git push origin v4.0.0
 ```
+
+When freezing a release while `main` continues moving:
+
+```bash
+git checkout main
+git pull origin main
+git checkout -b release/4.0
+git push -u origin release/4.0
+
+# Land release-blocking fixes on main first, then cherry-pick onto release/4.0:
+git checkout release/4.0
+git cherry-pick <commit-sha>
+git tag -a v4.0.0 -m "Release v4.0.0"
+git push origin release/4.0 v4.0.0
+```
+
+---
 
 ## Commit Message Guidelines
 
-Good commit messages help with code maintenance and debugging. Follow these guidelines:
+Use [Conventional Commits](https://www.conventionalcommits.org/):
 
-1. **Use the imperative mood**
-   - "Add feature" not "Added feature" or "Adds feature"
-
-2. **First line is a summary (50 chars max)**
-   - Concise description of the change
-
-3. **Separate summary from body with a blank line**
-   - Not all commits need a body
-
-4. **Body explains what and why, not how**
-   - The code shows how; explain why the change was needed
-
-Example:
+```text
+feat(native/ios): add swipe gesture in Mushaf spread view
+fix(native/rust): guard continuation ayah at surah boundary
+chore: update GitHub Actions triggers for main trunk
+docs: update architecture overview for 9-crate Rust core
 ```
-Fix Android footnote spacing on translation text
 
-- Implemented responsive line height calculation
-- Added platform-specific styles for Android
-- Fixed vertical alignment of superscript elements
+Guidelines:
+1. Use the imperative mood in the subject line (`add`, `fix`, `update` — not `added` or `fixes`).
+2. Keep the subject concise (~72 characters max).
+3. Explain **what and why** in the body when the change is non-trivial.
+4. Do not include AI tool names or attributions in commit messages.
 
-Resolves issue #123
-```
+---
 
 ## Code Review Process
 
-All changes should go through code review before merging:
+1. Open a Pull Request targeting `main` using the repository PR template.
+2. Ensure required checks pass:
+   - React Native changes: Prettier, ESLint, TypeScript (`npx tsc --noEmit`), Jest
+   - `native/` changes: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `./scripts/build-uniffi.sh --check`, and iOS/Android test suites
+3. Address and resolve all review conversations before merging.
+4. Keep PRs focused — one bug fix or logical feature per PR.
 
-1. Create a Pull Request (PR) from your branch to the target branch
-2. Request reviews from appropriate team members
-3. Address all comments and ensure CI tests pass
-4. Use "Squash and merge" for feature branches to keep history clean
-5. Use "Create a merge commit" for hotfix and release branches to preserve history
+---
 
 ## Handling Merge Conflicts
 
-Merge conflicts are inevitable but can be minimized and handled effectively:
+1. Pull or rebase against `origin/main` regularly to keep branches small and fresh.
+2. When conflicts happen, inspect both sides before resolving — never blindly accept one side without verifying surrounding behavior.
+3. Re-run formatting, compilation, and affected tests after resolving conflicts.
 
-1. **Pull regularly** from the parent branch to reduce conflict buildup
-2. **Rebase feature branches** on develop before creating a PR
-3. When conflicts occur:
-   - Understand both changes before resolving
-   - Consult with the author of the conflicting code if needed
-   - Use visual tools (VS Code, GitHub Desktop, etc.) for complex conflicts
-4. After resolving conflicts, thoroughly test the affected functionality
-
-```bash
-# Rebasing approach for handling conflicts
-git checkout develop
-git pull origin develop
-git checkout feature/your-feature
-git rebase develop
-
-# If conflicts occur, fix them in each file
-# Then continue the rebase
-git add .
-git rebase --continue
-
-# Force push is needed after rebasing a branch that was already pushed
-git push --force-with-lease origin feature/your-feature
-```
+---
 
 ## Tagging and Releases
 
-Semantic versioning (MAJOR.MINOR.PATCH) should be used for release tags:
+Bayaan uses Semantic Versioning (`vMAJOR.MINOR.PATCH`):
 
-- **MAJOR**: Incompatible API changes
-- **MINOR**: Backwards-compatible functionality
-- **PATCH**: Backwards-compatible bug fixes
+- **MAJOR**: Architectural milestones or breaking user-facing transitions
+- **MINOR**: Backwards-compatible features
+- **PATCH**: Backwards-compatible bug fixes and hotfixes
 
-```bash
-# Creating an annotated tag
-git tag -a v1.2.3 -m "Version 1.2.3 - Brief description"
-
-# Pushing tags to remote
-git push origin v1.2.3
-```
-
-## Bayaan-Specific Implementation
-
-Based on our project structure, we've implemented the following:
-
-### Current Branch Structure
-
-- **`main`**: Production-ready code
-- **`develop`**: Integration branch for features
-- **Feature branches**:
-  - `feature/offline-downloads`: Offline content functionality
-  - `ui-performance-fixes`: UI performance improvements
-- **Hotfix branches**:
-  - `hotfix/android-release-config`: Android signing configuration
-  - `hotfix/android-footnote-spacing`: Text spacing fixes for Android
-
-### Implemented Workflows
-
-We've successfully implemented:
-
-1. **Hotfix workflow** for Android release configuration:
-   - Created `hotfix/android-release-config` from `main`
-   - Committed changes to improve the signing configuration
-   - Merged to both `main` and `develop`
-
-2. **Feature workflow** for UI performance:
-   - Created `ui-performance-fixes` branch
-   - Implemented performance improvements for ReciterProfile and fixed Android footnote spacing
-   - Merged to `develop` for integration and future release
-
-### Best Practices We're Following
-
-- **Non-fast-forward merges** (`--no-ff`) to preserve feature history
-- **Descriptive commit messages** explaining the what and why
-- **Branch naming convention** that clearly indicates purpose
-- **Proper merging strategy** for hotfixes (to both `main` and `develop`)
-
-## Conclusion
-
-This Git workflow is designed to maintain the stability of the Bayaan app while supporting efficient development. By following these guidelines, we can minimize conflicts, maintain a clean history, and ensure smooth releases.
-
-The strategy should evolve with the project's needs, but the core principles of protecting the production environment and maintaining parallel development tracks should remain. 
+See [version-management.md](../deployment/version-management.md) for how Git tags and commit counts feed build metadata.

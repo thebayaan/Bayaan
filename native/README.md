@@ -2,7 +2,7 @@
 
 This directory contains the ground-up native architecture of **Bayaan** built around a **shared Rust core (`UniFFI`)** powering thin native **Swift 6 / SwiftUI / UIKit / AVFoundation** (iOS) and **Kotlin / Jetpack Compose / Material 3 / Media3 / Glance** (Android) apps.
 
-> **Isolation Guarantee:** Everything in `native/` is completely self-contained and does **not** modify or affect the existing React Native / Expo app, its Metro/Babel/TypeScript/ESLint/Jest configuration, or its `ios/` / `android/` directories.
+> **Isolation Guarantee:** Everything in `native/` is completely self-contained on `main` in `thebayaan/Bayaan` and does **not** modify or affect the root React Native / Expo app, its Metro/Babel/TypeScript/ESLint/Jest configuration, or its `ios/` / `android/` directories. Bundled Quran databases, fonts, locales, catalogs, and audio are staged read-only from the parent checkout (`..`).
 
 ## Directory Layout
 
@@ -27,10 +27,10 @@ native/
 │   ├── BayaanWidgets/         # Home/Lock Screen widgets, Control Center, Live Activities
 │   ├── ShareExtension/        # Native Share Extension
 │   ├── Sources/               # SwiftUI / UIKit presentation layer & UniFFI bridge
-│   └── Tests/                 # 145 SwiftPM + live Rust UniFFI integration tests
+│   └── Tests/                 # 167 SwiftPM + live Rust UniFFI tests (11 suites) + 8 XCUITest suites
 ├── android/
 │   ├── settings.gradle.kts    # Gradle 8.11.1 / AGP 8.9 / Kotlin 2.1.20 (`:app`, opt-in `:benchmark`)
-│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, 599 tests
+│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, 599 tests (74 suites)
 │   └── benchmark/             # Physical-device Macrobenchmark module (`ColdStartupBenchmark`, `MushafScrollBenchmark`)
 ├── docs/                      # Architecture, verified schemas, UI spec, Android parity matrix, reviewer guide
 ├── licenses/                  # Third-party license notices (GPL-3.0, NPL-1.2, MIT)
@@ -45,12 +45,14 @@ All commands below are run from inside `native/`:
 cd native
 ```
 
-### 1. Rust Core Verification
+### 1. Rust Core & UniFFI Verification
 
 ```bash
+./scripts/sync-assets.sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+./scripts/build-uniffi.sh --check
 ```
 
 ### 2. Run Swift 6 ↔ Live Rust UniFFI Integration Tests (iOS)
