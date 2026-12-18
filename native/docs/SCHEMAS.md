@@ -1,8 +1,8 @@
-# Bayaan v3 — Verified Database & Data Schemas
+# Bayaan Native — Verified Database & Data Schemas
 
-> **Source of truth**: Extracted directly (read-only) via `sqlite3 .schema` and payload inspection from Bayaan's production databases in `../Bayaan-hifz` and `../Bayaan` (including commit `c47320be` / PR #522 compressed `irab-v2.db`, `feature/indopak-610-pages`, and `origin/feat/global-localization-engine`).
+> **Source of truth**: Extracted directly (read-only) via `sqlite3 .schema` and payload inspection from Bayaan's bundled production databases (`assets/data/`, `data/wbw/`, `data/mushaf/`).
 >
-> **Important invariant**: Stage 2 Rust crates (`bayaan-db`, `bayaan-mushaf`, `bayaan-quran`, `bayaan-i18n`) **must match these tables, column names, encodings, and word-numbering systems byte-for-byte** so Bayaan v3 reads Bayaan's existing bundled SQLite assets with zero data conversion.
+> **Important invariant**: The Rust crates (`bayaan-db`, `bayaan-mushaf`, `bayaan-quran`, `bayaan-i18n`) **must match these tables, column names, encodings, and word-numbering systems byte-for-byte** so the native apps read Bayaan's existing bundled SQLite assets with zero data conversion.
 
 ---
 
