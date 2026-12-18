@@ -181,7 +181,8 @@ function showBismillah(surah: number): boolean {
 /**
  * The items of one page in ReadingPageView: its verse rows in reading order,
  * a surah header before the first row of every surah whose header line is
- * on the page (as getReadingPageItems does for Hafs).
+ * on the page or whose first row is on the page (as getReadingPageItems does
+ * for Hafs).
  */
 export function readingPageUnitItems(
   units: RewayahVerseUnits,
@@ -200,7 +201,10 @@ export function readingPageUnitItems(
     const row = unitRowByKey(units, key);
     if (!row) continue;
     const surah = row.surah_number;
-    if (surah !== lastSurah && headers.has(surah)) {
+    // @ai also before the surah's first row when its header line
+    // ends the page before (18 surahs in the 15-line layout).
+    const opensSurah = unitRowsOfSurah(units, surah)[0]?.verse_key === key;
+    if (surah !== lastSurah && (headers.has(surah) || opensSurah)) {
       items.push({
         type: 'surah_header',
         surahNumber: surah,
