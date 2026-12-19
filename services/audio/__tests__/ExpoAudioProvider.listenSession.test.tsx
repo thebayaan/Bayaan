@@ -143,6 +143,12 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {qfAnalytics} from '@/services/analytics/qf';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
+// @ai-start
+import {
+  createQfListening,
+  type QfListeningDeps,
+} from '@/services/analytics/qf/qfListening';
+// @ai-end
 
 const capture = jest.fn();
 
@@ -824,3 +830,101 @@ it('the same when the stop and the end of a track reach one render', async () =>
   expect(saved).toEqual([[1, 1, 120]]);
   expect(playback.position).toBe(0);
 });
+
+// @ai-start
+/**
+ * Counts listening time with the real Quran Foundation counter in place of
+ * the idle one. Returns the records sent so far, as
+ * [surah, start, end, duration] (seconds).
+ */
+function countListening(): () => number[][] {
+  const sent: Record<string, number>[] = [];
+  const send = ((name: string, props: Record<string, number>) => {
+    if (name === 'audio_listening_time') sent.push(props);
+  }) as unknown as QfListeningDeps['track'];
+  const listening = createQfListening({
+    track: send,
+    getPlaybackRate: () => 1,
+    now: () => mockNow,
+  });
+  jest.spyOn(qfAnalytics, 'listening', 'get').mockReturnValue(listening);
+  return () =>
+    sent.map(p => [
+      p.surah_number,
+      p.start_seconds,
+      p.end_seconds,
+      p.duration_seconds,
+    ]);
+}
+
+// Removing the current track reloads the next one. Until that load returned,
+// the store still said the removed surah was playing, so the next surah's
+// first positions went to its session: a seek back to 0:00, and a record of
+// the removed surah from 0:00 for audio that was the next one.
+it('removing the track that plays ends its listening there; the next one stays out of it', async () => {
+  const records = countListening();
+  await playQueue(300);
+  await wait(30);
+  mockUpdateProgress.mockClear();
+  let finishLoad: () => void = () => undefined;
+  jest.mocked(expoAudioService.loadTrack).mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finishLoad = resolve;
+      }),
+  );
+  let removed: Promise<void> = Promise.resolve();
+  await act(async () => {
+    removed = usePlayerStore.getState().removeFromQueue([0]);
+  });
+  // iOS plays the next surah by itself as soon as it is ready, before the
+  // load returns.
+  mockNow += 1000;
+  await native({currentTime: 0.5, duration: 90});
+  mockNow += 2000;
+  await native({currentTime: 2.5});
+  await act(async () => {
+    finishLoad();
+    await removed;
+  });
+  mockNow += 500;
+  await native({currentTime: 3});
+  await wait(10);
+  mockNow += 500;
+  await native({playing: false, currentTime: 13.5});
+
+  expect(records()).toEqual([
+    [1, 0, 30, 30],
+    [2, 3, 14, 11],
+  ]);
+  // Nor did the next surah's position go into the removed one's progress.
+  expect(
+    mockUpdateProgress.mock.calls.filter(([, surah]) => surah === 1),
+  ).toEqual([]);
+});
+
+it('passes on no position while the player holds another source than the track', async () => {
+  const loadTrack = jest.mocked(expoAudioService.loadTrack);
+  const isSourceReady = jest.mocked(expoAudioService.isSourceReady);
+  let held: string | null = null;
+  loadTrack.mockImplementation(async url => {
+    held = url;
+  });
+  isSourceReady.mockImplementation(url => url === held);
+  const progress = jest.spyOn(analyticsService.listenSession, 'progress');
+  try {
+    await playQueue(300);
+    await wait(5);
+    expect(progress).toHaveBeenCalled();
+    progress.mockClear();
+    // The player was given another source, and the store does not know.
+    held = 'https://cdn.example.com/elsewhere.mp3';
+    mockNow += 1000;
+    listenerOnly({currentTime: 0.5});
+    expect(progress).not.toHaveBeenCalled();
+  } finally {
+    loadTrack.mockImplementation(() => Promise.resolve());
+    isSourceReady.mockImplementation(() => true);
+  }
+});
+// @ai-end

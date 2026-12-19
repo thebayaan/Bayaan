@@ -1001,6 +1001,23 @@ export const usePlayerStore = create<PlayerStoreState>()(
               break;
             // @ai-start
             case 'newCurrent': {
+              // The current track leaves the queue: its listening session
+              // ends here, at its own last position. Left open until the
+              // reload returns, it took the next track's first positions
+              // as its own (a seek back to 0:00 in the removed surah).
+              analyticsService.listenSession.end('replaced');
+              // A reload that plays says so, as a skip does: while the store
+              // is loading, ExpoAudioProvider ignores the player's statuses,
+              // which are the next track's under the removed one's id.
+              if (autoPlay) {
+                set(state => ({
+                  loading: {...state.loading, trackLoading: true},
+                  playback: {
+                    ...state.playback,
+                    state: 'loading' as StorePlaybackState,
+                  },
+                }));
+              }
               const outcome = await loadTrackAtIndex(
                 tracks,
                 index,

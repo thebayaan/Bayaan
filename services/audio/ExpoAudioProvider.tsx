@@ -24,6 +24,7 @@ import {
   usePlayerStore,
   takePlaybackSource, // @ai
   checkSleepTimer, // @ai
+  isCurrentTrackLoaded, // @ai
 } from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useAmbientStore} from '@/store/ambientStore';
@@ -666,14 +667,19 @@ export function ExpoAudioProvider({
       if (typeof error === 'string' && error) handleSourceError(error);
       // Only a playing status of the track the session belongs to: during a
       // load the status is the outgoing source's, and the session follows
-      // a new track only once the render above has seen it.
+      // a new track only once the render above has seen it. The store alone
+      // does not prove that: a reload the store does not announce (the
+      // removal of the current track used to be one) leaves it on the old
+      // track while the player already plays the next one. So the player
+      // must also hold the source that the session's track was loaded from.
       if (event.playing && event.isLoaded && !event.isBuffering) {
         const store = usePlayerStore.getState();
         const track = store.queue.tracks[store.queue.currentIndex];
         if (
           store.playback.state !== 'loading' &&
           track !== undefined &&
-          track.id === lastTrackIdRef.current
+          track.id === lastTrackIdRef.current &&
+          isCurrentTrackLoaded()
         ) {
           analyticsService.listenSession.progress(
             Math.round(event.currentTime * 1000),
