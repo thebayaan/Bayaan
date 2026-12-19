@@ -272,6 +272,23 @@ describe('end', () => {
     expect(totals()).toBe(15_000);
   });
 
+  // @ai-start
+  it('passes the track end of a completion as progress, not the store position of a skip', () => {
+    const progress = jest.fn();
+    session = new ListenSession({...events, progress}, () => now);
+    session.start(TRACK, 0);
+    progress.mockClear();
+    now += 20_000;
+    session.end('skipped', {direction: 'next', positionMs: 18_000});
+    expect(progress).not.toHaveBeenCalled();
+    session.start(TRACK, 0);
+    progress.mockClear();
+    now += 20_000;
+    session.end('completed', {durationMs: 20_000, autoplayNext: false});
+    expect(progress).toHaveBeenCalledWith(20_000);
+  });
+  // @ai-end
+
   it('a paused session that ends adds no more time', () => {
     session.start(TRACK, 0);
     now += 5000;

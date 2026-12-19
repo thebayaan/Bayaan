@@ -167,10 +167,12 @@ export class ListenSession {
   end(...[reason, at]: ListenEndArgs): void {
     const track = this.track;
     if (!track) return;
-    if (at && this.segmentStartedAt > 0)
-      this.events.progress?.(
-        'durationMs' in at ? at.durationMs : at.positionMs,
-      );
+    // The end of the track is where a completion stops. A skip's position
+    // comes from the store, which can be two seconds behind the player's
+    // last report: passed on, it would move the record's end back, or read
+    // as a seek back.
+    if (reason === 'completed' && this.segmentStartedAt > 0)
+      this.events.progress?.(at.durationMs);
     this.closeSegment(track);
     this.track = null;
     if (reason === 'completed') {

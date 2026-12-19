@@ -14,6 +14,14 @@
  * report checks whether 60 seconds have passed, and each send asks the queue
  * to deliver, since its own 10-second timer is paused too. A timer remains
  * as a fallback for a player that reports no progress.
+ *
+ * A seek closes the record, whatever made it: the app's slider and +/-15 s
+ * buttons report theirs (seeked), while the lock screen, the notification,
+ * headphones and the car seek inside the native player, which tells the app
+ * nothing. Those show as a jump in the reported position: further on than
+ * the time since the last report allows at the current speed, or back by
+ * more than the threshold. A stall makes the position lag, never jump, so it
+ * is not taken for a seek.
  */
 import type {
   PlaybackCompletedProps,
@@ -28,6 +36,10 @@ import type {QfEventName, QfEventProps} from './qfEventCatalog';
 export const LISTENING_FLUSH_MS = 60_000;
 /** How often the fallback timer checks whether a send is due. */
 export const LISTENING_CHECK_MS = 5_000;
+/** A position this far from what the elapsed time predicts is a seek. */
+export const SEEK_JUMP_MS = 2_500;
+/** How long reports from before an in-app seek can still arrive. */
+export const SEEK_SETTLE_MS = 3_000;
 
 /** `1x`, `1.25x`, `0.75x` (standard §7.4). */
 export function formatPlaybackSpeed(rate: number): string {
@@ -80,6 +92,10 @@ export interface QfListening {
 export function createQfListening(deps: QfListeningDeps): QfListening {
   let open: OpenSegment | null = null;
   let position = 0;
+  /** When `position` was reported while a segment was open. */
+  let reportedAt = 0;
+  /** An in-app seek whose target the player has not reported yet. */
+  let pendingSeek: {toMs: number; at: number} | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   /** The track of the latest start, for the rewayah of later events. */
   let current: ListenTrack | null = null;
@@ -159,6 +175,7 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
       since: deps.now(),
       carryMs: 0,
     };
+    reportedAt = open.since;
     timer = setInterval(checkpointIfDue, LISTENING_CHECK_MS);
   }
 
@@ -170,19 +187,62 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     send(segment, deps.now() - segment.since + segment.carryMs, true);
   }
 
+  function currentRate(): number {
+    const value = deps.getPlaybackRate();
+    return Number.isFinite(value) && value > 0 ? value : 1;
+  }
+
+  /** One record ends at `fromMs` and the next starts at `toMs`. */
+  function splitAt(fromMs: number, toMs: number): void {
+    const track = open?.track;
+    position = fromMs;
+    closeSegment();
+    position = toMs;
+    if (track) openSegment(track, currentRate());
+  }
+
+  /** False for a report from before an in-app seek that has not landed. */
+  function afterPendingSeek(ms: number, now: number): boolean {
+    if (!pendingSeek) return true;
+    const elapsed = now - pendingSeek.at;
+    const landed =
+      ms >= pendingSeek.toMs - SEEK_JUMP_MS &&
+      ms <= pendingSeek.toMs + elapsed * currentRate() + SEEK_JUMP_MS;
+    if (!landed && elapsed < SEEK_SETTLE_MS) return false;
+    // Landed, or it never will: from here on the position is the player's.
+    pendingSeek = null;
+    return true;
+  }
+
   return {
     progress(ms) {
-      if (Number.isFinite(ms)) position = Math.max(0, ms);
+      if (Number.isFinite(ms)) {
+        const reported = Math.max(0, ms);
+        const now = deps.now();
+        if (!afterPendingSeek(reported, now)) return;
+        const expected = position + (now - reportedAt) * currentRate();
+        const jumped =
+          reported > expected + SEEK_JUMP_MS ||
+          reported < position - SEEK_JUMP_MS;
+        if (open && jumped) {
+          // A seek outside the app: the record ends where it was last heard.
+          splitAt(position, reported);
+          return;
+        }
+        position = reported;
+        if (open) reportedAt = now;
+      }
       checkpointIfDue();
     },
     seeked(fromMs, toMs) {
-      const track = open?.track;
-      position = fromMs;
-      closeSegment();
-      position = toMs;
-      if (track) openSegment(track, deps.getPlaybackRate());
+      // The caller's position can be two seconds old (the store updates
+      // every two seconds on Android); a report since then is closer.
+      splitAt(open ? Math.max(fromMs, position) : fromMs, toMs);
+      // Reports from before the seek may still come: they are not a jump.
+      pendingSeek = {toMs, at: deps.now()};
     },
     started(props) {
+      pendingSeek = null;
       position = props.position_ms;
       current = {
         surahId: props.surah_id,
@@ -229,7 +289,12 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     segmentOpened(track) {
       openSegment(track, deps.getPlaybackRate());
     },
-    segmentClosed: closeSegment,
+    segmentClosed() {
+      // A stop (a stall after the seek, a pause, a new track) ends the wait:
+      // the next segment opens on a fresh report.
+      pendingSeek = null;
+      closeSegment();
+    },
     rateChanged(rate) {
       if (!open) return;
       const {track} = open;

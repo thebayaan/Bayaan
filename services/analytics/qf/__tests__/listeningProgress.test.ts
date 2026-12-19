@@ -29,11 +29,12 @@ const track = {
 function setup() {
   // Only the native clock advances. No JavaScript timer gets to run.
   let now = 1000;
+  let rate = 1;
   const flush = jest.fn();
   const send = jest.fn();
   const listener = createQfListening({
     now: () => now,
-    getPlaybackRate: () => 1,
+    getPlaybackRate: () => rate,
     getRange: listeningRange,
     track: send,
     flush,
@@ -50,8 +51,17 @@ function setup() {
   );
   return {
     session,
+    listener,
     flush,
     send,
+    setRate(value: number) {
+      rate = value;
+    },
+    /** The listening records sent, as [start, end, duration] seconds. */
+    records: () =>
+      send.mock.calls
+        .filter(([name]) => name === 'audio_listening_time')
+        .map(([, p]) => [p.start_seconds, p.end_seconds, p.duration_seconds]),
     tick(ms: number, positionMs: number, playing = true) {
       now += ms;
       session.playingChanged(playing, {positionMs, durationMs: 40_000_000});
@@ -132,4 +142,142 @@ it.each([0, 2])('sends time only for uploads (label %i)', surahId => {
       },
     ],
   ]);
+});
+
+describe('seeks outside the app (lock screen, headphones, car)', () => {
+  it('a jump forward closes the record where it was last heard', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    // The lock screen's +15 s, between two reports half a second apart.
+    tick(500, 25_500);
+    tick(4_500, 30_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 10, 11],
+      [26, 30, 5],
+    ]);
+  });
+
+  it('a jump back closes the record as well', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(30_000, 30_000);
+    tick(500, 15_500);
+    tick(4_500, 20_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 30, 31],
+      [16, 20, 5],
+    ]);
+  });
+
+  it('at 2x the position runs twice as fast without being a seek', () => {
+    const {session, tick, setRate, records} = setup();
+    setRate(2);
+    session.start(track, 0);
+    for (let s = 1; s <= 20; s++) tick(1000, s * 2000);
+    session.end('replaced');
+    expect(records()).toEqual([[0, 40, 20]]);
+  });
+
+  it('a speed change starts a record and predicts at the new speed', () => {
+    const {session, listener, tick, setRate, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    setRate(1.5);
+    listener.rateChanged(1.5);
+    for (let s = 1; s <= 10; s++) tick(1000, 10_000 + s * 1500);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 10, 10],
+      [10, 25, 10],
+    ]);
+  });
+
+  it('a stall the player does not report is not a seek back', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    // Eight seconds without progress, then playback goes on from there.
+    for (let s = 1; s <= 8; s++) tick(1000, 10_000);
+    tick(5_000, 15_000);
+    session.end('replaced');
+    expect(records()).toEqual([[0, 15, 23]]);
+  });
+
+  it('a small step back within the threshold is not a seek', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    tick(500, 8_000);
+    tick(2_000, 10_000);
+    session.end('replaced');
+    expect(records()).toEqual([[0, 10, 13]]);
+  });
+});
+
+describe('seeks in the app', () => {
+  it('one seek is one record boundary, though old reports still arrive', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    session.seeked(10_000, 60_000);
+    // A report from before the seek, then the player at its target.
+    tick(100, 10_100);
+    tick(400, 60_400);
+    tick(4_500, 65_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 10, 10],
+      [60, 65, 5],
+    ]);
+  });
+
+  it('a seek back the same way', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(30_000, 30_000);
+    session.seeked(30_000, 5_000);
+    tick(100, 30_100);
+    tick(400, 5_400);
+    tick(4_600, 10_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 30, 30],
+      [5, 10, 5],
+    ]);
+  });
+
+  it('ends the record at the latest report when the store is behind', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    tick(1_500, 11_500);
+    // The store last updated at 10 s.
+    session.seeked(10_000, 40_000);
+    tick(500, 40_500);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 12, 12],
+      [40, 41, 1],
+    ]);
+  });
+
+  it('a seek that never lands is followed by the player after a while', () => {
+    const {session, tick, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    session.seeked(10_000, 60_000);
+    tick(1_000, 11_000);
+    tick(1_000, 12_000);
+    tick(1_000, 13_000);
+    tick(1_000, 14_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 10, 10],
+      [60, 60, 3],
+      [13, 14, 1],
+    ]);
+  });
 });
