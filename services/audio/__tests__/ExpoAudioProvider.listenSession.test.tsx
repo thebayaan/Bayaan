@@ -299,6 +299,45 @@ it.each(['home', 'reciter_page', 'playlist', 'search', 'direct'] as const)(
   },
 );
 
+it('picking the paused track again from Home sends one start, not a resume', async () => {
+  await playQueue(120);
+  await wait(15);
+  await storeAction(() => usePlayerStore.getState().pause());
+  await native({playing: false});
+  // The same surah picked again: it loads anew and plays from 0:00.
+  await storeAction(() =>
+    usePlayerStore
+      .getState()
+      .updateQueue([track('a', '1'), track('b', '2')], 0, 0, 'home'),
+  );
+  await native({playing: true, currentTime: 0});
+  await wait(5);
+  expect(events()).toEqual([
+    'playback_started',
+    'playback_paused',
+    'playback_started',
+  ]);
+  expect(eventProps('playback_paused')).toEqual([
+    expect.objectContaining({position_ms: 15_000}),
+  ]);
+  expect(eventProps('playback_started')[1]).toMatchObject({source: 'home'});
+});
+
+it('picking the playing track again closes its listening at the tap', async () => {
+  await playQueue(120);
+  await wait(20);
+  const closed = jest.spyOn(qfAnalytics.listening, 'segmentClosed');
+  await storeAction(() =>
+    usePlayerStore
+      .getState()
+      .updateQueue([track('a', '1'), track('b', '2')], 0, 0, 'home'),
+  );
+  expect(closed).toHaveBeenCalledTimes(1);
+  await native({playing: true, currentTime: 0});
+  expect(events()).toEqual(['playback_started', 'playback_started']);
+  closed.mockRestore();
+});
+
 it('a new selection of the same track starts once, then advances automatically', async () => {
   await playQueue(120);
   await storeAction(() =>

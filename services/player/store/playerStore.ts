@@ -247,6 +247,12 @@ async function loadTrackAtIndex(
 ): Promise<LoadOutcome> {
   const track = tracks[index];
   pendingStart = track && source ? {track, source} : undefined; // @ai
+  // @ai-start
+  // A selection ends the listening session of what was loaded, even when it
+  // is the same track picked again. Left open, the new source's first
+  // status read as a resume of the old session before the new start.
+  if (track && source) analyticsService.listenSession.end('replaced');
+  // @ai-end
   if (!track?.url) {
     if (__DEV__) console.warn('[PlayerStore] No track at index:', index);
     // Not superseded — nothing was loaded, but the caller's op is still the
