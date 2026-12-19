@@ -76,6 +76,8 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
       start: jest.fn(),
       end: jest.fn(),
       playingChanged: jest.fn(),
+      progress: jest.fn(), // @ai
+      cancelAutoplay: jest.fn(), // @ai
     },
   },
 }));

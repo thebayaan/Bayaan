@@ -1,5 +1,4 @@
 // @ai-generated
-import {getSheetStack} from 'react-native-actions-sheet';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -11,10 +10,23 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getEffectiveTranslationId} from '@/utils/translationLookup';
 import type {QfReaderSettings, QfReadingTimerDeps} from './qfReadingTimer';
 
+// Required on first use, not imported at the top: react-native-actions-sheet
+// loads react-native-reanimated and the worklets native runtime, which the
+// analytics layer must not pull in at module load (Jest suites that import
+// appDependencies have no worklets runtime). `require` is module-cached.
+function sheetStackSize(): number {
+  try {
+    const {getSheetStack} =
+      require('react-native-actions-sheet') as typeof import('react-native-actions-sheet');
+    return getSheetStack().length;
+  } catch {
+    return 0;
+  }
+}
+
 export const readerDependencies: Omit<QfReadingTimerDeps, 'track'> = {
   isCovered: () =>
-    getSheetStack().length > 0 ||
-    usePlayerStore.getState().sheetMode === 'full',
+    sheetStackSize() > 0 || usePlayerStore.getState().sheetMode === 'full',
   getVerseKeysForPage: page =>
     mushafVerseMapService.getOrderedVerseKeysForPage(page),
   getSettings() {
