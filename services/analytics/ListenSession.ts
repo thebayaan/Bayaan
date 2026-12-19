@@ -40,7 +40,8 @@ export interface ListenSessionEvents {
   skipped(props: PlaybackSkippedProps): void;
   listeningChanged(change: ListeningChange): void;
   progress?(positionMs: number): void;
-  seeked?(fromMs: number, toMs: number): void;
+  /** `fromAt`: when the caller's `fromMs` was taken (see qfListening). */
+  seeked?(fromMs: number, toMs: number, fromAt?: number): void;
 }
 
 export type ListenEndArgs =
@@ -169,8 +170,8 @@ export class ListenSession {
       this.events.progress?.(positionMs);
   }
 
-  seeked(fromMs: number, toMs: number): void {
-    if (this.track) this.events.seeked?.(fromMs, toMs);
+  seeked(fromMs: number, toMs: number, fromAt?: number): void {
+    if (this.track) this.events.seeked?.(fromMs, toMs, fromAt);
   }
 
   /** Ends the session. A session ends once: a later end sends nothing. */

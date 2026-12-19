@@ -136,6 +136,14 @@ export function setTrackUrlResolver(resolver: TrackUrlResolver): void {
 let loadedSource: {trackId: string; url: string} | null = null;
 
 // @ai-start
+// When the store's playback position last changed (Date.now()). The store
+// follows the player only every second or two, and a seek's target only once
+// the seek returns: the listening time needs to know whether the position it
+// reads from here was taken before or after the latest seek.
+let positionWrittenAt = 0;
+// @ai-end
+
+// @ai-start
 // A source belongs to one start, not to the saved queue or later skips.
 let pendingStart: {track: Track; source: PlaybackStartSource} | undefined;
 
@@ -746,7 +754,11 @@ export const usePlayerStore = create<PlayerStoreState>()(
           // @ai-start
           const fromMs = Math.round(get().playback.position * 1000);
           const toMs = Math.round(position * 1000);
-          analyticsService.listenSession.seeked(fromMs, toMs);
+          analyticsService.listenSession.seeked(
+            fromMs,
+            toMs,
+            positionWrittenAt,
+          );
           // @ai-end
           if (currentTrack?.surahId && !currentTrack.isUserUpload) {
             analyticsService.trackPlaybackSeeked({
@@ -1355,6 +1367,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
 // Export singleton instance for use in service worker
 export const playerStore = usePlayerStore;
+
+// @ai-start
+// See positionWrittenAt.
+usePlayerStore.subscribe((state, previous) => {
+  if (state.playback.position !== previous.playback.position) {
+    positionWrittenAt = Date.now();
+  }
+});
+// @ai-end
 
 // @ai-start
 /**

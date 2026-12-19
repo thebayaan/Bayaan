@@ -60,6 +60,8 @@ function setup() {
     setRate(value: number) {
       rate = value;
     },
+    /** The native clock now. */
+    clock: () => now,
     /** The listening records sent, as [start, end, duration] seconds. */
     records: () =>
       send.mock.calls
@@ -267,6 +269,89 @@ describe('seeks in the app', () => {
     expect(records()).toEqual([
       [0, 12, 12],
       [40, 41, 1],
+    ]);
+  });
+
+  // The store takes a seek's target only once the seek returns: until then
+  // it still holds the place the seek left.
+  it('two quick taps back: the second does not end the record where the first left', () => {
+    const {session, tick, clock, records} = setup();
+    session.start(track, 40_000);
+    tick(60_000, 100_000);
+    // The store wrote 100 s, then -15 s was tapped.
+    const storeAt = clock();
+    session.seeked(100_000, 85_000, storeAt);
+    tick(500, 85_500);
+    // 0.7 s after the first tap, the second; the first seek has not returned,
+    // so the store still says 100 s.
+    tick(200, 85_700);
+    session.seeked(100_000, 70_000, storeAt);
+    tick(500, 70_500);
+    tick(4_500, 75_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [40, 100, 60],
+      [85, 86, 1],
+      [70, 75, 5],
+    ]);
+  });
+
+  it('the same when the second tap comes before the player reported the first', () => {
+    const {session, tick, clock, records} = setup();
+    session.start(track, 40_000);
+    tick(60_000, 100_000);
+    const storeAt = clock();
+    session.seeked(100_000, 85_000, storeAt);
+    // A report from before the seek, which is still pending.
+    tick(700, 100_200);
+    session.seeked(100_000, 70_000, storeAt);
+    tick(500, 70_500);
+    tick(4_500, 75_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [40, 100, 60],
+      [85, 85, 1],
+      [70, 75, 5],
+    ]);
+  });
+
+  it('a seek on the lock screen, then one in the app before the store caught up', () => {
+    const {session, tick, clock, records} = setup();
+    session.start(track, 0);
+    tick(40_000, 40_000);
+    const storeAt = clock();
+    // The lock screen's -15 s, seen in the next report.
+    tick(500, 25_500);
+    tick(500, 26_000);
+    // An in-app seek within two seconds: the store still says 40 s.
+    session.seeked(40_000, 50_000, storeAt);
+    tick(500, 50_500);
+    tick(4_500, 55_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 40, 41],
+      [26, 26, 1],
+      [50, 55, 5],
+    ]);
+  });
+
+  it('(safety) takes the later position again once the store caught up after a seek', () => {
+    const {session, tick, clock, records} = setup();
+    session.start(track, 0);
+    tick(10_000, 10_000);
+    session.seeked(10_000, 40_000, clock());
+    tick(500, 40_500);
+    tick(1_000, 41_500);
+    // The store wrote 41.5 s after the seek; a report since is half a second on.
+    const storeAt = clock();
+    tick(500, 42_000);
+    session.seeked(41_500, 60_000, storeAt);
+    tick(1_000, 61_000);
+    session.end('replaced');
+    expect(records()).toEqual([
+      [0, 10, 10],
+      [40, 42, 2],
+      [60, 61, 1],
     ]);
   });
 

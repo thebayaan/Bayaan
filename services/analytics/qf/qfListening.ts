@@ -78,7 +78,11 @@ export interface QfListening {
   segmentOpened(track: ListenTrack): void;
   segmentClosed(): void;
   progress(positionMs: number): void;
-  seeked(fromMs: number, toMs: number): void;
+  /**
+   * An in-app seek from `fromMs`, the store's position, to `toMs`.
+   * `fromAt` is when the store wrote that position (`now()` time).
+   */
+  seeked(fromMs: number, toMs: number, fromAt?: number): void;
   /** The speed changed: the open slice ends and a new one starts. */
   rateChanged(rate: number): void;
   /** The app goes to the background: send what was counted, keep counting. */
@@ -94,6 +98,8 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
   let reportedAt = 0;
   /** An in-app seek whose target the player has not reported yet. */
   let pendingSeek: {toMs: number; at: number} | null = null;
+  /** When the latest seek was made or seen, in the app or outside it. */
+  let lastSeekAt: number | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   /** The track of the latest start, for the rewayah of later events. */
   let current: ListenTrack | null = null;
@@ -238,6 +244,7 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
         if (open && jumped) {
           // A seek outside the app: the record ends where it was last heard.
           splitAt(position, reported);
+          lastSeekAt = now;
           return;
         }
         position = reported;
@@ -249,15 +256,28 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
       }
       checkpointIfDue();
     },
-    seeked(fromMs, toMs) {
+    seeked(fromMs, toMs, fromAt) {
       // The caller's position can be two seconds old (the store updates
-      // every two seconds on Android); a report since then is closer.
-      splitAt(open ? Math.max(fromMs, position) : fromMs, toMs);
+      // every two seconds on Android); a report since then is closer, and
+      // playback only moves on, so the later of the two is where it was.
+      // Not when a seek came between them. The store takes a seek's target
+      // only once the seek returns, and a seek from the lock screen only at
+      // its next update: until then it holds the place the seek left, and
+      // the record would end there. The player's own report is right then.
+      const storeIsBehind =
+        pendingSeek !== null ||
+        (lastSeekAt !== null && (fromAt === undefined || fromAt <= lastSeekAt));
+      let from = fromMs;
+      if (open) from = storeIsBehind ? position : Math.max(fromMs, position);
+      splitAt(from, toMs);
       // Reports from before the seek may still come: they are not a jump.
-      pendingSeek = {toMs, at: deps.now()};
+      const now = deps.now();
+      pendingSeek = {toMs, at: now};
+      lastSeekAt = now;
     },
     started(props) {
       pendingSeek = null;
+      lastSeekAt = null;
       position = props.position_ms;
       current = {
         surahId: props.surah_id,

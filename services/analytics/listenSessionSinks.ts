@@ -27,7 +27,8 @@ export function createListenSessionEvents(
     skipped: props => sinks.forEach(sink => sink.skipped(props)),
     // @ai-start
     progress: ms => guarded(qfAnalytics.listening.progress, ms),
-    seeked: (from, to) => guarded(qfAnalytics.listening.seeked, from, to),
+    seeked: (from, to, at) =>
+      guarded(qfAnalytics.listening.seeked, from, to, at),
     listeningChanged: change => {
       if (!change.track.ownUpload) postHog.listeningChanged(change);
       quranFoundation.listeningChanged(change);

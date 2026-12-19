@@ -148,6 +148,7 @@ import {
   createQfListening,
   type QfListeningDeps,
 } from '@/services/analytics/qf/qfListening';
+import {seekBy} from '@/components/player/v2/seekBy';
 // @ai-end
 
 const capture = jest.fn();
@@ -926,5 +927,42 @@ it('passes on no position while the player holds another source than the track',
     loadTrack.mockImplementation(() => Promise.resolve());
     isSourceReady.mockImplementation(() => true);
   }
+});
+
+// The store takes a seek's target only once the seek returns. A second tap
+// before that read the place the first one left as where the audio was.
+it('two quick taps back: the second does not end the record where the first left', async () => {
+  const records = countListening();
+  await playQueue(300);
+  await wait(100);
+  let finishSeek: () => void = () => undefined;
+  jest.mocked(expoAudioService.seekTo).mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finishSeek = resolve;
+      }),
+  );
+  let first: Promise<void> = Promise.resolve();
+  await act(async () => {
+    first = seekBy(-15);
+  });
+  mockNow += 500;
+  listenerOnly({currentTime: 85.5});
+  mockNow += 200;
+  await storeAction(() => seekBy(-15));
+  await act(async () => {
+    finishSeek();
+    await first;
+  });
+  mockNow += 500;
+  listenerOnly({currentTime: 70.5});
+  mockNow += 4500;
+  await native({playing: false, currentTime: 75});
+
+  expect(records()).toEqual([
+    [1, 0, 100, 100],
+    [1, 85, 86, 1],
+    [1, 70, 75, 5],
+  ]);
 });
 // @ai-end
