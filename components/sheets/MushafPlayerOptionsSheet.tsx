@@ -43,6 +43,7 @@ import {
 } from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import {
   pickerDefaults,
@@ -377,6 +378,19 @@ export const MushafPlayerOptionsSheet = (
 
     startedRef.current = true; // @ai
     const store = useMushafPlayerStore.getState();
+    // @ai-start
+    // A reciter is chosen when Play applies another reciter than the bar
+    // had. Another rewayah of the same reciter is not another reciter.
+    const barReciterId = availableReciters.find(
+      r => r.rewayatId === store.rewayatId,
+    )?.reciterId;
+    if (selectedReciter && barReciterId !== selectedReciter.reciterId) {
+      analyticsService.trackReciterSelected({
+        reciter_id: selectedReciter.reciterId,
+        reciter_name: selectedReciter.reciterName,
+      });
+    }
+    // @ai-end
     store.stop();
 
     // Apply settings
@@ -411,6 +425,8 @@ export const MushafPlayerOptionsSheet = (
     rangeRepeat,
     currentPage,
     numbering, // @ai
+    selectedReciter, // @ai
+    availableReciters, // @ai
   ]);
 
   // ---------------------------------------------------------------------------

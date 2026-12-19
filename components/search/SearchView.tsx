@@ -8,6 +8,7 @@ import {
   Keyboard,
   Platform,
   Animated as RNAnimated,
+  AppState, // @ai
   type ListRenderItemInfo,
 } from 'react-native';
 import {useRouter} from 'expo-router';
@@ -49,6 +50,7 @@ import {SurahOptionsProvider} from '@/components/sheets/options/surahOptions';
 import type {SurahOptionsBuilder} from '@/components/sheets/options/SurahOptionsContext';
 // @ai-end
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {createFinishedSearch} from '@/services/analytics/finishedSearch'; // @ai
 import {useOpenQuranHit} from '@/hooks/useOpenQuranHit';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
@@ -177,6 +179,13 @@ export function SearchView({
 }: SearchViewProps) {
   const bottomInset = useBottomInset();
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  // @ai-start
+  // search_performed: one event per finished search, not one per pause in
+  // typing (the query is debounced).
+  const [finishedSearch] = useState(() =>
+    createFinishedSearch(props => analyticsService.trackSearchPerformed(props)),
+  );
+  // @ai-end
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   // The query `searchResults` were computed for.
   const [searchedQuery, setSearchedQuery] = useState('');
@@ -410,6 +419,7 @@ export function SearchView({
 
   const performSearch = useCallback(() => {
     if (!catalogSearch || !debouncedQuery.trim()) {
+      finishedSearch.update(null, 0); // @ai
       setSearchResults([]);
       setSearching(false);
       if (catalogSearch) setSearchedQuery(debouncedQuery);
@@ -427,21 +437,17 @@ export function SearchView({
         query: swappedQuranQuery(debouncedQuery, combinedResults.length),
       });
 
-      // Fire analytics after search completes (already debounced via debouncedQuery)
-      if (debouncedQuery.trim().length > 0) {
-        analyticsService.trackSearchPerformed({
-          query: debouncedQuery.trim(),
-          results_count: combinedResults.length,
-        });
-      }
+      // The search on screen; sent once it is finished. @ai
+      finishedSearch.update(debouncedQuery, combinedResults.length); // @ai
     } catch (error) {
       console.error('Search error:', error);
+      finishedSearch.update(null, 0); // @ai
       setSearchResults([]);
     }
 
     setSearchedQuery(debouncedQuery);
     setSearching(false);
-  }, [debouncedQuery, catalogSearch]);
+  }, [debouncedQuery, catalogSearch, finishedSearch]); // @ai
 
   useEffect(() => {
     if (catalogueShown) {
@@ -451,11 +457,34 @@ export function SearchView({
       // rows of the last query stay under this one. The cleared list is no
       // query's answer: typing the last query again is pending, not
       // "No results", until it is searched again.
+      // search_performed is the catalogue's search: none is on screen. Not
+      // sent here: while Arabic letters that may spell a root are typed, the
+      // catalogue hides for each of them, and sending would send every
+      // prefix again. @ai
+      finishedSearch.update(null, 0); // @ai
       setSearchResults(NO_CATALOGUE_RESULTS);
       setSearchedQuery('');
       setSearching(false);
     }
-  }, [performSearch, catalogueShown]);
+  }, [performSearch, catalogueShown, finishedSearch]); // @ai
+
+  // @ai-start
+  // A search is finished when the person leaves it: clears the text, closes
+  // the search, or the screen goes. Opening a result also finishes it. The
+  // Search tab keeps its text when another tab is opened, so the search on
+  // screen is also sent when the app goes to the background, where it may be
+  // closed for good.
+  useEffect(() => {
+    if (!visible || !query.trim()) finishedSearch.left();
+  }, [finishedSearch, visible, query]);
+  useEffect(() => () => finishedSearch.left(), [finishedSearch]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') finishedSearch.backgrounded();
+    });
+    return () => sub.remove();
+  }, [finishedSearch]);
+  // @ai-end
 
   // Until the results are for what is typed (the query is debounced), and
   // while the index is still being built on first use, an empty list means
@@ -490,6 +519,7 @@ export function SearchView({
   const handleResultPress = useCallback(
     async (result: SearchResult) => {
       dismissKeyboard(); // @ai
+      finishedSearch.opened(); // @ai
       await addToRecentSearches(result);
 
       if (result.type === 'reciter') {
@@ -506,7 +536,7 @@ export function SearchView({
         });
       }
     },
-    [router, addToRecentSearches, dismissKeyboard], // @ai
+    [router, addToRecentSearches, dismissKeyboard, finishedSearch], // @ai
   );
 
   // An ayah from the Quran search opens in the Mushaf on the page of its
@@ -515,6 +545,7 @@ export function SearchView({
   const openVerse = useCallback(
     (verseKey: string, positions: readonly number[]) => {
       dismissKeyboard();
+      finishedSearch.opened(); // @ai
       rememberSearch({
         type: 'verse',
         verseKey,
@@ -525,13 +556,14 @@ export function SearchView({
       });
       openQuranHit(verseKey, positions);
     },
-    [dismissKeyboard, openQuranHit, rememberSearch],
+    [dismissKeyboard, openQuranHit, rememberSearch, finishedSearch], // @ai
   );
 
   const quranRowAction = useMemo<Omit<QuranResultRowViewProps, 'row'>>(
     () => ({
       onVersePress: hit => openVerse(hit.verseKey, matchedPositions(hit)),
       onRootPress: root => {
+        finishedSearch.opened(); // @ai
         onQueryChange?.(
           rootQuery(root.root, t('reader:quranSearch.rootKeyword')),
         );
@@ -545,12 +577,23 @@ export function SearchView({
           lemma: paging.lemma,
         }),
     }),
-    [openVerse, onQueryChange, t, quranQuery, paging.shown, paging.lemma],
+    // @ai-start
+    [
+      openVerse,
+      onQueryChange,
+      t,
+      quranQuery,
+      paging.shown,
+      paging.lemma,
+      finishedSearch,
+    ],
+    // @ai-end
   );
 
   const handleSurahLongPress = useCallback(
     async (result: SearchResult) => {
       dismissKeyboard(); // @ai
+      finishedSearch.opened(); // @ai
       await addToRecentSearches(result);
 
       const surah = result.item as Surah;
@@ -599,6 +642,7 @@ export function SearchView({
       playWithReciter,
       playWithRandomReciter,
       dismissKeyboard, // @ai
+      finishedSearch, // @ai
     ],
   );
 

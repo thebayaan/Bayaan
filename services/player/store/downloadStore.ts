@@ -7,6 +7,7 @@ import {
   extractFilename,
 } from '@/services/downloadService';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {parseDownloadId} from '@/services/player/downloadId'; // @ai
 import {RECITERS} from '@/data/reciterData';
 
 // Throttle utility to prevent excessive state updates during downloads
@@ -442,14 +443,16 @@ export const useDownloadStore = create<DownloadStoreState>()(
 
       // Status management
       setDownloading: (id: string) => {
-        // id format: "reciterId-surahId" or "reciterId-surahId-rewayatId"
-        const parts = id.split('-');
-        if (parts.length >= 2) {
+        // @ai-start
+        // Reciter IDs hold dashes: parse the ID, never split it on '-'.
+        const parts = parseDownloadId(id);
+        if (parts) {
           analyticsService.trackDownloadStarted({
-            surah_id: parseInt(parts[1], 10),
-            reciter_id: parts[0],
+            surah_id: parts.surahId,
+            reciter_id: parts.reciterId,
           });
         }
+        // @ai-end
 
         set(state => ({
           downloading: [...state.downloading, id],
