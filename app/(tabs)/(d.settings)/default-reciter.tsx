@@ -14,6 +14,7 @@ import {useHeaderHeight} from 'expo-router/react-navigation';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 import {rankReciters} from '@/utils/search/catalog'; // @ai
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
@@ -58,10 +59,18 @@ export default function DefaultReciterScreen() {
 
   const handleReciterSelect = useCallback(
     (reciter: Reciter) => {
+      // @ai-start
+      if (defaultReciter?.id !== reciter.id) {
+        analyticsService.trackReciterSelected({
+          reciter_id: reciter.id,
+          reciter_name: reciter.name,
+        });
+      }
+      // @ai-end
       setDefaultReciter(reciter);
       router.back();
     },
-    [router, setDefaultReciter],
+    [router, setDefaultReciter, defaultReciter], // @ai
   );
 
   const renderItem = useCallback(

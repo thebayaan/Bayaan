@@ -76,7 +76,6 @@ import {useGlassHeaderHeight} from '@/hooks/useGlassHeaderHeight'; // @ai
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {reciterShareUrl, shareUrl} from '@/utils/shareUtils';
 import branding from '@/config/branding';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 // @ai-start
 import {useTranslation} from 'react-i18next';
@@ -324,16 +323,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
 
   const [reciter, setReciter] = useState<Reciter | null>(initialReciter);
   const surahs = SURAHS;
-
-  // Track reciter selected on mount
-  useEffect(() => {
-    if (initialReciter) {
-      analyticsService.trackReciterSelected({
-        reciter_id: initialReciter.id,
-        reciter_name: initialReciter.name,
-      });
-    }
-  }, [initialReciter]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRewayatId, setSelectedRewayatId] = useState<
