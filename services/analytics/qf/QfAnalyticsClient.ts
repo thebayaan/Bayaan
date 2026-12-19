@@ -150,6 +150,14 @@ export function createQfAnalyticsClient(
   let maxPerRequest = MAX_EVENTS_PER_REQUEST;
   /** The relay answered 404 (analytics off there): wait for the next launch. */
   let disabledForLaunch = false;
+  // @ai-start
+  /**
+   * The consent consentChanged last saw. Only turning analytics off (from
+   * 'granted') purges: a launch with it already off, whose saved choice
+   * loads as 'unknown' and then 'denied', must not purge again.
+   */
+  let lastConsent = deps.getConsent();
+  // @ai-end
 
   /** Strictly increasing milliseconds within this process (§4.4). */
   function stamp(): number {
@@ -356,6 +364,8 @@ export function createQfAnalyticsClient(
 
   function consentChanged(): void {
     const consent = deps.getConsent();
+    const turnedOff = lastConsent === 'granted' && consent === 'denied'; // @ai
+    lastConsent = consent; // @ai
     if (consent === 'denied') {
       if (!queue || requests.signal.aborted) return;
       const cutOff = inFlight;
@@ -367,7 +377,8 @@ export function createQfAnalyticsClient(
       lastPathname = null;
       queue.clear();
       resetIdentity(deps.storage, deps.now(), deps.randomInt);
-      purge?.optedOut(deps.getSignedInAccountId(), cutOff ?? undefined);
+      if (turnedOff)
+        purge?.optedOut(deps.getSignedInAccountId(), cutOff ?? undefined); // @ai
       return;
     }
     if (consent !== 'granted') return;

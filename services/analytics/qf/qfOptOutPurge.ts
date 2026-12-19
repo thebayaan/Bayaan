@@ -115,7 +115,10 @@ export interface QfOptOutPurge {
 export function createQfOptOutPurge(deps: QfOptOutPurgeDeps): QfOptOutPurge {
   const {storage, transport} = deps;
   let sent: SentId[] | null = null;
-  /** The account the pending purge is for; undefined: whichever is signed in. */
+  /**
+   * The account the pending purge is for; undefined: the one the sign-in
+   * being restored turns out to be (bound at its first session lookup).
+   */
   let account: {id: string | undefined} | null = null;
   let running = false;
   /** run() was called while running: go again when it ends. */
@@ -157,6 +160,11 @@ export function createQfOptOutPurge(deps: QfOptOutPurgeDeps): QfOptOutPurge {
       account = null;
       return 'done';
     }
+    // @ai-start
+    // Opted out while the sign-in was restoring: the account restored is
+    // the one that opted out, and a retry never purges a later one.
+    target.id = session.accountId;
+    // @ai-end
     const outcome = await transport.optOut({}, session.token);
     if (outcome === 'retry') return 'retry';
     if (account === target) account = null;
@@ -184,7 +192,17 @@ export function createQfOptOutPurge(deps: QfOptOutPurgeDeps): QfOptOutPurge {
         };
         const outcome = await transport.optOut(body, deps.apiKey);
         if (outcome === 'retry') {
-          save(storage, PENDING_KEY, pending);
+          // @ai-start
+          // Re-read, not `pending`: an opt-out during the request may have
+          // added purges, and their IDs are gone from the sent list.
+          save(
+            storage,
+            PENDING_KEY,
+            load(storage, PENDING_KEY, isGuestPurge).filter(
+              other => other.at > cutoff,
+            ),
+          );
+          // @ai-end
           schedule();
           return;
         }
@@ -261,14 +279,28 @@ export function createQfOptOutPurge(deps: QfOptOutPurgeDeps): QfOptOutPurge {
       account = null;
     },
 
+    // @ai-start
     async purgeAccount() {
-      if (!account) account = {id: undefined};
-      for (let attempt = 1; attempt <= SIGN_OUT_ATTEMPTS; attempt += 1) {
-        if ((await purgeAccountOnce()) === 'done') return;
-        if (attempt < SIGN_OUT_ATTEMPTS)
-          await new Promise(resolve => setTimeout(resolve, SIGN_OUT_RETRY_MS));
+      // The account signing out, bound now: a purge left after a failed
+      // sign-out attempt must not go with a later account's session.
+      const session = await deps.getSession().catch(() => null);
+      if (!session) return;
+      const target = {id: session.accountId};
+      account = target;
+      try {
+        for (let attempt = 1; attempt <= SIGN_OUT_ATTEMPTS; attempt += 1) {
+          if ((await purgeAccountOnce()) === 'done') return;
+          if (attempt < SIGN_OUT_ATTEMPTS)
+            await new Promise(resolve =>
+              setTimeout(resolve, SIGN_OUT_RETRY_MS),
+            );
+        }
+      } finally {
+        // Its session is revoked next: nothing can purge it afterwards.
+        if (account === target) account = null;
       }
     },
+    // @ai-end
 
     start() {
       void run();

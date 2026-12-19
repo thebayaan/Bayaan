@@ -2,7 +2,7 @@
 const mockTrack = jest.fn();
 jest.mock('../index', () => ({qfAnalytics: {track: mockTrack}}));
 jest.mock('../qfReaderDependencies', () => ({
-  translationFields: (id: string) => ({
+  translationActionFields: (id: string) => ({
     bayaan_translation_id: id,
     translations: [20],
   }),

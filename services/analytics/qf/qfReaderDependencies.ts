@@ -42,18 +42,34 @@ export const readerDependencies: Omit<QfReadingTimerDeps, 'track'> = {
   },
 };
 
+interface QfTranslationFields {
+  bayaan_translation_id: string;
+  translations?: number[];
+}
+
 /**
  * The translation shown: Bayaan's ID always, and its Quran Foundation ID
  * when the crosswalk has one (or the ID already is one).
  */
-export function translationFields(selectedTranslationId: string): {
-  bayaan_translation_id: string;
-  translations?: number[];
-} {
-  const id = getEffectiveTranslationId(selectedTranslationId);
+export function translationFields(
+  selectedTranslationId: string,
+): QfTranslationFields {
+  return translationActionFields(
+    getEffectiveTranslationId(selectedTranslationId),
+  );
+}
+
+// @ai-start
+/**
+ * The translation an action names (selected, downloaded, deleted), as is:
+ * not the edition shown, which is the default one until a download's text
+ * has loaded.
+ */
+export function translationActionFields(id: string): QfTranslationFields {
   const mapped = isQfTranslationId(id) ? id : crosswalkTranslationId(id);
   return {
     bayaan_translation_id: id,
     ...(mapped ? {translations: [Number(mapped)]} : {}),
   };
 }
+// @ai-end

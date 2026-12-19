@@ -7,6 +7,7 @@ import {
 import type {QfEventProps} from '../qfEventCatalog';
 import {readerDependencies} from '../qfReaderDependencies';
 import {createQfReadingTimer} from '../qfReadingTimer';
+import {qfTranslationAction} from '../qfAction';
 
 const defaults = {
   viewMode: 'list',
@@ -21,6 +22,8 @@ const defaults = {
 const mockSettings = {...defaults};
 const mockPlayer = {sheetMode: 'hidden'};
 
+const mockTrack = jest.fn();
+jest.mock('../index', () => ({qfAnalytics: {track: mockTrack}}));
 jest.mock('react-native-actions-sheet', () => ({getSheetStack: jest.fn()}));
 jest.mock('@/store/mushafSettingsStore', () => ({
   useMushafSettingsStore: {getState: () => mockSettings},
@@ -159,3 +162,22 @@ it.each([
     screen: 'mushaf',
   });
 });
+
+// @ai-start
+it('names the translation an action is about, not the edition shown', () => {
+  // A download or selection whose text has not loaded yet (no active cache):
+  // the reader still shows the default edition.
+  mockTrack.mockReset();
+  qfTranslationAction('translation_downloaded', 'en.pickthall');
+  qfTranslationAction('translation_selected', '20');
+  qfTranslationAction('translation_deleted', 'custom.en');
+  expect(mockTrack.mock.calls).toEqual([
+    [
+      'translation_downloaded',
+      {bayaan_translation_id: 'en.pickthall', translations: [19]},
+    ],
+    ['translation_selected', {bayaan_translation_id: '20', translations: [20]}],
+    ['translation_deleted', {bayaan_translation_id: 'custom.en'}],
+  ]);
+});
+// @ai-end

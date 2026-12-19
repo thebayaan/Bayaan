@@ -12,7 +12,11 @@ import type {
   QfOptOutOutcome,
   QfSendOutcome,
 } from '../qfTransport';
-import {MAX_IDS_PER_PURGE, PURGE_RETRY_MS} from '../qfOptOutPurge';
+import {
+  createQfOptOutPurge,
+  MAX_IDS_PER_PURGE,
+  PURGE_RETRY_MS,
+} from '../qfOptOutPurge';
 import {QF_RELAY_FIELDS} from '../qfEventCatalog';
 import {ANONYMOUS_ID_PATTERN} from '../qfIdentity';
 import {memoryStorage} from '@/test-utils/qfMemoryStorage';
@@ -727,6 +731,31 @@ describe('QF analytics opt-out purge', () => {
     expect(off.purges).toEqual([{body: {}, credential: 'token-a'}]);
   });
 
+  // @ai-start
+  it('purges nothing at a launch with analytics already off', async () => {
+    const off = setup({consent: 'denied'});
+    off.signIn('acct-a', 'token-a');
+    off.client.start(true);
+    off.client.consentChanged();
+    await settle();
+    expect(off.optOut).not.toHaveBeenCalled();
+
+    // The saved choice loads after the client starts.
+    const loading = setup({consent: 'unknown'});
+    loading.signIn('acct-a', 'token-a');
+    loading.client.start(true);
+    loading.setConsent('denied');
+    await settle();
+    expect(loading.optOut).not.toHaveBeenCalled();
+
+    // Turning it on and off again in that launch is an opt-out.
+    loading.setConsent('granted');
+    loading.setConsent('denied');
+    await settle();
+    expect(loading.purges).toEqual([{body: {}, credential: 'token-a'}]);
+  });
+  // @ai-end
+
   it('records and purges nothing without a transport', async () => {
     const t = setup({transport: false});
     t.signIn('acct-a', 'token-a');
@@ -735,3 +764,92 @@ describe('QF analytics opt-out purge', () => {
     expect(t.optOut).not.toHaveBeenCalled();
   });
 });
+
+// @ai-start
+describe('QF opt-out purge state', () => {
+  function purgeSetup(
+    getSession: () => Promise<{
+      token: string;
+      accountId: string;
+    } | null>,
+  ) {
+    const storage = memoryStorage();
+    const optOut = jest.fn<Promise<QfOptOutOutcome>, [QfOptOutBody, string]>(
+      async () => 'done',
+    );
+    const purge = createQfOptOutPurge({
+      storage,
+      transport: {send: jest.fn(), optOut},
+      apiKey: API_KEY,
+      getSession,
+      now: () => T0,
+    });
+    return {storage, optOut, purge};
+  }
+
+  it('keeps purges added while a guest purge was in flight when it must retry', async () => {
+    const {storage, optOut, purge} = purgeSetup(async () => null);
+    let finish: (outcome: QfOptOutOutcome) => void = () => undefined;
+    optOut.mockImplementationOnce(
+      () => new Promise(resolve => (finish = resolve)),
+    );
+    purge.sentAsGuest([{event_id: 'e1', anonymous_id: 'device-1'}]);
+    purge.optedOut(null);
+    await settle();
+    expect(optOut).toHaveBeenCalledTimes(1);
+    purge.sentAsGuest([{event_id: 'e2', anonymous_id: 'device-2'}]);
+    purge.optedOut(null);
+    await settle();
+    finish('retry');
+    await settle();
+    const saved = JSON.parse(storage.getString('opt_out_purges') ?? '[]');
+    expect(saved.map((p: {event_ids: string[]}) => p.event_ids)).toEqual([
+      ['e1'],
+      ['e2'],
+    ]);
+    jest.advanceTimersByTime(PURGE_RETRY_MS);
+    await settle();
+    expect(optOut.mock.calls.map(([body]) => body)).toEqual([
+      {anonymous_id: 'device-1', event_ids: ['e1']},
+      {anonymous_id: 'device-1', event_ids: ['e1']},
+      {anonymous_id: 'device-2', event_ids: ['e2']},
+    ]);
+    expect(storage.getString('opt_out_purges')).toBeUndefined();
+  });
+
+  it('never purges a later account after a failed sign-out purge', async () => {
+    let session = {token: 'token-a', accountId: 'acct-a'};
+    const {optOut, purge} = purgeSetup(async () => session);
+    optOut.mockResolvedValue('retry');
+    const signOut = purge.purgeAccount();
+    await settle();
+    jest.advanceTimersByTime(1_000);
+    await signOut;
+    expect(optOut.mock.calls.map(([, credential]) => credential)).toEqual([
+      'token-a',
+      'token-a',
+    ]);
+    session = {token: 'token-b', accountId: 'acct-b'};
+    purge.start();
+    await settle();
+    jest.advanceTimersByTime(60 * 60_000);
+    await settle();
+    expect(optOut).toHaveBeenCalledTimes(2);
+  });
+
+  it('binds an opt-out during sign-in restore to the account restored', async () => {
+    let session = {token: 'token-a', accountId: 'acct-a'};
+    const {optOut, purge} = purgeSetup(async () => session);
+    optOut.mockResolvedValue('retry');
+    purge.optedOut(undefined);
+    await settle();
+    expect(optOut).toHaveBeenCalledTimes(1);
+    session = {token: 'token-b', accountId: 'acct-b'};
+    jest.advanceTimersByTime(60 * 60_000);
+    await settle();
+    expect(optOut.mock.calls.map(([, credential]) => credential)).toEqual([
+      'token-a',
+    ]);
+  });
+});
+// @ai-end

@@ -94,6 +94,9 @@ import PageEdgeDecoration, {
 } from './PageEdgeDecoration';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+// @ai-start
+import {createQfMushafPageChange} from '@/services/analytics/qf/qfMushafPageChange';
+// @ai-end
 import {
   qcfFontLoader,
   getQCFFontVariant,
@@ -924,33 +927,21 @@ export default function MushafViewer({
   const pagesReadRef = useRef<number>(0);
 
   // @ai-start
-  // Quran Foundation mushaf_page_changed: how the page changed. A jump (go
-  // to a page, surah or verse, a search result, a bookmark or recent-read
-  // chip) marks the change that follows within 2 s; the automatic turn of
-  // the reader's audio marks it as no action; any other change is a turn to
-  // the next or previous page. Opening the reader sends none.
-  const qfLastPageRef = useRef<number | null>(null);
-  const qfPendingRef = useRef<{kind: 'jump' | 'auto'; at: number} | null>(null);
-  const qfMark = useCallback((kind: 'jump' | 'auto') => {
-    qfPendingRef.current = {kind, at: Date.now()};
-  }, []);
-  const qfPageChanged = useCallback(
-    (page: number) => {
-      const previous = qfLastPageRef.current;
-      qfLastPageRef.current = page;
-      const pending = qfPendingRef.current;
-      qfPendingRef.current = null;
-      if (previous === null || previous === page) return;
-      const marked = pending && Date.now() - pending.at < 2000 ? pending : null;
-      if (marked?.kind === 'auto') return;
-      qfAction('mushaf_page_changed', {
-        page_number: page,
-        surah_number: pageToSurah[page] || 1,
-        method: marked ? 'jump' : page > previous ? 'next' : 'previous',
-      });
-    },
-    [pageToSurah],
+  // Quran Foundation mushaf_page_changed (see createQfMushafPageChange).
+  const [qfPageChange] = useState(() =>
+    createQfMushafPageChange({
+      track: props => qfAction('mushaf_page_changed', props),
+      surahForPage: page =>
+        (digitalKhattDataService.initialized
+          ? digitalKhattDataService.getPageToSurah()[page]
+          : undefined) || 1,
+      pageForVerse: verseKey =>
+        digitalKhattDataService.getPageForVerse(verseKey),
+      now: Date.now,
+    }),
   );
+  const qfMark = qfPageChange.mark;
+  const qfPageChanged = qfPageChange.pageChanged;
   // @ai-end
 
   const trackPageChange = useCallback(
@@ -1356,12 +1347,13 @@ export default function MushafViewer({
     },
     [qfMark, navigateToPageAnimated],
   );
+  // Every ayah during playback: only one on another page is a turn.
   const autoTurnToVerse = useCallback(
     (verseKey: string) => {
-      qfMark('auto');
+      qfPageChange.autoScrollToVerse(verseKey);
       navigateToVerseAnimated(verseKey);
     },
-    [qfMark, navigateToVerseAnimated],
+    [qfPageChange, navigateToVerseAnimated],
   );
   // @ai-end
   useMushafAutoPageTurn(

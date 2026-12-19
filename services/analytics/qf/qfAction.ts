@@ -51,9 +51,9 @@ export function qfTranslationAction(
   translationId: string,
 ): void {
   try {
-    const {translationFields} =
+    const {translationActionFields} =
       require('./qfReaderDependencies') as typeof import('./qfReaderDependencies');
-    qfAction(name, translationFields(translationId));
+    qfAction(name, translationActionFields(translationId));
   } catch (error) {
     if (__DEV__) console.warn('[QfAnalytics] action failed', name, error);
   }
