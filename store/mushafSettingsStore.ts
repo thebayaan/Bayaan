@@ -5,6 +5,7 @@ import {currentTranslationSelection} from '@/services/translation/translationRem
 import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions'; // @ai
 import {getReadingThemeById} from '@/constants/readingThemes';
 import {defaultShowEnglishReadingAids} from '@/i18n/language'; // @ai
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   migratePersistedId,
   type RewayahId,
@@ -279,9 +280,23 @@ export const RECITATION_PRACTICE_DEFAULTS = {
 } as const;
 // @ai-end
 
+// @ai-start
+function qfSettingChanged(
+  setting:
+    | 'translation'
+    | 'transliteration'
+    | 'tajweed'
+    | 'inline_reflections'
+    | 'word_by_word',
+  on: boolean,
+): void {
+  qfAction('display_setting_changed', {setting, value: on ? 'on' : 'off'});
+}
+// @ai-end
+
 export const useMushafSettingsStore = create<MushafSettingsState>()(
   persist(
-    set => ({
+    (set, get) => ({
       // Default values
       showTranslation: defaultShowEnglishReadingAids, // @ai
       showTransliteration: false,
@@ -317,16 +332,31 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       rewayahFallbackFrom: null, // @ai
 
       // Actions
-      toggleTranslation: () =>
-        set(state => ({showTranslation: !state.showTranslation})),
-      toggleTransliteration: () =>
-        set(state => ({showTransliteration: !state.showTransliteration})),
-      toggleTajweed: () => set(state => ({showTajweed: !state.showTajweed})), // @ai
+      // @ai-start
+      // The reader's display toggles, each a Quran Foundation action (sync
+      // writes these fields with setState, so only a person's tap sends).
+      toggleTranslation: () => {
+        set(state => ({showTranslation: !state.showTranslation}));
+        qfSettingChanged('translation', get().showTranslation);
+      },
+      toggleTransliteration: () => {
+        set(state => ({showTransliteration: !state.showTransliteration}));
+        qfSettingChanged('transliteration', get().showTransliteration);
+      },
+      toggleTajweed: () => {
+        set(state => ({showTajweed: !state.showTajweed}));
+        qfSettingChanged('tajweed', get().showTajweed);
+      },
+      // @ai-end
       toggleThemes: () => set(state => ({showThemes: !state.showThemes})),
-      toggleCommunityReflections: () =>
+      // @ai-start
+      toggleCommunityReflections: () => {
         set(state => ({
           showCommunityReflections: !state.showCommunityReflections,
-        })),
+        }));
+        qfSettingChanged('inline_reflections', get().showCommunityReflections);
+      },
+      // @ai-end
       toggleRecitationHideText: () =>
         set(state => ({recitationHideText: !state.recitationHideText})),
       toggleRecitationCheckMistakes: () =>
@@ -341,7 +371,12 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         set({recitationCancelMayCancel: choice}),
       setRecitationEngine: (choice: EngineChoice) =>
         set({recitationEngine: choice}),
-      toggleWBW: () => set(state => ({showWBW: !state.showWBW})),
+      // @ai-start
+      toggleWBW: () => {
+        set(state => ({showWBW: !state.showWBW}));
+        qfSettingChanged('word_by_word', get().showWBW);
+      },
+      // @ai-end
       toggleWBWTranslation: () =>
         set(state => ({wbwShowTranslation: !state.wbwShowTranslation})),
       toggleWBWTransliteration: () =>
@@ -389,7 +424,16 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         }),
       // @ai-end
       setPageLayout: (layout: MushafPageLayout) => set({pageLayout: layout}),
-      setViewMode: (mode: MushafViewMode) => set({viewMode: mode}),
+      // @ai-start
+      setViewMode: (mode: MushafViewMode) => {
+        const changed = get().viewMode !== mode;
+        set({viewMode: mode});
+        if (changed)
+          qfAction('mushaf_view_changed', {
+            reading_mode: mode === 'list' ? 'verse-by-verse' : 'arabic',
+          });
+      },
+      // @ai-end
       setScrollDirection: (direction: MushafScrollDirection) =>
         set({scrollDirection: direction}),
       updateActiveChain: (surahId: number, page: number) =>

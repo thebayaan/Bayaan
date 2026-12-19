@@ -77,6 +77,12 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {swapKeyboardLayout} from '@/utils/search/keyboardLayout';
 import {matchedPositions} from '@/utils/search/quranSearch';
 import {rootQuery} from '@/utils/search/quranText';
+// @ai-start
+import {
+  createQfSearch,
+  quranSearchFound,
+} from '@/services/analytics/qf/qfSearch';
+// @ai-end
 // @ai-end
 
 const RECENT_SEARCHES_KEY = 'recentSearches';
@@ -178,6 +184,8 @@ export function SearchView({
   const bottomInset = useBottomInset();
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  // Quran Foundation search events (one per finished search). @ai
+  const [qfSearch] = useState(() => createQfSearch('search_tab')); // @ai
   // The query `searchResults` were computed for.
   const [searchedQuery, setSearchedQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -487,9 +495,36 @@ export function SearchView({
   }, [onDismissKeyboard]);
   // @ai-end
 
+  // @ai-start
+  // The search on screen, sent once the person opens a result or leaves.
+  const qfFound = quranSearchFound(quranState);
+  useEffect(() => {
+    qfSearch.update(
+      debouncedQuery,
+      ['reciters', 'surahs', ...(qfFound.searched ? [qfFound.searched] : [])],
+      searchResults.length + qfFound.count,
+    );
+  }, [
+    qfSearch,
+    debouncedQuery,
+    searchResults,
+    qfFound.searched,
+    qfFound.count,
+  ]);
+  useEffect(() => {
+    if (!visible) qfSearch.left();
+  }, [qfSearch, visible]);
+  useEffect(() => () => qfSearch.left(), [qfSearch]);
+  // @ai-end
+
   const handleResultPress = useCallback(
     async (result: SearchResult) => {
       dismissKeyboard(); // @ai
+      // @ai-start
+      if (result.type === 'reciter')
+        qfSearch.opened('reciter', (result.item as Reciter).id);
+      else qfSearch.opened('surah', String((result.item as Surah).id));
+      // @ai-end
       await addToRecentSearches(result);
 
       if (result.type === 'reciter') {
@@ -506,7 +541,7 @@ export function SearchView({
         });
       }
     },
-    [router, addToRecentSearches, dismissKeyboard], // @ai
+    [router, addToRecentSearches, dismissKeyboard, qfSearch], // @ai
   );
 
   // An ayah from the Quran search opens in the Mushaf on the page of its
@@ -515,6 +550,7 @@ export function SearchView({
   const openVerse = useCallback(
     (verseKey: string, positions: readonly number[]) => {
       dismissKeyboard();
+      qfSearch.opened('verse', verseKey); // @ai
       rememberSearch({
         type: 'verse',
         verseKey,
@@ -525,7 +561,7 @@ export function SearchView({
       });
       openQuranHit(verseKey, positions);
     },
-    [dismissKeyboard, openQuranHit, rememberSearch],
+    [dismissKeyboard, openQuranHit, rememberSearch, qfSearch], // @ai
   );
 
   const quranRowAction = useMemo<Omit<QuranResultRowViewProps, 'row'>>(

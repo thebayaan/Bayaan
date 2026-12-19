@@ -1,4 +1,5 @@
 import type {WorkerOutbound} from '@tilawa/core';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {EngineMessage} from '../recitationEngine';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import type {RecitationStopReason} from '@/services/analytics/events';
@@ -88,6 +89,18 @@ const STOP_ERRORS: Partial<Record<RecitationStopReason, IdentifyErrorCode>> = {
 };
 
 function reportEnded(run: IdentifyRun, reason: RecitationStopReason): void {
+  // @ai-start
+  qfAction('ayah_identify_ended', {
+    outcome: run.match
+      ? 'found'
+      : reason === 'not_found'
+        ? 'not_found'
+        : STOP_ERRORS[reason]
+          ? 'error'
+          : 'cancelled',
+    ...(run.match ? {ayah_key: `${run.match.surah}:${run.match.ayah}`} : {}),
+  });
+  // @ai-end
   analyticsService.trackRecitationIdentifyEnded({
     outcome: run.match
       ? 'found'
@@ -142,6 +155,7 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
       analyticsService.trackRecitationIdentifyStarted({
         model_loaded: update.modelWasLoaded,
       });
+      qfAction('ayah_identify_started', {}); // @ai
     }
     if (!owns()) return;
     switch (update.status) {

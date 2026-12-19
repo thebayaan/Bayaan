@@ -16,6 +16,7 @@
  */
 
 import React, {useState, useMemo, useEffect, useCallback} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator, Linking} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import Color from 'color';
@@ -37,6 +38,8 @@ import {
 } from '@/components/mushaf/reflectionCardParts';
 // @ai-end
 import {SheetScrollView} from './sheetGestures';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
+import {reflectionsContent} from '@/services/analytics/qf/qfContentTime'; // @ai
 
 interface CommunityReflectionsContentProps {
   surahNumber: number;
@@ -92,6 +95,14 @@ export const CommunityReflectionsContent: React.FC<
     };
   }, [surahNumber, ayahNumber, language, attempt]); // @ai
 
+  // @ai-start
+  // Reading time while posts are listed (reflectionsContent).
+  useQfContentTime(
+    reflectionsContent(verseKey, state.kind === 'loaded' ? state.data : []),
+    useSheetFront(),
+  );
+  // @ai-end
+
   return (
     <View style={styles.container}>
       <SheetScrollView
@@ -132,6 +143,7 @@ export const CommunityReflectionsContent: React.FC<
               {state.data.map(r => (
                 <ReflectionRow
                   key={r.id}
+                  verseKey={verseKey} // @ai
                   reflection={r}
                   styles={styles}
                   theme={theme}
@@ -188,18 +200,31 @@ function LoadFailed({
 
 interface ReflectionRowProps {
   reflection: CommunityReflection;
+  verseKey: string; // @ai
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
 }
 
-function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
+function ReflectionRow({
+  reflection,
+  styles,
+  theme,
+  verseKey, // @ai
+}: ReflectionRowProps) {
   const {t} = useTranslation('sheets'); // @ai
   // Community-authored URL supplied by a fork's provider — only web schemes
   // may reach Linking.openURL (blocks intent://, javascript:, file:, …).
   const isWebUrl = isWebReflectionUrl(reflection.url); // @ai
   const handleOpen = useCallback(() => {
-    if (isWebUrl) Linking.openURL(reflection.url);
-  }, [isWebUrl, reflection.url]);
+    if (isWebUrl) {
+      Linking.openURL(reflection.url);
+      // @ai: a link out to QuranReflect
+      qfAction('reflection_opened', {
+        ayah_key: verseKey,
+        post_id: reflection.id,
+      });
+    }
+  }, [isWebUrl, reflection.url, reflection.id, verseKey]); // @ai
 
   // @ai: the card opens the post for a tap, but screen readers skip it as a
   // target (`accessible={false}`): they read the author and the reflection as

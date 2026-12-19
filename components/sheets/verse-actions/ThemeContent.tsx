@@ -12,6 +12,7 @@ import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {rewayahThemePassage, type UnitStart} from './verseUnitScreens';
 // @ai-end
 import {SheetScrollView} from './sheetGestures';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 const surahData = require('@/data/surahData.json');
 
@@ -45,6 +46,21 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
     ? unitStart.unit.hafsKeys[0]
     : `${surahNumber}:${ayahNumber}`;
   const themeInfo = themeDataService.getThemeForVerse(verseKey);
+  // @ai-start
+  // Reading time while a theme shows; the passage in Hafs keys.
+  useQfContentTime(
+    themeInfo
+      ? {
+          name: 'themes_reading_time',
+          props: {
+            ayah_key: verseKey,
+            passage: `${themeInfo.surah}:${themeInfo.ayahFrom}-${themeInfo.surah}:${themeInfo.ayahTo}`,
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   if (!themeInfo) {
     return (

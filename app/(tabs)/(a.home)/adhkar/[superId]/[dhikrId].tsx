@@ -29,6 +29,7 @@ import {useAdhkar} from '@/hooks/useAdhkar';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {DhikrReader} from '@/components/adhkar/DhikrReader';
+import {useAdhkarReadingTime} from '@/components/adhkar/useAdhkarReadingTime'; // @ai
 import {resolveViewableChange} from '@/components/adhkar/playAllScrollGuard';
 import {useSwipeSettle} from '@/components/adhkar/swipeSettle'; // @ai
 import {usePagerWidthAnchor} from '@/components/adhkar/pagerWidthAnchor'; // @ai
@@ -187,6 +188,7 @@ const DhikrReaderScreen: React.FC = () => {
   const currentDhikr = useMemo(() => {
     return adhkarList[currentIndex] || null;
   }, [adhkarList, currentIndex]);
+  useAdhkarReadingTime(currentDhikr, superId); // @ai
 
   const sessionSource = useMemo(
     () =>
@@ -374,9 +376,9 @@ const DhikrReaderScreen: React.FC = () => {
 
   const handleSaveToggle = useCallback(
     (dhikr: Dhikr) => {
-      toggleSaved(dhikr.id);
+      toggleSaved(dhikr.id, superId); // @ai: the list, for analytics
     },
-    [toggleSaved],
+    [toggleSaved, superId], // @ai
   );
 
   // The first viewability report is the page the reader opened on, not a

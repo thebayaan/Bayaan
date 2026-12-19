@@ -173,6 +173,7 @@ the first pull, offline after the update, is replaced by the account's value.
 | `store/playCountStore.ts` | Nothing writes it (`incrementPlayCount` has no caller) and nothing shows it. "On repeat" counts days from the daily listening history, which syncs as play counts (above). |
 | `services/player/store/downloadStore.ts` | Downloaded audio files exist only on this device |
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
+| MMKV `qf-analytics` (`services/analytics/qf/`) | Quran Foundation analytics device ID, session and unsent events. The device ID must stay per device (Partner Tracking Standard §4.1). |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
 | `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |

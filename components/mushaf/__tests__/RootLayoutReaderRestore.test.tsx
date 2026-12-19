@@ -58,7 +58,13 @@ jest.mock('expo-router', () => {
   Stack.Screen = function Screen() {
     return null;
   };
-  return {Stack, useRouter: () => mockRouter};
+  return {
+    Stack,
+    useRouter: () => mockRouter,
+    // The QF page_view reporter in AnalyticsConnector. @ai
+    usePathname: () => '/',
+    useSegments: () => [],
+  };
 });
 jest.mock('expo-share-intent', () => ({useShareIntent: () => mockShare}));
 jest.mock('expo-font', () => ({

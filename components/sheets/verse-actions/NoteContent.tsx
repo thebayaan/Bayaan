@@ -1,4 +1,6 @@
 import React, {useState, useMemo, useCallback, useRef} from 'react'; // @ai
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, TextInput, Pressable, Text} from 'react-native';
 import {SheetFooter, SheetScrollView} from './sheetGestures';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -62,6 +64,11 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     setSaving(true);
     try {
       await addSelectionNote(selection, noteText.trim());
+      // @ai-start
+      qfAction('note_saved', {
+        ayah_key: selectionPlaybackKeys(selection).firstHafsKey,
+      });
+      // @ai-end
     } catch (error) {
       // Nothing was saved: let the reader try again.
       savingRef.current = false;

@@ -18,6 +18,8 @@ import {qfSyncLifecycle} from '@/services/sync/qfSyncLifecycle';
 import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
+import {qfAnalytics} from '@/services/analytics/qf';
+import {guarded} from '@/services/analytics/qf/guarded';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
 // @ai-start
 import {QuranIdMark} from './quran-id/QuranIdMark';
@@ -29,6 +31,8 @@ const MARK_SIZE = 20;
 
 // How long sign-out waits for queued edits to reach QF before purging.
 const SIGN_OUT_FLUSH_MS = 5_000;
+// Its own budget: the flush above may have used all of its own.
+const SIGN_OUT_PURGE_MS = 5_000; // @ai
 
 // Resolves true only when the user accepts losing changes not yet synced.
 function confirmUnsyncedSignOut(count: number): Promise<boolean> {
@@ -107,13 +111,22 @@ export function QfAccountCard() {
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
     if (superseded()) return;
+    guarded(qfAnalytics.checkpointAll); // @ai
+    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     // Only the network waits inside the stops can expire, not local cleanup.
     await Promise.allSettled([
       qfSyncLifecycle.stop(deadline),
       qfSettingsSyncLifecycle.stop(true, deadline),
+      waitUntil(deadline, qfAnalytics.flush()),
     ]);
     if (superseded(attempt)) return;
+    // @ai-start
+    // With analytics off, the account's undelivered events can be purged
+    // only while its session is valid. Returns at once with analytics on.
+    await waitUntil(Date.now() + SIGN_OUT_PURGE_MS, qfAnalytics.purgeAccount());
+    if (superseded(attempt)) return;
+    // @ai-end
     if (accountId) qfActivityDayTracker.clearAccount(accountId);
     try {
       await bayaanAuthService.logout();

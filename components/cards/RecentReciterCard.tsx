@@ -77,7 +77,7 @@ export const RecentReciterCard = ({
 }: RecentReciterCardProps) => {
   const {theme} = useTheme();
   const {t} = useTranslation('home');
-  const {updateQueue, play, pause} = usePlayerActions();
+  const {updateQueue, play, pause} = usePlayerActions('home'); // @ai
   const router = useRouter();
   // Single consolidated subscription with shallow equality
   const {playbackStatus, currentIndex, tracks} = usePlayerStore(

@@ -5,10 +5,16 @@ import {
   getAdhkarPlaybackPosition, // @ai
   seekAdhkarPlayback, // @ai
 } from '@/services/adhkar/playback/adhkarPlaybackEngine';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {useAdhkarSessionStore} from '@/store/adhkarSessionStore';
 import type {SessionSource} from '@/services/adhkar/playback/types';
 
 jest.mock('expo-audio', () => ({createAudioPlayer: jest.fn()}));
+// @ai-start
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {trackAdhkarSessionCompleted: jest.fn()},
+}));
+// @ai-end
 
 type Listener = (s: {
   playing: boolean;
@@ -135,6 +141,46 @@ it('loads, plays and confirms through the player status', () => {
   player.emit({playing: true});
   expect(useAdhkarSessionStore.getState().session?.status).toBe('playing');
 });
+
+// @ai-start
+it('reports one completion after all playable dhikrs finish', () => {
+  const silent = {...src.items[0], dhikrId: 'silent', playable: false};
+  dispatch({
+    type: 'pressPlayAll',
+    source: {...src, items: [...src.items, silent]},
+  });
+  player.emit({playing: true});
+  jest.advanceTimersByTime(2000);
+  player.emit({didJustFinish: true});
+  player.emit({didJustFinish: true}); // stale finish before the next clip starts
+  expect(analyticsService.trackAdhkarSessionCompleted).not.toHaveBeenCalled();
+  player.emit({playing: true});
+  jest.advanceTimersByTime(3000);
+  player.emit({didJustFinish: true});
+  player.emit({didJustFinish: true});
+  expect(analyticsService.trackAdhkarSessionCompleted).toHaveBeenCalledTimes(1);
+  expect(analyticsService.trackAdhkarSessionCompleted).toHaveBeenCalledWith({
+    category: 'morning-adhkar',
+    duration_ms: 5000,
+    dhikr_count: 2,
+  });
+});
+
+it('does not count a single clip, a stop or a skip to the last clip', () => {
+  dispatch({type: 'pressCard', source: src, index: 1});
+  player.emit({playing: true});
+  player.emit({didJustFinish: true});
+  dispatch({type: 'pressPlayAll', source: src});
+  player.emit({playing: true});
+  dispatch({type: 'stop'});
+  dispatch({type: 'pressPlayAll', source: src});
+  dispatch({type: 'swipedTo', listId: src.listId, dhikrId: 'b'});
+  player.emit({playing: true});
+  player.emit({didJustFinish: true});
+  expect(useAdhkarSessionStore.getState().session).toBeNull();
+  expect(analyticsService.trackAdhkarSessionCompleted).not.toHaveBeenCalled();
+});
+// @ai-end
 
 it('advances on finish with the same player, no second player', () => {
   dispatch({type: 'pressPlayAll', source: src});
@@ -724,3 +770,53 @@ describe('lock screen next / previous', () => {
     stop = () => {};
   });
 });
+
+// @ai-start
+describe('Quran Foundation listening time', () => {
+  const listening = {start: jest.fn(), stop: jest.fn(), progress: jest.fn()};
+  beforeEach(() => {
+    stop();
+    resetAdhkarEngineForTests();
+    stop = startAdhkarPlaybackEngine({
+      createPlayer: () => player,
+      getSource: file => (file ? 1 : null),
+      coordinator,
+      lockScreen,
+      listening,
+    });
+  });
+
+  it('runs while the session clip plays and stops at a pause or the end', () => {
+    dispatch({type: 'pressPlayAll', source: src});
+    expect(listening.start).not.toHaveBeenCalled();
+    player.emit({playing: true});
+    expect(listening.start).toHaveBeenCalledTimes(1);
+    const [props, key] = listening.start.mock.calls[0];
+    expect(props()).toEqual({
+      dhikr_id: 'a',
+      category: 'morning-adhkar',
+      playback_speed: '1x',
+    });
+    expect(listening.progress).toHaveBeenCalled();
+    player.emit({playing: true});
+    expect(listening.start.mock.calls[1][1]).toBe(key);
+    player.emit({playing: false});
+    expect(listening.stop).toHaveBeenCalled();
+    listening.stop.mockClear();
+    dispatch({type: 'stop'});
+    expect(listening.stop).toHaveBeenCalled();
+  });
+
+  it('names the next dhikr after an advance', () => {
+    dispatch({type: 'pressPlayAll', source: src});
+    player.emit({playing: true});
+    jest.advanceTimersByTime(3000);
+    player.emit({didJustFinish: true});
+    player.emit({playing: true});
+    const calls = listening.start.mock.calls;
+    const [props, key] = calls[calls.length - 1];
+    expect(props().dhikr_id).toBe('b');
+    expect(key).not.toBe(calls[0][1]);
+  });
+});
+// @ai-end

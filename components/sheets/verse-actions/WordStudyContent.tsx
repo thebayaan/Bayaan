@@ -90,6 +90,7 @@ import {
   type CardSection,
 } from './WordCard';
 import {indexOfWord, type StudyWord, type WordRef} from './wordStudy';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 export interface WordStudyContentProps {
   // @ai-start
@@ -186,6 +187,7 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
     () => ({...DEFAULT_CARD_SECTIONS}),
   );
   const books = useIrabBooks(verseKeys, booksOpened);
+  const [readMore, setReadMore] = useState(false); // @ai
 
   const ready = data.status === 'ready' ? data : null;
   const sequence = ready ? ready.sequence : NO_WORDS;
@@ -199,6 +201,48 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
     [sequence, partIndex],
   );
   const verseStudy = useVerseWordStudy(current?.verseKey ?? null); // @ai
+
+  // @ai-start
+  // Reading time: the Words tab (one word's card, or the whole verse) or
+  // the I'rab books tab, once its content has loaded.
+  const shownBooks =
+    books.status === 'ready'
+      ? [
+          ...new Set(
+            verseKeys.flatMap(key =>
+              (books.books.get(key) ?? []).map(book => book.bookId),
+            ),
+          ),
+        ]
+      : [];
+  const shownVerse = current?.verseKey ?? parts[partIndex]?.verseKey;
+  useQfContentTime(
+    tab === 'books'
+      ? shownBooks.length > 0 && verseKeys.length > 0
+        ? {
+            name: 'irab_books_reading_time',
+            props: {
+              ayah_key: verseKeys[0],
+              books: shownBooks,
+              read_more: readMore,
+            },
+          }
+        : null
+      : ready && shownVerse
+        ? {
+            name: 'word_study_reading_time',
+            props: {
+              ayah_key: shownVerse,
+              ...(!showAll && current ? {word_position: current.position} : {}),
+              view: showAll ? 'verse' : 'word',
+              irab_open: expanded.irab,
+              morphology_open: expanded.morphology || expanded.morphologyMore,
+            },
+          }
+        : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   // The grid memoizes the Hafs words per verse: remount it once they are
   // in memory (as the I'rab and Word by Word screens do).
@@ -585,6 +629,7 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
         }))}
         styles={irabStyles}
         t={sheetsT}
+        onReadMoreChange={setReadMore} // @ai
       />
     );
   };

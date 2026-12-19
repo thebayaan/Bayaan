@@ -44,9 +44,10 @@ jest.mock('@/services/audio/AudioCoordinator', () => ({
 
 jest.mock('@/services/analytics/AnalyticsService', () => ({
   analyticsService: {
-    listenSession: {end: jest.fn()}, // @ai
+    listenSession: {end: jest.fn(), seeked: jest.fn()}, // @ai
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    trackQueueModified: jest.fn(),
   },
 }));
 

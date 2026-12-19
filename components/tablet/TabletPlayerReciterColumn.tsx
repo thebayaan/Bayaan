@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {SurahOptionsScope} from '@/components/sheets/options/surahOptions'; // @ai
 import {
   View,
@@ -16,6 +17,7 @@ import {Surah, SURAHS} from '@/data/surahData';
 import {Reciter, Rewayat} from '@/data/reciterData';
 import {HAFS_REWAYAT_NAME} from '@/data/rewayat';
 import {getReciterByIdSync} from '@/services/dataService';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {useLoved} from '@/hooks/useLoved';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
@@ -93,7 +95,7 @@ export const TabletPlayerReciterColumn: React.FC<{
   const a11y = usePlayerA11y(); // @ai
   const insets = useSafeAreaInsets();
   const topInset = embedded ? 0 : insets.top;
-  const {updateQueue} = usePlayerActions();
+  const {updateQueue} = usePlayerActions('reciter_page'); // @ai
   const {navigateToReciterProfile} = useReciterNavigation();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {isLovedWithRewayat} = useLoved();
@@ -292,7 +294,20 @@ export const TabletPlayerReciterColumn: React.FC<{
               return (
                 <Pressable
                   key={r.id}
-                  onPress={() => setSelectedRewayatId(r.id)}
+                  // @ai-start
+                  onPress={() => {
+                    if (r.id === selectedRewayat?.id) return;
+                    setSelectedRewayatId(r.id);
+                    analyticsService.trackRewayahChanged({
+                      rewayah_id: r.id,
+                      rewayah_name: r.name,
+                    });
+                    qfAction('rewayah_changed', {
+                      recitation_id: reciter.id,
+                      rewayah_id: r.id,
+                    });
+                  }}
+                  // @ai-end
                   accessibilityRole="button" // @ai
                   accessibilityState={{selected: active}} // @ai
                   style={[

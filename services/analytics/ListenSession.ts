@@ -15,6 +15,7 @@ export interface ListenTrack {
   reciterId: string;
   reciterName: string;
   rewayahId: string;
+  ownUpload?: boolean;
 }
 
 /** Where the native player is, in milliseconds. */
@@ -26,14 +27,21 @@ export interface ListenPosition {
   isBuffering?: boolean;
 }
 
+/** Actual listening can stop and restart during a stall without a pause or resume. */
+export type ListeningChange =
+  | {playing: true; track: ListenTrack}
+  | {playing: false; track: ListenTrack; listenedMs: number};
+
 export interface ListenSessionEvents {
   started(props: PlaybackStartedProps): void;
   paused(props: PlaybackPausedProps): void;
   resumed(props: PlaybackResumedProps): void;
   completed(props: PlaybackCompletedProps): void;
   skipped(props: PlaybackSkippedProps): void;
-  /** One listened segment. Each segment comes here once, for the totals. */
-  listened(ms: number, track: ListenTrack): void;
+  listeningChanged(change: ListeningChange): void;
+  progress?(positionMs: number): void;
+  /** `fromAt`: when the caller's `fromMs` was taken (see qfListening). */
+  seeked?(fromMs: number, toMs: number, fromAt?: number): void;
 }
 
 export type ListenEndArgs =
@@ -75,20 +83,31 @@ export class ListenSession {
   }
 
   /** The track started to play. */
-  start(track: ListenTrack, positionMs: number): void {
+  start(
+    track: ListenTrack,
+    positionMs: number,
+    requestedSource?: PlaybackStartedProps['source'],
+  ): void {
     this.end('replaced');
     this.track = track;
     this.listenedMs = 0;
     this.paused = false;
     this.segmentStartedAt = this.buffering ? 0 : this.now();
-    const source = this.nextIsAutoplay ? 'autoplay' : 'queue';
+    // A listener's selection can supersede an auto-advance still loading.
+    const source =
+      requestedSource ?? (this.nextIsAutoplay ? 'autoplay' : 'queue');
     this.nextIsAutoplay = false;
-    this.events.started({
-      ...this.trackProps(track),
-      rewayah_id: track.rewayahId,
-      source,
-      position_ms: positionMs,
-    });
+    this.events.progress?.(positionMs);
+    if (!track.ownUpload)
+      this.events.started({
+        ...this.trackProps(track),
+        rewayah_id: track.rewayahId,
+        source,
+        position_ms: positionMs,
+      });
+    if (this.segmentStartedAt > 0) {
+      this.events.listeningChanged({playing: true, track});
+    }
   }
 
   /**
@@ -100,9 +119,12 @@ export class ListenSession {
     this.buffering = at.isBuffering === true;
     const track = this.track;
     if (!track) return;
+    if (!this.buffering || at.positionMs > 0)
+      this.events.progress?.(at.didJustFinish ? at.durationMs : at.positionMs);
     if (playing && !this.buffering) {
       if (this.segmentStartedAt > 0) return;
       this.segmentStartedAt = this.now();
+      this.events.listeningChanged({playing: true, track});
       if (!this.paused) return;
       this.paused = false;
       this.events.resumed({
@@ -120,7 +142,7 @@ export class ListenSession {
     // A stall sends nothing. A pause during a stall sends nothing either: on
     // iOS no other status reports it, and on Android its stop comes when the
     // buffer fills, after the segment closed at the stall.
-    if (isTrackEnd || this.buffering) return;
+    if (track.ownUpload || isTrackEnd || this.buffering) return;
     this.paused = true;
     this.events.paused({
       ...this.trackProps(track),
@@ -138,14 +160,35 @@ export class ListenSession {
     this.nextIsAutoplay = false;
   }
 
+  /**
+   * Where the native player is while a segment is open, from its own status
+   * listener, which keeps running with the screen locked. Drives the
+   * 60-second send and the seek check between playing edges.
+   */
+  progress(positionMs: number): void {
+    if (this.track && this.segmentStartedAt > 0)
+      this.events.progress?.(positionMs);
+  }
+
+  seeked(fromMs: number, toMs: number, fromAt?: number): void {
+    if (this.track) this.events.seeked?.(fromMs, toMs, fromAt);
+  }
+
   /** Ends the session. A session ends once: a later end sends nothing. */
   end(...[reason, at]: ListenEndArgs): void {
     const track = this.track;
     if (!track) return;
+    // The end of the track is where a completion stops. A skip's position
+    // comes from the store, which can be two seconds behind the player's
+    // last report: passed on, it would move the record's end back, or read
+    // as a seek back.
+    if (reason === 'completed' && this.segmentStartedAt > 0)
+      this.events.progress?.(at.durationMs);
     this.closeSegment(track);
     this.track = null;
     if (reason === 'completed') {
       this.nextIsAutoplay = at.autoplayNext;
+      if (track.ownUpload) return;
       this.events.completed({
         ...this.trackProps(track),
         duration_ms: at.durationMs,
@@ -155,7 +198,7 @@ export class ListenSession {
             ? Math.round((this.listenedMs / at.durationMs) * 100)
             : 100,
       });
-    } else if (reason === 'skipped') {
+    } else if (reason === 'skipped' && !track.ownUpload) {
       this.events.skipped({
         ...this.trackProps(track),
         position_ms: at.positionMs,
@@ -170,7 +213,7 @@ export class ListenSession {
     const ms = Math.max(0, this.now() - this.segmentStartedAt);
     this.segmentStartedAt = 0;
     this.listenedMs += ms;
-    this.events.listened(ms, track);
+    this.events.listeningChanged({playing: false, track, listenedMs: ms});
     return ms;
   }
 

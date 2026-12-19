@@ -16,6 +16,7 @@ import {
 } from 'bayaan-widgets';
 import {RECITERS} from '@/data/reciterData';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {getReciterByIdSync} from '@/services/dataService';
@@ -173,6 +174,15 @@ export function consumeWidgetEvents(): void {
           event.props,
           new Date(event.completedAtMs),
         );
+        // @ai-start
+        // Sent now (the event time is when the app learns of it).
+        qfAction('adhkar_session_completed', {
+          category: event.props.category,
+          dhikr_count: event.props.dhikr_count,
+          session_seconds: Math.round(event.props.duration_ms / 1000),
+          source: 'widget',
+        });
+        // @ai-end
       }
     }
   } catch (error) {

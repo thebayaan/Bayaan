@@ -1,4 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
+import {qfTranslationAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -36,6 +37,13 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
+// @ai-start
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
+import {
+  crosswalkTranslationId,
+  isQfTranslationId,
+} from '@/services/translation/translationRemap';
+// @ai-end
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -221,6 +229,37 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
     return ids;
   }, [selectedTranslationId, activeTranslationId, downloadedIdentifiers]);
 
+  // @ai-start
+  // Reading time while the selected translation's text is on screen; every
+  // translation with text on the page is named.
+  const shownIds = activeTranslationText
+    ? [activeTranslationId, ...otherTranslationIds].filter(id =>
+        isBundledTranslation(id) ? !!shownText(id) : !!downloadedTexts[id],
+      )
+    : [];
+  const qfIds = [
+    ...new Set(
+      shownIds
+        .map(id => (isQfTranslationId(id) ? id : crosswalkTranslationId(id)))
+        .filter((id): id is string => id !== null)
+        .map(Number),
+    ),
+  ];
+  useQfContentTime(
+    shownIds.length > 0
+      ? {
+          name: 'translation_reading_time',
+          props: {
+            ayah_key: page.hafsKeys[0],
+            ...(qfIds.length > 0 ? {translations: qfIds} : {}),
+            bayaan_translation_ids: shownIds,
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
+
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === total - 1; // @ai
 
@@ -235,6 +274,7 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   const handleSelectTranslation = useCallback(
     (id: string) => {
       setSelectedTranslationId(id);
+      qfTranslationAction('translation_selected', id); // @ai
     },
     [setSelectedTranslationId],
   );

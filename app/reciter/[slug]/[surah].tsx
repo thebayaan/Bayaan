@@ -92,7 +92,7 @@ export default function RecitationDeepLinkReceiver(): React.ReactElement {
       if (!track) return;
 
       const startPlayback = async (): Promise<void> => {
-        await usePlayerStore.getState().updateQueue([track], 0);
+        await usePlayerStore.getState().updateQueue([track], 0, 0, 'direct'); // @ai
 
         const tSec = t ? parseInt(t, 10) : NaN;
         if (!Number.isNaN(tSec) && tSec > 0) {

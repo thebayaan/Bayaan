@@ -19,7 +19,16 @@ export interface SessionSource {
 export type SessionStatus = 'loading' | 'playing' | 'paused';
 export type SessionMode = 'single' | 'all';
 
+// @ai-start
+interface PlayAllProgress {
+  startedAt: number;
+  finishedIds: string[];
+}
+// @ai-end
+
 export interface AdhkarSession extends SessionSource {
+  /** Play All only: when it started and the dhikrs heard to their end. */
+  playAllProgress?: PlayAllProgress; // @ai
   index: number;
   mode: SessionMode;
   loop: boolean;
@@ -62,6 +71,7 @@ export type SessionEvent =
   | {type: 'restored'; session: AdhkarSession};
 
 export interface SavedSession {
+  playAllProgress?: PlayAllProgress; // @ai
   listId: string;
   listTitle: string;
   mode: SessionMode;

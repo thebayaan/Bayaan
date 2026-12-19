@@ -81,8 +81,8 @@
     },
     "analytics": {
       "section": "PRIVACY",
-      "title": "Share anonymous usage data",
-      "description": "Help improve {{appName}} with anonymous, non-personal analytics. Your name and account are never shared."
+      "title": "Share usage data",
+      "description": "Share how you use {{appName}} to help improve it. When you’re signed in, your activity is linked to your Quran Foundation account."
     }
   },
   "themePicker": {

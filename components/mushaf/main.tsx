@@ -59,7 +59,7 @@ import {SURAHS} from '@/data/surahData';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
-import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
+import {readerPresence} from '@/services/mushaf/readerPresence';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 // @ai-start
 import {
@@ -93,6 +93,10 @@ import PageEdgeDecoration, {
   EDGE_HORIZONTAL_INSET,
 } from './PageEdgeDecoration';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+// @ai-start
+import {createQfMushafPageChange} from '@/services/analytics/qf/qfMushafPageChange';
+// @ai-end
 import {
   qcfFontLoader,
   getQCFFontVariant,
@@ -922,10 +926,29 @@ export default function MushafViewer({
   const pagesOpenedRef = useRef<number>(1);
   const pagesReadRef = useRef<number>(0);
 
+  // @ai-start
+  // Quran Foundation mushaf_page_changed (see createQfMushafPageChange).
+  const [qfPageChange] = useState(() =>
+    createQfMushafPageChange({
+      track: props => qfAction('mushaf_page_changed', props),
+      surahForPage: page =>
+        (digitalKhattDataService.initialized
+          ? digitalKhattDataService.getPageToSurah()[page]
+          : undefined) || 1,
+      pageForVerse: verseKey =>
+        digitalKhattDataService.getPageForVerse(verseKey),
+      now: Date.now,
+    }),
+  );
+  const qfMark = qfPageChange.mark;
+  const qfPageChanged = qfPageChange.pageChanged;
+  // @ai-end
+
   const trackPageChange = useCallback(
     (page: number) => {
       const surahId = pageToSurah[page] || 1;
       const juzNumber = getJuzForPage(page);
+      qfPageChanged(page); // @ai
 
       // Fire page_opened
       analyticsService.trackMushafPageOpened({
@@ -952,21 +975,21 @@ export default function MushafViewer({
         pagesReadRef.current += 1;
       }, 15_000);
     },
-    [pageToSurah],
+    [pageToSurah, qfPageChanged], // @ai
   );
 
   // Reading under another screen pushed over the reader isn't credited.
   const readerFocused = useIsFocused();
   useEffect(() => {
-    qfActivityDayTracker.setReaderFocused(readerFocused);
+    readerPresence.setReaderFocused(readerFocused);
   }, [readerFocused]);
 
   // Track initial page + start page_read timer on mount
   useEffect(() => {
     trackPageChange(initialPage);
-    qfActivityDayTracker.showPages([initialPage]);
+    readerPresence.showPages([initialPage]);
     return () => {
-      qfActivityDayTracker.stop();
+      readerPresence.stop();
       // Session ended on unmount
       if (pageReadTimerRef.current) {
         clearTimeout(pageReadTimerRef.current);
@@ -976,6 +999,7 @@ export default function MushafViewer({
         pages_read: pagesReadRef.current,
         total_duration_ms: Date.now() - sessionStartRef.current,
       });
+      qfAction('mushaf_closed', {pages_opened: pagesOpenedRef.current}); // @ai
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1146,7 +1170,7 @@ export default function MushafViewer({
       setCurrentPage(page);
       useMushafPlayerStore.setState({currentPage: page});
       trackPageChange(page);
-      qfActivityDayTracker.showPages(shownPages);
+      readerPresence.showPages(shownPages);
       const surahId = digitalKhattDataService.initialized
         ? digitalKhattDataService.getPageToSurah()[page]
         : undefined;
@@ -1256,6 +1280,7 @@ export default function MushafViewer({
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
+      qfMark('jump'); // @ai
       // A page past either end (reciting the last word of page 604 asked for
       // 605) made `scrollToIndex` throw and took the whole app to its error
       // screen. There is nowhere to go, so stay put.
@@ -1313,14 +1338,33 @@ export default function MushafViewer({
   }, []);
 
   // Auto-page-turn during mushaf playback
+  // @ai-start
+  // Turns the audio makes are not the person's: no page-change action.
+  const autoTurnToPage = useCallback(
+    (page: number) => {
+      qfMark('auto');
+      navigateToPageAnimated(page);
+    },
+    [qfMark, navigateToPageAnimated],
+  );
+  // Every ayah during playback: only one on another page is a turn.
+  const autoTurnToVerse = useCallback(
+    (verseKey: string) => {
+      qfPageChange.autoScrollToVerse(verseKey);
+      navigateToVerseAnimated(verseKey);
+    },
+    [qfPageChange, navigateToVerseAnimated],
+  );
+  // @ai-end
   useMushafAutoPageTurn(
     currentPage,
-    navigateToPageAnimated,
-    isVertical ? navigateToVerseAnimated : undefined,
+    autoTurnToPage, // @ai
+    isVertical ? autoTurnToVerse : undefined, // @ai
   );
 
   const navigateToSurah = useCallback(
     (surahId: number) => {
+      qfMark('jump'); // @ai
       setIsSearchMode(false);
       const targetPage = surahStartPages[surahId];
       if (targetPage) setAskedSurah({surahId, page: targetPage}); // @ai
@@ -1381,6 +1425,7 @@ export default function MushafViewer({
     // to its anchor's Hafs verse); a key of any other numbering selects
     // nothing rather than the wrong verse.
     (verseKey: string, page: number, rewayah: RewayahId = 'hafs') => {
+      qfMark('jump'); // @ai
       const target = verseNavigationTarget(verseKey, rewayah);
       if (isVertical) {
         setIsSearchMode(false);
@@ -1451,6 +1496,7 @@ export default function MushafViewer({
   const resumeChain = useCallback(
     (index: number, page: number) => {
       if (!isMushafPage(page)) return; // @ai
+      qfMark('jump'); // @ai
       setIsSearchMode(false);
       useMushafSettingsStore.getState().resumeChain(index);
       if (isVertical) {
@@ -1476,7 +1522,7 @@ export default function MushafViewer({
         setCurrentPage(page);
         useMushafPlayerStore.setState({currentPage: page});
         trackPageChange(page);
-        qfActivityDayTracker.showPages([page]);
+        readerPresence.showPages([page]);
         const surahId = pageToSurah[page];
         if (surahId) {
           useMushafSettingsStore.getState().updateActiveChain(surahId, page);

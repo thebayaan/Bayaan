@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -74,7 +75,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
     deletePlaylist,
     playlists,
   } = usePlaylists();
-  const {updateQueue, addToQueue, play} = usePlayerActions();
+  const {updateQueue, addToQueue, play} = usePlayerActions('playlist'); // @ai
 
   const scrollY = useRef(new RNAnimated.Value(0)).current;
 
@@ -250,7 +251,18 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
   const handleRemoveFromPlaylist = useCallback(
     async (track: PlaylistTrack) => {
       try {
-        await removeFromPlaylist(track.id);
+        // @ai: the item, for analytics
+        await removeFromPlaylist(
+          track.id,
+          playlist
+            ? {
+                playlistId: playlist.id,
+                surahId: track.surahId,
+                reciterId: track.reciterId,
+                userRecitationId: track.userRecitationId,
+              }
+            : undefined,
+        );
         // @ai Drop the row in place. The store's new item count reloads the
         // list right after, without blanking it.
         setPlaylistData(prev => prev.filter(i => i.track.id !== track.id));
@@ -258,7 +270,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
         console.error('Failed to remove item from playlist:', error);
       }
     },
-    [removeFromPlaylist], // @ai
+    [removeFromPlaylist, playlist], // @ai
   );
 
   const handlePlayAll = useCallback(async () => {
@@ -288,6 +300,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
       if (validTracks.length === 0) return;
 
       await updateQueue(validTracks, 0);
+      qfPlayAll('playlist', validTracks.length, false); // @ai
       await play();
     } catch (error) {
       console.error('Error playing all tracks:', error);
@@ -321,6 +334,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
       if (validTracks.length > 0) {
         const shuffledTracks = [...validTracks].sort(() => Math.random() - 0.5);
         await updateQueue(shuffledTracks, 0);
+        qfPlayAll('playlist', shuffledTracks.length, true); // @ai
         await play();
       }
     } catch (error) {

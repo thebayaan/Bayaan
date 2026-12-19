@@ -1,4 +1,5 @@
 import React, {useState, useMemo, useCallback} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -99,6 +100,7 @@ export const AdhkarCopyOptionsSheet = (
 
     if (parts.length > 0) {
       await Clipboard.setStringAsync(parts.join('\n\n'));
+      qfAction('dhikr_copied', {dhikr_id: dhikr.id}); // @ai
     }
 
     SheetManager.hide('adhkar-copy-options');
