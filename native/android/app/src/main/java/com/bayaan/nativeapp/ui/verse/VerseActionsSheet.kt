@@ -1,0 +1,1867 @@
+package com.bayaan.nativeapp.ui.verse
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.LocalShareCardPresenter
+import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.ShareCardPresenter
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseHighlight
+import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
+import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
+import com.bayaan.nativeapp.ui.study.AyahThemesStudyTab
+import com.bayaan.nativeapp.ui.study.CopyFormatPreset
+import com.bayaan.nativeapp.ui.study.GharibStudyTab
+import com.bayaan.nativeapp.ui.study.HighlightSwatchOption
+import com.bayaan.nativeapp.ui.study.RasmStudyTab
+import com.bayaan.nativeapp.ui.study.ReadingsStudyTab
+import com.bayaan.nativeapp.ui.study.RootExplorerStudyTab
+import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.SharedPhrasesStudyTab
+import com.bayaan.nativeapp.ui.study.SimilarVersesStudyTab
+import com.bayaan.nativeapp.ui.study.StudyCard
+import com.bayaan.nativeapp.ui.study.StudyHighlightPalette
+import com.bayaan.nativeapp.ui.study.StudyPalette
+import com.bayaan.nativeapp.ui.study.TafseerStudyTab
+import com.bayaan.nativeapp.ui.study.TajweedColorSpan
+import com.bayaan.nativeapp.ui.study.TranslationStudyTab
+import com.bayaan.nativeapp.ui.study.VerseClipboardFormatter
+import com.bayaan.nativeapp.ui.study.VerseSheetScreen
+import com.bayaan.nativeapp.ui.study.VerseStudyGateway
+import com.bayaan.nativeapp.ui.study.VerseStudyStateController
+import com.bayaan.nativeapp.ui.study.VerseStudyUiState
+import com.bayaan.nativeapp.ui.study.WordByWordStudyTab
+import com.bayaan.nativeapp.ui.study.WordStudyTab
+import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
+import com.bayaan.nativeapp.ui.study.studyPaletteFor
+import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.BayaanColors
+import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
+import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import kotlinx.coroutines.launch
+
+/**
+ * 1:1 `origin/develop@e7495f2e` `VerseActionsSheet` (`components/sheets/VerseActionsSheet.tsx`)
+ * built natively in Jetpack Compose Material 3:
+ *
+ * - **Material 3 bottom sheet chrome**: `20dp` top corners, `theme.background`, `0.50` scrim,
+ *   drag indicator (`40dp x 2.5dp`, `text @ 30%`) on the Actions Hub collapsing to `0dp` on
+ *   sub-screens, and tablet clamping (`560dp` max width / `760dp` max height).
+ * - **Grouped vertical cards Actions Hub** (4 cards: LISTEN, STUDY, EXPLORE, SHARE — NOT a
+ *   generic button grid; ZERO Bookmark Folders; ZERO RFC-018 Community Reflections).
+ * - **Exact Android Back-button stepping**:
+ *   `ROOT_SEARCH -> WORD_STUDY -> (WORD_BY_WORD if opened from WBW) -> MENU (Hub) -> close`.
+ * - **All 11 Study sub-screens** loaded lazily & cancellably (`FfiCancellationToken`) from Rust:
+ *   Translations, Tafseer, Word by Word, Word Study (`'words'` & lazy `'books'` I'rab), Gharib,
+ *   Rasm (UTF-16 `[markFrom, markTo)`), distinct `similar` & distinct `phrases` (Mutashabihat),
+ *   Ayah Themes, Qira'at / 8 Rewayat Readings, Root Explorer (`searchRootById`), and Note /
+ *   Highlight / Copy / Share (`ShareCardPresenter` seam).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VerseActionsSheet(
+    verseKey: VerseKey,
+    pageNumber: Int,
+    isBookmarked: Boolean,
+    activeHighlight: VerseHighlight?,
+    repository: BayaanRepository,
+    onPlayVerse: () -> Unit,
+    onJumpToVerse: (VerseKey) -> Unit,
+    onDismiss: () -> Unit,
+    initialWordPosition: Int? = null,
+    initialScreen: VerseSheetScreen? = null,
+    wordStudyOnly: Boolean = false,
+    selectionVerseKeys: List<VerseKey> = listOf(verseKey),
+    rewayah: RewayahId? = null,
+    readingTheme: ReadingThemeSpec? = null,
+    selectedTranslationIds: List<String> = emptyList(),
+    tajweedEnabled: Boolean = true,
+    studyGateway: VerseStudyGateway? = null,
+    shareCardPresenter: ShareCardPresenter? = null,
+    onToggleTranslationEdition: ((String) -> Unit)? = null,
+    onReorderTranslationEdition: ((Int, Int) -> Unit)? = null,
+    onRepeatVerse: ((VerseKey) -> Unit)? = null,
+    onPlayWordAudio: ((VerseKey, Int, String) -> Unit)? = null,
+    onOpenContentSettings: (() -> Unit)? = null,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val screenHeightDp = configuration.screenHeightDp
+    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
+        widthDp = configuration.screenWidthDp,
+        heightDp = configuration.screenHeightDp,
+    )
+    val strings = LocalBayaanStrings.current
+    val bayaanColors = Bayaan.colors
+    val prefs by repository.observePreferences().collectAsStateWithLifecycle()
+
+    val resolvedRewayah = rewayah ?: prefs.rewayah
+    val palette = remember(bayaanColors, readingTheme) {
+        studyPaletteFor(colors = bayaanColors, readingTheme = readingTheme)
+    }
+    val localSharePresenter = LocalShareCardPresenter.current
+    val resolvedSharePresenter = remember(context, shareCardPresenter, localSharePresenter) {
+        shareCardPresenter
+            ?: (context.applicationContext as? BayaanApplication)?.shareCardPresenter
+            ?: localSharePresenter
+    }
+
+    val controller = remember(
+        verseKey,
+        selectionVerseKeys,
+        initialWordPosition,
+        initialScreen,
+        resolvedRewayah,
+        wordStudyOnly,
+        repository,
+        studyGateway,
+    ) {
+        if (studyGateway != null) {
+            VerseStudyStateController(
+                initialVerseKey = verseKey,
+                initialWordPosition = initialWordPosition,
+                initialSelectedTranslationIds = selectedTranslationIds,
+                initialSelectionVerseKeys = selectionVerseKeys,
+                initialRewayah = resolvedRewayah,
+                initialScreen = initialScreen,
+                wordStudyOnly = wordStudyOnly,
+                repository = repository,
+                gateway = studyGateway,
+            )
+        } else {
+            VerseStudyStateController(
+                initialVerseKey = verseKey,
+                initialWordPosition = initialWordPosition,
+                initialSelectedTranslationIds = selectedTranslationIds,
+                initialSelectionVerseKeys = selectionVerseKeys,
+                initialRewayah = resolvedRewayah,
+                initialScreen = initialScreen,
+                wordStudyOnly = wordStudyOnly,
+                repository = repository,
+            )
+        }
+    }
+    val studyState by controller.state.collectAsStateWithLifecycle()
+
+    DisposableEffect(controller) {
+        onDispose { controller.cancelAll() }
+    }
+
+    // Lightweight Hub load on verse/script/rewayah/language change
+    LaunchedEffect(verseKey, prefs.mushafScript, resolvedRewayah, prefs.language) {
+        controller.loadForVerse(
+            verseKey = verseKey,
+            script = prefs.mushafScript,
+            rewayah = resolvedRewayah,
+            language = prefs.language,
+        )
+    }
+
+    // Lazy per-sub-screen Rust loading whenever the user opens a sub-screen or switches to I'rab books
+    LaunchedEffect(studyState.activeScreen, studyState.wordStudyTab, studyState.verseKey) {
+        controller.loadActiveScreenIfNeeded(studyState.activeScreen)
+    }
+
+    val activeVerseKey = studyState.verseKey
+    val effectiveIsBookmarked = if (!studyState.annotationsHydrated && activeVerseKey == verseKey) {
+        isBookmarked
+    } else {
+        studyState.isBookmarked
+    }
+    val effectiveHighlight = if (!studyState.annotationsHydrated && activeVerseKey == verseKey) {
+        activeHighlight
+    } else {
+        studyState.activeHighlight
+    }
+    val surah = remember(activeVerseKey.surah) { RustQuranMetadata.surahById(activeVerseKey.surah) }
+    val surahDisplayName = remember(surah, activeVerseKey.surah, strings.isRtl) {
+        if (strings.isRtl) {
+            surah?.nameArabic ?: "سورة ${activeVerseKey.surah}"
+        } else {
+            surah?.name ?: "Surah ${activeVerseKey.surah}"
+        }
+    }
+
+    val maxSubScreenHeight = if (isTablet) {
+        (AdaptiveSheetMetrics.SheetMaxHeight - 40.dp).coerceAtMost((screenHeightDp * 0.85f).dp)
+    } else {
+        (screenHeightDp * 0.85f).dp.coerceAtLeast(360.dp)
+    }
+    val showDragHandle = studyState.activeScreen == VerseSheetScreen.MENU && !studyState.wordStudyOnly
+    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+    val sheetContent: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = studyState.activeScreen,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(250)) togetherWith
+                    fadeOut(animationSpec = tween(250))
+            },
+            label = "verse_actions_drill_in",
+        ) { screen ->
+            if (screen == VerseSheetScreen.MENU && !studyState.wordStudyOnly) {
+                Box(modifier = Modifier.padding(bottom = if (isTablet) 8.dp else 24.dp)) {
+                    VerseActionsHub(
+                            studyState = studyState,
+                            surahName = surahDisplayName,
+                            isBookmarked = effectiveIsBookmarked,
+                            activeHighlight = effectiveHighlight,
+                            rewayahShortLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
+                            palette = palette,
+                            onPlay = {
+                                onPlayVerse()
+                                onDismiss()
+                            },
+                            onRepeat = {
+                                if (onRepeatVerse != null) {
+                                    onRepeatVerse(activeVerseKey)
+                                } else {
+                                    onPlayVerse()
+                                }
+                                onDismiss()
+                            },
+                            onToggleBookmark = {
+                                scope.launch {
+                                    controller.toggleBookmark(pageNumber = pageNumber)
+                                    onDismiss()
+                                }
+                            },
+                            onHighlight = {
+                                if (effectiveHighlight != null) {
+                                    scope.launch {
+                                        controller.clearHighlight(effectiveHighlight.id)
+                                        onDismiss()
+                                    }
+                                } else {
+                                    controller.openScreen(VerseSheetScreen.HIGHLIGHT)
+                                }
+                            },
+                            onHighlightPicker = { controller.openScreen(VerseSheetScreen.HIGHLIGHT) },
+                            onNote = { controller.openScreen(VerseSheetScreen.NOTE) },
+                            onOpenScreen = { target -> controller.openScreen(target) },
+                            onCopy = { controller.openScreen(VerseSheetScreen.COPY) },
+                            onShare = {
+                                scope.launch {
+                                    controller.ensureTranslationsLoaded()
+                                    val request = controller.makeShareCardRequest(
+                                        readingThemeId = palette.readingThemeId,
+                                        isArabicUi = strings.isRtl,
+                                    )
+                                    resolvedSharePresenter.presentShare(request)
+                                    onDismiss()
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(
+                                min = if (screen.isFullHeight) 360.dp else 240.dp,
+                                max = maxSubScreenHeight,
+                            ),
+                    ) {
+                        // Top < Back header row (exact `VerseActionsSheet.tsx` backRowContainer)
+                        SubScreenBackHeader(
+                            screen = screen,
+                            verseRefLabel = studyState.rangeLabel,
+                            palette = palette,
+                            showContentSettings = onOpenContentSettings != null &&
+                                (screen == VerseSheetScreen.TRANSLATION || screen == VerseSheetScreen.TAFSEER),
+                            onBack = {
+                                if (!controller.navigateBack()) {
+                                    onDismiss()
+                                }
+                            },
+                            onOpenContentSettings = {
+                                onDismiss()
+                                onOpenContentSettings?.invoke()
+                            },
+                        )
+
+                        if (studyState.isLoadingHub && studyState.arabicText.isBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(220.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = palette.accent)
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Arabic verse preview colored strictly via Rust `analyzeTextTajweedSpans`
+                                val showPreviewBox = studyState.arabicText.isNotBlank() &&
+                                    screen != VerseSheetScreen.WORD_BY_WORD &&
+                                    screen != VerseSheetScreen.WORD_STUDY &&
+                                    screen != VerseSheetScreen.ROOT_SEARCH
+                                if (showPreviewBox) {
+                                    val tajweedSpans = remember(
+                                        activeVerseKey,
+                                        studyState.arabicText,
+                                        tajweedEnabled,
+                                        studyState.rewayah,
+                                        palette.isDark,
+                                    ) {
+                                        if (tajweedEnabled && studyState.rewayah == RewayahId.HAFS) {
+                                            controller.verseTajweedSpans(
+                                                verseKey = activeVerseKey,
+                                                text = studyState.arabicText,
+                                                isDarkMode = palette.isDark,
+                                            )
+                                        } else {
+                                            emptyList()
+                                        }
+                                    }
+                                    VerseArabicPreviewBox(
+                                        arabicText = studyState.arabicText,
+                                        tajweedSpans = tajweedSpans,
+                                        tajweedEnabled = tajweedEnabled,
+                                        rewayah = studyState.rewayah,
+                                        palette = palette,
+                                    )
+                                }
+
+                                when (screen) {
+                                    VerseSheetScreen.HIGHLIGHT -> HighlightSubScreen(
+                                        activeHighlight = effectiveHighlight,
+                                        swatches = studyState.highlightSwatches,
+                                        palette = palette,
+                                        onSelectColor = { hex ->
+                                            scope.launch {
+                                                controller.setHighlightColor(hex)
+                                                onDismiss()
+                                            }
+                                        },
+                                        onRemoveHighlight = { id ->
+                                            scope.launch {
+                                                controller.clearHighlight(id)
+                                                onDismiss()
+                                            }
+                                        },
+                                    )
+
+                                    VerseSheetScreen.NOTE -> PersonalNoteSubScreen(
+                                        noteDraft = studyState.noteDraft,
+                                        hasExisting = studyState.existingNote != null,
+                                        rangeLabel = if (studyState.isRange) studyState.rangeLabel else null,
+                                        palette = palette,
+                                        onDraftChange = controller::updateNoteDraft,
+                                        onSave = {
+                                            scope.launch {
+                                                controller.saveNote()
+                                                onDismiss()
+                                            }
+                                        },
+                                        onDelete = {
+                                            scope.launch {
+                                                controller.deleteNote()
+                                                onDismiss()
+                                            }
+                                        },
+                                    )
+
+                                    VerseSheetScreen.COPY -> CopyVerseSubScreen(
+                                        studyState = studyState,
+                                        rewayah = studyState.rewayah,
+                                        rewayahLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
+                                        palette = palette,
+                                        onCopyText = { textToCopy ->
+                                            copyPlainTextToClipboard(context, textToCopy)
+                                            onDismiss()
+                                        },
+                                    )
+
+                                    VerseSheetScreen.TRANSLATION -> TranslationStudyTab(
+                                        translations = studyState.translations,
+                                        availableEditions = studyState.availableTranslations,
+                                        selectedEditionIds = studyState.selectedTranslationIds,
+                                        fontScale = studyState.fontScale,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingTranslations,
+                                        onFontScaleChange = controller::setFontScale,
+                                        onToggleEdition = { id ->
+                                            onToggleTranslationEdition?.invoke(id)
+                                            scope.launch { controller.toggleTranslationEdition(id) }
+                                        },
+                                        onReorderEdition = { from, to ->
+                                            onReorderTranslationEdition?.invoke(from, to)
+                                            scope.launch { controller.reorderTranslationEdition(from, to) }
+                                        },
+                                    )
+
+                                    VerseSheetScreen.TAFSEER -> TafseerStudyTab(
+                                        tafseer = studyState.tafseer,
+                                        availableTafaseer = studyState.availableTafaseer,
+                                        selectedTafseerId = studyState.selectedTafseerId,
+                                        fontScale = studyState.fontScale,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingTafseer,
+                                        onSelectTafseer = { id ->
+                                            scope.launch { controller.selectTafseerEdition(id) }
+                                        },
+                                        onFontScaleChange = controller::setFontScale,
+                                    )
+
+                                    VerseSheetScreen.WORD_BY_WORD -> WordByWordStudyTab(
+                                        verseKey = activeVerseKey,
+                                        words = studyState.wbwWords,
+                                        wordStudy = studyState.wordStudy,
+                                        rewayah = studyState.rewayah,
+                                        language = prefs.language,
+                                        tajweedEnabled = tajweedEnabled,
+                                        fontScale = studyState.fontScale,
+                                        palette = palette,
+                                        initialSelectedPosition = studyState.selectedWordPosition,
+                                        isLoading = studyState.isLoadingWbw,
+                                        rewayahShortLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
+                                        resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
+                                        tajweedSpansProvider = { word ->
+                                            controller.wordTajweedSpans(word, palette.isDark)
+                                        },
+                                        onPlayWordAudio = { word, url ->
+                                            if (onPlayWordAudio != null) {
+                                                onPlayWordAudio(word.verseKey, word.position, url)
+                                            } else {
+                                                scope.launch {
+                                                    runCatching {
+                                                        repository.audioPlayWord(
+                                                            verseKey = word.verseKey,
+                                                            wordPosition = word.position,
+                                                            urlOverride = url,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onOpenWordDetail = { pos ->
+                                            controller.openScreen(
+                                                screen = VerseSheetScreen.WORD_STUDY,
+                                                wordPosition = pos,
+                                                fromWbw = true,
+                                            )
+                                        },
+                                        onOpenRootSearch = { rootText, lemma ->
+                                            scope.launch {
+                                                controller.openRootSearch(rootText, lemma)
+                                            }
+                                        },
+                                    )
+
+                                    VerseSheetScreen.WORD_STUDY -> WordStudyTab(
+                                        verseKey = activeVerseKey,
+                                        rewayah = studyState.rewayah,
+                                        activeTab = studyState.wordStudyTab,
+                                        showAllWords = studyState.wordStudyShowAll,
+                                        words = studyState.wbwWords,
+                                        wordStudy = studyState.wordStudy,
+                                        booksTab = studyState.wordStudyBooksTab,
+                                        rewayahReadings = studyState.rewayahReadings,
+                                        gharibSources = studyState.gharibSources,
+                                        rasmSources = studyState.rasmSources,
+                                        selectedWordPosition = studyState.selectedWordPosition,
+                                        language = prefs.language,
+                                        tajweedEnabled = tajweedEnabled,
+                                        fontScale = studyState.fontScale,
+                                        palette = palette,
+                                        isLoadingWords = studyState.isLoadingWordStudyWords,
+                                        isLoadingBooks = studyState.isLoadingWordStudyBooks,
+                                        rewayahShortLabel = { rw -> controller.rewayahShortLabel(rw, strings.isRtl) },
+                                        resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
+                                        tajweedSpansProvider = { word ->
+                                            controller.wordTajweedSpans(word, palette.isDark)
+                                        },
+                                        onSelectTab = controller::selectWordStudyTab,
+                                        onToggleShowAll = controller::setWordStudyShowAll,
+                                        onSelectWord = controller::selectWord,
+                                        onPlayWordAudio = { word, url ->
+                                            if (onPlayWordAudio != null) {
+                                                onPlayWordAudio(word.verseKey, word.position, url)
+                                            } else {
+                                                scope.launch {
+                                                    runCatching {
+                                                        repository.audioPlayWord(
+                                                            verseKey = word.verseKey,
+                                                            wordPosition = word.position,
+                                                            urlOverride = url,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onOpenRootSearch = { rootText, lemma ->
+                                            scope.launch {
+                                                controller.openRootSearch(rootText, lemma)
+                                            }
+                                        },
+                                        onOpenReadingsScreen = if (!studyState.wordStudyOnly) {
+                                            {
+                                                controller.openScreen(
+                                                    screen = VerseSheetScreen.READINGS,
+                                                    returnTo = VerseSheetScreen.WORD_STUDY,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onOpenGharibScreen = if (!studyState.wordStudyOnly) {
+                                            {
+                                                controller.openScreen(
+                                                    screen = VerseSheetScreen.GHARIB,
+                                                    returnTo = VerseSheetScreen.WORD_STUDY,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onOpenRasmScreen = if (!studyState.wordStudyOnly) {
+                                            {
+                                                controller.openScreen(
+                                                    screen = VerseSheetScreen.RASM,
+                                                    returnTo = VerseSheetScreen.WORD_STUDY,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+
+                                    VerseSheetScreen.GHARIB -> GharibStudyTab(
+                                        bundle = studyState.wordStudy,
+                                        sources = studyState.gharibSources,
+                                        palette = palette,
+                                        fontScale = studyState.fontScale,
+                                        isLoading = studyState.isLoadingGharib,
+                                    )
+
+                                    VerseSheetScreen.RASM -> RasmStudyTab(
+                                        bundle = studyState.wordStudy,
+                                        sources = studyState.rasmSources,
+                                        palette = palette,
+                                        fontScale = studyState.fontScale,
+                                        isLoading = studyState.isLoadingRasm,
+                                    )
+
+                                    VerseSheetScreen.READINGS -> ReadingsStudyTab(
+                                        verseKey = activeVerseKey,
+                                        readings = studyState.rewayahReadings,
+                                        currentRewayah = studyState.rewayah,
+                                        palette = palette,
+                                        fontScale = studyState.fontScale,
+                                        isLoading = studyState.isLoadingReadings,
+                                        rewayahShortLabel = { rw -> controller.rewayahShortLabel(rw, strings.isRtl) },
+                                    )
+
+                                    VerseSheetScreen.SIMILAR_VERSES -> SimilarVersesStudyTab(
+                                        sourceVerseKey = activeVerseKey,
+                                        matches = studyState.similarMatches,
+                                        verseArabicPreviews = studyState.similarArabicPreviews,
+                                        rewayah = studyState.rewayah,
+                                        tajweedEnabled = tajweedEnabled,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingSimilar,
+                                        onJumpToVerse = { target ->
+                                            onDismiss()
+                                            onJumpToVerse(target)
+                                        },
+                                    )
+
+                                    VerseSheetScreen.SHARED_PHRASES -> SharedPhrasesStudyTab(
+                                        sourceVerseKey = activeVerseKey,
+                                        sourceArabicText = studyState.arabicText,
+                                        sourceWbwWords = studyState.wbwWords,
+                                        phraseGroups = studyState.sharedPhraseGroups,
+                                        verseArabicPreviews = studyState.similarArabicPreviews,
+                                        rewayah = studyState.rewayah,
+                                        tajweedEnabled = tajweedEnabled,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingSharedPhrases,
+                                        onJumpToVerse = { target ->
+                                            onDismiss()
+                                            onJumpToVerse(target)
+                                        },
+                                    )
+
+                                    VerseSheetScreen.AYAH_THEMES -> AyahThemesStudyTab(
+                                        themes = studyState.ayahThemes,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingAyahThemes,
+                                        onJumpToVerse = { target ->
+                                            onDismiss()
+                                            onJumpToVerse(target)
+                                        },
+                                    )
+
+                                    VerseSheetScreen.ROOT_SEARCH -> RootExplorerStudyTab(
+                                        target = studyState.rootTarget,
+                                        result = studyState.rootSearchResult,
+                                        selectedLemmaId = studyState.selectedRootLemmaId,
+                                        arabicPreviews = studyState.rootArabicPreviews,
+                                        rewayah = studyState.rewayah,
+                                        tajweedEnabled = tajweedEnabled,
+                                        palette = palette,
+                                        isLoading = studyState.isLoadingRootSearch,
+                                        onSelectLemma = { lemmaId ->
+                                            scope.launch { controller.filterRootByLemmaId(lemmaId) }
+                                        },
+                                        onRequestMorePreviews = { keys ->
+                                            scope.launch { controller.ensureRootPreviewsFor(keys) }
+                                        },
+                                        onJumpToVerse = { target ->
+                                            onDismiss()
+                                            onJumpToVerse(target)
+                                        },
+                                    )
+
+                                    VerseSheetScreen.MENU -> Unit
+                                }
+                            }
+
+                            // Prev / Next verse stepper footer on Translation & Tafseer screens
+                            if (screen == VerseSheetScreen.TRANSLATION || screen == VerseSheetScreen.TAFSEER) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                VerseStepperFooter(
+                                    currentVerseKey = activeVerseKey,
+                                    palette = palette,
+                                    onPrevious = {
+                                        scope.launch { controller.stepToAdjacentVerse(-1) }
+                                    },
+                                    onNext = {
+                                        scope.launch { controller.stepToAdjacentVerse(1) }
+                                    },
+                                )
+                            }
+
+                            // Pinned bottom Word Stepper footer on Word Study (`WordStudyContent.tsx:612-639,932-962`)
+                            if (screen == VerseSheetScreen.WORD_STUDY &&
+                                studyState.wordStudyTab == com.bayaan.nativeapp.ui.study.WordStudyInternalTab.WORDS &&
+                                !studyState.wordStudyShowAll
+                            ) {
+                                val orderedWordPositions = remember(studyState.wbwWords, studyState.wordStudy) {
+                                    val fromWbw = studyState.wbwWords.map { it.position }
+                                    if (fromWbw.isNotEmpty()) {
+                                        fromWbw
+                                    } else {
+                                        studyState.wordStudy?.irabWords?.map { it.position }?.distinct()?.sorted().orEmpty()
+                                    }
+                                }
+                                if (orderedWordPositions.size > 1) {
+                                    val focusedPos = studyState.selectedWordPosition
+                                        ?.takeIf { it in orderedWordPositions }
+                                        ?: orderedWordPositions.first()
+                                    val currentIdx = orderedWordPositions.indexOf(focusedPos).coerceAtLeast(0)
+                                    WordStudyPinnedStepperFooter(
+                                        currentIndex = currentIdx,
+                                        totalWords = orderedWordPositions.size,
+                                        palette = palette,
+                                        onPreviousWord = {
+                                            val prevPos = orderedWordPositions.getOrNull(currentIdx - 1)
+                                            if (prevPos != null) controller.selectWord(prevPos)
+                                        },
+                                        onNextWord = {
+                                            val nextPos = orderedWordPositions.getOrNull(currentIdx + 1)
+                                            if (nextPos != null) controller.selectWord(nextPos)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    if (isTablet) {
+        val tabletColors = remember(bayaanColors, readingTheme) {
+            if (readingTheme != null && readingTheme.id != bayaanColors.readingTheme.id) {
+                BayaanColors.of(readingTheme = readingTheme, accent = bayaanColors.accentChoice)
+            } else {
+                bayaanColors
+            }
+        }
+        CompositionLocalProvider(LocalBayaanColors provides tabletColors) {
+            AdaptiveActionSheet(
+                onDismiss = onDismiss,
+                title = null,
+                paneLabel = surahDisplayName,
+                tabletPresentation = TabletSheetPresentation.CARD,
+                scrimAlpha = 0.50f,
+                sheetState = sheetState,
+                isTabletOverride = true,
+            ) {
+                // Exact Android Back-button stepping inside the tablet AdaptiveActionSheet window:
+                // Child BackHandler runs LIFO before AdaptiveActionSheet's outer BackHandler,
+                // preserving the full 6-branch VerseStudyStateController.navigateBack() ladder.
+                BackHandler(enabled = true) {
+                    if (!controller.navigateBack()) {
+                        onDismiss()
+                    }
+                }
+                sheetContent()
+            }
+        }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            modifier = Modifier,
+            shape = sheetShape,
+            containerColor = palette.background,
+            contentColor = palette.text,
+            scrimColor = Color.Black.copy(alpha = 0.50f),
+            tonalElevation = 0.dp,
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            properties = ModalBottomSheetProperties(
+                shouldDismissOnBackPress = false,
+            ),
+            dragHandle = null,
+        ) {
+            // Exact Android Back-button stepping inside the ModalBottomSheet window:
+            // Sub-screen -> (parent sub-screen / Hub); Hub (or wordStudyOnly root) -> dismisses sheet.
+            // Handled unconditionally here so ModalBottomSheetProperties never has to mutate dynamically.
+            BackHandler(enabled = true) {
+                if (!controller.navigateBack()) {
+                    onDismiss()
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(sheetShape)
+                    .mushafSheetTopBorder(
+                        color = palette.text.copy(alpha = 0.08f),
+                        cornerRadius = 20.dp,
+                    )
+                    .navigationBarsPadding(),
+            ) {
+                if (showDragHandle) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.dragHandle),
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    sheetContent()
+                }
+            }
+        }
+    }
+}
+
+// ── 4 Grouped Vertical Cards Actions Hub (`origin/develop` VerseActionsSheet.tsx) ─
+
+@Composable
+private fun VerseActionsHub(
+    studyState: VerseStudyUiState,
+    surahName: String,
+    isBookmarked: Boolean,
+    activeHighlight: VerseHighlight?,
+    rewayahShortLabel: String,
+    palette: StudyPalette,
+    onPlay: () -> Unit,
+    onRepeat: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onHighlight: () -> Unit,
+    onHighlightPicker: () -> Unit,
+    onNote: () -> Unit,
+    onOpenScreen: (VerseSheetScreen) -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    val isRange = studyState.isRange
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Centered Header: Surah Name (18sp Bold) + Verse Ref (13sp Medium textTertiary)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = surahName,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                textAlign = TextAlign.Center,
+            )
+            val subtitle = if (studyState.rewayah == RewayahId.HAFS) {
+                studyState.rangeLabel
+            } else {
+                "${studyState.rangeLabel} · $rewayahShortLabel"
+            }
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.textTertiary,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        // Card 1: LISTEN
+        StudyCard(palette = palette) {
+            VerseActionRow(
+                label = if (isRange) {
+                    strings.get("sheets:verseActions.playSelection", "Play Selection")
+                } else {
+                    strings.get("sheets:verseActions.playFromHere", "Play from Here")
+                },
+                palette = palette,
+                leadingIcon = {
+                    BayaanIconImage(
+                        icon = BayaanIcon.Play,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = onPlay,
+            )
+            VerseCardDivider(palette)
+            VerseActionRow(
+                label = strings.get("sheets:verseActions.repeat", "Repeat"),
+                palette = palette,
+                leadingIcon = {
+                    BayaanIconImage(
+                        icon = BayaanIcon.Repeat,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+                onClick = onRepeat,
+            )
+        }
+
+        // Card 2: STUDY (Flat 1-tap Bookmark [ZERO Folders!], 5-swatch Highlight, Personal Note)
+        StudyCard(palette = palette) {
+            VerseActionRow(
+                label = if (isBookmarked) {
+                    strings.get("sheets:verseActions.removeBookmark", "Remove Bookmark")
+                } else {
+                    strings.get("sheets:verseActions.bookmark", "Bookmark")
+                },
+                palette = palette,
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isBookmarked) {
+                            BayaanMushafIcons.BookmarkFilled
+                        } else {
+                            BayaanMushafIcons.BookmarkOutline
+                        },
+                        contentDescription = null,
+                        tint = if (isBookmarked) palette.bookmarkTint else palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = onToggleBookmark,
+            )
+            VerseCardDivider(palette)
+            VerseActionRow(
+                label = if (activeHighlight != null) {
+                    strings.get("sheets:highlight.remove", "Remove Highlight")
+                } else {
+                    strings.get("sheets:verseActions.highlight", "Highlight")
+                },
+                palette = palette,
+                leadingIcon = {
+                    if (activeHighlight != null) {
+                        Icon(
+                            imageVector = Icons.Filled.RemoveCircleOutline,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = BayaanMushafIcons.Highlight,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+                trailing = activeHighlight?.let { hl ->
+                    val swatch = StudyHighlightPalette.resolveSwatchColor(hl.colorHex, studyState.highlightSwatches)
+                    if (swatch != null) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.dp, palette.text.copy(alpha = 0.28f), CircleShape)
+                                    .clickable(role = Role.Button, onClick = onHighlightPicker),
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                },
+                onClick = onHighlight,
+            )
+            VerseCardDivider(palette)
+            VerseActionRow(
+                label = if (studyState.existingNote != null) {
+                    strings.get("sheets:note.editTitleWithoutRef", "Edit Note")
+                } else {
+                    strings.get("sheets:verseActions.addNote", "Add Note")
+                },
+                palette = palette,
+                leadingIcon = {
+                    Icon(
+                        imageVector = BayaanMushafIcons.PageQuill,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = onNote,
+            )
+        }
+
+        // Card 3: EXPLORE (Exact `origin/develop` VerseActionsSheet.tsx rows & custom Bayaan vectors —
+        //                  NO top-level Readings row, NO RFC-018 Community Reflections;
+        //                  DISTINCT Similar Verses & Shared Phrases!)
+        StudyCard(palette = palette) {
+            VerseActionRow(
+                label = strings.get("sheets:verseActions.translation", "Translation"),
+                palette = palette,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Translate,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(19.dp),
+                    )
+                },
+                onClick = { onOpenScreen(VerseSheetScreen.TRANSLATION) },
+            )
+            if (!isRange) {
+                VerseCardDivider(palette)
+                VerseActionRow(
+                    label = strings.get("sheets:verseActions.tafseer", "Tafseer"),
+                    palette = palette,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = BayaanMushafIcons.StackedVolumes,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onOpenScreen(VerseSheetScreen.TAFSEER) },
+                )
+                VerseCardDivider(palette)
+                VerseActionRow(
+                    label = strings.get("sheets:verseActions.theme", "Theme"),
+                    palette = palette,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = BayaanMushafIcons.GroupedLines,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onOpenScreen(VerseSheetScreen.AYAH_THEMES) },
+                )
+                VerseCardDivider(palette)
+                VerseActionRow(
+                    label = strings.get("sheets:verseActions.wordByWord", "Word by Word"),
+                    palette = palette,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = BayaanMushafIcons.Breakdown,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onOpenScreen(VerseSheetScreen.WORD_BY_WORD) },
+                )
+            }
+            VerseCardDivider(palette)
+            VerseActionRow(
+                label = strings.get("sheets:verseActions.wordStudy", "Word Study"),
+                palette = palette,
+                leadingIcon = {
+                    Icon(
+                        imageVector = BayaanMushafIcons.FileTreeOutline,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = { onOpenScreen(VerseSheetScreen.WORD_STUDY) },
+            )
+            if (studyState.hasSimilarVerses && !isRange) {
+                VerseCardDivider(palette)
+                VerseActionRow(
+                    label = strings.get("sheets:verseActions.similarVerses", "Similar Verses"),
+                    palette = palette,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = BayaanMushafIcons.MirrorWaves,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onOpenScreen(VerseSheetScreen.SIMILAR_VERSES) },
+                )
+            }
+            if (studyState.hasSharedPhrases && !isRange) {
+                VerseCardDivider(palette)
+                VerseActionRow(
+                    label = strings.get("sheets:verseActions.sharedPhrases", "Shared Phrases"),
+                    palette = palette,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = BayaanMushafIcons.ChainLinks,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onOpenScreen(VerseSheetScreen.SHARED_PHRASES) },
+                )
+            }
+        }
+
+        // Card 4: SHARE (Copy + ShareCardPresenter seam)
+        StudyCard(palette = palette) {
+            VerseActionRow(
+                label = strings.get("common:actions.copy", "Copy"),
+                palette = palette,
+                leadingIcon = {
+                    BayaanIconImage(
+                        icon = BayaanIcon.Copy,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = onCopy,
+            )
+            VerseCardDivider(palette)
+            VerseActionRow(
+                label = strings.get("common:actions.share", "Share"),
+                palette = palette,
+                leadingIcon = {
+                    BayaanIconImage(
+                        icon = BayaanIcon.Share,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = onShare,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerseCardDivider(palette: StudyPalette) {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = palette.rowDivider,
+        modifier = Modifier.padding(horizontal = 14.dp),
+    )
+}
+
+@Composable
+private fun VerseActionRow(
+    label: String,
+    palette: StudyPalette,
+    leadingIcon: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            leadingIcon()
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.text,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun SubScreenBackHeader(
+    screen: VerseSheetScreen,
+    verseRefLabel: String,
+    palette: StudyPalette,
+    showContentSettings: Boolean,
+    onBack: () -> Unit,
+    onOpenContentSettings: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onBack)
+                .padding(vertical = 4.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = BayaanMushafIcons.ChevronLeft,
+                contentDescription = strings.get("common:actions.back", "Back"),
+                tint = palette.text,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = strings.get(screen.titleKey, screen.fallbackTitle),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+            )
+        }
+
+        if (showContentSettings) {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = strings.get("sheets:verseActions.contentSettings", "Content settings"),
+                tint = palette.text.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .size(20.dp)
+                    .clickable(role = Role.Button, onClick = onOpenContentSettings),
+            )
+        }
+    }
+}
+
+/**
+ * Exact `develop-ref` `WordStudyContent.tsx:612-639,932-962` pinned bottom word stepper footer:
+ * hairline top border `text@8%`, physical-LEFT `‹ Next`, centered `Word N of M`, physical-RIGHT `Previous ›`.
+ */
+@Composable
+private fun WordStudyPinnedStepperFooter(
+    currentIndex: Int,
+    totalWords: Int,
+    palette: StudyPalette,
+    onPreviousWord: () -> Unit,
+    onNextWord: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    val canPrevious = currentIndex > 0
+    val canNext = currentIndex < totalWords - 1
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.background),
+    ) {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = palette.text.copy(alpha = 0.08f),
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = canNext, role = Role.Button, onClick = onNextWord)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = BayaanMushafIcons.ChevronLeft,
+                        contentDescription = strings.get("sheets:wordView.nextWord", "Next word"),
+                        tint = if (canNext) palette.text else palette.text.copy(alpha = 0.35f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = strings.get("sheets:wordView.next", "Next"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canNext) palette.text else palette.text.copy(alpha = 0.35f),
+                    )
+                }
+
+                Text(
+                    text = strings.format(
+                        "sheets:irab.wordOf",
+                        mapOf(
+                            "n" to strings.formatNumber(currentIndex + 1),
+                            "total" to strings.formatNumber(totalWords),
+                        ),
+                        fallback = "Word ${currentIndex + 1} of $totalWords",
+                    ),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.text.copy(alpha = 0.80f),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = canPrevious, role = Role.Button, onClick = onPreviousWord)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = strings.get("sheets:wordView.previous", "Previous"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canPrevious) palette.text else palette.text.copy(alpha = 0.35f),
+                    )
+                    Icon(
+                        imageVector = BayaanMushafIcons.ChevronRight,
+                        contentDescription = strings.get("sheets:wordView.previousWord", "Previous word"),
+                        tint = if (canPrevious) palette.text else palette.text.copy(alpha = 0.35f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Arabic Verse Preview (Colored Strictly via Rust `analyzeTextTajweedSpans`) ──
+
+@Composable
+private fun VerseArabicPreviewBox(
+    arabicText: String,
+    tajweedSpans: List<TajweedColorSpan>,
+    tajweedEnabled: Boolean,
+    rewayah: RewayahId,
+    palette: StudyPalette,
+) {
+    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val formatted = remember(arabicText, tajweedSpans, tajweedEnabled, rewayah, palette.text) {
+        RustTajweedFormatter.applySpans(
+            text = arabicText,
+            spans = tajweedSpans,
+            defaultColor = palette.text,
+            tajweedEnabled = tajweedEnabled,
+            rewayah = rewayah,
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = palette.previewBackground,
+        border = BorderStroke(1.dp, palette.previewBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Text(
+                text = formatted,
+                fontFamily = arabicFontFamily,
+                fontSize = 21.sp,
+                lineHeight = 36.sp,
+                letterSpacing = 0.sp,
+                color = palette.text,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            )
+        }
+    }
+}
+
+// ── 5-Swatch Pastel Highlight Sub-Screen (`HighlightContent.tsx`) ─────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HighlightSubScreen(
+    activeHighlight: VerseHighlight?,
+    swatches: List<HighlightSwatchOption>,
+    palette: StudyPalette,
+    onSelectColor: (String) -> Unit,
+    onRemoveHighlight: (String) -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = strings.get("sheets:highlight.chooseColor", "CHOOSE COLOR"),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
+            color = palette.textTertiary,
+        )
+
+        StudyCard(palette = palette) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                swatches.forEach { swatch ->
+                    val isSelected = activeHighlight?.colorHex.equals(swatch.hex, ignoreCase = true) ||
+                        activeHighlight?.colorHex.equals(swatch.id, ignoreCase = true)
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(swatch.swatchColor)
+                            .border(
+                                width = if (isSelected) 2.5.dp else 1.5.dp,
+                                color = if (isSelected) {
+                                    palette.text.copy(alpha = 0.40f)
+                                } else {
+                                    palette.text.copy(alpha = 0.08f)
+                                },
+                                shape = CircleShape,
+                            )
+                            .clickable(role = Role.Button) { onSelectColor(swatch.hex) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = swatch.displayName,
+                                tint = Color(0xFF333333),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activeHighlight != null) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = palette.destructiveBackground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onRemoveHighlight(activeHighlight.id) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RemoveCircleOutline,
+                        contentDescription = null,
+                        tint = palette.destructive,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.get("sheets:highlight.remove", "Remove Highlight"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.destructive,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Single & Multi-Verse Note Editor (`NoteContent.tsx`) ──────────────────────
+
+@Composable
+private fun PersonalNoteSubScreen(
+    noteDraft: String,
+    hasExisting: Boolean,
+    rangeLabel: String?,
+    palette: StudyPalette,
+    onDraftChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!rangeLabel.isNullOrBlank()) {
+            Text(
+                text = strings.format(
+                    "sheets:note.title",
+                    mapOf("ref" to rangeLabel),
+                    fallback = "Note for $rangeLabel",
+                ),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textTertiary,
+            )
+        }
+
+        OutlinedTextField(
+            value = noteDraft,
+            onValueChange = onDraftChange,
+            placeholder = {
+                Text(
+                    text = strings.get("sheets:note.placeholder", "Write your note here..."),
+                    color = palette.textSecondary.copy(alpha = 0.50f),
+                )
+            },
+            minLines = 5,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = palette.text,
+                unfocusedTextColor = palette.text,
+                focusedBorderColor = palette.accent,
+                unfocusedBorderColor = palette.cardBorder,
+                focusedContainerColor = palette.cardBackground,
+                unfocusedContainerColor = palette.cardBackground,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Button(
+                onClick = onSave,
+                enabled = noteDraft.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                ),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = if (hasExisting) {
+                        strings.get("sheets:note.update", "Update Note")
+                    } else {
+                        strings.get("sheets:note.save", "Save Note")
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (hasExisting) {
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.destructive.copy(alpha = 0.4f)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = strings.get("sheets:note.delete", "Delete Note"),
+                        tint = palette.destructive,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = strings.get("common:actions.delete", "Delete"),
+                        color = palette.destructive,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Copy Verse Sub-Screen (Quick Presets + Custom Toggles) ────────────────────
+
+@Composable
+private fun CopyVerseSubScreen(
+    studyState: VerseStudyUiState,
+    rewayah: RewayahId,
+    rewayahLabel: String,
+    palette: StudyPalette,
+    onCopyText: (String) -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    var includeArabic by remember { mutableStateOf(true) }
+    var includeTransliteration by remember { mutableStateOf(false) }
+    var includeTranslation by remember { mutableStateOf(true) }
+    var includeCitation by remember { mutableStateOf(true) }
+
+    val startKey = studyState.selectionStartVerse
+    val endAyah = studyState.effectiveSelectionKeys
+        .lastOrNull { it.surah == startKey.surah }
+        ?.ayah ?: startKey.ayah
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = strings.get("sheets:copy.selectContent", "SELECT CONTENT"),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
+            color = palette.textTertiary,
+        )
+
+        StudyCard(palette = palette) {
+            CopyFormatPreset.entries.forEachIndexed { idx, preset ->
+                if (idx > 0) VerseCardDivider(palette)
+                VerseActionRow(
+                    label = preset.label,
+                    palette = palette,
+                    leadingIcon = {
+                        BayaanIconImage(
+                            icon = BayaanIcon.Copy,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = {
+                        val formatted = VerseClipboardFormatter.formatPreset(
+                            preset = preset,
+                            verseKey = startKey,
+                            arabicText = studyState.arabicText,
+                            translationText = studyState.primaryTranslationText,
+                            rewayah = rewayah,
+                            ayahEnd = endAyah,
+                            rewayahLabel = rewayahLabel,
+                        )
+                        onCopyText(formatted)
+                    },
+                )
+            }
+        }
+
+        StudyCard(palette = palette) {
+            CopyCheckboxRow(
+                label = strings.get("sheets:copy.arabic", "Arabic"),
+                checked = includeArabic,
+                palette = palette,
+            ) { includeArabic = !includeArabic }
+            if (rewayah == RewayahId.HAFS && studyState.verseTransliteration.isNotBlank()) {
+                VerseCardDivider(palette)
+                CopyCheckboxRow(
+                    label = strings.get("sheets:copy.transliteration", "Transliteration"),
+                    checked = includeTransliteration,
+                    palette = palette,
+                ) { includeTransliteration = !includeTransliteration }
+            }
+            VerseCardDivider(palette)
+            CopyCheckboxRow(
+                label = strings.get("sheets:verseActions.translation", "Translation"),
+                checked = includeTranslation,
+                palette = palette,
+            ) { includeTranslation = !includeTranslation }
+            VerseCardDivider(palette)
+            CopyCheckboxRow(
+                label = strings.get("sheets:copy.verseReference", "Verse Reference"),
+                checked = includeCitation,
+                palette = palette,
+            ) { includeCitation = !includeCitation }
+        }
+
+        Button(
+            onClick = {
+                val formatted = VerseClipboardFormatter.format(
+                    verseKey = startKey,
+                    arabicText = studyState.arabicText,
+                    translationText = studyState.primaryTranslationText,
+                    transliterationText = studyState.verseTransliteration,
+                    includeArabic = includeArabic,
+                    includeTransliteration = includeTransliteration,
+                    includeTranslation = includeTranslation,
+                    includeCitation = includeCitation,
+                    rewayah = rewayah,
+                    ayahEnd = endAyah,
+                    rewayahLabel = rewayahLabel,
+                )
+                onCopyText(formatted)
+            },
+            enabled = includeArabic || includeTransliteration || includeTranslation || includeCitation,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accent,
+                contentColor = palette.onAccent,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            BayaanIconImage(
+                icon = BayaanIcon.Copy,
+                contentDescription = null,
+                tint = palette.onAccent,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = strings.get("sheets:copy.copyToClipboard", "Copy to Clipboard"),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CopyCheckboxRow(
+    label: String,
+    checked: Boolean,
+    palette: StudyPalette,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (checked) palette.text else Color.Transparent)
+                .border(
+                    width = 1.5.dp,
+                    color = if (checked) palette.text else palette.text.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(6.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = palette.background,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = palette.text,
+        )
+    }
+}
+
+@Composable
+private fun VerseStepperFooter(
+    currentVerseKey: VerseKey,
+    palette: StudyPalette,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    val hasPrev = VerseStudyStateController.adjacentVerseKey(currentVerseKey, -1) != null
+    val hasNext = VerseStudyStateController.adjacentVerseKey(currentVerseKey, 1) != null
+
+    HorizontalDivider(color = palette.rowDivider)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = palette.cardBackground,
+            border = BorderStroke(1.dp, palette.cardBorder),
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clickable(enabled = hasPrev, role = Role.Button, onClick = onPrevious),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = strings.get("sheets:translationContent.prev", "Prev"),
+                    tint = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = strings.get("sheets:translationContent.prev", "Prev"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
+                )
+            }
+        }
+
+        Text(
+            text = currentVerseKey.asKeyString(),
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textTertiary,
+        )
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = palette.cardBackground,
+            border = BorderStroke(1.dp, palette.cardBorder),
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clickable(enabled = hasNext, role = Role.Button, onClick = onNext),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = strings.get("sheets:wordView.next", "Next"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = strings.get("sheets:wordView.next", "Next"),
+                    tint = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun copyPlainTextToClipboard(context: Context, text: String) {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    manager.setPrimaryClip(ClipData.newPlainText("Bayaan Quran Verse", text))
+}

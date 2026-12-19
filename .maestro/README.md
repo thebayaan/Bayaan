@@ -3,7 +3,7 @@
 Run in CI by `.github/workflows/sim-builds.yml` on an iOS simulator, against a
 Release simulator build (no Metro). Start a run from the Actions tab, with
 `gh workflow run sim-builds.yml -f ref=<ref> [-f upgrade_from=<older ref>]`,
-or by adding the `sim-qa` label to a PR into develop. Screenshots are in the
+or by adding the `sim-qa` label to a PR into `main`. Screenshots are in the
 run's `qa-output` artifact.
 
 - `flows/*.yaml`: each runs on a clean install of the build.

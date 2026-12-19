@@ -7,7 +7,7 @@ name: Simulator builds
 #
 # Triggers:
 # - Actions tab / `gh workflow run sim-builds.yml -f ref=<ref>`.
-# - Adding the `sim-qa` label to a PR into develop. The PR is built along with
+# - Adding the `sim-qa` label to a PR into main. The PR is built along with
 #   its base, so the upgrade flows run too. New pushes re-run it while the
 #   label stays on.
 
@@ -17,7 +17,7 @@ on:
       ref:
         description: Branch, tag, SHA or refs/pull/N/head to build
         required: true
-        default: develop
+        default: main
       upgrade_from:
         description: Optional older ref. The upgrade flows install it first, then install `ref` over it.
         required: false
@@ -36,7 +36,7 @@ on:
         default: ''
   pull_request:
     types: [labeled, synchronize, reopened]
-    branches: [develop]
+    branches: [main]
 
 concurrency:
   group: sim-builds-${{ github.event.pull_request.number || github.run_id }}

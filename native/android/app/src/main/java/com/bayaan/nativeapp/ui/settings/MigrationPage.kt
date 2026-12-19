@@ -1,0 +1,538 @@
+package com.bayaan.nativeapp.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiMigrationJournalEntry
+import com.bayaan.core.ffi.FfiMigrationVerificationReport
+import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
+import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
+import com.bayaan.nativeapp.migration.AndroidMigrationDiagnosticsCard
+import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
+import com.bayaan.nativeapp.migration.AndroidUpgradeFailure
+import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
+import com.bayaan.nativeapp.migration.AndroidUpgradeOutcome
+import com.bayaan.nativeapp.migration.AndroidUpgradeResult
+import com.bayaan.nativeapp.migration.AndroidUpgradeState
+import com.bayaan.nativeapp.migration.formatMigrationCountTransition
+import com.bayaan.nativeapp.migration.localizedMigrationFailureMessage
+import com.bayaan.nativeapp.migration.localizedMigrationJournalStatus
+import com.bayaan.nativeapp.migration.localizedMigrationStageLabel
+import com.bayaan.nativeapp.migration.localizedVerificationCategoryLabel
+import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Non-destructive RN v2 -> Rust `UserDb` migration diagnostics screen powered by
+ * [AndroidUpgradeMigrator] and [AndroidMigrationDiagnosticsCard] over
+ * [FfiRnV2FullMigrationReport], [FfiMigrationVerificationReport], and [FfiMigrationJournalEntry].
+ */
+@Composable
+fun MigrationPage(
+    runner: LegacyMigrationRunner?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    hideBackButton: Boolean = false,
+    upgradeMigrator: AndroidUpgradeMigrator? = null,
+    settingsBridge: RustSettingsBridge? = null,
+    analyticsCoordinator: BayaanAnalyticsCoordinator? = null,
+    engine: BayaanEngine? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as? BayaanApplication
+    val resolvedMigrator = upgradeMigrator ?: app?.upgradeMigrator
+    val resolvedRunner = runner ?: app?.legacyMigrationRunner
+    val resolvedSettingsBridge = settingsBridge ?: app?.settingsBridge
+    val resolvedAnalytics = analyticsCoordinator ?: app?.analyticsCoordinator
+    val resolvedEngine = engine ?: resolvedSettingsBridge?.engineOrNull() ?: app?.nativeEngine?.engine
+    val strings = LocalBayaanStrings.current
+    val isArabic = strings.isRtl
+    val colors = Bayaan.colors
+    val scope = rememberCoroutineScope()
+
+    val migratorState by (resolvedMigrator?.state)?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf<AndroidUpgradeState>(AndroidUpgradeState.Idle) }
+
+    var detectedStores by remember { mutableStateOf<List<LegacyStore>>(emptyList()) }
+    var hasLegacyData by remember { mutableStateOf(false) }
+    var isCompleted by remember { mutableStateOf(false) }
+    var journal by remember { mutableStateOf<List<FfiMigrationJournalEntry>>(emptyList()) }
+    var upgradeOutcome by remember(resolvedMigrator) {
+        mutableStateOf<AndroidUpgradeOutcome?>(resolvedMigrator?.lastOutcome)
+    }
+    var fullReport by remember(resolvedMigrator) {
+        mutableStateOf<FfiRnV2FullMigrationReport?>(resolvedMigrator?.lastOutcome?.report)
+    }
+    var verification by remember(resolvedMigrator) {
+        mutableStateOf<FfiMigrationVerificationReport?>(resolvedMigrator?.lastOutcome?.verification)
+    }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun loc(en: String, ar: String): String = if (isArabic) ar else en
+
+    LaunchedEffect(migratorState, strings) {
+        val current = migratorState
+        if (current is AndroidUpgradeState.Completed) {
+            upgradeOutcome = current.outcome
+            fullReport = current.outcome.report
+            verification = current.outcome.verification
+            journal = current.outcome.journal
+            isCompleted = true
+            errorMessage = null
+        } else if (current is AndroidUpgradeState.Failed) {
+            errorMessage = localizedMigrationFailureMessage(current.failure, strings)
+        }
+    }
+
+    fun refreshDiagnostics() {
+        scope.launch {
+            val inventory = withContext(ioDispatcher) {
+                AndroidLegacyMigrationDiscovery(context).discover()
+            }
+            detectedStores = LegacyInventory.fromInventory(inventory)
+            if (resolvedMigrator != null) {
+                val req = runCatching { resolvedMigrator.evaluateRequirement() }.getOrNull()
+                hasLegacyData = req is AndroidMigrationRequirement.Required
+                journal = runCatching { resolvedMigrator.loadJournal() }.getOrDefault(emptyList())
+                resolvedMigrator.lastOutcome?.let { outcome ->
+                    upgradeOutcome = outcome
+                    fullReport = outcome.report
+                    verification = outcome.verification
+                }
+                isCompleted = resolvedRunner?.isCompleted()
+                    ?: (upgradeOutcome != null ||
+                        journal.any { it.status == AndroidUpgradeMigrator.JOURNAL_STATUS_COMPLETED })
+            } else {
+                val r = resolvedRunner ?: return@launch
+                hasLegacyData = r.hasLegacyData(inventory.paths)
+                isCompleted = r.isCompleted()
+                journal = r.journal()
+            }
+        }
+    }
+
+    LaunchedEffect(resolvedMigrator, resolvedRunner, context) {
+        refreshDiagnostics()
+    }
+
+    val isActionBusy = busy || migratorState is AndroidUpgradeState.Migrating
+    val canRunActions = resolvedMigrator != null || resolvedRunner != null
+
+    SettingsSubPage(
+        title = loc("Data Migration", "نقل البيانات"),
+        onBack = onBack,
+        hideBackButton = hideBackButton,
+        modifier = modifier.testTag("settings_migration_page"),
+    ) {
+        // Overview status card
+        SettingsSection(
+            title = loc("Migration Status", "حالة النقل"),
+            useTertiaryHeader = true,
+        ) {
+            SettingsRow(
+                title = when {
+                    isCompleted -> loc("Migration completed", "اكتمل نقل البيانات")
+                    hasLegacyData -> loc("Legacy data detected", "تم العثور على بيانات سابقة")
+                    else -> loc("No legacy data found", "لم يتم العثور على بيانات سابقة")
+                },
+                subtitle = when {
+                    isCompleted -> loc(
+                        "Your previous Bayaan v2 data has been imported safely into Rust UserDb.",
+                        "تم استيراد بياناتك السابقة من بيان الإصدار ٢ بأمان إلى قاعدة البيانات الجديدة.",
+                    )
+                    hasLegacyData -> loc(
+                        "Bookmarks, notes, highlights, playlists, listening history, and settings can be imported non-destructively.",
+                        "يمكن استيراد العلامات المرجعية والملاحظات والتظليلات وقوائم التشغيل وسجل الاستماع والإعدادات دون حذف البيانات الأصلية.",
+                    )
+                    else -> loc(
+                        "Original v2 stores are checked automatically without modifying or deleting them.",
+                        "يتم فحص مخازن الإصدار ٢ تلقائياً دون تعديلها أو حذفها.",
+                    )
+                },
+                icon = if (isCompleted) SettingsVectors.CheckCircle else SettingsVectors.RefreshCw,
+                iconSize = 20.dp,
+                iconTint = if (isCompleted) colors.readablePrimaryIcon else colors.text,
+            )
+            if (canRunActions) {
+                GroupedDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        enabled = !isActionBusy,
+                        onClick = {
+                            busy = true
+                            errorMessage = null
+                            scope.launch {
+                                val inventory = withContext(ioDispatcher) {
+                                    AndroidLegacyMigrationDiscovery(context).discover()
+                                }
+                                detectedStores = LegacyInventory.fromInventory(inventory)
+                                var succeeded = false
+                                if (resolvedMigrator != null) {
+                                    // Always execute explicit idempotent runMigration (even for Re-run Import)
+                                    when (val result = resolvedMigrator.runMigration(inventory)) {
+                                        is AndroidUpgradeResult.Completed -> {
+                                            upgradeOutcome = result.outcome
+                                            fullReport = result.outcome.report
+                                            verification = result.outcome.verification
+                                            journal = result.outcome.journal
+                                            isCompleted = true
+                                            errorMessage = null
+                                            succeeded = true
+                                        }
+                                        is AndroidUpgradeResult.Failed -> {
+                                            errorMessage = localizedMigrationFailureMessage(result.failure, strings)
+                                        }
+                                        AndroidUpgradeResult.NotNeeded -> {
+                                            val ver = runCatching {
+                                                resolvedMigrator.verifyCurrentMigration(inventory.paths)
+                                            }.getOrNull()
+                                            if (ver != null) verification = ver
+                                            journal = runCatching {
+                                                resolvedMigrator.loadJournal()
+                                            }.getOrDefault(journal)
+                                            isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
+                                        }
+                                    }
+                                } else if (resolvedRunner != null) {
+                                    val res = resolvedRunner.migrateFullAndroid(inventory.paths)
+                                    res.onSuccess { report ->
+                                        fullReport = report
+                                        isCompleted = resolvedRunner.isCompleted()
+                                        journal = resolvedRunner.journal()
+                                        errorMessage = null
+                                        succeeded = true
+                                    }.onFailure { err ->
+                                        errorMessage = localizedMigrationFailureMessage(
+                                            failure = AndroidUpgradeFailure.MigrationFailed(
+                                                message = err.message ?: err.javaClass.simpleName,
+                                                cause = err,
+                                            ),
+                                            strings = strings,
+                                        )
+                                    }
+                                }
+                                if (succeeded) {
+                                    runCatching { resolvedSettingsBridge?.refreshFromRust() }
+                                    withContext(ioDispatcher) {
+                                        runCatching { resolvedAnalytics?.hydrateConsentFromRust() }
+                                    }
+                                }
+                                busy = false
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.text,
+                            contentColor = colors.background,
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("migration_run_button"),
+                    ) {
+                        if (isActionBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.background,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = if (isCompleted) {
+                                loc("Re-run Import", "إعادة الاستيراد")
+                            } else {
+                                loc("Run Import", "بدء الاستيراد")
+                            },
+                            style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
+                        )
+                    }
+
+                    OutlinedButton(
+                        enabled = !isActionBusy,
+                        onClick = {
+                            busy = true
+                            errorMessage = null
+                            scope.launch {
+                                val paths = withContext(ioDispatcher) {
+                                    LegacyInventory.buildAndroidMigrationPaths(context)
+                                }
+                                if (resolvedMigrator != null) {
+                                    runCatching { resolvedMigrator.verifyCurrentMigration(paths) }
+                                        .onSuccess { report ->
+                                            verification = report
+                                            journal = runCatching {
+                                                resolvedMigrator.loadJournal()
+                                            }.getOrDefault(journal)
+                                        }
+                                        .onFailure { err ->
+                                            errorMessage = localizedMigrationFailureMessage(
+                                                failure = AndroidUpgradeFailure.VerificationError(
+                                                    detail = err.message ?: err.javaClass.simpleName,
+                                                    cause = err,
+                                                ),
+                                                strings = strings,
+                                            )
+                                        }
+                                } else if (resolvedRunner != null) {
+                                    val res = resolvedRunner.verifyAndroidMigration(paths)
+                                    res.onSuccess { report ->
+                                        verification = report
+                                        journal = resolvedRunner.journal()
+                                    }.onFailure { err ->
+                                        errorMessage = localizedMigrationFailureMessage(
+                                            failure = AndroidUpgradeFailure.VerificationError(
+                                                detail = err.message ?: err.javaClass.simpleName,
+                                                cause = err,
+                                            ),
+                                            strings = strings,
+                                        )
+                                    }
+                                }
+                                busy = false
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("migration_verify_button"),
+                    ) {
+                        Icon(
+                            imageVector = SettingsVectors.DocCheck,
+                            contentDescription = null,
+                            tint = colors.text,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = loc("Verify", "تحقق"),
+                            style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
+                            color = colors.text,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .testTag("migration_error_banner"),
+                shape = RoundedCornerShape(12.dp),
+                color = SettingsTokens.DestructiveRed.copy(alpha = 0.12f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = SettingsVectors.AlertCircle,
+                        contentDescription = null,
+                        tint = SettingsTokens.DestructiveRed,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        style = Bayaan.type.style(13f, FontWeight.Medium),
+                        color = SettingsTokens.DestructiveRed,
+                    )
+                }
+            }
+        }
+
+        // Verified 10-stage diagnostics card powered directly by AndroidUpgradeOutcome
+        upgradeOutcome?.let { outcome ->
+            Spacer(Modifier.height(12.dp))
+            AndroidMigrationDiagnosticsCard(
+                outcome = outcome,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+
+        // Full Rust FfiRnV2FullMigrationReport breakdown
+        fullReport?.let { report ->
+            val totalFormatted = strings.formatNumber(report.totalRecordsImported())
+            SettingsSection(
+                title = loc("Import Report ($totalFormatted records)", "تقرير الاستيراد ($totalFormatted سجل)"),
+                useTertiaryHeader = true,
+                modifier = Modifier.testTag("migration_full_report_section"),
+            ) {
+                val rows = listOf(
+                    strings.get("common:terms.bookmarks") to report.bookmarksImported.toInt(),
+                    strings.get("collection:collectionScreen.notes") to report.notesImported.toInt(),
+                    loc("Highlights", "التظليلات") to report.highlightsImported.toInt(),
+                    strings.get("common:terms.playlists") to report.playlistsImported.toInt(),
+                    loc("Playlist items", "عناصر قوائم التشغيل") to report.playlistItemsImported.toInt(),
+                    loc("Reading progress", "تقدّم القراءة") to report.readingProgressImported.toInt(),
+                    loc("Listening history", "سجل الاستماع") to report.listeningHistoryImported.toInt(),
+                    strings.get("collection:favoriteRecitersScreen.title") to report.favoriteRecitersImported.toInt(),
+                    strings.get("collection:collectionScreen.loved") to report.favoriteSurahsImported.toInt(),
+                    loc("Favorite adhkar", "الأذكار المفضلة") to report.favoriteAdhkarImported.toInt(),
+                    loc("Tasbih counts", "عدادات التسبيح") to report.tasbihCountsImported.toInt(),
+                    strings.get("common:terms.uploads") to report.userUploadsImported.toInt(),
+                    strings.get("common:terms.downloads") to report.downloadsImported.toInt(),
+                    loc("Preferences", "التفضيلات") to report.preferencesImported.toInt(),
+                    loc("Cached timestamps", "التوقيتات المخزّنة") to report.timestampsCachedSurahsImported.toInt(),
+                    strings.get("common:terms.translations") to report.translationEditionsImported.toInt(),
+                    strings.get("common:terms.tafaseer") to report.tafaseerEditionsImported.toInt(),
+                    loc("Search history", "سجل البحث") to report.searchHistoryImported.toInt(),
+                    loc("Reciter merges applied", "عمليات دمج القرّاء") to report.reciterMergesApplied.toInt(),
+                    loc("Widget tasbeeh drained", "تسبيحات الأدوات المستوردة") to report.widgetPendingTasbeehDrained.toInt(),
+                    loc("Skipped invalid", "العناصر غير الصالحة المتخطاة") to report.skippedInvalid.toInt(),
+                )
+                rows.forEachIndexed { idx, (label, count) ->
+                    SettingsRow(
+                        title = label,
+                        value = strings.formatNumber(count),
+                    )
+                    if (idx < rows.lastIndex) GroupedDivider()
+                }
+            }
+        }
+
+        // Verification Report
+        verification?.let { ver ->
+            SettingsSection(
+                title = if (ver.passed) {
+                    loc("Verification Passed", "نجح التحقق")
+                } else {
+                    loc("Verification Mismatches", "فروقات في التحقق")
+                },
+                useTertiaryHeader = true,
+                modifier = Modifier.testTag("migration_verification_section"),
+            ) {
+                SettingsRow(
+                    title = loc("Journal stages", "مراحل السجل"),
+                    value = "${strings.formatNumber(ver.journalStagesCompleted.toLong())}/${strings.formatNumber(ver.journalStagesTotal.toLong())}",
+                )
+                GroupedDivider()
+                SettingsRow(
+                    title = loc("Verification checksum", "بصمة التحقق"),
+                    subtitle = ver.verificationChecksum,
+                )
+                GroupedDivider()
+                val mp3Count = strings.formatNumber(ver.mediaContinuity.downloadedMp3FilesFound.toLong())
+                val qcfCount = strings.formatNumber(ver.mediaContinuity.qcfV4FontsPreserved.toLong())
+                val uploadCount = strings.formatNumber(ver.mediaContinuity.userRecitationFilesFound.toLong())
+                val partCount = strings.formatNumber(ver.mediaContinuity.stalePartFilesDetected.toLong())
+                val uploadsLabel = strings.get("common:terms.uploads")
+                SettingsRow(
+                    title = loc("Media continuity", "استمرارية الوسائط"),
+                    subtitle = loc(
+                        "Audio MP3s: $mp3Count · QCF v4 fonts: $qcfCount · $uploadsLabel: $uploadCount · Stale .part: $partCount",
+                        "ملفات الصوت: $mp3Count · خطوط المصحف: $qcfCount · $uploadsLabel: $uploadCount · ملفات غير مكتملة: $partCount",
+                    ),
+                )
+                ver.categories.forEach { cat ->
+                    GroupedDivider()
+                    SettingsRow(
+                        title = localizedVerificationCategoryLabel(cat.category, strings),
+                        subtitle = localizeMigrationNote(cat.note, cat.passed, isArabic),
+                        value = formatMigrationCountTransition(
+                            sourceCount = cat.sourceCount.toLong(),
+                            migratedCount = cat.migratedCount.toLong(),
+                            strings = strings,
+                        ),
+                        destructive = !cat.passed,
+                    )
+                }
+            }
+        }
+
+        // Detected legacy stores on disk
+        if (detectedStores.isNotEmpty()) {
+            SettingsSection(
+                title = loc("Detected Legacy Stores", "المخازن السابقة المكتشفة"),
+                useTertiaryHeader = true,
+            ) {
+                detectedStores.forEachIndexed { idx, store ->
+                    SettingsRow(
+                        title = store.label,
+                        subtitle = store.localizedDescription(isArabic),
+                        icon = SettingsVectors.Database,
+                        iconSize = 20.dp,
+                        value = StorageCalculator.formatBytesLocalized(
+                            bytes = store.sizeBytes.coerceAtLeast(0L).toULong(),
+                            engine = resolvedEngine,
+                            strings = strings,
+                        ),
+                    )
+                    if (idx < detectedStores.lastIndex) GroupedDivider()
+                }
+            }
+        }
+
+        // Journal entries
+        if (journal.isNotEmpty()) {
+            SettingsSection(
+                title = loc("Migration Journal", "سجل النقل"),
+                useTertiaryHeader = true,
+            ) {
+                journal.forEachIndexed { idx, entry ->
+                    val rowsCount = strings.formatNumber(entry.rowsImported.toLong())
+                    val schemaVer = strings.formatNumber(entry.schemaVersion.toLong())
+                    SettingsRow(
+                        title = localizedMigrationStageLabel(entry.stage, strings),
+                        subtitle = loc(
+                            "v$schemaVer · $rowsCount rows · ${entry.checksum.take(12)}",
+                            "إصدار $schemaVer · $rowsCount صف · ${entry.checksum.take(12)}",
+                        ),
+                        value = localizedMigrationJournalStatus(entry.status, isArabic),
+                    )
+                    if (idx < journal.lastIndex) GroupedDivider()
+                }
+            }
+        }
+    }
+}
+
+/** Localizes technical Rust category verification notes so English diagnostics never leak in Arabic RTL. */
+internal fun localizeMigrationNote(rawNote: String?, passed: Boolean, isArabic: Boolean): String? {
+    val trimmed = rawNote?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    if (!isArabic) return trimmed
+    return if (passed) null else "عدم تطابق في عدد السجلات"
+}

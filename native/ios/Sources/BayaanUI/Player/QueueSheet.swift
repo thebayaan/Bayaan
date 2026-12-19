@@ -1,0 +1,580 @@
+import BayaanCoreModels
+import SwiftUI
+
+/// Drag-reorderable playback queue sheet matching `QueuePane.tsx` & `QueueList.tsx`:
+/// Up Next header with Repeat, Shuffle Up Next, and Clear chips; Now Playing row;
+/// drag-reorderable Up Next rows with swipe delete & `•••` menu; collapsible Played section.
+public struct QueueSheet: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    public let player: BayaanAudioPlayer
+    public let onGoToReciter: ((String) -> Void)?
+
+    public init(
+        player: BayaanAudioPlayer,
+        onGoToReciter: ((String) -> Void)? = nil
+    ) {
+        self.player = player
+        self.onGoToReciter = onGoToReciter
+    }
+
+    public var body: some View {
+        let engineRef = player.ambientMixer.localizationEngine
+        let upNextCount = max(0, player.queueTracks.count - Int(player.playbackState.queueIndex) - 1)
+        let totalLabel = BayaanPlayerStudyL10n.tPlural(
+            "common:counts.tracks",
+            count: player.queueTracks.count,
+            engine: engineRef,
+            language: language,
+            enOne: "{{count}} track",
+            enOther: "{{count}} tracks",
+            arZero: "لا توجد مقاطع",
+            arOne: "مقطع واحد",
+            arTwo: "مقطعان",
+            arFew: "{{count}} مقاطع",
+            arMany: "{{count}} مقطعًا",
+            arOther: "{{count}} مقطع"
+        )
+        let upNextTitle = BayaanPlayerStudyL10n.t(
+            "player:queue.upNext",
+            engine: engineRef,
+            language: language,
+            en: "Up Next",
+            ar: "التالي"
+        )
+        let subtitle = player.queueTracks.isEmpty
+            ? BayaanPlayerStudyL10n.t("player:queue.empty", engine: engineRef, language: language, en: "Queue is empty", ar: "قائمة الانتظار فارغة")
+            : "\(totalLabel) · \(ListeningFormatting.localizeDigits("\(upNextCount)", language: language)) \(upNextTitle)"
+
+        PlayerFlushActionSheet(
+            title: BayaanPlayerStudyL10n.t("common:terms.queue", engine: engineRef, language: language, en: "Queue", ar: "قائمة الانتظار"),
+            subtitle: subtitle,
+            fixedHeightFraction: 0.85,
+            usesScrollFallback: false
+        ) {
+            PlayerQueueListView(
+                player: player,
+                topInset: 4,
+                bottomInset: 24,
+                onGoToReciter: onGoToReciter
+            )
+        }
+    }
+}
+
+/// Shared reorderable queue view used inside `FullPlayerView` (inline Queue toggle),
+/// `QueueSheet`, and iPad `TabletPlayerLayout`'s Queue Pane (with external `showPlayed` binding
+/// so rotating across the 900pt breakpoint preserves Played disclosure state!).
+public struct PlayerQueueListView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    public let player: BayaanAudioPlayer
+    public let topInset: CGFloat
+    public let bottomInset: CGFloat
+    public let onGoToReciter: ((String) -> Void)?
+
+    @State private var localShowPlayed: Bool = false
+    private let externalShowPlayed: Binding<Bool>?
+
+    public init(
+        player: BayaanAudioPlayer,
+        topInset: CGFloat = 0,
+        bottomInset: CGFloat = 0,
+        showPlayed: Binding<Bool>? = nil,
+        onGoToReciter: ((String) -> Void)? = nil
+    ) {
+        self.player = player
+        self.topInset = topInset
+        self.bottomInset = bottomInset
+        self.externalShowPlayed = showPlayed
+        self.onGoToReciter = onGoToReciter
+    }
+
+    private var showPlayedBinding: Binding<Bool> {
+        externalShowPlayed ?? $localShowPlayed
+    }
+
+    private struct IndexedTrack: Identifiable {
+        let queueIndex: Int
+        let occurrenceKey: String
+        let track: AudioTrack
+
+        var id: String { occurrenceKey }
+    }
+
+    private func keyedSlice(_ tracks: [AudioTrack], startIndex: Int, endExclusive: Int) -> [IndexedTrack] {
+        guard startIndex < endExclusive, startIndex >= 0, endExclusive <= tracks.count else { return [] }
+        var seen: [String: Int] = [:]
+        var out: [IndexedTrack] = []
+        for idx in startIndex..<endExclusive {
+            let track = tracks[idx]
+            let count = seen[track.id, default: 0]
+            seen[track.id] = count + 1
+            out.append(
+                IndexedTrack(
+                    queueIndex: idx,
+                    occurrenceKey: "\(track.id)#\(count)",
+                    track: track
+                )
+            )
+        }
+        return out
+    }
+
+    private var localizationEngine: (any BayaanEngineProtocol)? {
+        player.ambientMixer.localizationEngine
+    }
+
+    private func tr(_ key: String, en: String, ar: String) -> String {
+        BayaanPlayerStudyL10n.t(key, engine: localizationEngine, language: language, en: en, ar: ar)
+    }
+
+    private var repeatChipLabel: String {
+        switch player.playbackState.repeatMode {
+        case .off:
+            return tr("player:a11y.repeat", en: "Repeat", ar: "التكرار")
+        case .all:
+            return tr("player:queue.repeatAll", en: "Repeat All", ar: "تكرار الكل")
+        case .one:
+            return tr("player:queue.repeatOne", en: "Repeat One", ar: "تكرار واحد")
+        case .ayahRange:
+            return tr("sheets:repeat.range", en: "Play the range", ar: "تكرار النطاق")
+        }
+    }
+
+    public var body: some View {
+        let tracks = player.queueTracks
+        let currentIndex = tracks.isEmpty ? -1 : min(max(0, Int(player.playbackState.queueIndex)), tracks.count - 1)
+        let currentTrack = currentIndex >= 0 ? tracks[currentIndex] : nil
+        let upNext = currentIndex >= 0
+            ? keyedSlice(tracks, startIndex: currentIndex + 1, endExclusive: tracks.count)
+            : []
+        let played = currentIndex > 0
+            ? keyedSlice(tracks, startIndex: 0, endExclusive: currentIndex)
+            : []
+
+        if tracks.isEmpty {
+            VStack(spacing: 12) {
+                BayaanIconView(.queue, size: 32, color: theme.textSecondary)
+                Text(tr("player:queue.empty", en: "Queue is empty", ar: "قائمة الانتظار فارغة"))
+                    .font(BayaanFont.ui(size: 16, weight: .semibold, language: language))
+                    .foregroundStyle(theme.text)
+                Text(
+                    language == .ar
+                        ? "اختر سورة أو قارئًا لبدء الاستماع."
+                        : "Select a surah or reciter to start listening."
+                )
+                    .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.top, topInset)
+            .padding(.bottom, bottomInset)
+            .accessibilityIdentifier("queue_empty_state")
+        } else {
+            List {
+                // Header: Up Next count + Repeat / Shuffle / Clear chips (`QueuePane.tsx:494-536`)
+                queueHeaderSection(upNextCount: upNext.count)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+
+                // Now Playing section (inert tap while playing/paused; playable when ended)
+                if let currentTrack {
+                    Section {
+                        nowPlayingRow(track: currentTrack, index: currentIndex)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 6, trailing: 12))
+                    } header: {
+                        sectionOverline(
+                            BayaanPlayerStudyL10n.sectionTitle(
+                                tr("player:queue.nowPlaying", en: "Now Playing", ar: "قيد التشغيل"),
+                                language: language
+                            )
+                        )
+                    }
+                }
+
+                // Up Next reorderable section
+                Section {
+                    if upNext.isEmpty {
+                        Text(tr("player:queue.nothingNext", en: "Nothing up next", ar: "لا يوجد شيء تالٍ"))
+                            .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.vertical, 8)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .accessibilityIdentifier("queue_nothing_next")
+                    } else {
+                        ForEach(upNext) { item in
+                            queueRow(item: item, currentIndex: currentIndex, isPlayed: false)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                        }
+                        .onMove { sourceOffsets, destinationOffset in
+                            let base = currentIndex + 1
+                            var shifted = IndexSet()
+                            for offset in sourceOffsets {
+                                shifted.insert(base + offset)
+                            }
+                            player.moveQueueTracks(fromOffsets: shifted, toOffset: base + destinationOffset)
+                        }
+                    }
+                } header: {
+                    sectionOverline(
+                        BayaanPlayerStudyL10n.sectionTitle(
+                            tr("player:queue.upNext", en: "Up Next", ar: "التالي"),
+                            language: language
+                        )
+                    )
+                }
+
+                // Collapsible Played disclosure section (`QueuePane.tsx:558-591`)
+                if !played.isEmpty {
+                    Section {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                showPlayedBinding.wrappedValue.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: showPlayedBinding.wrappedValue ? "chevron.down" : "chevron.forward")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(theme.textSecondary)
+                                Text("\(tr("player:queue.played", en: "Played", ar: "تم تشغيلها")) (\(ListeningFormatting.localizeDigits("\(played.count)", language: language)))")
+                                    .font(BayaanFont.ui(size: 14, weight: .semibold, language: language))
+                                    .foregroundStyle(theme.textSecondary)
+                                Spacer()
+                            }
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                        .accessibilityIdentifier("queue_played_disclosure")
+
+                        if showPlayedBinding.wrappedValue {
+                            ForEach(played) { item in
+                                queueRow(item: item, currentIndex: currentIndex, isPlayed: true)
+                                    .opacity(0.55)
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, topInset, for: .scrollContent)
+            .contentMargins(.bottom, bottomInset, for: .scrollContent)
+        }
+    }
+
+    private func queueHeaderSection(upNextCount: Int) -> some View {
+        let repeatActive = player.playbackState.repeatMode != .off
+        let canShuffle = upNextCount >= 2
+        let canClear = upNextCount > 0
+        let countLabel = BayaanPlayerStudyL10n.tPlural(
+            "common:counts.tracks",
+            count: upNextCount,
+            engine: localizationEngine,
+            language: language,
+            enOne: "{{count}} track",
+            enOther: "{{count}} tracks",
+            arZero: "لا توجد مقاطع",
+            arOne: "مقطع واحد",
+            arTwo: "مقطعان",
+            arFew: "{{count}} مقاطع",
+            arMany: "{{count}} مقطعًا",
+            arOther: "{{count}} مقطع"
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(tr("player:panes.queue", en: "Queue", ar: "قائمة الانتظار"))
+                    .font(BayaanFont.ui(size: 28, weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                Text(countLabel)
+                    .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                Spacer()
+                Button {
+                    player.clearUpNext()
+                } label: {
+                    Text(tr("common:actions.clear", en: "Clear", ar: "مسح"))
+                        .font(BayaanFont.ui(size: 14, weight: .semibold, language: language))
+                        .foregroundStyle(canClear ? theme.readableAccent() : theme.textSecondary.opacity(0.4))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canClear)
+                .accessibilityLabel(tr("player:queue.clearUpNext", en: "Clear Up Next", ar: "مسح التالي"))
+                .accessibilityIdentifier("queue_clear_up_next")
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    player.cycleRepeatMode()
+                } label: {
+                    HStack(spacing: 6) {
+                        BayaanIconView(
+                            player.playbackState.repeatMode == .one ? .repeatOne : .repeat,
+                            size: 15,
+                            color: repeatActive ? theme.readableAccent() : theme.text
+                        )
+                        Text(repeatChipLabel)
+                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .foregroundStyle(repeatActive ? theme.readableAccent() : theme.text)
+                    }
+                    .frame(height: 32)
+                    .padding(.horizontal, 12)
+                    .background(
+                        repeatActive
+                            ? theme.readableAccent().opacity(0.12)
+                            : theme.text.opacity(0.06),
+                        in: Capsule()
+                    )
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+                .accessibilityIdentifier("queue_repeat_chip")
+
+                Button {
+                    player.shuffleUpNext(source: player.playbackState.activeSource ?? .main)
+                } label: {
+                    HStack(spacing: 6) {
+                        BayaanIconView(
+                            .shuffle,
+                            size: 15,
+                            color: canShuffle ? theme.text : theme.textSecondary.opacity(0.4)
+                        )
+                        Text(tr("common:actions.shuffle", en: "Shuffle", ar: "تشغيل عشوائي"))
+                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .foregroundStyle(canShuffle ? theme.text : theme.textSecondary.opacity(0.4))
+                    }
+                    .frame(height: 32)
+                    .padding(.horizontal, 12)
+                    .background(theme.text.opacity(0.06), in: Capsule())
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+                .disabled(!canShuffle)
+                .opacity(canShuffle ? 1.0 : 0.45)
+                .accessibilityIdentifier("queue_shuffle_chip")
+
+                Spacer()
+            }
+        }
+    }
+
+    private func sectionOverline(_ title: String) -> some View {
+        Text(title)
+            .font(BayaanFont.ui(size: 11, weight: .bold, language: language))
+            .tracking(BayaanTypographyRegistry.safeTracking(0.6, for: language))
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, 4)
+    }
+
+    private func nowPlayingRow(track: AudioTrack, index: Int) -> some View {
+        let queueEnded = player.playbackState.status == .ended
+        let inert = !queueEnded
+        let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
+
+        return HStack(spacing: 12) {
+            Button {
+                guard !inert else { return }
+                player.jumpToQueueIndex(index, autoPlay: true)
+            } label: {
+                HStack(spacing: 12) {
+                    queueArtwork(for: track, size: 56, cornerRadius: 12)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayTitle)
+                            .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                            .foregroundStyle(theme.readableAccent())
+                            .lineLimit(1)
+                        Text(rowSubtitle(for: track))
+                            .font(BayaanFont.ui(size: 12.5, weight: .medium, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(inert)
+            .accessibilityIdentifier("queue_now_playing_row")
+
+            PlayerNowPlayingIndicator(
+                isPlaying: player.isActivelyPlaying,
+                surahId: track.surah.map(Int.init)
+            )
+            .frame(width: 32, height: 32)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func queueRow(item: IndexedTrack, currentIndex: Int, isPlayed: Bool) -> some View {
+        let track = item.track
+        let idx = item.queueIndex
+        let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
+        let displayArtist = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
+        let removeLabel = tr("common:actions.remove", en: "Remove", ar: "إزالة")
+        // Insertion slot immediately after `currentIndex` for BOTH Played (`idx < currentIndex`)
+        // and Up Next (`idx > currentIndex`): `moveQueueTracks` converts `toOffset > from` into
+        // `destIndex = currentIndex`, which shifts `currentIndex` down by 1 in Rust `reorder`
+        // so the moved track lands at `newCurrentIndex + 1` (exact Play Next position).
+        let nextSlot = currentIndex + 1
+
+        var rowOptions: [CollectionOptionItem] = [
+            CollectionOptionItem(
+                id: "playNow",
+                label: tr("sheets:options.playNow", en: "Play Now", ar: "تشغيل الآن"),
+                systemImage: "play"
+            ) {
+                player.jumpToQueueIndex(idx, autoPlay: true)
+            },
+        ]
+        if idx != nextSlot {
+            rowOptions.append(
+                CollectionOptionItem(
+                    id: "playNext",
+                    label: tr("player:queue.playNext", en: "Play Next", ar: "تشغيل تاليًا"),
+                    systemImage: "text.line.first.and.arrowtriangle.forward"
+                ) {
+                    player.moveQueueTracks(fromOffsets: IndexSet(integer: idx), toOffset: nextSlot)
+                }
+            )
+        }
+        if let reciterId = track.reciterId, !reciterId.isEmpty, let onGoToReciter {
+            rowOptions.append(
+                CollectionOptionItem(
+                    id: "reciter",
+                    label: tr("sheets:options.goToReciter", en: "Go to Reciter", ar: "الانتقال إلى القارئ"),
+                    systemImage: "person"
+                ) {
+                    onGoToReciter(reciterId)
+                }
+            )
+        }
+        rowOptions.append(
+            CollectionOptionItem(
+                id: "remove",
+                label: removeLabel,
+                systemImage: "trash",
+                isDestructive: true
+            ) {
+                player.removeQueueTrack(at: idx)
+            }
+        )
+
+        let menuPayload = CollectionOptionsPayload(
+            title: displayTitle,
+            subtitle: displayArtist,
+            options: rowOptions
+        )
+        let moreForLabel = BayaanPlayerStudyL10n.tWith(
+            "player:queue.moreFor",
+            params: [TranslationParam(key: "title", value: displayTitle)],
+            engine: localizationEngine,
+            language: language,
+            en: "More options for {{title}}",
+            ar: "خيارات إضافية لـ {{title}}"
+        )
+
+        return HStack(spacing: 12) {
+            Button {
+                player.jumpToQueueIndex(idx, autoPlay: true)
+            } label: {
+                HStack(spacing: 12) {
+                    queueArtwork(for: track, size: 48, cornerRadius: 10)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayTitle)
+                            .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                            .foregroundStyle(theme.text)
+                            .lineLimit(1)
+                        Text(rowSubtitle(for: track))
+                            .font(BayaanFont.ui(size: 12.5, weight: .medium, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("queue_row_\(idx)")
+
+            CollectionOptionsMenu(
+                payload: menuPayload,
+                trigger: .tap,
+                accessibilityLabel: moreForLabel,
+                accessibilityIdentifier: "queue_row_more_\(idx)"
+            ) {
+                BayaanIconView(.moreHorizontal, size: 17, color: theme.textSecondary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+
+            if !isPlayed {
+                BayaanIconView(.menu, size: 16, color: theme.text.opacity(0.35))
+                    .frame(width: 24, height: 36)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                player.removeQueueTrack(at: idx)
+            } label: {
+                Label(removeLabel, systemImage: "trash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func queueArtwork(for track: AudioTrack, size: CGFloat, cornerRadius: CGFloat) -> some View {
+        let palette = SurahMeshPalettes.palette(forSurah: Int(track.surah ?? 1))
+        let px = max(96, Int((size * 3).rounded()))
+        BayaanAsyncReciterPortraitView(
+            artistName: track.artist,
+            artworkUrl: track.artworkUrl,
+            maxPixelSize: px
+        ) {
+            SurahGradientMesh(palette: palette, isDark: theme.isDarkMode, intensity: 1.5)
+                .overlay {
+                    BayaanIconView(.quran, size: 16, color: theme.text.opacity(0.75))
+                }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(theme.text.opacity(0.12), lineWidth: 0.5)
+                .allowsHitTesting(false)
+        )
+    }
+
+    private func rowSubtitle(for track: AudioTrack) -> String {
+        let artist = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
+        if !track.subtitle.isEmpty, track.subtitle != track.artist, track.subtitle != artist {
+            if language == .ar, track.surah != nil {
+                let resolved = player.resolvedRewayah(for: track)
+                let rwLabel = BayaanPlayerStudyL10n.shortRewayah(resolved.rewayah, engine: localizationEngine, language: .ar)
+                return "\(artist) · \(rwLabel)"
+            }
+            return "\(artist) · \(track.subtitle)"
+        }
+        return artist
+    }
+}

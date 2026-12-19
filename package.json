@@ -59,8 +59,16 @@
       "^@tilawa/core-v1/react-native$": "<rootDir>/node_modules/@tilawa/core-v1/dist/react-native.js"
     },
     "modulePathIgnorePatterns": [
+      "<rootDir>/native",
       "<rootDir>/scripts/recitation-bench/.out",
       "<rootDir>/scripts/recitation-bench/tilawa1/.out"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/native/"
+    ],
+    "watchPathIgnorePatterns": [
+      "<rootDir>/native/"
     ],
     "transformIgnorePatterns": [
       "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@tilawa))",

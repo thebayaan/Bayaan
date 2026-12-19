@@ -1,0 +1,21 @@
+# Staged Android APK assets populated locally by scripts/stage-android-assets.sh.
+# Never commit large binary SQLite databases, fonts, audio, images, or bulk JSON bundles to Git.
+databases/
+fonts/
+locales/
+data/
+licenses/
+audio/
+reciter-images/
+adhkar-images/
+asset-manifest.json
+*.db
+*.ttf
+*.otf
+*.json
+*.mp3
+*.png
+*.jpg
+*.jpeg
+*.webp
+!.gitignore

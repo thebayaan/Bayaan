@@ -1,0 +1,209 @@
+import BayaanCoreModels
+import SwiftUI
+
+// MARK: - Playback Failure Notice & Rewayah Switch / Fallback Toasts
+
+/// Inline / floating toast banner matching `PlaybackFailureNotice.tsx`, `rewayahFallbackNotice.ts`,
+/// `usePlayingRewayahObserver.ts`, and `MushafPlayerBar.tsx` (`audio_contract_reference.json:701-764`).
+///
+/// Renders:
+/// - **Playback Failure Notice** (`preset: .error`, `"Couldn't play this recitation"`) with one-tap **Retry** CTA.
+/// - **Rewayah Switch Toast** (`preset: .done`, `"Now reading"` / `"Showing in Hafs"`).
+/// - **Saved Rewayah Fallback Notice** (`preset: .error`, `"Couldn't load {{rewayah}}"` / `"Showing Hafs instead."`).
+/// - **Untracked Surah Notice** (`preset: .none`, `"Verse tracking unavailable"`).
+public struct AudioNoticeToastBanner: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    public let notice: AudioNoticeModel
+    public let onRetry: (() -> Void)?
+    public let onDismiss: () -> Void
+
+    public init(
+        notice: AudioNoticeModel,
+        onRetry: (() -> Void)? = nil,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.notice = notice
+        self.onRetry = onRetry
+        self.onDismiss = onDismiss
+    }
+
+    private var iconName: String? {
+        switch notice.preset {
+        case .done:
+            return "checkmark"
+        case .error:
+            return "xmark"
+        case .none:
+            return nil
+        }
+    }
+
+    private var iconColor: Color {
+        switch notice.preset {
+        case .done:
+            return theme.text
+        case .error:
+            return theme.error
+        case .none:
+            return theme.textSecondary
+        }
+    }
+
+    public var body: some View {
+        // Native iOS SPIndicator / burnt top pill toast (`VISUAL_SPEC_M2_M3_M4.json:1632-1654`)
+        Button {
+            if notice.kind == .playbackFailure, let onRetry {
+                onRetry()
+            } else {
+                onDismiss()
+            }
+        } label: {
+            HStack(spacing: 10) {
+                if let iconName {
+                    Image(systemName: iconName)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(iconColor)
+                }
+
+                VStack(alignment: .center, spacing: 1) {
+                    Text(notice.title)
+                        .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                        .lineLimit(1)
+                        .accessibilityIdentifier(
+                            notice.kind == .playbackFailure
+                                ? "playback_failure_notice"
+                                : "audio_notice_toast"
+                        )
+
+                    if let message = notice.message, !message.isEmpty {
+                        Text(message)
+                            .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(theme.text.opacity(0.08), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: Color.black.opacity(theme.isDarkMode ? 0.35 : 0.12), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(notice.title)
+        .accessibilityHint(
+            notice.kind == .playbackFailure
+                ? (language == .ar ? "اضغط لإعادة محاولة التشغيل" : "Tap to retry playback")
+                : (language == .ar ? "اضغط للإغلاق" : "Tap to dismiss")
+        )
+    }
+}
+
+// MARK: - Playback Failure Notice & Playing Rewayah Observer Host
+
+/// Mountable overlay host observing Rust-emitted `player.activeNotice` & `player.playbackFailureMessage`
+/// (`PlaybackFailureNotice`, `playingRewayahSwitch`, `playingRewayahFallbackToHafs`,
+/// `savedRewayahFallback`, and `mushafUntrackedSurah`) with auto-dismissal and one-tap Retry.
+///
+/// Zero rewayah-observation logic is duplicated in Swift; Rust's `UnifiedAudioState` is the sole
+/// authority for track-switch and fallback notices (`usePlayingRewayahObserver.ts` parity).
+public struct PlayerNoticesOverlayHost: View {
+    @Environment(\.bayaanLanguage) private var language
+
+    public let player: BayaanAudioPlayer
+    public let engine: any BayaanEngineProtocol
+
+    @State private var autoDismissTask: Task<Void, Never>?
+
+    public init(player: BayaanAudioPlayer, engine: any BayaanEngineProtocol) {
+        self.player = player
+        self.engine = engine
+    }
+
+    private var displayedNotice: AudioNoticeModel? {
+        if let active = player.activeNotice {
+            return active
+        }
+        if let failureMsg = player.playbackFailureMessage, !failureMsg.isEmpty {
+            return AudioNoticeModel(
+                kind: .playbackFailure,
+                preset: .error,
+                title: BayaanPlayerStudyL10n.t(
+                    "player:playback.failedTitle",
+                    engine: engine,
+                    language: language,
+                    en: "Couldn't play this recitation",
+                    ar: "تعذّر تشغيل هذه التلاوة"
+                ),
+                message: failureMsg,
+                dedupeKey: "failure|\(player.playbackFailureCounter)"
+            )
+        }
+        return nil
+    }
+
+    public var body: some View {
+        VStack(spacing: 8) {
+            if let notice = displayedNotice {
+                AudioNoticeToastBanner(
+                    notice: notice,
+                    onRetry: notice.kind == .playbackFailure ? { retryPlayback() } : nil,
+                    onDismiss: { dismissCurrentNotice() }
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .allowsHitTesting(displayedNotice != nil)
+        .animation(.spring(response: 0.30, dampingFraction: 0.84), value: displayedNotice?.id)
+        .onAppear {
+            scheduleAutoDismiss(for: displayedNotice, id: displayedNotice?.id)
+        }
+        .onChange(of: displayedNotice?.id) { _, newId in
+            scheduleAutoDismiss(for: displayedNotice, id: newId)
+        }
+        .onDisappear {
+            autoDismissTask?.cancel()
+            autoDismissTask = nil
+        }
+    }
+
+    private func retryPlayback() {
+        player.dismissActiveNotice()
+        player.dismissPlaybackFailure()
+        let idx = Int(player.playbackState.queueIndex)
+        if player.queueTracks.indices.contains(idx) {
+            player.jumpToQueueIndex(idx, autoPlay: true)
+        } else {
+            player.dispatch(.play)
+        }
+    }
+
+    private func dismissCurrentNotice() {
+        autoDismissTask?.cancel()
+        autoDismissTask = nil
+        player.dismissActiveNotice()
+        player.dismissPlaybackFailure()
+    }
+
+    private func scheduleAutoDismiss(for notice: AudioNoticeModel?, id: String?) {
+        autoDismissTask?.cancel()
+        autoDismissTask = nil
+        guard let notice, let id else { return }
+        // Errors stay visible longer so user can read & tap Retry.
+        let delaySeconds: Double = notice.preset == .error ? 6.0 : 4.0
+        autoDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delaySeconds))
+            guard !Task.isCancelled else { return }
+            if displayedNotice?.id == id {
+                dismissCurrentNotice()
+            }
+        }
+    }
+}

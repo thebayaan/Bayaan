@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bayaan_widget_continue_listening_label">واصل الاستماع</string>
+    <string name="bayaan_widget_continue_listening_desc">استأنف تلاوتك وشاهد ما سيُتلى تالياً.</string>
+    <string name="bayaan_widget_quick_surah_label">سورة سريعة</string>
+    <string name="bayaan_widget_quick_surah_desc">شغّل سورتك المفضلة بنقرة واحدة.</string>
+    <string name="bayaan_widget_pinned_reciter_label">قارئ مثبّت</string>
+    <string name="bayaan_widget_pinned_reciter_desc">شغّل تلاوات قارئك المفضّل بنقرة واحدة.</string>
+    <string name="bayaan_widget_ayah_label">آية اليوم</string>
+    <string name="bayaan_widget_ayah_desc">آية جديدة كل يوم بالخط الرقمي.</string>
+    <string name="bayaan_widget_continue_reading_label">واصل القراءة</string>
+    <string name="bayaan_widget_continue_reading_desc">عُد إلى الصفحة التي كنت تقرأ منها.</string>
+    <string name="bayaan_widget_tasbeeh_label">التسبيح</string>
+    <string name="bayaan_widget_tasbeeh_desc">سبّح دون فتح التطبيق.</string>
+    <string name="bayaan_widget_recently_played_label">المُشغّل مؤخراً</string>
+    <string name="bayaan_widget_recently_played_desc">ارجع بسرعة إلى ما استمعت إليه مؤخراً.</string>
+    <string name="bayaan_widget_library_shelf_label">المكتبة</string>
+    <string name="bayaan_widget_library_shelf_desc">تنزيلاتك أو قائمة تشغيل بنقرة واحدة.</string>
+    <string name="bayaan_widget_bedtime_label">قبل النوم</string>
+    <string name="bayaan_widget_bedtime_desc">استمع إلى سورة قبل النوم مع مؤقت إيقاف.</string>
+    <string name="bayaan_widget_spotlight_label">قارئ اليوم</string>
+    <string name="bayaan_widget_spotlight_desc">تعرّف على قارئ جديد كل يوم.</string>
+    <string name="bayaan_widget_adhkar_label">أذكار الصباح والمساء</string>
+    <string name="bayaan_widget_adhkar_desc">اقرأ أذكار هذا الوقت من اليوم.</string>
+    <string name="bayaan_widget_now_label">بيان الآن</string>
+    <string name="bayaan_widget_now_desc">ما يناسب هذه اللحظة: استماع أو أذكار أو قبل النوم.</string>
+    <string name="bayaan_widget_config_quick_surah_subtitle">اختر ٤ سور وقارئًا اختياريًا</string>
+    <string name="bayaan_widget_config_bedtime_subtitle">استمع إلى تلاوة قبل النوم مع مؤقت إيقاف</string>
+    <string name="bayaan_widget_config_tasbeeh_subtitle">اختر ذكرًا للتسبيح من شاشتك الرئيسية</string>
+    <string name="bayaan_widget_config_pinned_reciter_subtitle">ثبّت قارئك المفضّل على شاشتك الرئيسية</string>
+    <string name="bayaan_widget_config_library_shelf_subtitle">اختر التنزيلات أو قائمة تشغيل لعرضها</string>
+    <string name="bayaan_widget_config_default_reciter">القارئ الافتراضي</string>
+    <string name="bayaan_widget_config_downloads_subtitle">السور المنزّلة دون اتصال</string>
+    <string name="bayaan_widget_config_open_app_adhkar">افتح %1$s مرةً لتحميل الأذكار</string>
+    <string name="bayaan_widget_config_open_app_reciters">افتح %1$s مرةً لتحميل القرّاء</string>
+</resources>
