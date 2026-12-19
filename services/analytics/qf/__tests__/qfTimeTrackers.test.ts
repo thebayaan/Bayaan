@@ -26,10 +26,11 @@ function reader(options: {loaded?: () => boolean} = {}) {
     track: props => sent.push(props),
     getVerseKeysForPage: page =>
       options.loaded && !options.loaded() ? [] : (PAGES[page] ?? []),
+    isCovered: () => false,
     getSettings: () => ({
-      readingMode: 'arabic',
-      rewayahId: 'hafs',
-      mushafRenderer: 'dk_v1',
+      reading_mode: 'arabic',
+      rewayah_id: 'hafs',
+      mushaf_renderer: 'dk_v1',
     }),
   });
   const total = () => sent.reduce((sum, e) => sum + e.duration_seconds, 0);
@@ -99,8 +100,23 @@ describe('quran_reading_time', () => {
     jest.advanceTimersByTime(5_000);
     expect(sent[0]).toMatchObject({
       page_number: 1,
-      ranges: '2:1-2:5,1:1-1:7',
+      surah_number: 1,
+      ranges: '1:1-1:7,2:1-2:5',
     });
+  });
+
+  it('does not borrow the upper page’s surah while the lower page loads', () => {
+    const {timer, sent} = reader();
+    timer.showPages([604, 603]);
+    jest.advanceTimersByTime(5_000);
+    expect(sent).toEqual([]);
+  });
+
+  it('uses the first verse on a page spanning multiple surahs', () => {
+    const {timer, sent} = reader();
+    timer.showPages([604]);
+    jest.advanceTimersByTime(5_000);
+    expect(sent[0]).toMatchObject({page_number: 604, surah_number: 112});
   });
 
   it('forgets pending seconds on reset', () => {
@@ -122,10 +138,11 @@ describe('quran_reading_time', () => {
         if (!page3Loaded) throw new Error('loading');
         return ['2:6', '2:7'];
       },
+      isCovered: () => false,
       getSettings: () => ({
-        readingMode: 'arabic',
-        rewayahId: 'hafs',
-        mushafRenderer: 'dk_v1',
+        reading_mode: 'arabic',
+        rewayah_id: 'hafs',
+        mushaf_renderer: 'dk_v1',
       }),
     });
     timer.showPages([2, 3]);

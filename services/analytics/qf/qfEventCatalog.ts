@@ -71,6 +71,12 @@ export interface QfEventProps {
     rewayah_id: string;
     /** Bayaan's mushaf script and layout, e.g. `dk_v1`. */
     mushaf_renderer: string;
+    mushaf_id?: number;
+    bayaan_translation_id?: string;
+    translations?: number[];
+    word_by_word?: boolean;
+    transliteration?: boolean;
+    inline_reflections?: boolean;
   };
   audio_listening_time: QfRecitationProps & {
     duration_seconds: number;

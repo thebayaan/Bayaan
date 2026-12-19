@@ -3,28 +3,28 @@
  * Quran reading time on the mushaf (`quran_reading_time`, standard §5). A
  * one-second tick credits one second to the pages on screen while the app is
  * in the foreground, the reader is the focused screen and the pages' text has
- * loaded. Seconds are kept per bucket (pages, mode, rewayah, script) and sent
+ * loaded. Seconds are kept per bucket (pages and display settings) and sent
  * every 5 seconds, and when counting stops (app leaves the foreground, the
  * reader is covered or closed). There is no idle timeout.
  */
-import type {QfEventProps, QfReadingMode} from './qfEventCatalog';
+import type {QfEventProps} from './qfEventCatalog';
 
 export const READING_TICK_MS = 1_000;
 export const READING_FLUSH_MS = 5_000;
 
 type ReadingProps = QfEventProps['quran_reading_time'];
 
-export interface QfReaderSettings {
-  readingMode: QfReadingMode;
-  rewayahId: string;
-  mushafRenderer: string;
-}
+export type QfReaderSettings = Omit<
+  ReadingProps,
+  'duration_seconds' | 'page_number' | 'surah_number' | 'ranges'
+>;
 
 export interface QfReadingTimerDeps {
   track(props: ReadingProps): void;
   /** Hafs verse keys on a page, in order; empty while it loads. */
   getVerseKeysForPage(page: number): string[];
   getSettings(): QfReaderSettings;
+  isCovered(): boolean;
 }
 
 export interface QfReadingTimer {
@@ -85,9 +85,10 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
         if (pageKeys.length === 0) complete = false;
         keys.push(...pageKeys);
       } catch {
-        // Data still loading: this page counts nothing yet.
         complete = false;
       }
+      // A spread takes its surah from the lower page, never its neighbour.
+      if (keys.length === 0) return [];
     }
     // Kept only once every shown page has loaded, so a page that loads
     // later in a spread joins the ranges.
@@ -97,6 +98,12 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
 
   function tick(): void {
     if (!counting()) return;
+    // Sheets and the full player leave navigation focus unchanged. Keep the
+    // tick alive to detect the last overlay closing, but credit no time.
+    if (deps.isCovered()) {
+      if (ticksSinceFlush > 0) flush();
+      return;
+    }
     ticksSinceFlush += 1;
     credit();
     if (ticksSinceFlush * READING_TICK_MS >= READING_FLUSH_MS) flush();
@@ -106,14 +113,11 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
     const keys = currentVerseKeys();
     // Content that is loading or empty counts nothing (§5.1).
     if (keys.length === 0) return;
-    const settings = deps.getSettings();
     const bucket: Omit<ReadingProps, 'duration_seconds'> = {
-      page_number: Math.min(...pages),
+      page_number: pages[0],
       surah_number: Number(keys[0].split(':')[0]),
       ranges: verseKeysToRanges(keys),
-      reading_mode: settings.readingMode,
-      rewayah_id: settings.rewayahId,
-      mushaf_renderer: settings.mushafRenderer,
+      ...deps.getSettings(),
     };
     const key = JSON.stringify(bucket);
     const existing = buckets.get(key);
@@ -150,13 +154,14 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
 
   return {
     showPages(next) {
+      const ordered = [...next].sort((a, b) => a - b);
       if (
-        next.length === pages.length &&
-        next.every((page, index) => page === pages[index])
+        ordered.length === pages.length &&
+        ordered.every((page, index) => page === pages[index])
       )
         return;
       update(() => {
-        pages = [...next];
+        pages = ordered;
         verseKeys = [];
       });
     },

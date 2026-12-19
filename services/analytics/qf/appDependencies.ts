@@ -5,14 +5,13 @@ import branding from '@/config/branding';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import i18n from '@/i18n';
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
-import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
-import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {readVersionInfo} from '@/utils/appVersion';
 import {getIsTablet} from '@/utils/responsive';
 import type {AnalyticsDependencies} from './index';
 import {analyticsBuildId, readQfAnalyticsConfig} from './qfAnalyticsConfig';
 import {MAX_RANDOM} from './qfIdentity';
+import {readerDependencies} from './qfReaderDependencies'; // @ai
 import {createQfTransport} from './qfTransport';
 
 function device(): string | undefined {
@@ -56,19 +55,7 @@ export function createAnalyticsDependencies(): AnalyticsDependencies | null {
       randomInt,
       uuid: () => Crypto.randomUUID(),
     },
-    reader: {
-      getVerseKeysForPage: page =>
-        mushafVerseMapService.getOrderedVerseKeysForPage(page),
-      getSettings() {
-        const settings = useMushafSettingsStore.getState();
-        return {
-          readingMode:
-            settings.viewMode === 'list' ? 'verse-by-verse' : 'arabic',
-          rewayahId: settings.rewayah,
-          mushafRenderer: settings.mushafRenderer,
-        };
-      },
-    },
+    reader: readerDependencies, // @ai
     getPlaybackRate: () => usePlayerStore.getState().playback.rate,
   };
 }
