@@ -412,7 +412,16 @@ it('reports one mushaf start at native playback, not at load or resume', async (
   player().emit();
   pausedByTheSystem();
   startedByTheSystem();
-  expect(mockTrack).toHaveBeenCalledTimes(1);
+  // @ai-start
+  // The pause and the resume are their own actions, not starts.
+  const names = mockTrack.mock.calls.map(([name]) => name);
+  expect(names.filter(name => name === 'audio_playback_started')).toHaveLength(
+    1,
+  );
+  expect(names).toEqual(
+    expect.arrayContaining(['mushaf_audio_paused', 'mushaf_audio_resumed']),
+  );
+  // @ai-end
   expect(mockTrack).toHaveBeenCalledWith('audio_playback_started', {
     source: 'mushaf',
     surah_number: 2,
