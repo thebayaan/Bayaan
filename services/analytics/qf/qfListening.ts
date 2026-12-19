@@ -31,6 +31,7 @@ import type {
   PlaybackStartedProps,
 } from '../events';
 import type {ListenTrack} from '../ListenSession';
+import type {RangeOf} from './listeningRange';
 import type {QfEventName, QfEventProps} from './qfEventCatalog';
 
 export const LISTENING_FLUSH_MS = 60_000;
@@ -54,11 +55,8 @@ export interface QfListeningDeps {
   getPlaybackRate(): number;
   now(): number;
   flush?(): void;
-  getRange?(
-    track: ListenTrack,
-    startMs: number,
-    endMs: number,
-  ): string | undefined;
+  /** The track's verse timings, when they are loaded now. */
+  rangeOf?(track: ListenTrack): RangeOf | undefined;
 }
 
 interface OpenSegment {
@@ -99,6 +97,18 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
   let timer: ReturnType<typeof setInterval> | null = null;
   /** The track of the latest start, for the rewayah of later events. */
   let current: ListenTrack | null = null;
+  /**
+   * The verse timings of a track, kept from when they were loaded: the
+   * last record of a track is sent once the queue (and with it the
+   * timestamp store) has moved on to the next one.
+   */
+  let timings: {track: ListenTrack; rangeOf: RangeOf} | null = null;
+
+  function keepTimings(track: ListenTrack): void {
+    if (track.ownUpload || timings?.track === track) return;
+    const rangeOf = deps.rangeOf?.(track);
+    if (rangeOf) timings = {track, rangeOf};
+  }
 
   function recitation(surahId: number, reciterId: string) {
     const rewayahId =
@@ -118,9 +128,9 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     if (whole >= 1) {
       const {track, startMs} = segment;
       const endMs = Math.max(startMs, position);
-      const range = track.ownUpload
-        ? undefined
-        : deps.getRange?.(track, startMs, endMs);
+      keepTimings(track);
+      const range =
+        timings?.track === track ? timings.rangeOf(startMs, endMs) : undefined;
       deps.track('audio_listening_time', {
         ...(track.ownUpload
           ? {
@@ -176,6 +186,7 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
       carryMs: 0,
     };
     reportedAt = open.since;
+    keepTimings(track);
     timer = setInterval(checkpointIfDue, LISTENING_CHECK_MS);
   }
 
@@ -230,7 +241,11 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
           return;
         }
         position = reported;
-        if (open) reportedAt = now;
+        if (open) {
+          reportedAt = now;
+          // The timings load after the track starts.
+          keepTimings(open.track);
+        }
       }
       checkpointIfDue();
     },

@@ -3,33 +3,46 @@ import {useTimestampStore} from '@/store/timestampStore';
 import {getRegisteredTimingNumbering} from '@/utils/timestampNumbering';
 import type {ListenTrack} from '../ListenSession';
 
-/** Intersect the file interval with actual verses, not the intro or silence.
- * Follow Along resolves each timing entry to one or more Hafs keys. */
+/** The verses heard between two positions in the file, as `first-last`. */
+export type RangeOf = (startMs: number, endMs: number) => string | undefined;
+
+/**
+ * The track's verse timings, while the timestamp store holds them. The
+ * store follows the queue, so the caller keeps what this returns: the last
+ * record of a track is sent when the queue has already moved on.
+ */
+export function listeningRangeOf(track: ListenTrack): RangeOf | undefined {
+  const {currentTimestampKey, currentSurahTimestamps: entries} =
+    useTimestampStore.getState();
+  if (!entries || currentTimestampKey !== `${track.rewayahId}-${track.surahId}`)
+    return;
+  const numbering = getRegisteredTimingNumbering(entries);
+  if (!numbering || numbering === 'pending' || numbering.mode === 'disabled')
+    return;
+  /** Intersect the file interval with actual verses, not the intro or
+   * silence. Follow Along resolves each timing entry to one or more Hafs
+   * keys. */
+  return (startMs, endMs) => {
+    if (endMs <= startMs) return;
+    let first: string | undefined;
+    let last: string | undefined;
+    for (const entry of entries) {
+      if (entry.timestampFrom >= endMs) break;
+      if (entry.timestampTo <= startMs) continue;
+      const keys = numbering.hafsKeysForEntry(entry.ayahNumber);
+      if (!keys.length) continue;
+      first ??= keys[0];
+      last = keys[keys.length - 1];
+    }
+    return first && last ? `${first}-${last}` : undefined;
+  };
+}
+
+/** The verses heard, from the timings the store holds now. */
 export function listeningRange(
   track: ListenTrack,
   startMs: number,
   endMs: number,
 ): string | undefined {
-  const {currentTimestampKey, currentSurahTimestamps: entries} =
-    useTimestampStore.getState();
-  if (
-    !entries ||
-    endMs <= startMs ||
-    currentTimestampKey !== `${track.rewayahId}-${track.surahId}`
-  )
-    return;
-  const numbering = getRegisteredTimingNumbering(entries);
-  if (!numbering || numbering === 'pending' || numbering.mode === 'disabled')
-    return;
-  let first: string | undefined;
-  let last: string | undefined;
-  for (const entry of entries) {
-    if (entry.timestampFrom >= endMs) break;
-    if (entry.timestampTo <= startMs) continue;
-    const keys = numbering.hafsKeysForEntry(entry.ayahNumber);
-    if (!keys.length) continue;
-    first ??= keys[0];
-    last = keys[keys.length - 1];
-  }
-  return first && last ? `${first}-${last}` : undefined;
+  return listeningRangeOf(track)?.(startMs, endMs);
 }

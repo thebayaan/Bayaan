@@ -1,18 +1,21 @@
 // @ai-generated
 import {ListenSession} from '../../ListenSession';
 import {createQfListening} from '../qfListening';
-import {listeningRange} from '../listeningRange';
+import {listeningRange, listeningRangeOf} from '../listeningRange';
 
+const surah2Timings = {
+  currentTimestampKey: 'warsh-2',
+  currentSurahTimestamps: [
+    {ayahNumber: 1, timestampFrom: 1000, timestampTo: 6000},
+    {ayahNumber: 2, timestampFrom: 6000, timestampTo: 8500},
+  ],
+};
+let mockTimestamps: {
+  currentTimestampKey: string | null;
+  currentSurahTimestamps: typeof surah2Timings.currentSurahTimestamps | null;
+} = surah2Timings;
 jest.mock('@/store/timestampStore', () => ({
-  useTimestampStore: {
-    getState: () => ({
-      currentTimestampKey: 'warsh-2',
-      currentSurahTimestamps: [
-        {ayahNumber: 1, timestampFrom: 1000, timestampTo: 6000},
-        {ayahNumber: 2, timestampFrom: 6000, timestampTo: 8500},
-      ],
-    }),
-  },
+  useTimestampStore: {getState: () => mockTimestamps},
 }));
 jest.mock('@/utils/timestampNumbering', () => ({
   getRegisteredTimingNumbering: () => ({
@@ -35,7 +38,7 @@ function setup() {
   const listener = createQfListening({
     now: () => now,
     getPlaybackRate: () => rate,
-    getRange: listeningRange,
+    rangeOf: listeningRangeOf,
     track: send,
     flush,
   });
@@ -68,7 +71,10 @@ function setup() {
     },
   };
 }
-beforeEach(() => jest.useFakeTimers());
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockTimestamps = surah2Timings;
+});
 afterEach(() => jest.useRealTimers());
 
 it('checks in every minute for eight hours with suspended timers and excludes a call', () => {
@@ -279,5 +285,50 @@ describe('seeks in the app', () => {
       [60, 60, 3],
       [13, 14, 1],
     ]);
+  });
+});
+
+describe('verse range', () => {
+  const noTimings = {currentTimestampKey: null, currentSurahTimestamps: null};
+
+  it('keeps the range of the last record after the queue moved on', () => {
+    const {session, tick, send} = setup();
+    session.start(track, 1000);
+    tick(5000, 6000);
+    // The next track was picked: the store already holds its timings.
+    mockTimestamps = {...surah2Timings, currentTimestampKey: 'warsh-3'};
+    session.end('replaced');
+    expect(send).toHaveBeenCalledWith(
+      'audio_listening_time',
+      expect.objectContaining({range: '2:1-2:2', end_seconds: 6}),
+    );
+  });
+
+  it('uses timings that load after the track started', () => {
+    const {session, tick, send} = setup();
+    mockTimestamps = noTimings;
+    session.start(track, 1000);
+    tick(1000, 2000);
+    mockTimestamps = surah2Timings;
+    tick(1000, 3000);
+    mockTimestamps = noTimings;
+    tick(4000, 7000, false);
+    expect(send).toHaveBeenCalledWith(
+      'audio_listening_time',
+      expect.objectContaining({range: '2:1-2:3', end_seconds: 7}),
+    );
+  });
+
+  it('does not carry the timings of one track over to another', () => {
+    const {session, tick, send} = setup();
+    session.start(track, 1000);
+    tick(5000, 6000);
+    mockTimestamps = noTimings;
+    session.start({...track, surahId: 3}, 1000);
+    tick(5000, 6000, false);
+    const ranges = send.mock.calls
+      .filter(([name]) => name === 'audio_listening_time')
+      .map(([, p]) => p.range);
+    expect(ranges).toEqual(['2:1-2:2', undefined]);
   });
 });

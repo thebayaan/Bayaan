@@ -26,7 +26,7 @@ export interface AnalyticsDependencies {
   client: Omit<QfAnalyticsDeps, 'getConsent' | 'getSignedInAccountId'>;
   reader: Omit<QfReadingTimerDeps, 'track'>;
   getPlaybackRate(): number;
-  getRange?: QfListeningDeps['getRange']; // @ai
+  rangeOf?: QfListeningDeps['rangeOf']; // @ai
 }
 
 function consent(): QfConsent {
@@ -104,7 +104,7 @@ export const qfAnalytics = {
         track,
         getPlaybackRate: deps.getPlaybackRate,
         // @ai-start
-        getRange: deps.getRange,
+        rangeOf: deps.rangeOf,
         // After the current call stack, so an action event that follows
         // the listening time (a pause, a skip) goes in the same request.
         flush: () => void Promise.resolve().then(qfAnalytics.flush),
