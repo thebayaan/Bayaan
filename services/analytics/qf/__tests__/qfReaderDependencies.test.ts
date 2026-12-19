@@ -106,6 +106,7 @@ it('splits the bucket when the displayed edition or aids change', () => {
     word_by_word: false,
     transliteration: false,
     inline_reflections: false,
+    screen: 'mushaf',
   });
 });
 
@@ -155,5 +156,6 @@ it.each([
     word_by_word: false,
     transliteration: false,
     inline_reflections: false,
+    screen: 'mushaf',
   });
 });

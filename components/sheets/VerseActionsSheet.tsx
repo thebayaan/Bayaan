@@ -283,10 +283,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const [wordTarget, setWordTarget] = useState<WordRef | undefined>(
     props.payload?.word,
   );
-  // The root (and lemma) the root screen shows.
+  // The root (and lemma) the root screen shows, and the studied word's verse.
   const [rootTarget, setRootTarget] = useState<{
     root: string;
     lemma: string | null;
+    verseKey: string;
   } | null>(null);
   // @ai-end
   // Word Study opened by a long-press in Word by Word goes back there.
@@ -859,7 +860,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const handleRootPress = useCallback(
     (root: string, lemma: string | null, word: WordRef) => {
       setWordTarget(word);
-      setRootTarget({root, lemma});
+      setRootTarget({root, lemma, verseKey: word.verseKey});
       setActiveScreen('root');
     },
     [setActiveScreen],
@@ -1155,6 +1156,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       sheetId={props.sheetId}
                       root={rootTarget.root}
                       initialLemma={rootTarget.lemma ?? undefined}
+                      verseKey={rootTarget.verseKey}
                       rewayah={resolvedRewayah}
                     />
                   )}

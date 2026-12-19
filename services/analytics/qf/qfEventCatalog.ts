@@ -30,6 +30,20 @@ export const QF_EVENT_VERSIONS = {
   share_dismissed: 1,
   sign_in: 1,
   sign_out: 1,
+  tafsir_reading_time: 1,
+  translation_reading_time: 1,
+  reflections_reading_time: 1,
+  lessons_reading_time: 1,
+  wbw_reading_time: 1,
+  word_study_reading_time: 1,
+  irab_books_reading_time: 1,
+  root_search_reading_time: 1,
+  similar_verses_reading_time: 1,
+  themes_reading_time: 1,
+  surah_info_reading_time: 1,
+  recitation_practice_time: 1,
+  adhkar_reading_time: 1,
+  adhkar_listening_time: 1,
 } as const;
 
 export type QfEventName = keyof typeof QF_EVENT_VERSIONS;
@@ -51,6 +65,21 @@ export type QfShareContentType =
   | 'mushaf'
   | 'reciter'
   | 'adhkar';
+
+/** Reading time on one verse of a verse sheet screen. */
+interface QfVerseReadingProps {
+  duration_seconds: number;
+  /** Hafs key of the verse shown, e.g. `2:255`. */
+  ayah_key: string;
+}
+
+/** The adhkar list a dhikr belongs to. */
+interface QfDhikrProps {
+  /** Bayaan dhikr ID. */
+  dhikr_id: string;
+  /** Bayaan category ID, or `saved` for the saved list. */
+  category: string;
+}
 
 interface QfShareProps {
   content_type: QfShareContentType;
@@ -77,6 +106,8 @@ export interface QfEventProps {
     word_by_word?: boolean;
     transliteration?: boolean;
     inline_reflections?: boolean;
+    /** `mushaf`: the reader; `player`: the verse view of the full player. */
+    screen?: 'mushaf' | 'player';
   };
   audio_listening_time: (
     | (QfRecitationProps & {own_upload?: false})
@@ -89,6 +120,8 @@ export interface QfEventProps {
     duration_seconds: number;
     /** `1x`, `1.25x` … */
     playback_speed: string;
+    /** `main`: the main player; `mushaf`: the reader's own audio bar. */
+    player?: 'main' | 'mushaf';
   };
   audio_playback_started: QfRecitationProps & {
     source:
@@ -129,6 +162,68 @@ export interface QfEventProps {
   share_dismissed: QfShareProps;
   sign_in: {method: 'quran_foundation'};
   sign_out: {method: 'quran_foundation'};
+  tafsir_reading_time: QfVerseReadingProps & {
+    /** Quran Foundation tafsir ID. */
+    tafsir_resource_id: number;
+    /** The tafsir's language, lower case, e.g. `english`. */
+    tafsir_language: string;
+  };
+  translation_reading_time: QfVerseReadingProps & {
+    /** Quran Foundation IDs of the translations shown that have one. */
+    translations?: number[];
+    /** Bayaan IDs of every translation shown. */
+    bayaan_translation_ids: string[];
+  };
+  reflections_reading_time: QfVerseReadingProps & {
+    /** Languages of the posts listed, e.g. `['en','ar']`. */
+    languages: string[];
+  };
+  lessons_reading_time: QfVerseReadingProps & {languages: string[]};
+  wbw_reading_time: QfVerseReadingProps;
+  word_study_reading_time: QfVerseReadingProps & {
+    /** The word's position in the verse, from 1; left out in the verse view. */
+    word_position?: number;
+    view: 'verse' | 'word';
+    irab_open: boolean;
+    morphology_open: boolean;
+  };
+  irab_books_reading_time: QfVerseReadingProps & {
+    /** IDs of the i'rab books shown (the books' own IDs in Bayaan's data). */
+    books: number[];
+    /** A passage is open in full ("Read more"). */
+    read_more: boolean;
+  };
+  root_search_reading_time: QfVerseReadingProps & {root: string};
+  similar_verses_reading_time: QfVerseReadingProps & {
+    list: 'shared_phrases' | 'similar_wording';
+  };
+  themes_reading_time: QfVerseReadingProps & {
+    /** The theme's verses, e.g. `2:1-2:5`. */
+    passage: string;
+  };
+  surah_info_reading_time: {
+    duration_seconds: number;
+    surah_number: number;
+    /** The text's language, lower case, e.g. `english`. */
+    language: string;
+  };
+  recitation_practice_time: {
+    duration_seconds: number;
+    /**
+     * The verses recited in this time, e.g. `1:1-1:7`; left out before the
+     * first verse is placed. Never audio or what was said.
+     */
+    ranges?: string;
+  };
+  adhkar_reading_time: QfDhikrProps & {
+    duration_seconds: number;
+    /** `english` (the English translation shows), else `arabic`. */
+    language: 'english' | 'arabic';
+  };
+  adhkar_listening_time: QfDhikrProps & {
+    duration_seconds: number;
+    playback_speed: string;
+  };
 }
 
 /**

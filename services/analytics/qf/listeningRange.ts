@@ -1,6 +1,10 @@
 // @ai-generated
 import {useTimestampStore} from '@/store/timestampStore';
-import {getRegisteredTimingNumbering} from '@/utils/timestampNumbering';
+import type {AyahTimestamp} from '@/types/timestamps';
+import {
+  getRegisteredTimingNumbering,
+  type TimingNumbering,
+} from '@/utils/timestampNumbering';
 import type {ListenTrack} from '../ListenSession';
 
 /** The verses heard between two positions in the file, as `first-last`. */
@@ -17,11 +21,21 @@ export function listeningRangeOf(track: ListenTrack): RangeOf | undefined {
   if (!entries || currentTimestampKey !== `${track.rewayahId}-${track.surahId}`)
     return;
   const numbering = getRegisteredTimingNumbering(entries);
-  if (!numbering || numbering === 'pending' || numbering.mode === 'disabled')
-    return;
-  /** Intersect the file interval with actual verses, not the intro or
-   * silence. Follow Along resolves each timing entry to one or more Hafs
-   * keys. */
+  if (!numbering || numbering === 'pending') return;
+  return timingsRangeOf(entries, numbering);
+}
+
+/**
+ * The verses heard between two positions of a file with these timings:
+ * the file interval intersected with actual verses, not the intro or
+ * silence. Follow Along resolves each timing entry to one or more Hafs
+ * keys. Undefined when the numbering is disabled.
+ */
+export function timingsRangeOf(
+  entries: readonly AyahTimestamp[],
+  numbering: TimingNumbering,
+): RangeOf | undefined {
+  if (numbering.mode === 'disabled') return;
   return (startMs, endMs) => {
     if (endMs <= startMs) return;
     let first: string | undefined;

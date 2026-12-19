@@ -37,6 +37,7 @@ import {
 } from '@/components/mushaf/reflectionCardParts';
 // @ai-end
 import {SheetScrollView} from './sheetGestures';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 interface CommunityReflectionsContentProps {
   surahNumber: number;
@@ -91,6 +92,27 @@ export const CommunityReflectionsContent: React.FC<
       cancelled = true;
     };
   }, [surahNumber, ayahNumber, language, attempt]); // @ai
+
+  // @ai-start
+  // Reading time while posts are listed. The list mixes reflections and
+  // lessons and the time cannot be split between rows: it is lesson time
+  // only when every post listed is a lesson.
+  const posts = state.kind === 'loaded' ? state.data : [];
+  useQfContentTime(
+    posts.length > 0
+      ? {
+          name: posts.every(post => post.type === 'lesson')
+            ? 'lessons_reading_time'
+            : 'reflections_reading_time',
+          props: {
+            ayah_key: verseKey,
+            languages: [...new Set(posts.map(post => post.language))].sort(),
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   return (
     <View style={styles.container}>

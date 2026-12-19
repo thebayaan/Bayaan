@@ -53,6 +53,9 @@ export class RowVisibilityStore implements RowVisibility {
 
   isVisible = (rowKey: string): boolean => this.visible.has(rowKey);
 
+  /** The keys of the rows on screen, as a stable string (`a,b`). @ai */
+  visibleRowsKey = (): string => [...this.visible].join(',');
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -92,6 +95,8 @@ export interface ListRowVisibility {
   onViewableItemsChanged: (info: {
     viewableItems: ReadonlyArray<{key: string}>;
   }) => void;
+  /** The rows the list reports on screen, whether or not `active`. @ai */
+  rows: RowVisibilityStore;
 }
 
 /**
@@ -110,5 +115,6 @@ export function useListRowVisibility(active = true): ListRowVisibility {
   return {
     visibility: active ? store : NO_ROWS_VISIBLE,
     onViewableItemsChanged,
+    rows: store, // @ai
   };
 }

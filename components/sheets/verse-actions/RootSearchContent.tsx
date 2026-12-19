@@ -12,6 +12,7 @@ import {getSurahDisplayName} from '@/i18n/format';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {matchedPositions, type QuranVerseHit} from '@/utils/search/quranSearch';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 interface RootSearchContentProps {
   /** The verse sheet this screen is in: an ayah closes it. */
@@ -22,6 +23,8 @@ interface RootSearchContentProps {
   initialLemma?: string;
   /** The sheet's rewayah: its ayahs are named in its numbering. */
   rewayah: RewayahId;
+  /** Hafs key of the verse whose word's root this is. @ai */
+  verseKey: string;
 }
 
 function surahNameOf(verseKey: string): string {
@@ -52,8 +55,15 @@ export const RootSearchContent: React.FC<RootSearchContentProps> = ({
   root,
   initialLemma,
   rewayah,
+  verseKey, // @ai
 }) => {
   const openQuranHit = useOpenQuranHit();
+  // @ai-start
+  useQfContentTime(
+    {name: 'root_search_reading_time', props: {ayah_key: verseKey, root}},
+    useSheetFront(sheetId),
+  );
+  // @ai-end
   const {units} = useRewayahVerseUnits(rewayah === 'hafs' ? null : rewayah);
   const shown = useMemo<ShownVerses>(
     () => ({rewayah, units}),

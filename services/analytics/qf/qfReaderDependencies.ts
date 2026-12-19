@@ -1,32 +1,17 @@
 // @ai-generated
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
-import {usePlayerStore} from '@/services/player/store/playerStore';
 import {
   crosswalkTranslationId,
   isQfTranslationId,
 } from '@/services/translation/translationRemap';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getEffectiveTranslationId} from '@/utils/translationLookup';
+import {fullPlayerOpen, sheetStackIds} from './qfFront';
 import type {QfReaderSettings, QfReadingTimerDeps} from './qfReadingTimer';
 
-// Required on first use, not imported at the top: react-native-actions-sheet
-// loads react-native-reanimated and the worklets native runtime, which the
-// analytics layer must not pull in at module load (Jest suites that import
-// appDependencies have no worklets runtime). `require` is module-cached.
-function sheetStackSize(): number {
-  try {
-    const {getSheetStack} =
-      require('react-native-actions-sheet') as typeof import('react-native-actions-sheet');
-    return getSheetStack().length;
-  } catch {
-    return 0;
-  }
-}
-
 export const readerDependencies: Omit<QfReadingTimerDeps, 'track'> = {
-  isCovered: () =>
-    sheetStackSize() > 0 || usePlayerStore.getState().sheetMode === 'full',
+  isCovered: () => sheetStackIds().length > 0 || fullPlayerOpen(),
   getVerseKeysForPage: page =>
     mushafVerseMapService.getOrderedVerseKeysForPage(page),
   getSettings() {
@@ -50,15 +35,25 @@ export const readerDependencies: Omit<QfReadingTimerDeps, 'track'> = {
       transliteration:
         list && rewayah === 'hafs' && settings.showTransliteration,
       inline_reflections: list && settings.showCommunityReflections,
+      screen: 'mushaf',
     };
     if (!list || !settings.showTranslation) return props;
-
-    const id = getEffectiveTranslationId(settings.selectedTranslationId);
-    const mapped = isQfTranslationId(id) ? id : crosswalkTranslationId(id);
-    return {
-      ...props,
-      bayaan_translation_id: id,
-      ...(mapped ? {translations: [Number(mapped)]} : {}),
-    };
+    return {...props, ...translationFields(settings.selectedTranslationId)};
   },
 };
+
+/**
+ * The translation shown: Bayaan's ID always, and its Quran Foundation ID
+ * when the crosswalk has one (or the ID already is one).
+ */
+export function translationFields(selectedTranslationId: string): {
+  bayaan_translation_id: string;
+  translations?: number[];
+} {
+  const id = getEffectiveTranslationId(selectedTranslationId);
+  const mapped = isQfTranslationId(id) ? id : crosswalkTranslationId(id);
+  return {
+    bayaan_translation_id: id,
+    ...(mapped ? {translations: [Number(mapped)]} : {}),
+  };
+}

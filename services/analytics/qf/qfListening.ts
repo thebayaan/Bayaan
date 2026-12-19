@@ -57,6 +57,8 @@ export interface QfListeningDeps {
   flush?(): void;
   /** The track's verse timings, when they are loaded now. */
   rangeOf?(track: ListenTrack): RangeOf | undefined;
+  /** Which player this tracker follows, sent on listening time. */
+  player?: 'main' | 'mushaf';
 }
 
 interface OpenSegment {
@@ -149,6 +151,7 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
         ...(range ? {range} : {}),
         duration_seconds: whole,
         playback_speed: segment.speed,
+        ...(deps.player ? {player: deps.player} : {}),
       });
       segment.startMs = endMs;
       // The queue's timer may be paused as well (see above). The client

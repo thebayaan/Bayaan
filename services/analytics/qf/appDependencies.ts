@@ -59,5 +59,12 @@ export function createAnalyticsDependencies(): AnalyticsDependencies | null {
     reader: readerDependencies, // @ai
     rangeOf: listeningRangeOf, // @ai
     getPlaybackRate: () => usePlayerStore.getState().playback.rate,
+    // @ai-start
+    // The mushaf reader's audio bar; its store is loaded on first use.
+    getMushafPlaybackRate: () =>
+      (
+        require('@/store/mushafPlayerStore') as typeof import('@/store/mushafPlayerStore')
+      ).useMushafPlayerStore.getState().rate,
+    // @ai-end
   };
 }

@@ -770,3 +770,53 @@ describe('lock screen next / previous', () => {
     stop = () => {};
   });
 });
+
+// @ai-start
+describe('Quran Foundation listening time', () => {
+  const listening = {start: jest.fn(), stop: jest.fn(), progress: jest.fn()};
+  beforeEach(() => {
+    stop();
+    resetAdhkarEngineForTests();
+    stop = startAdhkarPlaybackEngine({
+      createPlayer: () => player,
+      getSource: file => (file ? 1 : null),
+      coordinator,
+      lockScreen,
+      listening,
+    });
+  });
+
+  it('runs while the session clip plays and stops at a pause or the end', () => {
+    dispatch({type: 'pressPlayAll', source: src});
+    expect(listening.start).not.toHaveBeenCalled();
+    player.emit({playing: true});
+    expect(listening.start).toHaveBeenCalledTimes(1);
+    const [props, key] = listening.start.mock.calls[0];
+    expect(props()).toEqual({
+      dhikr_id: 'a',
+      category: 'morning-adhkar',
+      playback_speed: '1x',
+    });
+    expect(listening.progress).toHaveBeenCalled();
+    player.emit({playing: true});
+    expect(listening.start.mock.calls[1][1]).toBe(key);
+    player.emit({playing: false});
+    expect(listening.stop).toHaveBeenCalled();
+    listening.stop.mockClear();
+    dispatch({type: 'stop'});
+    expect(listening.stop).toHaveBeenCalled();
+  });
+
+  it('names the next dhikr after an advance', () => {
+    dispatch({type: 'pressPlayAll', source: src});
+    player.emit({playing: true});
+    jest.advanceTimersByTime(3000);
+    player.emit({didJustFinish: true});
+    player.emit({playing: true});
+    const calls = listening.start.mock.calls;
+    const [props, key] = calls[calls.length - 1];
+    expect(props().dhikr_id).toBe('b');
+    expect(key).not.toBe(calls[0][1]);
+  });
+});
+// @ai-end

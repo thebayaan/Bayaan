@@ -74,6 +74,20 @@ import {
 } from '@/utils/playbackVerseUnits';
 // @ai-end
 
+// @ai-start
+// Listening time of the audio bar (services/analytics/mushafListening.ts),
+// loaded on first use to keep the analytics out of store initialization.
+function listeningTime(
+  use: (module: typeof import('@/services/analytics/mushafListening')) => void,
+): void {
+  guarded(() =>
+    use(
+      require('@/services/analytics/mushafListening') as typeof import('@/services/analytics/mushafListening'),
+    ),
+  );
+}
+// @ai-end
+
 const STORAGE_KEY = 'mushaf-player-store';
 
 type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused';
@@ -785,6 +799,9 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
     // @ai-end
     mushafAudioService.setVerseSeekingEnabled(numbering.mode !== 'disabled');
     mushafAudioService.setRate(get().rate);
+    listeningTime(time =>
+      time.mushafAudioLoaded(surah, rewayatId, timestamps, numbering),
+    ); // @ai
     set({
       ...CLEARED_VERSE,
       basmalaIntroSurah: null, // @ai
@@ -1151,6 +1168,11 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
   // @ai-end
 
   const registerCallbacks = () => {
+    // @ai-start
+    mushafAudioService.setOnListeningStatus((playing, positionMs) =>
+      listeningTime(time => time.mushafAudioStatus(playing, positionMs)),
+    );
+    // @ai-end
     mushafAudioService.setOnAyahChange(handleEntryChange);
     mushafAudioService.setOnSurahEnd(handleSurahEnd);
     mushafAudioService.setOnIntroChange(handleIntroChange); // @ai
@@ -1269,6 +1291,9 @@ export const useMushafPlayerStore = create<MushafPlayerStoreState>()(
             ? Math.max(0.25, Math.min(2.0, rate))
             : 1;
           mushafAudioService.setRate(clamped);
+          // @ai: the listening record splits at a speed change
+          if (clamped !== get().rate)
+            listeningTime(time => time.mushafAudioRateChanged(clamped));
           set({rate: clamped});
         },
 

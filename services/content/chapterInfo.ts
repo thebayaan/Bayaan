@@ -44,6 +44,8 @@ export interface ChapterInfo {
   text: string;
   source: string;
   direction: 'rtl' | 'ltr';
+  /** The text's language, as content names it, e.g. `English`. @ai */
+  language?: string;
 }
 
 export function bundledChapter(chapter: number): ChapterInfo | null {
@@ -52,6 +54,7 @@ export function bundledChapter(chapter: number): ChapterInfo | null {
     ? {
         text,
         direction: 'ltr',
+        language: 'English', // @ai
         source:
           "Sayyid Abul Ala Maududi - Tafhim al-Qur'an - The Meaning of the Quran (English)",
       }

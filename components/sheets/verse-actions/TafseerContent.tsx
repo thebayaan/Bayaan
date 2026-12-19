@@ -33,6 +33,7 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -172,6 +173,24 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     // page.key changes exactly when page.hafsKeys can. @ai
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.key, activeTafseer]);
+
+  // @ai-start
+  // Reading time while a tafsir text is on screen (not while it loads).
+  const tafsirId = activeTafseer ? Number(activeTafseer.identifier) : NaN;
+  useQfContentTime(
+    !loading && tafseerResults.length > 0 && Number.isInteger(tafsirId)
+      ? {
+          name: 'tafsir_reading_time',
+          props: {
+            ayah_key: page.hafsKeys[0],
+            tafsir_resource_id: tafsirId,
+            tafsir_language: activeTafseer?.language.trim().toLowerCase() ?? '',
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === total - 1; // @ai
