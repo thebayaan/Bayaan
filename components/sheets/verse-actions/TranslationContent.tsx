@@ -1,4 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
+import {qfTranslationAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -273,6 +274,7 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   const handleSelectTranslation = useCallback(
     (id: string) => {
       setSelectedTranslationId(id);
+      qfTranslationAction('translation_selected', id); // @ai
     },
     [setSelectedTranslationId],
   );

@@ -77,6 +77,13 @@ import {
 import {useMushafWordFlashStore} from '@/store/mushafWordFlashStore';
 import {matchedPositions, type QuranVerseHit} from '@/utils/search/quranSearch';
 import {rootQuery} from '@/utils/search/quranText';
+// @ai-start
+import {
+  createQfSearch,
+  quranSearchFound,
+} from '@/services/analytics/qf/qfSearch';
+import {qfAyahKey} from '@/services/analytics/qf/qfAction';
+// @ai-end
 // @ai-end
 
 // ============================================================================
@@ -562,6 +569,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   const topInset = inCard ? 0 : insets.top;
   const [isSearchMode, setIsSearchMode] = useState(autoFocusSearch ?? false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [qfSearch] = useState(() => createQfSearch('mushaf')); // @ai
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
 
   const browseSortOption = useSettings(s => s.browseSortOption);
@@ -776,6 +784,30 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   // Quran query shows "Searching" until its first results arrive, and a
   // root query the root's words without the command results.
   const typedQuranQuery = isQuranQuery(searchQuery);
+  // @ai-start
+  // Quran Foundation search events: the search on screen, sent once the
+  // person opens a result or leaves the search.
+  const qfFound = quranSearchFound(quranState);
+  const qfCommands =
+    commandsShown || !typedQuranQuery ? searchResults.length : 0;
+  useEffect(() => {
+    qfSearch.update(
+      searchQuery,
+      [
+        'surahs',
+        'verses',
+        'pages',
+        'juz',
+        ...(qfFound.searched ? [qfFound.searched] : []),
+      ],
+      qfCommands + qfFound.count,
+    );
+  }, [qfSearch, searchQuery, qfCommands, qfFound.searched, qfFound.count]);
+  useEffect(() => {
+    if (!isSearchMode) qfSearch.left();
+  }, [qfSearch, isSearchMode]);
+  useEffect(() => () => qfSearch.left(), [qfSearch]);
+  // @ai-end
   const listData = useMemo<SearchListItem[]>(() => {
     if (!typedQuranQuery) return searchResults;
     const waiting = quranQuery !== searchQuery && quranRows.length === 0;
@@ -829,6 +861,19 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   const handleResultPress = useCallback(
     (item: SearchResultItem) => {
       Keyboard.dismiss();
+      // @ai-start
+      if (item.type === 'surah')
+        qfSearch.opened('surah', String(item.surah.id));
+      else if (item.type === 'verse')
+        qfSearch.opened(
+          'verse',
+          item.target.rewayah === 'hafs'
+            ? `${item.surahId}:${item.verse}`
+            : qfAyahKey(item.target.anchor),
+        );
+      else if (item.type === 'page') qfSearch.opened('page', String(item.page));
+      else qfSearch.opened('juz', String(item.juz));
+      // @ai-end
       const historyItem: SearchHistoryItem = {
         type: item.type,
         label: item.primary,
@@ -871,7 +916,13 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
           break;
       }
     },
-    [addToHistory, onNavigateToPage, onNavigateToSurah, navigateToTarget], // @ai
+    [
+      addToHistory,
+      onNavigateToPage,
+      onNavigateToSurah,
+      navigateToTarget,
+      qfSearch,
+    ], // @ai
   );
 
   // An ayah of the Quran search: its matched words flash, it is kept in the
@@ -880,6 +931,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   const handleVersePress = useCallback(
     (hit: QuranVerseHit) => {
       Keyboard.dismiss();
+      qfSearch.opened('verse', hit.verseKey); // @ai
       const positions = matchedPositions(hit);
       const first = positions[0] ?? 1;
       const [surah, ayah] = hit.verseKey.split(':').map(Number);
@@ -915,6 +967,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       navigateToTarget,
       onNavigateToPage,
       onNavigateToSurah,
+      qfSearch, // @ai
     ],
   );
 

@@ -376,9 +376,9 @@ const DhikrReaderScreen: React.FC = () => {
 
   const handleSaveToggle = useCallback(
     (dhikr: Dhikr) => {
-      toggleSaved(dhikr.id);
+      toggleSaved(dhikr.id, superId); // @ai: the list, for analytics
     },
-    [toggleSaved],
+    [toggleSaved, superId], // @ai
   );
 
   // The first viewability report is the page the reader opened on, not a

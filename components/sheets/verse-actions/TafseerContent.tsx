@@ -1,4 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
+import {qfTafsirAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -207,6 +208,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     (id: string) => {
       setSelectedTafseerId(id);
       setShowSelector(false);
+      qfTafsirAction('tafsir_selected', id); // @ai
     },
     [setSelectedTafseerId],
   );

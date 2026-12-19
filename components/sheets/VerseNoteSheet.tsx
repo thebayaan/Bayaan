@@ -5,6 +5,8 @@ import React, {
   useEffect,
   useRef, // @ai
 } from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, Text, TextInput, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -223,8 +225,14 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       const ready = await requireSelection('saved');
       if (!ready || ready.anchors.length === 0) return false; // @ai
       await addSelectionNote(ready, noteText.trim());
+      qfAction('note_saved', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
       // @ai-end
     }
+    // @ai: an edit or a Hafs note (the other rewayah's is sent above)
+    if (isEditMode || isHafsNote || !noteRewayah)
+      qfAction('note_saved', {ayah_key: qfAyahKey(verseKey)});
     if (!isScopeCurrent()) return false;
     SheetManager.hideAll();
     return true; // @ai
@@ -266,6 +274,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     if (!isScopeCurrent() || !noteId) return;
     await verseAnnotationService.runInScope(async operation => {
       await operation.deleteNoteById(noteId);
+      qfAction('note_deleted', {ayah_key: qfAyahKey(verseKey)}); // @ai
       const remaining = await operation.getNotesCountForVerse(verseKey);
       if (!operation.isCurrent()) return;
       if (remaining === 0) {

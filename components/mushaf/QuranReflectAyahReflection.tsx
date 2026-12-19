@@ -23,6 +23,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {Linking, Pressable, Text, View} from 'react-native';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
@@ -109,8 +110,15 @@ export const QuranReflectAyahReflection: React.FC<
   const reflection = loaded?.key === key ? loaded.reflection : null;
   const isWebUrl = reflection ? isWebReflectionUrl(reflection.url) : false;
   const handleOpen = useCallback(() => {
-    if (reflection && isWebUrl) Linking.openURL(reflection.url);
-  }, [isWebUrl, reflection]);
+    if (reflection && isWebUrl) {
+      Linking.openURL(reflection.url);
+      // @ai: a link out to QuranReflect
+      qfAction('reflection_opened', {
+        ayah_key: verseKey,
+        post_id: reflection.id,
+      });
+    }
+  }, [isWebUrl, reflection, verseKey]);
   const openLabel = reflection
     ? t(openReflectionLabelKey(reflection), {author: reflection.author.name})
     : '';

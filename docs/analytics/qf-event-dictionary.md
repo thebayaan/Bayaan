@@ -255,7 +255,8 @@ read, 2026-12-19).
 
 **Notes:** Android only sends `share_clicked` because the system cannot
 distinguish sharing from dismissal (answer 4). Verse image and text shares
-from the verse sheet are not wired yet (proposed).
+from the verse sheet: see "Sharing a verse" below. `format` (optional):
+`image` or `text` for those, left out for a link.
 
 ### Account
 
@@ -270,31 +271,138 @@ sign-in. Version 1. Checked by: Basit Minhas (code read, 2026-12-19).
 Startup session restore is not a sign-in; a session the server revokes sends
 no `sign_out`.
 
-## Proposed (not sent to Quran Foundation yet)
+### Actions
 
-The data team asked for all of these in the first release, except ambient
-sound. They come in later batches with their own entries.
+One event per thing the person did, sent when it happens. Every action is
+version 1 and was checked by Basit Minhas (code read, 2026-12-19). Actions
+are sent best effort through `services/analytics/qf/qfAction.ts`: a failure
+never reaches the action. A value a store already had sends nothing, and
+values written by sync or restored at startup send nothing (only a person's
+change does). `ayah_key` is always a Hafs key (`2:255`); a stored anchor
+that names part of a Hafs verse (`1:7:1`) is sent as that verse. Recitation
+parameters (`surah_number`, `recitation_id`, `rewayah_id` when known) are as
+in `audio_listening_time`; own uploads send no recitation actions.
 
-| Proposed event | From Bayaan behaviour (PostHog event, sent today) | Kind | Notes |
+#### Mushaf reader
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `mushaf_page_changed` | Moved to another page. | Each page change in the reader, both layouts. Not when the reader opens, not for the turns the reader's audio makes by itself | `components/mushaf/main.tsx` | `page_number` (integer, 1–604); `surah_number` (integer): the surah the page starts in; `method`: `jump` (go to a page, surah or verse, a search result, a bookmark or recent-read chip, a link), else `next` or `previous` by page number (swipe, scroll, keyboard) | `{"page_number":3,"surah_number":2,"method":"next"}` |
+| `mushaf_view_changed` | Switched between the page view and verse by verse. | The view switch in the reader's options | `store/mushafSettingsStore.ts` (`setViewMode`) | `reading_mode`: `arabic` (page) or `verse-by-verse` | `{"reading_mode":"verse-by-verse"}` |
+| `mushaf_closed` | Left the reader. | When the reader screen closes | `components/mushaf/main.tsx` | `pages_opened` (integer): pages shown in this visit, the first included | `{"pages_opened":4}` |
+| `display_setting_changed` | Changed what the reader shows. | The reader's display toggles (translation, transliteration, word by word, reflections, tajweed), the script picker and the rewayah picker | `store/mushafSettingsStore.ts`, `components/sheets/rewayahSelection.ts` | `setting`: `translation`, `transliteration`, `word_by_word`, `inline_reflections`, `tajweed`, `script` or `rewayah`; `value` (string): `on` or `off` for a toggle, the Bayaan renderer ID for `script` (e.g. `dk_v1`), the Bayaan rewayah ID for `rewayah` | `{"setting":"tajweed","value":"on"}` |
+| `verse_tapped` | Opened a verse's sheet. | When the verse sheet opens on a verse (a tap or long press in the reader or the player's verse view); not when the sheet opens only for a word's study | `components/sheets/VerseActionsSheet.tsx` | `ayah_key`: the first verse selected | `{"ayah_key":"2:255"}` |
+| `verse_copied` | Copied a verse's text. | After the copy in the verse sheet | same | `ayah_key` | `{"ayah_key":"2:255"}` |
+| `bookmark_added`, `bookmark_removed` | Bookmarked a verse, or removed it. | Verse sheet bookmark button; removal also from Collection → Bookmarks | same; `app/(tabs)/(c.collection)/collection/bookmarks.tsx` | `ayah_key` | `{"ayah_key":"18:10"}` |
+| `highlight_added`, `highlight_removed` | Highlighted a verse, or removed it. | Verse sheet highlight colours (`added` for a colour, `removed` for none) | `components/sheets/VerseActionsSheet.tsx`, `components/sheets/verse-actions/HighlightContent.tsx` | `ayah_key` | `{"ayah_key":"18:10"}` |
+| `note_saved`, `note_deleted` | Saved a note on a verse, or deleted it. | The note editor of the verse sheet and of the note sheet; deletion also from Collection → Notes | `components/sheets/verse-actions/NoteContent.tsx`, `components/sheets/VerseNoteSheet.tsx`, `app/(tabs)/(c.collection)/collection/notes.tsx` | `ayah_key` | `{"ayah_key":"94:5"}` |
+
+#### Verse sheet
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `verse_screen_opened` | Opened a study screen for a verse. | Each screen of the verse sheet opened, going forward (Back sends none) | `components/sheets/VerseActionsSheet.tsx` | `ayah_key`; `screen`: `tafsir`, `translation`, `reflections`, `wbw`, `word_study`, `similar_verses` (similar verses or shared phrases), `themes` or `root_search` | `{"ayah_key":"2:255","screen":"tafsir"}` |
+| `tafsir_selected` | Chose a tafsir. | The tafsir picker on the Tafseer screen, and Settings → Tafaseer | `components/sheets/verse-actions/TafseerContent.tsx`, `components/screens/translations/TafaseerTab.tsx` | `tafsir_resource_id` (integer): the Quran Foundation tafsir ID; a tafsir with a non-numeric identifier sends nothing | `{"tafsir_resource_id":169}` |
+| `translation_selected` | Chose a translation. | The translation picker on the Translation screen, and Settings → Translations | `components/sheets/verse-actions/TranslationContent.tsx`, `components/screens/translations/TranslationsTab.tsx` | `bayaan_translation_id` (string); `translations` (integer array, optional): its Quran Foundation ID where the crosswalk has one | `{"bayaan_translation_id":"clear-quran","translations":[131]}` |
+| `reflection_opened` | Opened a QuranReflect post on QuranReflect. | The link out from a reflection, in the verse sheet and in the reader's inline reflection | `components/sheets/verse-actions/CommunityReflectionsContent.tsx`, `components/mushaf/QuranReflectAyahReflection.tsx` | `ayah_key`; `post_id` (string): the QuranReflect post ID | `{"ayah_key":"2:255","post_id":"41234"}` |
+| `play_from_verse` | Played the recitation from a verse. | Play in the verse sheet, and "Play from here" | `components/sheets/VerseActionsSheet.tsx` | `ayah_key`: the first verse | `{"ayah_key":"36:1"}` |
+| `verse_repeat_set` | Set the selected verses to repeat. | Repeat in the verse sheet | same | `ayah_key`: the first verse; `end_ayah_key`: the last | `{"ayah_key":"36:1","end_ayah_key":"36:5"}` |
+
+#### Mushaf audio bar
+
+The reader's own audio player. Play is `audio_playback_started` with
+`source` `mushaf`. Each action names the verse being recited.
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `mushaf_audio_paused`, `mushaf_audio_resumed` | Paused or resumed the bar. | When the bar's playback pauses or resumes, from any control (lock screen included) | `store/mushafPlayerStore.ts`, `services/analytics/mushafActions.ts` | recitation parameters; `ayah_key` | `{"surah_number":36,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","ayah_key":"36:4"}` |
+| `mushaf_audio_stopped` | Stopped the bar. | The bar's stop button, and the reader's stop control | `components/mushaf/MushafPlayerBar.tsx`, `app/mushaf.tsx` | as above | as above |
+| `mushaf_audio_ayah_skipped` | Went to the next or previous verse. | The bar's next and previous buttons | `store/mushafPlayerStore.ts` (`skipVerse`) | as above, `ayah_key` the verse left; `direction`: `next` or `prev` | `{"surah_number":36,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","ayah_key":"36:4","direction":"next"}` |
+| `mushaf_audio_repeat_set` | Set verses to repeat. | Start in the repeat sheet; the audio options sheet when the counts are not once each | `components/sheets/MushafRepeatOptionsSheet.tsx`, `components/sheets/MushafPlayerOptionsSheet.tsx` | recitation parameters; `ayah_key`: first verse; `end_ayah_key`: last verse; `verse_repeat_count`, `range_repeat_count` (integer): plays of each verse and of the range, 0 for without end | `{"surah_number":36,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","ayah_key":"36:1","end_ayah_key":"36:5","verse_repeat_count":3,"range_repeat_count":1}` |
+| `reciter_selected` | Chose another reciter for the bar. | The reciter picker of the bar's audio options | `components/sheets/MushafPlayerOptionsSheet.tsx` | `recitation_id`; `player`: `mushaf` | `{"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","player":"mushaf"}` |
+
+#### Main player and audio
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `audio_seeked` | Moved to another point of the track. | Every seek of the main player: its seek bar and skip-by-seconds buttons, and the seeks a person's action makes (playing from a verse of the track loaded, a recitation link with a time) | `services/player/store/playerStore.ts` (`seekTo`) | recitation parameters; `from_seconds`, `to_seconds` (integer) | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","from_seconds":95,"to_seconds":180}` |
+| `audio_speed_changed` | Changed the playback speed. | The main player's speed control; the mushaf bar's speed in its audio and repeat sheets | `playerStore.ts` (`setRate`), `services/analytics/mushafActions.ts` | `playback_speed`, `previous_speed` (string, `1x`, `1.25x` …); `player`: `main` or `mushaf` | `{"playback_speed":"1.25x","previous_speed":"1x","player":"main"}` |
+| `rewayah_changed` | Chose another rewayah of a reciter. | The rewayah picker on a reciter's page and in the tablet player's reciter column | `components/reciter-profile/ReciterProfile.tsx`, `components/tablet/TabletPlayerReciterColumn.tsx` | `recitation_id`; `rewayah_id` | `{"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246"}` |
+| `audio_repeat_changed` | Changed the repeat mode. | The player's repeat button (phone and tablet), the car | `playerStore.ts` (`setRepeatMode`) | `mode`: `none`, `track` or `queue` | `{"mode":"track"}` |
+| `sleep_timer_set` | Set or turned off the sleep timer. | The player's sleep timer menu; the bedtime widget command | `playerStore.ts` (`setSleepTimer`) | `minutes` (integer): the timer's length, 0 when turned off | `{"minutes":30}` |
+| `audio_queue_modified` | Added, removed or moved a track in the queue. | Each edit of the queue | `playerStore.ts` (`trackQueueEdit`) | `action`: `add`, `remove` or `reorder`; `surah_number`; `queue_length` (integer, after the edit) | `{"action":"add","surah_number":67,"queue_length":5}` |
+| `audio_queue_shuffled` | Shuffled what plays next. | "Shuffle up next" in the queue | `playerStore.ts` (`shuffleUpNext`) | `queue_length` (integer) | `{"queue_length":12}` |
+| `play_all` | Played a whole list. | Play All and Shuffle All on a reciter's page, a playlist, a system playlist, Loved, Downloads, a reciter's downloads, Uploads | the list screens | `source`: `reciter_page`, `playlist`, `loved`, `downloads` or `uploads`; `track_count` (integer, 1 or more); `shuffle` (boolean) | `{"source":"loved","track_count":14,"shuffle":true}` |
+| `audio_download_started`, `audio_download_completed` | Downloaded a recitation for offline listening. | When a download starts, and when it is saved | `services/player/store/downloadStore.ts` | recitation parameters | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246"}` |
+| `recitation_loved`, `recitation_unloved` | Loved a recitation, or took it back. | The heart, wherever shown | `services/player/store/lovedStore.ts` | recitation parameters | as above |
+
+#### Search
+
+One `search_query` per finished search, not one per pause in typing. The
+search on screen (its final text, what it covers, its results) is sent when
+the person opens a result or leaves the search (closes it, clears it, leaves
+the screen). The same text is not sent twice in a row. Code:
+`services/analytics/qf/qfSearch.ts`, used by `components/search/SearchView.tsx`
+(Search tab) and `components/mushaf/MushafSearchView.tsx` (the reader's
+search).
+
+| event_name | What the person did | Parameters | Example |
 | --- | --- | --- | --- |
-| `mushaf_page_changed` | `mushaf_page_opened` | action | Required by §6.2 (next/previous page, jump). |
-| `mushaf_closed` | `mushaf_session_ended` | action | |
-| `audio_seeked` | `playback_seeked` | action | Listening time already closes its record at a seek from anywhere. PostHog `playback_seeked` comes from the app's own seeks only. |
-| `audio_speed_changed` | `rate_changed` | action | Listening time already splits by speed. |
-| `audio_queue_modified` | `queue_modified` | action | PostHog: once per add, remove or reorder (wired 2026-12-19). |
-| `reciter_selected`, `rewayah_changed` | same names | action | `rewayah_changed`: a rewayah picked on a reciter's page or in the tablet player's reciter column (wired in PostHog 2026-12-19). |
-| `audio_download_started`, `audio_download_completed` | `download_started`, `download_completed` | action | Not `file_download`: an offline audio download, not a link. |
-| `recitation_loved`, `recitation_unloved` | `favorite_toggled` | action | |
-| `playlist_created`, `playlist_item_added`, `playlist_item_removed` | `playlist_modified` | action | |
-| `search_query` | `search_performed` | action | Required by §6.1; query truncated to 100 characters (§9.5). |
-| `translation_selected` | `translation_viewed` | action | |
-| `adhkar_session_started`, `adhkar_session_completed`, `tasbeeh_completed` | same names | action | See "Adhkar sessions in PostHog" below. |
-| `recitation_practice_started`, `recitation_practice_stopped` | `recitation_tracking_*` | action | The person reciting to the app; never audio or transcripts. |
-| `ayah_identify_started`, `ayah_identify_ended` | `recitation_identify_*` | action | "Which ayah?" |
-| Verse share card / text share | none | action | `share_clicked` / `share` from the verse sheet. |
+| `search_query` | Searched. | `query` (string, 1–100 characters): the final text, trimmed, cut to 100 characters; `searched` (string array, sorted): what the search covered: Search tab `reciters`, `surahs`, plus `verses` or `roots` when the Quran search answered; reader search `juz`, `pages`, `surahs`, `verses`, plus `roots` for a root answer; `results_count` (integer): results shown; `search_location`: `search_tab` or `mushaf` | `{"query":"ayat al kursi","searched":["reciters","surahs","verses"],"results_count":7,"search_location":"search_tab"}` |
+| `search_result_opened` | Opened a result. | `result_type`: `reciter`, `surah`, `verse`, `page` or `juz`; `item_id` (string): the reciter ID, surah number, Hafs verse key, page or juz number; `search_location` | `{"result_type":"verse","item_id":"2:255","search_location":"mushaf"}` |
 
-Not wanted by the data team: `ambient_sound_toggled` (PostHog
-`ambient_toggled`).
+#### Sharing a verse
+
+A verse shared from the verse sheet as an image or as text sends the link
+share events (see Sharing) with `content_type` `verse`, `item_id` the first
+Hafs verse key, and `format`: `image` or `text`. The image share sends only
+`share_clicked` (its share sheet reports no outcome); the text share also
+sends `share` or `share_dismissed` on iOS. Code:
+`components/sheets/verse-actions/ShareContent.tsx`, `utils/shareUtils.ts`.
+Example: `{"content_type":"verse","item_id":"2:255","format":"image"}`.
+
+#### Library and settings
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `playlist_created` | Created a playlist. | Wherever a playlist is created | `store/playlistsStore.ts` | `playlist_id` (string) | `{"playlist_id":"playlist_1734600000000_k3j9x2ab"}` |
+| `playlist_item_added`, `playlist_item_removed` | Added a recitation to a playlist, or removed it. | Add to playlist; remove in the playlist's screen | same, `components/playlist-detail/PlaylistDetail.tsx` | `playlist_id`; `surah_number`, `recitation_id` (optional, left out for an own upload) | `{"playlist_id":"playlist_1734600000000_k3j9x2ab","surah_number":67,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57"}` |
+| `reciter_favorited`, `reciter_unfavorited` | Added a favourite reciter, or removed one. | The favourite button of a reciter | `services/player/store/favoriteRecitersStore.ts` | `recitation_id` | `{"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57"}` |
+| `bookmark_opened`, `note_opened` | Opened a bookmarked or annotated verse from the collection. | Collection → Bookmarks, Collection → Notes | `app/(tabs)/(c.collection)/collection/bookmarks.tsx`, `notes.tsx` | `ayah_key` | `{"ayah_key":"18:10"}` |
+| `app_language_changed` | Changed the app's language. | Settings → Language, when the choice is made (a restart that applies it comes after) | `app/(tabs)/(d.settings)/language.tsx` | `previous_language`, `language` (string): `system`, `en` or `ar` | `{"previous_language":"system","language":"ar"}` |
+| `translation_downloaded`, `translation_deleted` | Downloaded or deleted a translation. | Settings → Translations | `components/screens/translations/TranslationsTab.tsx` | as `translation_selected` | `{"bayaan_translation_id":"clear-quran","translations":[131]}` |
+| `tafsir_downloaded`, `tafsir_deleted` | Downloaded or deleted a tafsir. | Settings → Tafaseer | `components/screens/translations/TafaseerTab.tsx` | as `tafsir_selected` | `{"tafsir_resource_id":169}` |
+| `theme_changed` | Changed the theme. | Settings → appearance (light, dark, system) and the reader's colours | `components/settings/ThemePicker.tsx`, `components/ReadingThemeContent.tsx` | `kind`: `app` (`theme` is `light`, `dark` or `system`) or `reading` (`theme` is the Bayaan reading theme ID) | `{"kind":"app","theme":"dark"}` |
+| `default_reciter_changed` | Chose the default reciter. | Settings → Default reciter | `app/(tabs)/(d.settings)/default-reciter.tsx` | `recitation_id` | `{"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57"}` |
+
+#### Recitation practice and "Which ayah?"
+
+Never audio or what was said: verse keys only.
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `recitation_practice_started` | Started reciting to the app. | When the microphone starts listening in the reader (each take) | `services/recitation/RecitationTrackingService.ts` | `surah_number` (integer, optional): the surah of the page on screen | `{"surah_number":36}` |
+| `recitation_practice_stopped` | Stopped. | When a take that listened ends | same | `ranges` (string, optional): the verses recited in the take, Hafs keys, e.g. `36:1-36:5`; `practice_seconds` (integer): the take's length; `stop_reason`: `user`, `background`, `mushaf_closed`, `playback_started`, `interruption`, `mic_silent`, `model_removed`, `superseded` or `completed` | `{"ranges":"36:1-36:5","practice_seconds":94,"stop_reason":"user"}` |
+| `ayah_identify_started` | Started "Which ayah?". | When it starts listening | `services/recitation/identify/AyahIdentifyService.ts` | none | `{}` |
+| `ayah_identify_ended` | "Which ayah?" ended. | When its listening ends | same | `outcome`: `found`, `not_found`, `cancelled` or `error`; `ayah_key` (optional): the verse found | `{"outcome":"found","ayah_key":"2:255"}` |
+
+#### Adhkar
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `adhkar_session_started` | Started Play All on a list of adhkar. | When Play All starts a session (not its pause or resume) | `store/adhkarSessionStore.ts` | `category` (string): the Bayaan category ID, or `saved` | `{"category":"morning"}` |
+| `adhkar_session_completed` | Finished a list. | In the app: Play All played every dhikr with audio to its end. From the widget: the whole list stepped through on the Adhkar widget, sent when the app next syncs the widget (timed then) | `store/adhkarSessionStore.ts`, `services/widgets/syncConfiguredWidgets.ts` | `category`; `dhikr_count` (integer): app, the adhkar with audio played; widget, every dhikr in the list; `session_seconds` (integer); `source`: `app` or `widget` | `{"category":"evening","dhikr_count":18,"session_seconds":840,"source":"app"}` |
+| `tasbeeh_completed` | Reached a dhikr's count. | The tasbeeh counter, at the target | `components/adhkar/TasbeehCounter.tsx` | `dhikr_id` (string); `category` (optional): the list's category ID; `count` (integer): the target reached | `{"dhikr_id":"12","category":"morning","count":33}` |
+| `dhikr_saved`, `dhikr_unsaved` | Saved a dhikr, or removed it from saved. | The save button in the adhkar readers | `store/adhkarStore.ts` | `dhikr_id`; `category` (optional): the list it was saved from, or `saved` | `{"dhikr_id":"12","category":"morning"}` |
+| `dhikr_copied` | Copied a dhikr's text. | The copy sheet, after the copy | `components/sheets/AdhkarCopyOptionsSheet.tsx` | `dhikr_id` | `{"dhikr_id":"12"}` |
+
+**Not sent:** ambient sound on and off (the data team does not need it).
+The main player has no reciter switch of its own (a reciter is chosen by
+playing one), so `reciter_selected` comes only from the mushaf bar. Surah
+info is not a verse sheet screen; its reading time is
+`surah_info_reading_time`.
+
+## PostHog notes
 
 ### Adhkar sessions in PostHog
 

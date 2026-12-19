@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {SurahOptionsScope} from '@/components/sheets/options/surahOptions'; // @ai
 import {
   View,
@@ -300,6 +301,10 @@ export const TabletPlayerReciterColumn: React.FC<{
                     analyticsService.trackRewayahChanged({
                       rewayah_id: r.id,
                       rewayah_name: r.name,
+                    });
+                    qfAction('rewayah_changed', {
+                      recitation_id: reciter.id,
+                      rewayah_id: r.id,
                     });
                   }}
                   // @ai-end

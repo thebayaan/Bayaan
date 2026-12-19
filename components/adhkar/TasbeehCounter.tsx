@@ -8,6 +8,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {useAdhkar} from '@/hooks/useAdhkar';
 import {Theme} from '@/utils/themeUtils';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {dhikrCountKey} from '@/services/adhkar/dhikrCountKey';
 import type {SuperCategory} from '@/types/adhkar';
 // @ai-start
@@ -79,6 +80,13 @@ export const TasbeehCounter: React.FC<TasbeehCounterProps> = ({
         category: dhikrId,
         count: targetCount,
       });
+      // @ai-start
+      qfAction('tasbeeh_completed', {
+        dhikr_id: dhikrId,
+        ...(superCategory?.id ? {category: superCategory.id} : {}),
+        count: targetCount,
+      });
+      // @ai-end
     }
   }, [dhikrId, countKey, incrementCount, targetCount, animateTap]);
 

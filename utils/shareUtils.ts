@@ -2,6 +2,7 @@ import {Share, Platform} from 'react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {qfAnalytics} from '@/services/analytics/qf';
 import {shareItemId} from '@/services/analytics/qf/shareItemId';
+import {trackShareOutcome} from '@/services/analytics/qf/qfShare'; // @ai
 import branding from '@/config/branding';
 // @ai-start
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits';
@@ -137,19 +138,7 @@ export async function shareUrl(url: string, message: string): Promise<void> {
       Platform.OS === 'ios'
         ? await Share.share({url})
         : await Share.share({message: `${message}\n${url}`});
-    // @ai-start
-    // Android always reports sharedAction once its sheet closes, whatever
-    // the person chose; only iOS reports a dismissal.
-    if (Platform.OS === 'android') return;
-    if (result.action === Share.dismissedAction) {
-      qfAnalytics.track('share_dismissed', qfShare);
-    } else if (result.action === Share.sharedAction) {
-      qfAnalytics.track('share', {
-        ...qfShare,
-        ...(result.activityType ? {method: result.activityType} : {}),
-      });
-    }
-    // @ai-end
+    trackShareOutcome(qfShare, result); // @ai
   } catch {
     // User dismissed or share failed
   }

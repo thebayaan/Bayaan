@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {CorrectionIssue, ExpectedPassage, SearchHint} from '@tilawa/core';
 import {
   isTakeActive,
@@ -881,6 +882,23 @@ function trackTakeStopped(
   reason: RecitationStopReason,
   stats: RecitationStats | null,
 ): void {
+  // @ai-start
+  // The verses recited in the take, and the one being recited at the stop.
+  const {recitedVerseKeys, verseKey} = useRecitationTrackingStore.getState();
+  const recited = [
+    ...new Set([...recitedVerseKeys, ...(verseKey ? [verseKey] : [])]),
+  ];
+  qfAction('recitation_practice_stopped', {
+    practice_seconds: Math.max(
+      0,
+      Math.round((Date.now() - takeStartedAt) / 1000),
+    ),
+    stop_reason: reason,
+    ...(recited.length > 0
+      ? {ranges: verseKeysToRanges(sortVerseKeys(recited))}
+      : {}),
+  });
+  // @ai-end
   analyticsService.trackRecitationTrackingStopped({
     duration_ms: Date.now() - takeStartedAt,
     locked: takeLockedAt !== null,
@@ -914,12 +932,17 @@ function practiceProps(): {ranges?: string} {
   const keys = new Set(recitedVerseKeys.slice(practiceSent));
   practiceSent = recitedVerseKeys.length;
   if (verseKey) keys.add(verseKey);
-  const sorted = [...keys].sort((a, b) => {
+  const sorted = sortVerseKeys([...keys]);
+  return sorted.length > 0 ? {ranges: verseKeysToRanges(sorted)} : {};
+}
+
+/** Verse keys in reading order. */
+function sortVerseKeys(keys: string[]): string[] {
+  return keys.sort((a, b) => {
     const [sa, aa] = a.split(':').map(Number);
     const [sb, ab] = b.split(':').map(Number);
     return sa - sb || aa - ab;
   });
-  return sorted.length > 0 ? {ranges: verseKeysToRanges(sorted)} : {};
 }
 
 /** Practice time runs while the microphone listens (best effort). */
@@ -995,6 +1018,12 @@ function onUpdate(update: SessionUpdate): void {
       setState({status: 'listening'});
       practiceSent = 0; // @ai
       practiceTime(true); // @ai
+      // @ai-start
+      qfAction(
+        'recitation_practice_started',
+        takeHint?.surah ? {surah_number: takeHint.surah} : {},
+      );
+      // @ai-end
       return;
     case 'paused':
       practiceTime(false); // @ai

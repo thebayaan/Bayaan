@@ -7,6 +7,7 @@ import {
   extractFilename,
 } from '@/services/downloadService';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {RECITERS} from '@/data/reciterData';
 
 // Throttle utility to prevent excessive state updates during downloads
@@ -250,6 +251,13 @@ export const useDownloadStore = create<DownloadStoreState>()(
             reciter_id: download.reciterId,
             file_size_bytes: download.fileSize,
           });
+          // @ai-start
+          qfAction('audio_download_completed', {
+            surah_number: parseInt(download.surahId, 10),
+            recitation_id: download.reciterId,
+            ...(download.rewayatId ? {rewayah_id: download.rewayatId} : {}),
+          });
+          // @ai-end
         }
 
         set(state => {
@@ -450,6 +458,17 @@ export const useDownloadStore = create<DownloadStoreState>()(
             reciter_id: parts[0],
           });
         }
+        // @ai-start
+        // Reciter and rewayah IDs hold dashes: the surah is the number
+        // between them.
+        const qfParts = /^(.+?)-(\d{1,3})(?:-(.+))?$/.exec(id);
+        if (qfParts)
+          qfAction('audio_download_started', {
+            surah_number: Number(qfParts[2]),
+            recitation_id: qfParts[1],
+            ...(qfParts[3] ? {rewayah_id: qfParts[3]} : {}),
+          });
+        // @ai-end
 
         set(state => ({
           downloading: [...state.downloading, id],

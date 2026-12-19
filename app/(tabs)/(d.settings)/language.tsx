@@ -1,5 +1,6 @@
 // @ai-generated
 import React, {useMemo, useState} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ScrollView, Alert, Linking} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
@@ -18,6 +19,15 @@ import {
 } from '@/i18n/language';
 import {canRestartToApplyLanguage, restartWithLanguage} from '@/i18n/restart';
 import {LANGUAGES} from '@/i18n/languages';
+
+// @ai-start
+function qfLanguageChanged(previous: string, next: string): void {
+  qfAction('app_language_changed', {
+    previous_language: previous,
+    language: next,
+  });
+}
+// @ai-end
 
 export default function LanguageScreen() {
   const {theme} = useTheme();
@@ -60,6 +70,7 @@ export default function LanguageScreen() {
           text: t('languageRestart.restart'),
           onPress: () => {
             setSelected(value);
+            qfLanguageChanged(selected, value); // @ai: stored now, sent once it can be
             if (!restartWithLanguage(value)) {
               showReopenNotice();
             }
@@ -98,6 +109,7 @@ export default function LanguageScreen() {
     }
     // No process restart available: the choice applies when the app reopens.
     setSelected(value);
+    qfLanguageChanged(selected, value); // @ai
     if (setLanguagePreference(value)) {
       showReopenNotice();
     }

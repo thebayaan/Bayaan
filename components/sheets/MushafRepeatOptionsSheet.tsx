@@ -1,4 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
+import * as qfMushaf from '@/services/analytics/mushafActions'; // @ai
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
@@ -98,6 +99,7 @@ export const MushafRepeatOptionsSheet = (
 
   const handleRateChange = useCallback((newRate: number) => {
     setRate(newRate);
+    qfMushaf.mushafSpeedChanged(useMushafPlayerStore.getState().rate, newRate); // @ai
     useMushafPlayerStore.getState().setRate(newRate);
   }, []);
 
@@ -111,6 +113,15 @@ export const MushafRepeatOptionsSheet = (
     store.setRate(rate);
     store.setVerseRepeatCount(verseRepeat);
     store.setRangeRepeatCount(rangeRepeat);
+    // @ai-start
+    qfMushaf.mushafRepeatSet(
+      store.rewayatId,
+      `${surahNumber}:${fromAyah}`,
+      `${surahNumber}:${toAyah}`,
+      verseRepeat,
+      rangeRepeat,
+    );
+    // @ai-end
 
     const firstKey = `${surahNumber}:${fromAyah}`;
     SheetManager.hide('mushaf-repeat-options');

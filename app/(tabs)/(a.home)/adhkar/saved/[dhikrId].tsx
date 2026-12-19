@@ -306,7 +306,7 @@ const SavedDhikrReaderScreen: React.FC = () => {
 
   const handleSaveToggle = useCallback(
     (dhikr: Dhikr) => {
-      toggleSaved(dhikr.id);
+      toggleSaved(dhikr.id, 'saved'); // @ai: the list, for analytics
     },
     [toggleSaved],
   );

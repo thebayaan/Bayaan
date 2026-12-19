@@ -3,6 +3,7 @@
 import {create} from 'zustand';
 // @ai-start
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   currentItem,
   reduceSession,
@@ -32,6 +33,17 @@ export const useAdhkarSessionStore = create<AdhkarSessionState>((set, get) => ({
     const next = reduceSession(previous, event, now);
     if (next === previous) return;
     set({session: next});
+    // @ai-start
+    // Play All started a session (its completion is below); pressing it
+    // again pauses or resumes the same session, which keeps its start.
+    if (
+      event.type === 'pressPlayAll' &&
+      next?.mode === 'all' &&
+      next.playAllProgress &&
+      next.playAllProgress.startedAt !== previous?.playAllProgress?.startedAt
+    )
+      qfAction('adhkar_session_started', {category: next.listId});
+    // @ai-end
 
     // Play All heard every playable dhikr of the list to its end: an adhkar
     // session completed in the app (the widget reports its own sessions).
@@ -46,6 +58,12 @@ export const useAdhkarSessionStore = create<AdhkarSessionState>((set, get) => ({
       category: previous.listId,
       duration_ms: Math.max(0, now - progress.startedAt),
       dhikr_count: playable.length,
+    });
+    qfAction('adhkar_session_completed', {
+      category: previous.listId,
+      dhikr_count: playable.length,
+      session_seconds: Math.round(Math.max(0, now - progress.startedAt) / 1000),
+      source: 'app',
     });
   },
   // @ai-end

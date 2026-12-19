@@ -6,6 +6,7 @@ import {
   Animated as RNAnimated,
   Pressable,
 } from 'react-native';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {SurahItem} from '@/components/SurahItem';
 import {getReciterByIdSync, getSurahById} from '@/services/dataService'; // @ai
@@ -240,6 +241,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
       if (allTracks.length === 0) return;
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('downloads', allTracks.length, false); // @ai
 
       const firstItem = downloadData.find(item => item.reciter && item.surah);
       if (firstItem?.reciter && firstItem?.surah) {
@@ -283,6 +285,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
       );
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('downloads', allTracks.length, true); // @ai
 
       const firstItem = shuffledItems[0];
       startNewChain(

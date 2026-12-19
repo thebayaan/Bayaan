@@ -17,6 +17,8 @@ import {computeQueueRemoval} from './queueRemoval'; // @ai
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {formatPlaybackSpeed} from '@/services/analytics/qf/qfListening'; // @ai
 import type {PlaybackStartSource} from '@/services/analytics/events'; // @ai
 // @ai-start
 import {pendingRestoreLoad} from '../utils/restoreLoad';
@@ -393,6 +395,11 @@ function trackQueueEdit(
       surah_id: surah,
       queue_length: queueLength,
     });
+    qfAction('audio_queue_modified', {
+      action,
+      surah_number: surah,
+      queue_length: queueLength,
+    });
     return;
   }
 }
@@ -766,6 +773,17 @@ export const usePlayerStore = create<PlayerStoreState>()(
               from_ms: fromMs, // @ai
               to_ms: toMs, // @ai
             });
+            // @ai-start
+            qfAction('audio_seeked', {
+              surah_number: parseInt(currentTrack.surahId, 10),
+              recitation_id: currentTrack.reciterId,
+              ...(currentTrack.rewayatId
+                ? {rewayah_id: currentTrack.rewayatId}
+                : {}),
+              from_seconds: Math.round(fromMs / 1000),
+              to_seconds: Math.round(toMs / 1000),
+            });
+            // @ai-end
           }
 
           await expoAudioService.seekTo(position);
@@ -799,6 +817,14 @@ export const usePlayerStore = create<PlayerStoreState>()(
             old_rate: get().playback.rate,
             new_rate: rate,
           });
+          // @ai-start
+          if (rate !== get().playback.rate)
+            qfAction('audio_speed_changed', {
+              playback_speed: formatPlaybackSpeed(rate),
+              previous_speed: formatPlaybackSpeed(get().playback.rate),
+              player: 'main',
+            });
+          // @ai-end
 
           expoAudioService.setRate(rate);
           set(state => ({
@@ -1146,6 +1172,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       // @ai-start
       shuffleUpNext: () => {
+        // @ai
+        qfAction('audio_queue_shuffled', {
+          queue_length: get().queue.tracks.length,
+        });
         set(state => {
           const {tracks, currentIndex} = state.queue;
           return {
@@ -1164,6 +1194,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
       setRepeatMode: (mode: PlaybackSettings['repeatMode']) => {
         // Just update store state - expo-audio doesn't have native repeat mode
         // Repeat logic is handled in skipToNext/handleTrackEnd
+        // @ai
+        if (get().settings.repeatMode !== mode)
+          qfAction('audio_repeat_changed', {mode});
         set(state => ({
           settings: {...state.settings, repeatMode: mode},
         }));
@@ -1186,6 +1219,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       setSleepTimer: (minutes: number) => {
+        qfAction('sleep_timer_set', {minutes: Math.max(0, minutes)}); // @ai
         if (__DEV__)
           console.log('[PlayerStore] Setting sleep timer:', minutes, 'minutes');
 

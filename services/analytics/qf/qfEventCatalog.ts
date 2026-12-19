@@ -44,6 +44,68 @@ export const QF_EVENT_VERSIONS = {
   recitation_practice_time: 1,
   adhkar_reading_time: 1,
   adhkar_listening_time: 1,
+  mushaf_page_changed: 1,
+  mushaf_view_changed: 1,
+  mushaf_closed: 1,
+  verse_tapped: 1,
+  verse_copied: 1,
+  bookmark_added: 1,
+  bookmark_removed: 1,
+  highlight_added: 1,
+  highlight_removed: 1,
+  note_saved: 1,
+  note_deleted: 1,
+  display_setting_changed: 1,
+  verse_screen_opened: 1,
+  tafsir_selected: 1,
+  translation_selected: 1,
+  reflection_opened: 1,
+  play_from_verse: 1,
+  verse_repeat_set: 1,
+  mushaf_audio_paused: 1,
+  mushaf_audio_resumed: 1,
+  mushaf_audio_stopped: 1,
+  mushaf_audio_ayah_skipped: 1,
+  mushaf_audio_repeat_set: 1,
+  audio_seeked: 1,
+  audio_speed_changed: 1,
+  reciter_selected: 1,
+  rewayah_changed: 1,
+  audio_repeat_changed: 1,
+  sleep_timer_set: 1,
+  audio_queue_modified: 1,
+  audio_queue_shuffled: 1,
+  play_all: 1,
+  audio_download_started: 1,
+  audio_download_completed: 1,
+  recitation_loved: 1,
+  recitation_unloved: 1,
+  search_query: 1,
+  search_result_opened: 1,
+  playlist_created: 1,
+  playlist_item_added: 1,
+  playlist_item_removed: 1,
+  reciter_favorited: 1,
+  reciter_unfavorited: 1,
+  bookmark_opened: 1,
+  note_opened: 1,
+  app_language_changed: 1,
+  translation_downloaded: 1,
+  translation_deleted: 1,
+  tafsir_downloaded: 1,
+  tafsir_deleted: 1,
+  theme_changed: 1,
+  default_reciter_changed: 1,
+  recitation_practice_started: 1,
+  recitation_practice_stopped: 1,
+  ayah_identify_started: 1,
+  ayah_identify_ended: 1,
+  adhkar_session_started: 1,
+  adhkar_session_completed: 1,
+  tasbeeh_completed: 1,
+  dhikr_saved: 1,
+  dhikr_unsaved: 1,
+  dhikr_copied: 1,
 } as const;
 
 export type QfEventName = keyof typeof QF_EVENT_VERSIONS;
@@ -85,7 +147,30 @@ interface QfShareProps {
   content_type: QfShareContentType;
   /** `surah:ayah` for a verse, else the shared item's path (no query). */
   item_id?: string;
+  /** What was shared: a verse as an image or as text; left out for a link. */
+  format?: 'image' | 'text';
 }
+
+/** A dhikr, and the list it was acted on in when there is one. */
+interface QfDhikrRef {
+  dhikr_id: string;
+  /** Bayaan category ID, or `saved`; left out outside a list. */
+  category?: string;
+}
+
+/** A verse, as a Hafs key (`2:255`). */
+interface QfAyahProps {
+  ayah_key: string;
+}
+
+/** The translation: Bayaan's ID, and Quran Foundation's where one exists. */
+interface QfTranslationProps {
+  bayaan_translation_id: string;
+  translations?: number[];
+}
+
+/** Where a person searched. */
+export type QfSearchLocation = 'search_tab' | 'mushaf';
 
 /** Each event's own parameters. Context properties are added by the client. */
 export interface QfEventProps {
@@ -224,6 +309,168 @@ export interface QfEventProps {
     duration_seconds: number;
     playback_speed: string;
   };
+
+  // --- Actions (batch 3) ---
+  mushaf_page_changed: {
+    page_number: number;
+    surah_number: number;
+    method: 'next' | 'previous' | 'jump';
+  };
+  mushaf_view_changed: {reading_mode: QfReadingMode};
+  mushaf_closed: {pages_opened: number};
+  verse_tapped: QfAyahProps;
+  verse_copied: QfAyahProps;
+  bookmark_added: QfAyahProps;
+  bookmark_removed: QfAyahProps;
+  highlight_added: QfAyahProps;
+  highlight_removed: QfAyahProps;
+  note_saved: QfAyahProps;
+  note_deleted: QfAyahProps;
+  display_setting_changed: {
+    setting:
+      | 'translation'
+      | 'transliteration'
+      | 'word_by_word'
+      | 'inline_reflections'
+      | 'tajweed'
+      | 'script'
+      | 'rewayah';
+    /** `on` / `off`, or the new script or rewayah ID. */
+    value: string;
+  };
+  verse_screen_opened: QfAyahProps & {
+    screen:
+      | 'tafsir'
+      | 'translation'
+      | 'reflections'
+      | 'wbw'
+      | 'word_study'
+      | 'similar_verses'
+      | 'themes'
+      | 'root_search';
+  };
+  tafsir_selected: {tafsir_resource_id: number};
+  translation_selected: QfTranslationProps;
+  reflection_opened: QfAyahProps & {post_id: string};
+  play_from_verse: QfAyahProps;
+  verse_repeat_set: QfAyahProps & {
+    /** Last verse of the selection. */
+    end_ayah_key: string;
+  };
+  mushaf_audio_paused: QfRecitationProps & QfAyahProps;
+  mushaf_audio_resumed: QfRecitationProps & QfAyahProps;
+  mushaf_audio_stopped: QfRecitationProps & QfAyahProps;
+  mushaf_audio_ayah_skipped: QfRecitationProps &
+    QfAyahProps & {direction: 'next' | 'prev'};
+  mushaf_audio_repeat_set: QfRecitationProps &
+    QfAyahProps & {
+      /** Last verse of the range. */
+      end_ayah_key: string;
+      /** Plays of each verse; 0: without end. */
+      verse_repeat_count: number;
+      /** Plays of the whole range; 0: without end. */
+      range_repeat_count: number;
+    };
+  audio_seeked: QfRecitationProps & {
+    from_seconds: number;
+    to_seconds: number;
+  };
+  audio_speed_changed: {
+    playback_speed: string;
+    previous_speed: string;
+    player: 'main' | 'mushaf';
+  };
+  reciter_selected: {recitation_id: string; player: 'main' | 'mushaf'};
+  rewayah_changed: {recitation_id: string; rewayah_id: string};
+  audio_repeat_changed: {mode: 'none' | 'track' | 'queue'};
+  /** `minutes`: the timer's length; 0 when the timer is turned off. */
+  sleep_timer_set: {minutes: number};
+  audio_queue_modified: {
+    action: 'add' | 'remove' | 'reorder';
+    surah_number: number;
+    queue_length: number;
+  };
+  /** "Shuffle up next": the tracks after the current one, reordered. */
+  audio_queue_shuffled: {queue_length: number};
+  play_all: {
+    source: 'reciter_page' | 'playlist' | 'loved' | 'downloads' | 'uploads';
+    track_count: number;
+    /** Shuffle All: the list plays in random order. */
+    shuffle: boolean;
+  };
+  audio_download_started: QfRecitationProps;
+  audio_download_completed: QfRecitationProps;
+  recitation_loved: QfRecitationProps;
+  recitation_unloved: QfRecitationProps;
+  search_query: {
+    /** The final text, cut to 100 characters. */
+    query: string;
+    /** What was searched. */
+    searched: string[];
+    results_count: number;
+    search_location: QfSearchLocation;
+  };
+  search_result_opened: {
+    result_type: 'reciter' | 'surah' | 'verse' | 'page' | 'juz';
+    item_id: string;
+    search_location: QfSearchLocation;
+  };
+  playlist_created: {playlist_id: string};
+  playlist_item_added: {
+    playlist_id: string;
+    surah_number?: number;
+    recitation_id?: string;
+  };
+  playlist_item_removed: {
+    playlist_id: string;
+    surah_number?: number;
+    recitation_id?: string;
+  };
+  reciter_favorited: {recitation_id: string};
+  reciter_unfavorited: {recitation_id: string};
+  bookmark_opened: QfAyahProps;
+  note_opened: QfAyahProps;
+  app_language_changed: {previous_language: string; language: string};
+  translation_downloaded: QfTranslationProps;
+  translation_deleted: QfTranslationProps;
+  tafsir_downloaded: {tafsir_resource_id: number};
+  tafsir_deleted: {tafsir_resource_id: number};
+  theme_changed: {
+    /** `app`: light, dark or system; `reading`: the reader's colours. */
+    kind: 'app' | 'reading';
+    theme: string;
+  };
+  default_reciter_changed: {recitation_id: string};
+  recitation_practice_started: {
+    /** Surah of the page on screen, if any. */
+    surah_number?: number;
+  };
+  recitation_practice_stopped: {
+    ranges?: string;
+    practice_seconds: number;
+    stop_reason: string;
+  };
+  ayah_identify_started: Record<string, never>;
+  ayah_identify_ended: {
+    outcome: 'found' | 'not_found' | 'cancelled' | 'error';
+    ayah_key?: string;
+  };
+  adhkar_session_started: {category: string};
+  adhkar_session_completed: {
+    category: string;
+    dhikr_count: number;
+    session_seconds: number;
+    source: 'app' | 'widget';
+  };
+  tasbeeh_completed: {
+    dhikr_id: string;
+    /** The list's category ID; left out when counted outside a list. */
+    category?: string;
+    count: number;
+  };
+  dhikr_saved: QfDhikrRef;
+  dhikr_unsaved: QfDhikrRef;
+  dhikr_copied: QfDhikrRef;
 }
 
 /**
@@ -260,7 +507,8 @@ export interface QfMapping {
   /** QF event names this PostHog event maps to (empty: none). */
   qf: readonly string[];
   /**
-   * wired: sent today. proposed: named in the dictionary, not sent yet.
+   * wired: sent today (the QF event may fire at a different moment than
+   * the PostHog one; see the dictionary). proposed: named, not sent yet.
    * not_mapped: not user behaviour with content, or an interpretation the
    * standard leaves to QF (§2).
    */
@@ -277,57 +525,58 @@ export const POSTHOG_TO_QF: Record<PostHogEventName, QfMapping> = {
   playback_resumed: {qf: ['audio_playback_resumed'], status: 'wired'},
   playback_completed: {qf: ['audio_playback_completed'], status: 'wired'},
   playback_skipped: {qf: ['audio_track_skipped'], status: 'wired'},
-  playback_seeked: {qf: ['audio_seeked'], status: 'proposed'},
+  playback_seeked: {qf: ['audio_seeked'], status: 'wired'},
   meaningful_listen: {qf: [], status: 'not_mapped'},
-  rate_changed: {qf: ['audio_speed_changed'], status: 'proposed'},
-  queue_modified: {qf: ['audio_queue_modified'], status: 'proposed'},
-  mushaf_page_opened: {qf: ['mushaf_page_changed'], status: 'proposed'},
+  rate_changed: {qf: ['audio_speed_changed'], status: 'wired'},
+  queue_modified: {qf: ['audio_queue_modified'], status: 'wired'},
+  mushaf_page_opened: {qf: ['mushaf_page_changed'], status: 'wired'},
   mushaf_page_read: {qf: [], status: 'not_mapped'},
-  mushaf_session_ended: {qf: ['mushaf_closed'], status: 'proposed'},
-  adhkar_session_started: {qf: ['adhkar_session_started'], status: 'proposed'},
+  mushaf_session_ended: {qf: ['mushaf_closed'], status: 'wired'},
+  adhkar_session_started: {qf: ['adhkar_session_started'], status: 'wired'},
   adhkar_session_completed: {
     qf: ['adhkar_session_completed'],
-    status: 'proposed',
+    status: 'wired',
   },
-  tasbeeh_completed: {qf: ['tasbeeh_completed'], status: 'proposed'},
-  reciter_selected: {qf: ['reciter_selected'], status: 'proposed'},
-  rewayah_changed: {qf: ['rewayah_changed'], status: 'proposed'},
-  download_started: {qf: ['audio_download_started'], status: 'proposed'},
-  download_completed: {qf: ['audio_download_completed'], status: 'proposed'},
+  tasbeeh_completed: {qf: ['tasbeeh_completed'], status: 'wired'},
+  reciter_selected: {qf: ['reciter_selected'], status: 'wired'},
+  rewayah_changed: {qf: ['rewayah_changed'], status: 'wired'},
+  download_started: {qf: ['audio_download_started'], status: 'wired'},
+  download_completed: {qf: ['audio_download_completed'], status: 'wired'},
   content_update_applied: {qf: [], status: 'not_mapped'},
   content_withdrawn: {qf: [], status: 'not_mapped'},
   content_update_failed: {qf: [], status: 'not_mapped'},
-  ambient_toggled: {qf: ['ambient_sound_toggled'], status: 'proposed'},
+  // @ai: the data team does not need ambient sound (build list)
+  ambient_toggled: {qf: [], status: 'not_mapped'},
   favorite_toggled: {
     qf: ['recitation_loved', 'recitation_unloved'],
-    status: 'proposed',
+    status: 'wired',
   },
   playlist_modified: {
     qf: ['playlist_created', 'playlist_item_added', 'playlist_item_removed'],
-    status: 'proposed',
+    status: 'wired',
   },
   share_created: {
     qf: ['share_clicked', 'share', 'share_dismissed'],
     status: 'wired',
   },
-  search_performed: {qf: ['search_query'], status: 'proposed'},
-  translation_viewed: {qf: ['translation_selected'], status: 'proposed'},
+  search_performed: {qf: ['search_query'], status: 'wired'},
+  translation_viewed: {qf: ['translation_selected'], status: 'wired'},
   recitation_tracking_started: {
     qf: ['recitation_practice_started'],
-    status: 'proposed',
+    status: 'wired',
   },
   recitation_tracking_locked: {qf: [], status: 'not_mapped'},
   recitation_tracking_stopped: {
     qf: ['recitation_practice_stopped'],
-    status: 'proposed',
+    status: 'wired',
   },
   recitation_model_downloaded: {qf: [], status: 'not_mapped'},
   recitation_tracking_error: {qf: [], status: 'not_mapped'},
   recitation_identify_started: {
     qf: ['ayah_identify_started'],
-    status: 'proposed',
+    status: 'wired',
   },
-  recitation_identify_ended: {qf: ['ayah_identify_ended'], status: 'proposed'},
+  recitation_identify_ended: {qf: ['ayah_identify_ended'], status: 'wired'},
   app_opened: {qf: [], status: 'not_mapped'},
   app_backgrounded: {qf: [], status: 'not_mapped'},
 };

@@ -1,4 +1,6 @@
 import React, {useMemo, useCallback} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, Text, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -62,6 +64,11 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
       if (!isScopeCurrent()) return;
       try {
         await setSelectionHighlight(selection, color);
+        // @ai-start
+        qfAction(color ? 'highlight_added' : 'highlight_removed', {
+          ayah_key: selectionPlaybackKeys(selection).firstHafsKey,
+        });
+        // @ai-end
       } catch (error) {
         console.error('[HighlightContent] Highlight change failed:', error);
       }

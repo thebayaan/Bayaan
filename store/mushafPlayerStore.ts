@@ -75,6 +75,28 @@ import {
 // @ai-end
 
 // @ai-start
+// Quran Foundation actions of the bar (services/analytics/mushafActions.ts),
+// loaded on first use like the listening time below.
+function mushafActions():
+  | typeof import('@/services/analytics/mushafActions')
+  | undefined {
+  try {
+    return require('@/services/analytics/mushafActions') as typeof import('@/services/analytics/mushafActions');
+  } catch {
+    return undefined;
+  }
+}
+
+/** A pause or a resume of the bar (its button, the lock screen, a call). */
+function qfPauseOrResume(from: PlaybackState, to: PlaybackState): void {
+  if (from === 'playing' && to === 'paused')
+    mushafActions()?.mushafAudioAction('mushaf_audio_paused', {});
+  else if (from === 'paused' && to === 'playing')
+    mushafActions()?.mushafAudioAction('mushaf_audio_resumed', {});
+}
+// @ai-end
+
+// @ai-start
 // Listening time of the audio bar (services/analytics/mushafListening.ts),
 // loaded on first use to keep the analytics out of store initialization.
 function listeningTime(
@@ -1127,11 +1149,19 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
     if (get().playbackState === 'loading') return;
     // @ai-end
     const {_entryAyah, _versePlayCount} = get();
+    const qfFrom = mushafActions()?.mushafAudioNow() ?? null; // @ai
     set({_entryAyah: 0, _versePlayCount: 1});
     const moved = forward
       ? mushafAudioService.seekToNextAyah()
       : mushafAudioService.seekToPreviousAyah();
     if (!moved) set({_entryAyah, _versePlayCount});
+    // @ai: the verse skipped from
+    else
+      mushafActions()?.mushafAudioAction(
+        'mushaf_audio_ayah_skipped',
+        {direction: forward ? 'next' : 'prev'},
+        qfFrom,
+      );
   };
   // @ai-end
 
@@ -1146,8 +1176,10 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
     if (audioSession !== playbackSession) return;
     const {playbackState} = get();
     if (playing && playbackState === 'paused') {
+      qfPauseOrResume(playbackState, 'playing'); // @ai
       set({playbackState: 'playing'});
     } else if (!playing && playbackState === 'playing') {
+      qfPauseOrResume(playbackState, 'paused'); // @ai
       set({playbackState: 'paused'});
     }
   };
@@ -1275,6 +1307,7 @@ export const useMushafPlayerStore = create<MushafPlayerStoreState>()(
         rangeRepeatCount: 1,
 
         setPlaybackState: (state: PlaybackState) => {
+          qfPauseOrResume(get().playbackState, state); // @ai
           set({playbackState: state});
         },
 

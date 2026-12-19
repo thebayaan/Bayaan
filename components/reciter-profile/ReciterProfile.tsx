@@ -6,6 +6,8 @@ import React, {
   useEffect,
   useLayoutEffect,
 } from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {SurahOptionsScope} from '@/components/sheets/options/surahOptions'; // @ai
 import {
   View,
@@ -699,6 +701,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       }));
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('reciter_page', allTracks.length, false); // @ai
       startNewChain(reciter, filteredSurahs[0], 0, 0, selectedRewayat.id);
     } catch (error) {
       console.error('Error playing all surahs:', error);
@@ -735,6 +738,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       }));
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('reciter_page', allTracks.length, true); // @ai
       startNewChain(reciter, shuffledSurahs[0], 0, 0, selectedRewayat.id);
     } catch (error) {
       console.error('Error shuffling surahs:', error);
@@ -911,6 +915,11 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
         rewayah_id: next.id,
         rewayah_name: next.name,
       });
+      if (reciter)
+        qfAction('rewayah_changed', {
+          recitation_id: reciter.id,
+          rewayah_id: next.id,
+        });
       // @ai-end
     },
     [currentReciterId, reciter, selectedRewayat, setReciterPreference], // @ai

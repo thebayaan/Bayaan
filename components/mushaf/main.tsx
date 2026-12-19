@@ -93,6 +93,7 @@ import PageEdgeDecoration, {
   EDGE_HORIZONTAL_INSET,
 } from './PageEdgeDecoration';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   qcfFontLoader,
   getQCFFontVariant,
@@ -922,10 +923,41 @@ export default function MushafViewer({
   const pagesOpenedRef = useRef<number>(1);
   const pagesReadRef = useRef<number>(0);
 
+  // @ai-start
+  // Quran Foundation mushaf_page_changed: how the page changed. A jump (go
+  // to a page, surah or verse, a search result, a bookmark or recent-read
+  // chip) marks the change that follows within 2 s; the automatic turn of
+  // the reader's audio marks it as no action; any other change is a turn to
+  // the next or previous page. Opening the reader sends none.
+  const qfLastPageRef = useRef<number | null>(null);
+  const qfPendingRef = useRef<{kind: 'jump' | 'auto'; at: number} | null>(null);
+  const qfMark = useCallback((kind: 'jump' | 'auto') => {
+    qfPendingRef.current = {kind, at: Date.now()};
+  }, []);
+  const qfPageChanged = useCallback(
+    (page: number) => {
+      const previous = qfLastPageRef.current;
+      qfLastPageRef.current = page;
+      const pending = qfPendingRef.current;
+      qfPendingRef.current = null;
+      if (previous === null || previous === page) return;
+      const marked = pending && Date.now() - pending.at < 2000 ? pending : null;
+      if (marked?.kind === 'auto') return;
+      qfAction('mushaf_page_changed', {
+        page_number: page,
+        surah_number: pageToSurah[page] || 1,
+        method: marked ? 'jump' : page > previous ? 'next' : 'previous',
+      });
+    },
+    [pageToSurah],
+  );
+  // @ai-end
+
   const trackPageChange = useCallback(
     (page: number) => {
       const surahId = pageToSurah[page] || 1;
       const juzNumber = getJuzForPage(page);
+      qfPageChanged(page); // @ai
 
       // Fire page_opened
       analyticsService.trackMushafPageOpened({
@@ -952,7 +984,7 @@ export default function MushafViewer({
         pagesReadRef.current += 1;
       }, 15_000);
     },
-    [pageToSurah],
+    [pageToSurah, qfPageChanged], // @ai
   );
 
   // Reading under another screen pushed over the reader isn't credited.
@@ -976,6 +1008,7 @@ export default function MushafViewer({
         pages_read: pagesReadRef.current,
         total_duration_ms: Date.now() - sessionStartRef.current,
       });
+      qfAction('mushaf_closed', {pages_opened: pagesOpenedRef.current}); // @ai
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1256,6 +1289,7 @@ export default function MushafViewer({
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
+      qfMark('jump'); // @ai
       // A page past either end (reciting the last word of page 604 asked for
       // 605) made `scrollToIndex` throw and took the whole app to its error
       // screen. There is nowhere to go, so stay put.
@@ -1313,14 +1347,32 @@ export default function MushafViewer({
   }, []);
 
   // Auto-page-turn during mushaf playback
+  // @ai-start
+  // Turns the audio makes are not the person's: no page-change action.
+  const autoTurnToPage = useCallback(
+    (page: number) => {
+      qfMark('auto');
+      navigateToPageAnimated(page);
+    },
+    [qfMark, navigateToPageAnimated],
+  );
+  const autoTurnToVerse = useCallback(
+    (verseKey: string) => {
+      qfMark('auto');
+      navigateToVerseAnimated(verseKey);
+    },
+    [qfMark, navigateToVerseAnimated],
+  );
+  // @ai-end
   useMushafAutoPageTurn(
     currentPage,
-    navigateToPageAnimated,
-    isVertical ? navigateToVerseAnimated : undefined,
+    autoTurnToPage, // @ai
+    isVertical ? autoTurnToVerse : undefined, // @ai
   );
 
   const navigateToSurah = useCallback(
     (surahId: number) => {
+      qfMark('jump'); // @ai
       setIsSearchMode(false);
       const targetPage = surahStartPages[surahId];
       if (targetPage) setAskedSurah({surahId, page: targetPage}); // @ai
@@ -1381,6 +1433,7 @@ export default function MushafViewer({
     // to its anchor's Hafs verse); a key of any other numbering selects
     // nothing rather than the wrong verse.
     (verseKey: string, page: number, rewayah: RewayahId = 'hafs') => {
+      qfMark('jump'); // @ai
       const target = verseNavigationTarget(verseKey, rewayah);
       if (isVertical) {
         setIsSearchMode(false);
@@ -1451,6 +1504,7 @@ export default function MushafViewer({
   const resumeChain = useCallback(
     (index: number, page: number) => {
       if (!isMushafPage(page)) return; // @ai
+      qfMark('jump'); // @ai
       setIsSearchMode(false);
       useMushafSettingsStore.getState().resumeChain(index);
       if (isVertical) {

@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useRef} from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -138,6 +139,9 @@ const BookmarksScreen = () => {
       }
       await verseAnnotationService.runInScope(async operation => {
         await operation.removeBookmark(bookmark.verseKey);
+        // @ai-start
+        qfAction('bookmark_removed', {ayah_key: qfAyahKey(bookmark.verseKey)});
+        // @ai-end
         if (!operation.isCurrent()) return;
         useVerseAnnotationsStore.getState().removeBookmark(bookmark.verseKey);
         setBookmarks(prev => prev.filter(b => b.bookmark.id !== bookmark.id));
@@ -151,6 +155,7 @@ const BookmarksScreen = () => {
     (bookmark: VerseBookmark) => {
       if (openingRef.current) return;
       openingRef.current = true;
+      qfAction('bookmark_opened', {ayah_key: qfAyahKey(bookmark.verseKey)});
       router.push({
         pathname: '/mushaf',
         params: savedVerseRouteParams(bookmark),
