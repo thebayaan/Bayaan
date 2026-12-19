@@ -17,6 +17,17 @@ export interface QfAnalyticsConfig {
   apiKey: string;
 }
 
+/** Missing release metadata disables collection rather than mislabelling it. */
+export function analyticsBuildId(
+  info: import('@/utils/appVersion').BuildVersionInfo | undefined,
+  development: boolean,
+): string | null {
+  if (!info?.semanticVersion.trim() || !String(info.buildNumber).trim())
+    return development ? 'dev' : null;
+  const hash = info.gitHash ? `.${info.gitHash.slice(0, 7)}` : '';
+  return `${info.semanticVersion}+${info.buildNumber}${hash}`;
+}
+
 export interface QfAnalyticsEnv {
   EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED?: string;
   EXPO_PUBLIC_ANALYTICS_ENABLED?: string;

@@ -36,7 +36,21 @@ describe('QF event queue', () => {
     ]);
   });
 
-  it('keeps at most 500 events, dropping the oldest', () => {
+  it('does not replay a legacy dev build ID in a release', () => {
+    const storage = memoryStorage();
+    const queue = createQfEventQueue(storage, () => T0);
+    queue.enqueue(event(1, {properties: {build_id: 'dev'}}), null);
+    const original = __DEV__;
+    try {
+      global.__DEV__ = false;
+      expect(createQfEventQueue(storage, () => T0).size()).toBe(0);
+    } finally {
+      global.__DEV__ = original;
+    }
+  });
+
+  it('keeps at most 5,000 events, dropping the oldest', () => {
+    expect(MAX_QUEUED_EVENTS).toBe(5_000);
     const storage = memoryStorage();
     const queue = createQfEventQueue(storage, () => T0);
     for (let n = 1; n <= MAX_QUEUED_EVENTS + 3; n += 1) {

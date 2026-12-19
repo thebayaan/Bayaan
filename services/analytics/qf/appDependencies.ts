@@ -11,16 +11,9 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {readVersionInfo} from '@/utils/appVersion';
 import {getIsTablet} from '@/utils/responsive';
 import type {AnalyticsDependencies} from './index';
-import {readQfAnalyticsConfig} from './qfAnalyticsConfig';
+import {analyticsBuildId, readQfAnalyticsConfig} from './qfAnalyticsConfig';
 import {MAX_RANDOM} from './qfIdentity';
 import {createQfTransport} from './qfTransport';
-
-function buildId(): string {
-  const info = readVersionInfo();
-  if (!info) return 'dev';
-  const hash = info.gitHash ? `.${info.gitHash.slice(0, 7)}` : '';
-  return `${info.semanticVersion}+${info.buildNumber}${hash}`;
-}
 
 function device(): string | undefined {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return undefined;
@@ -44,6 +37,8 @@ export function createAnalyticsDependencies(): AnalyticsDependencies | null {
     bayaanAuthConfig.apiUrl,
   );
   if (!config.enabled) return null;
+  const buildId = analyticsBuildId(readVersionInfo(), __DEV__);
+  if (!buildId) return null;
   return {
     client: {
       storage: createMMKV({id: 'qf-analytics'}),
@@ -55,7 +50,7 @@ export function createAnalyticsDependencies(): AnalyticsDependencies | null {
         return {token: stored.token, accountId: stored.profile.accountId};
       },
       getLocale: () => i18n.language || 'en',
-      buildId: buildId(),
+      buildId,
       urlScheme: branding.urlScheme,
       now: Date.now,
       randomInt,

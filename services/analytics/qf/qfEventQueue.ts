@@ -2,13 +2,13 @@
 /**
  * Events waiting for the relay, persisted one storage key per event so a
  * batch that could not be sent is resent with the same event IDs after a
- * restart. At most 500 are kept (oldest dropped first) and events older
+ * restart. At most 5,000 are kept (oldest dropped first) and events older
  * than 7 days are dropped, which the relay would refuse.
  */
 import type {QfProperties} from './qfEventCatalog';
 import type {QfKeyValueStorage} from './qfIdentity';
 
-export const MAX_QUEUED_EVENTS = 500;
+export const MAX_QUEUED_EVENTS = 5_000;
 export const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const RECORD_PREFIX = 'q:';
@@ -127,6 +127,7 @@ export function createQfEventQueue(
     }
     if (
       !isRecord(parsed) ||
+      (!__DEV__ && parsed.event.properties.build_id === 'dev') ||
       key !== keyOf(parsed.event.event_id) ||
       !isFresh(parsed)
     ) {
@@ -151,9 +152,15 @@ export function createQfEventQueue(
       sequence += 1;
       storage.set(SEQUENCE_KEY, String(sequence));
       const record = {seq: sequence, account, event};
+      const previous = records[records.length - 1];
       records.push(record);
       save(record);
-      sort();
+      // Normally already chronological, even for thousands of offline events.
+      if (
+        previous &&
+        Date.parse(previous.event.occurred_at) > Date.parse(event.occurred_at)
+      )
+        sort();
       trim();
     },
 
