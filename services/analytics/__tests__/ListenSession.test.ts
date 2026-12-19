@@ -289,6 +289,24 @@ describe('end', () => {
   });
   // @ai-end
 
+  // @ai-start
+  it('passes the player listener position on only while a segment is open', () => {
+    const progress = jest.fn();
+    session = new ListenSession({...events, progress}, () => now);
+    session.progress(1000);
+    session.start(TRACK, 0);
+    progress.mockClear();
+    session.progress(2000);
+    session.playingChanged(false, at(2000));
+    progress.mockClear();
+    session.progress(3000);
+    expect(progress).not.toHaveBeenCalled();
+    session.playingChanged(true, at(3000));
+    session.progress(4000);
+    expect(progress.mock.calls).toEqual([[3000], [4000]]);
+  });
+  // @ai-end
+
   it('a paused session that ends adds no more time', () => {
     session.start(TRACK, 0);
     now += 5000;

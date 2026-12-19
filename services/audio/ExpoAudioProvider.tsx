@@ -329,9 +329,9 @@ export function ExpoAudioProvider({
     // player that is not loaded plays nothing either: on Android isLoaded is
     // false in a stall, and after an error isBuffering is false too. So both
     // count as a stall, and the check for isLoaded comes after this.
+    // The position between edges comes from the player listener below.
     const stalled = status.isBuffering || !status.isLoaded;
     if (
-      (status.playing && !stalled && !storeIsLoading) || // @ai
       status.playing !== wasPlaying.current ||
       stalled !== wasBuffering.current
     ) {
@@ -656,11 +656,30 @@ export function ExpoAudioProvider({
   //
   // The sleep timer is checked here as well because these events keep
   // arriving while the app is in the background, where React Native on
-  // Android stops the JS timers that the timer otherwise runs on.
+  // Android stops the JS timers that the timer otherwise runs on. So does
+  // the position of the listening session, which drives its 60-second send
+  // and its seek check (a render can be later than the event, and keeps
+  // only the latest).
   useEffect(() => {
     const subscription = player.addListener('playbackStatusUpdate', event => {
       const error = (event as {error?: string | null}).error;
       if (typeof error === 'string' && error) handleSourceError(error);
+      // Only a playing status of the track the session belongs to: during a
+      // load the status is the outgoing source's, and the session follows
+      // a new track only once the render above has seen it.
+      if (event.playing && event.isLoaded && !event.isBuffering) {
+        const store = usePlayerStore.getState();
+        const track = store.queue.tracks[store.queue.currentIndex];
+        if (
+          store.playback.state !== 'loading' &&
+          track !== undefined &&
+          track.id === lastTrackIdRef.current
+        ) {
+          analyticsService.listenSession.progress(
+            Math.round(event.currentTime * 1000),
+          );
+        }
+      }
       // The end of a track checks the timer itself: it has to know whether
       // the timer ran out with the track.
       if (event.didJustFinish) handleTrackEnd();

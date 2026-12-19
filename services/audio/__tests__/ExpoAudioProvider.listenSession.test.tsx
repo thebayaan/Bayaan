@@ -277,6 +277,55 @@ it('passes every playing status on as listening progress', async () => {
   progress.mockRestore();
 });
 
+/** A status only the player's own listeners see: no render follows it. */
+function listenerOnly(patch: Partial<Status>): void {
+  mockStatus = {...mockStatus, didJustFinish: false, ...patch};
+  mockPlayerListeners.forEach(listener => listener(mockStatus));
+}
+
+it('takes the listening position from the player listener, without a render', async () => {
+  const progress = jest.spyOn(qfAnalytics.listening, 'progress');
+  await playQueue(300);
+  progress.mockClear();
+  for (let s = 1; s <= 3; s++) {
+    mockNow += 1000;
+    listenerOnly({currentTime: s});
+  }
+  expect(progress.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000, 3000]);
+  progress.mockRestore();
+});
+
+it('passes on no position of a stall, a pause or the next track loading', async () => {
+  const progress = jest.spyOn(analyticsService.listenSession, 'progress');
+  await playQueue(300);
+  await wait(5);
+  progress.mockClear();
+  listenerOnly({isBuffering: true, currentTime: 5});
+  listenerOnly({isBuffering: false, playing: false, currentTime: 5});
+  expect(progress).not.toHaveBeenCalled();
+  await native({playing: true});
+  progress.mockClear();
+  // The next surah loads; the player still reports the outgoing one.
+  let finish: () => void = () => undefined;
+  jest.mocked(expoAudioService.loadTrack).mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve;
+      }),
+  );
+  let skipped: Promise<void> = Promise.resolve();
+  await act(async () => {
+    skipped = usePlayerStore.getState().skipToNext();
+  });
+  listenerOnly({currentTime: 6});
+  expect(progress).not.toHaveBeenCalled();
+  await act(async () => {
+    finish();
+    await skipped;
+  });
+  progress.mockRestore();
+});
+
 it.each(['home', 'reciter_page', 'playlist', 'search', 'direct'] as const)(
   'attributes the first start to %s but not a manual skip',
   async source => {

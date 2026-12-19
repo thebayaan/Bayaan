@@ -159,6 +159,16 @@ export class ListenSession {
     this.nextIsAutoplay = false;
   }
 
+  /**
+   * Where the native player is while a segment is open, from its own status
+   * listener, which keeps running with the screen locked. Drives the
+   * 60-second send and the seek check between playing edges.
+   */
+  progress(positionMs: number): void {
+    if (this.track && this.segmentStartedAt > 0)
+      this.events.progress?.(positionMs);
+  }
+
   seeked(fromMs: number, toMs: number): void {
     if (this.track) this.events.seeked?.(fromMs, toMs);
   }
