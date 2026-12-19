@@ -41,16 +41,23 @@ export interface QfReadingTimer {
 }
 
 /**
- * Ordered verse keys as comma-separated same-surah ranges:
- * `['1:6','1:7','2:1']` → `1:6-1:7,2:1-2:1`.
+ * Ordered verse keys as comma-separated ranges of consecutive verses in one
+ * surah: `['1:6','1:7','2:1','2:3']` → `1:6-1:7,2:1-2:1,2:3-2:3`.
  */
 export function verseKeysToRanges(verseKeys: readonly string[]): string {
   const ranges: string[] = [];
   let first: string | null = null;
   let last: string | null = null;
   const surahOf = (key: string) => key.split(':')[0];
+  const ayahOf = (key: string) => Number(key.split(':')[1]);
   for (const key of verseKeys) {
-    if (first && last && surahOf(key) === surahOf(first)) {
+    // A gap (a skipped verse) starts a new range, so no range covers it. A
+    // verse repeated (split across facing pages) stays in its range.
+    const step =
+      first && last && surahOf(key) === surahOf(first)
+        ? ayahOf(key) - ayahOf(last)
+        : null;
+    if (step === 0 || step === 1) {
       last = key;
       continue;
     }

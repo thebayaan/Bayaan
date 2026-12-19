@@ -159,6 +159,16 @@ describe('verseKeysToRanges', () => {
     expect(verseKeysToRanges(['2:255'])).toBe('2:255-2:255');
     expect(verseKeysToRanges([])).toBe('');
   });
+
+  it('leaves a skipped verse out of every range', () => {
+    expect(verseKeysToRanges(['2:1', '2:3'])).toBe('2:1-2:1,2:3-2:3');
+    expect(verseKeysToRanges(['2:1', '2:2', '2:4', '2:5'])).toBe(
+      '2:1-2:2,2:4-2:5',
+    );
+    expect(verseKeysToRanges(['2:15', '2:16', '2:16', '2:17'])).toBe(
+      '2:15-2:17',
+    );
+  });
 });
 
 const TRACK = {
