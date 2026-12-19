@@ -64,6 +64,7 @@ jest.mock('@/services/analytics/qf', () => ({
     listening: {checkpoint: jest.fn()},
     track: jest.fn(),
     flush: jest.fn(async () => undefined),
+    purgeAccount: jest.fn(async () => undefined), // @ai
   },
 }));
 const mockActivityEvents: string[] = [];
@@ -730,6 +731,27 @@ describe('QfAccountCard', () => {
     );
     await act(async () => card.unmount());
   });
+
+  // @ai-start
+  it('asks for the analytics purge before revoking the session', async () => {
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockResolvedValue();
+    jest.spyOn(qfSyncLifecycle, 'stop').mockResolvedValue();
+    const order: string[] = [];
+    jest.mocked(qfAnalytics.purgeAccount).mockImplementationOnce(async () => {
+      await Promise.resolve();
+      order.push('purge');
+    });
+    jest.spyOn(bayaanAuthService, 'logout').mockImplementation(async () => {
+      order.push('logout');
+    });
+    const card = await signedInCard();
+    await act(async () => {
+      await findButton(card).props.onPress();
+    });
+    expect(order).toEqual(['purge', 'logout']);
+    await act(async () => card.unmount());
+  });
+  // @ai-end
 
   it('waits for both local stops after sync exhausts the deadline', async () => {
     jest.useFakeTimers();

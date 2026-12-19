@@ -12,6 +12,7 @@
 import {
   type BoundedFetch,
   boundedJsonRequest,
+  boundedRequest,
 } from '@/services/network/boundedHttp';
 import type {QfEnvelope} from './qfEventQueue';
 
@@ -50,6 +51,18 @@ export type QfSendOutcome =
   /** 408, 429, 5xx, timeout or network: keep the events, back off. */
   | {kind: 'retry'; retryAfterMs?: number};
 
+/**
+ * `POST /v1/qf/events/opt-out`: drop the events the relay has not delivered
+ * yet. With the session, `{}` purges that account's events; with the API
+ * key, a guest names the device ID and the event IDs it sent.
+ */
+export type QfOptOutBody =
+  | Record<string, never>
+  | {anonymous_id: string; event_ids: string[]};
+
+/** done: 204 (also when nothing matched). retry: transient. failed: final. */
+export type QfOptOutOutcome = 'done' | 'retry' | 'failed';
+
 export interface QfTransport {
   /** `credential`: the Bayaan QF session token, or the Bayaan API key. */
   send(
@@ -57,6 +70,7 @@ export interface QfTransport {
     credential: string,
     signal?: AbortSignal,
   ): Promise<QfSendOutcome>;
+  optOut(body: QfOptOutBody, credential: string): Promise<QfOptOutOutcome>;
 }
 
 function expoFetch(input: string, init?: RequestInit): Promise<Response> {
@@ -66,6 +80,10 @@ function expoFetch(input: string, init?: RequestInit): Promise<Response> {
 
 export function eventsUrl(apiUrl: string): string {
   return new URL('/v1/qf/events', `${apiUrl.replace(/\/+$/, '')}/`).toString();
+}
+
+export function optOutUrl(apiUrl: string): string {
+  return `${eventsUrl(apiUrl)}/opt-out`;
 }
 
 function retryAfterMs(response: Response): number | undefined {
@@ -117,15 +135,20 @@ export function createQfTransport(options: {
   const fetchImpl = options.fetchImpl ?? expoFetch;
   const url = eventsUrl(options.apiUrl);
 
+  function headersFor(credential: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${credential}`,
+    };
+    const device = options.getDevice?.();
+    if (device) headers['X-Bayaan-Device'] = device;
+    return headers;
+  }
+
   return {
     async send(body, credential, signal) {
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${credential}`,
-      };
-      const device = options.getDevice?.();
-      if (device) headers['X-Bayaan-Device'] = device;
+      const headers = headersFor(credential);
       let response: Response;
       let responseBody: unknown | null;
       try {
@@ -157,6 +180,30 @@ export function createQfTransport(options: {
       }
       const field = status === 400 ? errorField(responseBody) : undefined;
       return {kind: 'invalid', status, ...(field ? {field} : {})};
+    },
+
+    async optOut(body, credential) {
+      let status: number;
+      try {
+        const response = await boundedRequest(
+          fetchImpl,
+          optOutUrl(options.apiUrl),
+          {
+            method: 'POST',
+            headers: headersFor(credential),
+            body: JSON.stringify(body),
+          },
+          options.timeoutMs ?? TIMEOUT_MS,
+        );
+        status = response.status;
+        // 204 has no body; an error body is never read.
+        void response.body?.cancel().catch(() => undefined);
+      } catch {
+        return 'retry';
+      }
+      if (status >= 200 && status < 300) return 'done';
+      if (status === 408 || status === 429 || status >= 500) return 'retry';
+      return 'failed';
     },
   };
 }

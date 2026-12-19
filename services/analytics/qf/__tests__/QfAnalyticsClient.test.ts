@@ -6,7 +6,13 @@ import {
   type QfAnalyticsDeps,
   type QfConsent,
 } from '../QfAnalyticsClient';
-import type {QfEventsRequestBody, QfSendOutcome} from '../qfTransport';
+import type {
+  QfEventsRequestBody,
+  QfOptOutBody,
+  QfOptOutOutcome,
+  QfSendOutcome,
+} from '../qfTransport';
+import {MAX_IDS_PER_PURGE, PURGE_RETRY_MS} from '../qfOptOutPurge';
 import {QF_RELAY_FIELDS} from '../qfEventCatalog';
 import {ANONYMOUS_ID_PATTERN} from '../qfIdentity';
 import {memoryStorage} from '@/test-utils/qfMemoryStorage';
@@ -27,6 +33,7 @@ function setup(
     consent?: QfConsent;
     outcomes?: QfSendOutcome[];
     transport?: boolean;
+    optOutOutcomes?: QfOptOutOutcome[];
   } = {},
 ) {
   let now = T0;
@@ -50,10 +57,16 @@ function setup(
       return outcomes.shift() ?? {kind: 'accepted' as const, rejected: []};
     },
   );
+  const optOutOutcomes = [...(options.optOutOutcomes ?? [])];
+  const purges: {body: QfOptOutBody; credential: string}[] = [];
+  const optOut = jest.fn(async (body: QfOptOutBody, credential: string) => {
+    purges.push({body, credential});
+    return optOutOutcomes.shift() ?? ('done' as const);
+  });
   const storage = memoryStorage(options.map);
   const deps: QfAnalyticsDeps = {
     storage,
-    transport: options.transport === false ? null : {send},
+    transport: options.transport === false ? null : {send, optOut},
     apiKey: API_KEY,
     getConsent: () => consent,
     getSignedInAccountId: () => account,
@@ -71,6 +84,8 @@ function setup(
     client,
     send,
     sent,
+    optOut,
+    purges,
     storage,
     advance: (ms: number) => {
       now += ms;
@@ -558,5 +573,165 @@ describe('QF analytics accounts', () => {
     t.advance(60 * 60_000);
     await t.client.flush();
     expect(t.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('QF analytics opt-out purge', () => {
+  const sentIds = (t: ReturnType<typeof setup>) =>
+    t.sent.flatMap(s => s.body.events.map(e => e.event_id));
+
+  it('names the guest events it sent, under the device ID before rotation', async () => {
+    const t = setup();
+    t.client.track('page_view', {});
+    t.client.track('share_clicked', {content_type: 'verse'});
+    await t.client.flush();
+    const device = t.sent[0].body.events[0].anonymous_id;
+    t.advance(2000);
+    t.setConsent('denied');
+    await settle();
+    expect(t.purges).toEqual([
+      {
+        body: {anonymous_id: device, event_ids: sentIds(t)},
+        credential: API_KEY,
+      },
+    ]);
+    expect(t.storage.getString('anonymous_id')).not.toBe(device);
+    expect(t.storage.getString('sent_guest_ids')).toBeUndefined();
+    expect(t.storage.getString('opt_out_purges')).toBeUndefined();
+  });
+
+  it('purges the account with its session and keeps signed-in IDs out of the guest list', async () => {
+    const t = setup();
+    t.client.track('page_view', {});
+    await t.client.flush();
+    t.signIn('acct-a', 'token-a');
+    t.client.track('sign_in', {method: 'quran_foundation'});
+    await t.client.flush();
+    t.setConsent('denied');
+    await settle();
+    expect(t.purges).toEqual([
+      {
+        body: {
+          anonymous_id: t.sent[0].body.events[0].anonymous_id,
+          event_ids: [t.sent[0].body.events[0].event_id],
+        },
+        credential: API_KEY,
+      },
+      {body: {}, credential: 'token-a'},
+    ]);
+  });
+
+  it('sends nothing when nothing was sent and no one is signed in', async () => {
+    const t = setup();
+    t.client.track('page_view', {});
+    t.setConsent('denied');
+    await settle();
+    expect(t.optOut).not.toHaveBeenCalled();
+  });
+
+  it('names the request the opt-out cut off, after it settles', async () => {
+    const t = setup();
+    t.holdRequests();
+    t.client.track('page_view', {});
+    const pending = t.client.flush();
+    t.setConsent('denied');
+    await settle();
+    expect(t.optOut).not.toHaveBeenCalled();
+    t.releaseRequest();
+    await pending;
+    await settle();
+    expect(t.purges.map(p => p.body)).toEqual([
+      {
+        anonymous_id: t.sent[0].body.events[0].anonymous_id,
+        event_ids: sentIds(t),
+      },
+    ]);
+  });
+
+  it('splits more than 500 IDs and forgets IDs older than 7 days', async () => {
+    const t = setup();
+    t.client.track('page_view', {});
+    await t.client.flush();
+    t.advance(7 * 24 * 60 * 60_000 + 1);
+    for (let i = 0; i < MAX_IDS_PER_PURGE + 1; i += 1)
+      t.client.track('page_view', {});
+    for (let i = 0; i < 30; i += 1) await t.client.flush();
+    t.setConsent('denied');
+    await settle();
+    const fresh = sentIds(t).slice(1);
+    expect(t.purges.map(p => p.body)).toEqual([
+      expect.objectContaining({event_ids: fresh.slice(0, MAX_IDS_PER_PURGE)}),
+      expect.objectContaining({event_ids: fresh.slice(MAX_IDS_PER_PURGE)}),
+    ]);
+  });
+
+  it('keeps a guest purge across a restart until the relay takes it', async () => {
+    const map = new Map<string, string>();
+    const t = setup({map, optOutOutcomes: ['retry']});
+    t.client.track('page_view', {});
+    await t.client.flush();
+    t.setConsent('denied');
+    await settle();
+    expect(t.optOut).toHaveBeenCalledTimes(1);
+    expect(map.get('opt_out_purges')).toBeDefined();
+    t.client.dispose();
+
+    const restarted = setup({map, consent: 'denied'});
+    restarted.client.start(true);
+    await settle();
+    expect(restarted.purges.map(p => p.body)).toEqual([
+      {
+        anonymous_id: t.sent[0].body.events[0].anonymous_id,
+        event_ids: sentIds(t),
+      },
+    ]);
+    expect(map.get('opt_out_purges')).toBeUndefined();
+  });
+
+  it('retries a transient failure with back-off, and not after a final one', async () => {
+    const t = setup({optOutOutcomes: ['retry', 'failed']});
+    t.client.track('page_view', {});
+    await t.client.flush();
+    t.setConsent('denied');
+    await settle();
+    expect(t.optOut).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(PURGE_RETRY_MS);
+    await settle();
+    expect(t.optOut).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(60 * 60_000);
+    await settle();
+    expect(t.optOut).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a pending account purge when analytics is turned back on', async () => {
+    const t = setup({optOutOutcomes: ['retry']});
+    t.signIn('acct-a', 'token-a');
+    t.setConsent('denied');
+    await settle();
+    expect(t.purges).toEqual([{body: {}, credential: 'token-a'}]);
+    t.setConsent('granted');
+    jest.advanceTimersByTime(60 * 60_000);
+    await settle();
+    expect(t.optOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('purges the account at sign-out only with analytics off', async () => {
+    const t = setup();
+    t.signIn('acct-a', 'token-a');
+    await t.client.purgeAccount();
+    expect(t.optOut).not.toHaveBeenCalled();
+
+    const off = setup({consent: 'denied'});
+    off.signIn('acct-a', 'token-a');
+    await off.client.purgeAccount();
+    expect(off.purges).toEqual([{body: {}, credential: 'token-a'}]);
+  });
+
+  it('records and purges nothing without a transport', async () => {
+    const t = setup({transport: false});
+    t.signIn('acct-a', 'token-a');
+    t.setConsent('denied');
+    await t.client.purgeAccount();
+    expect(t.optOut).not.toHaveBeenCalled();
   });
 });

@@ -25,6 +25,22 @@ Analytics Events API. The app holds no Quran Foundation credentials.
   (the same switch as PostHog) turn it off. Opting out clears the unsent
   queue, aborts pending requests, ends the session and rotates the anonymous
   ID. Until the saved choice has loaded, events wait in memory.
+- **Opt-out purge.** Turning analytics off also asks the relay to drop the
+  events it has not delivered yet (`POST /v1/qf/events/opt-out`,
+  `services/analytics/qf/qfOptOutPurge.ts`). Signed in: `{}` with the
+  session, which drops the account's undelivered events from every device.
+  Guest: the API key is shared, so the app names its events: it keeps the
+  IDs (only the IDs and the device ID) of the events it sent with the API
+  key in the last 7 days, at most 5,000, and sends them with the device ID
+  from before the rotation, 500 per request. The purge goes after a request
+  the opt-out cut off has settled. Guest purges are saved and retried with
+  back-off (from 30 seconds to 15 minutes), also after a restart; the
+  account purge is retried while the app runs and stops if analytics is
+  turned back on (it would drop the new events too). Signing out with
+  analytics off sends the account purge again, and waits up to 5 seconds
+  for it, before the session is revoked: afterwards nothing can purge that
+  account's events. Best effort: none of this blocks the screen. Events
+  already delivered to Quran Foundation are not affected.
 - **The switch is per device.** It is saved in the app's local storage
   (`store/analyticsConsentStore.ts`) and is not synced across a person's
   devices: neither the app's sync nor the settings API carries it. Turning it

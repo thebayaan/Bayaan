@@ -173,4 +173,14 @@ export const qfAnalytics = {
   async flush(): Promise<void> {
     if (client) await guarded(client.flush);
   },
+
+  // @ai-start
+  /**
+   * Call before revoking the session at sign-out: with analytics off, the
+   * relay drops the account's undelivered events. Never rejects.
+   */
+  async purgeAccount(): Promise<void> {
+    if (client) await guarded(client.purgeAccount);
+  },
+  // @ai-end
 };

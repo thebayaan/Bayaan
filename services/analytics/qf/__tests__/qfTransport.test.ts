@@ -157,3 +157,40 @@ describe('QF events transport', () => {
     );
   });
 });
+
+describe('QF opt-out purge request', () => {
+  it('posts to /v1/qf/events/opt-out and reads no body', async () => {
+    const {transport, fetchImpl} = setup(async () => response(204));
+    const guest = {
+      anonymous_id: '1384729145.1791640874',
+      event_ids: ['5b0c4e1a-2f7d-4c1e-9a65-0d2b7f1c8e44'],
+    };
+    await expect(transport.optOut(guest, 'byn_key')).resolves.toBe('done');
+    expect(fetchImpl.mock.calls[0][0]).toBe(
+      'https://api.example.test/v1/qf/events/opt-out',
+    );
+    const init = fetchImpl.mock.calls[0][1]!;
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual(guest);
+    expect(init.headers).toMatchObject({Authorization: 'Bearer byn_key'});
+  });
+
+  it.each([
+    [408, 'retry'],
+    [429, 'retry'],
+    [503, 'retry'],
+    [400, 'failed'],
+    [401, 'failed'],
+    [404, 'failed'],
+  ] as const)('maps %i to %s', async (status, outcome) => {
+    const {transport} = setup(async () => response(status));
+    await expect(transport.optOut({}, 'token')).resolves.toBe(outcome);
+  });
+
+  it('retries after a network error', async () => {
+    const {transport} = setup(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await expect(transport.optOut({}, 'token')).resolves.toBe('retry');
+  });
+});

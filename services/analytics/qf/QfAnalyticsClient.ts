@@ -27,6 +27,7 @@ import {
 } from './qfIdentity';
 import {pageItemId} from './qfRoutes';
 import {createQfEventQueue, type QfEnvelope} from './qfEventQueue';
+import {createQfOptOutPurge} from './qfOptOutPurge';
 import {MAX_REQUEST_BYTES, type QfTransport} from './qfTransport';
 
 export const SEND_AT_QUEUED_EVENTS = 20;
@@ -87,6 +88,11 @@ export interface QfAnalyticsClient {
   flush(): Promise<void>;
   /** Events are recorded (the build flag is on and the user hasn't opted out). */
   isRecording(): boolean;
+  /**
+   * Sign-out with analytics off: drops the account's undelivered events on
+   * the relay while its session is still valid. Does nothing otherwise.
+   */
+  purgeAccount(): Promise<void>;
   /** Tests: stop timers. */
   dispose(): void;
 }
@@ -116,6 +122,15 @@ export function createQfAnalyticsClient(
 ): QfAnalyticsClient {
   const {transport} = deps;
   const queue = transport ? createQfEventQueue(deps.storage, deps.now) : null;
+  const purge = transport
+    ? createQfOptOutPurge({
+        storage: deps.storage,
+        transport,
+        apiKey: deps.apiKey,
+        getSession: deps.getSession,
+        now: deps.now,
+      })
+    : null;
   let started = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastOccurredMs = -Infinity;
@@ -244,6 +259,8 @@ export function createQfAnalyticsClient(
       }
       queue.freeze(batch);
       const ids = batch.map(record => record.event.event_id);
+      // Kept for a guest purge before the request goes out.
+      if (!sessionToken) purge?.sentAsGuest(batch.map(record => record.event));
       const outcome = await transport.send(
         {sent_at: deps.now(), events: batch.map(record => record.event)},
         sessionToken ?? deps.apiKey,
@@ -341,6 +358,7 @@ export function createQfAnalyticsClient(
     const consent = deps.getConsent();
     if (consent === 'denied') {
       if (!queue || requests.signal.aborted) return;
+      const cutOff = inFlight;
       requests.abort();
       inFlight = null;
       undecided.length = 0;
@@ -349,12 +367,14 @@ export function createQfAnalyticsClient(
       lastPathname = null;
       queue.clear();
       resetIdentity(deps.storage, deps.now(), deps.randomInt);
+      purge?.optedOut(deps.getSignedInAccountId(), cutOff ?? undefined);
       return;
     }
     if (consent !== 'granted') return;
     if (requests.signal.aborted) {
       requests = new AbortController();
       inFlight = null;
+      purge?.optedIn();
     }
     if (undecided.length === 0) return;
     const current = deps.getSignedInAccountId();
@@ -393,6 +413,7 @@ export function createQfAnalyticsClient(
       timer = setInterval(() => {
         if (queue.size() > 0) void flush();
       }, SEND_INTERVAL_MS);
+      purge?.start();
       if (queue.size() > 0) void flush();
     },
 
@@ -413,10 +434,15 @@ export function createQfAnalyticsClient(
 
     isRecording: () => !!queue && deps.getConsent() !== 'denied',
 
+    async purgeAccount() {
+      if (purge && deps.getConsent() === 'denied') await purge.purgeAccount();
+    },
+
     dispose() {
       if (timer !== null) clearInterval(timer);
       timer = null;
       started = false;
+      purge?.dispose();
     },
   };
 }

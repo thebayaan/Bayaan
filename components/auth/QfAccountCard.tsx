@@ -31,6 +31,8 @@ const MARK_SIZE = 20;
 
 // How long sign-out waits for queued edits to reach QF before purging.
 const SIGN_OUT_FLUSH_MS = 5_000;
+// Its own budget: the flush above may have used all of its own.
+const SIGN_OUT_PURGE_MS = 5_000; // @ai
 
 // Resolves true only when the user accepts losing changes not yet synced.
 function confirmUnsyncedSignOut(count: number): Promise<boolean> {
@@ -119,6 +121,12 @@ export function QfAccountCard() {
       waitUntil(deadline, qfAnalytics.flush()),
     ]);
     if (superseded(attempt)) return;
+    // @ai-start
+    // With analytics off, the account's undelivered events can be purged
+    // only while its session is valid. Returns at once with analytics on.
+    await waitUntil(Date.now() + SIGN_OUT_PURGE_MS, qfAnalytics.purgeAccount());
+    if (superseded(attempt)) return;
+    // @ai-end
     if (accountId) qfActivityDayTracker.clearAccount(accountId);
     try {
       await bayaanAuthService.logout();
