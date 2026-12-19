@@ -146,16 +146,16 @@ Version 1 for every event: none has been released, so the changes of
 | Kind | time (listening) |
 | What the person did | Listened to a recitation in the main player, or to a recording they uploaded. |
 | Where it fires | Anywhere the main player plays: the app, the lock screen, CarPlay and Android Auto, in the background. Not the mushaf reader's own audio bar (a later event). |
-| Code | `services/analytics/qf/qfListening.ts`, fed by `ListenSession` (`services/analytics/ListenSession.ts`) from the player status in `services/audio/ExpoAudioProvider.tsx`; seeks from `playerStore.seekTo`; verses from `listeningRange.ts` |
+| Code | `services/analytics/qf/qfListening.ts`, fed by `ListenSession` (`services/analytics/ListenSession.ts`) from `services/audio/ExpoAudioProvider.tsx`: the playing and stall edges from the player status, the position from the player's own status listener; in-app seeks from `playerStore.seekTo`, every other seek found from the position (Notes); verses from `listeningRange.ts` |
 | Starts counting when | The native player is playing and not buffering |
-| Stops counting when | Pause (button, lock screen, headphones, interruption such as a call), stall, track end, skip, another track or queue taking over, speed change, seek. After a speed change or a seek a new record starts at once. |
-| Sent when | At each stop, every 60 seconds while playing, and when the app goes to the background (counting goes on). The 60-second send is checked on every status the player reports, which keeps reaching the app on Android with the screen locked while JavaScript timers are paused; a timer remains as a fallback. Each send also asks the queue to deliver. |
+| Stops counting when | Pause (button, lock screen, headphones, interruption such as a call), stall, track end, skip, another track or queue taking over (at the tap that picks it, even when the same track is picked again), speed change, seek from anywhere: the app's slider and +/-15 s buttons, the lock screen, the notification, headphones, the car. After a speed change or a seek a new record starts at once. |
+| Sent when | At each stop, every 60 seconds while playing, and when the app goes to the background (counting goes on). The 60-second send is checked on every playing status the native player reports to its own listener (about every half second), which keeps running on Android with the screen locked while JavaScript timers are paused; a timer remains as a fallback. Each send also asks the queue to deliver. |
 | Buckets | Track, speed and the stretch of the file between two sends |
 | Parameters | `duration_seconds`: seconds listened (wall-clock, so at 1.5x a minute covers 90 seconds of the file); `surah_number`; `recitation_id`: Bayaan reciter ID; `rewayah_id`: Bayaan recording (rewayah) ID, left out when the track names none; `start_seconds`, `end_seconds`: position in the audio file at the start and end of the record, always; `range`: the verses heard, as inclusive Hafs keys `first-last`, only when the reciter has verse timings for the surah (the same timings that highlight the current verse); `playback_speed`: `1x`, `1.25x` … Own uploads: `own_upload: true`, `surah_number` only if the person labelled the upload with a surah, no reciter or rewayah, never the file name. |
 | Example | `{"duration_seconds":60,"surah_number":2,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","start_seconds":312,"end_seconds":372,"range":"2:30-2:33","playback_speed":"1x"}`; own upload: `{"own_upload":true,"surah_number":36,"duration_seconds":45,"start_seconds":0,"end_seconds":45,"playback_speed":"1x"}` |
 | Version | 1 |
 | Checked by | Basit Minhas (code read, 2026-12-19) |
-| Notes | Background playback counts (answer 2). `range` leaves out an intro or silence before the first verse; reciters without timings carry only the file positions, from which the verses can be worked out later. A track holds one surah. |
+| Notes | Background playback counts (answer 2). `range` leaves out an intro or silence before the first verse; reciters without timings carry only the file positions, from which the verses can be worked out later. The timings are kept from when they load, so the last record of a track keeps its `range` after the queue has moved on. A track holds one surah. Seeks outside the app reach the app only as a jump in the reported position: a position more than 2.5 seconds further on than the time since the last report allows at the current speed, or more than 2.5 seconds back, is a seek. The record then ends at the last position reported before it (`end_seconds`) and the next starts where the player landed. A smaller seek does not split the record, and a stall the player does not report only makes the position lag, so it is never taken for a seek. An in-app seek is reported by the app once, at the tap; positions the player reports from before it lands are ignored, so it splits the record once. Its `end_seconds` is the later of the store's position and the player's last report. |
 
 ### Playback actions
 
@@ -168,7 +168,7 @@ for each. Checked by: Basit Minhas (code read, 2026-12-19).
 
 | event_name | What the person did | When and where it fires | Own parameters | Example |
 | --- | --- | --- | --- | --- |
-| `audio_playback_started` | A recitation started playing. | When the native player first plays a track, in the main player (wherever the play was pressed) or in the mushaf reader's audio bar (once per surah loaded, not per verse or resume) | `source`: where playback started: `home` (Home and Surahs tabs, Continue listening, recent reciters), `reciter_page` (a reciter's page or downloads, the tablet player's reciter column), `playlist` (a playlist or system playlist), `search` (the Search tab), `mushaf` (the mushaf reader's audio), `direct` (a recitation link), `autoplay` (the queue or the mushaf moved on by itself), `queue` (anything else: the player's own controls, the library lists, the car, widgets); `position_seconds`; `playback_speed` | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","source":"reciter_page","position_seconds":0,"playback_speed":"1x"}` |
+| `audio_playback_started` | A recitation started playing. | When the native player first plays a track, in the main player (wherever the play was pressed) or in the mushaf reader's audio bar (once per surah loaded, not per verse or resume). Picking a track, even the one already loaded or paused, ends the old session at the tap: one pick sends one start and no pause or resume | `source`: where playback started: `home` (Home and Surahs tabs, Continue listening, recent reciters), `reciter_page` (a reciter's page or downloads, the tablet player's reciter column), `playlist` (a playlist or system playlist), `search` (the Search tab), `mushaf` (the mushaf reader's audio), `direct` (a recitation link), `autoplay` (the queue or the mushaf moved on by itself), `queue` (anything else: the player's own controls, the library lists, the car, widgets); `position_seconds`; `playback_speed` | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","source":"reciter_page","position_seconds":0,"playback_speed":"1x"}` |
 | `audio_playback_paused` | Paused the recitation. | When playback stops away from the track end, not during a stall; main player | `position_seconds`; `listened_seconds` since the last start or resume | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","position_seconds":95,"listened_seconds":95}` |
 | `audio_playback_resumed` | Resumed a paused recitation. | When playback starts again after a pause; main player | `position_seconds` | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","position_seconds":95}` |
 | `audio_playback_completed` | Heard a track to its end. | Automatically, at the track end; main player | `track_duration_seconds`; `listened_seconds`; `completion_pct` (listened time / duration) | `{"surah_number":112,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246","track_duration_seconds":24,"listened_seconds":24,"completion_pct":100}` |
@@ -212,7 +212,7 @@ sound. They come in later batches with their own entries.
 | --- | --- | --- | --- |
 | `mushaf_page_changed` | `mushaf_page_opened` | action | Required by §6.2 (next/previous page, jump). |
 | `mushaf_closed` | `mushaf_session_ended` | action | |
-| `audio_seeked` | `playback_seeked` | action | Listening time already closes its record at a seek. |
+| `audio_seeked` | `playback_seeked` | action | Listening time already closes its record at a seek from anywhere. PostHog `playback_seeked` comes from the app's own seeks only. |
 | `audio_speed_changed` | `rate_changed` | action | Listening time already splits by speed. |
 | `audio_queue_modified` | `queue_modified` | action | PostHog: once per add, remove or reorder (wired 2026-12-19). |
 | `reciter_selected`, `rewayah_changed` | same names | action | `rewayah_changed`: a rewayah picked on a reciter's page or in the tablet player's reciter column (wired in PostHog 2026-12-19). |
@@ -221,13 +221,28 @@ sound. They come in later batches with their own entries.
 | `playlist_created`, `playlist_item_added`, `playlist_item_removed` | `playlist_modified` | action | |
 | `search_query` | `search_performed` | action | Required by §6.1; query truncated to 100 characters (§9.5). |
 | `translation_selected` | `translation_viewed` | action | |
-| `adhkar_session_started`, `adhkar_session_completed`, `tasbeeh_completed` | same names | action | `adhkar_session_completed` comes from the home-screen widget and, since 2026-12-19, from Play All in the app once every playable dhikr of the list has been heard to its end. |
+| `adhkar_session_started`, `adhkar_session_completed`, `tasbeeh_completed` | same names | action | See "Adhkar sessions in PostHog" below. |
 | `recitation_practice_started`, `recitation_practice_stopped` | `recitation_tracking_*` | action | The person reciting to the app; never audio or transcripts. |
 | `ayah_identify_started`, `ayah_identify_ended` | `recitation_identify_*` | action | "Which ayah?" |
 | Verse share card / text share | none | action | `share_clicked` / `share` from the verse sheet. |
 
 Not wanted by the data team: `ambient_sound_toggled` (PostHog
 `ambient_toggled`).
+
+### Adhkar sessions in PostHog
+
+How the two PostHog events behave today, for whoever maps them to Quran
+Foundation events. The two completions measure different things and their
+`dhikr_count` values are not comparable.
+
+| PostHog event | Fires when | `category` | Other parameters | Code |
+| --- | --- | --- | --- | --- |
+| `adhkar_session_started` | A category's list of adhkar opens and its data loads (once per opening, whether or not anything is played). The saved list sends none. | The category's title as shown on the screen (its ID only when it has no title) | none | `app/(tabs)/(a.home)/adhkar/[superId]/index.tsx` |
+| `adhkar_session_completed`, in the app | Play All has played every dhikr of the list that has audio to its end. Stepping through the list by hand, or playing single adhkar, sends nothing. | The category's ID, or `saved` for the saved list | `dhikr_count`: the adhkar with audio in the list (those played), not every dhikr; `duration_ms`: from the start of Play All | `store/adhkarSessionStore.ts` |
+| `adhkar_session_completed`, from the widget | The person has stepped through the whole list on the home-screen Adhkar widget (Next, or counting each dhikr down), once per session; the app sends it later, timed at the completion | The ID of the category the widget shows for the time of day (morning or evening) | `dhikr_count`: every dhikr in the list, with audio or not; `duration_ms`: from the first action on the widget | `targets/widgets/Support/AdhkarSessionLogic.swift`, `modules/bayaan-widgets/android/.../AdhkarSessionActions.kt` |
+
+So a started and a completed event of the same category carry different
+`category` values (title and ID).
 
 ## PostHog events not mapped
 
