@@ -379,8 +379,12 @@ export const MushafPlayerOptionsSheet = (
     startedRef.current = true; // @ai
     const store = useMushafPlayerStore.getState();
     // @ai-start
-    // A reciter is chosen when Play applies another one than the bar had.
-    if (store.rewayatId !== selectedRewayatId && selectedReciter) {
+    // A reciter is chosen when Play applies another reciter than the bar
+    // had. Another rewayah of the same reciter is not another reciter.
+    const barReciterId = availableReciters.find(
+      r => r.rewayatId === store.rewayatId,
+    )?.reciterId;
+    if (selectedReciter && barReciterId !== selectedReciter.reciterId) {
       analyticsService.trackReciterSelected({
         reciter_id: selectedReciter.reciterId,
         reciter_name: selectedReciter.reciterName,
@@ -422,6 +426,7 @@ export const MushafPlayerOptionsSheet = (
     currentPage,
     numbering, // @ai
     selectedReciter, // @ai
+    availableReciters, // @ai
   ]);
 
   // ---------------------------------------------------------------------------

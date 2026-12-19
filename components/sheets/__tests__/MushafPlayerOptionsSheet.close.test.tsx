@@ -257,10 +257,15 @@ describe('reciter_selected', () => {
     reciterId: 'reciter-b',
     reciterName: 'Reciter B',
   };
+  const RECITER_A_WARSH = {
+    ...RECITER_A,
+    rewayatId: 'warsh-a',
+    rewayahName: 'Warsh',
+  };
 
   beforeEach(() => {
     useMushafPlayerStore.setState({
-      availableReciters: [RECITER_A, RECITER_B],
+      availableReciters: [RECITER_A, RECITER_A_WARSH, RECITER_B],
       rewayatId: 'hafs-a',
       reciterName: 'Reciter A',
     });
@@ -293,6 +298,13 @@ describe('reciter_selected', () => {
     await open();
     await pickReciter(RECITER_B);
     close();
+    expect(mockTrackReciterSelected).not.toHaveBeenCalled();
+  });
+
+  it('Play with another rewayah of the same reciter sends none', async () => {
+    await open();
+    await pickReciter(RECITER_A_WARSH);
+    await pressPlay();
     expect(mockTrackReciterSelected).not.toHaveBeenCalled();
   });
 

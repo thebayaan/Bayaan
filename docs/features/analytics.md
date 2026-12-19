@@ -181,7 +181,7 @@ interface AnalyticsService {
 
 | Event | Trigger | Key Properties |
 |-------|---------|----------------|
-| `reciter_selected` | Another reciter chosen: Settings → Default reciter, or Play in the mushaf audio options with another reciter (opening a reciter's page is not a choice) | `reciter_id`, `reciter_name` |
+| `reciter_selected` | Another reciter chosen: Settings → Default reciter, a reciter picked to play a surah (Select reciter → all reciters), or Play in the mushaf audio options with another reciter (not another rewayah of the same one). Opening a reciter's page is not a choice | `reciter_id`, `reciter_name` |
 | `rewayah_changed` | Rewayah switched | `rewayah_id`, `rewayah_name` |
 | `download_started` | Download begins | `surah_id`, `reciter_id` (the whole ID, dashes included) |
 | `download_completed` | Download finishes | `surah_id`, `reciter_id`, `file_size_bytes` |
@@ -189,7 +189,7 @@ interface AnalyticsService {
 | `favorite_toggled` | Love/unlove | `surah_id`, `reciter_id`, `action` (add/remove) |
 | `playlist_modified` | Playlist created/edited | `action` (create/add_track/remove_track), `track_count` |
 | `share_created` | User shares content | `content_type` (verse/surah/mushaf), `surah_id` |
-| `search_performed` | A search is finished, once per search: the person opens a result or leaves the search (clears it, closes it). Not sent per pause in typing, nor twice in a row for the same text | `query` (final text), `results_count` (reciter and surah results) |
+| `search_performed` | A search is finished, once per search: the person opens a result or leaves the search (clears it, closes it), or the app goes to the background. Not sent per pause in typing, nor twice in a row for the same text | `query` (final text), `results_count` (reciter and surah results) |
 | `translation_viewed` | Translation opened | `translation_id`, `language` |
 
 #### App Lifecycle Events
