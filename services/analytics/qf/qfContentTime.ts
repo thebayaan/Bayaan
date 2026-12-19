@@ -43,6 +43,38 @@ export type QfContent = {
   [N in QfContentTimeEvent]: {name: N; props: QfContentProps<N>};
 }[QfContentTimeEvent];
 
+// @ai-start
+/** A language code the relay takes: `en`, `ar`, `pt-br`. */
+const LANGUAGE_CODE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/;
+const MAX_LANGUAGES = 20;
+
+/**
+ * Reading time of a verse's QuranReflect posts. The list mixes reflections
+ * and lessons and the time cannot be split between rows: it is lesson time
+ * only when every post listed is a lesson. A post whose language QuranReflect
+ * does not map comes with `language: ""`: only valid codes are named, and
+ * with none (the relay requires one) nothing is counted.
+ */
+export function reflectionsContent(
+  ayahKey: string,
+  posts: readonly {type?: string; language?: string}[],
+): QfContent | null {
+  const languages = [
+    ...new Set(posts.map(post => (post.language ?? '').toLowerCase())),
+  ]
+    .filter(code => LANGUAGE_CODE.test(code))
+    .sort()
+    .slice(0, MAX_LANGUAGES);
+  if (posts.length === 0 || languages.length === 0) return null;
+  return {
+    name: posts.every(post => post.type === 'lesson')
+      ? 'lessons_reading_time'
+      : 'reflections_reading_time',
+    props: {ayah_key: ayahKey, languages},
+  };
+}
+// @ai-end
+
 export interface QfContentTimeDeps {
   track<N extends QfContentTimeEvent>(name: N, props: QfEventProps[N]): void;
 }

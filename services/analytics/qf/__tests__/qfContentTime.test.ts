@@ -1,5 +1,9 @@
 // @ai-generated
-import {createQfContentTime, type QfContent} from '../qfContentTime';
+import {
+  createQfContentTime,
+  reflectionsContent,
+  type QfContent,
+} from '../qfContentTime';
 import {createQfSegmentTime} from '../qfSegmentTime';
 import {LISTENING_FLUSH_MS} from '../qfListening';
 
@@ -188,3 +192,37 @@ describe('segment time (adhkar audio, recitation practice)', () => {
     expect(sent).toEqual([{...PROPS(), duration_seconds: 2}]);
   });
 });
+
+// @ai-start
+describe('reflections reading time', () => {
+  it('names only the language codes the relay takes', () => {
+    expect(
+      reflectionsContent('2:255', [
+        {type: 'reflection', language: 'en'},
+        {type: 'reflection', language: ''},
+        {type: 'lesson', language: 'pt-BR'},
+        {type: 'reflection', language: 'en'},
+      ]),
+    ).toEqual({
+      name: 'reflections_reading_time',
+      props: {ayah_key: '2:255', languages: ['en', 'pt-br']},
+    });
+  });
+
+  it('counts lesson time when every post is a lesson', () => {
+    expect(
+      reflectionsContent('1:1', [{type: 'lesson', language: 'ar'}]),
+    ).toEqual({
+      name: 'lessons_reading_time',
+      props: {ayah_key: '1:1', languages: ['ar']},
+    });
+  });
+
+  it('counts nothing without a valid language or without posts', () => {
+    expect(
+      reflectionsContent('2:255', [{type: 'reflection', language: ''}]),
+    ).toBeNull();
+    expect(reflectionsContent('2:255', [])).toBeNull();
+  });
+});
+// @ai-end
