@@ -904,8 +904,16 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     (rewayatId: string) => {
       setSelectedRewayatId(rewayatId);
       setReciterPreference(currentReciterId, rewayatId);
+      // @ai-start
+      const next = reciter?.rewayat.find(r => r.id === rewayatId);
+      if (!next || next.id === selectedRewayat?.id) return;
+      analyticsService.trackRewayahChanged({
+        rewayah_id: next.id,
+        rewayah_name: next.name,
+      });
+      // @ai-end
     },
-    [currentReciterId, setReciterPreference],
+    [currentReciterId, reciter, selectedRewayat, setReciterPreference], // @ai
   );
 
   // Memoize the rewayat list to prevent unnecessary re-renders

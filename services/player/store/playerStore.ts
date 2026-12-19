@@ -363,6 +363,27 @@ function failedLoadState(
 }
 // @ai-end
 
+// @ai-start
+// A batch is one edit. The event has room for one surah, so use the first
+// affected track with a surah number and never substitute an upload title.
+function trackQueueEdit(
+  action: 'add' | 'remove' | 'reorder',
+  affected: readonly Track[],
+  queueLength: number,
+): void {
+  for (const track of affected) {
+    const surah = Number(track?.surahId);
+    if (!Number.isInteger(surah) || surah < 1 || surah > 114) continue;
+    analyticsService.trackQueueModified({
+      action,
+      surah_id: surah,
+      queue_length: queueLength,
+    });
+    return;
+  }
+}
+// @ai-end
+
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
     (set, get) => ({
@@ -931,6 +952,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           }
           // @ai-end
 
+          trackQueueEdit('add', tracks, get().queue.tracks.length); // @ai
           if (__DEV__)
             console.log(
               '[PlayerStore] Added',
@@ -1014,6 +1036,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
               ? {...state.playback, state: settled, position: 0}
               : state.playback,
           }));
+          // @ai-start
+          if (tracks.length < queue.tracks.length) {
+            trackQueueEdit(
+              'remove',
+              indices.map(i => queue.tracks[i]),
+              tracks.length + added.length,
+            );
+          }
+          // @ai-end
         } catch (error) {
           console.error('[PlayerStore] Remove from queue failed:', error);
           if (error instanceof Error) {
@@ -1027,6 +1058,11 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       moveInQueue: async (fromIndex: number, toIndex: number) => {
+        // @ai-start
+        const {tracks: before} = get().queue;
+        if (fromIndex === toIndex || !before[fromIndex] || !before[toIndex])
+          return;
+        // @ai-end
         try {
           set(state => ({
             loading: {...state.loading, queueLoading: true},
@@ -1061,6 +1097,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               loading: {...state.loading, queueLoading: false},
             };
           });
+          trackQueueEdit('reorder', [before[fromIndex]], before.length); // @ai
         } catch (error) {
           console.error('[PlayerStore] Move in queue failed:', error);
           if (error instanceof Error) {

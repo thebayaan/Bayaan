@@ -5,10 +5,16 @@ import {
   getAdhkarPlaybackPosition, // @ai
   seekAdhkarPlayback, // @ai
 } from '@/services/adhkar/playback/adhkarPlaybackEngine';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {useAdhkarSessionStore} from '@/store/adhkarSessionStore';
 import type {SessionSource} from '@/services/adhkar/playback/types';
 
 jest.mock('expo-audio', () => ({createAudioPlayer: jest.fn()}));
+// @ai-start
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {trackAdhkarSessionCompleted: jest.fn()},
+}));
+// @ai-end
 
 type Listener = (s: {
   playing: boolean;
@@ -135,6 +141,46 @@ it('loads, plays and confirms through the player status', () => {
   player.emit({playing: true});
   expect(useAdhkarSessionStore.getState().session?.status).toBe('playing');
 });
+
+// @ai-start
+it('reports one completion after all playable dhikrs finish', () => {
+  const silent = {...src.items[0], dhikrId: 'silent', playable: false};
+  dispatch({
+    type: 'pressPlayAll',
+    source: {...src, items: [...src.items, silent]},
+  });
+  player.emit({playing: true});
+  jest.advanceTimersByTime(2000);
+  player.emit({didJustFinish: true});
+  player.emit({didJustFinish: true}); // stale finish before the next clip starts
+  expect(analyticsService.trackAdhkarSessionCompleted).not.toHaveBeenCalled();
+  player.emit({playing: true});
+  jest.advanceTimersByTime(3000);
+  player.emit({didJustFinish: true});
+  player.emit({didJustFinish: true});
+  expect(analyticsService.trackAdhkarSessionCompleted).toHaveBeenCalledTimes(1);
+  expect(analyticsService.trackAdhkarSessionCompleted).toHaveBeenCalledWith({
+    category: 'morning-adhkar',
+    duration_ms: 5000,
+    dhikr_count: 2,
+  });
+});
+
+it('does not count a single clip, a stop or a skip to the last clip', () => {
+  dispatch({type: 'pressCard', source: src, index: 1});
+  player.emit({playing: true});
+  player.emit({didJustFinish: true});
+  dispatch({type: 'pressPlayAll', source: src});
+  player.emit({playing: true});
+  dispatch({type: 'stop'});
+  dispatch({type: 'pressPlayAll', source: src});
+  dispatch({type: 'swipedTo', listId: src.listId, dhikrId: 'b'});
+  player.emit({playing: true});
+  player.emit({didJustFinish: true});
+  expect(useAdhkarSessionStore.getState().session).toBeNull();
+  expect(analyticsService.trackAdhkarSessionCompleted).not.toHaveBeenCalled();
+});
+// @ai-end
 
 it('advances on finish with the same player, no second player', () => {
   dispatch({type: 'pressPlayAll', source: src});

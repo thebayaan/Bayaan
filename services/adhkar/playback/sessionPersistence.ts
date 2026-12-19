@@ -22,6 +22,7 @@ export function toSavedSession(session: AdhkarSession): SavedSession | null {
   return {
     listId: session.listId,
     listTitle: session.listTitle,
+    playAllProgress: session.playAllProgress, // @ai
     mode: session.mode,
     loop: session.loop,
     dhikrId: item.dhikrId,
@@ -50,9 +51,23 @@ function isSavedSession(value: unknown): value is SavedSession {
     typeof v.positionSec === 'number' &&
     // @ai: absent in sessions saved before the clip length was kept
     (v.durationSec === undefined || typeof v.durationSec === 'number') &&
-    typeof v.lastActiveAt === 'number'
+    typeof v.lastActiveAt === 'number' &&
+    // @ai: absent in sessions saved before Play All kept its progress
+    (v.playAllProgress === undefined || isPlayAllProgress(v.playAllProgress))
   );
 }
+
+// @ai-start
+function isPlayAllProgress(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const p: Record<string, unknown> = {...value};
+  return (
+    typeof p.startedAt === 'number' &&
+    Array.isArray(p.finishedIds) &&
+    p.finishedIds.every(id => typeof id === 'string')
+  );
+}
+// @ai-end
 
 export async function saveSession(
   session: AdhkarSession | null,
@@ -154,6 +169,7 @@ async function restoreNow(
       // @ai-end
       index,
       mode: saved.mode,
+      playAllProgress: saved.playAllProgress, // @ai
       loop: saved.loop,
       status: 'paused',
       error: false,

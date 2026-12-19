@@ -16,6 +16,7 @@ import {Surah, SURAHS} from '@/data/surahData';
 import {Reciter, Rewayat} from '@/data/reciterData';
 import {HAFS_REWAYAT_NAME} from '@/data/rewayat';
 import {getReciterByIdSync} from '@/services/dataService';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {useLoved} from '@/hooks/useLoved';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
@@ -292,7 +293,16 @@ export const TabletPlayerReciterColumn: React.FC<{
               return (
                 <Pressable
                   key={r.id}
-                  onPress={() => setSelectedRewayatId(r.id)}
+                  // @ai-start
+                  onPress={() => {
+                    if (r.id === selectedRewayat?.id) return;
+                    setSelectedRewayatId(r.id);
+                    analyticsService.trackRewayahChanged({
+                      rewayah_id: r.id,
+                      rewayah_name: r.name,
+                    });
+                  }}
+                  // @ai-end
                   accessibilityRole="button" // @ai
                   accessibilityState={{selected: active}} // @ai
                   style={[

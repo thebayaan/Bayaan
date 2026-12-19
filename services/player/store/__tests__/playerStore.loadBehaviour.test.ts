@@ -44,6 +44,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
     listenSession: {end: jest.fn()}, // @ai
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    trackQueueModified: jest.fn(),
   },
 }));
 
