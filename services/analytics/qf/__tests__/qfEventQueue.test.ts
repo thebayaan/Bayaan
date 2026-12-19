@@ -42,10 +42,10 @@ describe('QF event queue', () => {
     queue.enqueue(event(1, {properties: {build_id: 'dev'}}), null);
     const original = __DEV__;
     try {
-      global.__DEV__ = false;
+      (global as unknown as {__DEV__: boolean}).__DEV__ = false;
       expect(createQfEventQueue(storage, () => T0).size()).toBe(0);
     } finally {
-      global.__DEV__ = original;
+      (global as unknown as {__DEV__: boolean}).__DEV__ = original;
     }
   });
 

@@ -362,7 +362,7 @@ export function createQfAnalyticsClient(
     if (current === undefined && undecided.some(e => e.account === undefined))
       return;
     for (const {event, account} of undecided.splice(0)) {
-      enqueue(event, account === undefined ? current ?? null : account);
+      enqueue(event, account === undefined ? (current ?? null) : account);
     }
   }
 
