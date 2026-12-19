@@ -20,10 +20,12 @@ import {
   currentSessionId,
   getOrCreateAnonymousId,
   resetIdentity,
+  sessionExpired,
   startNextPage,
   touchSession,
   type QfKeyValueStorage,
 } from './qfIdentity';
+import {pageItemId} from './qfRoutes';
 import {createQfEventQueue, type QfEnvelope} from './qfEventQueue';
 import {MAX_REQUEST_BYTES, type QfTransport} from './qfTransport';
 
@@ -119,6 +121,7 @@ export function createQfAnalyticsClient(
   let lastOccurredMs = -Infinity;
   let location = `${deps.urlScheme}://`;
   let lastPathname: string | null = null;
+  let itemId: string | undefined;
   let engagedMs = 0;
   let activeSince: number | null = null;
   /** `account` undefined: the sign-in was still being restored. */
@@ -323,7 +326,11 @@ export function createQfAnalyticsClient(
 
   function setAppActive(active: boolean): void {
     const now = deps.now();
-    if (active && activeSince === null) activeSince = now;
+    if (active && activeSince === null) {
+      activeSince = now;
+      if (lastPathname !== null && sessionExpired(deps.storage, now))
+        track('page_view', {item_id: itemId});
+    }
     if (!active && activeSince !== null) {
       engagedMs += Math.max(0, now - activeSince);
       activeSince = null;
@@ -355,7 +362,7 @@ export function createQfAnalyticsClient(
     if (current === undefined && undecided.some(e => e.account === undefined))
       return;
     for (const {event, account} of undecided.splice(0)) {
-      enqueue(event, account === undefined ? (current ?? null) : account);
+      enqueue(event, account === undefined ? current ?? null : account);
     }
   }
 
@@ -396,7 +403,8 @@ export function createQfAnalyticsClient(
       if (pathname === lastPathname) return;
       lastPathname = pathname;
       location = `${deps.urlScheme}://${route}`;
-      track('page_view', {});
+      itemId = pageItemId(pathname, route);
+      track('page_view', {item_id: itemId});
     },
 
     setAppActive,

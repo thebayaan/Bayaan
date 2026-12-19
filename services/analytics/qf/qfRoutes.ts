@@ -22,3 +22,36 @@ export function routeFromSegments(segments: readonly string[]): string {
   }
   return parts.join('/') || 'index';
 }
+
+/** Only named content routes may contribute an ID. Never forward a query,
+ * arbitrary dynamic path (such as an auth callback) or uploaded file name. */
+export function pageItemId(
+  pathname: string,
+  route: string,
+): string | undefined {
+  const parts = pathname.split(/[?#]/, 1)[0].split('/').filter(Boolean);
+  const last = parts[parts.length - 1];
+  const matches = (pattern: string) =>
+    route === pattern || route.endsWith(`/${pattern}`);
+  if (matches('quran/[surah]/[ayah]')) {
+    const surah = parts[parts.length - 2];
+    return /^\d+$/.test(surah) ? surah : undefined;
+  }
+  if (matches('quran/[surah]') || matches('reciter/[slug]/[surah]')) {
+    return /^\d+$/.test(last) ? last : undefined;
+  }
+  if (
+    [
+      'reciter/[id]',
+      'reciter-downloads/[reciterId]',
+      'playlist/[id]',
+      'system-playlist/[id]',
+      'adhkar/saved/[dhikrId]',
+      'adhkar/[superId]/[dhikrId]',
+    ].some(matches) &&
+    last &&
+    /^[\w-]{1,100}$/.test(last)
+  )
+    return last;
+  return undefined;
+}

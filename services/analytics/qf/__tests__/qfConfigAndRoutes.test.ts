@@ -1,6 +1,19 @@
 // @ai-generated
 import {analyticsBuildId, readQfAnalyticsConfig} from '../qfAnalyticsConfig';
-import {routeFromSegments} from '../qfRoutes';
+import {pageItemId, routeFromSegments} from '../qfRoutes';
+
+it.each([
+  ['home/playlist/[id]', '/playlist/my-id?token=private', 'my-id'],
+  ['search/system-playlist/[id]', '/system-playlist/abc', 'abc'],
+  ['home/adhkar/[superId]/[dhikrId]', '/adhkar/2/13', '13'],
+  ['home/adhkar/saved/[dhikrId]', '/adhkar/saved/12', '12'],
+  ['quran/[surah]/[ayah]', '/quran/2/255', '2'],
+  ['reciter/[slug]/[surah]', '/reciter/reader/36', '36'],
+  ['auth/[id]', '/auth/private', undefined],
+  ['home/reciter/[id]', '/reciter/file.mp3', undefined],
+])('extracts only content IDs from %s', (route, path, expected) => {
+  expect(pageItemId(path, route)).toBe(expected);
+});
 
 const ON = {
   EXPO_PUBLIC_BAYAAN_API_KEY: 'byn_key',

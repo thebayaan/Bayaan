@@ -60,7 +60,7 @@ interface QfShareProps {
 
 /** Each event's own parameters. Context properties are added by the client. */
 export interface QfEventProps {
-  page_view: Record<string, never>;
+  page_view: {item_id?: string};
   quran_reading_time: {
     duration_seconds: number;
     page_number: number;

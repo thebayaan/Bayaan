@@ -87,6 +87,16 @@ function readSession(storage: QfKeyValueStorage): StoredSession | null {
   return {start, number, last, page: Math.max(1, page)};
 }
 
+export function sessionExpired(
+  storage: QfKeyValueStorage,
+  nowMs: number,
+): boolean {
+  const stored = readSession(storage);
+  return (
+    !stored || Math.floor(nowMs / 1000) - stored.last >= SESSION_TIMEOUT_SECONDS
+  );
+}
+
 function writeSession(storage: QfKeyValueStorage, s: StoredSession): void {
   storage.set(SESSION_KEY, `${s.start}.${s.number}.${s.last}.${s.page}`);
 }

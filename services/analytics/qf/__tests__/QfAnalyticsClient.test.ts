@@ -184,6 +184,34 @@ describe('QF analytics envelope', () => {
     ]);
   });
 
+  it('replays the current content once on return only after session expiry', async () => {
+    const t = setup();
+    t.client.start(true);
+    t.client.screenViewed('/reciter/abc', 'home/reciter/[id]');
+    t.client.setAppActive(false);
+    t.advance(29 * 60_000);
+    t.client.track('share_clicked', {content_type: 'verse'});
+    t.advance(60_000);
+    t.client.setAppActive(true);
+    t.client.setAppActive(false);
+    t.advance(30 * 60_000);
+    t.client.setAppActive(true);
+    t.client.setAppActive(true);
+    t.client.screenViewed('/reciter/abc', 'home/reciter/[id]');
+    await t.client.flush();
+    const pages = t.sent[0].body.events.filter(e => e.name === 'page_view');
+    expect(
+      pages.map(e => [
+        e.properties.session_number,
+        e.properties.batch_page_id,
+        e.properties.item_id,
+      ]),
+    ).toEqual([
+      [1, 1, 'abc'],
+      [2, 1, 'abc'],
+    ]);
+  });
+
   it('excludes background time from engagement_time_msec', async () => {
     const t = setup();
     t.client.start(true);
