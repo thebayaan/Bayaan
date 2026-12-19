@@ -85,7 +85,10 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
   const downloads = useDownloads();
   const {removeDownload} = useDownloadActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
-  const {addToQueue, updateQueue, toggleShuffle} = usePlayerActions();
+  // @ai-start
+  const {addToQueue, updateQueue, toggleShuffle} =
+    usePlayerActions('reciter_page');
+  // @ai-end
   const shuffleEnabled = usePlayerStore(state => state.settings.shuffle);
 
   // @ai Read from the catalogue in memory (loaded before any screen shows).

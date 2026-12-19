@@ -4,9 +4,16 @@
  * playback action events, fed by the existing ListenSession of
  * AnalyticsService: one listened segment runs while the native player plays
  * and does not buffer. Time is sent at every stopping point (pause, track
- * end, skip, replacement, stall, speed change) and every 60 seconds while
- * playback goes on. Background playback counts: listening is what Bayaan is
- * for, and the lock screen and car keep playing.
+ * end, skip, replacement, stall, speed change, seek) and every 60 seconds
+ * while playback goes on. Background playback counts: listening is what
+ * Bayaan is for, and the lock screen and car keep playing.
+ *
+ * The 60-second send must not depend on a JavaScript timer: React Native
+ * pauses them on Android while the activity is paused (screen locked), but
+ * the player's status updates keep reaching JavaScript. So every progress
+ * report checks whether 60 seconds have passed, and each send asks the queue
+ * to deliver, since its own 10-second timer is paused too. A timer remains
+ * as a fallback for a player that reports no progress.
  */
 import type {
   PlaybackCompletedProps,
@@ -19,6 +26,8 @@ import type {ListenTrack} from '../ListenSession';
 import type {QfEventName, QfEventProps} from './qfEventCatalog';
 
 export const LISTENING_FLUSH_MS = 60_000;
+/** How often the fallback timer checks whether a send is due. */
+export const LISTENING_CHECK_MS = 5_000;
 
 /** `1x`, `1.25x`, `0.75x` (standard §7.4). */
 export function formatPlaybackSpeed(rate: number): string {
@@ -32,11 +41,18 @@ export interface QfListeningDeps {
   track<N extends QfEventName>(name: N, props: QfEventProps[N]): void;
   getPlaybackRate(): number;
   now(): number;
+  flush?(): void;
+  getRange?(
+    track: ListenTrack,
+    startMs: number,
+    endMs: number,
+  ): string | undefined;
 }
 
 interface OpenSegment {
   track: ListenTrack;
   speed: string;
+  startMs: number;
   since: number;
   /** Milliseconds counted but not yet sent (under one second). */
   carryMs: number;
@@ -51,6 +67,8 @@ export interface QfListening {
   skipped(props: PlaybackSkippedProps): void;
   segmentOpened(track: ListenTrack): void;
   segmentClosed(): void;
+  progress(positionMs: number): void;
+  seeked(fromMs: number, toMs: number): void;
   /** The speed changed: the open slice ends and a new one starts. */
   rateChanged(rate: number): void;
   /** The app goes to the background: send what was counted, keep counting. */
@@ -61,6 +79,7 @@ export interface QfListening {
 
 export function createQfListening(deps: QfListeningDeps): QfListening {
   let open: OpenSegment | null = null;
+  let position = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   /** The track of the latest start, for the rewayah of later events. */
   let current: ListenTrack | null = null;
@@ -81,11 +100,28 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     const whole = final ? Math.round(ms / 1000) : Math.floor(ms / 1000);
     // Zero-second entries are skipped.
     if (whole >= 1) {
+      const {track, startMs} = segment;
+      const endMs = Math.max(startMs, position);
+      const range = track.ownUpload
+        ? undefined
+        : deps.getRange?.(track, startMs, endMs);
       deps.track('audio_listening_time', {
-        ...recitationOf(segment.track),
+        ...(track.ownUpload
+          ? {
+              own_upload: true as const,
+              ...(track.surahId ? {surah_number: track.surahId} : {}),
+            }
+          : recitationOf(track)),
+        start_seconds: seconds(startMs),
+        end_seconds: seconds(endMs),
+        ...(range ? {range} : {}),
         duration_seconds: whole,
         playback_speed: segment.speed,
       });
+      segment.startMs = endMs;
+      // The queue's timer may be paused as well (see above). The client
+      // still applies its consent, in-flight and retry checks.
+      deps.flush?.();
     }
     return final ? 0 : Math.max(0, ms - whole * 1000);
   }
@@ -110,15 +146,20 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     open.since = now;
   }
 
+  function checkpointIfDue(): void {
+    if (open && deps.now() - open.since >= LISTENING_FLUSH_MS) checkpoint();
+  }
+
   function openSegment(track: ListenTrack, rate: number): void {
     if (open) return;
     open = {
       track,
       speed: formatPlaybackSpeed(rate),
+      startMs: position,
       since: deps.now(),
       carryMs: 0,
     };
-    timer = setInterval(checkpoint, LISTENING_FLUSH_MS);
+    timer = setInterval(checkpointIfDue, LISTENING_CHECK_MS);
   }
 
   function closeSegment(): void {
@@ -130,7 +171,19 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
   }
 
   return {
+    progress(ms) {
+      if (Number.isFinite(ms)) position = Math.max(0, ms);
+      checkpointIfDue();
+    },
+    seeked(fromMs, toMs) {
+      const track = open?.track;
+      position = fromMs;
+      closeSegment();
+      position = toMs;
+      if (track) openSegment(track, deps.getPlaybackRate());
+    },
     started(props) {
+      position = props.position_ms;
       current = {
         surahId: props.surah_id,
         reciterId: props.reciter_id,
@@ -189,6 +242,7 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
       // and ListenSession opens no new segment until it stops.
       if (!open) return;
       open.since = deps.now();
+      open.startMs = position;
       open.carryMs = 0;
     },
   };

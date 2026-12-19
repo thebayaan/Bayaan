@@ -101,7 +101,11 @@ jest.mock('@/services/player/store/playerStore', () => {
     selector: (s: typeof mockStore) => unknown,
   ): unknown => selector(mockStore);
   usePlayerStore.getState = () => mockStore;
-  return {usePlayerStore, checkSleepTimer: () => mockCheckSleepTimer()};
+  return {
+    usePlayerStore,
+    takePlaybackSource: () => undefined,
+    checkSleepTimer: () => mockCheckSleepTimer(),
+  };
 });
 const mockUpdateProgress = jest.fn();
 jest.mock('@/services/player/store/recentlyPlayedStore', () => ({

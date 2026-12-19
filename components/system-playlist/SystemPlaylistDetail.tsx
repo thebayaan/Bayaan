@@ -163,7 +163,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['collection', 'common']);
-  const {updateQueue, addToQueue, play} = usePlayerActions();
+  const {updateQueue, addToQueue, play} = usePlayerActions('playlist'); // @ai
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const navigation = useNavigation();
   const iosHeaderHeight = useGlassHeaderHeight(isGlass); // @ai

@@ -141,6 +141,7 @@ import {ExpoAudioProvider} from '../ExpoAudioProvider';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 
 const capture = jest.fn();
@@ -261,6 +262,80 @@ afterEach(async () => {
   await native({playing: false});
   await act(async () => renderer?.unmount());
   jest.restoreAllMocks();
+});
+
+it('passes every playing status on as listening progress', async () => {
+  // Android pauses JavaScript timers with the screen locked; these statuses
+  // are what drives the 60-second listening send there.
+  const progress = jest.spyOn(qfAnalytics.listening, 'progress');
+  await playQueue(300);
+  await wait(10);
+  await wait(10);
+  expect(progress.mock.calls.map(([ms]) => ms)).toEqual(
+    expect.arrayContaining([10_000, 20_000]),
+  );
+  progress.mockRestore();
+});
+
+it.each(['home', 'reciter_page', 'playlist', 'search', 'direct'] as const)(
+  'attributes the first start to %s but not a manual skip',
+  async source => {
+    await storeAction(() =>
+      usePlayerStore
+        .getState()
+        .updateQueue([track('a', '1'), track('b', '2')], 0, 0, source),
+    );
+    expect(events()).toEqual([]);
+    await native({isLoaded: true, playing: true, duration: 120});
+    await native({playing: false, currentTime: 15});
+    await storeAction(() => usePlayerStore.getState().play(source));
+    await native({playing: true});
+    await storeAction(() => usePlayerStore.getState().skipToNext());
+    await native({playing: true, currentTime: 0});
+    expect(eventProps('playback_started').map(p => p.source)).toEqual([
+      source,
+      'queue',
+    ]);
+  },
+);
+
+it('a new selection of the same track starts once, then advances automatically', async () => {
+  await playQueue(120);
+  await storeAction(() =>
+    usePlayerStore
+      .getState()
+      .updateQueue([track('a', '1'), track('b', '2')], 0, 0, 'playlist'),
+  );
+  await native({playing: true});
+  await wait(119);
+  await native({playing: false, currentTime: 120, didJustFinish: true});
+  await native({playing: true, currentTime: 0});
+  expect(eventProps('playback_started').map(p => p.source)).toEqual([
+    'queue',
+    'playlist',
+    'autoplay',
+  ]);
+});
+
+it('takes the new selection over an auto-advance still loading', async () => {
+  await playQueue(120);
+  let finish: () => void = () => undefined;
+  jest.mocked(expoAudioService.loadTrack).mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve;
+      }),
+  );
+  await native({playing: false, currentTime: 120, didJustFinish: true});
+  await storeAction(() =>
+    usePlayerStore.getState().updateQueue([track('c', '3')], 0, 0, 'search'),
+  );
+  await act(async () => finish());
+  await native({playing: true, currentTime: 0});
+  expect(eventProps('playback_started')[1]).toMatchObject({
+    surah_id: 3,
+    source: 'search',
+  });
 });
 
 it('one finished track in a queue sends completed once, and no paused or skipped', async () => {

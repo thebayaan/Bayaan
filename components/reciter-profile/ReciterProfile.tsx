@@ -622,7 +622,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     addToQueue,
     updateQueue,
     toggleShuffle: toggleShuffleAction,
-  } = usePlayerActions();
+  } = usePlayerActions('reciter_page'); // @ai
   const shuffleEnabled = usePlayerStore(state => state.settings.shuffle);
   const {toggleFavorite, isFavoriteReciter} = useFavoriteReciters();
 

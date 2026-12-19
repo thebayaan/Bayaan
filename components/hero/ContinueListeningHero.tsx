@@ -49,7 +49,7 @@ interface ContinueListeningHeroProps {
 export function ContinueListeningHero({style}: ContinueListeningHeroProps) {
   const {theme} = useTheme();
   const {t} = useTranslation('home');
-  const {updateQueue, play, pause} = usePlayerActions();
+  const {updateQueue, play, pause} = usePlayerActions('home');
   const recentTracks = useRecentlyPlayedStore(state => state.recentTracks);
   const recentIndex = findResumableIndex(recentTracks);
   const track = recentIndex >= 0 ? recentTracks[recentIndex] : null;

@@ -17,6 +17,7 @@ import {computeQueueRemoval} from './queueRemoval'; // @ai
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import type {PlaybackStartSource} from '@/services/analytics/events'; // @ai
 // @ai-start
 import {pendingRestoreLoad} from '../utils/restoreLoad';
 import {reportPlaybackFailed} from '../utils/playbackFailure';
@@ -50,7 +51,7 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
   setImmersive: (value: boolean) => void;
 
   // Playback Actions
-  play: () => Promise<void>;
+  play: (source?: PlaybackStartSource) => Promise<void>; // @ai
   pause: () => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
@@ -62,6 +63,7 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
     tracks: Track[],
     currentIndex?: number,
     startPosition?: number,
+    source?: PlaybackStartSource, // @ai
   ) => Promise<void>;
   addToQueue: (tracks: Track[]) => Promise<void>;
   removeFromQueue: (indices: number[]) => Promise<void>;
@@ -132,6 +134,19 @@ export function setTrackUrlResolver(resolver: TrackUrlResolver): void {
 // The url last handed to the player, and the track it was for. play() uses
 // it to tell whether the player still holds the current track.
 let loadedSource: {trackId: string; url: string} | null = null;
+
+// @ai-start
+// A source belongs to one start, not to the saved queue or later skips.
+let pendingStart: {track: Track; source: PlaybackStartSource} | undefined;
+
+export function takePlaybackSource(
+  track: Track,
+): PlaybackStartSource | undefined {
+  const pending = pendingStart;
+  pendingStart = undefined;
+  return pending?.track === track ? pending.source : undefined;
+}
+// @ai-end
 
 /** The url that the player holds, or would be given, for `track`. */
 function sourceUrlFor(track: Track): string {
@@ -228,8 +243,10 @@ async function loadTrackAtIndex(
   index: number,
   startPosition = 0,
   autoPlay = false,
+  source?: PlaybackStartSource, // @ai
 ): Promise<LoadOutcome> {
   const track = tracks[index];
+  pendingStart = track && source ? {track, source} : undefined; // @ai
   if (!track?.url) {
     if (__DEV__) console.warn('[PlayerStore] No track at index:', index);
     // Not superseded — nothing was loaded, but the caller's op is still the
@@ -261,6 +278,7 @@ async function loadTrackAtIndex(
     // A superseded load that failed is not the user's problem any more: the
     // newer action owns the state, so do not surface the failure.
     if (opId !== playOpId) return 'superseded';
+    pendingStart = undefined; // @ai
     noteLoadFailure(track.id);
     throw error;
   }
@@ -378,7 +396,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       // Playback Actions
-      play: async () => {
+      play: async (
+        source, // @ai
+      ) => {
         try {
           // @ai-start
           // This play answers every pause so far (see answeredPauseEpoch).
@@ -411,6 +431,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
           if (track?.url) {
             const {playback, settings} = get();
             const ready = expoAudioService.isSourceReady(sourceUrlFor(track));
+            // @ai-start
+            // Home can play the restored track without building a queue.
+            if (ready && source && !analyticsService.listenSession.isOpen) {
+              pendingStart ??= {track, source};
+            }
+            // @ai-end
             // Where the track stands: the player knows once it holds the
             // source; before that, the saved position does.
             const position = ready
@@ -467,6 +493,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
                   index,
                   startPosition,
                   true,
+                  source, // @ai
                 );
                 if (outcome === 'superseded') return; // a newer action won
               }
@@ -506,6 +533,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       pause: async () => {
         try {
+          pendingStart = undefined; // @ai
           pauseEpoch++; // @ai A load that is still in flight must not play.
           set(state => ({
             loading: {...state.loading, trackLoading: true},
@@ -688,11 +716,16 @@ export const usePlayerStore = create<PlayerStoreState>()(
       seekTo: async (position: number) => {
         try {
           const currentTrack = get().queue.tracks[get().queue.currentIndex];
+          // @ai-start
+          const fromMs = Math.round(get().playback.position * 1000);
+          const toMs = Math.round(position * 1000);
+          analyticsService.listenSession.seeked(fromMs, toMs);
+          // @ai-end
           if (currentTrack?.surahId && !currentTrack.isUserUpload) {
             analyticsService.trackPlaybackSeeked({
               surah_id: parseInt(currentTrack.surahId, 10),
-              from_ms: Math.round(get().playback.position * 1000),
-              to_ms: Math.round(position * 1000),
+              from_ms: fromMs, // @ai
+              to_ms: toMs, // @ai
             });
           }
 
@@ -746,6 +779,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
         tracks: Track[],
         currentIndex = 0,
         startPosition = 0,
+        source: PlaybackStartSource = 'queue', // @ai
       ) => {
         try {
           if (__DEV__)
@@ -793,6 +827,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               currentIndex,
               startPosition,
               true,
+              source, // @ai
             );
             // A cleanup() or a newer play landed while the load awaited the
             // network — keep ITS state; writing 'ready' here would report the
@@ -1158,6 +1193,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       reset: () => {
+        pendingStart = undefined; // @ai
         const defaultState = createDefaultUnifiedPlayerState();
         set(defaultState);
       },
@@ -1174,6 +1210,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           clearInterval(state.settings.sleepTimerInterval as NodeJS.Timeout);
         }
         expoAudioService.cleanup();
+        pendingStart = undefined; // @ai
         loadedSource = null; // @ai
         set(createDefaultUnifiedPlayerState());
       },

@@ -38,6 +38,10 @@ const listening = {
   resumed: jest.fn(),
   completed: jest.fn(),
   skipped: jest.fn(),
+  // @ai-start
+  progress: jest.fn(),
+  seeked: jest.fn(),
+  // @ai-end
   segmentOpened: jest.fn(),
   segmentClosed: jest.fn(),
   rateChanged: jest.fn(),

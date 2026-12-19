@@ -93,7 +93,7 @@ export const TabletPlayerReciterColumn: React.FC<{
   const a11y = usePlayerA11y(); // @ai
   const insets = useSafeAreaInsets();
   const topInset = embedded ? 0 : insets.top;
-  const {updateQueue} = usePlayerActions();
+  const {updateQueue} = usePlayerActions('reciter_page'); // @ai
   const {navigateToReciterProfile} = useReciterNavigation();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {isLovedWithRewayat} = useLoved();

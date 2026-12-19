@@ -25,7 +25,13 @@ export function createListenSessionEvents(
     resumed: props => sinks.forEach(sink => sink.resumed(props)),
     completed: props => sinks.forEach(sink => sink.completed(props)),
     skipped: props => sinks.forEach(sink => sink.skipped(props)),
-    listeningChanged: change =>
-      sinks.forEach(sink => sink.listeningChanged(change)),
+    // @ai-start
+    progress: ms => guarded(qfAnalytics.listening.progress, ms),
+    seeked: (from, to) => guarded(qfAnalytics.listening.seeked, from, to),
+    listeningChanged: change => {
+      if (!change.track.ownUpload) postHog.listeningChanged(change);
+      quranFoundation.listeningChanged(change);
+    },
+    // @ai-end
   };
 }

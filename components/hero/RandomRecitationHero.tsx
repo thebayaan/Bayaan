@@ -41,7 +41,7 @@ export function RandomRecitationHero({
 }: RandomRecitationHeroProps) {
   const {theme} = useTheme();
   const {t} = useTranslation('home');
-  const {updateQueue, play} = usePlayerActions();
+  const {updateQueue, play} = usePlayerActions('home'); // @ai
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
 
   // Pick a copy variant per session (cycling)

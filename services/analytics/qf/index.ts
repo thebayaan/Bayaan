@@ -8,7 +8,13 @@ import {
   type QfConsent,
 } from './QfAnalyticsClient';
 import {guarded} from './guarded';
-import {createQfListening, type QfListening} from './qfListening';
+// @ai-start
+import {
+  createQfListening,
+  type QfListening,
+  type QfListeningDeps,
+} from './qfListening';
+// @ai-end
 import {
   createQfReadingTimer,
   type QfReadingTimer,
@@ -20,6 +26,7 @@ export interface AnalyticsDependencies {
   client: Omit<QfAnalyticsDeps, 'getConsent' | 'getSignedInAccountId'>;
   reader: Omit<QfReadingTimerDeps, 'track'>;
   getPlaybackRate(): number;
+  getRange?: QfListeningDeps['getRange']; // @ai
 }
 
 function consent(): QfConsent {
@@ -53,6 +60,10 @@ let listening: QfListening = {
   segmentOpened: noop,
   segmentClosed: noop,
   rateChanged: noop,
+  // @ai-start
+  progress: noop,
+  seeked: noop,
+  // @ai-end
   checkpoint: noop,
   reset: noop,
 };
@@ -92,6 +103,12 @@ export const qfAnalytics = {
       listening = createQfListening({
         track,
         getPlaybackRate: deps.getPlaybackRate,
+        // @ai-start
+        getRange: deps.getRange,
+        // After the current call stack, so an action event that follows
+        // the listening time (a pause, a skip) goes in the same request.
+        flush: () => void Promise.resolve().then(qfAnalytics.flush),
+        // @ai-end
         now: deps.client.now,
       });
       reading.setAppActive(active);

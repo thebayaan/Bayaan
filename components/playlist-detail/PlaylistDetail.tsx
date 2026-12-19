@@ -74,7 +74,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
     deletePlaylist,
     playlists,
   } = usePlaylists();
-  const {updateQueue, addToQueue, play} = usePlayerActions();
+  const {updateQueue, addToQueue, play} = usePlayerActions('playlist'); // @ai
 
   const scrollY = useRef(new RNAnimated.Value(0)).current;
 

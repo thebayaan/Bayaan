@@ -177,6 +177,7 @@ class MushafAudioService {
     surahNumber: number,
     audioUrl: string,
     timestamps: AyahTimestamp[],
+    onStarted?: (positionMs: number, rate: number) => void, // @ai
   ): void {
     // Release previous player
     this.releasePlayer();
@@ -199,9 +200,27 @@ class MushafAudioService {
       // @ai-start
       // ...and for the audio being paused or started from outside.
       const player = this.player;
+      let pendingStart = onStarted;
       this.statusSubscription = player.addListener(
         'playbackStatusUpdate',
-        status => this.handleStatus(player, status),
+        status => {
+          this.handleStatus(player, status);
+          // Once per load, not on a resume or each verse of the surah.
+          if (
+            pendingStart &&
+            player === this.player &&
+            status.isLoaded &&
+            status.playing &&
+            !status.isBuffering &&
+            !status.didJustFinish &&
+            !status.error &&
+            player.playing
+          ) {
+            const started = pendingStart;
+            pendingStart = undefined;
+            started(Math.round(status.currentTime * 1000), this.rate);
+          }
+        },
       );
       // @ai-end
 

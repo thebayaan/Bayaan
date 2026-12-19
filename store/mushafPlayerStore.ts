@@ -49,6 +49,7 @@ import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore'; // @ai
 import {resolveMushafAudioUrl} from '@/utils/mushafAudioUtils';
+import {guarded} from '@/services/analytics/qf/guarded'; // @ai
 import {
   parseVerseKeyListId, // @ai
   VERSE_TRACKING_UNAVAILABLE_LABEL, // @ai
@@ -757,9 +758,26 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
     timestamps: AyahTimestamp[],
     numbering: TimingNumbering,
     startHafsAyah: number | null = null, // @ai
+    source: 'mushaf' | 'autoplay' = 'mushaf', // @ai
   ) => {
     const audioUrl = resolveMushafAudioUrl(rewayatId, surah);
-    mushafAudioService.loadSurah(surah, audioUrl, timestamps);
+    // @ai-start
+    const session = playbackSession;
+    mushafAudioService.loadSurah(
+      surah,
+      audioUrl,
+      timestamps,
+      (position, rate) => {
+        if (session !== playbackSession) return;
+        guarded(() => {
+          // Keep the main player's dependencies out of store initialization.
+          const {trackMushafPlaybackStart} =
+            require('@/services/analytics/mushafPlaybackStart') as typeof import('@/services/analytics/mushafPlaybackStart');
+          trackMushafPlaybackStart(surah, rewayatId, source, position, rate);
+        });
+      },
+    );
+    // @ai-end
     // @ai-start
     // Its verse boundaries and end are this playback's from now on (both
     // callers load only for the current session).
@@ -819,6 +837,7 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
     hafsAyah: number | null,
     unit: AudioUnitTarget | null = null, // @ai
     keepPaused = false, // @ai Load and cue it, but do not start the audio.
+    automatic = true, // @ai A finish or a range loop, not the listener.
   ) => {
     const session = playbackSession;
     const {rewayatId} = get();
@@ -844,6 +863,7 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
         timestamps,
         numbering,
         unit && unit.ayah === 1 ? 1 : hafsAyah,
+        automatic && !keepPaused ? 'autoplay' : 'mushaf', // @ai
       ); // @ai
       if (numbering.mode !== 'disabled') {
         let start: number | null = 1; // first timing entry
@@ -1062,7 +1082,15 @@ function createPlaybackEngine(set: StoreSet, get: StoreGet) {
       return;
     }
     set({_versePlayCount: 1});
-    void playSurahFrom(nextSurah, null, null, keepPaused); // @ai
+    // @ai-start
+    void playSurahFrom(
+      nextSurah,
+      null,
+      null,
+      keepPaused,
+      reason === 'finished',
+    );
+    // @ai-end
   };
 
   // @ai-start

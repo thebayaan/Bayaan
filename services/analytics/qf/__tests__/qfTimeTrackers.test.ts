@@ -196,6 +196,8 @@ describe('audio_listening_time', () => {
           recitation_id: 'r1',
           rewayah_id: 'hafs',
           duration_seconds: 30,
+          start_seconds: 0,
+          end_seconds: 0,
           playback_speed: '1x',
         },
       },

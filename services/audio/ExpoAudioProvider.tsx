@@ -22,6 +22,7 @@ import {audioCoordinator} from './AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {
   usePlayerStore,
+  takePlaybackSource, // @ai
   checkSleepTimer, // @ai
 } from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
@@ -330,6 +331,7 @@ export function ExpoAudioProvider({
     // count as a stall, and the check for isLoaded comes after this.
     const stalled = status.isBuffering || !status.isLoaded;
     if (
+      (status.playing && !stalled && !storeIsLoading) || // @ai
       status.playing !== wasPlaying.current ||
       stalled !== wasBuffering.current
     ) {
@@ -362,15 +364,48 @@ export function ExpoAudioProvider({
     if (!status.isLoaded && !(Platform.OS === 'android' && waiting)) return;
     // @ai-end
 
-    // Start a listening session when a track starts playing
+    // @ai-start
+    // Ignore outgoing statuses during a load. An explicit selection can
+    // start a new session even when the new track has the same id.
+    const source =
+      !storeIsLoading &&
+      currentTrack &&
+      status.isLoaded &&
+      status.playing &&
+      (currentTrack.isUserUpload ? !stalled : status.duration > 0)
+        ? takePlaybackSource(currentTrack)
+        : undefined;
+    // Only the optional numeric label can leave the upload path.
     if (
+      currentTrack?.isUserUpload &&
+      status.playing &&
+      !stalled &&
+      !storeIsLoading &&
+      (!listenSession.isOpen || source !== undefined)
+    ) {
+      const label = Number(currentTrack.surahId);
+      listenSession.start(
+        {
+          ownUpload: true,
+          surahId:
+            Number.isInteger(label) && label >= 1 && label <= 114 ? label : 0,
+          reciterId: '',
+          reciterName: '',
+          rewayahId: '',
+        },
+        Math.round(status.currentTime * 1000),
+      );
+    }
+    // @ai-end
+    if (
+      !storeIsLoading && // @ai
       status.isLoaded &&
       currentTrack &&
       !currentTrack.isUserUpload &&
       currentTrack.surahId &&
       status.playing &&
       status.duration > 0 &&
-      !listenSession.isOpen // @ai
+      (!listenSession.isOpen || source !== undefined) // @ai
     ) {
       analyticsService.setTrackDuration(
         Math.round(status.duration * 1000),
@@ -389,6 +424,7 @@ export function ExpoAudioProvider({
           rewayahId: currentTrack.rewayatId ?? '',
         },
         Math.round(status.currentTime * 1000),
+        source,
       );
       // @ai-end
     }

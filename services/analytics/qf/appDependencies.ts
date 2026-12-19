@@ -10,6 +10,7 @@ import {readVersionInfo} from '@/utils/appVersion';
 import {getIsTablet} from '@/utils/responsive';
 import type {AnalyticsDependencies} from './index';
 import {analyticsBuildId, readQfAnalyticsConfig} from './qfAnalyticsConfig';
+import {listeningRange} from './listeningRange'; // @ai
 import {MAX_RANDOM} from './qfIdentity';
 import {readerDependencies} from './qfReaderDependencies'; // @ai
 import {createQfTransport} from './qfTransport';
@@ -56,6 +57,7 @@ export function createAnalyticsDependencies(): AnalyticsDependencies | null {
       uuid: () => Crypto.randomUUID(),
     },
     reader: readerDependencies, // @ai
+    getRange: listeningRange, // @ai
     getPlaybackRate: () => usePlayerStore.getState().playback.rate,
   };
 }

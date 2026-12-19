@@ -78,13 +78,28 @@ export interface QfEventProps {
     transliteration?: boolean;
     inline_reflections?: boolean;
   };
-  audio_listening_time: QfRecitationProps & {
+  audio_listening_time: (
+    | (QfRecitationProps & {own_upload?: false})
+    | {own_upload: true; surah_number?: number}
+  ) & {
+    start_seconds: number;
+    end_seconds: number;
+    /** Inclusive Hafs keys, e.g. `2:6-2:16`. */
+    range?: string;
     duration_seconds: number;
     /** `1x`, `1.25x` … */
     playback_speed: string;
   };
   audio_playback_started: QfRecitationProps & {
-    source: 'queue' | 'direct' | 'autoplay' | 'playlist';
+    source:
+      | 'home'
+      | 'reciter_page'
+      | 'playlist'
+      | 'search'
+      | 'mushaf'
+      | 'autoplay'
+      | 'queue'
+      | 'direct';
     position_seconds: number;
     playback_speed: string;
   };
