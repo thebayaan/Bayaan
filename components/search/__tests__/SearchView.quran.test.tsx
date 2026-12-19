@@ -8,7 +8,7 @@
  * both searches empty.
  */
 import React from 'react';
-import {FlatList, Text} from 'react-native';
+import {AppState, FlatList, Text, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QuranSearchState} from '@/hooks/useQuranSearch';
@@ -821,6 +821,31 @@ describe('SearchView: search_performed', () => {
       query: 'الله',
       results_count: 1,
     });
+  });
+
+  it('sends the search on screen when the app goes to the background, once', async () => {
+    // AppState is a mock under jest: the listeners are its calls.
+    const addListener = jest.mocked(AppState.addEventListener);
+    addListener.mockClear();
+    mockCatalog.set('husary', [
+      {type: 'reciter', item: {id: 'h', name: 'Mahmoud Khalil Al-Husary'}},
+    ]);
+    // The person leaves for another tab, the text stays, the app goes to
+    // the background.
+    await open('husary');
+    const listeners = addListener.mock.calls
+      .filter(([type]) => type === 'change')
+      .map(([, listener]) => listener as (state: AppStateStatus) => void);
+    expect(listeners.length).toBeGreaterThan(0);
+    act(() => listeners.forEach(listener => listener('background')));
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).toHaveBeenCalledWith({
+      query: 'husary',
+      results_count: 1,
+    });
+    // Back, and the search is cleared: it was sent already.
+    leave(true);
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing for a root search, which the catalogue does not answer', async () => {

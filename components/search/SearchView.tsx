@@ -8,6 +8,7 @@ import {
   Keyboard,
   Platform,
   Animated as RNAnimated,
+  AppState, // @ai
   type ListRenderItemInfo,
 } from 'react-native';
 import {useRouter} from 'expo-router';
@@ -456,6 +457,10 @@ export function SearchView({
       // rows of the last query stay under this one. The cleared list is no
       // query's answer: typing the last query again is pending, not
       // "No results", until it is searched again.
+      // search_performed is the catalogue's search: none is on screen. Not
+      // sent here: while Arabic letters that may spell a root are typed, the
+      // catalogue hides for each of them, and sending would send every
+      // prefix again. @ai
       finishedSearch.update(null, 0); // @ai
       setSearchResults(NO_CATALOGUE_RESULTS);
       setSearchedQuery('');
@@ -465,11 +470,20 @@ export function SearchView({
 
   // @ai-start
   // A search is finished when the person leaves it: clears the text, closes
-  // the search, or the screen goes. Opening a result also finishes it.
+  // the search, or the screen goes. Opening a result also finishes it. The
+  // Search tab keeps its text when another tab is opened, so the search on
+  // screen is also sent when the app goes to the background, where it may be
+  // closed for good.
   useEffect(() => {
     if (!visible || !query.trim()) finishedSearch.left();
   }, [finishedSearch, visible, query]);
   useEffect(() => () => finishedSearch.left(), [finishedSearch]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') finishedSearch.backgrounded();
+    });
+    return () => sub.remove();
+  }, [finishedSearch]);
   // @ai-end
 
   // Until the results are for what is typed (the query is debounced), and

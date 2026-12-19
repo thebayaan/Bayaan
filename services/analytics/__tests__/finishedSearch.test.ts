@@ -62,3 +62,15 @@ it('sends nothing when no search is on screen', () => {
   search.opened();
   expect(send).not.toHaveBeenCalled();
 });
+
+it('sends the search on screen when the app goes to the background, once', () => {
+  const {send, search} = setup();
+  search.update('yasin', 1);
+  search.backgrounded();
+  // Back in the app: the same search on screen is not sent again.
+  search.update('yasin', 1);
+  search.opened();
+  search.left();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith({query: 'yasin', results_count: 1});
+});
