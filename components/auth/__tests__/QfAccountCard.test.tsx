@@ -61,7 +61,7 @@ jest.mock('@/services/settings/qfSettingsSyncLifecycle', () => ({
 
 jest.mock('@/services/analytics/qf', () => ({
   qfAnalytics: {
-    listening: {checkpoint: jest.fn()},
+    checkpointAll: jest.fn(), // @ai
     track: jest.fn(),
     flush: jest.fn(async () => undefined),
     purgeAccount: jest.fn(async () => undefined), // @ai
@@ -805,9 +805,7 @@ describe('QfAccountCard', () => {
     'only flushes analytics after confirmation, within the original deadline (confirm: %s)',
     async confirm => {
       jest.useFakeTimers();
-      const checkpoint = jest
-        .mocked(qfAnalytics.listening.checkpoint)
-        .mockClear();
+      const checkpoint = jest.mocked(qfAnalytics.checkpointAll).mockClear();
       const track = jest.mocked(qfAnalytics.track).mockClear();
       const flush = jest.mocked(qfAnalytics.flush).mockClear();
       if (confirm) flush.mockReturnValueOnce(new Promise(() => undefined));
@@ -875,9 +873,7 @@ describe('QfAccountCard', () => {
       .spyOn(qfSyncDatabaseService, 'getOutboxEntries')
       .mockResolvedValue([{} as never]);
     const alert = jest.spyOn(Alert, 'alert').mockReturnValue(undefined);
-    const checkpoint = jest
-      .mocked(qfAnalytics.listening.checkpoint)
-      .mockClear();
+    const checkpoint = jest.mocked(qfAnalytics.checkpointAll).mockClear();
     const track = jest.mocked(qfAnalytics.track).mockClear();
     const logout = jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
     const card = await signedInCard();
@@ -897,8 +893,8 @@ describe('QfAccountCard', () => {
     await act(async () => card.unmount());
   });
 
-  it('still signs out when the listening checkpoint throws', async () => {
-    jest.mocked(qfAnalytics.listening.checkpoint).mockImplementationOnce(() => {
+  it('still signs out when the analytics checkpoint throws', async () => {
+    jest.mocked(qfAnalytics.checkpointAll).mockImplementationOnce(() => {
       throw new Error('checkpoint failed');
     });
     jest.spyOn(qfSyncLifecycle, 'stop').mockResolvedValue();

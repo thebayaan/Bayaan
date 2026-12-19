@@ -111,7 +111,7 @@ export function QfAccountCard() {
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
     if (superseded()) return;
-    guarded(qfAnalytics.listening.checkpoint);
+    guarded(qfAnalytics.checkpointAll); // @ai
     qfAnalytics.track('sign_out', {method: 'quran_foundation'});
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     // Only the network waits inside the stops can expire, not local cleanup.

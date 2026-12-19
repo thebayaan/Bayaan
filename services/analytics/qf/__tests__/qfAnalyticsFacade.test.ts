@@ -158,6 +158,19 @@ describe('qfAnalytics facade', () => {
     },
   );
 
+  it('checkpointAll sends adhkar listening time too', () => {
+    const before = queuedRecords().length;
+    qfAnalytics.adhkarListening.start(
+      () => ({dhikr_id: 'd1', category: 'morning', playback_speed: '1x'}),
+      'd1',
+    );
+    jest.advanceTimersByTime(3_000);
+    qfAnalytics.checkpointAll();
+    const events = queuedRecords().slice(before);
+    expect(totalSeconds(events, 'adhkar_listening_time', null)).toBe(3);
+    qfAnalytics.adhkarListening.stop();
+  });
+
   it('contains dependency failures during app state changes and flush', async () => {
     const active = jest
       .spyOn(client, 'setAppActive')

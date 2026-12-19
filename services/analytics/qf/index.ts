@@ -207,10 +207,7 @@ export const qfAnalytics = {
           // Close time under its original owner before switching attribution.
           // During session restoration the owner is still undecided.
           if (account !== undefined) {
-            for (const each of listeners()) guarded(each.checkpoint); // @ai
-            guarded(reading.flush);
-            guarded(content.flush); // @ai
-            for (const segment of segments()) guarded(segment.checkpoint); // @ai
+            qfAnalytics.checkpointAll(); // @ai
             for (const each of listeners()) guarded(each.reset); // @ai
             guarded(reading.reset);
             guarded(content.reset); // @ai
@@ -256,6 +253,19 @@ export const qfAnalytics = {
   async flush(): Promise<void> {
     if (client) await guarded(client.flush);
   },
+
+  // @ai-start
+  /**
+   * Send the time every tracker has counted so far under the current owner,
+   * and keep counting. Sign-out calls it while the session is still valid.
+   */
+  checkpointAll(): void {
+    for (const each of listeners()) guarded(each.checkpoint);
+    guarded(reading.flush);
+    guarded(content.flush);
+    for (const segment of segments()) guarded(segment.checkpoint);
+  },
+  // @ai-end
 
   // @ai-start
   /**
