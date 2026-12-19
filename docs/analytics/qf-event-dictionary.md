@@ -337,7 +337,7 @@ The reader's own audio player. Play is `audio_playback_started` with
 | `audio_queue_shuffled` | Shuffled what plays next. | "Shuffle up next" in the queue | `playerStore.ts` (`shuffleUpNext`) | `queue_length` (integer) | `{"queue_length":12}` |
 | `play_all` | Played a whole list. | Play All and Shuffle All on a reciter's page, a playlist, a system playlist, Loved, Downloads, a reciter's downloads, Uploads | the list screens | `source`: `reciter_page`, `playlist`, `loved`, `downloads` or `uploads`; `track_count` (integer, 1 or more); `shuffle` (boolean) | `{"source":"loved","track_count":14,"shuffle":true}` |
 | `audio_download_started`, `audio_download_completed` | Downloaded a recitation for offline listening. | When a download starts, and when it is saved | `services/player/store/downloadStore.ts` | recitation parameters | `{"surah_number":18,"recitation_id":"b3bca7d8-eb4a-4daf-be85-34284d37bc57","rewayah_id":"5af2e1f8-8da2-47b1-adb4-ac0f2e33c246"}` |
-| `recitation_loved`, `recitation_unloved` | Loved a recitation, or took it back. | The heart, wherever shown | `services/player/store/lovedStore.ts` | recitation parameters | as above |
+| `recitation_loved`, `recitation_unloved` | Loved a recitation, or took it back. | The heart, wherever shown; none for an own upload or without a surah number from 1 to 114 | `services/player/store/lovedStore.ts` | recitation parameters | as above |
 
 #### Search
 

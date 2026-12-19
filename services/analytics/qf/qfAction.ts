@@ -27,6 +27,14 @@ export function qfAyahKey(key: string): string {
   return key.split(':').slice(0, 2).join(':');
 }
 
+/** A surah number 1 to 114 from a stored surah ID, else undefined. */
+export function qfSurahNumber(surahId: string | undefined): number | undefined {
+  const surah = Number(surahId);
+  return Number.isInteger(surah) && surah >= 1 && surah <= 114
+    ? surah
+    : undefined;
+}
+
 /** A tafsir's Quran Foundation ID: Bayaan's identifier, when numeric. */
 export function qfTafsirId(identifier: string): number | undefined {
   const id = Number(identifier);

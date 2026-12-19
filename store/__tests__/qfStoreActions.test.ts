@@ -73,6 +73,12 @@ describe('loved recitations', () => {
     ]);
   });
 
+  it('sends nothing without a surah number from 1 to 114', () => {
+    for (const surah of ['', '0', '115', 'abc', undefined])
+      useLovedStore.getState().toggleLoved('r1', surah as string, 'hafs');
+    expect(sent()).toEqual([]);
+  });
+
   it('sends nothing for an own upload', () => {
     useLovedStore.getState().toggleLoved('r1', '36', '', 'upload-1');
     expect(sent()).toEqual([]);
