@@ -43,7 +43,7 @@ jest.mock('@/components/sheets/SheetGestures', () => {
     jest.requireActual('react-native');
   return {
     SheetScrollView: MockScrollView,
-    SheetNoDrag: MockView,
+    SheetNestedScrollView: MockScrollView,
     SheetFooter: (props: object) => (
       <MockView {...props} testID="sheet-footer" />
     ),

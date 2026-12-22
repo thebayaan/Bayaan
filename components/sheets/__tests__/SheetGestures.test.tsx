@@ -2,7 +2,7 @@
  * What sheet scroll views, footers and no-drag areas tell Gesture Handler
  * about the sheet's drag: at the top a list and the drag run together,
  * scrolled down the drag waits for the list, a footer claims its touches,
- * and a no-drag area always makes the drag wait.
+ * and a nested list always makes the drag wait.
  * SheetGestures.relations.test.tsx checks the same against Gesture
  * Handler's own handlers.
  */
@@ -55,7 +55,7 @@ import {
   FOOTER_CLAIM,
   SheetFlatList,
   SheetFooter,
-  SheetNoDrag,
+  SheetNestedScrollView,
   SheetScrollView,
   TOP_SLOP,
 } from '@/components/sheets/SheetGestures';
@@ -263,30 +263,31 @@ describe('SheetFooter', () => {
   });
 });
 
-describe('SheetNoDrag', () => {
-  it('makes the sheet drag wait for touches on a nested list', () => {
+// @ai-start
+describe('SheetNestedScrollView', () => {
+  it('scrolls by itself and makes the sheet drag wait for its touches', () => {
     const style = {maxHeight: 240};
-    const renderer = render(
-      <SheetNoDrag style={style}>
+    render(
+      <SheetNestedScrollView style={style}>
         <Text>accordion list</Text>
-      </SheetNoDrag>,
+      </SheetNestedScrollView>,
     );
-    expect(mockRendered.noDrag.at(-1)?.blocksHandlers).toEqual([
-      SHEET_DRAG_TAG,
-    ]);
-    const view: unknown = View;
-    const [area] = renderer.root.findAll(node => node.type === view);
-    expect(area?.props.style).toBe(style);
-    expect(area?.props.children).toEqual(<Text>accordion list</Text>);
+    expect(mockRendered.scroll.at(-1)).toMatchObject({
+      style,
+      nestedScrollEnabled: true,
+      bounces: false,
+      blocksHandlers: [SHEET_DRAG_TAG],
+    });
   });
 
   it('blocks nothing outside a sheet', () => {
     mockSheet.ref = {current: null};
     render(
-      <SheetNoDrag>
+      <SheetNestedScrollView>
         <Text>accordion list</Text>
-      </SheetNoDrag>,
+      </SheetNestedScrollView>,
     );
-    expect(mockRendered.noDrag.at(-1)?.blocksHandlers).toEqual([]);
+    expect(mockRendered.scroll.at(-1)?.blocksHandlers).toEqual([]);
   });
 });
+// @ai-end

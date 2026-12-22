@@ -81,8 +81,6 @@ const APP_DIRS = [
 const NATIVE_SCROLL_VIEWS: Record<string, string> = {
   // Only as its ScrollComponent default; the sheet passes SheetScrollView.
   'MushafLayoutPanel.tsx': 'default never used in the sheet',
-  // The accordion's nested list sits in a SheetNoDrag.
-  'MushafPlayerOptionsSheet.tsx': 'inside SheetNoDrag',
   // The rewayah chips scroll sideways, which never drags the sheet.
   'OrganizeRecitationSheet.tsx': 'horizontal',
 };
@@ -191,15 +189,15 @@ it.each(CLOSING_BUTTONS)(
   },
 );
 
-it('keeps SheetNoDrag to the lists that scroll inside a sheet', () => {
-  // SheetNoDrag holds the drag off only until the finger lifts, which does
-  // not save a tap; it keeps a nested list scrolling in either direction.
-  const users = sheetFiles.filter(file => /<SheetNoDrag\b/.test(read(file)));
-  expect(users.map(file => path.basename(file)).sort()).toEqual([
-    'MushafLayoutPanel.tsx', // the reading-theme picker
-    'MushafPlayerOptionsSheet.tsx', // the accordion's list
-  ]);
-  for (const file of users) {
-    expect(read(file)).not.toMatch(/<SheetNoDrag[^>]*>\s*<Pressable\b/);
-  }
+// @ai-start
+it('hands the sheet scroll view on to the theme picker in the reading settings', () => {
+  // React Native's own ScrollView does not scroll inside a sheet on Android.
+  const panel = read(sheet('MushafLayoutPanel.tsx'));
+  expect(panel).toMatch(
+    /<ReadingThemeContent\b[^/]*ScrollComponent=\{ScrollComponent\}/,
+  );
+  expect(read(sheet('MushafLayoutSheet.tsx'))).toMatch(
+    /ScrollComponent=\{SheetScrollView\}/,
+  );
 });
+// @ai-end
