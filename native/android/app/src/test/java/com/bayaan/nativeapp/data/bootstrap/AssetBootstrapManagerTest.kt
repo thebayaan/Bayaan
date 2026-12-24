@@ -215,6 +215,68 @@ class AssetBootstrapManagerTest {
         assertFalse(paths.dataFile("adhkar.json").exists())
     }
 
+    // @ai-start
+    @Test
+    fun bootstrapUnpacksCoreFilesFirstWhenTheRestDoesNotFitAndCompletesLater() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val paths = BayaanDataPaths(File(tempFolder.root, BayaanDataPaths.ROOT_DIR_NAME))
+
+        val imageBytes = ByteArray(4096) { 0x42 }
+        val fontBytes = "OTTO-mushaf-font".toByteArray()
+        val dbBytes = "SQLite format 3 search".toByteArray()
+        fun entry(path: String, category: AssetCategory, bytes: ByteArray, pack: AssetPackId, required: Boolean) =
+            AssetEntry(
+                relativePath = path,
+                category = category,
+                sha256 = AssetBootstrapManager.sha256OfBytes(bytes),
+                sizeBytes = bytes.size.toLong(),
+                packId = pack.name,
+                required = required,
+            )
+        val entries = listOf(
+            entry("adhkar-images/morning.png", AssetCategory.DATA, imageBytes, AssetPackId.CORE_BUNDLE, false),
+            entry("fonts/DigitalKhattFont.otf", AssetCategory.FONTS, fontBytes, AssetPackId.FONTS_MUSHAF, false),
+            entry("databases/quran-search-v1.db", AssetCategory.DATABASES, dbBytes, AssetPackId.MUSHAF_HAFS, true),
+        )
+        val source = FakeAssetSource(
+            mapOf(
+                AssetBootstrapManager.MANIFEST_ASSET_PATH to buildManifestAsset(version = 1, entries = entries),
+                "adhkar-images/morning.png" to imageBytes,
+                "fonts/DigitalKhattFont.otf" to fontBytes,
+                "databases/quran-search-v1.db" to dbBytes,
+            ),
+        )
+        var freeBytes = 1024L
+        val manager = AssetBootstrapManager(
+            paths = paths,
+            assetSource = source,
+            storageChecker = StorageChecker { freeBytes },
+            storageSafetyMarginBytes = 0L,
+            ioDispatcher = dispatcher,
+        )
+
+        val partial = manager.bootstrap()
+        assertEquals(BootstrapPhase.ERROR, partial.phase)
+        assertTrue(partial.errorMessage.orEmpty().contains("Insufficient storage"))
+        assertTrue(partial.didExtractNewFiles)
+        assertArrayEquals(dbBytes, paths.databaseFile("quran-search-v1.db").readBytes())
+        assertArrayEquals(fontBytes, paths.fontFile("DigitalKhattFont.otf").readBytes())
+        assertFalse(paths.adhkarImageFile("morning.png").exists())
+        assertFalse(paths.stampFile.exists())
+
+        freeBytes = 1024L * 1024L
+        val complete = manager.bootstrap()
+        assertEquals(BootstrapPhase.READY, complete.phase)
+        assertEquals(1, complete.extractedCount)
+        val stamp = Json.decodeFromString(BootstrapStamp.serializer(), paths.stampFile.readText())
+        assertEquals(
+            "Files kept from the interrupted run must be in the stamp, or every launch hashes them again",
+            entries.associate { it.relativePath to it.sha256 },
+            stamp.verifiedFiles,
+        )
+    }
+    // @ai-end
+
     @Test
     fun optionalPackInstallDownloadsVerifiesAndAllowsDeletion() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
