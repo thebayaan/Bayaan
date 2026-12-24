@@ -155,6 +155,7 @@ public enum BayaanAudioURLResolver {
         for track: AudioTrack,
         unkeyedRewayatId: String? = nil,
         recordedDownload: URL? = nil,
+        catalogueStream: () -> URL? = { nil },
         documentsDirectory: URL = defaultDocumentsDirectory(),
         bundledDataRoots: [URL] = defaultBundledDataRoots()
     ) -> URL? {
@@ -191,14 +192,39 @@ public enum BayaanAudioURLResolver {
             return offline
         }
 
-        // 4. Local file URL / relative upload path / remote stream URL
+        // 4. Local file URL / relative upload path / remote stream URL. A download's address is its file,
+        //    so the same two checks apply to it: another rewayah's file, or one removed since it was queued.
+        if isUnkeyedDownloadOfOtherRewayah(track.url, track: track, unkeyedRewayatId: unkeyedRewayatId) {
+            return catalogueStream()
+        }
         if let upload = resolveUploadedRecitationURL(localPath: track.url, documentsDirectory: documentsDirectory) {
             return upload
         }
-        if track.url.hasPrefix("/") {
-            return URL(fileURLWithPath: track.url)
-        }
-        return URL(string: track.url)
+        let own = track.url.hasPrefix("/") ? URL(fileURLWithPath: track.url) : URL(string: track.url)
+        let isGone = own.map {
+            $0.scheme == nil || ($0.isFileURL && !FileManager.default.fileExists(atPath: $0.path))
+        } ?? true
+        return isGone ? catalogueStream() ?? own : own
+    }
+
+    /// The catalogue stream of a track whose own address is a file, for when that file is gone.
+    public static func catalogueStreamURL(for track: AudioTrack, engine: any BayaanEngineProtocol) -> URL? {
+        guard track.source == .main,
+              !track.id.hasPrefix("upload-"),
+              !track.url.hasPrefix("http"),
+              let surah = track.surah,
+              let reciterId = track.reciterId, !reciterId.isEmpty,
+              let reciter = try? engine.reciter(id: reciterId),
+              let stream = BayaanDownloadExecutor.stream(
+                  in: reciter,
+                  rewayatId: BayaanDownloadExecutor.trimmedRewayatId(track.rewayahId),
+                  surah: surah
+              ),
+              let remote = try? engine.buildSurahAudioUrlFromServer(
+                  serverUrl: stream.serverUrl, rewayatId: stream.id, surah: surah
+              )
+        else { return nil }
+        return URL(string: remote)
     }
 
     /// Saved sessions can still carry the path of another rewayah's download.

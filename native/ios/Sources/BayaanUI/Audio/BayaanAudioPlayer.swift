@@ -181,6 +181,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     var lastPlaybackFailureToastMs: Int64 = 0
     var lastCoordinatorPositionSyncMs: UInt64 = 0
     var lastCarAyahLabel: String?
+    /// A start verse asked for while the reciter's numbering was still being worked out.
+    @ObservationIgnored var pendingStartVerse: (trackId: String, ayah: UInt16)?
     var previousPrimaryPlaying: Bool = false
     var persistedLovedSurahs: [FavoriteSurahRecord] = []
 
@@ -225,6 +227,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     var silentRestoreAwaitingPlay: Bool = false
     @ObservationIgnored
     var hasRestoredPersistedSession: Bool = false
+    @ObservationIgnored var listenClock = ListenClock()
 
     struct PersistedSleepTimer: Codable, Sendable {
         let mode: String
@@ -518,6 +521,15 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                         surah: surah
                     )
                 }
+                // The backend is stubbed where AVFoundation is missing.
+                #if canImport(AVFoundation)
+                avBackend.catalogueStream = { [engine] track in
+                    BayaanAudioURLResolver.catalogueStreamURL(for: track, engine: engine)
+                }
+                avBackend.reciterEnglishName = { [engine] reciterId in
+                    (try? engine.reciter(id: reciterId))?.name
+                }
+                #endif
             }
             resolvedBackend.configureRemoteCommands { [weak self] command in
                 self?.handleRemoteCommand(command)

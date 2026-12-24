@@ -483,7 +483,8 @@ public final class BayaanCarSnapshotController {
         let uploads = playableUploads()
         guard let first = uploads.first else { return }
         let target = Int(startIndex) < uploads.count ? uploads[Int(startIndex)] : first
-        let tracks = uploads.compactMap { uploadTrack($0) }
+        let builder = UploadTrackBuilder(engine: engine)
+        let tracks = uploads.compactMap { builder.track(for: $0) }
         // An upload whose file is gone has a row but no track, so the row is found by its id.
         guard let index = tracks.firstIndex(where: { $0.id == "upload-\(target.id)" }) else { return }
         startQueue(tracks, startIndex: UInt32(index), player: player)
@@ -525,9 +526,9 @@ public final class BayaanCarSnapshotController {
 
     private func resumeUpload(_ upload: UserUploadRecord, saved: ListeningHistoryRecord?, player: BayaanAudioPlayer) {
         // Titled and credited as on its row.
+        let builder = UploadTrackBuilder(engine: engine)
         var listed = upload
-        listed.title = uploadTitle(upload)
-        let reciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
+        listed.title = builder.title(of: upload)
         let state = player.playbackState
         let isCurrent = state.currentTrack?.id == "upload-\(upload.id)" && state.status != .ended
         let savedMs = saved.map {
@@ -535,7 +536,7 @@ public final class BayaanCarSnapshotController {
         } ?? 0
         _ = player.playUploadedRecitation(
             listed,
-            reciterName: uploadArtist(upload, reciter: reciter),
+            reciterName: builder.artist(of: upload),
             startPositionMs: isCurrent ? state.positionMs : savedMs
         )
     }
@@ -695,55 +696,6 @@ public final class BayaanCarSnapshotController {
     }
 
     /// Nil when the file is gone. The title is the one on the upload's row.
-    private func uploadTrack(_ upload: UserUploadRecord) -> AudioTrack? {
-        guard let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(localPath: upload.localPath) else {
-            return nil
-        }
-        let reciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
-        let artist = uploadArtist(upload, reciter: reciter)
-        return AudioTrack(
-            id: "upload-\(upload.id)",
-            source: .main,
-            title: uploadTitle(upload),
-            subtitle: artist,
-            artist: artist,
-            artworkUrl: reciter?.imageUrl,
-            url: fileURL.absoluteString,
-            durationMs: upload.durationMs,
-            surah: upload.surahNumber,
-            ayah: upload.startVerse,
-            localPath: fileURL.path,
-            reciterId: upload.reciterId ?? upload.customReciterId,
-            rewayahId: upload.rewayah
-        )
-    }
-
-    private func uploadTitle(_ upload: UserUploadRecord) -> String {
-        if upload.uploadType == .surah,
-           let surahNumber = upload.surahNumber,
-           let surah = try? engine.surah(number: surahNumber)
-        {
-            return M5Formatting.surahDisplayName(surah, language: engine.currentLanguage())
-        }
-        if upload.uploadType == .other, let title = upload.title, !title.isEmpty {
-            return title
-        }
-        return (upload.originalFilename as NSString).deletingPathExtension
-    }
-
-    private func uploadArtist(_ upload: UserUploadRecord, reciter: CatalogReciter?) -> String {
-        let language = engine.currentLanguage()
-        if let reciter {
-            return M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
-        }
-        if let customId = upload.customReciterId,
-           let custom = ((try? engine.listCustomReciters()) ?? []).first(where: { $0.id == customId })
-        {
-            return custom.name
-        }
-        return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
-    }
-
     private func startPeriodicRefreshTimer() {
         periodicRefreshTask?.cancel()
         periodicRefreshTask = Task { @MainActor [weak self] in

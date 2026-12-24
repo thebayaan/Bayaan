@@ -248,6 +248,8 @@ public final class RnUpgradeCoordinator {
     public private(set) var state: RnUpgradeState = .idle
     public private(set) var lastReport: RnV2FullMigrationReportModel?
     public private(set) var lastVerification: MigrationVerificationReportModel?
+    /// Why the last import started from Settings failed.
+    public private(set) var laterImportError: RnUpgradeError?
     public let containerPaths: RnUpgradeContainerPaths
 
     @ObservationIgnored private let appGroupDefaults: UserDefaults?
@@ -460,6 +462,36 @@ public final class RnUpgradeCoordinator {
         Self.saveImportState(Self.importSkipped, engine)
         state = .notNeeded
         return true
+    }
+
+    /// Whether Settings offers to import the data of the old app.
+    public nonisolated static func canImportLater(engine: any BayaanEngineProtocol) -> Bool {
+        let state = importState(engine)
+        guard state == importSkipped || state == importFailed else { return false }
+        return (try? engine.isRnV2MigrationCompleted()) != true
+    }
+
+    /// Imports while the app is in use, so nothing covers the screen. It goes on when Settings is left.
+    public func importLater(
+        engine: any BayaanEngineProtocol,
+        onImported: @escaping @MainActor () -> Void
+    ) {
+        guard !state.isMigrating else { return }
+        Task { @MainActor in
+            await self.runLaterImport(engine: engine)
+            if self.state.isCompleted { onImported() }
+        }
+    }
+
+    func runLaterImport(engine: any BayaanEngineProtocol) async {
+        laterImportError = nil
+        // The widget keys belong to the native widgets and share extension by now.
+        let result = await runMigration(engine: engine, paths: migrationPaths(appGroupDefaultsJson: nil))
+        guard case let .failure(error) = result else { return }
+        // The app was opened without this data before, so the next launch must not wait for it either.
+        Self.saveImportState(Self.importSkipped, engine)
+        laterImportError = error
+        state = .notNeeded
     }
 
     /// The clean-up runs a week after the last one, so a date that never comes stops it.

@@ -637,6 +637,13 @@ public struct SettingsView: View {
                 settingsStore: settingsStore,
                 hideBackButtonInSplit: hideBack
             )
+
+        case .dataMigration:
+            DataMigrationSettingsView(
+                settingsStore: settingsStore,
+                collectionStore: collectionStore,
+                hideBackButtonInSplit: hideBack
+            )
         }
     }
 

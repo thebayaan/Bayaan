@@ -14,6 +14,7 @@ extension BayaanAudioPlayer {
         }
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: false)
         reloadTimestampsIfTrackChanged(for: transition)
+        syncCarAyahLabel()
     }
 
     /// Synchronously applies a player-originated [`UnifiedAudioTransition`] with strict M3 ordering:
@@ -32,6 +33,7 @@ extension BayaanAudioPlayer {
 
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: true)
         reloadTimestampsIfTrackChanged(for: transition)
+        syncCarAyahLabel()
     }
 
     /// Reloads Follow-Along timestamps whenever a `.main` transition advances or skips to a new
@@ -212,7 +214,37 @@ extension BayaanAudioPlayer {
             handleRustNotices(transition.notices)
         }
 
+        updateListenClock()
         onUnifiedStateChanged?(self)
+    }
+
+    // MARK: - Listening Time
+
+    /// Milliseconds that a Quran track really played since launch (`total_listen_ms`).
+    public var listenedMsSinceLaunch: Int {
+        Int(listenClock.totalMs(nowMs: clockMsProvider()))
+    }
+
+    /// Opens or closes the listening segment to match what plays now; `flush` also reports one that goes on.
+    func updateListenClock(flush: Bool = false) {
+        guard !isReadOnlyPreview else { return }
+        let state = discretePlaybackState
+        let track = state.activeSource == .main && !readerOwnsPlayback ? state.currentTrack : nil
+        // Uploads count towards the total only, not towards their surah.
+        let surah = track.flatMap { track in
+            track.id.hasPrefix("upload-") ? nil : track.surah.flatMap { (1...114).contains($0) ? $0 : nil }
+        }
+        let listened = listenClock.update(
+            playing: track != nil && state.status == .playing && !isBuffering,
+            surah: surah,
+            nowMs: clockMsProvider(),
+            flush: flush
+        )
+        guard let listened else { return }
+        let engine = engine
+        historyPersistQueue.async {
+            try? engine.analyticsRecordSurahListening(surah: listened.surah, listenedMs: listened.ms, time: .now())
+        }
     }
 
     private func resetTrackTimingState() {
@@ -319,7 +351,10 @@ extension BayaanAudioPlayer {
             }
 
         case let .updateLockScreen(metadata, capabilities):
-            executed = .updateLockScreen(metadata: presentedLockScreen(metadata), capabilities: capabilities)
+            executed = .updateLockScreen(
+                metadata: presentedLockScreen(metadata, playback: playback),
+                capabilities: capabilities
+            )
 
         case .setAmbientVolume, .clearLockScreen:
             break
@@ -330,28 +365,97 @@ extension BayaanAudioPlayer {
 
     // MARK: - Lock Screen Text
 
-    /// Rust's Mushaf title names the surah in English; the app shows the Arabic name when it is in Arabic
-    /// (`mushafLockScreenTitle` in `LockScreenService.ts`). The verse is the controller's, which is already the
-    /// new one when a skip has not reached the audio yet.
-    private func presentedLockScreen(_ metadata: LockScreenMetadata) -> LockScreenMetadata {
-        guard metadata.source == .mushaf, mushafState.active,
-              let surah = try? engine.surah(number: mushafState.currentSurah)
-        else { return metadata }
-        var title = localizedSurahTitle(surah)
-        if mushafState.hasTimestamps, let label = mushafState.currentVerseLabel {
-            title += " · \(label)"
+    /// Rust publishes the strings the track was queued with. RN names the surah and reciter in the app's
+    /// language when it shows them (`LockScreenService.ts`, `i18n/format.ts`).
+    private func presentedLockScreen(_ metadata: LockScreenMetadata, playback: PlaybackState) -> LockScreenMetadata {
+        var title = metadata.title
+        var artist = metadata.artist
+        var artworkUrl = metadata.artworkUrl
+        switch metadata.source {
+        case .main:
+            guard playback.activeSource == .main, let track = playback.currentTrack, track.source == .main else {
+                return metadata
+            }
+            if !track.id.hasPrefix("upload-"),
+               let number = track.surah,
+               let surah = try? engine.surah(number: number) {
+                title = localizedSurahTitle(surah)
+            }
+            // In the car Rust adds the verse after the reciter's name.
+            if metadata.artist.hasPrefix(track.artist), let name = lockScreenReciterName(track.reciterId) {
+                artist = name + metadata.artist.dropFirst(track.artist.count)
+            }
+
+        case .mushaf:
+            if engine.currentLanguage() == .ar,
+               let name = lockScreenReciterName(mushafState.reciterId ?? activeMushafReciterId) {
+                artist = name
+            }
+            // The verse is the controller's, which is already the new one when a skip has not reached
+            // the audio yet (`mushafLockScreenTitle`).
+            if mushafState.active, let surah = try? engine.surah(number: mushafState.currentSurah) {
+                title = localizedSurahTitle(surah)
+                if mushafState.hasTimestamps, let label = mushafState.currentVerseLabel {
+                    title += " · \(label)"
+                }
+            }
+
+        case .adhkar:
+            guard let session = adhkarSession else { return metadata }
+            let current = Int(session.currentIndex) + 1
+            let total = Int(session.totalItems)
+            // Only the position Rust wrote itself; a title the app sent is already in its language.
+            if title == "\(session.categoryTitle) · \(current) of \(total)" {
+                let language = engine.currentLanguage()
+                let position = BayaanSheetHostL10n.tWith(
+                    engine,
+                    "home:adhkar.position",
+                    params: [
+                        TranslationParam(
+                            key: "current",
+                            value: engine.localizeDigits(language: language, text: "\(current)")
+                        ),
+                        TranslationParam(
+                            key: "total",
+                            value: engine.localizeDigits(language: language, text: "\(total)")
+                        ),
+                    ],
+                    language: language,
+                    en: "{{current}} of {{total}}",
+                    ar: "{{current}} من {{total}}"
+                )
+                title = "\(session.categoryTitle) · \(position)"
+            }
+            artworkUrl = artworkUrl ?? adhkarIllustrationURL(listId: session.categoryId)
+
+        case .ambient:
+            return metadata
         }
         return LockScreenMetadata(
             source: metadata.source,
             title: title,
-            artist: metadata.artist,
+            artist: artist,
             album: metadata.album,
-            artworkUrl: metadata.artworkUrl,
+            artworkUrl: artworkUrl,
             durationMs: metadata.durationMs,
             positionMs: metadata.positionMs,
             isPlaying: metadata.isPlaying,
             playbackRate: metadata.playbackRate
         )
+    }
+
+    private func lockScreenReciterName(_ reciterId: String?) -> String? {
+        guard let reciterId, !reciterId.isEmpty, let reciter = try? engine.reciter(id: reciterId) else { return nil }
+        return localizedReciterDisplayName(reciter)
+    }
+
+    /// The list's dark illustration (`adhkarArtwork.ts`); `nil` for lists without one, which show the app icon.
+    private func adhkarIllustrationURL(listId: String) -> String? {
+        guard !listId.isEmpty, !listId.contains("/") else { return nil }
+        return bundledDataRoots.lazy
+            .map { $0.appendingPathComponent("adhkar-images/\(listId)-dark.png") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }?
+            .absoluteString
     }
 
     /// Live position of the active source; the player may be empty or hold another source's item.
@@ -656,5 +760,34 @@ extension BayaanAudioPlayer {
         case .emitState:
             break
         }
+    }
+}
+
+/// Wall-clock time that audio really played, cut into segments as `ListenSession.ts` does.
+struct ListenClock {
+    private(set) var closedMs: UInt64 = 0
+    /// `surah` is `nil` for audio that no surah is credited with.
+    private var open: (surah: UInt16?, startedMs: Int64)?
+
+    /// - Parameter flush: reports the open segment although it goes on.
+    /// - Returns: time to credit to a surah. No millisecond is returned twice.
+    mutating func update(playing: Bool, surah: UInt16?, nowMs: Int64, flush: Bool = false) -> (surah: UInt16, ms: UInt64)? {
+        var listened: (surah: UInt16, ms: UInt64)?
+        if let segment = open, flush || !playing || segment.surah != surah {
+            let ms = UInt64(max(0, nowMs - segment.startedMs))
+            closedMs += ms
+            if let credited = segment.surah, ms > 0 {
+                listened = (credited, ms)
+            }
+            open = nil
+        }
+        if playing, open == nil {
+            open = (surah, nowMs)
+        }
+        return listened
+    }
+
+    func totalMs(nowMs: Int64) -> UInt64 {
+        closedMs + UInt64(max(0, nowMs - (open?.startedMs ?? nowMs)))
     }
 }
