@@ -1999,11 +1999,15 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         return mapReadingPageProjection(ffi, script: script, rewayah: rewayah)
     }
 
+    private static func isReadable(_ state: BayaanFFI.FfiEditionInstallState) -> Bool {
+        state == .bundled || state == .installed
+    }
+
     public func getAvailableTranslations() -> [TranslationEditionModel] {
         guard let catalog = try? rustEngine.rawEngine.listTranslationCatalog(lang: nil) else {
             return []
         }
-        return catalog.map { entry in
+        return catalog.filter { Self.isReadable($0.installState) }.map { entry in
             TranslationEditionModel(
                 identifier: entry.identifier,
                 name: entry.name,
@@ -2018,7 +2022,7 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         guard let catalog = try? rustEngine.rawEngine.listTafseerCatalog(lang: nil) else {
             return []
         }
-        return catalog.map { entry in
+        return catalog.filter { Self.isReadable($0.installState) }.map { entry in
             TafseerEditionModel(
                 identifier: entry.identifier,
                 name: entry.name,
@@ -2293,6 +2297,8 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
            !text.isEmpty {
             return text
         }
+        // The word-by-word rows hold Hafs text only.
+        guard rewayah == .hafs else { return "" }
         return rustEngine.wbwForVerse(verseKey: verseKey, language: nil)
             .map(\.textUthmani)
             .joined(separator: " ")

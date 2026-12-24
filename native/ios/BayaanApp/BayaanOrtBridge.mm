@@ -361,8 +361,16 @@ OrtSession *createJudgeCpuSession(
             __strong typeof(weakSelf) inner = weakSelf;
             if (!inner) return;
             if (![inner claimIdleTimerFireForGeneration:generation]) return;
-            [inner unloadTilawa];
-            [inner unloadJudge];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                if ([strongSelf isModelInUse]) {
+                    // A held or silent take runs no inference, so the timer can expire during it.
+                    [strongSelf touchIdleTimer];
+                } else {
+                    [strongSelf unloadOnLifecycleQueueKeepingTilawa:NO];
+                }
+            });
         });
         previousTimer = _idleTimer;
         _idleTimer = timer;
@@ -372,6 +380,24 @@ OrtSession *createJudgeCpuSession(
     if (previousTimer) {
         dispatch_source_cancel(previousTimer);
     }
+}
+
+/// Main queue only.
+- (BOOL)isModelInUse {
+    BOOL (^check)(void) = self.isInUse;
+    return check ? check() : NO;
+}
+
+- (void)unloadOnLifecycleQueueKeepingTilawa:(BOOL)keepTilawa {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(_lifecycleQueue, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!keepTilawa) {
+            [strongSelf unloadTilawa];
+        }
+        [strongSelf unloadJudge];
+    });
 }
 
 - (void)touchIdleTimer {
@@ -844,19 +870,17 @@ OrtSession *createJudgeCpuSession(
 }
 
 - (void)handleMemoryWarning {
-    [self cancelIdleTimer];
-    if (_lifecycleQueue) {
-        __weak typeof(self) weakSelf = self;
-        dispatch_async(_lifecycleQueue, ^{
-            __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
-            [strongSelf unloadTilawa];
-            [strongSelf unloadJudge];
-        });
-    } else {
-        [self unloadTilawa];
-        [self unloadJudge];
-    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        // The judge is optional; a take without Tilawa would go on and follow nothing.
+        const BOOL inUse = [strongSelf isModelInUse];
+        if (!inUse) {
+            [strongSelf cancelIdleTimer];
+        }
+        [strongSelf unloadOnLifecycleQueueKeepingTilawa:inUse];
+    });
 }
 
 - (void)close {

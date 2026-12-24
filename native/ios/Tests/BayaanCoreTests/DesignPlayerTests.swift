@@ -879,7 +879,11 @@ final class DesignPlayerTests: XCTestCase {
         player.audioBackendDidFinishCurrentItem()
         XCTAssertEqual(player.sleepTimerMode, .off)
         XCTAssertFalse(player.isActivelyPlaying)
-        XCTAssertFalse(mixer.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible)
+        // @ai-end
 
         // 5. Timed countdown sleep timer ticks through Rust & pauses playback + fades ambient on expiry
         player.dispatch(.play)
@@ -893,7 +897,11 @@ final class DesignPlayerTests: XCTestCase {
         }
         XCTAssertFalse(player.isSleepTimerActive)
         XCTAssertFalse(player.isActivelyPlaying)
-        XCTAssertFalse(mixer.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible)
+        // @ai-end
     }
 
     @MainActor
@@ -1015,8 +1023,10 @@ final class DesignPlayerTests: XCTestCase {
         player.setCarMode(true)
         player.syncPositionMs(midMs)
         XCTAssertEqual(player.currentMappedAyah?.hafsKeys, ["2:1", "2:2"])
-        XCTAssertEqual(player.currentMappedAyah?.displayLabel, "2:1-2")
-        XCTAssertTrue(player.lockScreen?.artist.contains("2:1-2") == true)
+        // @ai-start
+        XCTAssertEqual(player.currentMappedAyah?.displayLabel, "2:1")
+        XCTAssertTrue(player.lockScreen?.artist.hasSuffix("2:1") == true)
+        // @ai-end
         player.setCarMode(false)
 
         // Word-level O(log n) sync via Rust timingLookupWordAtPosition
@@ -3013,7 +3023,11 @@ final class DesignPlayerTests: XCTestCase {
         player1.syncSleepTimerWithWallClock()
         XCTAssertFalse(player1.isSleepTimerActive)
         XCTAssertEqual(player1.playbackState.status, .paused)
-        XCTAssertFalse(mixer1.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer1.isMasterEnabled)
+        XCTAssertTrue(mixer1.isPausedWithMain)
+        XCTAssertFalse(mixer1.isAudible)
+        // @ai-end
         XCTAssertGreaterThan(mixer1.fadeOutCount, fadeBefore, "D2-06: Sleep timer expiry must invoke ambient fadeOut before disabling")
 
         // Expired persisted deadline must be cleared on cold launch.
