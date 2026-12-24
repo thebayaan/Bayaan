@@ -181,6 +181,8 @@ extension VerseActionsSheetView {
                 }
 
                 TextEditor(text: $store.noteDraft)
+                    .focused($isNoteFocused)
+                    .task { await focusNoteAfterTransition() }
                     .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: uiLanguage))
                     .foregroundStyle(themeSpec.text)
                     .frame(minHeight: BayaanScale.vs(120))
@@ -264,6 +266,7 @@ extension VerseActionsSheetView {
                         let isSelected = store.activeNoteId == note.id
                         Button {
                             store.selectNoteForEditing(note)
+                            isNoteFocused = true
                         } label: {
                             HStack(spacing: BayaanScale.ms(10)) {
                                 Text(note.content)
@@ -294,6 +297,13 @@ extension VerseActionsSheetView {
                 }
             }
         }
+    }
+
+    /// A field takes no focus while its screen is still sliding in.
+    private func focusNoteAfterTransition() async {
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        isNoteFocused = true
     }
 
     var shareVerseSubScreen: some View {

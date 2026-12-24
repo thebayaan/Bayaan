@@ -180,7 +180,7 @@ public final class VerseStudyStore {
         pagerPage == nil ? translations : pagerTranslations
     }
 
-    /// The first translation of the whole selection, as one paragraph.
+    /// The first translation of the whole selection, one line per Hafs verse.
     public var primaryTranslationText: String? {
         translations.first?.text
     }
@@ -634,16 +634,16 @@ public final class VerseStudyStore {
 
     // MARK: - Multi-Translation & Tafseer
 
+    /// A verse that spans several Hafs verses shows each translation on its own line (`joinPartTexts`).
     private func loadAggregatedTranslations(
         for keys: [VerseKey],
-        editionIds: [String],
-        separator: String = " "
+        editionIds: [String]
     ) -> [VerseTranslationModel] {
         guard let ds = dataSource else { return [] }
         return VerseTranslationAggregator.aggregate(
             verseKeys: keys,
             editionIds: editionIds,
-            separator: separator
+            separator: "\n"
         ) { vk, ids in
             ds.getParallelTranslations(verseKey: vk, editionIds: ids)
         }
@@ -656,18 +656,15 @@ public final class VerseStudyStore {
         }
     }
 
-    /// A verse that spans several Hafs verses shows each translation on its own line (`joinPartTexts`).
     private func loadTranslations(of page: VersePagerPage) {
-        pagerTranslations = loadAggregatedTranslations(
-            for: page.hafsKeys, editionIds: selectedTranslationIds, separator: "\n"
-        )
+        pagerTranslations = loadAggregatedTranslations(for: page.hafsKeys, editionIds: selectedTranslationIds)
         // Only the Translation screen lists the other editions (`otherTranslationIds`).
         let others = activeScreen == .translation
             ? availableTranslations.map(\.identifier).filter { !selectedTranslationIds.contains($0) }
             : []
         shownOtherTranslations = others.isEmpty
             ? []
-            : loadAggregatedTranslations(for: page.hafsKeys, editionIds: others, separator: "\n")
+            : loadAggregatedTranslations(for: page.hafsKeys, editionIds: others)
     }
 
     func reloadTafseer() {

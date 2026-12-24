@@ -65,21 +65,7 @@ extension VerseActionsSheetView {
                 // Inline 2-Theme Dynamic-Height Share Card Studio (`ShareContent.tsx` 1:1) manages its own ScrollView!
                 shareVerseSubScreen
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
-                        if shouldShowArabicPreviewBox {
-                            arabicPreviewBox
-                        }
-                        drillInBody
-                        if showsPagerScreen {
-                            dividedVerseNotes
-                        }
-                    }
-                    .padding(.horizontal, BayaanScale.ms(20))
-                    .padding(.bottom, BayaanScale.ms(16))
-                }
-                // A turned page starts at its top.
-                .id(store.pagerPage?.label)
+                drillInScroll
 
                 if showsPagerScreen {
                     verseStepperFooter
@@ -88,6 +74,37 @@ extension VerseActionsSheetView {
                 }
             }
         }
+    }
+
+    /// A turned page and another tafsir start at the top (`TafseerContent.tsx`, `TranslationContent.tsx`).
+    /// A new tafsir scrolls up instead of making the view anew, so its row of chips stays where it is.
+    private var drillInScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                drillInContent
+                    .id("drill_in_top")
+            }
+            .onChange(of: store.selectedTafseerId) { _, _ in
+                if store.activeScreen == .tafseer {
+                    proxy.scrollTo("drill_in_top", anchor: .top)
+                }
+            }
+        }
+        .id(store.pagerPage?.label)
+    }
+
+    private var drillInContent: some View {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
+            if shouldShowArabicPreviewBox {
+                arabicPreviewBox
+            }
+            drillInBody
+            if showsPagerScreen {
+                dividedVerseNotes
+            }
+        }
+        .padding(.horizontal, BayaanScale.ms(20))
+        .padding(.bottom, BayaanScale.ms(16))
     }
 
     private var shouldShowArabicPreviewBox: Bool {
