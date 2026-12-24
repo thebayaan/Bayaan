@@ -12,14 +12,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,8 +38,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +60,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationStatus
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.hifz.RecitationMicToolbarButton
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -73,22 +85,25 @@ fun MushafTopChromeBar(
     onOpenQuickJump: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    surahName: String? = null,
+    juzNumber: Int? = null,
 ) {
     val strings = LocalBayaanStrings.current
-    val surahTitle = if (strings.isRtl) {
+    // The page's data loads after the page turns: the title and juz come from the page itself.
+    val decorationTitle = if (strings.isRtl) {
         decorations?.primarySurahNameAr ?: decorations?.primarySurahNameEn
     } else {
         decorations?.primarySurahNameEn ?: decorations?.primarySurahNameAr
-    }.orEmpty().ifBlank { strings.termMushaf }
-
-    val juzNum = decorations?.juzNumber?.toInt() ?: 1
-    val juzSubtitle = if (strings.isRtl) {
-        decorations?.juzLabelAr?.takeIf { it.isNotBlank() } ?: strings.juzLabel(juzNum)
-    } else {
-        decorations?.juzLabelEn?.takeIf { it.isNotBlank() } ?: strings.juzLabel(juzNum)
     }
+    val surahTitle = surahName?.takeIf { it.isNotBlank() }
+        ?: decorationTitle?.takeIf { it.isNotBlank() }
+        ?: RustQuranMetadata.surahs.firstOrNull { it.endPage >= pageNumber }
+            ?.let { localizedSurahName(strings, it.id) }
+        ?: strings.termMushaf
+
+    val juzSubtitle = strings.juzLabel(juzNumber ?: RustQuranMetadata.juzForPage(pageNumber))
     val pageLabel = strings.pageLabel(pageNumber)
-    val rewayahLabel = if (strings.isRtl) rewayah.arabicName else rewayah.shortLabel
+    val rewayahLabel = shortRewayahLabel(strings, rewayah)
     val metaSubtitle = "$pageLabel · $juzSubtitle · $rewayahLabel"
 
     AnimatedVisibility(
@@ -101,7 +116,8 @@ fun MushafTopChromeBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(themeSpec.background)
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             Row(
                 modifier = Modifier
@@ -119,7 +135,9 @@ fun MushafTopChromeBar(
                         imageVector = BayaanMushafIcons.ArrowLeft,
                         contentDescription = strings.get("common:actions.back", fallback = "Back"),
                         tint = themeSpec.text,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .scale(scaleX = if (strings.isRtl) -1f else 1f, scaleY = 1f),
                     )
                 }
 
@@ -220,8 +238,22 @@ fun MushafBottomChromeBar(
     activeVerseLabel: String? = activePlayingVerse?.asKeyString(),
     isVerseTrackingUnavailable: Boolean = false,
     isVerseNavEnabled: Boolean = !isVerseTrackingUnavailable,
+    playbackError: String? = null,
+    onChangeReciter: () -> Unit = onOpenAudioOptions,
+    onStopRecitation: () -> Unit = { onToggleRecitationMic?.invoke() },
+    onPeekAyah: (() -> Unit)? = null,
+    onPeekWord: (() -> Unit)? = null,
+    onToggleRecitationHideText: (() -> Unit)? = null,
+    recitationAvailable: Boolean = RecitationAvailability.isRecitationAvailable,
 ) {
     val strings = LocalBayaanStrings.current
+    val showRecitationMic = onToggleRecitationMic != null &&
+        RecitationAvailability.isMushafMicVisible(rewayah.canonicalSlug, recitationAvailable)
+    val isReciting = showRecitationMic && (
+        recitationOverlayState.isTakeActive ||
+            recitationOverlayState.status == MushafRecitationStatus.LOADING ||
+            recitationOverlayState.status == MushafRecitationStatus.DOWNLOADING
+        )
 
     AnimatedVisibility(
         visible = visible,
@@ -233,14 +265,29 @@ fun MushafBottomChromeBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(themeSpec.background)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             HorizontalDivider(
                 thickness = 1.dp,
                 color = themeSpec.text.copy(alpha = 0.08f),
             )
 
-            if (!isAudioActive) {
+            if (isReciting) {
+                RecitingBar(
+                    state = recitationOverlayState,
+                    rewayah = rewayah,
+                    themeSpec = themeSpec,
+                    recitationAvailable = recitationAvailable,
+                    onStop = onStopRecitation,
+                    onToggleMic = { onToggleRecitationMic?.invoke() },
+                    onPeekAyah = onPeekAyah,
+                    onPeekWord = onPeekWord,
+                    onToggleHideText = onToggleRecitationHideText,
+                )
+            } else if (!isAudioActive && !playbackError.isNullOrBlank()) {
+                PlaybackErrorBar(message = playbackError, themeSpec = themeSpec, onChangeReciter = onChangeReciter)
+            } else if (!isAudioActive) {
                 // Idle Android 52dp MushafPlayerBar (`MushafPlayerBar.tsx:281-328,459-485`)
                 Row(
                     modifier = Modifier
@@ -250,9 +297,7 @@ fun MushafBottomChromeBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val showRecitationMic = onToggleRecitationMic != null &&
-                        RecitationAvailability.isMushafMicVisible(rewayah.canonicalSlug)
-                    if (showRecitationMic) {
+                    if (showRecitationMic && onToggleRecitationMic != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -275,6 +320,7 @@ fun MushafBottomChromeBar(
                                 state = recitationOverlayState,
                                 textColor = themeSpec.text,
                                 onClick = onToggleRecitationMic,
+                                recitationAvailable = recitationAvailable,
                             )
                         }
                     } else {
@@ -485,6 +531,179 @@ fun MushafBottomChromeBar(
 
             Spacer(modifier = Modifier.height(6.dp))
         }
+    }
+}
+
+/**
+ * The bar while a recitation is followed (`MushafPlayerBar.tsx`): Stop, the two peek buttons when the
+ * text is hidden, the live microphone, the hide-text eye, and the status below them.
+ */
+@Composable
+private fun RecitingBar(
+    state: MushafRecitationOverlayState,
+    rewayah: RewayahId,
+    themeSpec: ReadingThemeSpec,
+    recitationAvailable: Boolean,
+    onStop: () -> Unit,
+    onToggleMic: () -> Unit,
+    onPeekAyah: (() -> Unit)?,
+    onPeekWord: (() -> Unit)?,
+    onToggleHideText: (() -> Unit)?,
+) {
+    val strings = LocalBayaanStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .padding(horizontal = 8.dp)
+            .testTag("mushaf_reciting_bar"),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onStop,
+                modifier = Modifier.size(36.dp).testTag("mushaf_recitation_stop"),
+            ) {
+                BayaanIconImage(
+                    icon = BayaanIcon.Stop,
+                    contentDescription = strings.get(
+                        "reader:recitation.stopFollowing",
+                        fallback = "Stop following my recitation",
+                    ),
+                    modifier = Modifier.size(20.dp),
+                    tint = themeSpec.text,
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                // The icons point left in every language: that is where the next word or ayah is.
+                if (state.hideText && onPeekAyah != null) {
+                    PeekButton(
+                        icon = BayaanMushafIcons.ChevronsLeft,
+                        label = strings.get("reader:recitation.nextAyah", fallback = "Next ayah"),
+                        themeSpec = themeSpec,
+                        onClick = onPeekAyah,
+                        tag = "mushaf_recitation_peek_ayah",
+                    )
+                }
+                if (state.hideText && onPeekWord != null) {
+                    PeekButton(
+                        icon = BayaanMushafIcons.ChevronLeft,
+                        label = strings.get("reader:recitation.nextWord", fallback = "Next word"),
+                        themeSpec = themeSpec,
+                        onClick = onPeekWord,
+                        tag = "mushaf_recitation_peek_word",
+                    )
+                }
+                RecitationMicToolbarButton(
+                    rewayahId = rewayah.canonicalSlug,
+                    state = state,
+                    textColor = themeSpec.text,
+                    onClick = onToggleMic,
+                    recitationAvailable = recitationAvailable,
+                )
+            }
+            if (onToggleHideText != null) {
+                IconButton(
+                    onClick = onToggleHideText,
+                    modifier = Modifier.size(36.dp).testTag("mushaf_recitation_hide_text"),
+                ) {
+                    Icon(
+                        imageVector = if (state.hideText) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (state.hideText) {
+                            strings.get("reader:recitation.showTheText", fallback = "Show the text")
+                        } else {
+                            strings.get("reader:recitation.hideTheText", fallback = "Hide the text")
+                        },
+                        tint = themeSpec.text,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(36.dp))
+            }
+        }
+        val status = state.statusLabel?.takeIf { it.isNotBlank() }
+            ?: when (state.status) {
+                MushafRecitationStatus.LISTENING -> strings.get("reader:recitation.listening", fallback = "Listening")
+                MushafRecitationStatus.PAUSED ->
+                    strings.get("reader:recitation.paused", fallback = "Paused until the call or audio ends…")
+                else -> strings.get("reader:recitation.gettingReady", fallback = "Getting ready…")
+            }
+        Text(
+            text = status,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = themeSpec.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 1.dp),
+        )
+    }
+}
+
+@Composable
+private fun PeekButton(
+    icon: ImageVector,
+    label: String,
+    themeSpec: ReadingThemeSpec,
+    onClick: () -> Unit,
+    tag: String,
+) {
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(themeSpec.text.copy(alpha = 0.10f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = themeSpec.text, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** An error that playing again cannot clear, with the way out of it. */
+@Composable
+private fun PlaybackErrorBar(message: String, themeSpec: ReadingThemeSpec, onChangeReciter: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(horizontal = 12.dp)
+            .testTag("mushaf_playback_error"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = message,
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            color = themeSpec.text.copy(alpha = 0.70f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = strings.get("reader:playerBar.changeReciterButton", fallback = "Change Reciter"),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = themeSpec.text,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(themeSpec.text.copy(alpha = 0.08f))
+                .clickable(role = Role.Button, onClick = onChangeReciter)
+                .testTag("mushaf_change_reciter")
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 

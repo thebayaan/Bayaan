@@ -14,7 +14,9 @@ import com.bayaan.core.ffi.isDivineNameWord
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,6 +56,28 @@ internal fun rememberWordReadingAids(language: LanguageCode): WordReadingAids {
         )
     }
     return aids
+}
+
+/** The Quran text settings the word screens draw Arabic with; a null [arabicScale] leaves the caller's. */
+@Immutable
+internal data class StudyTextSettings(
+    val script: MushafScript = MushafScript.MADANI_1421,
+    val arabicScale: Float? = null,
+    val weight: MushafTextWeight = MushafTextWeight.NORMAL,
+) {
+    fun scaleOr(fontScale: Float): Float = (arabicScale ?: fontScale).coerceIn(0.75f, 1.8f)
+}
+
+@Composable
+internal fun rememberStudyTextSettings(): StudyTextSettings {
+    val repository = LocalBayaanRepository.current ?: return StudyTextSettings()
+    val prefs by repository.observePreferences().collectAsStateWithLifecycle()
+    val settings by repository.observeAppSettings().collectAsStateWithLifecycle()
+    return StudyTextSettings(
+        script = prefs.mushafScript,
+        arabicScale = prefs.arabicFontScale,
+        weight = MushafTextWeight.fromId(settings.arabicTextWeight),
+    )
 }
 
 /** The colour the reader chose for the names of Allah, or null when the highlight is off. */

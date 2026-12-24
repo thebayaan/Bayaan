@@ -3,6 +3,9 @@ package com.bayaan.nativeapp.ui.verse
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -31,7 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +65,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,11 +73,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -85,9 +97,11 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.LocalShareCardPresenter
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.ShareCardPresenter
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
@@ -95,15 +109,17 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
 import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
 import com.bayaan.nativeapp.ui.study.AyahThemesStudyTab
-import com.bayaan.nativeapp.ui.study.CopyFormatPreset
 import com.bayaan.nativeapp.ui.study.GharibStudyTab
 import com.bayaan.nativeapp.ui.study.HighlightSwatchOption
 import com.bayaan.nativeapp.ui.study.RasmStudyTab
 import com.bayaan.nativeapp.ui.study.ReadingsStudyTab
 import com.bayaan.nativeapp.ui.study.RootExplorerStudyTab
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.SelectionProblem
 import com.bayaan.nativeapp.ui.study.SharedPhrasesStudyTab
 import com.bayaan.nativeapp.ui.study.SimilarVersesStudyTab
 import com.bayaan.nativeapp.ui.study.StudyCard
@@ -112,23 +128,24 @@ import com.bayaan.nativeapp.ui.study.StudyPalette
 import com.bayaan.nativeapp.ui.study.TafseerStudyTab
 import com.bayaan.nativeapp.ui.study.TajweedColorSpan
 import com.bayaan.nativeapp.ui.study.TranslationStudyTab
-import com.bayaan.nativeapp.ui.study.VerseClipboardFormatter
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.study.VerseStudyGateway
 import com.bayaan.nativeapp.ui.study.VerseStudyStateController
 import com.bayaan.nativeapp.ui.study.VerseStudyUiState
 import com.bayaan.nativeapp.ui.study.WordByWordStudyTab
+import com.bayaan.nativeapp.ui.study.WordStudyInternalTab
 import com.bayaan.nativeapp.ui.study.WordStudyTab
 import com.bayaan.nativeapp.ui.study.combineTafseerPassages
-import com.bayaan.nativeapp.ui.study.copyPresetLabel
 import com.bayaan.nativeapp.ui.study.hafsVerseRef
 import com.bayaan.nativeapp.ui.study.localizeDigits
 import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
 import com.bayaan.nativeapp.ui.study.studyArabicScript
 import com.bayaan.nativeapp.ui.study.studyPaletteFor
+import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanColors
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlinx.coroutines.launch
@@ -143,12 +160,12 @@ import kotlinx.coroutines.launch
  * - **Grouped vertical cards Actions Hub** (4 cards: LISTEN, STUDY, EXPLORE, SHARE — NOT a
  *   generic button grid; ZERO Bookmark Folders; ZERO RFC-018 Community Reflections).
  * - **Exact Android Back-button stepping**:
- *   `ROOT_SEARCH -> WORD_STUDY -> (WORD_BY_WORD if opened from WBW) -> MENU (Hub) -> close`.
+ *   `ROOT_SEARCH -> WORD_STUDY (or WORD_BY_WORD, where the root was tapped) -> MENU (Hub) -> close`.
  * - **All 11 Study sub-screens** loaded lazily & cancellably (`FfiCancellationToken`) from Rust:
  *   Translations, Tafseer, Word by Word, Word Study (`'words'` & lazy `'books'` I'rab), Gharib,
  *   Rasm (UTF-16 `[markFrom, markTo)`), distinct `similar` & distinct `phrases` (Mutashabihat),
  *   Ayah Themes, Qira'at / 8 Rewayat Readings, Root Explorer (`searchRootById`), and Note /
- *   Highlight / Copy / Share (`ShareCardPresenter` seam).
+ *   Highlight / Share (`ShareCardPresenter` seam). Copy is one tap, as in RN.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,10 +199,16 @@ fun VerseActionsSheet(
     onRepeatVerse: ((VerseKey) -> Unit)? = null,
     onPlayWordAudio: ((VerseKey, Int, String) -> Unit)? = null,
     onOpenContentSettings: (() -> Unit)? = null,
+    /** How thick the reader draws the mushaf's words. */
+    arabicTextWeight: MushafTextWeight = MushafTextWeight.NORMAL,
+    /** Opens a verse on some of its words, by mushaf slot of the Hafs verse (root search results). */
+    onJumpToWords: ((VerseKey, Set<Int>) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val view = LocalView.current
+    var isPreparingCopy by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
     val isTablet = AdaptiveSheetMetrics.isTabletWindow(
@@ -330,11 +353,14 @@ fun VerseActionsSheet(
                             activeHighlight = effectiveHighlight,
                             rewayahShortLabel = studyRewayahLabel,
                             palette = palette,
+                            isPreparingCopy = isPreparingCopy,
                             onPlay = {
+                                view.lightTap()
                                 onPlayVerse()
                                 onDismiss()
                             },
                             onRepeat = {
+                                view.lightTap()
                                 if (onRepeatVerse != null) {
                                     onRepeatVerse(activeVerseKey)
                                 } else {
@@ -343,6 +369,7 @@ fun VerseActionsSheet(
                                 onDismiss()
                             },
                             onToggleBookmark = {
+                                view.lightTap()
                                 scope.launch {
                                     controller.toggleBookmark(pageNumber = pageNumber)
                                     onDismiss()
@@ -350,6 +377,7 @@ fun VerseActionsSheet(
                             },
                             onHighlight = {
                                 if (effectiveHighlight != null) {
+                                    view.lightTap()
                                     scope.launch {
                                         controller.clearHighlight(effectiveHighlight.id)
                                         onDismiss()
@@ -361,11 +389,38 @@ fun VerseActionsSheet(
                             onHighlightPicker = { controller.openScreen(VerseSheetScreen.HIGHLIGHT) },
                             onNote = { controller.openScreen(VerseSheetScreen.NOTE) },
                             onOpenScreen = { target -> controller.openScreen(target) },
-                            onCopy = { controller.openScreen(VerseSheetScreen.COPY) },
+                            onCopy = {
+                                if (!isPreparingCopy) {
+                                    view.lightTap()
+                                    isPreparingCopy = true
+                                    scope.launch {
+                                        try {
+                                            controller.ensureCopyContextLoaded()
+                                            val problem = controller.state.value.selectionProblem
+                                            if (problem == null) {
+                                                copyPlainTextToClipboard(
+                                                    context,
+                                                    controller.formatForClipboard(isArabicUi = strings.isRtl),
+                                                )
+                                                onDismiss()
+                                            } else {
+                                                context.showSelectionProblem(problem, "copied", studyRewayahLabel, strings)
+                                            }
+                                        } finally {
+                                            isPreparingCopy = false
+                                        }
+                                    }
+                                }
+                            },
                             onShare = {
+                                view.lightTap()
                                 scope.launch {
-                                    controller.ensureCopyTextLoaded()
-                                    controller.ensureTranslationsLoaded()
+                                    controller.ensureCopyContextLoaded()
+                                    val problem = controller.state.value.selectionProblem
+                                    if (problem != null) {
+                                        context.showSelectionProblem(problem, "shared", studyRewayahLabel, strings)
+                                        return@launch
+                                    }
                                     val request = controller.makeShareCardRequest(
                                         readingThemeId = palette.readingThemeId,
                                         isArabicUi = strings.isRtl,
@@ -413,15 +468,19 @@ fun VerseActionsSheet(
                                 CircularProgressIndicator(color = palette.accent)
                             }
                         } else {
+                            // Another page or another tafsir starts at its top.
+                            val scrollState = key(studyState.verseKey, studyState.unitKeys, studyState.selectedTafseerId) {
+                                rememberScrollState()
+                            }
                             Column(
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(scrollState)
                                     .padding(bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                // Arabic verse preview colored strictly via Rust `analyzeTextTajweedSpans`
+                                // Arabic verse preview, as the reader draws the verse
                                 val showPreviewBox = studyState.arabicText.isNotBlank() &&
                                     screen != VerseSheetScreen.WORD_BY_WORD &&
                                     screen != VerseSheetScreen.WORD_STUDY &&
@@ -433,6 +492,10 @@ fun VerseActionsSheet(
                                         tajweedEnabled = tajweedEnabled,
                                         rewayah = studyState.rewayah,
                                         palette = palette,
+                                        script = studyArabicScript(prefs.mushafScript, studyState.rewayah),
+                                        textWeight = arabicTextWeight,
+                                        allahNameColor = allahNameColor,
+                                        findAllahNames = findAllahNames,
                                     )
                                 }
 
@@ -448,6 +511,9 @@ fun VerseActionsSheet(
                                         onSelect = { key -> scope.launch { controller.selectWordVerse(key) } },
                                     )
                                 }
+
+                                val ownWordRange = studyState.ownWordRange(studyState.activeWordVerse)
+                                    .takeIf { it != 1..Int.MAX_VALUE }
 
                                 when (screen) {
                                     VerseSheetScreen.HIGHLIGHT -> HighlightSubScreen(
@@ -476,8 +542,18 @@ fun VerseActionsSheet(
                                         onDraftChange = controller::updateNoteDraft,
                                         onSave = {
                                             scope.launch {
-                                                controller.saveNote()
-                                                onDismiss()
+                                                if (controller.saveNote() != null) {
+                                                    onDismiss()
+                                                } else {
+                                                    Toast.makeText(
+                                                        context,
+                                                        strings.get(
+                                                            "sheets:selectionFailure.nothingDoneRetry.saved",
+                                                            "Nothing was saved. Please try again.",
+                                                        ),
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                }
                                             }
                                         },
                                         onDelete = {
@@ -485,16 +561,6 @@ fun VerseActionsSheet(
                                                 controller.deleteNote()
                                                 onDismiss()
                                             }
-                                        },
-                                    )
-
-                                    VerseSheetScreen.COPY -> CopyVerseSubScreen(
-                                        studyState = studyState,
-                                        rewayahLabel = studyRewayahLabel,
-                                        palette = palette,
-                                        onCopyText = { textToCopy ->
-                                            copyPlainTextToClipboard(context, textToCopy)
-                                            onDismiss()
                                         },
                                     )
 
@@ -513,6 +579,10 @@ fun VerseActionsSheet(
                                         onReorderEdition = { from, to ->
                                             onReorderTranslationEdition?.invoke(from, to)
                                             scope.launch { controller.reorderTranslationEdition(from, to) }
+                                        },
+                                        otherTranslations = studyState.otherTranslations,
+                                        onSwitchEdition = { id ->
+                                            scope.launch { controller.switchTranslationEdition(id) }
                                         },
                                     )
 
@@ -545,9 +615,21 @@ fun VerseActionsSheet(
                                             scope.launch { controller.selectTafseerEdition(id) }
                                         },
                                         onFontScaleChange = controller::setFontScale,
+                                        onOpenContentSettings = onOpenContentSettings?.let { open ->
+                                            {
+                                                onDismiss()
+                                                open()
+                                            }
+                                        },
                                     )
 
-                                    VerseSheetScreen.WORD_BY_WORD -> WordByWordStudyTab(
+                                    VerseSheetScreen.WORD_BY_WORD -> if (studyState.wordsLoadFailed) {
+                                        StudyLoadFailedNotice(
+                                            message = strings.get("sheets:wordView.loadFailed", "Couldn't load the words."),
+                                            palette = palette,
+                                            onRetry = { scope.launch { controller.ensureWbwLoaded(force = true) } },
+                                        )
+                                    } else WordByWordStudyTab(
                                         verseKey = studyState.activeWordVerse,
                                         words = studyState.wbwWords,
                                         wordStudy = studyState.wordStudy,
@@ -557,6 +639,8 @@ fun VerseActionsSheet(
                                         fontScale = studyState.fontScale,
                                         palette = palette,
                                         initialSelectedPosition = studyState.selectedWordPosition,
+                                        onSelectWord = controller::selectWord,
+                                        ownWordRange = ownWordRange,
                                         isLoading = studyState.isLoadingWbw,
                                         rewayahShortLabel = studyRewayahLabel,
                                         resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
@@ -592,12 +676,43 @@ fun VerseActionsSheet(
                                         },
                                     )
 
-                                    VerseSheetScreen.WORD_STUDY -> WordStudyTab(
+                                    VerseSheetScreen.WORD_STUDY -> if (
+                                        studyState.wordStudyTab == WordStudyInternalTab.WORDS && studyState.wordsLoadFailed
+                                    ) {
+                                        WordStudyTabSwitch(
+                                            activeTab = studyState.wordStudyTab,
+                                            palette = palette,
+                                            onSelectTab = controller::selectWordStudyTab,
+                                        )
+                                        StudyLoadFailedNotice(
+                                            message = strings.get("sheets:wordView.loadFailed", "Couldn't load the words."),
+                                            palette = palette,
+                                            onRetry = {
+                                                scope.launch { controller.ensureWordStudyWordsLoaded(force = true) }
+                                            },
+                                        )
+                                    } else if (
+                                        studyState.wordStudyTab == WordStudyInternalTab.BOOKS && studyState.booksLoadFailed
+                                    ) {
+                                        WordStudyTabSwitch(
+                                            activeTab = studyState.wordStudyTab,
+                                            palette = palette,
+                                            onSelectTab = controller::selectWordStudyTab,
+                                        )
+                                        StudyLoadFailedNotice(
+                                            message = strings.get("sheets:irab.loadFailed", "Couldn't load the i'rab."),
+                                            palette = palette,
+                                            onRetry = {
+                                                scope.launch { controller.ensureWordStudyBooksLoaded(force = true) }
+                                            },
+                                        )
+                                    } else WordStudyTab(
                                         verseKey = studyState.activeWordVerse,
                                         rewayah = studyState.rewayah,
                                         activeTab = studyState.wordStudyTab,
                                         showAllWords = studyState.wordStudyShowAll,
                                         words = studyState.wbwWords,
+                                        ownWordRange = ownWordRange,
                                         wordStudy = studyState.wordStudy,
                                         booksTab = studyState.wordStudyBooksTab,
                                         rewayahReadings = studyState.rewayahReadings,
@@ -614,6 +729,10 @@ fun VerseActionsSheet(
                                         resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
                                         tajweedSpansProvider = { word ->
                                             studyState.wordTajweed[word.position]?.forTheme(palette.isDark).orEmpty()
+                                        },
+                                        wordSequence = studyState.wordSequence,
+                                        onOpenOtherVerseWord = { verse, position ->
+                                            scope.launch { controller.selectWordVerse(verse, position) }
                                         },
                                         onSelectTab = controller::selectWordStudyTab,
                                         onToggleShowAll = controller::setWordStudyShowAll,
@@ -773,6 +892,12 @@ fun VerseActionsSheet(
                                             onDismiss()
                                             onJumpToVerse(target)
                                         },
+                                        onOpenHit = onJumpToWords?.let { jump ->
+                                            { key, positions ->
+                                                onDismiss()
+                                                jump(key, positions)
+                                            }
+                                        },
                                     )
 
                                     VerseSheetScreen.MENU -> Unit
@@ -798,34 +923,17 @@ fun VerseActionsSheet(
 
                             // Pinned bottom Word Stepper footer on Word Study (`WordStudyContent.tsx:612-639,932-962`)
                             if (screen == VerseSheetScreen.WORD_STUDY &&
-                                studyState.wordStudyTab == com.bayaan.nativeapp.ui.study.WordStudyInternalTab.WORDS &&
+                                studyState.wordStudyTab == WordStudyInternalTab.WORDS &&
                                 !studyState.wordStudyShowAll
                             ) {
-                                val orderedWordPositions = remember(studyState.wbwWords, studyState.wordStudy) {
-                                    val fromWbw = studyState.wbwWords.map { it.position }
-                                    if (fromWbw.isNotEmpty()) {
-                                        fromWbw
-                                    } else {
-                                        studyState.wordStudy?.irabWords?.map { it.position }?.distinct()?.sorted().orEmpty()
-                                    }
-                                }
-                                if (orderedWordPositions.size > 1) {
-                                    val focusedPos = studyState.selectedWordPosition
-                                        ?.takeIf { it in orderedWordPositions }
-                                        ?: orderedWordPositions.first()
-                                    val currentIdx = orderedWordPositions.indexOf(focusedPos).coerceAtLeast(0)
+                                val totalWords = studyState.wordSequence.size
+                                if (totalWords > 1) {
                                     WordStudyPinnedStepperFooter(
-                                        currentIndex = currentIdx,
-                                        totalWords = orderedWordPositions.size,
+                                        currentIndex = studyState.wordIndex,
+                                        totalWords = totalWords,
                                         palette = palette,
-                                        onPreviousWord = {
-                                            val prevPos = orderedWordPositions.getOrNull(currentIdx - 1)
-                                            if (prevPos != null) controller.selectWord(prevPos)
-                                        },
-                                        onNextWord = {
-                                            val nextPos = orderedWordPositions.getOrNull(currentIdx + 1)
-                                            if (nextPos != null) controller.selectWord(nextPos)
-                                        },
+                                        onPreviousWord = { scope.launch { controller.stepWord(-1) } },
+                                        onNextWord = { scope.launch { controller.stepWord(1) } },
                                     )
                                 }
                             }
@@ -880,6 +988,7 @@ fun VerseActionsSheet(
             ),
             dragHandle = null,
         ) {
+            DialogSystemBars(isDark = palette.isDark)
             // Exact Android Back-button stepping inside the ModalBottomSheet window:
             // Sub-screen -> (parent sub-screen / Hub); Hub (or wordStudyOnly root) -> dismisses sheet.
             // Handled unconditionally here so ModalBottomSheetProperties never has to mutate dynamically.
@@ -941,6 +1050,7 @@ private fun VerseActionsHub(
     activeHighlight: VerseHighlight?,
     rewayahShortLabel: String,
     palette: StudyPalette,
+    isPreparingCopy: Boolean,
     onPlay: () -> Unit,
     onRepeat: () -> Unit,
     onToggleBookmark: () -> Unit,
@@ -953,6 +1063,7 @@ private fun VerseActionsHub(
 ) {
     val strings = LocalBayaanStrings.current
     val isRange = studyState.isRange
+    val highlightTitle = strings.get("sheets:highlight.title", "Highlight Color")
 
     Column(
         modifier = Modifier
@@ -1082,7 +1193,8 @@ private fun VerseActionsHub(
                                     .clip(CircleShape)
                                     .background(swatch)
                                     .border(1.dp, palette.text.copy(alpha = 0.28f), CircleShape)
-                                    .clickable(role = Role.Button, onClick = onHighlightPicker),
+                                    .clickable(role = Role.Button, onClick = onHighlightPicker)
+                                    .semantics { contentDescription = highlightTitle },
                             )
                         }
                     } else {
@@ -1225,6 +1337,17 @@ private fun VerseActionsHub(
             VerseActionRow(
                 label = strings.get("common:actions.copy", "Copy"),
                 palette = palette,
+                trailing = if (isPreparingCopy) {
+                    {
+                        CircularProgressIndicator(
+                            color = palette.text,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
                 leadingIcon = {
                     BayaanIconImage(
                         icon = BayaanIcon.Copy,
@@ -1321,7 +1444,11 @@ private fun SubScreenBackHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = BayaanMushafIcons.ChevronLeft,
+                imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+                    BayaanMushafIcons.ChevronRight
+                } else {
+                    BayaanMushafIcons.ChevronLeft
+                },
                 contentDescription = strings.get("common:actions.back", "Back"),
                 tint = palette.text,
                 modifier = Modifier.size(16.dp),
@@ -1415,6 +1542,7 @@ private fun WordStudyPinnedStepperFooter(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.text.copy(alpha = 0.80f),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
 
                 Row(
@@ -1499,7 +1627,7 @@ private fun WordVersePicker(
     }
 }
 
-// ── Arabic Verse Preview (Colored Strictly via Rust `analyzeTextTajweedSpans`) ──
+// ── Arabic Verse Preview (`SkiaVersePreview.tsx`) ──────────────────────────────
 
 @Composable
 private fun VerseArabicPreviewBox(
@@ -1508,17 +1636,23 @@ private fun VerseArabicPreviewBox(
     tajweedEnabled: Boolean,
     rewayah: RewayahId,
     palette: StudyPalette,
+    script: MushafScript,
+    textWeight: MushafTextWeight,
+    allahNameColor: Color?,
+    findAllahNames: (String) -> List<IntRange>,
 ) {
-    val arabicFontFamily = rememberStudyArabicFontFamily()
-    val formatted = remember(arabicText, tajweedSpans, tajweedEnabled, rewayah, palette.text) {
-        RustTajweedFormatter.applySpans(
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
+    val formatted = remember(arabicText, tajweedSpans, tajweedEnabled, rewayah, palette.text, allahNameColor) {
+        val verse = RustTajweedFormatter.applySpans(
             text = arabicText,
             spans = tajweedSpans,
             defaultColor = palette.text,
             tajweedEnabled = tajweedEnabled,
             rewayah = rewayah,
         )
+        withAllahNames(verse, allahNameColor, findAllahNames)
     }
+    var layout by remember(formatted) { mutableStateOf<TextLayoutResult?>(null) }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = palette.previewBackground,
@@ -1529,14 +1663,101 @@ private fun VerseArabicPreviewBox(
             Text(
                 text = formatted,
                 fontFamily = arabicFontFamily,
-                fontSize = 21.sp,
+                fontSize = PREVIEW_FONT_SIZE_SP.sp,
                 lineHeight = 36.sp,
                 letterSpacing = 0.sp,
                 color = palette.text,
+                onTextLayout = { layout = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(14.dp)
+                    .arabicTextWeight(textWeight, PREVIEW_FONT_SIZE_SP) { layout },
             )
+        }
+    }
+}
+
+private const val PREVIEW_FONT_SIZE_SP = 21f
+
+/** A word screen whose data could not be read, with another try. */
+@Composable
+private fun StudyLoadFailedNotice(
+    message: String,
+    palette: StudyPalette,
+    onRetry: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = message,
+            fontSize = 14.sp,
+            color = palette.textSecondary,
+            textAlign = TextAlign.Center,
+        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = palette.pillBackground,
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clickable(role = Role.Button, onClick = onRetry),
+        ) {
+            Text(
+                text = strings.get("common:actions.tryAgain", "Try again"),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+/** The Words | I'rab books switch of [WordStudyTab], for the tab whose content could not load. */
+@Composable
+private fun WordStudyTabSwitch(
+    activeTab: WordStudyInternalTab,
+    palette: StudyPalette,
+    onSelectTab: (WordStudyInternalTab) -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.text.copy(alpha = 0.05f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        WordStudyInternalTab.entries.forEach { tab ->
+            val isActive = activeTab == tab
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isActive) palette.background else Color.Transparent,
+                shadowElevation = if (isActive) 1.dp else 0.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 36.dp)
+                    .selectable(selected = isActive, role = Role.Tab, onClick = { onSelectTab(tab) }),
+            ) {
+                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = when (tab) {
+                            WordStudyInternalTab.WORDS -> strings.get("sheets:wordView.tabWords", "Words")
+                            WordStudyInternalTab.BOOKS -> strings.get("sheets:irab.tabBooks", "I'rab books")
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isActive) palette.text else palette.textSecondary,
+                    )
+                }
+            }
         }
     }
 }
@@ -1573,6 +1794,7 @@ private fun HighlightSubScreen(
                 swatches.forEach { swatch ->
                     val isSelected = activeHighlight?.colorHex.equals(swatch.hex, ignoreCase = true) ||
                         activeHighlight?.colorHex.equals(swatch.id, ignoreCase = true)
+                    val colorName = strings.get("sheets:highlight.colors.${swatch.id}", swatch.displayName)
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -1587,13 +1809,18 @@ private fun HighlightSubScreen(
                                 },
                                 shape = CircleShape,
                             )
-                            .clickable(role = Role.Button) { onSelectColor(swatch.hex) },
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelectColor(swatch.hex) },
+                            )
+                            .semantics { contentDescription = colorName },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Filled.Check,
-                                contentDescription = swatch.displayName,
+                                contentDescription = null,
                                 tint = Color(0xFF333333),
                                 modifier = Modifier.size(20.dp),
                             )
@@ -1648,6 +1875,8 @@ private fun PersonalNoteSubScreen(
     onDelete: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!rangeLabel.isNullOrBlank()) {
             Text(
@@ -1681,7 +1910,9 @@ private fun PersonalNoteSubScreen(
                 focusedContainerColor = palette.cardBackground,
                 unfocusedContainerColor = palette.cardBackground,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
         )
 
         Row(
@@ -1730,192 +1961,6 @@ private fun PersonalNoteSubScreen(
     }
 }
 
-// ── Copy Verse Sub-Screen (Quick Presets + Custom Toggles) ────────────────────
-
-@Composable
-private fun CopyVerseSubScreen(
-    studyState: VerseStudyUiState,
-    rewayahLabel: String,
-    palette: StudyPalette,
-    onCopyText: (String) -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    var includeArabic by remember { mutableStateOf(true) }
-    var includeTransliteration by remember { mutableStateOf(false) }
-    var includeTranslation by remember { mutableStateOf(true) }
-    var includeCitation by remember { mutableStateOf(true) }
-
-    val rewayah = studyState.rewayah
-    val cited = studyState.citedVerses
-    if (cited == null) {
-        // Never another rewayah's text or a Hafs number under this rewayah's name.
-        if (!studyState.isLoadingHub) {
-            Text(
-                text = strings.format(
-                    "reader:verseUnits.loadFailed",
-                    mapOf("rewayah" to rewayahLabel),
-                    fallback = "Couldn't load the $rewayahLabel verses.",
-                ),
-                fontSize = 14.sp,
-                color = palette.textTertiary,
-            )
-        }
-        return
-    }
-    val (startKey, endKey) = cited
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = strings.get("sheets:copy.selectContent", "SELECT CONTENT"),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
-            color = palette.textTertiary,
-        )
-
-        StudyCard(palette = palette) {
-            CopyFormatPreset.entries.forEachIndexed { idx, preset ->
-                if (idx > 0) VerseCardDivider(palette)
-                VerseActionRow(
-                    label = copyPresetLabel(preset, strings),
-                    palette = palette,
-                    leadingIcon = {
-                        BayaanIconImage(
-                            icon = BayaanIcon.Copy,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        val formatted = VerseClipboardFormatter.formatPreset(
-                            preset = preset,
-                            verseKey = startKey,
-                            arabicText = studyState.copyArabicText,
-                            translationText = studyState.primaryTranslationText,
-                            rewayah = rewayah,
-                            ayahEnd = endKey.ayah,
-                            rewayahLabel = rewayahLabel,
-                        )
-                        onCopyText(formatted)
-                    },
-                )
-            }
-        }
-
-        StudyCard(palette = palette) {
-            CopyCheckboxRow(
-                label = strings.get("sheets:copy.arabic", "Arabic"),
-                checked = includeArabic,
-                palette = palette,
-            ) { includeArabic = !includeArabic }
-            if (rewayah == RewayahId.HAFS && studyState.verseTransliteration.isNotBlank()) {
-                VerseCardDivider(palette)
-                CopyCheckboxRow(
-                    label = strings.get("sheets:copy.transliteration", "Transliteration"),
-                    checked = includeTransliteration,
-                    palette = palette,
-                ) { includeTransliteration = !includeTransliteration }
-            }
-            VerseCardDivider(palette)
-            CopyCheckboxRow(
-                label = strings.get("sheets:verseActions.translation", "Translation"),
-                checked = includeTranslation,
-                palette = palette,
-            ) { includeTranslation = !includeTranslation }
-            VerseCardDivider(palette)
-            CopyCheckboxRow(
-                label = strings.get("sheets:copy.verseReference", "Verse Reference"),
-                checked = includeCitation,
-                palette = palette,
-            ) { includeCitation = !includeCitation }
-        }
-
-        Button(
-            onClick = {
-                val formatted = VerseClipboardFormatter.format(
-                    verseKey = startKey,
-                    arabicText = studyState.copyArabicText,
-                    translationText = studyState.primaryTranslationText,
-                    transliterationText = studyState.verseTransliteration,
-                    includeArabic = includeArabic,
-                    includeTransliteration = includeTransliteration,
-                    includeTranslation = includeTranslation,
-                    includeCitation = includeCitation,
-                    rewayah = rewayah,
-                    ayahEnd = endKey.ayah,
-                    rewayahLabel = rewayahLabel,
-                )
-                onCopyText(formatted)
-            },
-            enabled = includeArabic || includeTransliteration || includeTranslation || includeCitation,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.accent,
-                contentColor = palette.onAccent,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            BayaanIconImage(
-                icon = BayaanIcon.Copy,
-                contentDescription = null,
-                tint = palette.onAccent,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = strings.get("sheets:copy.copyToClipboard", "Copy to Clipboard"),
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CopyCheckboxRow(
-    label: String,
-    checked: Boolean,
-    palette: StudyPalette,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (checked) palette.text else Color.Transparent)
-                .border(
-                    width = 1.5.dp,
-                    color = if (checked) palette.text else palette.text.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(6.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = palette.background,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = palette.text,
-        )
-    }
-}
-
 @Composable
 private fun VerseStepperFooter(
     verseLabel: String,
@@ -1950,7 +1995,7 @@ private fun VerseStepperFooter(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = strings.get("sheets:translationContent.prev", "Prev"),
+                    contentDescription = null,
                     tint = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
                     modifier = Modifier.size(15.dp),
                 )
@@ -1984,20 +2029,57 @@ private fun VerseStepperFooter(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = strings.get("sheets:wordView.next", "Next"),
+                    text = strings.get("common:actions.next", "Next"),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = strings.get("sheets:wordView.next", "Next"),
+                    contentDescription = null,
                     tint = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
                     modifier = Modifier.size(15.dp),
                 )
             }
         }
     }
+}
+
+/** The light tap RN gives on every action of the menu. */
+private fun View.lightTap() {
+    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+/** Says why nothing was [done] ("copied" or "shared"). */
+private fun Context.showSelectionProblem(
+    problem: SelectionProblem,
+    done: String,
+    rewayahLabel: String,
+    strings: BayaanStrings,
+) {
+    val rewayah = mapOf("rewayah" to rewayahLabel)
+    val lines = when (problem) {
+        SelectionProblem.UNNUMBERED -> listOf(
+            strings.format(
+                "sheets:selectionFailure.unnumbered",
+                rewayah,
+                fallback = "Not a numbered verse in $rewayahLabel",
+            ),
+            strings.get("sheets:selectionFailure.nothingDone.$done", "Nothing was $done."),
+        )
+        SelectionProblem.LOAD_FAILED -> listOf(
+            strings.format(
+                "sheets:selectionFailure.loadFailed",
+                rewayah,
+                fallback = "Couldn't load the $rewayahLabel text",
+            ),
+            strings.get(
+                "sheets:selectionFailure.nothingDoneRetry.$done",
+                "Nothing was $done. Please try again.",
+            ),
+        )
+    }
+    Toast.makeText(this, lines.joinToString("\n"), Toast.LENGTH_LONG).show()
 }
 
 private fun copyPlainTextToClipboard(context: Context, text: String) {

@@ -84,9 +84,16 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.mushaf.LocalOpenContentSettings
 import com.bayaan.nativeapp.ui.player.FullPlayerSheet
+import com.bayaan.nativeapp.ui.player.LocalPlayerShell
 import com.bayaan.nativeapp.ui.player.MiniPlayerBar
+import com.bayaan.nativeapp.ui.player.PlaybackFailureNotice
 import com.bayaan.nativeapp.ui.player.TabletDockedPlayer
+import com.bayaan.nativeapp.ui.settings.AppearanceMode
+import com.bayaan.nativeapp.ui.settings.ContentManagerPage
+import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
+import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import com.bayaan.nativeapp.widget.WidgetCommandDispatcherRegistry
@@ -98,6 +105,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+
+/** The page of translations and tafsirs, opened from a verse: Back returns to the verse. */
+internal const val CONTENT_MANAGER_ROUTE = "${BayaanRoutes.SETTINGS}/${SettingsRoutes.TRANSLATIONS}"
 
 /**
  * Strictly the 5 `origin/develop` top-level tabs hosted inside the single root `NavHost`
@@ -511,10 +521,12 @@ fun BayaanNavHost(
         )
     }
 
-    val playerActions = remember(playerBridge, navigateToVerse) {
+    val isPlayerSlotUsed = fullPlayerWithQueueSlot != null
+    val playerActions = remember(playerBridge, navigateToVerse, isPlayerSlotUsed) {
         playerBridge.createActions(
             onOpenFullPlayer = {
-                openFullPlayerOnQueue = false
+                // The player comes back as it was left, unless a slot stands in, which does not say how.
+                if (isPlayerSlotUsed) openFullPlayerOnQueue = false
                 showFullPlayer = true
             },
             onOpenQueue = {
@@ -800,8 +812,36 @@ fun BayaanNavHost(
         )
     }
 
+    val openContentManager: () -> Unit = remember(navController) {
+        {
+            showFullPlayer = false
+            navController.navigate(CONTENT_MANAGER_ROUTE) { launchSingleTop = true }
+        }
+    }
+    val outerPlayerShell = LocalPlayerShell.current
+    val playerShell = remember(outerPlayerShell, navController, navActions, openContentManager, context) {
+        val app = context.applicationContext as? BayaanApplication
+        outerPlayerShell.copy(
+            openReciter = { reciterId ->
+                val current = navController.currentBackStackEntry
+                val isOnProfile = current?.destination?.route == BayaanRoutes.RECITER_DETAIL_PATTERN &&
+                    current.arguments?.getString(BayaanRoutes.ARG_RECITER_ID) == reciterId
+                if (isOnProfile) showFullPlayer = false else navActions.openReciter(reciterId)
+            },
+            openContentSettings = openContentManager,
+            onSelectAppearanceMode = outerPlayerShell.onSelectAppearanceMode
+                ?: app?.let { bayaan ->
+                    { mode: AppearanceMode ->
+                        bayaan.settingsBridge.update { it.copy(appearanceMode = mode) }
+                    }
+                },
+        )
+    }
+
     CompositionLocalProvider(
         LocalBayaanRepository provides repository,
+        LocalPlayerShell provides playerShell,
+        LocalOpenContentSettings provides openContentManager,
         LocalFloatingChromeBottomPadding provides contentBottom,
         LocalBayaanNavActions provides navActions,
         LocalCollectionDestinationObserver provides collectionDestinationObserver,
@@ -879,6 +919,37 @@ fun BayaanNavHost(
                 }
             }
 
+            // One notice for every screen without its own: the reader and the full player show theirs, which
+            // are not repeated here.
+            val failure = playerUiState.playbackFailureNotice
+            val notice = playerUiState.activeNotice
+            var failureSeenElsewhere by remember { mutableStateOf(failure) }
+            var noticeSeenElsewhere by remember { mutableStateOf(notice) }
+            LaunchedEffect(failure, notice, isMushafRoute, fullPlayerVisible) {
+                if (isMushafRoute || fullPlayerVisible) {
+                    failureSeenElsewhere = failure
+                    noticeSeenElsewhere = notice
+                }
+            }
+            if (!isMushafRoute && !fullPlayerVisible) {
+                PlaybackFailureNotice(
+                    state = playerUiState.copy(
+                        playbackFailureNotice = failure.takeIf { it != failureSeenElsewhere },
+                        errorMessage = null,
+                        activeNotice = notice.takeIf { it != noticeSeenElsewhere },
+                    ),
+                    onRetry = playerActions.onTogglePlayPause,
+                    onDismissFailure = playerActions.onDismissPlaybackFailure,
+                    onDismissNotice = playerActions.onDismissActiveNotice,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    // The banner is on screen: a system toast would say the same a second time.
+                    emitNativeToastOnFailure = false,
+                )
+            }
+
             // Level 3 Back priority fallback for custom player slots; real `FullPlayerSheet`
             // registers its own inner `BackHandler` (LIFO priority) stepping through
             // verseSheet -> sheet -> queue -> immersive -> onDismiss.
@@ -913,7 +984,7 @@ fun BayaanNavHost(
                         actions = playerActions,
                         onDismiss = dismiss,
                         startWithQueue = openFullPlayerOnQueue,
-                        onMushafLayoutPress = navActions.openPlayerReadingSettings,
+                        onQueueShownChange = { openFullPlayerOnQueue = it },
                     )
                 }
             }
@@ -953,6 +1024,23 @@ private fun BayaanNavGraph(
         composable(BayaanRoutes.COLLECTION) { screens.collection(scope) }
         composable(BayaanRoutes.SETTINGS) {
             key(currentSettingsNonce) { screens.settings(scope) }
+        }
+        composable(CONTENT_MANAGER_ROUTE) {
+            val context = LocalContext.current
+            val app = context.applicationContext as? BayaanApplication
+            val bridge = remember(context, scope.repository) {
+                RustSettingsBridge.forContext(context, scope.repository)
+            }
+            DisposableEffect(bridge) {
+                // The application's own bridge lives on.
+                onDispose { if (app == null) bridge.close() }
+            }
+            ContentManagerPage(
+                repository = scope.repository,
+                bridge = bridge,
+                downloads = app?.downloadsController,
+                onBack = scope.actions.back,
+            )
         }
 
         composable(BayaanRoutes.RECITERS) {

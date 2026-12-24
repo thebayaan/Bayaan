@@ -316,7 +316,6 @@ class PlayerVisualSnapshotTest {
                         annotations = PlayerVerseAnnotations(
                             bookmarkedVerseKeys = setOf(VerseKey(1, 1)),
                         ),
-                        onVerseSeek = {},
                         onWordTap = { _, _ -> },
                         onOpenVerseActions = {},
                         onRecenterFollowAlong = {},

@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,12 +37,12 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerChoice
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -63,7 +65,7 @@ import kotlin.math.abs
  * 3. `Repeat` (tap cycles `OFF -> ALL -> ONE -> OFF`; long-press opens Verse A–B Repeat Studio)
  * 4. `SleepTimer` (`SleepTimerMenu` dropdown, `Timer` filled when active)
  * 5. `Ambient` (`Ambient` filled when active -> opens `AmbientMixerSheet`)
- * 6. `FollowAlong` (`Locate`, `0.35` alpha when unavailable, active when locked)
+ * 6. `FollowAlong` (`Locate`, `0.35` alpha when unavailable but still tappable, active when locked)
  * 7. `Queue` (circular `Queue`, toggles `PlayerQueueList` in place of `PlayerQuranView`)
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,7 +78,6 @@ fun PlayerControlButtonsRow(
     followAlongAvailable: Boolean,
     followAlongActive: Boolean,
     showQueue: Boolean,
-    numbering: NumberingSystem,
     onMushafLayoutPress: () -> Unit,
     onSpeedPress: () -> Unit,
     onRepeatTap: () -> Unit,
@@ -139,7 +140,7 @@ fun PlayerControlButtonsRow(
             }
 
             // 2. Speed (anchored Material 3 DropdownMenu or sheet fallback)
-            val speedLabel = PlayerFormat.speed(playbackRate, numbering)
+            val speedLabel = PlaybackSpeed.label(playbackRate, language, strings)
             val speedDesc = "${strings.get("sheets:playbackSpeed.title", fallback = "Playback speed")} $speedLabel"
             if (onSelectPlaybackRate != null) {
                 PlaybackSpeedMenu(
@@ -195,12 +196,21 @@ fun PlayerControlButtonsRow(
                     )
                     .semantics {
                         contentDescription = strings.get("player:a11y.repeat", fallback = "Repeat")
+                        stateDescription = when {
+                            repeatMode == RepeatMode.ONE ->
+                                strings.get("player:a11y.repeatOne", fallback = "One")
+                            repeatMode == RepeatMode.ALL ->
+                                strings.get("player:a11y.repeatAll", fallback = "All")
+                            repeatActive -> strings.get("sheets:repeat.title", fallback = "Repeat Settings")
+                            else -> strings.get("player:a11y.repeatOff", fallback = "Off")
+                        }
                     }
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = repeatRipple,
                         role = Role.Button,
                         onClick = onRepeatTap,
+                        onLongClickLabel = strings.get("sheets:repeat.title", fallback = "Repeat Settings"),
                         onLongClick = onRepeatStudioPress,
                     ),
                 contentAlignment = Alignment.Center,
@@ -232,6 +242,7 @@ fun PlayerControlButtonsRow(
                         fillWhenInactive = Color.Transparent,
                         activeFill = activeAccent.copy(alpha = 0.12f),
                         contentDescription = sleepDesc,
+                        selected = timerActive,
                         onClick = openMenu,
                     ) {
                         BayaanIconImage(
@@ -251,6 +262,7 @@ fun PlayerControlButtonsRow(
                     fillWhenInactive = Color.Transparent,
                     activeFill = activeAccent.copy(alpha = 0.12f),
                     contentDescription = sleepDesc,
+                    selected = timerActive,
                     onClick = onSleepTimerPress,
                 ) {
                     BayaanIconImage(
@@ -271,6 +283,7 @@ fun PlayerControlButtonsRow(
                 fillWhenInactive = Color.Transparent,
                 activeFill = activeAccent.copy(alpha = 0.12f),
                 contentDescription = strings.get("sheets:ambient.title", fallback = "Ambient sounds"),
+                selected = ambientActive,
                 onClick = onAmbientPress,
             ) {
                 BayaanIconImage(
@@ -282,7 +295,7 @@ fun PlayerControlButtonsRow(
                 )
             }
 
-            // 6. Follow-Along lock (0.35 alpha when unavailable)
+            // 6. Follow-Along (0.35 alpha when unavailable; a tap then explains why)
             PlayerControlPill(
                 size = buttonSize,
                 shape = squareShape,
@@ -290,7 +303,7 @@ fun PlayerControlButtonsRow(
                 fillWhenInactive = Color.Transparent,
                 activeFill = activeAccent.copy(alpha = 0.12f),
                 contentDescription = strings.get("player:a11y.followAlong", fallback = "Follow along"),
-                enabled = followAlongAvailable,
+                selected = followActive,
                 onClick = onFollowAlongPress,
                 modifier = Modifier.alpha(if (followAlongAvailable) 1f else 0.35f),
             ) {
@@ -310,6 +323,7 @@ fun PlayerControlButtonsRow(
                 fillWhenInactive = colors.text(0.06f),
                 activeFill = activeAccent.copy(alpha = 0.14f),
                 contentDescription = strings.get("player:a11y.queue", fallback = "Queue"),
+                selected = showQueue,
                 onClick = onQueuePress,
             ) {
                 BayaanIconImage(
@@ -334,7 +348,7 @@ private fun PlayerControlPill(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
+    selected: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val rippleIndication = remember(size) { ripple(bounded = true, radius = size / 2) }
@@ -343,11 +357,13 @@ private fun PlayerControlPill(
             .size(size)
             .clip(shape)
             .background(if (active) activeFill else fillWhenInactive, shape)
-            .semantics { this.contentDescription = contentDescription }
+            .semantics {
+                this.contentDescription = contentDescription
+                if (selected != null) this.selected = selected
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = rippleIndication,
-                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             ),

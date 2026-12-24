@@ -1,0 +1,479 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.mushaf
+
+import android.app.Application
+import android.content.Context
+import android.view.View
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiReadingEntry
+import com.bayaan.nativeapp.core.StagedRustSession
+import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.NumberingSystem
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.i18n.BayaanLocalizationController
+import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
+import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.theme.BayaanTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The reader's verse list over the staged databases. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-xhdpi")
+class VerseByVerseScreenTest {
+
+    @Rule
+    @JvmField
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Rule
+    @JvmField
+    val composeRule = createComposeRule()
+
+    private fun withSession(block: (StagedRustSession) -> Unit) {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder(),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            StagedRustTestHarness.stageFontsIntoContext(context, session.assetsDir)
+            block(session)
+        }
+    }
+
+    private fun entries(
+        session: StagedRustSession,
+        page: Int,
+        rewayah: RewayahId = RewayahId.HAFS,
+    ): List<VerseByVerseDisplayEntry> = runBlocking {
+        val projection = session.repository.getVerseByVersePage(
+            script = MushafScript.MADANI_1421,
+            rewayah = rewayah,
+            pageNumber = page,
+            darkMode = false,
+            tajweedEnabled = false,
+            numbering = NumberingSystem.LATN,
+        )
+        requireNotNull(projection).entries.map { entry ->
+            when (entry) {
+                is FfiReadingEntry.SurahHeader -> VerseByVerseDisplayEntry.SurahHeader(entry.banner, entry.basmala)
+                is FfiReadingEntry.Verse -> VerseByVerseDisplayEntry.VerseRow(
+                    readingVerse = entry.verse,
+                    verseKey = entry.verse.verseKey.toAppModel(),
+                    translations = emptyList(),
+                    wbwWords = emptyList(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun VerseList(
+        session: StagedRustSession,
+        page: Int,
+        entries: List<VerseByVerseDisplayEntry>,
+        rewayah: RewayahId = RewayahId.HAFS,
+        language: LanguageCode = LanguageCode.EN,
+        playing: Set<VerseKey> = emptySet(),
+        playingUnits: Set<String> = emptySet(),
+        playingBasmala: Int? = null,
+        isAudioPlaying: Boolean = true,
+        isLoading: Boolean = false,
+        selected: Set<VerseKey> = emptySet(),
+        selectedUnits: List<String> = emptyList(),
+        jumpTarget: VerseKey? = null,
+        jumpUnit: String? = null,
+        jumpCount: Int = 0,
+        isJumpTarget: Boolean = true,
+        askedSurah: Int? = null,
+        wordByWord: Boolean = false,
+        onTap: () -> Unit = {},
+        onOpen: (VerseByVerseDisplayEntry.VerseRow) -> Unit = {},
+    ) {
+        val i18n = remember {
+            BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
+                initialLanguage = language,
+            )
+        }
+        val catalog = session.repository.getReadingThemeCatalog()
+        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+            BayaanLocalizationProvider(controller = i18n) {
+                BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                    VerseByVerseScreen(
+                        pageNumber = page,
+                        rewayah = rewayah,
+                        entries = entries,
+                        isLoading = isLoading,
+                        themeSpec = catalog.defaultLight,
+                        tajweedEnabled = false,
+                        allahNameColor = null,
+                        fontScale = 1.8f,
+                        translationFontScale = 1f,
+                        arabicTextWeight = MushafTextWeight.NORMAL,
+                        showTranslations = true,
+                        wbwInlineEnabled = wordByWord,
+                        wbwShowTranslation = true,
+                        wbwShowTransliteration = false,
+                        activePlayingVerse = playing.firstOrNull(),
+                        bookmarkedVerses = emptySet(),
+                        notedVerses = emptySet(),
+                        highlightsByVerse = emptyMap(),
+                        selectedVerseKeys = selected,
+                        searchHighlightedVerse = jumpTarget,
+                        contentPadding = PaddingValues(12.dp),
+                        onWordTap = { _, _, _ -> },
+                        onOpenVerseActions = {},
+                        onNavigatePage = {},
+                        isAudioPlaying = isAudioPlaying,
+                        onToggleChrome = onTap,
+                        onOpenRow = onOpen,
+                        activePlayingVerses = playing,
+                        playingUnitKeys = playingUnits,
+                        selectedUnitKeys = selectedUnits,
+                        playingBasmalaSurah = playingBasmala,
+                        searchHighlightedUnitKey = jumpUnit,
+                        jumpCount = jumpCount,
+                        isJumpTarget = isJumpTarget,
+                        askedSurah = askedSurah,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun row(key: String) = composeRule.onNodeWithTag("reading_list_row_$key")
+
+    @Test
+    fun aNewPageOpensAtItsFirstVerse() = withSession { session ->
+        val pages = mapOf(3 to entries(session, 3), 4 to entries(session, 4))
+        var page by mutableStateOf(3)
+        composeRule.setContent { VerseList(session, page, pages.getValue(page)) }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(pages.getValue(3).lastIndex)
+        composeRule.waitForIdle()
+        row("2:6").assertDoesNotExist()
+
+        page = 4
+        composeRule.waitForIdle()
+        row("2:17").assertIsDisplayed()
+    }
+
+    @Test
+    fun theListGoesToTheVerseAJumpAskedFor() = withSession { session ->
+        val rows = entries(session, 3)
+        var target by mutableStateOf<VerseKey?>(VerseKey(2, 16))
+        composeRule.setContent { VerseList(session, 3, rows, jumpTarget = target) }
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+
+        target = VerseKey(2, 6)
+        composeRule.waitForIdle()
+        row("2:6").assertIsDisplayed()
+    }
+
+    @Test
+    fun aJumpToThePartOfADividedVerseGoesToItsOwnRow() = withSession { session ->
+        val rows = entries(session, 1, RewayahId.WARSH)
+        val verse = VerseKey(1, 7)
+        fun keyAt(index: Int?) =
+            (rows[requireNotNull(index)] as VerseByVerseDisplayEntry.VerseRow).readingVerse.rowKey
+        assertEquals("1:6", keyAt(rows.rowIndexOf(verse)))
+        assertEquals("1:7", keyAt(rows.rowIndexOf(verse, "1:7")))
+        assertEquals("1:6", keyAt(rows.rowIndexOf(verse, "1:6")))
+        assertNull(rows.rowIndexOf(verse, "2:1"))
+
+        composeRule.setContent {
+            VerseList(session, 1, rows, rewayah = RewayahId.WARSH, jumpTarget = verse, jumpUnit = "1:7", jumpCount = 1)
+        }
+        composeRule.waitForIdle()
+        row("1:7").assertIsDisplayed()
+    }
+
+    @Test
+    fun aJumpToASurahGoesToItsHeader() = withSession { session ->
+        val rows = entries(session, 604)
+        var jumps by mutableStateOf(1)
+        var surah by mutableStateOf(114)
+        composeRule.setContent {
+            // Al-Ikhlas is being recited higher up on the page.
+            VerseList(session, 604, rows, jumpCount = jumps, askedSurah = surah, playing = setOf(VerseKey(112, 1)))
+        }
+        composeRule.waitForIdle()
+        row("114:1").assertIsDisplayed()
+        row("112:1").assertDoesNotExist()
+
+        jumps = 2
+        surah = 112
+        composeRule.waitForIdle()
+        row("112:1").assertIsDisplayed()
+
+        // The same surah again, after scrolling away from it.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(rows.lastIndex)
+        composeRule.waitForIdle()
+        row("112:1").assertDoesNotExist()
+        jumps = 3
+        composeRule.waitForIdle()
+        row("112:1").assertIsDisplayed()
+    }
+
+    @Test
+    fun thePlaceOnThePageOutlivesTheApp() = withSession { session ->
+        val rows = entries(session, 3)
+        var loaded by mutableStateOf(rows)
+        var jumps by mutableStateOf(2)
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { VerseList(session, 3, loaded, jumpCount = jumps, isLoading = loaded.isEmpty()) }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(rows.lastIndex)
+        composeRule.waitForIdle()
+
+        // A new process counts jumps from zero and has yet to load the page.
+        jumps = 0
+        loaded = emptyList()
+        restoration.emulateSavedInstanceStateRestore()
+        loaded = rows
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+        row("2:6").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPageLeftMidwayKeepsItsPlaceUntilAJumpGoesToIt() = withSession { session ->
+        val pages = mapOf(3 to entries(session, 3), 4 to entries(session, 4))
+        var page by mutableStateOf(3)
+        var target by mutableStateOf(3)
+        var jumps by mutableStateOf(0)
+        composeRule.setContent {
+            // As the reader's pager keeps the pages it takes off the screen.
+            rememberSaveableStateHolder().SaveableStateProvider(page) {
+                VerseList(session, page, pages.getValue(page), jumpCount = jumps, isJumpTarget = page == target)
+            }
+        }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(pages.getValue(3).lastIndex)
+        composeRule.waitForIdle()
+
+        page = 4
+        target = 4
+        jumps = 1
+        composeRule.waitForIdle()
+        row("2:17").assertIsDisplayed()
+
+        // Swiped back.
+        page = 3
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+        row("2:6").assertDoesNotExist()
+
+        page = 4
+        composeRule.waitForIdle()
+        page = 3
+        target = 3
+        jumps = 2
+        composeRule.waitForIdle()
+        row("2:6").assertIsDisplayed()
+    }
+
+    @Test
+    fun theTextStaysWhereItIsWhenTheBarsAreHidden() = withSession { session ->
+        val rows = entries(session, 3)
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            VerseList(session, 3, rows)
+        }
+        fun rowTopWithBars(visible: Boolean): Float {
+            val status = WindowInsetsCompat.Type.statusBars()
+            val bar = Insets.of(0, 96, 0, 0)
+            composeRule.runOnUiThread {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(status, if (visible) bar else Insets.NONE)
+                    .setInsetsIgnoringVisibility(status, bar)
+                    .setVisible(status, visible)
+                    .build()
+                ViewCompat.dispatchApplyWindowInsets(view.parent as View, insets)
+            }
+            composeRule.waitForIdle()
+            return row("2:6").fetchSemanticsNode().boundsInRoot.top
+        }
+        // 12dp of the caller, 8dp of the list and the 24dp a 48dp bar needs beyond the usual one, at 2px per dp.
+        assertEquals(88f, rowTopWithBars(visible = true), 1f)
+        assertEquals(88f, rowTopWithBars(visible = false), 1f)
+    }
+
+    @Test
+    fun theListFollowsTheRecitationAndLightsEveryVerseOfIt() = withSession { session ->
+        val rows = entries(session, 3)
+        var playing by mutableStateOf(setOf(VerseKey(2, 6)))
+        var isPlaying by mutableStateOf(true)
+        composeRule.setContent { VerseList(session, 3, rows, playing = playing, isAudioPlaying = isPlaying) }
+        composeRule.waitForIdle()
+        row("2:6").assertIsSelected()
+
+        // One verse of a reciter who joins two Hafs verses.
+        playing = setOf(VerseKey(2, 15), VerseKey(2, 16))
+        composeRule.waitForIdle()
+        row("2:15").assertIsDisplayed().assertIsSelected()
+        row("2:16").assertIsSelected()
+
+        isPlaying = false
+        composeRule.waitForIdle()
+        row("2:15").assertIsNotSelected()
+    }
+
+    @Test
+    fun ofADividedHafsVerseOnlyTheRecitedPartIsLit() = withSession { session ->
+        val rows = entries(session, 1, RewayahId.WARSH)
+        composeRule.setContent {
+            VerseList(
+                session = session,
+                page = 1,
+                entries = rows,
+                rewayah = RewayahId.WARSH,
+                playing = setOf(VerseKey(1, 7)),
+                playingUnits = setOf("1:7"),
+            )
+        }
+        composeRule.waitForIdle()
+        row("1:7").assertIsDisplayed().assertIsSelected()
+        row("1:6").assertIsNotSelected()
+    }
+
+    @Test
+    fun rowsAnswerByTheirOwnNumberWhenItIsKnown() = withSession { session ->
+        val rows = entries(session, 1, RewayahId.WARSH).filterIsInstance<VerseByVerseDisplayEntry.VerseRow>()
+        val verse = setOf(VerseKey(1, 7))
+        fun held(unitKeys: Set<String>) = rows.filter { it.holdsAny(verse, unitKeys) }.map { it.readingVerse.rowKey }
+        assertEquals(listOf("1:6", "1:7"), held(emptySet()))
+        assertEquals(listOf("1:6"), held(setOf("1:6")))
+        assertTrue(rows.first().readingVerse.isUnnumberedBasmala)
+        assertTrue(rows.none { it.holdsAny(setOf(VerseKey(1, 1)), emptySet()) })
+    }
+
+    @Test
+    fun aTapTogglesTheBarsAndALongPressOpensTheRow() = withSession { session ->
+        val rows = entries(session, 1, RewayahId.WARSH)
+        var taps = 0
+        val opened = mutableListOf<String?>()
+        composeRule.setContent {
+            VerseList(
+                session = session,
+                page = 1,
+                entries = rows,
+                rewayah = RewayahId.WARSH,
+                onTap = { taps += 1 },
+                onOpen = { opened += it.readingVerse.unitKey },
+            )
+        }
+        composeRule.waitForIdle()
+        // The top edge of a row, above its number and its words.
+        row("1:1").performTouchInput { click(Offset(centerX, 4f)) }
+        composeRule.waitForIdle()
+        assertEquals(1, taps)
+        row("1:1").performTouchInput { longClick(Offset(centerX, 4f)) }
+        composeRule.waitForIdle()
+        assertEquals(listOf<String?>("1:1"), opened)
+
+        // The basmala is no verse in Warsh: it has no actions.
+        row("basmala").performTouchInput { longClick(Offset(centerX, 4f)) }
+        composeRule.waitForIdle()
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun theRecitedBasmalaIsLit() = withSession { session ->
+        val rows = entries(session, 50)
+        composeRule.setContent { VerseList(session, 50, rows, playingBasmala = 3) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reading_list_basmala_3").assertIsSelected()
+    }
+
+    @Test
+    fun verseNumbersFollowTheLanguage() = withSession { session ->
+        val rows = entries(session, 3)
+        composeRule.setContent { VerseList(session, 3, rows, language = LanguageCode.AR) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("\u0662:\u0666").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("2:6").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aRowOfAnotherRewayahShowsOnlyItsOwnHafsWords() = withSession { session ->
+        val verses = entries(session, 1, RewayahId.WARSH)
+            .filterIsInstance<VerseByVerseDisplayEntry.VerseRow>().map { it.readingVerse }
+        val grids = runBlocking {
+            session.repository.loadInlineWordGrids(verses, LanguageCode.EN, isDark = false, tajweedEnabled = false) {
+                "Hafs" to "Hafs ${it.asKeyString()}"
+            }
+        }
+        assertEquals(verses.map { it.rowKey }.toSet(), grids.keys)
+        val second = grids.getValue("1:7").single()
+        assertEquals((5..9).toList(), second.words.map { it.word.qulPosition.toInt() })
+        assertEquals("not (of)", second.words.first().gloss?.translation)
+        assertEquals("Hafs 1:7", second.hafsNotice)
+    }
+
+    @Test
+    fun aFootnoteOpensOnlyAtItsMarker() {
+        val text: AnnotatedString = buildAnnotatedString {
+            append("mercy")
+            append("1")
+            addStringAnnotation(tag = "footnote", annotation = "1", start = 5, end = 6)
+        }
+        var layout: TextLayoutResult? = null
+        composeRule.setContent { Text(text = text, onTextLayout = { layout = it }) }
+        composeRule.waitForIdle()
+        val result = requireNotNull(layout)
+        val marker = result.getBoundingBox(5)
+        assertEquals("1", footnoteKeyAt(result, text, marker.center))
+        assertNull(footnoteKeyAt(result, text, Offset(marker.right + 200f, marker.center.y)))
+        assertNull(footnoteKeyAt(result, text, result.getBoundingBox(0).center))
+    }
+}

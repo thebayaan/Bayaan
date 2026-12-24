@@ -19,6 +19,7 @@ import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.ui.mushaf.VerseByVerseDisplayEntry
 import com.bayaan.nativeapp.ui.mushaf.buildMushafVerse
 import com.bayaan.nativeapp.ui.mushaf.hafsVerseKeys
+import com.bayaan.nativeapp.ui.mushaf.markedRanges
 import com.bayaan.nativeapp.ui.mushaf.rowIndexOf
 import com.bayaan.nativeapp.ui.mushaf.wordAt
 import com.bayaan.nativeapp.ui.player.buildPlayerRows
@@ -173,12 +174,46 @@ class MushafWordsTest {
         val (text, ranges) = buildMushafVerse(words, Color.Black, tajweedEnabled = true, allahNameColor = gold)
         val name = ranges[1]
         val colours = text.spanStyles.filter { it.start >= name.start && it.end <= name.end }.map { it.item.color }
-        assertEquals(listOf(gold), colours)
+        // @ai-start
+        assertEquals("the name is painted last", gold, colours.last())
+        // @ai-end
         val formatted = withAllahNameColor(AnnotatedString(words[1].text), gold)
         assertEquals(gold, formatted.spanStyles.single().item.color)
         val other = AnnotatedString(words[0].text)
         assertEquals(other, withAllahNameColor(other, gold))
     }
+
+    // @ai-start
+    @Test
+    fun onlyTheNameItselfIsHighlightedInAVerse() = withRepository { repo ->
+        val gold = Color(0xFFA86A00)
+        val words = repo.loadHafsWords(listOf(VerseKey(114, 1))).getValue(VerseKey(114, 1))
+        val (text, ranges) = buildMushafVerse(words, Color.Black, tajweedEnabled = false, allahNameColor = gold)
+        // The preposition of "in the Lord" and its vowel keep the colour of the text.
+        val name = ranges[2]
+        val golden = text.spanStyles.single { it.item.color == gold }
+        assertEquals(name.start + 2 to name.end, golden.start to golden.end)
+    }
+
+    @Test
+    fun differencesFromHafsAreMarkedByWord() = withRepository { repo ->
+        val red = Color(0xFFCC0000)
+        val row = repo.versesOf(RewayahId.WARSH, 2..2).first()
+        val word = row.words[1]
+        val marker = row.words.last { it.isAyahEnd }
+        val (text, ranges) = buildMushafVerse(
+            words = row.words,
+            textColor = Color.Black,
+            tajweedEnabled = false,
+            allahNameColor = null,
+            silahSpans = mapOf(word.wordId.toLong() to listOf(1..1)),
+            silahColor = red,
+        )
+        val silah = text.spanStyles.single { it.item.color == red }
+        assertEquals(ranges[1].start + 1 to ranges[1].start + 2, silah.start to silah.end)
+        assertEquals(listOf(ranges[1]), markedRanges(ranges, setOf(word.wordId, marker.wordId)))
+    }
+    // @ai-end
 
     @Test
     fun wordAidsStartAsInTheMushafSettings() {

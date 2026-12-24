@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,16 +20,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +54,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -72,10 +79,18 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import androidx.compose.material3.Icon
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val SEEK_INTERVAL_SECONDS = 15
+
+/** A released scrubber waits this long at most for the player to report the position it asked for. */
+private const val SEEK_PENDING_TIMEOUT_MS = 2_000L
+private const val SEEK_ARRIVED_MS = 1_500L
 private val SeekArrowStroke = Stroke(width = 1.6f, cap = StrokeCap.Butt)
 
 /**
@@ -141,9 +156,9 @@ internal val ProfileIconVector: ImageVector by lazy {
 
 /**
  * Unified `ReciterImage` artwork component matching `develop-ref/components/ReciterImage.tsx`:
- * renders the portrait photo via Coil when [url] is present, or a clean neutral tinted tile with
- * [ProfileIconVector] when artwork is absent (consistent across phone MiniPlayer, Tablet dock,
- * Full Player TrackInfo, and Queue rows).
+ * the portrait at [url], else the bundled one of the reciter, else a neutral tinted tile with
+ * [ProfileIconVector] (consistent across phone MiniPlayer, Tablet dock, Full Player TrackInfo, and
+ * Queue rows).
  */
 @Composable
 internal fun PlayerReciterArtwork(
@@ -152,8 +167,17 @@ internal fun PlayerReciterArtwork(
     shape: Shape,
     iconSize: Dp,
     modifier: Modifier = Modifier,
+    reciterId: String? = null,
+    artist: String? = null,
 ) {
     val colors = Bayaan.colors
+    val context = LocalContext.current
+    val portraitName = rememberPortraitName(reciterId, artist)
+    val portrait by produceState(ReciterPortraitAssets.cachedLocalBitmap(portraitName), context, portraitName) {
+        value = portraitName?.let {
+            withContext(Dispatchers.IO) { ReciterPortraitAssets.loadLocalBitmap(context, it) }
+        }
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -161,12 +185,22 @@ internal fun PlayerReciterArtwork(
             .background(colors.text(0.08f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = ProfileIconVector,
-            contentDescription = null,
-            tint = colors.text(0.55f),
-            modifier = Modifier.size(iconSize),
-        )
+        val bundled = portrait
+        if (bundled != null) {
+            Image(
+                bitmap = bundled,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = ProfileIconVector,
+                contentDescription = null,
+                tint = colors.text(0.55f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
         if (!url.isNullOrBlank()) {
             AsyncImage(
                 model = url,
@@ -182,8 +216,8 @@ internal fun PlayerReciterArtwork(
  * Track info row of the controls card (`develop-ref/components/player/v2/PlayerContent/TrackInfo.tsx`):
  * `50.dp` circular reciter portrait (or neutral `ProfileIcon` fallback; `Microphone` strictly for
  * untagged user uploads without artwork), surah title `14.sp` Bold, reciter `12.sp` SemiBold @ 70%,
- * Rust-resolved localized rewayah `10.sp` Medium @ 70%, and spring-animated `50.dp` circular pill
- * Love button.
+ * localized rewayah and recitation style `10.sp` Medium @ 70%, and spring-animated `50.dp` circular
+ * pill Love button. The portrait and names open the reciter ([onReciterPress]).
  */
 @Composable
 fun PlayerTrackInfo(
@@ -191,15 +225,21 @@ fun PlayerTrackInfo(
     modifier: Modifier = Modifier,
     isLoved: Boolean = false,
     onToggleLove: (() -> Unit)? = null,
+    onReciterPress: (() -> Unit)? = null,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
     val repository = LocalBayaanRepository.current
     val track = state.currentTrack
-    val title = track?.title.orEmpty()
-    val artist = track?.artist.orEmpty()
-    val rewayah = remember(track?.rewayahId, repository, strings) {
+    val engine = currentPlayerEngine()
+    val details = rememberTrackDetails(track)
+    val text = track?.let { rememberPlayerTrackText(it, details, strings) }
+    val title = text?.title.orEmpty()
+    val artist = text?.artist.orEmpty()
+    val recording = details?.recording
+    val rewayah = remember(track?.rewayahId, repository, strings, recording, engine) {
+        if (recording != null) return@remember recordingLabel(recording, engine, strings)
         val rawId = track?.rewayahId?.takeIf { it.isNotBlank() } ?: return@remember ""
         val resolved = repository?.audioResolveTrackRewayah(
             rewayahName = null,
@@ -215,10 +255,9 @@ fun PlayerTrackInfo(
         }
     }
     val isUploadWithoutArtwork = track != null &&
-        track.surah == null &&
-        track.reciterId.isNullOrBlank() &&
         track.artworkUrl.isNullOrBlank() &&
-        track.source != AudioSourceKind.ADHKAR
+        track.source != AudioSourceKind.ADHKAR &&
+        (uploadIdOf(track.id) != null || (track.surah == null && track.reciterId.isNullOrBlank()))
 
     val loveScale by animateFloatAsState(
         targetValue = if (isLoved) 1.08f else 1.0f,
@@ -236,55 +275,81 @@ fun PlayerTrackInfo(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (isUploadWithoutArtwork) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(colors.text(0.08f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                BayaanIconImage(
-                    icon = BayaanIcon.Microphone,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp),
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (onReciterPress != null) {
+                        Modifier
+                            .clickable(
+                                onClickLabel = strings.get(
+                                    "player:a11y.openReciter",
+                                    fallback = "Opens the reciter's profile",
+                                ),
+                                role = Role.Button,
+                                onClick = onReciterPress,
+                            )
+                            .testTag("player_track_reciter")
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (isUploadWithoutArtwork) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(colors.text(0.08f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BayaanIconImage(
+                        icon = BayaanIcon.Microphone,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                PlayerReciterArtwork(
+                    url = track?.artworkUrl,
+                    size = 50.dp,
+                    shape = CircleShape,
+                    iconSize = 20.dp,
+                    reciterId = track?.reciterId,
+                    artist = track?.artist,
                 )
             }
-        } else {
-            PlayerReciterArtwork(
-                url = track?.artworkUrl,
-                size = 50.dp,
-                shape = CircleShape,
-                iconSize = 20.dp,
-            )
-        }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = type.style(14f, FontWeight.Bold),
-                color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (artist.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = artist,
-                    style = type.style(12f, FontWeight.SemiBold),
-                    color = colors.text(0.70f),
+                    text = title,
+                    style = type.style(14f, FontWeight.Bold),
+                    color = colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (rewayah.isNotBlank()) {
-                Text(
-                    text = rewayah,
-                    style = type.style(10f, FontWeight.Medium),
-                    color = colors.text(0.70f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (artist.isNotBlank()) {
+                    Text(
+                        text = artist,
+                        style = type.style(12f, FontWeight.SemiBold),
+                        color = colors.text(0.70f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (rewayah.isNotBlank()) {
+                    Text(
+                        text = rewayah,
+                        style = type.style(10f, FontWeight.Medium),
+                        color = colors.text(0.70f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
@@ -328,7 +393,8 @@ fun PlayerTrackInfo(
  * - **Visual LTR even in Arabic RTL** (`CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr)`).
  * - Elapsed (`colors.text`) on left, remaining (`"-m:ss"`, `colors.textSecondary`) on right.
  * - `40.dp` height Material 3 `Slider`, active track `colors.text`, inactive track `colors.text(0.30f)`,
- *   subtle thumb revealed cleanly while scrubbing. Commits [onSeekTo] on release.
+ *   subtle thumb revealed cleanly while scrubbing. Commits [onSeekTo] on release and shows the chosen
+ *   position until [positionMs] reaches it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -345,8 +411,27 @@ fun PlayerScrubber(
     var seeking by remember { mutableStateOf(false) }
     var seekFraction by remember { mutableFloatStateOf(0f) }
     val liveFraction = PlayerFormat.progress(positionMs, durationMs)
-    val shownFraction = if (seeking) seekFraction else liveFraction
-    val shownPosition = if (seeking) PlayerFormat.positionForFraction(seekFraction, durationMs) else positionMs
+    var pendingSeekMs by remember(durationMs) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pendingSeekMs, positionMs) {
+        val target = pendingSeekMs ?: return@LaunchedEffect
+        if (abs(positionMs - target) > SEEK_ARRIVED_MS) return@LaunchedEffect
+        pendingSeekMs = null
+    }
+    LaunchedEffect(pendingSeekMs) {
+        if (pendingSeekMs == null) return@LaunchedEffect
+        delay(SEEK_PENDING_TIMEOUT_MS)
+        pendingSeekMs = null
+    }
+    val heldPositionMs = pendingSeekMs
+    val shownPosition = when {
+        seeking -> PlayerFormat.positionForFraction(seekFraction, durationMs)
+        else -> heldPositionMs ?: positionMs
+    }
+    val shownFraction = when {
+        seeking -> seekFraction
+        heldPositionMs != null -> PlayerFormat.progress(heldPositionMs, durationMs)
+        else -> liveFraction
+    }
     val seekDescription = strings.get("common:keyboard.menus.playback", fallback = "Playback")
     val enabled = durationMs > 0L
     val activeTrackColor = if (enabled) colors.text else colors.text(0.30f)
@@ -382,7 +467,9 @@ fun PlayerScrubber(
                     seekFraction = value
                 },
                 onValueChangeFinished = {
-                    onSeekTo(PlayerFormat.positionForFraction(seekFraction, durationMs))
+                    val target = PlayerFormat.positionForFraction(seekFraction, durationMs)
+                    pendingSeekMs = target
+                    onSeekTo(target)
                     seeking = false
                 },
                 enabled = enabled,
@@ -462,7 +549,11 @@ fun PlayerTransportControls(
     val playing = PlayerFormat.isActivelyPlaying(state.status)
     val loading = state.status == PlaybackStatus.LOADING
     val canSkipNext = !loading && (state.capabilities.canSkipNext || state.repeatMode == RepeatMode.ALL)
-    val canSkipPrevious = !loading && state.capabilities.canSkipPrevious
+    // Previous restarts the first track. The capability says so only after the next transition.
+    val canSkipPrevious = !loading && (
+        state.capabilities.canSkipPrevious ||
+            (state.activeSource == AudioSourceKind.MAIN && state.currentTrack != null)
+        )
     val canSeek = !loading && state.capabilities.canSeek
 
     val digits15 = remember(numbering) { numbering.formatDigits(SEEK_INTERVAL_SECONDS) }

@@ -90,6 +90,7 @@ class MushafViewModelTest {
                 playerBridge = playerBridge,
                 initialSystemDark = initialSystemDark,
                 initialAppearanceMode = initialAppearanceMode,
+                readingAidsStore = EngineReadingAidsStore(testDispatcher) { session.nativeEngine.engine }, // @ai
             ),
         )[MushafViewModel::class.java]
         return store to vm
@@ -799,7 +800,7 @@ class MushafViewModelTest {
                     playerBridge.dispatch(AudioCommand.LoadQueue(AudioSourceKind.MUSHAF, listOf(realWarshTrack), 0, true))
                     advanceUntilIdle()
                     assertEquals("content:toasts.nowReading", viewModel.uiState.value.toast?.i18nKey)
-                    assertEquals(RewayahId.WARSH.shortLabel, viewModel.uiState.value.toast?.subtitle)
+                    assertEquals("ورش", viewModel.uiState.value.toast?.subtitle)
 
                     // Transition to real-UUID unbundled Qira'ah catalog track -> emits `content:toasts.showingInHafs`
                     playerBridge.dispatch(AudioCommand.LoadQueue(AudioSourceKind.MUSHAF, listOf(realUnbundledTrack), 0, true))
@@ -821,7 +822,12 @@ class MushafViewModelTest {
                             "content:toasts.nowReading",
                             viewModel.uiState.value.toast?.i18nKey,
                         )
-                        assertEquals(expected.shortLabel, viewModel.uiState.value.toast?.subtitle)
+                        // @ai-start
+                        assertEquals(
+                            session.repository.localizedString("content", "rewayah.short.${expected.canonicalSlug}", ""),
+                            viewModel.uiState.value.toast?.subtitle,
+                        )
+                        // @ai-end
                     }
                 } finally {
                     store.clear()
@@ -1041,7 +1047,10 @@ class MushafViewModelTest {
             advanceUntilIdle()
             bridge.uiState.value = PlayerUiState(errorMessage = "refused", transitionSeq = attempt + 1L)
             advanceUntilIdle()
-            assertEquals("reader:playback.verseTimingUnavailable", viewModel.uiState.value.toast?.i18nKey)
+            assertEquals("reader:playback.verseTimingUnavailable", viewModel.uiState.value.playbackError?.i18nKey)
+            assertNull("The player bar keeps this one, with another reciter to try", viewModel.uiState.value.toast)
+            viewModel.stopPlayback()
+            assertNull(viewModel.uiState.value.playbackError)
         }
     }
 
@@ -1207,7 +1216,7 @@ class MushafViewModelTest {
         )
     }
 
-    private fun recording(id: String, reciterId: String, rewayah: RewayahId, surahs: List<Int>) = ReciterRewayah(
+    private fun recording(id: String, reciterId: String, rewayah: RewayahId, surahs: List<Int>, hasTimings: Boolean = true) = ReciterRewayah(
         id = id,
         reciterId = reciterId,
         name = rewayah.shortLabel,
@@ -1216,6 +1225,7 @@ class MushafViewModelTest {
         serverUrl = "https://example.com/$id",
         surahTotal = surahs.size,
         surahList = surahs,
+        hasTimestamps = hasTimings,
     )
 
     @Test
@@ -1228,7 +1238,7 @@ class MushafViewModelTest {
                 imageUrl = null,
                 rewayat = listOf(
                     recording("a-hafs", "a", RewayahId.HAFS, listOf(1, 2)),
-                    recording("a-warsh", "a", RewayahId.WARSH, listOf(1)),
+                    recording("a-warsh", "a", RewayahId.WARSH, listOf(1), hasTimings = false),
                 ),
             ),
             Reciter("b", "B", null, null, listOf(recording("b-hafs", "b", RewayahId.HAFS, listOf(1)))),
@@ -1238,7 +1248,11 @@ class MushafViewModelTest {
         assertNull(chosenMushafRecording(reciters, "no-longer-in-the-catalogue"))
         assertFalse(chosenMushafRecording(reciters, "a-warsh")!!.covers(2))
         assertTrue(chosenMushafRecording(reciters, "a-hafs")!!.covers(2))
-        assertEquals(listOf("a-hafs", "a-warsh", "b-hafs"), mushafReciterOptions(reciters).map { it.rewayatId })
+        assertEquals(
+            "A recording without verse timings cannot play verse by verse",
+            listOf("a-hafs", "b-hafs"),
+            mushafReciterOptions(reciters).map { it.rewayatId },
+        )
     }
 
     @Test

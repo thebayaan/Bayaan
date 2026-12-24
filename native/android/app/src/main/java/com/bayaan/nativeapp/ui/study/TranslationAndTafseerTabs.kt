@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -24,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection as ComposeTextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -48,15 +58,42 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.TranslationEdition
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
 import kotlin.math.roundToInt
+
+/** A translation's name in the app language (`utils/translationLookup.ts` `getTranslationDisplayName`). */
+internal fun translationDisplayName(strings: BayaanStrings, id: String, catalogName: String): String = when (id) {
+    "saheeh" -> strings.get("sheets:translationContent.names.saheeh", catalogName)
+    "clear-quran" -> strings.get("sheets:translationContent.names.clearQuran", catalogName)
+    else -> catalogName
+}
+
+/** A tafsir's name in the app language (`i18n/tafseer.ts` `getTafseerDisplayName`). */
+internal fun tafseerDisplayName(strings: BayaanStrings, id: String, name: String, englishName: String): String =
+    strings.get(
+        "home:tafseerNames.$id",
+        if (strings.isRtl) name.ifBlank { englishName } else englishName.ifBlank { name },
+    )
+
+/** True when the first letter that has a direction is Arabic or Hebrew. */
+internal fun startsRightToLeft(text: String): Boolean = text
+    .map { Character.getDirectionality(it) }
+    .firstOrNull {
+        it == Character.DIRECTIONALITY_LEFT_TO_RIGHT ||
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+    }
+    .let { it != null && it != Character.DIRECTIONALITY_LEFT_TO_RIGHT }
 
 /**
  * Parallel Multi-Translation Stack matching `origin/develop`
  * (`components/sheets/verse-actions/TranslationContent.tsx`).
  *
  * - Displays all active Rust-hydrated translations simultaneously with per-edition RTL/LTR
- *   handling and expandable footnotes (`FfiVerseTranslation.footnotes`).
+ *   handling and expandable footnotes (`FfiVerseTranslation.footnotes`), then the other
+ *   translations on the device, each with a Switch button.
  * - Includes inline font-scale controls and an expandable Manage & Reorder Editions panel
  *   persisting directly into Rust `UserDb`.
  */
@@ -72,6 +109,8 @@ fun TranslationStudyTab(
     onReorderEdition: (fromIndex: Int, toIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
+    otherTranslations: List<RichVerseTranslation> = emptyList(),
+    onSwitchEdition: (String) -> Unit = {},
 ) {
     val strings = LocalBayaanStrings.current
     var showManagePanel by remember { mutableStateOf(false) }
@@ -105,7 +144,7 @@ fun TranslationStudyTab(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = strings.get("sheets:verseActions.contentSettings", "Manage translations"),
+                        contentDescription = strings.get("common:terms.translations", "Translations"),
                         tint = if (showManagePanel) palette.onAccent else palette.text,
                         modifier = Modifier.size(15.dp),
                     )
@@ -153,114 +192,149 @@ fun TranslationStudyTab(
             )
         } else {
             translations.forEachIndexed { idx, translation ->
-                val isRtl = translation.direction == TextDirection.RTL
-                val dir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                val bodySizeSp = (15.5f * fontScale.coerceIn(0.8f, 1.6f)).sp
-                val fnExpanded = translation.editionId in expandedFootnotes
+                TranslationCard(
+                    translation = translation,
+                    isFirst = idx == 0,
+                    fontScale = fontScale,
+                    palette = palette,
+                    isFootnotesOpen = translation.editionId in expandedFootnotes,
+                    onToggleFootnotes = { expandedFootnotes = expandedFootnotes.toggled(translation.editionId) },
+                    onSwitch = null,
+                )
+            }
+        }
+        otherTranslations.forEach { translation ->
+            TranslationCard(
+                translation = translation,
+                isFirst = false,
+                fontScale = fontScale,
+                palette = palette,
+                isFootnotesOpen = translation.editionId in expandedFootnotes,
+                onToggleFootnotes = { expandedFootnotes = expandedFootnotes.toggled(translation.editionId) },
+                onSwitch = { onSwitchEdition(translation.editionId) },
+            )
+        }
+    }
+}
 
-                StudyCard(palette = palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun Set<String>.toggled(id: String): Set<String> = if (id in this) this - id else this + id
+
+/** One translation; [onSwitch] is given for one that is not selected. */
+@Composable
+private fun TranslationCard(
+    translation: RichVerseTranslation,
+    isFirst: Boolean,
+    fontScale: Float,
+    palette: StudyPalette,
+    isFootnotesOpen: Boolean,
+    onToggleFootnotes: () -> Unit,
+    onSwitch: (() -> Unit)?,
+) {
+    val strings = LocalBayaanStrings.current
+    val isRtl = translation.direction == TextDirection.RTL
+    val dir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val bodySizeSp = (15.5f * fontScale.coerceIn(0.8f, 1.6f)).sp
+    val name = translationDisplayName(strings, translation.editionId, translation.editionName)
+
+    StudyCard(palette = palette) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val isLatin = strings.allowsLetterSpacing && !startsRightToLeft(name)
+                Text(
+                    text = if (isLatin) name.uppercase() else name,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = if (isLatin) 1.1.sp else 0.sp,
+                    color = if (isFirst) palette.accent else palette.textTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onSwitch != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = palette.pillBackground,
+                        modifier = Modifier.clickable(role = Role.Button, onClick = onSwitch),
                     ) {
-                        Row(
+                        Text(
+                            text = strings.get("sheets:translationContent.switch", "Switch"),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.text,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                Text(
+                    text = VerseClipboardFormatter.stripHtmlTags(translation.displayText),
+                    fontSize = bodySizeSp,
+                    lineHeight = (bodySizeSp.value * 1.56f).sp,
+                    letterSpacing = if (isRtl || !strings.allowsLetterSpacing) 0.sp else 0.2.sp,
+                    color = if (onSwitch == null) palette.text else palette.textSecondary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (translation.orderedFootnotes.isNotEmpty()) {
+                HorizontalDivider(color = palette.rowDivider)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onToggleFootnotes)
+                        .semantics {
+                            val toggle = {
+                                onToggleFootnotes()
+                                true
+                            }
+                            if (isFootnotesOpen) collapse(action = toggle) else expand(action = toggle)
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val count = strings.formatNumber(translation.orderedFootnotes.size)
+                    Text(
+                        text = "${strings.get("player:verse.footnote", "Footnote")} ($count)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accent,
+                    )
+                    Icon(
+                        imageVector = if (isFootnotesOpen) {
+                            Icons.Filled.KeyboardArrowUp
+                        } else {
+                            Icons.Filled.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                if (isFootnotesOpen) {
+                    CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val titleText = if (strings.allowsLetterSpacing && !isRtl) {
-                                translation.editionName.uppercase()
-                            } else {
-                                translation.editionName
-                            }
-                            Text(
-                                text = titleText,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = if (!strings.allowsLetterSpacing || isRtl) 0.sp else 1.1.sp,
-                                color = if (idx == 0) palette.accent else palette.textTertiary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (idx == 0 && translations.size > 1) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = palette.accent.copy(alpha = 0.16f),
-                                ) {
-                                    Text(
-                                        text = "Primary",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.accent,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                            Text(
-                                text = VerseClipboardFormatter.stripHtmlTags(translation.text),
-                                fontSize = bodySizeSp,
-                                lineHeight = (bodySizeSp.value * 1.56f).sp,
-                                letterSpacing = if (isRtl || !strings.allowsLetterSpacing) 0.sp else 0.2.sp,
-                                color = palette.text,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        if (translation.footnotes.isNotEmpty()) {
-                            HorizontalDivider(color = palette.rowDivider)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        expandedFootnotes = if (fnExpanded) {
-                                            expandedFootnotes - translation.editionId
-                                        } else {
-                                            expandedFootnotes + translation.editionId
-                                        }
-                                    }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            translation.orderedFootnotes.forEachIndexed { index, body ->
                                 Text(
-                                    text = "Footnotes (${strings.formatNumber(translation.footnotes.size)})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.accent,
+                                    text = "[${index + 1}] ${VerseClipboardFormatter.stripHtmlTags(body)}",
+                                    fontSize = (13f * fontScale.coerceIn(0.85f, 1.4f)).sp,
+                                    lineHeight = (20f * fontScale.coerceIn(0.85f, 1.4f)).sp,
+                                    letterSpacing = if (isRtl) 0.sp else 0.1.sp,
+                                    color = palette.textSecondary,
                                 )
-                                Icon(
-                                    imageVector = if (fnExpanded) {
-                                        Icons.Filled.KeyboardArrowUp
-                                    } else {
-                                        Icons.Filled.KeyboardArrowDown
-                                    },
-                                    contentDescription = null,
-                                    tint = palette.textSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-
-                            if (fnExpanded) {
-                                CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        translation.footnotes.forEach { (key, body) ->
-                                            Text(
-                                                text = "[$key] ${VerseClipboardFormatter.stripHtmlTags(body)}",
-                                                fontSize = (13f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                                                lineHeight = (20f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                                                letterSpacing = if (isRtl) 0.sp else 0.1.sp,
-                                                color = palette.textSecondary,
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -287,7 +361,7 @@ private fun ManageTranslationsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "ACTIVE TRANSLATIONS",
+                text = strings.get("home:translations.activeTranslation", "ACTIVE TRANSLATION"),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
@@ -301,8 +375,9 @@ private fun ManageTranslationsCard(
                         .padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val name = translationDisplayName(strings, id, edition?.englishName ?: id)
                     Text(
-                        text = "${strings.formatNumber(idx + 1)}. ${edition?.englishName ?: id}",
+                        text = "${strings.formatNumber(idx + 1)}. $name",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.text,
@@ -315,7 +390,7 @@ private fun ManageTranslationsCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.KeyboardArrowUp,
-                            contentDescription = "Move up",
+                            contentDescription = strings.get("player:queue.moveUp", "Move up"),
                             tint = if (idx > 0) palette.text else palette.text.copy(alpha = 0.25f),
                             modifier = Modifier.size(18.dp),
                         )
@@ -327,7 +402,7 @@ private fun ManageTranslationsCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "Move down",
+                            contentDescription = strings.get("player:queue.moveDown", "Move down"),
                             tint = if (idx < selectedEditionIds.lastIndex) {
                                 palette.text
                             } else {
@@ -342,7 +417,7 @@ private fun ManageTranslationsCard(
             if (availableEditions.isNotEmpty()) {
                 HorizontalDivider(color = palette.rowDivider)
                 Text(
-                    text = "AVAILABLE TRANSLATIONS",
+                    text = strings.get("home:translations.available", "AVAILABLE"),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
@@ -353,14 +428,18 @@ private fun ManageTranslationsCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onToggleEdition(edition.identifier) }
+                            .toggleable(
+                                value = isSelected,
+                                role = Role.Checkbox,
+                                onValueChange = { onToggleEdition(edition.identifier) },
+                            )
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = edition.englishName,
+                                text = translationDisplayName(strings, edition.identifier, edition.englishName),
                                 fontSize = 13.5.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = palette.text,
@@ -375,7 +454,7 @@ private fun ManageTranslationsCard(
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Filled.Check,
-                                contentDescription = "Active",
+                                contentDescription = null,
                                 tint = palette.accent,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -407,10 +486,19 @@ fun TafseerStudyTab(
     onFontScaleChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
+    /** Opens the screen that downloads tafaseer, when the host has one. */
+    onOpenContentSettings: (() -> Unit)? = null,
 ) {
     val strings = LocalBayaanStrings.current
     var showManageTafaseer by remember { mutableStateOf(false) }
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    // The mushaf fonts lack the letters and punctuation of tafsir prose.
+    val arabicFontFamily = rememberScheherazadeFontFamily()
+    if (!isLoading && tafseer == null && availableTafaseer.isEmpty()) {
+        NoTafaseerNotice(palette = palette, onOpenContentSettings = onOpenContentSettings, modifier = modifier)
+        return
+    }
+    // One tafsir leaves nothing to choose.
+    val canChoose = availableTafaseer.size > 1 || availableTafaseer.none { it.identifier == selectedTafseerId }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -428,7 +516,7 @@ fun TafseerStudyTab(
                 onFontScaleChange = onFontScaleChange,
             )
 
-            Surface(
+            if (canChoose) Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = if (showManageTafaseer) palette.accent else palette.pillBackground,
                 modifier = Modifier.clickable { showManageTafaseer = !showManageTafaseer },
@@ -459,11 +547,12 @@ fun TafseerStudyTab(
         }
 
         // Multi-tafseer switcher chips
-        if (availableTafaseer.isNotEmpty()) {
+        if (canChoose) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 availableTafaseer.forEach { edition ->
@@ -475,14 +564,14 @@ fun TafseerStudyTab(
                             1.dp,
                             if (selected) palette.accent else palette.cardBorder,
                         ),
-                        modifier = Modifier.clickable { onSelectTafseer(edition.identifier) },
+                        modifier = Modifier.selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectTafseer(edition.identifier) },
+                        ),
                     ) {
                         Text(
-                            text = if (strings.isRtl && edition.name.isNotBlank()) {
-                                edition.name
-                            } else {
-                                edition.englishName.ifBlank { edition.name }
-                            },
+                            text = tafseerDisplayName(strings, edition.identifier, edition.name, edition.englishName),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.sp,
@@ -495,7 +584,7 @@ fun TafseerStudyTab(
         }
 
         // Expandable detailed Manage Tafaseer catalog list
-        if (showManageTafaseer && availableTafaseer.isNotEmpty()) {
+        if (showManageTafaseer && canChoose) {
             StudyCard(palette = palette) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
@@ -511,17 +600,26 @@ fun TafseerStudyTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onSelectTafseer(edition.identifier)
-                                    showManageTafaseer = false
-                                }
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        onSelectTafseer(edition.identifier)
+                                        showManageTafaseer = false
+                                    },
+                                )
                                 .padding(vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = edition.englishName.ifBlank { edition.name },
+                                    text = tafseerDisplayName(
+                                        strings,
+                                        edition.identifier,
+                                        edition.name,
+                                        edition.englishName,
+                                    ),
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.text,
@@ -543,7 +641,7 @@ fun TafseerStudyTab(
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = null,
                                     tint = palette.accent,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -599,7 +697,12 @@ fun TafseerStudyTab(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = tafseer.editionName,
+                                    text = tafseerDisplayName(
+                                        strings,
+                                        tafseer.editionId,
+                                        tafseer.editionName,
+                                        tafseer.editionName,
+                                    ),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = if (isRtl) 0.sp else 0.2.sp,
@@ -622,7 +725,7 @@ fun TafseerStudyTab(
                                     Text(
                                         text = strings.format(
                                             "sheets:tafseerContent.versesRange",
-                                            mapOf("range" to tafseer.groupedRangeLabel),
+                                            mapOf("range" to strings.localizeDigits(tafseer.groupedRangeLabel)),
                                             fallback = "VERSES ${tafseer.groupedRangeLabel}",
                                         ),
                                         fontSize = 10.sp,
@@ -655,11 +758,13 @@ fun TafseerStudyTab(
                                 when (block) {
                                     is TafseerTextBlock.Heading -> Text(
                                         text = block.text,
+                                        style = tafseerTextStyle(isRtl),
                                         fontFamily = if (isRtl) arabicFontFamily else null,
                                         fontSize = (bodySizeSp.value * 1.10f).sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = if (isRtl) 0.sp else 0.15.sp,
+                                        letterSpacing = if (isRtl || startsRightToLeft(block.text)) 0.sp else 0.15.sp,
                                         color = palette.text,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
 
                                     is TafseerTextBlock.QuranQuote -> Surface(
@@ -669,23 +774,28 @@ fun TafseerStudyTab(
                                     ) {
                                         Text(
                                             text = block.text,
+                                            style = tafseerTextStyle(isRtl),
                                             fontFamily = if (isRtl) arabicFontFamily else null,
                                             fontSize = (bodySizeSp.value * 1.12f).sp,
                                             lineHeight = (bodySizeSp.value * 1.72f).sp,
                                             fontStyle = if (isRtl) FontStyle.Normal else FontStyle.Italic,
                                             letterSpacing = 0.sp,
                                             color = palette.text,
-                                            modifier = Modifier.padding(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
                                         )
                                     }
 
                                     is TafseerTextBlock.Paragraph -> Text(
                                         text = block.text,
+                                        style = tafseerTextStyle(isRtl),
                                         fontFamily = if (isRtl) arabicFontFamily else null,
                                         fontSize = bodySizeSp,
                                         lineHeight = (bodySizeSp.value * 1.66f).sp,
-                                        letterSpacing = if (isRtl) 0.sp else 0.2.sp,
+                                        letterSpacing = if (isRtl || startsRightToLeft(block.text)) 0.sp else 0.2.sp,
                                         color = palette.textSecondary,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
@@ -693,6 +803,53 @@ fun TafseerStudyTab(
                     }
                 }
             }
+        }
+    }
+}
+
+/** An Arabic paragraph inside an English tafsir runs right to left; an RTL tafsir always does. */
+@Composable
+private fun tafseerTextStyle(isRtl: Boolean): TextStyle = LocalTextStyle.current.copy(
+    textDirection = if (isRtl) ComposeTextDirection.Rtl else ComposeTextDirection.ContentOrLtr,
+)
+
+/** No tafsir is on the device (`TafseerContent.tsx` empty state). */
+@Composable
+private fun NoTafaseerNotice(
+    palette: StudyPalette,
+    onOpenContentSettings: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalBayaanStrings.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onOpenContentSettings != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onOpenContentSettings)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = strings.get("sheets:tafseerContent.emptyTitle", "No Tafaseer Downloaded"),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.text,
+        )
+        if (onOpenContentSettings != null) {
+            Text(
+                text = strings.get(
+                    "sheets:tafseerContent.emptyMessage",
+                    "Tap here to download a tafseer and view commentary.",
+                ),
+                fontSize = 13.sp,
+                color = palette.textSecondary,
+            )
         }
     }
 }
@@ -718,12 +875,15 @@ private fun TafseerAstRenderer(
             when (node) {
                 is TafseerSectionNode.Heading -> Text(
                     text = node.text,
+                    style = tafseerTextStyle(isRtl),
                     fontFamily = if (isRtl) arabicFontFamily else null,
                     fontSize = (bodySizeSp * 1.12f).sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = if (isRtl) 0.sp else 0.15.sp,
+                    letterSpacing = if (isRtl || startsRightToLeft(node.text)) 0.sp else 0.15.sp,
                     color = palette.text,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                 )
 
                 is TafseerSectionNode.Paragraph -> {
@@ -766,10 +926,12 @@ private fun TafseerAstRenderer(
                             }
                         }
                     }
+                    val isRtlParagraph = isRtl || startsRightToLeft(annotated.text)
                     Text(
                         text = annotated,
-                        lineHeight = (bodySizeSp * (if (isRtl) 1.85f else 1.66f)).sp,
-                        letterSpacing = if (isRtl) 0.sp else 0.2.sp,
+                        style = tafseerTextStyle(isRtl),
+                        lineHeight = (bodySizeSp * (if (isRtlParagraph) 1.85f else 1.66f)).sp,
+                        letterSpacing = if (isRtlParagraph) 0.sp else 0.2.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -785,6 +947,7 @@ internal fun StudyFontScaleStepper(
     onFontScaleChange: (Float) -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
+    val sizeLabel = strings.get("settings:mushafSettings.fontSize", "Font Size")
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -801,7 +964,7 @@ internal fun StudyFontScaleStepper(
         ) {
             Icon(
                 imageVector = Icons.Filled.Remove,
-                contentDescription = "Smaller text",
+                contentDescription = "$sizeLabel \u2212",
                 tint = if (fontScale > 0.81f) palette.text else palette.text.copy(alpha = 0.30f),
                 modifier = Modifier.size(16.dp),
             )
@@ -824,7 +987,7 @@ internal fun StudyFontScaleStepper(
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = "Larger text",
+                contentDescription = "$sizeLabel +",
                 tint = if (fontScale < 1.59f) palette.text else palette.text.copy(alpha = 0.30f),
                 modifier = Modifier.size(16.dp),
             )

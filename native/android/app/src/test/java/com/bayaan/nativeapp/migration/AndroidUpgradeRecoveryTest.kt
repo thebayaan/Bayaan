@@ -13,7 +13,6 @@ import com.bayaan.core.ffi.FfiMigrationVerificationReport
 import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.VerseKey
-import com.bayaan.nativeapp.ui.mushaf.MushafViewModel
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -363,15 +362,18 @@ class AndroidUpgradeRecoveryTest {
             val migrator = migrator(UniFfiAndroidMigrationBridge(engine))
             assertTrue(migrator.migrateIfNeeded() is AndroidUpgradeResult.Completed)
 
-            assertEquals("list", engine.getPreference(MushafViewModel.KEY_READING_MODE))
-            assertEquals("vertical", engine.getPreference(MushafViewModel.KEY_SCROLL_MODE))
-            assertEquals("fullscreen", engine.getPreference(MushafViewModel.KEY_PAGE_DESIGN))
-            assertEquals("bold", engine.getPreference(MushafViewModel.KEY_TEXT_WEIGHT))
-            assertEquals("true", engine.getPreference(MushafViewModel.KEY_SHOW_THEMES))
-            assertEquals("true", engine.getPreference(MushafViewModel.KEY_WBW_INLINE))
-            assertEquals("true", engine.getPreference(MushafViewModel.KEY_WBW_SHOW_TRANSLATION))
-            assertEquals("false", engine.getPreference(MushafViewModel.KEY_WBW_SHOW_TRANSLITERATION))
-            assertEquals("false", engine.getPreference(MushafViewModel.KEY_SHOW_TRANSLATIONS_LIST))
+            // The reader reads these straight from the settings and the reading aids.
+            val settings = engine.getAppSettings()
+            assertEquals("list", settings.viewMode)
+            assertEquals("vertical", settings.scrollDirection)
+            assertEquals("fullscreen", settings.pageDesign)
+            assertEquals("bold", settings.arabicTextWeight)
+            assertTrue(settings.showThemes)
+            assertTrue(settings.showWbw)
+            val aids = engine.getReadingAidsForLanguage(FfiLanguageCode.EN)
+            assertFalse(aids.showTranslation)
+            assertTrue(aids.wbwShowTranslation)
+            assertFalse(aids.wbwShowTransliteration)
             assertEquals("rw1", engine.getPreference("reciter_pref:r1"))
             assertEquals("chosen-later", engine.getPreference("reciter_pref:r2"))
         }

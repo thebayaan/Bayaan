@@ -84,16 +84,19 @@ internal fun rememberSurahQcfCalligraphyGlyph(surah: SurahMeta?): String? {
             value = null
             return@produceState
         }
-        value = runCatching {
-            repository.getPageDecorations(
-                script = MushafScript.MADANI_1421,
-                rewayah = RewayahId.HAFS,
-                pageNumber = surah.startPage,
-            )?.surahBanners
+        // The name of 18 surahs is at the foot of the page before their first verse.
+        value = listOf(surah.startPage, surah.startPage - 1).filter { it > 0 }.firstNotNullOfOrNull { page ->
+            runCatching {
+                repository.getPageDecorations(
+                    script = MushafScript.MADANI_1421,
+                    rewayah = RewayahId.HAFS,
+                    pageNumber = page,
+                )
+            }.getOrNull()?.surahBanners
                 ?.firstOrNull { it.surahNumber.toInt() == surah.id }
                 ?.qcfCalligraphyChar
                 ?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        }
     }
     return glyph
 }
@@ -200,14 +203,13 @@ internal fun SurahCalligraphyLabel(
  *   `0.dp` shadow, `0.dp` tonal elevation, `1.dp` `text @ 10%` border — matching `develop-ref`
  *   `PlayerContent/index.tsx:337-347`, NO fake iOS Liquid Glass blur).
  * - Left `44.dp` circular Material ripple button (`ChevronDown` to dismiss).
- * - Center Surah QCF calligraphy (`surah-name-qcf.ttf` via Rust decorations), `"Queue"` when queue
- *   mode is active, or track title for non-Quran audio.
+ * - Center Surah QCF calligraphy (`surah-name-qcf.ttf` via Rust decorations), or track title for
+ *   non-Quran audio.
  * - Right `44.dp` circular Material ripple button (`MoreHorizontal` for player options).
  */
 @Composable
 fun PlayerHeaderOverlay(
     track: AudioTrack?,
-    showQueueTitle: Boolean,
     onClose: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -215,6 +217,9 @@ fun PlayerHeaderOverlay(
     optionsMenuEntries: List<BayaanMenuEntry> = emptyList(),
     onSelectOption: ((String) -> Unit)? = null,
     onDismissOptionsMenu: (() -> Unit)? = null,
+    showOptions: Boolean = true,
+    /** Replaces the title of a track that has no surah. */
+    title: String? = null,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -254,17 +259,6 @@ fun PlayerHeaderOverlay(
             )
 
             when {
-                showQueueTitle -> {
-                    Text(
-                        text = strings.get("player:panes.queue", fallback = "Queue"),
-                        style = type.style(16f, FontWeight.Bold),
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 200.dp),
-                    )
-                }
                 surah != null -> {
                     SurahCalligraphyLabel(
                         surah = surah,
@@ -276,7 +270,7 @@ fun PlayerHeaderOverlay(
                 }
                 else -> {
                     Text(
-                        text = track?.title.orEmpty(),
+                        text = title ?: track?.title.orEmpty(),
                         style = type.style(16f, FontWeight.Bold),
                         color = colors.text,
                         maxLines = 1,
@@ -288,7 +282,7 @@ fun PlayerHeaderOverlay(
             }
 
             val moreOptionsLabel = strings.get("player:a11y.moreOptions", fallback = "More options")
-            if (useTabletDropdown && onSelectOption != null && onDismissOptionsMenu != null) {
+            if (showOptions && useTabletDropdown && onSelectOption != null && onDismissOptionsMenu != null) {
                 BayaanAdaptiveOptionsHost(
                     expanded = optionsMenuExpanded,
                     onDismissRequest = onDismissOptionsMenu,
@@ -305,7 +299,7 @@ fun PlayerHeaderOverlay(
                         onClick = onOptions,
                     )
                 }
-            } else {
+            } else if (showOptions) {
                 HeaderCircleAction(
                     icon = BayaanIcon.MoreHorizontal,
                     contentDescription = moreOptionsLabel,
