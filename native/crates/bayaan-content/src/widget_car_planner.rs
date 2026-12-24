@@ -37,6 +37,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::adhkar::{
+    AdhkarSegmentKind, AdhkarTranslationSegmentKind, parse_adhkar_arabic_segments,
+    segment_adhkar_translation,
+};
+
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. Shell Identity, Tabs (5, NO Hifz, NO Khatmah) & 32 Registered Sheets
 // ═════════════════════════════════════════════════════════════════════════════
@@ -4098,25 +4103,97 @@ pub fn build_widget_content_document(input: &WidgetBundleInput) -> WidgetContent
     }
 }
 
+/// Replaces every innermost `open ... close` group with a space.
+fn replace_innermost_groups(text: &str, open: char, close: char) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut group_start = None;
+    for ch in text.chars() {
+        if ch == open {
+            group_start = Some(out.len());
+        } else if ch == close
+            && let Some(start) = group_start.take()
+        {
+            out.truncate(start);
+            out.push(' ');
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Drops `( )` and `[ ]` groups, innermost first, and tidies the whitespace they leave
+/// (`services/widgets/dhikrText.ts:withoutParentheticals`).
+fn without_parentheticals(text: &str) -> String {
+    let mut current = text.to_owned();
+    loop {
+        let next =
+            replace_innermost_groups(&replace_innermost_groups(&current, '(', ')'), '[', ']');
+        if next == current {
+            break;
+        }
+        current = next;
+    }
+    let mut out = String::with_capacity(current.len());
+    for word in current.split_whitespace() {
+        if !out.is_empty() && !word.starts_with([',', '.', ';', ':', '!', '?', '،']) {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// The dhikr itself: the `(( ))` segments of a row that opens with one, without narration,
+/// additions or counts (`services/widgets/dhikrText.ts:tasbeehDisplayText`).
+///
+/// A row with no `((` at all is already clean text (the built-in default dhikr) and is kept.
+fn tasbeeh_display_text(arabic: &str) -> Option<String> {
+    let text = arabic.trim();
+    if text.contains("((") && !text.starts_with("((") {
+        return None;
+    }
+    let dhikr = parse_adhkar_arabic_segments(text, &[])
+        .into_iter()
+        .filter(|segment| segment.kind == AdhkarSegmentKind::Dhikr)
+        .map(|segment| without_parentheticals(&segment.text))
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let dhikr =
+        dhikr.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '.' | '،' | ',' | ':'));
+    (!dhikr.is_empty()).then(|| dhikr.to_owned())
+}
+
+/// The translated dhikr without narration, counts or wrapping quotes
+/// (`services/widgets/dhikrText.ts:tasbeehTranslation`).
+fn tasbeeh_translation(translation: &str) -> Option<String> {
+    let dhikr = segment_adhkar_translation(translation)
+        .into_iter()
+        .filter(|segment| segment.kind == AdhkarTranslationSegmentKind::Dhikr)
+        .map(|segment| segment.text)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let cleaned = without_parentheticals(&dhikr);
+    let cleaned = cleaned.trim_matches(['‘', '’', '\'', '"']).trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
+}
+
 /// Filters seed adhkar into the Tasbeeh widget pick list (`buildCatalog.ts:tasbeehAdhkar`).
-/// Drops `repeat_count <= 1`, non-recited instruction ID `"114"`, empty text, and > 180 chars.
+/// Drops `repeat_count <= 1`, non-recited instruction ID `"114"`, rows that open with narration,
+/// and rows whose cleaned text is empty or > 180 chars.
 pub fn build_widget_tasbeeh_catalog(seed: &[PlannerDhikrCatalogInput]) -> Vec<WidgetCatalogDhikr> {
     seed.iter()
         .filter(|d| d.repeat_count > 1 && d.id != "114")
         .filter_map(|d| {
-            let trimmed = d.arabic.trim();
-            if trimmed.is_empty() || trimmed.chars().count() > WIDGET_MAX_DHIKR_CHARS {
+            let arabic = tasbeeh_display_text(&d.arabic)?;
+            if arabic.chars().count() > WIDGET_MAX_DHIKR_CHARS {
                 return None;
             }
             Some(WidgetCatalogDhikr {
                 id: d.id.clone(),
-                arabic: trimmed.to_owned(),
-                translation: d
-                    .translation
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned),
+                arabic,
+                translation: d.translation.as_deref().and_then(tasbeeh_translation),
                 repeat_count: d.repeat_count,
             })
         })

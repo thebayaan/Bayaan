@@ -6,6 +6,11 @@
 #[path = "../src/widget_car_planner.rs"]
 mod widget_car_planner;
 
+// @ai-start
+// The planner source included above reads `crate::adhkar`.
+use bayaan_content::adhkar;
+// @ai-end
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::PathBuf;
