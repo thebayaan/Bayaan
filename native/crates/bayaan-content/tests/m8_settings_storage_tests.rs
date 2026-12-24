@@ -1154,13 +1154,14 @@ fn m8_m2_deleting_bundled_ibn_kathir_transitions_catalog_state_to_available() {
     assert_eq!(ik_before.install_state, EditionInstallState::Available);
 
     // Import -> Bundled.
-    let ch1 = r#"{"tafsirs":[{"verse_key":"1:1","text":"<p>In the name of Allah</p>"}]}"#;
+    // @ai-start
+    // One surah of a chapter download no longer counts as installed, so import a whole edition.
+    let compact = r#"[{"s":1,"f":1,"t":1,"text":"<p>In the name of Allah</p>"}]"#;
     assert_eq!(
-        engine
-            .import_quran_com_chapter_json(&meta, 1, ch1, 5_000)
-            .ok(),
+        engine.import_compact_json_str(&meta, compact, 5_000).ok(),
         Some(1)
     );
+    // @ai-end
     let Ok(after_import) = engine.catalog(Some(LanguageCode::En)) else {
         panic!("catalog after import");
     };
@@ -1182,12 +1183,12 @@ fn m8_m2_deleting_bundled_ibn_kathir_transitions_catalog_state_to_available() {
     assert_eq!(ik_deleted.verse_count, 0);
 
     // Re-import -> Bundled again.
+    // @ai-start
     assert_eq!(
-        engine
-            .import_quran_com_chapter_json(&meta, 1, ch1, 6_000)
-            .ok(),
+        engine.import_compact_json_str(&meta, compact, 6_000).ok(),
         Some(1)
     );
+    // @ai-end
     let Ok(after_reimport) = engine.catalog(Some(LanguageCode::En)) else {
         panic!("catalog after reimport");
     };
