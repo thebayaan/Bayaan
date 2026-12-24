@@ -676,7 +676,12 @@ impl AudioCoordinator {
                 let caps = self.remote_capabilities();
                 // Exact `audio_contract_reference.json:666-668` (`LockScreenService.ts:120-154`) parity:
                 // title = "${listTitle} · ${position}", album = session.listTitle.
-                let title = if session.category_title.trim().is_empty() {
+                // The app may send the finished, localized title: a single dhikr is the only item
+                // in this queue, so its place in the list ('4 of 23') is not known here.
+                let app_title_prefix = format!("{} · ", session.category_title);
+                let title = if session.category_title.trim().is_empty()
+                    || track.title.starts_with(&app_title_prefix)
+                {
                     track.title.clone()
                 } else {
                     format!(
@@ -725,7 +730,8 @@ impl AudioCoordinator {
                     can_play: has_track && !self.main.is_actively_running(),
                     can_pause: has_track && self.main.is_actively_running(),
                     can_next: self.main.queue.can_next(policy),
-                    can_previous: self.main.queue.can_previous(policy) || self.main.position_ms > 0,
+                    // Previous restarts the track when nothing comes before it.
+                    can_previous: has_track,
                     can_seek: has_track && self.main.duration_ms > 0,
                     can_stop: has_track,
                 }
@@ -830,6 +836,8 @@ impl AudioCoordinator {
         }
 
         self.adhkar.session = Some(session);
+        // Every session starts without repeat; the app asks for it again (`startSession`).
+        self.adhkar.repeat_mode = RepeatMode::Off;
         self.adhkar.position_ms = 0;
         self.adhkar.error_message = None;
         self.adhkar.sync_duration_from_current_item();
@@ -963,6 +971,10 @@ impl AudioCoordinator {
             position_ms
         };
         channel.position_ms = clamped;
+        // Otherwise the next Play would start over instead of going on from here.
+        if channel.status == PlaybackStatus::Ended {
+            channel.status = PlaybackStatus::Paused;
+        }
         let mut effects = vec![AudioEffect::SeekToMs {
             source,
             position_ms: clamped,
@@ -1455,6 +1467,23 @@ impl AudioCoordinator {
         }
     }
 
+    /// Puts the `Main` player's speed and repeat mode back to their defaults and cancels the
+    /// sleep timer, whether or not a source is active (`playerStore.ts::cleanup`).
+    pub(crate) fn reset_playback_settings(&mut self) -> Vec<AudioEffect> {
+        self.sleep_timer.cancel();
+        self.main.repeat.set_from_mode(RepeatMode::Off);
+        self.main.playback_rate = DEFAULT_PLAYBACK_SPEED;
+        let mut effects = Vec::new();
+        if self.active_source == Some(AudioSourceKind::Main) {
+            effects.push(AudioEffect::SetPlaybackRate {
+                source: AudioSourceKind::Main,
+                rate: DEFAULT_PLAYBACK_SPEED,
+            });
+            self.push_lock_screen_update(&mut effects);
+        }
+        effects
+    }
+
     /// Advances a `Minutes` sleep timer by `elapsed_ms`.
     ///
     /// When the timer expires, pauses the active primary source and updates the lock screen.
@@ -1614,6 +1643,12 @@ impl AudioCoordinator {
         }
 
         let mut effects = vec![AudioEffect::Stop { source }];
+        // A player that was not asked to play has nothing to report (`handleSourceError`). The
+        // `Stop` empties it, so the next Play loads again and reports its own failure.
+        if self.failure_is_silent(source) {
+            self.mark_needs_reload(source);
+            return effects;
+        }
         self.last_error = Some(error_msg.clone());
 
         match source {
@@ -1668,6 +1703,16 @@ impl AudioCoordinator {
         }
 
         effects
+    }
+
+    /// Whether a load failure on `source` goes unreported: `Main` or `Adhkar` was not playing
+    /// or about to. A failed Mushaf load always hands the lock screen back and says so.
+    pub(crate) fn failure_is_silent(&self, source: AudioSourceKind) -> bool {
+        match source {
+            AudioSourceKind::Main => !self.main.is_actively_running(),
+            AudioSourceKind::Adhkar => !self.adhkar.is_actively_running(),
+            AudioSourceKind::Mushaf | AudioSourceKind::Ambient => false,
+        }
     }
 
     /// Handles end-of-track completion on `source`.
@@ -1739,6 +1784,11 @@ impl AudioCoordinator {
 
         match decision {
             RepeatDecision::RepeatCurrent => {
+                // The native player still holds the finished track, so it is rewound rather than
+                // loaded (and streamed) again (`handleTrackEnd`).
+                if !self.primary_channel(source).must_load_to_play() {
+                    return self.seek_and_resume_source(source, 0);
+                }
                 let channel = self.primary_channel_mut(source);
                 channel.position_ms = 0;
                 channel.status = PlaybackStatus::Loading;
@@ -1798,19 +1848,6 @@ impl AudioCoordinator {
 
     fn on_adhkar_track_ended(&mut self) -> Vec<AudioEffect> {
         let mut effects = Vec::new();
-        if self.sleep_timer.on_surah_ended() {
-            // Not `Ended`: the app stores advance Play-All on it.
-            self.adhkar.status = PlaybackStatus::Paused;
-            self.adhkar.position_ms = 0;
-            // The native player sits at the end of the file, where Resume is silent.
-            self.adhkar.needs_reload = true;
-            effects.push(AudioEffect::Pause {
-                source: AudioSourceKind::Adhkar,
-            });
-            self.push_lock_screen_update(&mut effects);
-            return effects;
-        }
-
         let Some(session) = self.adhkar.session.as_mut() else {
             return effects;
         };
@@ -1907,9 +1944,12 @@ impl AudioCoordinator {
                 if channel.status == PlaybackStatus::Ended {
                     channel.position_ms = 0;
                     // A finished surah goes on to what follows it; after the last one the queue
-                    // starts again (`playerStore.ts::play`).
+                    // starts again (`playerStore.ts::play`). A repeated surah or range stays on it.
                     if source == AudioSourceKind::Main
-                        && channel.repeat.policy() != RepeatPolicy::SingleTrack
+                        && matches!(
+                            channel.repeat.policy(),
+                            RepeatPolicy::Off | RepeatPolicy::All
+                        )
                     {
                         let next = channel.queue.current_index() + 1;
                         let index = if next < channel.queue.len() { next } else { 0 };
@@ -2239,8 +2279,14 @@ impl AudioCoordinator {
                         });
                     }
                     self.push_lock_screen_update(&mut effects);
-                } else if channel.position_ms > 0 {
+                } else if channel.position_ms > 0
+                    || (source == AudioSourceKind::Main && channel.queue.current_track().is_some())
+                {
                     channel.position_ms = 0;
+                    // As after a seek, a finished track is a paused one again.
+                    if channel.status == PlaybackStatus::Ended {
+                        channel.status = PlaybackStatus::Paused;
+                    }
                     effects.push(AudioEffect::SeekToMs {
                         source,
                         position_ms: 0,
