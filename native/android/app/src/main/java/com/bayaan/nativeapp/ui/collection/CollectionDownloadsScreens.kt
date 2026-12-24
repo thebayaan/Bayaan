@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +59,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 /**
@@ -86,6 +88,10 @@ fun DownloadsScreen(
     onDeleteReciterDownloads: (reciterId: String) -> Unit,
     onDeleteAllDownloads: () -> Unit,
     modifier: Modifier = Modifier,
+    nowPlaying: CollectionNowPlaying = CollectionNowPlaying(),
+    menu: CollectionTrackMenuCallbacks = CollectionTrackMenuCallbacks(),
+    lovedTracks: List<ResolvedLovedTrack> = state.lovedTracks,
+    isOffline: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -171,6 +177,7 @@ fun DownloadsScreen(
                             onPause = { onPauseTask(task.taskId) },
                             onResume = { onResumeTask(task.taskId) },
                             onCancel = { onCancelTask(task.taskId) },
+                            isOffline = isOffline,
                         )
                     }
                     item(key = "active_downloads_spacer") {
@@ -219,37 +226,39 @@ fun DownloadsScreen(
 
                             is ResolvedDownloadsRow.SingleTrack -> {
                                 val track = row.track
-                                val rewayahAndStyle = buildList {
-                                    track.rewayahDisplayName?.takeIf { it.isNotBlank() }?.let(::add)
-                                    track.styleKey?.let { key ->
-                                        val label = strings.get(key)
-                                        if (label != key) add(label)
-                                    }
-                                }.joinToString(" • ").takeIf { it.isNotBlank() }
-
-                                val actions = listOf(
-                                    CollectionOptionAction(
-                                        label = strings.get("sheets:options.playNow", "Play Now"),
-                                        icon = BayaanIcon.Play,
-                                        onClick = { onPlaySingleDownload(track) },
-                                    ),
-                                    CollectionOptionAction(
-                                        label = strings.get("sheets:options.addToQueue", "Add to Queue"),
-                                        icon = BayaanIcon.Queue,
-                                        onClick = { onQueueDownload(track) },
-                                    ),
-                                    CollectionOptionAction(
-                                        label = strings.get("sheets:options.goToReciter", "Go to Reciter"),
-                                        vectorIcon = CollectionProfileIconFilled,
-                                        onClick = { onOpenReciter(track.reciterId) },
-                                    ),
-                                    CollectionOptionAction(
-                                        label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
-                                        icon = BayaanIcon.Trash,
-                                        destructive = true,
-                                        onClick = { deletingSingle = track },
-                                    ),
+                                val rewayahAndStyle =
+                                    rewayahStyleLabel(strings, track.rewayahDisplayName, track.styleKey)
+                                val ref = track.toTrackRef()
+                                val isCurrent = nowPlaying.isCurrent(
+                                    null, track.reciterId, track.surahNumber, track.rewayatId,
                                 )
+                                val actions = buildList {
+                                    add(
+                                        CollectionOptionAction(
+                                            label = strings.get("sheets:options.playNow", "Play Now"),
+                                            icon = BayaanIcon.Play,
+                                            onClick = { onPlaySingleDownload(track) },
+                                        ),
+                                    )
+                                    addAll(
+                                        collectionTrackActions(
+                                            strings = strings,
+                                            ref = ref,
+                                            menu = menu,
+                                            isLoved = isLovedCollectionTrack(lovedTracks, ref),
+                                            onQueue = { onQueueDownload(track) },
+                                            onGoToReciter = { onOpenReciter(track.reciterId) },
+                                        ),
+                                    )
+                                    add(
+                                        CollectionOptionAction(
+                                            label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
+                                            icon = BayaanIcon.Trash,
+                                            destructive = true,
+                                            onClick = { deletingSingle = track },
+                                        ),
+                                    )
+                                }
                                 CollectionTrackRow(
                                     surahNumber = track.surahNumber,
                                     title = track.surahName,
@@ -263,6 +272,9 @@ fun DownloadsScreen(
                                     onClick = { onPlaySingleDownload(track) },
                                     surahGlyphFont = surahGlyphFont,
                                     reciterLookupName = track.reciterLookupName,
+                                    isCurrent = isCurrent,
+                                    isPlaying = isCurrent && nowPlaying.isPlaying,
+                                    nowPlayingPalette = nowPlaying.palette,
                                 )
                             }
                         }
@@ -448,6 +460,7 @@ fun ActiveDownloadTaskCard(
     onResume: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    isOffline: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -455,15 +468,20 @@ fun ActiveDownloadTaskCard(
     val accent = CollectionCategoryId.DOWNLOADS.tintColor
 
     val statusText = when (task.state) {
-        DownloadState.PENDING -> strings.get("common:status.loading", "Loading…")
+        DownloadState.PENDING -> if (isOffline) {
+            strings.get("common:status.offline", "You're offline")
+        } else {
+            strings.get("common:status.loading", "Loading…")
+        }
         DownloadState.DOWNLOADING, DownloadState.VERIFYING -> strings.format(
             key = "sheets:options.downloading",
             params = mapOf("percent" to strings.formatNumber(task.percent)),
             fallback = "${strings.formatNumber(task.percent)}%",
         )
         DownloadState.PAUSED -> strings.get("player:reciterProfile.downloadAll.stoppedTitle", "Download Stopped")
-        DownloadState.FAILED -> task.errorMessage?.takeIf { it.isNotBlank() }
-            ?: strings.get("common:status.error", "Something went wrong")
+        DownloadState.FAILED -> strings.get(
+            if (isOffline) "sheets:options.downloadOfflineHint" else "sheets:options.downloadFailedHint",
+        )
         DownloadState.COMPLETED -> strings.get("common:status.downloaded", "Downloaded")
         DownloadState.CANCELLED -> strings.get("sheets:playlistContext.partialTitle", "Download Incomplete")
     }
@@ -501,7 +519,8 @@ fun ActiveDownloadTaskCard(
                     text = secondLine,
                     style = Bayaan.type.style(12f, FontWeight.Normal),
                     color = if (task.state == DownloadState.FAILED) colors.error else colors.textSecondary,
-                    maxLines = 1,
+                    // The failure hint is a sentence.
+                    maxLines = if (task.state == DownloadState.FAILED) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -648,6 +667,10 @@ fun ReciterDownloadsScreen(
     onDeleteAllForReciter: () -> Unit,
     modifier: Modifier = Modifier,
     reciterLookupName: String? = null,
+    nowPlaying: CollectionNowPlaying = CollectionNowPlaying(),
+    menu: CollectionTrackMenuCallbacks = CollectionTrackMenuCallbacks(),
+    lovedTracks: List<ResolvedLovedTrack> = emptyList(),
+    isOffline: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -806,6 +829,7 @@ fun ReciterDownloadsScreen(
                             onPause = { onPauseTask(task.taskId) },
                             onResume = { onResumeTask(task.taskId) },
                             onCancel = { onCancelTask(task.taskId) },
+                            isOffline = isOffline,
                         )
                     }
                 }
@@ -827,12 +851,18 @@ fun ReciterDownloadsScreen(
                     }
                 } else {
                     items(downloads, key = { it.uniqueKey }) { dl ->
+                        val isCurrent = nowPlaying.isCurrent(null, dl.reciterId, dl.surahNumber, dl.rewayatId)
                         ReciterDownloadedSurahRow(
                             download = dl,
                             surahGlyphFont = surahGlyphFont,
                             onPlay = { onPlayFromDownload(dl) },
                             onQueue = { onQueueDownload(dl) },
                             onRemove = { deletingSingle = dl },
+                            menu = menu,
+                            isLoved = isLovedCollectionTrack(lovedTracks, dl.toTrackRef()),
+                            isCurrent = isCurrent,
+                            isPlaying = isCurrent && nowPlaying.isPlaying,
+                            nowPlayingPalette = nowPlaying.palette,
                         )
                     }
                 }
@@ -888,6 +918,11 @@ private fun ReciterDownloadedSurahRow(
     onPlay: () -> Unit,
     onQueue: () -> Unit,
     onRemove: () -> Unit,
+    menu: CollectionTrackMenuCallbacks = CollectionTrackMenuCallbacks(),
+    isLoved: Boolean = false,
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
+    nowPlayingPalette: List<String> = emptyList(),
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -895,36 +930,42 @@ private fun ReciterDownloadedSurahRow(
     val glyph = remember(download.surahNumber) { collectionSurahGlyph(download.surahNumber) }
     var showLongPressSheet by remember { mutableStateOf(false) }
 
-    val detailSubtitle = buildList {
-        download.rewayahDisplayName?.takeIf { it.isNotBlank() }?.let(::add)
-        download.styleKey?.let { key ->
-            val styleLabel = strings.get(key)
-            if (styleLabel != key) add(styleLabel)
-        }
-    }.joinToString(" • ")
+    val detailSubtitle = rewayahStyleLabel(strings, download.rewayahDisplayName, download.styleKey).orEmpty()
 
-    val actions = listOf(
-        CollectionOptionAction(
-            label = strings.get("sheets:options.playNow", "Play Now"),
-            icon = BayaanIcon.Play,
-            onClick = onPlay,
-        ),
-        CollectionOptionAction(
-            label = strings.get("sheets:options.addToQueue", "Add to Queue"),
-            icon = BayaanIcon.Queue,
-            onClick = onQueue,
-        ),
-        CollectionOptionAction(
-            label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
-            icon = BayaanIcon.Trash,
-            destructive = true,
-            onClick = onRemove,
-        ),
-    )
+    val actions = buildList {
+        add(
+            CollectionOptionAction(
+                label = strings.get("sheets:options.playNow", "Play Now"),
+                icon = BayaanIcon.Play,
+                onClick = onPlay,
+            ),
+        )
+        addAll(
+            collectionTrackActions(
+                strings = strings,
+                ref = download.toTrackRef(),
+                menu = menu,
+                isLoved = isLoved,
+                onQueue = onQueue,
+            ),
+        )
+        add(
+            CollectionOptionAction(
+                label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
+                icon = BayaanIcon.Trash,
+                destructive = true,
+                onClick = onRemove,
+            ),
+        )
+    }
+    val nowPlayingState = strings.get("player:queue.nowPlaying", "Now Playing")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (isCurrent) Modifier.semantics { stateDescription = nowPlayingState } else Modifier,
+            )
             .combinedClickable(
                 role = Role.Button,
                 onClick = onPlay,
@@ -960,10 +1001,15 @@ private fun ReciterDownloadedSurahRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val titleStyle = Bayaan.type.style(14f, FontWeight.SemiBold)
                 Text(
                     text = download.surahName,
-                    style = Bayaan.type.style(14f, FontWeight.SemiBold),
-                    color = colors.text,
+                    style = if (isCurrent) {
+                        activeSurahTitleStyle(titleStyle, download.surahNumber.coerceIn(1, 114))
+                    } else {
+                        titleStyle
+                    },
+                    color = if (isCurrent) Color.Unspecified else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -997,6 +1043,11 @@ private fun ReciterDownloadedSurahRow(
             actions = actions,
             iconTint = colors.text,
             iconSize = 18.dp,
+            indicator = if (isCurrent) {
+                { CollectionNowPlayingBars(isPlaying, nowPlayingPalette) }
+            } else {
+                null
+            },
         )
     }
 

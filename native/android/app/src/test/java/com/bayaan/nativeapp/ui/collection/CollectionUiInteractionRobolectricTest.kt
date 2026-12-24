@@ -1,6 +1,31 @@
 package com.bayaan.nativeapp.ui.collection
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithTag
+import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadType
+import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.uploads.UserUpload
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -19,29 +44,38 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -50,8 +84,12 @@ import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.RewayahId as FfiRewayahId
+import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
@@ -269,8 +307,11 @@ class CollectionUiInteractionRobolectricTest {
                 0,
                 composeRule.onAllNodesWithText("Highlight (", substring = true).fetchSemanticsNodes().size,
             )
-            // Tap the Warsh 2:255 bookmark card
-            composeRule.onNodeWithText("2:255").performClick()
+            // @ai-start
+            // Tap the Warsh bookmark card: Hafs 2:255 is Warsh 2:253-254, and is labelled so.
+            assertEquals(0, countOf("2:255"))
+            composeRule.onNodeWithText("2:253\u2013254").performClick()
+            // @ai-end
             composeRule.waitForIdle()
 
             assertEquals(listOf(VerseKey(2, 255)), openedVerses)
@@ -280,6 +321,9 @@ class CollectionUiInteractionRobolectricTest {
                 FfiRewayahId.WARSH,
                 session.nativeEngine.engine.getAppSettings().rewayah,
             )
+            // @ai-start
+            assertTrue(ShadowToast.getTextOfLatestToast().contains("Opening in"))
+            // @ai-end
         }
     }
 
@@ -1021,6 +1065,904 @@ class CollectionUiInteractionRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("No downloads for this reciter").assertIsDisplayed()
             flaky.close()
+        }
+    }
+
+    @Test
+    fun savedVerseOfTheActiveRewayahOpensWithoutAToast() {
+        withHarness("ui_bookmark_same_rewayah") { session, controller, i18n, fontProvider ->
+            runBlocking { controller.addFlatBookmark(2, 255) }
+            ShadowToast.reset()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Bookmarks)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("2:255").performClick()
+            composeRule.waitForIdle()
+            assertEquals(0, ShadowToast.shownToastCount())
+        }
+    }
+
+    @Test
+    fun savedVerseWithoutANumberInItsRewayahShowsItsHafsReference() {
+        withHarness("ui_hafs_reference") { session, controller, i18n, fontProvider ->
+            runBlocking {
+                controller.addFlatBookmark(1, 1, rewayahId = FfiRewayahId.WARSH)
+                controller.addFlatBookmark(1, 7, rewayahId = FfiRewayahId.WARSH)
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Bookmarks)
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, countOf("Hafs 1:1"))
+            assertEquals(1, countOf("1:6–7"))
+        }
+    }
+
+    @Composable
+    private fun NotesOnly(state: CollectionUiState, onUpdateNote: suspend (String, String) -> Boolean = { _, _ -> true }) {
+        NotesScreen(
+            state = state,
+            showBack = true,
+            onBack = {},
+            onOpenVerse = {},
+            onCreateNote = { _, _, _, _ -> true },
+            onUpdateNote = onUpdateNote,
+            onDeleteNote = {},
+        )
+    }
+
+    @Test
+    fun openedNoteShowsItsVerseAndFocusesTheField() {
+        withHarness("ui_note_verse") { session, controller, i18n, fontProvider ->
+            runBlocking { controller.addMultiVerseNote(1, 1, 1, "mercy") }
+            val note = controller.uiState.value.notes.single()
+            val state = controller.uiState.value
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) { NotesOnly(state) }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("mercy").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals("On the card and in the editor", 2, countOf(note.arabicPreview))
+            composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h380dp-xhdpi")
+    fun saveButtonStaysVisibleInASmallWindow() {
+        withHarness("ui_note_small") { session, controller, i18n, fontProvider ->
+            val state = controller.uiState.value
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) { NotesOnly(state) }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Note").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Write your note here...")
+                .performTextInput((1..8).joinToString("\n") { "line $it" })
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Save Note").assertIsDisplayed().assertHeightIsAtLeast(40.dp)
+        }
+    }
+
+    private fun assertEditorAfterUpdate(testName: String, saved: Boolean) {
+        withHarness(testName) { session, controller, i18n, fontProvider ->
+            runBlocking { controller.addMultiVerseNote(1, 1, 1, "old") }
+            ShadowToast.reset()
+            val state = controller.uiState.value
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    NotesOnly(state, onUpdateNote = { _, _ -> saved })
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("old").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("new text")
+            composeRule.onNodeWithText("Update Note").performClick()
+            composeRule.waitForIdle()
+            assertEquals(if (saved) 0 else 1, countOf("new text"))
+            assertEquals(if (saved) null else "Something went wrong", ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
+    fun editorStaysOpenWhenTheNoteIsNotSaved() = assertEditorAfterUpdate("ui_note_unsaved", saved = false)
+
+    @Test
+    fun editorClosesWhenTheNoteIsSaved() = assertEditorAfterUpdate("ui_note_saved", saved = true)
+
+    @Test
+    fun warshNoteEditorOffersWarshVerses() {
+        withHarness("ui_note_warsh") { session, controller, i18n, fontProvider ->
+            session.nativeEngine.engine.updateAppSettings(appSettingsPatch(rewayah = FfiRewayahId.WARSH))
+            runBlocking { controller.refreshAll() }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Notes)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Note").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, composeRule.onAllNodesWithText("· Warsh", substring = true).fetchSemanticsNodes().size)
+            composeRule.onNodeWithText("Write your note here...").performTextInput("x")
+            composeRule.onNodeWithText("Save Note").performClick()
+            composeRule.waitForIdle()
+
+            val note = controller.uiState.value.notes.single()
+            assertEquals(FfiRewayahId.WARSH, note.rewayahId)
+            assertEquals("1:2", note.verseKey)
+            assertEquals(1, countOf("1:1"))
+        }
+    }
+
+    @Test
+    fun emptyBookmarksShowTheTitleOnceAndNoCount() {
+        withHarness("ui_empty_bookmarks") { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    BookmarksScreen(
+                        state = CollectionUiState(isLoading = false),
+                        showBack = true,
+                        onBack = {},
+                        onOpenVerse = {},
+                        onOpenPage = {},
+                        onRemoveBookmark = {},
+                        onChangeHighlightColor = { _, _ -> },
+                        onRemoveHighlight = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, countOf("Bookmarks"))
+            assertEquals(0, countOf("0 bookmarks"))
+            composeRule.onNodeWithText("No bookmarks yet").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun emptyNotesShowTheTitleOnceAndKeepAddNote() {
+        withHarness("ui_empty_notes") { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) { NotesOnly(CollectionUiState(isLoading = false)) }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, countOf("Notes"))
+            assertEquals(0, countOf("0 notes"))
+            composeRule.onNodeWithText("No notes yet").assertIsDisplayed()
+            composeRule.onNodeWithText("Add Note").assertIsDisplayed()
+            val barBottom = composeRule.onNodeWithText("Notes").getUnclippedBoundsInRoot().bottom
+            assertTrue(composeRule.onNodeWithText("Add Note").getUnclippedBoundsInRoot().top > barBottom)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun tabletSheetClosesOnATapOutsideTheCardOnly() {
+        withHarness("ui_tablet_sheet_outside") { session, _, i18n, fontProvider ->
+            var dismissed = 0
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CollectionAdaptiveSheet(onDismiss = { dismissed++ }, title = "Card") {}
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Card").performTouchInput { click() }
+            composeRule.waitForIdle()
+            assertEquals(0, dismissed)
+            composeRule.onAllNodes(isRoot()).onLast().performTouchInput { click(Offset(5f, height - 5f)) }
+            composeRule.waitForIdle()
+            assertEquals(1, dismissed)
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    private class RecordingPlayerBridge(
+        private val delegate: InMemoryPlayerBridge = InMemoryPlayerBridge(),
+    ) : PlayerBridge by delegate {
+        val commands = mutableListOf<AudioCommand>()
+
+        override fun dispatch(command: AudioCommand) {
+            commands += command
+        }
+
+        val queues: List<Pair<List<Int?>, Int>>
+            get() = commands.filterIsInstance<AudioCommand.LoadQueue>()
+                .map { load -> load.tracks.map { it.surah } to load.startIndex }
+    }
+
+    /** Newest first: a row of a reciter who left the catalogue above surahs 18 and 36. */
+    private fun playlistWithAGoneReciter(controller: RustCollectionController): String = runBlocking {
+        val reciter = controller.uiState.value.catalogReciters.first { r ->
+            r.rewayat.any { 18u.toUShort() in it.surahList && 36u.toUShort() in it.surahList }
+        }
+        val playlist = controller.createPlaylist("Mixed", "#6366F1")!!
+        controller.addTrackToPlaylist(playlist.id, 36, reciter.id, null)
+        controller.addTrackToPlaylist(playlist.id, 18, reciter.id, null)
+        controller.addTrackToPlaylist(playlist.id, 1, "gone-reciter", null)
+        playlist.id
+    }
+
+    @Composable
+    private fun PlayerScreen(
+        session: StagedRustSession,
+        controller: RustCollectionController,
+        bridge: PlayerBridge,
+        destination: CollectionDestination,
+    ) {
+        CollectionScreen(
+            repository = session.repository,
+            onOpenVerse = {},
+            onOpenPage = {},
+            playerBridge = bridge,
+            collectionController = controller,
+            engineProvider = { session.nativeEngine.engine },
+            documentsDir = session.documentsDir,
+            initialDestination = destination,
+        )
+    }
+
+    @Test
+    fun tappingAPlaylistRowPlaysThatSurahWhenARowAboveCannotPlay() {
+        withHarness("ui_playlist_queue") { session, controller, i18n, fontProvider ->
+            val playlistId = playlistWithAGoneReciter(controller)
+            val bridge = RecordingPlayerBridge()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    PlayerScreen(session, controller, bridge, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue(countOf("gone-reciter") == 0)
+
+            composeRule.onNodeWithText("Unknown Reciter").performClick()
+            composeRule.waitForIdle()
+            assertTrue(bridge.commands.isEmpty())
+
+            composeRule.onNodeWithText("18. Al-Kahf").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf<Pair<List<Int?>, Int>>(listOf<Int?>(18, 36) to 0), bridge.queues)
+
+            bridge.commands.clear()
+            composeRule.onNodeWithText("36. Ya-Sin").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf<Pair<List<Int?>, Int>>(listOf<Int?>(18, 36) to 1), bridge.queues)
+
+            bridge.commands.clear()
+            composeRule.onNodeWithContentDescription("Play").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf<Pair<List<Int?>, Int>>(listOf<Int?>(18, 36) to 0), bridge.queues)
+        }
+    }
+
+    @Test
+    fun rowOfAGoneReciterOffersNoDownload() {
+        withHarness("ui_playlist_gone_download") { session, controller, i18n, fontProvider ->
+            val playlist = runBlocking {
+                controller.createPlaylist("Gone", "#6366F1")!!.also {
+                    controller.addTrackToPlaylist(it.id, 1, "gone-reciter", null)
+                }
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlist.id))
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Unknown Reciter").performTouchInput { longClick() }
+            composeRule.waitForIdle()
+
+            assertEquals(1, countOf("Remove from Playlist"))
+            assertEquals(0, countOf("Download"))
+            assertEquals(0, countOf("Go to Reciter"))
+        }
+    }
+
+    @Test
+    fun lovedListLeavesOutGoneRecitersAndPlaysTheTappedRow() {
+        withHarness("ui_loved_gone") { session, controller, i18n, fontProvider ->
+            runBlocking {
+                val reciter = controller.uiState.value.catalogReciters.first { r ->
+                    r.rewayat.any { 18u.toUShort() in it.surahList }
+                }
+                controller.toggleLovedRecitation(18, reciter.id, null)
+                controller.toggleLovedRecitation(1, "gone-reciter", null)
+                controller.toggleLovedRecitation(2, reciter.id, null, "deleted-upload")
+            }
+            val bridge = RecordingPlayerBridge()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    PlayerScreen(session, controller, bridge, CollectionDestination.Loved)
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, countOf("1. Al-Fatihah"))
+            assertTrue(countOf("2 surahs") > 0)
+
+            composeRule.onNodeWithText("18. Al-Kahf").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf<Pair<List<Int?>, Int>>(listOf<Int?>(18) to 0), bridge.queues)
+
+            bridge.commands.clear()
+            composeRule.onNodeWithContentDescription("Play").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf<Pair<List<Int?>, Int>>(listOf<Int?>(18) to 0), bridge.queues)
+        }
+    }
+
+    @Test
+    fun addSurahSheetHidesSurahsThePickedReciterNeverRecorded() {
+        withHarness("ui_add_surah_recorded") { session, controller, i18n, fontProvider ->
+            val playlist = runBlocking { controller.createPlaylist("Partial", "#6366F1")!! }
+            val state = controller.uiState.value
+            val preselected = state.catalogReciters.first()
+            val recorded = surahsRecordedBy(state.surahs, preselected)
+            val missing = state.surahs.first { it !in recorded && it.id.toInt() > 20 }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlist.id))
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Surah").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Search surahs...").performTextInput(missing.id.toString())
+            composeRule.waitForIdle()
+
+            assertEquals(0, countOf(missing.name))
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    private class CountingScheduler : DownloadWorkScheduler {
+        val enqueued = mutableListOf<String>()
+
+        override fun enqueue(
+            spec: DownloadSpec,
+            title: String,
+            requireUnmetered: Boolean,
+            initialDelayMs: Long,
+            policy: DownloadEnqueuePolicy,
+            subtitle: String,
+        ) {
+            enqueued += spec.taskId
+        }
+
+        override fun cancel(taskId: String) = Unit
+    }
+
+    private fun executorFor(session: StagedRustSession, scheduler: DownloadWorkScheduler) = BayaanDownloadExecutor(
+        engineProvider = { session.nativeEngine.engine },
+        documentsDir = session.documentsDir,
+        cachesDir = File(session.documentsDir, "test-cache").apply { mkdirs() },
+        scheduler = scheduler,
+        okHttpClient = OkHttpClient(),
+        engineEvents = session.nativeEngine.engineEvents,
+        ioDispatcher = Dispatchers.Unconfined,
+    )
+
+    private fun goOnline() {
+        val manager = ApplicationProvider.getApplicationContext<Context>()
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val capabilities = ShadowNetworkCapabilities.newInstance()
+        Shadows.shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        Shadows.shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        Shadows.shadowOf(manager).setNetworkCapabilities(manager.activeNetwork, capabilities)
+    }
+
+    private fun RustCollectionController.playlistOf(name: String, surahs: IntRange): Pair<String, String> =
+        runBlocking {
+            val reciter = uiState.value.catalogReciters.first { r ->
+                r.rewayat.any { stream -> surahs.all { it.toUShort() in stream.surahList } }
+            }
+            val rewayat = reciter.rewayat.first { stream -> surahs.all { it.toUShort() in stream.surahList } }
+            val playlist = createPlaylist(name, "#6366F1")!!
+            surahs.forEach { addTrackToPlaylist(playlist.id, it, reciter.id, rewayat.id) }
+            playlist.id to reciter.id
+        }
+
+    private fun openPlaylistMenu(name: String) {
+        composeRule.onNodeWithContentDescription("More options for $name").performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun upload(id: String, surah: Int?, fileName: String) = FfiUserUpload(
+        id = id,
+        localPath = "$id.mp3",
+        originalFilename = fileName,
+        title = null,
+        reciterId = null,
+        customReciterId = null,
+        surahNumber = surah?.toUShort(),
+        startVerse = null,
+        endVerse = null,
+        durationMs = 1_000uL,
+        uploadType = surah?.let { FfiUserUploadType.SURAH },
+        category = null,
+        rewayah = null,
+        style = null,
+        recordingType = null,
+        isPersonal = true,
+        createdAtMs = 1L,
+        updatedAtMs = 1L,
+    )
+
+    private val nowPlayingRows =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Now Playing")
+
+    @Test
+    fun uploadRowsAreNumberedOnlyWhenFiledAsASurah() {
+        withHarness("ui_upload_rows") { session, controller, i18n, fontProvider ->
+            val playlist = runBlocking { controller.createPlaylist("Mine", "#6366F1")!! }
+            runBlocking {
+                listOf(upload("filed", 2, "rec_0032.m4a"), upload("plain", null, "rec_0033.m4a")).forEach {
+                    session.nativeEngine.engine.upsertUserUpload(it)
+                    controller.addTrackToPlaylist(playlist.id, it.surahNumber?.toInt() ?: 1, "upload", null, it.id)
+                }
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlist.id))
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("2. Al-Baqarah").assertIsDisplayed()
+            composeRule.onNodeWithText("rec_0033").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun leavingCollectionDuringAPlaylistDownloadStillQueuesEverySurah() {
+        withHarness("ui_download_leave") { session, controller, i18n, fontProvider ->
+            val scheduler = CountingScheduler()
+            val executor = executorFor(session, scheduler)
+            val dispatcher = StandardTestDispatcher()
+            val slow = RustCollectionController(
+                engineProvider = { session.nativeEngine.engine },
+                documentsDir = session.documentsDir,
+                downloadExecutor = executor,
+                ioDispatcher = dispatcher,
+            )
+            val (playlistId, _) = controller.playlistOf("Ten", 1..10)
+            var shown by mutableStateOf(true)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    if (shown) Screen(session, slow, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            settle(dispatcher)
+            openPlaylistMenu("Ten")
+            composeRule.onNodeWithText("Download Playlist").performClick()
+            composeRule.waitForIdle()
+            assertEquals(0, scheduler.enqueued.size)
+
+            shown = false
+            composeRule.waitForIdle()
+            settle(dispatcher)
+
+            assertEquals(10, scheduler.enqueued.size)
+            slow.close()
+            executor.close()
+        }
+    }
+
+    @Test
+    fun aPlaylistDownloadShowsItsProgressAndReportsFailure() {
+        withHarness("ui_download_feedback") { session, controller, i18n, fontProvider ->
+            goOnline()
+            val scheduler = CountingScheduler()
+            val executor = executorFor(session, scheduler)
+            val downloading = RustCollectionController(
+                engineProvider = { session.nativeEngine.engine },
+                documentsDir = session.documentsDir,
+                downloadExecutor = executor,
+                engineEvents = session.nativeEngine.engineEvents,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            val (playlistId, _) = controller.playlistOf("One", 1..1)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, downloading, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            openPlaylistMenu("One")
+            composeRule.onNodeWithText("Download Playlist").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Downloading playlist...", ShadowToast.getTextOfLatestToast())
+            openPlaylistMenu("One")
+            composeRule.onNodeWithText("0 of 1 item").assertIsDisplayed().assertIsNotEnabled()
+
+            executor.onWorkerFailed(scheduler.enqueued.single(), "http_error", "HTTP 422", 422)
+            composeRule.waitForIdle()
+
+            assertTrue(ShadowToast.getTextOfLatestToast().startsWith("Download Failed\n"))
+            assertEquals(0, countOf("0 of 1 item"))
+            downloading.close()
+            executor.close()
+        }
+    }
+
+    @Test
+    fun downloadingASurahAgainResumesItsPausedTask() {
+        withHarness("ui_download_resume") { session, controller, i18n, fontProvider ->
+            goOnline()
+            val scheduler = CountingScheduler()
+            val executor = executorFor(session, scheduler)
+            val downloading = RustCollectionController(
+                engineProvider = { session.nativeEngine.engine },
+                documentsDir = session.documentsDir,
+                downloadExecutor = executor,
+                engineEvents = session.nativeEngine.engineEvents,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            val (playlistId, _) = controller.playlistOf("Paused", 1..1)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, downloading, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            fun downloadRow() {
+                composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText("Download").performClick()
+                composeRule.waitForIdle()
+            }
+            downloadRow()
+            executor.pause(scheduler.enqueued.single())
+            composeRule.waitForIdle()
+
+            downloadRow()
+
+            assertEquals(2, scheduler.enqueued.size)
+            assertEquals(DownloadState.PENDING, executor.tasks.value.values.single().state)
+            downloading.close()
+            executor.close()
+        }
+    }
+
+    @Test
+    fun downloadMessagesFollowTheOutcome() {
+        withHarness("ui_download_messages") { session, _, i18n, fontProvider ->
+            lateinit var strings: BayaanStrings
+            composeRule.setContent { TestShell(session, i18n, fontProvider) { strings = LocalBayaanStrings.current } }
+            composeRule.waitForIdle()
+            fun title(downloaded: Int, failed: Int, cancelled: Int, kind: CollectionDownloadKind) = messageFor(
+                DownloadBatchOutcome.Finished(downloaded, failed, cancelled),
+                kind,
+                "Al-Kahf",
+                offline = false,
+                strings = strings,
+            )?.title
+            val playlist = CollectionDownloadKind.PLAYLIST
+            val loved = CollectionDownloadKind.LOVED
+            val single = CollectionDownloadKind.SINGLE
+            assertEquals("Download Complete", title(2, 0, 0, playlist))
+            assertEquals("Download Incomplete", title(1, 1, 0, playlist))
+            assertEquals("Download Failed", title(0, 2, 0, playlist))
+            assertEquals("Download Complete", title(2, 0, 0, loved))
+            assertEquals("Download Finished", title(1, 1, 0, loved))
+            assertEquals("Download Error", title(0, 1, 0, loved))
+            assertEquals("Couldn't download Al-Kahf", title(0, 1, 0, single))
+            assertNull(title(1, 0, 0, single))
+            assertNull(title(0, 0, 2, playlist))
+            assertNull(title(1, 0, 1, loved))
+        }
+    }
+
+    private fun failedTask() = ActiveSurahDownloadTask(
+        taskId = "surah:r:w:018", title = "Al-Kahf", subtitle = "Reciter", reciterId = "r", surahNumber = 18,
+        state = DownloadState.FAILED, bytesDone = 0L, bytesTotal = null,
+        errorMessage = "exhausted 3 attempts (network_io)",
+    )
+
+    private fun assertCardText(testName: String, language: LanguageCode, task: ActiveSurahDownloadTask, offline: Boolean, text: String) {
+        withHarness(testName, language) { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider, language = language) {
+                    ActiveDownloadTaskCard(task = task, onPause = {}, onResume = {}, onCancel = {}, isOffline = offline)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(text, substring = true).assertIsDisplayed()
+            assertEquals(0, composeRule.onAllNodesWithText("network_io", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aFailedDownloadShowsAHintNotTheEngineError() = assertCardText(
+        "ui_failed_card", LanguageCode.EN, failedTask(), false, "Check your internet connection and try again.",
+    )
+
+    @Test
+    fun aFailedDownloadShowsTheHintInArabic() {
+        withHarness("ui_failed_card_ar", LanguageCode.AR) { session, _, i18n, fontProvider ->
+            lateinit var hint: String
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider, language = LanguageCode.AR) {
+                    hint = LocalBayaanStrings.current.get("sheets:options.downloadFailedHint")
+                    ActiveDownloadTaskCard(task = failedTask(), onPause = {}, onResume = {}, onCancel = {})
+                }
+            }
+            composeRule.waitForIdle()
+            assertFalse(hint.startsWith("Check"))
+            composeRule.onNodeWithText(hint, substring = true).assertIsDisplayed()
+            assertEquals(0, composeRule.onAllNodesWithText("network_io", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aWaitingDownloadSaysOfflineWithoutANetwork() = assertCardText(
+        "ui_offline_card", LanguageCode.EN, failedTask().copy(state = DownloadState.PENDING), true, "You're offline",
+    )
+
+    @Test
+    fun onlyThePlayingRowIsMarked() {
+        withHarness("ui_now_playing") { session, controller, i18n, fontProvider ->
+            val (playlistId, reciterId) = controller.playlistOf("Playing", 1..3)
+            runBlocking {
+                session.nativeEngine.engine.upsertUserUpload(upload("mine", null, "my take.m4a"))
+                controller.addTrackToPlaylist(playlistId, 1, "upload", null, "mine")
+            }
+            val playing = AudioTrack(
+                id = "x", source = AudioSourceKind.MAIN, title = "", subtitle = "", artist = "",
+                url = "https://x", surah = 2, reciterId = reciterId,
+            )
+            var bridge by mutableStateOf<PlayerBridge>(
+                InMemoryPlayerBridge(PlayerUiState(currentTrack = playing, status = PlaybackStatus.PLAYING)),
+            )
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    PlayerScreen(session, controller, bridge, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNode(nowPlayingRows).assertTextContains("2. Al-Baqarah")
+            assertEquals(1, composeRule.onAllNodesWithTag("collection_now_playing", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+            bridge = InMemoryPlayerBridge(
+                PlayerUiState(currentTrack = playing.copy(id = UserUpload.trackIdFor("mine"))),
+            )
+            composeRule.waitForIdle()
+            composeRule.onNode(nowPlayingRows).assertTextContains("my take")
+        }
+    }
+
+    @Test
+    fun aRowMenuShowsTheRunningDownload() {
+        withHarness("ui_row_progress") { session, controller, i18n, fontProvider ->
+            val (playlistId, reciterId) = controller.playlistOf("Busy", 1..1)
+            val tracks = runBlocking { controller.loadPlaylistTracks(playlistId) }
+            val task = failedTask().copy(
+                reciterId = reciterId,
+                surahNumber = 1,
+                state = DownloadState.DOWNLOADING,
+                bytesDone = 40L,
+                bytesTotal = 100L,
+                errorMessage = null,
+            )
+            val state = controller.uiState.value.copy(activeDownloads = listOf(task))
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    PlaylistDetailScreen(
+                        playlistId = playlistId, state = state, tracks = tracks, showBack = true, onBack = {},
+                        onPlayTracks = { _, _ -> }, onShuffleTracks = {}, onQueueTrack = {},
+                        onAddTrack = { _, _, _ -> }, onRemoveTrack = {}, onReorderTracks = {},
+                        onDownloadTrack = {}, onDownloadPlaylist = {}, onUpdatePlaylist = { _, _ -> },
+                        onDeletePlaylist = {}, onOpenReciter = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, composeRule.onAllNodesWithTag("track_download_progress", useUnmergedTree = true).fetchSemanticsNodes().size)
+            composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Downloading 40%").assertIsNotEnabled()
+            assertEquals(0, countOf("Download"))
+        }
+    }
+
+    @Test
+    fun aPlaylistRowMenuOffersLoveCollectionShareAndAboutTheSurah() {
+        withHarness("ui_row_menu") { session, controller, i18n, fontProvider ->
+            val (playlistId, _) = controller.playlistOf("Menu", 18..18)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            fun openRow() {
+                composeRule.onNodeWithText("18. Al-Kahf").performTouchInput { longClick() }
+                composeRule.waitForIdle()
+            }
+            openRow()
+            listOf(
+                "Play Now", "Add to Loved", "Download", "Add to Queue", "Add to Collection", "Share",
+                "Go to Reciter", "Learn About Surah", "Remove from Playlist",
+            ).forEach { assertEquals(it, 1, countOf(it)) }
+
+            composeRule.onNodeWithText("Add to Loved").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(18), controller.uiState.value.lovedTracks.map { it.surahNumber })
+
+            openRow()
+            assertEquals(1, countOf("Remove from Loved"))
+            composeRule.onNodeWithText("Add to Collection").performClick()
+            // The sheet reads the playlists off the main thread.
+            composeRule.waitUntil(5_000) { countOf("Your Playlists") == 1 }
+        }
+    }
+
+    @Test
+    fun aLovedRowMenuRemovesFromLovedOnce() {
+        withHarness("ui_loved_menu") { session, controller, i18n, fontProvider ->
+            val reciter = controller.uiState.value.catalogReciters.first { r ->
+                r.rewayat.any { 18u.toUShort() in it.surahList }
+            }
+            runBlocking { controller.toggleLovedRecitation(18, reciter.id, null) }
+            val style = controller.uiState.value.lovedTracks.single()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Loved)
+                }
+            }
+            composeRule.waitForIdle()
+            assertNotNull(style.styleKey)
+            assertEquals(1, composeRule.onAllNodesWithText("${style.rewayahDisplayName} \u2022 ", substring = true).fetchSemanticsNodes().size)
+            composeRule.onNodeWithText("18. Al-Kahf").performTouchInput { longClick() }
+            composeRule.waitForIdle()
+            listOf("Add to Collection", "Share", "Learn About Surah", "Remove from Loved")
+                .forEach { assertEquals(it, 1, countOf(it)) }
+
+            composeRule.onNodeWithText("Remove from Loved").performClick()
+            composeRule.waitForIdle()
+            assertTrue(controller.uiState.value.lovedTracks.isEmpty())
+        }
+    }
+
+    @Test
+    fun aDownloadedRowMenuHasNoShareAndNoDownload() {
+        withHarness("ui_downloaded_menu") { session, controller, i18n, fontProvider ->
+            val reciter = controller.uiState.value.catalogReciters.first { it.rewayat.isNotEmpty() }
+            File(session.documentsDir, "a.mp3").writeBytes(ByteArray(16) { 1 })
+            session.nativeEngine.engine.upsertDownloadedSurah(
+                FfiDownloadedSurah(reciter.id, reciter.rewayat.first().id, 1u, "a.mp3", 16uL, 1L),
+            )
+            runBlocking { controller.refreshAll() }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.ReciterDownloads(reciter.id))
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Al-Fatihah").performTouchInput { longClick() }
+            composeRule.waitForIdle()
+
+            listOf("Add to Loved", "Add to Queue", "Add to Collection", "Learn About Surah", "Remove Download")
+                .forEach { assertEquals(it, 1, countOf(it)) }
+            assertEquals(0, countOf("Share"))
+            assertEquals(0, countOf("Download"))
+        }
+    }
+
+    @Test
+    fun aTickedReciterIsSavedAtOnce() {
+        withHarness("ui_fav_picker") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.FavoriteReciters)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Reciters").performClick()
+            composeRule.waitForIdle()
+            val reciter = controller.uiState.value.catalogReciters.first()
+            val row = hasText(reciter.name) and isToggleable()
+            fun saved() = session.nativeEngine.engine.listFavoriteReciters().map { it.reciterId }
+
+            composeRule.onNode(row).assertIsOff().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(row).assertIsOn()
+            assertEquals(listOf(reciter.id), saved())
+
+            composeRule.onNode(row).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(row).assertIsOff()
+            assertEquals(emptyList<String>(), saved())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp-xhdpi")
+    fun theFavouritePickerKeepsDoneOnAShortScreen() {
+        withHarness("ui_fav_short") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.FavoriteReciters)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Reciters").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Done").assertIsDisplayed().assertHeightIsAtLeast(40.dp)
+        }
+    }
+
+    @Test
+    fun aNoteOnADistantVerseIsTypedNotStepped() {
+        withHarness("ui_note_range") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Notes)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Note").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("note_surah_picker").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Search surahs...").performTextInput("Baqar")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Al-Baqarah").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("From 1").performTextInput("255")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("To 255").assertExists()
+            composeRule.onNodeWithText("Write your note here...").performTextInput("Kursi")
+            composeRule.onNodeWithText("Save Note").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf("2:255"), controller.uiState.value.notes.single().verseKeys)
+        }
+    }
+
+    @Test
+    fun holdingPlusKeepsStepping() {
+        withHarness("ui_note_hold") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Notes)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Note").performClick()
+            composeRule.waitForIdle()
+            val plus = composeRule.onAllNodesWithText("+").onFirst()
+
+            composeRule.mainClock.autoAdvance = false
+            plus.performTouchInput { down(center) }
+            composeRule.mainClock.advanceTimeBy(1_200)
+            plus.performTouchInput { up() }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            // Al-Fatihah has 7 verses; the hold runs From to its end.
+            composeRule.onNodeWithContentDescription("From 7").assertExists()
+
+            // The hold ended on a disabled button. The next click, here one without a press as
+            // TalkBack sends it, is a step of its own.
+            composeRule.onAllNodesWithText("−").onFirst().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("From 6").assertExists()
+            plus.performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("From 7").assertExists()
         }
     }
     // @ai-end
