@@ -348,7 +348,8 @@ public struct AmbientSoundsPopoverContentView: View {
 /// `origin/develop/components/popovers/ToolPopovers.tsx`:
 /// - On iPad (`horizontalSizeClass == .regular`): presents a native `.popover` at **`400pt` width**
 ///   and **`70%` window height** hosting `MushafSettingsSheetView`.
-/// - On iPhone (`horizontalSizeClass != .regular`): invokes `onFallbackPress` to present a `.sheet`.
+/// - On iPhone, also a large one in landscape, and in a narrow iPad window: invokes `onFallbackPress` to
+///   present a `.sheet` (`useNativePopover.ts`).
 public struct ReadingSettingsPopover<TriggerLabel: View>: View {
     public static var popoverWidth: CGFloat { 400 }
     public static var popoverHeightFraction: CGFloat { 0.70 }
@@ -385,10 +386,16 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
 
     private var usesNativePopover: Bool {
         #if os(iOS)
-        return horizontalSizeClass == .regular
+        return BayaanScale.isTablet && horizontalSizeClass == .regular
         #else
         return true
         #endif
+    }
+
+    /// 70% of the window and at least 480pt, but never taller than the window has room for.
+    static func popoverHeight(windowHeight: CGFloat) -> CGFloat {
+        let preferred = max(480, (windowHeight * popoverHeightFraction).rounded())
+        return min(preferred, max(0, windowHeight - 100))
     }
 
     public static func resolvedPopoverHeight() -> CGFloat {
@@ -401,7 +408,7 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
                 .compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }
                 .first
             ?? 1024
-        return max(480, (windowHeight * popoverHeightFraction).rounded())
+        return popoverHeight(windowHeight: windowHeight)
         #else
         return 640
         #endif
