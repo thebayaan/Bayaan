@@ -124,10 +124,9 @@ public struct HomeView: View {
     @State private var lovedSurahRecords: [FavoriteSurahRecord] = []
     @State private var lovedUploadPrefIds: Set<String> = []
     @State private var refreshFeedTask: Task<Void, Never>?
-    @State private var refreshFeedGeneration: UInt64 = 0
+    @State private var feedRefresh = HomeFeedRefreshState()
     @State private var isRandomLoading = false
     @State private var isScreenActive = true
-    @State private var needsFeedRefreshOnAppear = false
     @State private var cardOptionsRequest: HomeCardOptionsRequest?
     @State private var showAdhkarSessionOptions = false
     @State private var addToPlaylistRequest: HomeAddToPlaylistRequest?
@@ -245,9 +244,9 @@ public struct HomeView: View {
                                 }
                             }
                         } else {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 80)
+                            HomeFeedPlaceholderView(hasFailed: feedRefresh.hasFailed, engine: engine) {
+                                scheduleRefreshFeed()
+                            }
                         }
 
                         Spacer(minLength: 120)
@@ -310,12 +309,13 @@ public struct HomeView: View {
             isScreenActive = true
             coordinator.hydrateIfNeeded(engine: engine)
             coordinator.dropStaleSession(engine: engine, player: player)
-            if feed == nil || needsFeedRefreshOnAppear {
+            if feed == nil || feedRefresh.isPending {
                 scheduleRefreshFeed()
             }
         }
         .onDisappear {
             isScreenActive = false
+            feedRefresh.suspend()
             refreshFeedTask?.cancel()
             refreshFeedTask = nil
         }
@@ -345,34 +345,8 @@ public struct HomeView: View {
         }
     }
 
-    private struct CollectionReactivityToken: Equatable {
-        let historyCount: Int
-        let latestHistoryId: String?
-        let favoriteReciterIds: Set<String>
-        let playlistsFingerprint: [String]
-        let lovedTrackIds: [String]
-        let uploadsFingerprint: [String]
-    }
-
-    private var collectionReactivityToken: CollectionReactivityToken {
-        guard let store = collectionStore else {
-            return CollectionReactivityToken(
-                historyCount: 0,
-                latestHistoryId: nil,
-                favoriteReciterIds: [],
-                playlistsFingerprint: [],
-                lovedTrackIds: [],
-                uploadsFingerprint: []
-            )
-        }
-        return CollectionReactivityToken(
-            historyCount: store.listeningHistory.count,
-            latestHistoryId: store.listeningHistory.first?.id,
-            favoriteReciterIds: store.favoriteReciterIds,
-            playlistsFingerprint: store.playlists.map { "\($0.id):\($0.name):\($0.items.count):\($0.updatedAtMs)" },
-            lovedTrackIds: store.lovedTracks.map(\.id),
-            uploadsFingerprint: store.uploads.map { "\($0.id):\($0.title):\($0.reciterId ?? ""):\($0.customReciterId ?? ""):\($0.surahId ?? 0)" }
-        )
+    private var collectionReactivityToken: HomeCollectionReactivityToken {
+        HomeCollectionReactivityToken(store: collectionStore)
     }
 
     // MARK: - 12 `branding.js` Shelf Renderer
@@ -792,13 +766,11 @@ public struct HomeView: View {
 
     private func scheduleRefreshFeed() {
         guard isScreenActive else {
-            needsFeedRefreshOnAppear = true
+            feedRefresh.postpone()
             return
         }
-        needsFeedRefreshOnAppear = false
         refreshFeedTask?.cancel()
-        refreshFeedGeneration &+= 1
-        let generation = refreshFeedGeneration
+        let generation = feedRefresh.start()
         refreshFeedTask = Task { @MainActor in
             await refreshFeed(generation: generation)
         }
@@ -868,7 +840,8 @@ public struct HomeView: View {
             return (built, recents, rMap, sMap, favs, uploadMap, loved, lovedUploadPrefs)
         }.value
 
-        guard !Task.isCancelled, generation == refreshFeedGeneration else { return }
+        // A failed load keeps the shelves that are on screen.
+        guard feedRefresh.finish(generation: generation, loaded: result.feed != nil) else { return }
         feed = result.feed
         recentEntries = result.recents
         recitersById = result.reciters
@@ -1465,10 +1438,10 @@ public struct HomeView: View {
                     rewayahId: input.rewayatId,
                     timestampSec: nil
                 )
-                BayaanSystemSharePresenter.presentURL(url, title: "\(input.surahName ?? localizedSurahNumber(surahId)) — \(input.reciterName)")
+                BayaanSystemSharePresenter.presentURL(url)
             } else {
                 let url = engine.shareReciterUrl(slug: slug)
-                BayaanSystemSharePresenter.presentURL(url, title: input.reciterName)
+                BayaanSystemSharePresenter.presentURL(url)
             }
 
         case .remove:
