@@ -2188,11 +2188,50 @@ pub fn plan_delete_reciter_downloads(
 
 /// Plans deletion of ALL downloads across every reciter
 /// (`DownloadsScreen` / `StorageScreen` -> "Remove All Downloads").
+///
+/// Also plans surah files in the documents root that no row records. Older Android builds left
+/// such partial files behind; the storage screen counts them as downloads, and nothing else
+/// removes them. Files with any other name, and files in subdirectories, are left alone.
 pub fn plan_delete_all_downloads(
     downloads: &[DownloadedSurah],
     documents_dir: &Path,
 ) -> DownloadDeletePlan {
-    build_delete_plan(downloads.to_vec(), documents_dir)
+    let mut plan = build_delete_plan(downloads.to_vec(), documents_dir);
+    let planned: HashSet<&str> = plan.paths_to_delete.iter().map(String::as_str).collect();
+    let mut unrecorded: Vec<(String, u64)> = std::fs::read_dir(documents_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(is_surah_filename))
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((path_to_string(&entry.path()), meta.len()))
+        })
+        .filter(|(path, _)| !planned.contains(path.as_str()))
+        .collect();
+    unrecorded.sort();
+    for (path, bytes) in unrecorded {
+        plan.paths_to_delete.push(path);
+        plan.reclaimed_bytes = plan.reclaimed_bytes.saturating_add(bytes);
+    }
+    plan
+}
+
+/// True for the name [`offline_surah_filename`] gives a downloaded surah:
+/// `{001..=114}_{reciterId}[_{rewayatId}].mp3`.
+fn is_surah_filename(name: &str) -> bool {
+    let Some((number, ids)) = name
+        .strip_suffix(".mp3")
+        .and_then(|stem| stem.split_once('_'))
+    else {
+        return false;
+    };
+    number.len() == 3
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && number
+            .parse::<u16>()
+            .is_ok_and(|surah| (1..=114).contains(&surah))
+        && !ids.is_empty()
 }
 
 fn build_delete_plan(records: Vec<DownloadedSurah>, documents_dir: &Path) -> DownloadDeletePlan {
