@@ -4,10 +4,12 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiTasbeehReconciliationReport
 import com.bayaan.core.ffi.FfiUnifiedAudioTransition
@@ -21,6 +23,7 @@ import com.bayaan.core.models.PlaybackStatus
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.media.BayaanAudioRuntime
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.widget.adhkar.AdhkarWidget
 import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayWidget
 import com.bayaan.nativeapp.widget.bayaannow.BayaanNowWidget
@@ -666,12 +669,17 @@ object BayaanWidgetSyncManager {
 
         for (reciterId in requests.reciterIds) {
             if (reciterId in cachedReciterSet) continue
-            val url = reciterUrlProvider?.invoke(reciterId)
-                ?: runCatching { eng.getReciter(reciterId)?.imageUrl }.getOrNull()
-                ?: continue
+            val reciter = runCatching { eng.getReciter(reciterId) }.getOrNull()
+            val url = reciterUrlProvider?.invoke(reciterId) ?: reciter?.imageUrl?.takeIf { it.isNotBlank() }
             val fileName = runCatching { eng.widgetReciterArtworkFilename(reciterId) }
                 .getOrDefault("reciter-$reciterId.jpg")
-            if (cacheSingleArtwork(app, url, fileName, nowMs)) {
+            // The catalogue may name no image: the portrait bundled with the app stands in.
+            val cached = when {
+                url != null -> cacheSingleArtwork(app, url, fileName, nowMs)
+                reciter != null -> cacheBundledPortrait(app, reciter, fileName)
+                else -> false
+            }
+            if (cached) {
                 cachedReciterSet.add(reciterId)
                 newlyCached++
             }
@@ -683,6 +691,21 @@ object BayaanWidgetSyncManager {
             cachedReciters = cachedReciterSet,
         )
         return newlyCached
+    }
+
+    private fun cacheBundledPortrait(
+        context: Context,
+        reciter: FfiCatalogReciter,
+        fileName: String,
+    ): Boolean {
+        if (!artworkInFlight.add(fileName)) return false
+        return try {
+            ReciterPortraitAssets.loadLocalBitmap(context, reciter.name, reciter.slug)
+                ?.let { ArtworkStore.cacheBitmap(context, it.asAndroidBitmap(), fileName) }
+                ?: false
+        } finally {
+            artworkInFlight.remove(fileName)
+        }
     }
 
     private fun cacheSingleArtwork(

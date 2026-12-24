@@ -6,6 +6,14 @@ public protocol BayaanDownloadsBridge: AnyObject, Sendable {
 
     func upsertDownloadedSurah(_ download: DownloadedSurahModel) throws
 
+    /// The download that plays this recitation, or nil when it has to be streamed.
+    /// `rewayatId` may be a stream id or slug. Play the returned row's own `localPath`.
+    func findDownloadForPlayback(
+        reciterId: String,
+        surahNumber: UInt16,
+        rewayatId: String?
+    ) throws -> DownloadedSurahModel?
+
     @discardableResult
     func removeDownloadedSurah(
         reciterId: String,

@@ -1773,7 +1773,11 @@ public final class BayaanWidgetSyncBridge {
     private func playWidgetPlaylist(playlistId: String, itemId: String?, player: BayaanAudioPlayer) {
         let playlists = (try? engine.listPlaylists()) ?? []
         guard let playlist = playlists.first(where: { $0.id == playlistId }) else { return }
-        let items = (try? engine.listPlaylistTracks(playlistId: playlist.id)) ?? []
+        // The database lists newest first; the widget shows ascending, with ties in database order.
+        let items = ((try? engine.listPlaylistTracks(playlistId: playlist.id)) ?? [])
+            .enumerated()
+            .sorted { ($0.element.orderIndex, $0.offset) < ($1.element.orderIndex, $1.offset) }
+            .map(\.element)
         guard !items.isEmpty else { return }
         let hasUploads = items.contains { $0.userRecitationId?.isEmpty == false }
         let uploads = hasUploads ? ((try? engine.listUserUploads()) ?? []) : []

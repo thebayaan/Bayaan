@@ -641,14 +641,18 @@ class CarPlaybackExecutor(
     }
 
     /**
-     * The rewayah the snapshot used for the top reciter's system playlists: the one last listened
-     * to, else the fullest. It must hold every surah of [shownSurahIds].
+     * The rewayah of the top reciter's system playlists: the one the snapshot names, whose surahs
+     * its rows list. Without one that holds every surah of [shownSurahIds], as when the catalogue
+     * has changed since, the one last listened to, else the fullest.
      */
     private fun topRewayah(
         snapshot: FfiCarSnapshot,
         reciter: FfiCatalogReciter,
         shownSurahIds: List<UShort>,
     ): FfiCatalogRewayahStream? {
+        reciter.rewayat
+            .firstOrNull { rw -> rw.id == snapshot.topRewayatId && shownSurahIds.all { rw.holds(it) } }
+            ?.let { return it }
         val candidates = reciter.rewayat
             .filter { rw -> shownSurahIds.all { rw.holds(it) } }
             .ifEmpty { reciter.rewayat }
@@ -703,10 +707,16 @@ class CarPlaybackExecutor(
     private fun playResume(recitationId: String?, player: PlayerBridge): Boolean {
         val uploadId = recitationId?.takeIf { it.isNotBlank() }
         val uploads = playableUploads()
-        val entry = resumableEntry(uploadId, uploads)
-            ?: return uploadId == null && playRandom(player)
-
         val loaded = loadedMainTrack(player)
+        val entry = resumableEntry(uploadId, uploads)
+        if (entry == null) {
+            if (uploadId != null) return false
+            // With nothing remembered, what is already loaded is all there is to resume.
+            if (loaded == null) return playRandom(player)
+            player.dispatch(AudioCommand.Play)
+            return true
+        }
+
         if (entry.isUserUpload) {
             val upload = uploads.first { it.id == entry.userRecitationId }
             val isLoaded = loaded != null && extractUploadId(loaded.id) == upload.id
@@ -813,7 +823,7 @@ class CarPlaybackExecutor(
         private const val SURAH_COUNT: Int = 114
 
         /** How much history the Rust snapshot reads. */
-        private const val HISTORY_LIMIT: UInt = 50u
+        private const val HISTORY_LIMIT: UInt = 500u
 
         /** Reciter id of history entries for uploads without a reciter, as on the Uploads screen. */
         private const val UPLOAD_RECITER_ID: String = "upload"

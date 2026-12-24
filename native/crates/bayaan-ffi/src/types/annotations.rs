@@ -3,6 +3,7 @@
 use bayaan_db::{
     AnnotatedHighlight, AnnotationBatchBookmark, AnnotationBatchChanges, AnnotationBatchHighlight,
     CollectionCounts, FlatBookmark, MultiVerseNote, ReciterRemapReport, SurahAnnotationsBundle,
+    UnitAnnotationMarks,
 };
 use bayaan_models::RewayahId;
 
@@ -220,6 +221,33 @@ impl From<SurahAnnotationsBundle> for FfiSurahAnnotationsBundle {
             bookmarks: b.bookmarks.into_iter().map(Into::into).collect(),
             notes: b.notes.into_iter().map(Into::into).collect(),
             highlights: b.highlights.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Annotations marking one verse of the shown rewayah. Removing a mark from the verse takes every
+/// key of its list in [`FfiAnnotationBatchChanges`].
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiUnitAnnotationMarks {
+    /// `"S:A"` in the shown rewayah's own numbering.
+    pub unit_key: String,
+    /// `verse_key` of every bookmark row marking the verse.
+    pub bookmark_row_keys: Vec<String>,
+    /// `verse_key` of every highlight row marking the verse.
+    pub highlight_row_keys: Vec<String>,
+    /// The colour to show.
+    pub highlight_color: Option<FfiHighlightColor>,
+    pub note_ids: Vec<String>,
+}
+
+impl From<UnitAnnotationMarks> for FfiUnitAnnotationMarks {
+    fn from(m: UnitAnnotationMarks) -> Self {
+        Self {
+            unit_key: m.unit_key,
+            bookmark_row_keys: m.bookmark_row_keys,
+            highlight_row_keys: m.highlight_row_keys,
+            highlight_color: m.highlight_color.map(Into::into),
+            note_ids: m.note_ids,
         }
     }
 }

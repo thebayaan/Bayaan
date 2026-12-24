@@ -934,6 +934,62 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(player.playbackState.activeSource, .adhkar)
     }
 
+    // MARK: - Reciters pane order and translation footnotes
+
+    @MainActor
+    func testReciterPaneFollowsTheReciterPageSortAndView() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let surahs = engine.surahs().filter { [1, 2, 114].contains($0.id) }
+
+        func listed(_ sort: SurahBrowseSortOption, _ viewMode: SurahBrowseViewMode) -> (ids: [UInt16], headers: Int) {
+            let rows = TabletReciterPaneQueue.listRows(of: surahs, sort: sort, viewMode: viewMode, engine: engine)
+            let ids = TabletReciterPaneQueue.listedSurahs(rows, from: surahs).map(\.id)
+            let headers = rows.filter { row in
+                if case .juzHeader = row { return true }
+                return false
+            }.count
+            return (ids, headers)
+        }
+
+        XCTAssertEqual(listed(.asc, .list).ids, [1, 2, 114])
+        XCTAssertEqual(listed(.asc, .list).headers, 2)
+        XCTAssertEqual(listed(.desc, .list).ids, [114, 2, 1])
+        XCTAssertEqual(listed(.revelation, .list).ids, [1, 114, 2])
+        XCTAssertEqual(listed(.revelation, .list).headers, 0)
+        XCTAssertEqual(listed(.asc, .card).headers, 0)
+        XCTAssertEqual(listed(.desc, .card).ids, [114, 2, 1])
+        // Cards go two to a row.
+        XCTAssertEqual(TabletReciterPaneQueue.listRows(of: surahs, sort: .asc, viewMode: .card, engine: engine).count, 2)
+    }
+
+    @MainActor
+    func testReciterPaneMarksASurahOnlyInTheRecitationThatPlays() {
+        let track = mainTrack(surah: 2)
+        func isCurrent(_ surah: UInt16, _ reciterId: String?, _ rewayatId: String?) -> Bool {
+            TabletReciterPaneQueue.isCurrent(track, surah: surah, reciterId: reciterId, rewayatId: rewayatId)
+        }
+
+        XCTAssertTrue(isCurrent(2, "panes-reciter", "panes-hafs"))
+        XCTAssertFalse(isCurrent(2, "panes-reciter", "panes-warsh"))
+        XCTAssertFalse(isCurrent(2, "another-reciter", "panes-hafs"))
+        XCTAssertFalse(isCurrent(3, "panes-reciter", "panes-hafs"))
+    }
+
+    @MainActor
+    func testEveryFootnoteMarkerIsANamedVoiceOverAction() {
+        let text = NSMutableAttributedString(string: "a")
+        for (number, id) in [("1", "12"), ("2", "13")] {
+            text.append(NSAttributedString(string: "[\(number)]", attributes: [PlayerTranslationFootnotes.idKey: id]))
+            text.append(NSAttributedString(string: " b"))
+        }
+
+        let english = PlayerTranslationFootnotes.actions(in: text, name: "Footnote", language: .en)
+        XCTAssertEqual(english.map(\.title), ["Footnote 1", "Footnote 2"])
+        XCTAssertEqual(english.map(\.footnoteId), ["12", "13"])
+        let arabic = PlayerTranslationFootnotes.actions(in: text, name: "حاشية", language: .ar)
+        XCTAssertEqual(arabic.map(\.title), ["حاشية ١", "حاشية ٢"])
+    }
+
     @MainActor
     private func loads(in backend: ListeningPanesRecordingBackend) -> [String] {
         backend.recordedEffects.compactMap { effect in

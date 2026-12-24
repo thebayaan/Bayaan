@@ -5,14 +5,16 @@ import Foundation
 extension UniFfiBayaanEngine {
     public func listCustomReciters() throws -> [BayaanCoreModels.CustomReciterRecord] {
         try mapError {
-            try rawEngine.listCustomReciters().map { item in
-                BayaanCoreModels.CustomReciterRecord(
-                    id: item.id,
-                    name: item.name,
-                    imageUri: item.imageUri,
-                    createdAtMs: item.createdAtMs
-                )
-            }
+            try rawEngine.listCustomReciters().map { $0.toCoreModel() }
+        }
+    }
+
+    public func searchCustomReciters(
+        query: String,
+        limit: UInt32
+    ) throws -> [BayaanCoreModels.CustomReciterRecord] {
+        try mapError {
+            try rawEngine.searchCustomReciters(query: query, limit: limit).map { $0.toCoreModel() }
         }
     }
 

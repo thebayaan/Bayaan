@@ -105,6 +105,8 @@ public struct VerseByVerseRowItem: Identifiable, Hashable, Sendable {
     public let showBismillah: Bool
     /// True for unnumbered Fatiha Basmala (`1:0`) in Medinan/Basran counts (Warsh/Qalun/Duri/Susi).
     public let isUnnumberedBasmala: Bool
+    /// Hafs verses of the row that the rewayah divides; each takes a note under the translations.
+    public let sharedTranslations: [SharedHafsVerse]
 
     public init(
         rowKey: String? = nil,
@@ -123,7 +125,8 @@ public struct VerseByVerseRowItem: Identifiable, Hashable, Sendable {
         transliteration: String = "",
         isSurahStart: Bool,
         showBismillah: Bool,
-        isUnnumberedBasmala: Bool = false
+        isUnnumberedBasmala: Bool = false,
+        sharedTranslations: [SharedHafsVerse] = []
     ) {
         self.rowKey = rowKey ?? (isUnnumberedBasmala ? "basmala-\(verseKey.surah)" : verseKey.keyString)
         self.verseKey = verseKey
@@ -142,6 +145,7 @@ public struct VerseByVerseRowItem: Identifiable, Hashable, Sendable {
         self.isSurahStart = isSurahStart
         self.showBismillah = showBismillah
         self.isUnnumberedBasmala = isUnnumberedBasmala
+        self.sharedTranslations = sharedTranslations
     }
 }
 
@@ -443,6 +447,8 @@ public final class MushafReaderStore {
     public private(set) var activeWordPosition: UInt16?
     public private(set) var searchHighlightedVerse: VerseKey?
     public private(set) var searchHighlightedWordPosition: UInt16?
+    /// Every word position of the flashed Hafs verse to mark: the words a search matched, or the one named.
+    public private(set) var searchHighlightedWords: Set<UInt16> = []
     /// The words (`MushafWord.id`) of the flashed verse of a non-Hafs rewayah, which `searchHighlightedVerse`
     /// (its Hafs verse) cannot tell apart from its neighbours.
     public private(set) var searchHighlightedWordIds: ClosedRange<UInt32>?
@@ -800,6 +806,22 @@ public final class MushafReaderStore {
     public func activeReciterName(for language: LanguageCode) -> String {
         let cached = availableReciters.first(where: { $0.reciterId == activeReciterId })?.name
         return reciterDisplayName(for: activeReciterId, fallbackName: cached, language: language)
+    }
+
+    /// The note under a translation of a Hafs verse that the shown rewayah divides.
+    public func sharedTranslationNote(_ verse: SharedHafsVerse) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            "native:verseUnits.sharedTranslation",
+            params: [
+                TranslationParam(key: "hafs", value: verse.hafsKey.keyString),
+                TranslationParam(key: "rewayah", value: localizedShortRewayahLabel(rewayah)),
+                TranslationParam(key: "verses", value: SharedHafsVerse.list(verse.unitKeys, language: language)),
+            ],
+            engine: engine,
+            language: language,
+            en: "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}.",
+            ar: "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+        )
     }
 
     /// Resolves the localized short label for a bundled rewayah using bundled `content:rewayah.short.*` keys.
@@ -1976,27 +1998,30 @@ public final class MushafReaderStore {
         }
     }
 
-    /// Deep-links to `verseKey`, turns to its page, and flashes a search highlight band (`3.5s`).
-    public func highlightSearchResult(verseKey: VerseKey, wordPosition: UInt16? = nil) {
+    /// Deep-links to `verseKey`, turns to its page, and flashes the verse for 3 s (RN `WORD_FLASH_MS`).
+    /// `flashWords` are the words a search matched; they flash with the verse.
+    public func highlightSearchResult(verseKey: VerseKey, wordPosition: UInt16? = nil, flashWords: [UInt16] = []) {
         listSurahJump = nil
         jumpToVerse(verseKey, openActionsSheet: false)
         searchHighlightedVerse = verseKey
         searchHighlightedWordPosition = wordPosition
+        searchHighlightedWords = Set(flashWords).union(wordPosition.map { [$0] } ?? [])
         searchHighlightedWordIds = nil
         searchHighlightNonce &+= 1
         searchFlashTask?.cancel()
         searchFlashTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, let self else { return }
             self.searchHighlightedVerse = nil
             self.searchHighlightedWordPosition = nil
+            self.searchHighlightedWords = []
             self.searchHighlightedWordIds = nil
         }
     }
 
     /// Opens and flashes one verse in the numbering of the rewayah on screen.
-    func openSearchTarget(_ target: MushafVerseTarget) {
-        highlightSearchResult(verseKey: target.pageVerseKey)
+    func openSearchTarget(_ target: MushafVerseTarget, flashWords: [UInt16] = []) {
+        highlightSearchResult(verseKey: target.pageVerseKey, flashWords: flashWords)
         searchHighlightedWordIds = target.wordIds
     }
 

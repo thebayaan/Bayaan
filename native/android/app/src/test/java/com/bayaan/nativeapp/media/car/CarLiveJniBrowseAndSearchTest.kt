@@ -1352,4 +1352,102 @@ class CarLiveJniBrowseAndSearchTest {
         }
     }
     // @ai-end
+
+    // @ai-start
+    @Test
+    fun systemPlaylistsPlayInTheRewayahTheSnapshotNames() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_named_rewayah"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rawEngine = session.nativeEngine.engine
+            val live = UniFfiCarEnginePort(rawEngine)
+            var named: String? = null
+            val port = object : CarEnginePort by live {
+                override fun carBuildSnapshot(time: FfiLocalTimeContext): FfiCarSnapshot {
+                    val built = live.carBuildSnapshot(time)
+                    return named?.let { built.copy(topRewayatId = it) } ?: built
+                }
+            }
+            val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
+            val bridge = InMemoryPlayerBridge()
+            val executor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge })
+            val reciter = live.carBuildSnapshot(fridayAfternoon).reciters
+                .first { r -> r.rewayat.count { it.surahIds.size == 114 } >= 2 }
+            val (heardRw, namedRw) = reciter.rewayat.filter { it.surahIds.size == 114 }
+            rawEngine.recordListeningHistory(heard(reciter.id, heardRw.id, 1u, 1_000L), incrementPlays = true)
+
+            fun rewayatPlayed(): Set<String?> {
+                val list = store.refresh()!!.lists.first { it.id.startsWith("system:") }
+                return tapEveryRow(store, executor, bridge, list.id)
+                    .flatMap { (_, state) -> state.queue.map { it.rewayahId } }
+                    .toSet()
+            }
+
+            named = namedRw.id
+            assertEquals(setOf<String?>(namedRw.id), rewayatPlayed())
+            named = "gone-from-catalog"
+            assertEquals(setOf<String?>(heardRw.id), rewayatPlayed())
+            store.close()
+        }
+    }
+
+    @Test
+    fun resumeKeepsTheLoadedTrackWhenNoHistoryIsLeft() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_resume_no_history"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
+            val bridge = InMemoryPlayerBridge()
+            val executor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge })
+            val loaded = dhikr.copy(id = "loaded", source = AudioSourceKind.MAIN)
+            bridge.dispatch(AudioCommand.LoadQueue(source = AudioSourceKind.MAIN, tracks = listOf(loaded)))
+            bridge.dispatch(AudioCommand.SeekTo(30_000L))
+            bridge.dispatch(AudioCommand.Pause)
+
+            assertTrue(executor.execute(FfiCarPlayRequest.Resume(null)))
+            assertEquals(listOf("loaded"), bridge.uiState.value.queue.map { it.id })
+            assertTrue(bridge.uiState.value.isActivelyPlaying)
+            assertEquals(30_000L, bridge.uiState.value.positionMs)
+            store.close()
+        }
+    }
+
+    @Test
+    fun resumeFindsAnUploadAsFarBackAsTheSnapshotReads() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_resume_old_upload"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rawEngine = session.nativeEngine.engine
+            val port = UniFfiCarEnginePort(rawEngine)
+            val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
+            val bridge = InMemoryPlayerBridge()
+            val executor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge })
+            val reciter = port.carBuildSnapshot(fridayAfternoon).reciters
+                .first { it.rewayat.first().surahIds.size == 114 }
+            rawEngine.upsertUserUpload(upload("old", createdAtMs = 1L))
+            rawEngine.recordListeningHistory(
+                heard("upload", "", 36u, 1_000L).copy(id = "upload-old", isUserUpload = true, userRecitationId = "old"),
+                incrementPlays = true,
+            )
+            for (surah in 1..60) {
+                rawEngine.recordListeningHistory(
+                    heard(reciter.id, reciter.rewayat.first().id, surah.toUShort(), 2_000L + surah),
+                    incrementPlays = true,
+                )
+            }
+
+            assertTrue(executor.execute(FfiCarPlayRequest.Resume("old")))
+            assertEquals(listOf(UserUpload.trackIdFor("old")), bridge.uiState.value.queue.map { it.id })
+            assertEquals(45_000L, bridge.uiState.value.positionMs)
+            store.close()
+        }
+    }
+    // @ai-end
 }

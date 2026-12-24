@@ -775,6 +775,11 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(player.mushafState.versePlayCount, 1)
         XCTAssertEqual(player.mushafState.rangePlayCount, 1)
 
+        // @ai-start
+        // Rust ignores positions until the start seek has landed.
+        player.syncPositionMs(1_200)
+        player.syncPositionMs(1_500)
+        // @ai-end
         // Crossing into ayah 2 on pass 1 of ayah 1 -> Rust loops back to ayah 1 (1000 ms)
         backend.recordedEffects.removeAll()
         player.syncPositionMs(5_200)

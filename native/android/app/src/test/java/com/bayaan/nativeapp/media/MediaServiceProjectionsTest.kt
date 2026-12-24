@@ -20,6 +20,7 @@ class MediaServiceProjectionsTest {
     private val tracked = PlayerUiState(
         activeChannel = FfiAudioChannel.MAIN,
         activeVerseKey = VerseKey(2, 5),
+        recitedAyah = 5,
         isFollowAlongAvailable = true,
         activeMappedAyah = FfiMappedAyahTiming(
             surah = 2.toUShort(),
@@ -42,16 +43,9 @@ class MediaServiceProjectionsTest {
 
         assertNull(
             "a whole-surah track carries ayah 1, which is not the ayah being recited",
-            carLabelAyah(
-                tracked.copy(
-                    activeVerseKey = VerseKey(2, 1),
-                    isFollowAlongAvailable = false,
-                    activeMappedAyah = null,
-                ),
-            ),
+            carLabelAyah(tracked.copy(activeVerseKey = VerseKey(2, 1), recitedAyah = null)),
         )
-        assertNull(carLabelAyah(tracked.copy(activeMappedAyah = null)))
-        assertNull(carLabelAyah(tracked.copy(isInBasmalaIntro = true)))
+        assertEquals("follow-along may be off", 5, carLabelAyah(tracked.copy(activeVerseKey = null, activeMappedAyah = null)))
         assertNull(carLabelAyah(tracked.copy(activeChannel = FfiAudioChannel.MUSHAF)))
     }
 

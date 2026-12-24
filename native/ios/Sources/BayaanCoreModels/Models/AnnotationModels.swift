@@ -264,3 +264,47 @@ public struct SurahAnnotationsBundleModel: Hashable, Codable, Sendable {
         self.highlights = highlights
     }
 }
+
+/// A saved verse row as the rewayah it was saved in names and writes it.
+public struct SavedVerseDescription: Hashable, Sendable {
+    /// Its verses in that rewayah's own numbering (`"2:5"`), in reading order. Empty when no
+    /// verse of the rewayah names it.
+    public let unitKeys: [String]
+    /// `"2:5"`, `"2:5-7"` or `"2:286 - 3:2"`, or a Hafs reference when `unitKeys` is empty.
+    public let label: String
+    /// The verses' own text with their verse markers. Empty when `unitKeys` is empty.
+    public let text: String
+
+    public init(unitKeys: [String], label: String, text: String) {
+        self.unitKeys = unitKeys
+        self.label = label
+        self.text = text
+    }
+}
+
+/// Annotations marking one verse of the shown rewayah. Removing a mark from the verse takes every
+/// key of its list in `AnnotationBatchChangesModel`.
+public struct UnitAnnotationMarksModel: Hashable, Codable, Sendable, Identifiable {
+    public var id: String { unitKey }
+    /// `"S:A"` in the shown rewayah's own numbering.
+    public let unitKey: String
+    public let bookmarkRowKeys: [String]
+    public let highlightRowKeys: [String]
+    /// The colour to show.
+    public let highlightColor: HighlightColorKind?
+    public let noteIds: [String]
+
+    public init(
+        unitKey: String,
+        bookmarkRowKeys: [String] = [],
+        highlightRowKeys: [String] = [],
+        highlightColor: HighlightColorKind? = nil,
+        noteIds: [String] = []
+    ) {
+        self.unitKey = unitKey
+        self.bookmarkRowKeys = bookmarkRowKeys
+        self.highlightRowKeys = highlightRowKeys
+        self.highlightColor = highlightColor
+        self.noteIds = noteIds
+    }
+}

@@ -874,6 +874,13 @@ impl From<MemberReadingOverride> for FfiMemberReadingOverride {
     }
 }
 
+/// The two Hafs word slots of a reading that covers both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct FfiWordIdSpan {
+    pub first_word_id: u32,
+    pub last_word_id: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiWordReadingSlot {
     pub verse_key: VerseKey,
@@ -883,6 +890,10 @@ pub struct FfiWordReadingSlot {
     pub groups: Vec<FfiReadingGroup>,
     pub member_overrides: Vec<FfiMemberReadingOverride>,
     pub unnumbered_basmala_members: Vec<RewayahId>,
+    /// Set when the readings cover the next word too (`word_id` is its first slot) or the
+    /// previous one (`word_id` is its last).
+    #[uniffi(default = None)]
+    pub merged_span: Option<FfiWordIdSpan>,
 }
 
 impl From<WordReadingSlot> for FfiWordReadingSlot {
@@ -895,6 +906,12 @@ impl From<WordReadingSlot> for FfiWordReadingSlot {
             groups: s.groups.into_iter().map(Into::into).collect(),
             member_overrides: s.member_overrides.into_iter().map(Into::into).collect(),
             unnumbered_basmala_members: s.unnumbered_basmala_members,
+            merged_span: s
+                .merged_span
+                .map(|(first_word_id, last_word_id)| FfiWordIdSpan {
+                    first_word_id,
+                    last_word_id,
+                }),
         }
     }
 }

@@ -72,7 +72,10 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
                     wordCountOverride: o.wordCountOverride
                 )
             },
-            unnumberedBasmalaMembers: s.unnumberedBasmalaMembers.map(fromFfiRewayah)
+            unnumberedBasmalaMembers: s.unnumberedBasmalaMembers.map(fromFfiRewayah),
+            mergedSpan: s.mergedSpan.map {
+                WordIdSpanModel(firstWordId: $0.firstWordId, lastWordId: $0.lastWordId)
+            }
         )
     }
 }

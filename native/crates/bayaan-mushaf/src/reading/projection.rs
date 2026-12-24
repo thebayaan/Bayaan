@@ -159,6 +159,7 @@ pub fn project_page_verses_with_units(
                 &effective_tajweed_cfg,
                 numbering,
                 &cue_map,
+                units_index,
             );
             entries.push(ReadingEntry::Verse(projected));
         }
@@ -307,6 +308,7 @@ pub fn project_surah_verses_with_units(
                 &effective_tajweed_cfg,
                 numbering,
                 &cue_map,
+                units_index,
             );
             // Whole-surah projection stitches cross-page verses together.
             v.is_partial_start = false;

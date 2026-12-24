@@ -65,4 +65,21 @@ extension UniFfiBayaanEngine {
     ) throws -> BayaanCoreModels.CarCoverageReportModel {
         try mapError { try rawEngine.carValidateSnapshotCoverage(time: time.toFfi()).toCoreModel() }
     }
+
+    public func analyticsRecordSurahListening(
+        surah: UInt16,
+        listenedMs: UInt64,
+        time: BayaanCoreModels.LocalTimeContext
+    ) throws {
+        try mapError {
+            try rawEngine.analyticsRecordSurahListening(surah: surah, listenedMs: listenedMs, time: time.toFfi())
+        }
+    }
+
+    @discardableResult
+    public func analyticsRecordDailyListening(dateYmd: String, durationMs: UInt64) throws -> UInt64 {
+        try mapError {
+            try rawEngine.analyticsRecordDailyListening(dateYmd: dateYmd, durationMs: durationMs)
+        }
+    }
 }

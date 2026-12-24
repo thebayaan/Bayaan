@@ -7,6 +7,10 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiAdhkarPlayAllItem
+import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
+import com.bayaan.core.ffi.FfiAdhkarPlaybackSession
+import com.bayaan.core.ffi.FfiAdhkarPlaybackStatus
 import com.bayaan.core.models.DownloadKind
 import com.bayaan.core.models.DownloadSpec
 import com.bayaan.nativeapp.MainActivity
@@ -18,6 +22,11 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
+import com.bayaan.nativeapp.ui.adhkar.AdhkarBackend
+import com.bayaan.nativeapp.ui.adhkar.AdhkarPlaybackCoordinator
+import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionJson
+import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
+import com.bayaan.nativeapp.ui.adhkar.RustAdhkarBackend
 import com.bayaan.nativeapp.ui.navigation.BayaanRoutes
 import com.bayaan.nativeapp.ui.navigation.DeepLinkTarget
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -277,6 +286,75 @@ class MainActivityRestoreAndLinksRobolectricTest {
         controller.pause().stop().destroy()
     }
 
+    // @ai-start
+    @Test
+    fun returningToTheAppDropsAStalePausedAdhkarSession() {
+        val app = preparedApp<BayaanApplication>()
+        var elapsedMs = 0L
+        val coordinator = pausedAdhkarSession(app) { System.currentTimeMillis() + elapsedMs }
+        assertNotNull(coordinator.session.value)
+        elapsedMs = TWO_DAYS_MS
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+
+        assertNull(coordinator.session.value)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun returningToTheAppKeepsARecentPausedAdhkarSession() {
+        val app = preparedApp<BayaanApplication>()
+        val coordinator = pausedAdhkarSession(app)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+
+        assertNotNull(coordinator.session.value)
+        controller.pause().stop().destroy()
+    }
+
+    /** The session a process still holds after it was paused just now. */
+    private fun pausedAdhkarSession(
+        app: BayaanApplication,
+        clockMs: () -> Long = System::currentTimeMillis,
+    ): AdhkarPlaybackCoordinator {
+        val saved = FfiAdhkarPlaybackSession(
+            listId = "before-sleep",
+            listTitle = "Before Sleep",
+            items = listOf(
+                FfiAdhkarPlayAllItem(
+                    index = 0u,
+                    dhikrId = "28:99",
+                    categoryId = "28",
+                    audioFile = "99.mp3",
+                    remoteUrl = null,
+                    playable = true,
+                    repeatCount = 1u,
+                    preview = "",
+                ),
+            ),
+            index = 0u,
+            mode = FfiAdhkarPlaybackMode.ALL,
+            loopSingle = false,
+            status = FfiAdhkarPlaybackStatus.PAUSED,
+            error = false,
+            trackToken = 1uL,
+            positionSec = 0.0,
+            durationSec = null,
+            lastActiveAtMs = System.currentTimeMillis(),
+        )
+        val backend = object : AdhkarBackend by RustAdhkarBackend(app.nativeEngine.engine) {
+            override fun getPreference(key: String): String = AdhkarSessionJson.encode(saved)
+
+            override fun restoreSession(
+                session: FfiAdhkarPlaybackSession,
+                tzOffsetSeconds: Int,
+                nowMs: Long,
+            ): FfiAdhkarPlaybackSession = session
+        }
+        val coordinator = AdhkarSessionRuntime.forBridge(app.playerBridge, backend, clockMs)
+        runBlocking { coordinator.hydrateSessionIfNeeded() }
+        return coordinator
+    }
+    // @ai-end
+
     private fun surahSpec(app: BayaanApplication, surah: Int): DownloadSpec {
         val target = File(app.filesDir, "00${surah}_reciter.mp3")
         return DownloadSpec(
@@ -295,6 +373,9 @@ class MainActivityRestoreAndLinksRobolectricTest {
 
     private companion object {
         const val PROBE_KEY = "test.saved_state_probe"
+        // @ai-start
+        const val TWO_DAYS_MS = 172_800_000L
+        // @ai-end
     }
 }
 

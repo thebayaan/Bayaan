@@ -11,6 +11,15 @@ extension UniFfiBayaanEngine {
         try mapError { try engine.getVerseTafaseer(surah: surah, ayah: ayah, editionIds: editionIds) }
     }
 
+    public func verseUnitTexts(
+        rewayah: BayaanCoreModels.RewayahId,
+        unitKeys: [String]
+    ) throws -> [String] {
+        try mapError {
+            try rawEngine.getVerseUnitTexts(rewayah: rewayah.toFfi(), unitKeys: unitKeys)
+        }
+    }
+
     public func listTranslationCatalog(
         language: BayaanCoreModels.LanguageCode?
     ) throws -> [BayaanCoreModels.TranslationCatalogEntryModel] {

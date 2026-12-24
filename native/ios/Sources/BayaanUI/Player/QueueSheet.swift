@@ -301,6 +301,11 @@ public struct PlayerQueueListView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                            .accessibilityValue(
+                                showPlayedBinding.wrappedValue
+                                    ? tr("native:queue.sectionExpanded", en: "Expanded", ar: "موسّع")
+                                    : tr("native:queue.sectionCollapsed", en: "Collapsed", ar: "مطوي")
+                            )
                             .accessibilityIdentifier("queue_played_disclosure")
                             .id(Self.playedRowId)
 
