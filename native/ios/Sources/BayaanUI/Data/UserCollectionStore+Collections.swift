@@ -164,6 +164,21 @@ extension UserCollectionStore {
         return engine.pickNextPlaylistColor(existingColors: existing)
     }
 
+    /// Cuts a name to the Unicode scalar limit of the database, dropping whole characters so a letter keeps its
+    /// vowel marks. `previous` is the name before the edit: it stays when the cut would take letters the user
+    /// already had, as with a vowel mark typed at the limit.
+    public static func clampPlaylistName(_ name: String, after previous: String = "") -> String {
+        var clamped = ""
+        var count = 0
+        for character in name {
+            count += character.unicodeScalars.count
+            if count > maxPlaylistNameLength { break }
+            clamped.append(character)
+        }
+        let losesText = clamped.unicodeScalars.count < previous.unicodeScalars.count
+        return losesText && name.unicodeScalars.starts(with: previous.unicodeScalars) ? previous : clamped
+    }
+
     /// Validates and normalizes a playlist name against Rust's 1...50 Unicode scalar contract:
     /// trims whitespace, rejects empty names, and clamps names exceeding 50 scalars instead of
     /// bypassing validation with an unchecked `try?` fallback.

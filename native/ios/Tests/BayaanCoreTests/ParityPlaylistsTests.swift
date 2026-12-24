@@ -524,6 +524,20 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(arabic.artworkUrl, english.artworkUrl)
     }
 
+    @MainActor
+    func testPlaylistRowSubtitleNamesThePlaylist() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        engine.setLanguage(.en)
+        let english = playlistRowSubtitle(count: 5, engine: engine, language: .en)
+        XCTAssertTrue(english.hasPrefix("Playlist • "), english)
+        XCTAssertFalse(english.contains("{{"), english)
+
+        engine.setLanguage(.ar)
+        let arabic = playlistRowSubtitle(count: 5, engine: engine, language: .ar)
+        XCTAssertTrue(arabic.hasPrefix("قائمة تشغيل • "), arabic)
+    }
+
     // MARK: - Playing row and downloads
 
     @MainActor
@@ -745,5 +759,53 @@ final class ParityPlaylistsTests: XCTestCase {
         let reopened = UserCollectionStore(engine: engine, documentsDirectory: directory)
         XCTAssertEqual(reopened.favoriteRecitersOrdered, ["alafasy", "maher", "yasser"])
         XCTAssertEqual(reopened.favoriteReciterIds, ["alafasy", "maher", "yasser"])
+    }
+
+    @MainActor
+    func testClampedPlaylistNameIsSavedAsTyped() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        // Beh with a fatha: one character, two scalars.
+        let syllable = "\u{0628}\u{064E}"
+
+        let clamped = UserCollectionStore.clampPlaylistName(String(repeating: syllable, count: 35))
+        XCTAssertEqual(clamped, String(repeating: syllable, count: 25))
+        XCTAssertEqual(try engine.validatePlaylistName(clamped), clamped)
+
+        // A letter that does not fit goes with its mark.
+        let odd = UserCollectionStore.clampPlaylistName("a" + String(repeating: syllable, count: 30))
+        XCTAssertEqual(odd, "a" + String(repeating: syllable, count: 24))
+        XCTAssertEqual(UserCollectionStore.clampPlaylistName("Fajr"), "Fajr")
+
+        // A mark typed on a full name is refused; its letter stays.
+        let full = String(repeating: syllable, count: 25)
+        let marked = UserCollectionStore.clampPlaylistName(full + "\u{0651}", after: full)
+        XCTAssertEqual(marked, full)
+        // Text pasted onto a shorter name is still cut to fit.
+        let pasted = UserCollectionStore.clampPlaylistName("ab" + String(repeating: "c", count: 60), after: "ab")
+        XCTAssertEqual(pasted, "ab" + String(repeating: "c", count: 48))
+    }
+
+    @MainActor
+    func testFavoriteReciterRowsSkipUnknownIdsAndNameTheFirstRewayah() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let reciters = try engine.listRecitersSortedByName(arabic: false)
+        let several = try XCTUnwrap(
+            reciters.first { M5Formatting.uniqueRewayatNames(in: $0.rewayat).count > 1 }
+        )
+
+        let shown = CollectionFavoriteRecitersView.resolvedFavorites(
+            ids: ["left-the-catalogue", several.id],
+            engine: engine
+        )
+        XCTAssertEqual(shown.map(\.id), [several.id])
+
+        let names = M5Formatting.uniqueRewayatNames(in: several.rewayat, engine: engine, language: .en)
+        XCTAssertEqual(
+            M5Formatting.browseReciterCardSubtitle(several, engine: engine, language: .en),
+            "\(names.count) rewayat available"
+        )
+        let subtitle = CollectionFavoriteRecitersView.optionsSubtitle(several, engine: engine, language: .en)
+        XCTAssertEqual(subtitle, names.first)
     }
 }

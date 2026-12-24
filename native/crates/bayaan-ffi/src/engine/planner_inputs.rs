@@ -14,9 +14,10 @@ use bayaan_content::widget_car_planner::{
 };
 use bayaan_content::{
     AdhkarEngine, ReciterCatalog, SYSTEM_PLAYLISTS, situational_surah_for_time, surah_of_the_day,
+    system_playlist_arabic_meta,
 };
 use bayaan_db::UserDb;
-use bayaan_models::{BayaanError, LocalTimeContext, PlaybackState, PlaybackStatus};
+use bayaan_models::{BayaanError, LanguageCode, LocalTimeContext, PlaybackState, PlaybackStatus};
 use bayaan_quran::surah as quran_surah;
 
 use crate::content_types::{FfiCatalogReciter, FfiSystemPlaylistSpec};
@@ -160,6 +161,7 @@ pub(crate) fn build_car_snapshot_document(
     user_db: &UserDb,
     reciters: Option<&ReciterCatalog>,
     default_reciter_id: Option<String>,
+    language: LanguageCode,
 ) -> Result<CarSnapshotDocument, BayaanError> {
     let fav_reciter_ids: HashSet<String> = user_db
         .list_favorite_reciters()?
@@ -195,15 +197,24 @@ pub(crate) fn build_car_snapshot_document(
         })
         .collect();
 
+    // RN names the curated playlists in the app language (`data/systemPlaylists.ts`), which has
+    // English and Arabic strings, and shows only their subtitle, never the description.
     let system_playlists: Vec<PlannerSystemPlaylistInput> = SYSTEM_PLAYLISTS
         .iter()
-        .map(|sp| PlannerSystemPlaylistInput {
-            id: sp.id.to_owned(),
-            title: sp.title.to_owned(),
-            subtitle: sp.subtitle.unwrap_or(sp.description).to_owned(),
-            background_color: sp.background_color.to_owned(),
-            order: u32::from(sp.order),
-            items: sp.surah_ids.iter().map(|&id| (id, None)).collect(),
+        .map(|sp| {
+            let arabic =
+                system_playlist_arabic_meta(sp.id).filter(|_| language == LanguageCode::Ar);
+            PlannerSystemPlaylistInput {
+                id: sp.id.to_owned(),
+                title: arabic.map_or(sp.title, |ar| ar.title_ar).to_owned(),
+                subtitle: arabic
+                    .map_or(sp.subtitle, |ar| ar.subtitle_ar)
+                    .unwrap_or_default()
+                    .to_owned(),
+                background_color: sp.background_color.to_owned(),
+                order: u32::from(sp.order),
+                items: sp.surah_ids.iter().map(|&id| (id, None)).collect(),
+            }
         })
         .collect();
 
@@ -254,6 +265,7 @@ pub(crate) fn build_car_snapshot(
     user_db: &UserDb,
     reciters: Option<&ReciterCatalog>,
     default_reciter_id: Option<String>,
+    language: LanguageCode,
 ) -> Result<FfiCarSnapshot, BayaanError> {
     let sotd = surah_of_the_day(time);
     let situational_surah = situational_surah_for_time(time).map(|p| FfiSituationalSurahPrompt {
@@ -294,7 +306,14 @@ pub(crate) fn build_car_snapshot(
         })
         .unwrap_or_default();
 
-    let doc = build_car_snapshot_document(time_ffi, time, user_db, reciters, default_reciter_id)?;
+    let doc = build_car_snapshot_document(
+        time_ffi,
+        time,
+        user_db,
+        reciters,
+        default_reciter_id,
+        language,
+    )?;
     let snapshot_json = serde_json::to_string(&doc).unwrap_or_default();
 
     // The players queue these ids and start at a row's index, and the rows leave out surahs that the

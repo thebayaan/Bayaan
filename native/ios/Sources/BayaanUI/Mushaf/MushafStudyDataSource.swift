@@ -482,7 +482,9 @@ public struct ReadingPageProjectionModel: Hashable, Sendable {
 }
 
 public struct ReciterOptionModel: Identifiable, Hashable, Sendable {
+    /// The row's identity: the reciter's id, or the recording's when the reciter has several rows.
     public let id: String
+    public let reciterId: String
     public let name: String
     public let style: String
     public let rewayahId: String
@@ -495,9 +497,11 @@ public struct ReciterOptionModel: Identifiable, Hashable, Sendable {
         style: String = "Murattal",
         rewayahId: String = "hafs",
         audioServerUrl: String = "",
-        hasTimestamps: Bool = false
+        hasTimestamps: Bool = false,
+        reciterId: String? = nil
     ) {
         self.id = id
+        self.reciterId = reciterId ?? id
         self.name = name
         self.style = style
         self.rewayahId = rewayahId
@@ -513,6 +517,7 @@ public struct ReciterOptionModel: Identifiable, Hashable, Sendable {
         audioServerUrl: String = ""
     ) {
         self.id = id
+        self.reciterId = id
         self.name = name
         self.style = rewayatName
         self.rewayahId = rewayatName

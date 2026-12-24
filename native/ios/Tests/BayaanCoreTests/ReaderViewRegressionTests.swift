@@ -277,7 +277,7 @@ final class ReaderViewRegressionTests: XCTestCase {
 
 /// The same decisions on the bundled mushaf data.
 final class ReaderViewLiveDataTests: XCTestCase {
-    private func openEngine() throws -> UniFfiBayaanEngine {
+    fileprivate func openEngine() throws -> UniFfiBayaanEngine {
         let dataDir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -670,5 +670,209 @@ final class ReaderViewBookmarkChipTests: XCTestCase {
         XCTAssertEqual(target(2, "2:2")?.displayKey, "2:1")
         XCTAssertNil(target(255, "2:255", .hafs))
         XCTAssertNil(target(9, "2:9"))
+    }
+}
+
+// MARK: - Following a recitation
+
+final class ReaderViewRecitationFollowTests: XCTestCase {
+    private func words(_ surah: UInt16, _ ayah: UInt16, _ statuses: [HifzWordStatus], from index: Int = 0)
+        -> [HifzWordState] {
+        statuses.enumerated().map { offset, status in
+            HifzWordState(
+                index: index + offset,
+                surah: surah,
+                ayah: ayah,
+                wordInAyah: UInt16(offset),
+                arabicText: "w",
+                status: status
+            )
+        }
+    }
+
+    private func statuses(
+        _ words: [HifzWordState],
+        verse: VerseKey?,
+        isLocked: Bool = true,
+        isTakeActive: Bool = true,
+        checksMistakes: Bool = true
+    ) -> [String: HifzWordStatus] {
+        RecitationFollow.wordStatuses(
+            words: words,
+            recitedVerse: verse,
+            isLocked: isLocked,
+            isTakeActive: isTakeActive,
+            checksMistakes: checksMistakes
+        )
+    }
+
+    private func recited(
+        _ words: [HifzWordState],
+        through: HifzRevealedThrough? = nil,
+        attempted: Int = 1,
+        isLocked: Bool = true,
+        isTakeActive: Bool = true
+    ) -> VerseKey? {
+        RecitationFollow.recitedVerse(
+            words: words,
+            revealedThrough: through,
+            attempted: attempted,
+            isLocked: isLocked,
+            isTakeActive: isTakeActive
+        )
+    }
+
+    /// The aligner's `.current` is the word expected next, not the one just said.
+    func testTheWordHeardLastIsTheOneBeforeTheExpectedWord() {
+        func heard(_ statuses: [HifzWordStatus]) -> Int? {
+            RecitationFollow.lastHeardWord(in: words(2, 5, statuses))?.index
+        }
+        XCTAssertEqual(heard([.revealed, .revealed, .current, .pending]), 1)
+        XCTAssertNil(heard([.current, .pending]))
+        XCTAssertEqual(heard([.revealed, .skipped, .revealed, .current]), 2)
+        XCTAssertEqual(heard([.revealed, .mistake, .current]), 1)
+        XCTAssertEqual(heard([.revealed, .revealed]), 1)
+        // After going back, the words already recited further on are not where the reader is.
+        XCTAssertEqual(heard([.revealed, .current, .revealed, .revealed, .current, .pending]), 3)
+        XCTAssertEqual(heard([.revealed, .current, .pending, .revealed]), 0)
+    }
+
+    func testTheBoxAndTheBandStayOnTheVerseJustFinished() {
+        let passage = words(2, 5, Array(repeating: .revealed, count: 8)) + words(2, 6, [.current, .pending], from: 8)
+        let verse = recited(passage)
+        XCTAssertEqual(verse, VerseKey(surah: 2, ayah: 5))
+        // The band marks the verse, so only the box is left on its words; nothing marks 2:6.
+        XCTAssertEqual(statuses(passage, verse: verse), ["2:5:8": .current])
+    }
+
+    func testEarlierVersesKeepTheirTintAndMistakesTheirState() {
+        let passage = words(2, 5, [.revealed, .revealed]) + words(2, 6, [.mistake, .revealed, .revealed, .current], from: 2)
+        let verse = recited(passage)
+        XCTAssertEqual(verse, VerseKey(surah: 2, ayah: 6))
+        XCTAssertEqual(
+            statuses(passage, verse: verse),
+            ["2:5:1": .revealed, "2:5:2": .revealed, "2:6:1": .mistake, "2:6:3": .current]
+        )
+        XCTAssertNil(statuses(passage, verse: verse, checksMistakes: false)["2:6:1"])
+    }
+
+    func testNothingStaysOnThePageAfterTheTake() {
+        let passage = words(2, 5, [.revealed, .current])
+        XCTAssertTrue(statuses(passage, verse: nil, isTakeActive: false).isEmpty)
+        XCTAssertTrue(statuses(passage, verse: nil, isLocked: false).isEmpty)
+        XCTAssertNil(recited(passage, attempted: 12, isTakeActive: false))
+    }
+
+    func testNoVerseIsRecitedBeforeTheTakeFindsItsPlace() {
+        let passage = words(2, 5, [.current, .pending])
+        XCTAssertNil(recited(passage, attempted: 0))
+        XCTAssertNil(recited(words(2, 5, [.revealed, .current]), isLocked: false))
+        // The passage has just moved on: the verse revealed last is still the one recited.
+        let through = HifzRevealedThrough(surah: 2, ayah: 4, position: 9)
+        XCTAssertEqual(recited(passage, through: through, attempted: 0), VerseKey(surah: 2, ayah: 4))
+    }
+
+    func testTheRecitedVerseTakesThePlayersBand() {
+        let selected = MushafVerseBand(verseKeys: [VerseKey(surah: 2, ayah: 1)])
+        let bands = MushafVerseBands(
+            selected: selected,
+            playing: MushafVerseBand(verseKeys: [VerseKey(surah: 2, ayah: 2)])
+        )
+        XCTAssertEqual(bands.reciting(nil), bands)
+        let reciting = bands.reciting(VerseKey(surah: 2, ayah: 5))
+        XCTAssertEqual(reciting.playing.verseKeys, [VerseKey(surah: 2, ayah: 5)])
+        XCTAssertEqual(reciting.selected, selected)
+    }
+}
+
+// MARK: - A reader opened in place of another
+
+final class ReaderViewOwnershipTests: XCTestCase {
+    @MainActor
+    func testTheReplacedReaderClearsNothing() {
+        let old = UUID()
+        let new = UUID()
+        MushafReaderOwnership.take(old)
+        MushafReaderOwnership.take(new)
+        XCTAssertFalse(MushafReaderOwnership.release(old))
+        XCTAssertTrue(MushafReaderOwnership.release(new))
+        XCTAssertFalse(MushafReaderOwnership.release(new))
+    }
+}
+
+// MARK: - Links and the quick jump on the bundled data
+
+@MainActor
+private final class ReaderViewSilentBackend: AudioExecutionBackend {
+    func execute(effect: BayaanCoreModels.AudioEffect) {}
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+    func currentPositionMs() -> UInt64 { 0 }
+}
+
+extension ReaderViewLiveDataTests {
+    @MainActor
+    private func makeStore() throws -> MushafReaderStore {
+        let engine = try openEngine()
+        let player = BayaanAudioPlayer(engine: engine, backend: ReaderViewSilentBackend())
+        return MushafReaderStore(engine: engine, player: player, initialPage: 50, deferInitialLoad: true)
+    }
+
+    /// `word` in a link only says which part of a divided verse is meant.
+    @MainActor
+    func testALinkFlashesItsVerseAndOpensNoSheet() throws {
+        let fatiha7 = VerseKey(surah: 1, ayah: 7)
+        func opened(_ target: MushafDeepLinkTarget) throws -> MushafReaderStore {
+            let store = try makeStore()
+            store.openLink(target)
+            XCTAssertNil(store.selectedHit)
+            XCTAssertEqual(store.searchHighlightedVerse, fatiha7)
+            XCTAssertNil(store.searchHighlightedWordPosition)
+            XCTAssertEqual(store.currentPage, 1)
+            return store
+        }
+        _ = try opened(MushafDeepLinkTarget(page: 1, verseKey: fatiha7, focusWord: 5))
+
+        let later = try opened(MushafDeepLinkTarget(page: 1, verseKey: fatiha7, focusWord: 5, rewayahHint: .warsh))
+        XCTAssertEqual(later.rewayah, .warsh)
+        let anchored = try opened(MushafDeepLinkTarget(anchor: "1:7:5", rewayahHint: .warsh))
+        let first = try opened(MushafDeepLinkTarget(page: 1, verseKey: fatiha7, rewayahHint: .warsh))
+        // Warsh 1:7 and Warsh 1:6 share the Hafs verse and differ in their words.
+        XCTAssertNotNil(later.searchHighlightedWordIds)
+        XCTAssertEqual(anchored.searchHighlightedWordIds, later.searchHighlightedWordIds)
+        XCTAssertNotEqual(first.searchHighlightedWordIds, later.searchHighlightedWordIds)
+
+        // A plain Hafs verse opened on a Warsh mushaf names no part of it: both Warsh verses stay lit.
+        first.openLink(MushafDeepLinkTarget(page: 1, verseKey: fatiha7))
+        XCTAssertEqual(first.searchHighlightedVerse, fatiha7)
+        XCTAssertNil(first.searchHighlightedWordIds)
+    }
+
+    func testQuickJumpSurahListHasJuzHeadingsExceptInRevelationOrder() throws {
+        let engine = try openEngine()
+        func sections(_ option: SurahBrowseSortOption) -> [QuickJumpSurahSection] {
+            let mode = option.sortModeKind
+            return QuickJumpSurahSection.sections(of: engine.buildSurahListItems(
+                mode: mode,
+                surahIdsOverride: nil,
+                isListView: true,
+                numColumns: 1,
+                juzHeaders: mode.showsJuzHeaders
+            ).items)
+        }
+        let ascending = sections(.asc)
+        XCTAssertEqual(ascending.first, QuickJumpSurahSection(juz: 1, surahIds: [1, 2]))
+        XCTAssertEqual(ascending.flatMap(\.surahIds), Array(1...114))
+        let descending = sections(.desc)
+        XCTAssertEqual(descending.first?.juz, 30)
+        XCTAssertEqual(descending.first?.surahIds.first, 114)
+        let revelation = sections(.revelation)
+        XCTAssertEqual(revelation.count, 1)
+        XCTAssertNil(revelation.first?.juz)
+        XCTAssertEqual(revelation.first?.surahIds.first, 96)
+
+        XCTAssertNil(SurahBrowsePreferences.sortOption(engine: engine))
+        SurahBrowsePreferences.save(.revelation, engine: engine)
+        XCTAssertEqual(try engine.getPreference(key: "browseSortOption"), "revelation")
+        XCTAssertEqual(SurahBrowsePreferences.sortOption(engine: engine), .revelation)
     }
 }

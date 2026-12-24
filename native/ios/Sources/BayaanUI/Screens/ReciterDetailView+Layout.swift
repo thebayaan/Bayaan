@@ -132,6 +132,15 @@ extension ReciterDetailView {
                         .frame(width: BayaanScale.ms(24), height: BayaanScale.ms(24))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "common:actions.clear",
+                        language: language,
+                        en: "Clear",
+                        ar: "مسح"
+                    )
+                )
             }
         }
         .padding(.horizontal, BayaanScale.ms(12))

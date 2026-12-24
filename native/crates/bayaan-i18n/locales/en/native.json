@@ -10,5 +10,8 @@
   },
   "downloads": {
     "paused": "Paused"
+  },
+  "verseUnits": {
+    "sharedTranslation": "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
   }
 }

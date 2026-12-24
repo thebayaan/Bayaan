@@ -29,6 +29,9 @@ public struct CollectionPlaylistDetailView: View {
     @State private var navigateToReciter: CatalogReciter?
     @State private var surahInfoTarget: SurahMeta?
     @State private var scrollTitle = CollectionScrollTitleState()
+    /// Kept while this screen deletes its own playlist and goes back, so that the
+    /// "no longer exists" view does not show during the transition.
+    @State private var leavingPlaylist: UserPlaylist?
 
     public init(
         playlistId: String,
@@ -46,13 +49,13 @@ public struct CollectionPlaylistDetailView: View {
         self.onOpenVerse = onOpenVerse
     }
 
-    private var livePlaylist: UserPlaylist? {
-        collectionStore.playlists.first(where: { $0.id == playlistId })
+    private var shownPlaylist: UserPlaylist? {
+        collectionStore.playlists.first(where: { $0.id == playlistId }) ?? leavingPlaylist
     }
 
     public var body: some View {
         Group {
-            if let playlist = livePlaylist {
+            if let playlist = shownPlaylist {
                 playlistContent(playlist)
             } else {
                 // Stale deleted playlist guard (`PlaylistDetail.tsx`)
@@ -64,13 +67,7 @@ public struct CollectionPlaylistDetailView: View {
                         arFallback: "قائمة التشغيل هذه لم تعد موجودة",
                         language: language
                     ),
-                    subtitle: CollectionCategoryKind.t(
-                        engine,
-                        "home:systemPlaylist.notFound",
-                        fallback: "Playlist not found",
-                        arFallback: "لم يتم العثور على قائمة التشغيل",
-                        language: language
-                    ),
+                    subtitle: "",
                     actionTitle: CollectionCategoryKind.t(
                         engine,
                         "common:actions.back",
@@ -88,7 +85,7 @@ public struct CollectionPlaylistDetailView: View {
             }
         }
         .collectionScrollTitleBar(
-            livePlaylist?.name ?? CollectionCategoryKind.t(
+            shownPlaylist?.name ?? CollectionCategoryKind.t(
                 engine,
                 "common:terms.playlist",
                 fallback: "Playlist",
@@ -96,11 +93,11 @@ public struct CollectionPlaylistDetailView: View {
                 language: language
             ),
             // The reorder list draws no large title.
-            hasContent: !isReordering && livePlaylist?.items.isEmpty == false,
+            hasContent: !isReordering && shownPlaylist?.items.isEmpty == false,
             state: scrollTitle
         )
         .toolbar {
-            if let playlist = livePlaylist, playlist.items.count > 1 {
+            if let playlist = shownPlaylist, playlist.items.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
                     Button(
                         isReordering
@@ -115,7 +112,7 @@ public struct CollectionPlaylistDetailView: View {
             }
         }
         .sheet(isPresented: sheetCoordinator == nil ? $showEditSheet : Binding<Bool>.constant(false)) {
-            if let playlist = livePlaylist {
+            if let playlist = shownPlaylist {
                 CreatePlaylistSheetView(
                     engine: engine,
                     isEditMode: true,
@@ -176,13 +173,14 @@ public struct CollectionPlaylistDetailView: View {
             Button(
                 CollectionCategoryKind.t(
                     engine,
-                    "sheets:playlistContext.delete",
-                    fallback: "Delete Playlist",
-                    arFallback: "حذف قائمة التشغيل",
+                    "common:actions.delete",
+                    fallback: "Delete",
+                    arFallback: "حذف",
                     language: language
                 ),
                 role: .destructive
             ) {
+                leavingPlaylist = shownPlaylist
                 collectionStore.deletePlaylist(id: playlistId)
                 dismiss()
             }
@@ -201,7 +199,7 @@ public struct CollectionPlaylistDetailView: View {
                 CollectionCategoryKind.tWith(
                     engine,
                     "sheets:playlistContext.deleteMessage",
-                    params: [TranslationParam(key: "name", value: livePlaylist?.name ?? "")],
+                    params: [TranslationParam(key: "name", value: shownPlaylist?.name ?? "")],
                     fallback: "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
                     arFallback: "هل أنت متأكد من حذف «{{name}}»؟ لا يمكن التراجع عن هذا الإجراء.",
                     language: language
@@ -279,52 +277,10 @@ public struct CollectionPlaylistDetailView: View {
         ).buildMenuModel()
 
         if isReordering {
-            List {
-                ForEach(playlist.items) { item in
-                    let isUpload = item.userRecitationId != nil
-                    let surahMeta = isUpload ? nil : (try? engine.surah(number: item.surahId))
-                    let reciterMeta = isUpload ? nil : (try? engine.reciter(id: item.reciterId))
-                    let uploadTitle = item.userRecitationId.flatMap {
-                        collectionStore.displayTitle(forUploadId: $0, language: language)
-                    }
-                    let displaySurah = uploadTitle ?? surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? item.surahName
-                    // The name of a reciter that left the catalogue is only its id.
-                    let displayReciter = isUpload
-                        ? item.reciterName
-                        : reciterMeta.map { M5Formatting.reciterDisplayName($0, language: language) } ?? ""
-                    let rowTitle = item.surahId == 0
-                        ? displaySurah
-                        : CollectionTrackRow.titleText(surahId: item.surahId, surahName: displaySurah, language: language)
-                    HStack(spacing: BayaanScale.ms(12)) {
-                        Text(verbatim: rowTitle)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                            .foregroundStyle(theme.text)
-                        Spacer()
-                        Text(displayReciter)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                    .listRowBackground(theme.background)
-                }
-                .onMove { source, destination in
-                    collectionStore.movePlaylistItems(playlistId: playlist.id, from: source, to: destination)
-                }
-                .onDelete { offsets in
-                    for idx in offsets {
-                        collectionStore.removeTrack(itemId: playlist.items[idx].id, fromPlaylist: playlist.id)
-                    }
-                }
+            CollectionMaxWidthContainer {
+                reorderList(playlist)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
             .background(theme.background.ignoresSafeArea())
-            #if os(iOS)
-            .environment(\.editMode, .constant(.active))
-            #endif
-            // With one row left the Done button goes away, and this list has no header or Play.
-            .onChange(of: playlist.items.count) { _, count in
-                if count <= 1 { isReordering = false }
-            }
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 CollectionMaxWidthContainer {
@@ -359,13 +315,7 @@ public struct CollectionPlaylistDetailView: View {
                                     arFallback: "لا توجد سور في قائمة التشغيل هذه",
                                     language: language
                                 ),
-                                subtitle: CollectionCategoryKind.t(
-                                    engine,
-                                    "collection:playlistsScreen.emptySubtitle",
-                                    fallback: "Create playlists to see them here",
-                                    arFallback: "أنشئ قوائم تشغيل لتظهر هنا",
-                                    language: language
-                                ),
+                                subtitle: "",
                                 ignoresSafeArea: false
                             ) {
                                 BayaanIconView(.playlist, size: BayaanScale.ms(40), color: theme.textSecondary.opacity(0.65))
@@ -388,6 +338,56 @@ public struct CollectionPlaylistDetailView: View {
                 }
             }
             .background(theme.background.ignoresSafeArea())
+        }
+    }
+
+    private func reorderList(_ playlist: UserPlaylist) -> some View {
+        List {
+            ForEach(playlist.items) { item in
+                let isUpload = item.userRecitationId != nil
+                let surahMeta = isUpload ? nil : (try? engine.surah(number: item.surahId))
+                let reciterMeta = isUpload ? nil : (try? engine.reciter(id: item.reciterId))
+                let uploadTitle = item.userRecitationId.flatMap {
+                    collectionStore.displayTitle(forUploadId: $0, language: language)
+                }
+                let displaySurah = uploadTitle ?? surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? item.surahName
+                // The name of a reciter that left the catalogue is only its id.
+                let displayReciter = isUpload
+                    ? item.reciterName
+                    : reciterMeta.map { M5Formatting.reciterDisplayName($0, language: language) } ?? ""
+                let rowTitle = item.surahId == 0
+                    ? displaySurah
+                    : CollectionTrackRow.titleText(surahId: item.surahId, surahName: displaySurah, language: language)
+                HStack(spacing: BayaanScale.ms(12)) {
+                    Text(verbatim: rowTitle)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                    Spacer()
+                    Text(displayReciter)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .listRowBackground(theme.background)
+            }
+            .onMove { source, destination in
+                collectionStore.movePlaylistItems(playlistId: playlist.id, from: source, to: destination)
+            }
+            .onDelete { offsets in
+                for idx in offsets {
+                    collectionStore.removeTrack(itemId: playlist.items[idx].id, fromPlaylist: playlist.id)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        // Lets the last rows scroll clear of the floating mini player.
+        .contentMargins(.bottom, listBottomPadding, for: .scrollContent)
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
+        // With one row left the Done button goes away, and this list has no header or Play.
+        .onChange(of: playlist.items.count) { _, count in
+            if count <= 1 { isReordering = false }
         }
     }
 
@@ -520,6 +520,8 @@ public struct CollectionPlaylistDetailView: View {
                     )
                 }
             )
+        }
+        if let rec = reciter {
             options.append(
                 CollectionOptionItem(
                     id: "reciter",

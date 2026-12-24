@@ -21,13 +21,6 @@ private enum QuickJumpTab: String, CaseIterable, Identifiable {
     }
 }
 
-private enum SurahSortOrder: String, CaseIterable, Identifiable {
-    case ascending = "1–114"
-    case descending = "114–1"
-
-    var id: String { rawValue }
-}
-
 /// Production Bayaan Quick Jump Sheet:
 /// - Arabic & English smart search filtering (`2:255`, `page 42` / `صفحة ٤٢`, `juz 30` / `amma`,
 ///   `hizb 15`, `rub 10`, `kursi`, Surah Arabic/English names via Rust `parseNavigationCommand`,
@@ -49,7 +42,8 @@ public struct QuickJumpSheetView: View {
     @State private var verseUnits = SearchVerseUnits()
     @State private var isSearchingQuranText: Bool = false
     @State private var selectedTab: QuickJumpTab = .surahs
-    @State private var sortOrder: SurahSortOrder = .ascending
+    /// The order chosen here or in the Surahs tab (`browseSortOption`).
+    @State private var sortOption: SurahBrowseSortOption = .asc
     @State private var pageInput: String = ""
     @State private var selectedAyahSurah: UInt16 = 2
     @State private var ayahNumberInput: String = ""
@@ -117,12 +111,14 @@ public struct QuickJumpSheetView: View {
         }
     }
 
-    private func localizedSortTitle(_ order: SurahSortOrder) -> String {
-        switch order {
-        case .ascending:
-            return "\(localizedDigits(1))–\(localizedDigits(114))"
-        case .descending:
-            return "\(localizedDigits(114))–\(localizedDigits(1))"
+    private func localizedSortTitle(_ option: SurahBrowseSortOption) -> String {
+        switch option {
+        case .asc:
+            return t("reader:search.sortAsc", fallbackEn: "Asc", fallbackAr: "تصاعدي")
+        case .desc:
+            return t("reader:search.sortDesc", fallbackEn: "Desc", fallbackAr: "تنازلي")
+        case .revelation:
+            return t("reader:search.sortRevelation", fallbackEn: "Rev", fallbackAr: "النزول")
         }
     }
 
@@ -606,8 +602,16 @@ public struct QuickJumpSheetView: View {
         return results
     }
 
-    private var sortedSurahs: [SurahMeta] {
-        sortOrder == .ascending ? store.surahs : store.surahs.reversed()
+    private var surahSections: [QuickJumpSurahSection] {
+        let mode = sortOption.sortModeKind
+        let built = store.engine.buildSurahListItems(
+            mode: mode,
+            surahIdsOverride: nil,
+            isListView: true,
+            numColumns: 1,
+            juzHeaders: mode.showsJuzHeaders
+        )
+        return QuickJumpSurahSection.sections(of: built.items)
     }
 
     /// `nil` while the verses of the rewayah on screen load.
@@ -733,6 +737,7 @@ public struct QuickJumpSheetView: View {
             }
             .onAppear {
                 searchHistory = MushafSearchHistoryItem.load(from: store.engine)
+                sortOption = SurahBrowsePreferences.sortOption(engine: store.engine) ?? .asc
                 if let currentSurah = MushafMetadata.surahOnPageFallback(
                     store.currentPage,
                     surahs: store.surahs,
@@ -1080,24 +1085,15 @@ public struct QuickJumpSheetView: View {
 
     @ViewBuilder
     private func surahsBrowseTab(theme: MushafReadingThemeSpec) -> some View {
+        surahSortBar(theme: theme)
+        surahList(theme: theme)
+    }
+
+    private func surahSortBar(theme: MushafReadingThemeSpec) -> some View {
         let totalSurahsCount = store.surahs.isEmpty ? 114 : store.surahs.count
-        HStack(spacing: 8) {
-            ForEach(SurahSortOrder.allCases) { order in
-                let active = sortOrder == order
-                Button {
-                    sortOrder = order
-                } label: {
-                    Text(localizedSortTitle(order))
-                        .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: activeLanguage))
-                        .foregroundStyle(active ? theme.background : theme.text)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            active ? theme.accent : theme.sheetCardBackground,
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
-                }
-                .buttonStyle(.plain)
+        return HStack(spacing: 8) {
+            ForEach(SurahBrowseSortOption.allCases) { option in
+                surahSortButton(option, theme: theme)
             }
             Spacer()
             Text(localizedSurahCount(totalSurahsCount))
@@ -1105,55 +1101,104 @@ public struct QuickJumpSheetView: View {
                 .foregroundStyle(theme.textSecondary.opacity(0.7))
         }
         .padding(.horizontal, 16)
+    }
 
-        List(sortedSurahs) { surah in
-            let page = MushafMetadata.fromMadaniPage(surah.startPage, script: store.script)
-            let versesText = localizedAyahCount(Int(surah.versesCount))
-            let pageText = localizedPageLabel(page)
-            let revKey = surah.revelationPlace == .makkah ? "common:revelation.Makkah" : "common:revelation.Madinah"
-            let revText = t(
-                revKey,
-                fallbackEn: surah.revelationPlace == .makkah ? "Meccan" : "Medinan",
-                fallbackAr: surah.revelationPlace == .makkah ? "مكية" : "مدنية"
-            )
-            Button {
-                store.jumpToSurah(surah.id)
-                dismiss()
-            } label: {
-                HStack {
-                    Text(localizedDigits(Int(surah.id)))
-                        .font(BayaanFont.ui(size: 12, weight: .bold, language: activeLanguage))
-                        .foregroundStyle(theme.accent)
-                        .frame(width: 28, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(localizedSurahName(surah))
-                            .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: activeLanguage))
-                            .foregroundStyle(theme.text)
-                        Text(
-                            isRTL
-                                ? "\(revText) · \(versesText) · \(pageText)"
-                                : "\(surah.translatedNameEnglish) · \(versesText) · \(pageText)"
-                        )
-                            .font(BayaanFont.ui(size: 11.5, weight: .regular, language: activeLanguage))
-                            .foregroundStyle(theme.textSecondary.opacity(0.75))
+    private func surahSortButton(_ option: SurahBrowseSortOption, theme: MushafReadingThemeSpec) -> some View {
+        let active = sortOption == option
+        return Button {
+            sortOption = option
+            SurahBrowsePreferences.save(option, engine: store.engine)
+        } label: {
+            Label(localizedSortTitle(option), systemImage: option.systemImage)
+                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: activeLanguage))
+                .foregroundStyle(active ? theme.background : theme.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    active ? theme.accent : theme.sheetCardBackground,
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("quick_jump_sort_\(option.rawValue)")
+    }
+
+    private func surahList(theme: MushafReadingThemeSpec) -> some View {
+        let surahsById = Dictionary(store.surahs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return List {
+            ForEach(surahSections) { section in
+                Section {
+                    ForEach(section.surahIds, id: \.self) { id in
+                        if let surah = surahsById[id] {
+                            surahRow(surah, theme: theme)
+                        }
                     }
-                    Spacer()
-                    if !isRTL {
-                        Text(surah.nameArabic)
-                            .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
-                            .foregroundStyle(theme.text)
-                    } else {
-                        Text(pageText)
-                            .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
-                            .foregroundStyle(theme.accent)
+                } header: {
+                    if let juz = section.juz {
+                        juzHeading(juz, theme: theme)
                     }
                 }
             }
-            .listRowBackground(theme.background)
-            .accessibilityIdentifier("quick_jump_surah_\(surah.id)")
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+    }
+
+    private func juzHeading(_ juz: UInt8, theme: MushafReadingThemeSpec) -> some View {
+        let title = juz == 30
+            ? t("reader:search.juzAmma", fallbackEn: "Juz 'Amma", fallbackAr: "جزء عمّ")
+            : localizedJuzLabel(juz)
+        return Text(title)
+            .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
+            .textCase(nil)
+            .foregroundStyle(theme.textSecondary)
+    }
+
+    private func surahRow(_ surah: SurahMeta, theme: MushafReadingThemeSpec) -> some View {
+        let page = MushafMetadata.fromMadaniPage(surah.startPage, script: store.script)
+        let versesText = localizedAyahCount(Int(surah.versesCount))
+        let pageText = localizedPageLabel(page)
+        let revKey = surah.revelationPlace == .makkah ? "common:revelation.Makkah" : "common:revelation.Madinah"
+        let revText = t(
+            revKey,
+            fallbackEn: surah.revelationPlace == .makkah ? "Meccan" : "Medinan",
+            fallbackAr: surah.revelationPlace == .makkah ? "مكية" : "مدنية"
+        )
+        return Button {
+            store.jumpToSurah(surah.id)
+            dismiss()
+        } label: {
+            HStack {
+                Text(localizedDigits(Int(surah.id)))
+                    .font(BayaanFont.ui(size: 12, weight: .bold, language: activeLanguage))
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 28, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(localizedSurahName(surah))
+                        .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: activeLanguage))
+                        .foregroundStyle(theme.text)
+                    Text(
+                        isRTL
+                            ? "\(revText) · \(versesText) · \(pageText)"
+                            : "\(surah.translatedNameEnglish) · \(versesText) · \(pageText)"
+                    )
+                        .font(BayaanFont.ui(size: 11.5, weight: .regular, language: activeLanguage))
+                        .foregroundStyle(theme.textSecondary.opacity(0.75))
+                }
+                Spacer()
+                if !isRTL {
+                    Text(surah.nameArabic)
+                        .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
+                        .foregroundStyle(theme.text)
+                } else {
+                    Text(pageText)
+                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
+                        .foregroundStyle(theme.accent)
+                }
+            }
+        }
+        .listRowBackground(theme.background)
+        .accessibilityIdentifier("quick_jump_surah_\(surah.id)")
     }
 
     // MARK: - Tab 2: Page (1–604)
@@ -1462,7 +1507,7 @@ public struct QuickJumpSheetView: View {
                         )
                         Button(isRTL ? "فتح" : "Open") {
                             if let target {
-                                store.highlightSearchResult(verseKey: target.pageVerseKey)
+                                store.openSearchTarget(target)
                                 dismiss()
                             }
                         }
@@ -1512,7 +1557,11 @@ public struct QuickJumpSheetView: View {
         case .surah(let surah, _, _, _):
             store.jumpToSurah(surah.id)
         case .verse(let vk, _, _, _):
-            store.highlightSearchResult(verseKey: vk)
+            if let target = navigationVerseTarget {
+                store.openSearchTarget(target)
+            } else {
+                store.highlightSearchResult(verseKey: vk)
+            }
         case .page(let p, _, _):
             store.jumpToPage(p)
         case .juz(let j, _, _, _):

@@ -14,6 +14,7 @@ extension SearchViewInnerContent {
 
         if state.isSearchingInFlight && state.searchResult == nil {
             searchingView
+                .modifier(SearchReadingColumnModifier(isTablet: isTablet))
         } else if let result = state.searchResult {
             let isRootOutcome: Bool = {
                 if case .root = result.quranOutcome { return true }
@@ -36,29 +37,19 @@ extension SearchViewInnerContent {
             switch SearchFlow.phase(hasHits: hasAnyHits, isSearching: state.isSearchingInFlight) {
             case .searching:
                 searchingView
+                    .modifier(SearchReadingColumnModifier(isTablet: isTablet))
             case .noResults:
                 noResultsView(isQuranQuery: result.isQuranQuery)
+                    .modifier(SearchReadingColumnModifier(isTablet: isTablet))
             case .results:
-                // Swapped keyboard layout hint (e.g., Latin typed on Arabic keyboard)
-                if let swapped = result.swappedQuranQuery, !swapped.isEmpty {
-                    HStack(spacing: BayaanScale.ms(6)) {
-                        Text(language == .ar ? "نتائج البحث عن:" : "Showing Quran results for")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                        Text("«\(swapped)»")
-                            .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(16)))
-                            .foregroundStyle(theme.text)
-                    }
-                    .padding(.horizontal, BayaanScale.ms(18))
-                    .padding(.top, BayaanScale.ms(8))
-                    .padding(.bottom, BayaanScale.ms(4))
-                    .accessibilityIdentifier("search_swapped_query_banner")
-                }
-
                 if isTablet && !isRootOutcome {
                     let quranText = extractTextOutcome(from: result.quranOutcome)
+                    // The two-column breakpoint is about the window, not the pane beside the sidebar.
+                    let breakpointWidth = windowWidth
+                        ?? BrowseRecitersLayout.windowWidth(paneWidth: viewportWidth)
                     TabletSearchResultsView(
                         viewportWidth: viewportWidth,
+                        windowWidth: breakpointWidth,
                         catalogHits: visibleCatalogHits,
                         surahHits: surahHits,
                         reciterHits: reciterHits,
@@ -81,10 +72,7 @@ extension SearchViewInnerContent {
                         onSelectRoot: { selectRootCandidate($0) },
                         onShowMoreVerses: { state.visibleQuranCount += M5SearchLayoutConstants.quranPageSize },
                         onOpenSurahInMushaf: onOpenSurah,
-                        onPlaySurah: { surah in
-                            recordRecentSurah(surah)
-                            player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                        },
+                        onPlaySurah: { playSurahFromSearch($0) },
                         onScopeChange: { state.scrollResultsToTop() }
                     )
                 } else {
@@ -94,6 +82,7 @@ extension SearchViewInnerContent {
                         hideCatalogHits: isRootOutcome,
                         quranSearchFailed: quranSearchFailed
                     )
+                    .modifier(SearchReadingColumnModifier(isTablet: isTablet))
                 }
             }
         }
@@ -119,60 +108,12 @@ extension SearchViewInnerContent {
                                 SurahItemRowView(
                                     surah: surah,
                                     engine: engine,
-                                    isCurrentTrack: player?.playbackState.currentTrack?.surah == surah.id,
-                                    isPlaying: (player?.isActivelyPlaying ?? false)
-                                        && player?.playbackState.currentTrack?.surah == surah.id,
                                     showOptionsButton: false,
                                     accessibilityIdPrefix: "search_surah_row",
                                     pressAction: .read,
-                                    onPress: { openSurahFromSearch(surah) }
+                                    onPress: { openSurahFromSearch(surah) },
+                                    onLongPress: { playSurahFromSearch(surah) }
                                 )
-                                .contextMenu {
-                                    Button {
-                                        openSurahFromSearch(surah)
-                                    } label: {
-                                        Label(
-                                            BayaanLocalizedText.t(
-                                                engine,
-                                                "sheets:whichAyah.openMushaf",
-                                                language: language,
-                                                en: "Open in mushaf",
-                                                ar: "افتح في المصحف"
-                                            ),
-                                            systemImage: "book.pages"
-                                        )
-                                    }
-                                    Button {
-                                        recordRecentSurah(surah)
-                                        player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                                    } label: {
-                                        Label(
-                                            BayaanLocalizedText.t(
-                                                engine,
-                                                "sheets:options.playNow",
-                                                language: language,
-                                                en: "Play Now",
-                                                ar: "تشغيل الآن"
-                                            ),
-                                            systemImage: "play.fill"
-                                        )
-                                    }
-                                    Button {
-                                        let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
-                                        M5ShareSheetPresenter.present(items: [url])
-                                    } label: {
-                                        Label(
-                                            BayaanLocalizedText.t(
-                                                engine,
-                                                "common:actions.share",
-                                                language: language,
-                                                en: "Share",
-                                                ar: "مشاركة"
-                                            ),
-                                            systemImage: "square.and.arrow.up"
-                                        )
-                                    }
-                                }
                             }
 
                         case let .reciter(reciterId, _):
@@ -330,6 +271,7 @@ extension SearchViewInnerContent {
                     reciter: reciter,
                     engine: engine,
                     accessibilityIdPrefix: prefix,
+                    showFollowAlong: false,
                     onRemove: onRemove
                 )
             }
@@ -342,12 +284,24 @@ extension SearchViewInnerContent {
                 reciter: reciter,
                 engine: engine,
                 accessibilityIdPrefix: prefix,
+                showFollowAlong: false,
                 onRemove: onRemove
             )
         }
     }
 
+    @ViewBuilder
     private var searchingView: some View {
+        let query = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if engine.isQuranQuery(query) {
+            searchingSpinner
+                .accessibilityLabel(QuranResultCopy.searching(engine: engine, language: language))
+        } else {
+            searchingSpinner
+        }
+    }
+
+    private var searchingSpinner: some View {
         ProgressView()
             .frame(maxWidth: .infinity)
             .padding(.vertical, BayaanScale.ms(40))
