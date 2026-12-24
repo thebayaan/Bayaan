@@ -221,6 +221,7 @@ public struct DKMushafRenderModel: Equatable {
     public let searchHighlightedWordPosition: UInt16?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
+    public let verseBands: MushafVerseBands
     public let themeZebraVerses: Set<VerseKey>
     public let arabicTextWeight: MushafTextWeight
     public let pagePaddingTop: CGFloat
@@ -260,6 +261,7 @@ public struct DKMushafRenderModel: Equatable {
         searchHighlightedWordPosition: UInt16? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
+        verseBands: MushafVerseBands? = nil,
         themeZebraVerses: Set<VerseKey> = [],
         arabicTextWeight: MushafTextWeight,
         pagePaddingTop: CGFloat,
@@ -293,6 +295,13 @@ public struct DKMushafRenderModel: Equatable {
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
+        self.verseBands = verseBands ?? MushafVerseBands(
+            activePlayingVerse: activePlayingVerse,
+            selectedVerse: selectedVerse,
+            selectedVerseKeys: selectedVerseKeys,
+            highlightsByVerse: highlightsByVerse,
+            bookmarkedVerses: bookmarkedVerses
+        )
         self.themeZebraVerses = themeZebraVerses
         self.arabicTextWeight = arabicTextWeight
         self.pagePaddingTop = pagePaddingTop
@@ -997,17 +1006,18 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 0.5 & 1: Bookmark Teal (`0.34`) beneath Persistent User Highlight (`0.30`), merged seamlessly
-        if !model.highlightsByVerse.isEmpty || !model.bookmarkedVerses.isEmpty {
+        let bands = model.verseBands
+        if !bands.highlighted.isEmpty || !bands.bookmarked.isEmpty {
             let bookmarkColor = UIColor(model.themeSpec.bookmarkHighlightFill).cgColor
             drawMergedVerseBands(
                 ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
                 bandY: bandY, bandH: bandH, radius: bandRadius
             ) { word in
-                if let hl = model.highlightsByVerse[word.verseKey], !hl.colorHex.isEmpty {
-                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: hl.colorHex, isDark: model.themeSpec.isDark)
-                    return ("hl:\(hl.colorHex.lowercased())", UIColor(c).cgColor)
+                if let color = bands.highlightColor(wordId: word.wordId, verseKey: word.verseKey) {
+                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: model.themeSpec.isDark)
+                    return ("hl:\(color.lowercased())", UIColor(c).cgColor)
                 }
-                if model.bookmarkedVerses.contains(word.verseKey) {
+                if bands.bookmarked.contains(wordId: word.wordId, verseKey: word.verseKey) {
                     return ("bookmark", bookmarkColor)
                 }
                 return nil
@@ -1015,13 +1025,13 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 2a: Active playback verse band (merged seamlessly across the line)
-        if let activeVerse = model.activePlayingVerse {
+        if !bands.playing.isEmpty {
             let playColor = UIColor(model.themeSpec.activeVerseFill).cgColor
             drawMergedVerseBands(
                 ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
                 bandY: bandY, bandH: bandH, radius: bandRadius
             ) { word in
-                word.verseKey == activeVerse ? ("play", playColor) : nil
+                bands.playing.contains(wordId: word.wordId, verseKey: word.verseKey) ? ("play", playColor) : nil
             }
         }
 
@@ -1099,14 +1109,13 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 3: Multi-verse drag / long-press selection (`Color(text).alpha(0.15 dark / 0.18 light)`), merged seamlessly
-        if !model.selectedVerseKeys.isEmpty || model.selectedVerse != nil {
+        if !bands.selected.isEmpty {
             let selectColor = UIColor(model.themeSpec.selectedVerseFill).cgColor
             drawMergedVerseBands(
                 ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
                 bandY: bandY, bandH: bandH, radius: bandRadius
             ) { word in
-                let isSelected = model.selectedVerseKeys.contains(word.verseKey) || word.verseKey == model.selectedVerse
-                return isSelected ? ("selected", selectColor) : nil
+                bands.selected.contains(wordId: word.wordId, verseKey: word.verseKey) ? ("selected", selectColor) : nil
             }
         }
     }
