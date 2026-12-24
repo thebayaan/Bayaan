@@ -665,6 +665,7 @@ final class ReaderStoreRegressionTests: XCTestCase {
         }
         XCTAssertEqual(pages.count, 10)
         XCTAssertEqual(pages.first, 110)
+        XCTAssertEqual(store.recentReads, try reader.engine.listRecentReads(), "Rust keeps the one list")
 
         // Opening the reader elsewhere is a jump too.
         let reopened = MushafReaderStore(
@@ -978,6 +979,62 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertTrue(store.verseBands.bookmarked.isEmpty, "Hafs has no verse for a part of 1:7")
         XCTAssertFalse(store.bookmarkedVerses.contains(Key(surah: 1, ayah: 7)))
     }
+
+    // @ai-start
+    @MainActor
+    func testHighlightsFollowTheVersesOfTheShownRewayah() async throws {
+        let (store, engine) = try makeDataStore(rewayah: .warsh)
+        // Warsh divides Hafs 1:7 into its 1:6 and 1:7, which starts at the fifth word.
+        for (anchor, color, savedIn) in [
+            ("1:7", HighlightColorKind.yellow, BayaanCoreModels.RewayahId.hafs),
+            ("1:7:5", HighlightColorKind.green, BayaanCoreModels.RewayahId.warsh),
+        ] {
+            _ = try engine.upsertAnnotatedHighlight(AnnotatedHighlightModel(
+                id: anchor,
+                verseKey: anchor,
+                surahNumber: 1,
+                ayahNumber: 7,
+                color: color,
+                rewayahId: savedIn,
+                createdAtMs: 1,
+                updatedAtMs: 1
+            ))
+        }
+        store.onPageSettled(1)
+        await store.awaitPendingLoads()
+        let seven = [Key(surah: 1, ayah: 7)]
+        XCTAssertEqual(store.verseBands.highlighted["yellow"]?.unitKeys, ["1:6"])
+        XCTAssertEqual(store.verseBands.highlighted["green"]?.unitKeys, ["1:7"], "The shown rewayah's row wins")
+
+        store.setRewayah(.hafs)
+        await store.awaitPendingLoads()
+        XCTAssertEqual(store.verseBands.highlighted["yellow"]?.verseKeys, Set(seven))
+        XCTAssertNil(store.verseBands.highlighted["green"])
+    }
+
+    @MainActor
+    func testATypedVerseNamesTheShownRewayahsOwnVerse() throws {
+        let (_, engine) = try makeDataStore(rewayah: .warsh)
+        func verse(_ query: String, _ rewayah: BayaanCoreModels.RewayahId) -> (key: Key, label: String)? {
+            let results = QuickJumpParser.parse(rawQuery: query, rewayah: rewayah, engine: engine)
+            for case let .verse(key, name, primary, _) in results {
+                return (key, String(primary.dropFirst(name.count)))
+            }
+            return nil
+        }
+        // Warsh has 285 verses in al-Baqarah; its last is Hafs 2:286.
+        for query in ["2:285", "2-285", "٢:٢٨٥"] {
+            XCTAssertEqual(verse(query, .warsh)?.key, Key(surah: 2, ayah: 286), query)
+            XCTAssertEqual(verse(query, .warsh)?.label, " 2:285", query)
+        }
+        XCTAssertNil(verse("2:286", .warsh), "Never the Hafs verse under the rewayah's number")
+        XCTAssertNil(verse("2-286", .warsh))
+        XCTAssertEqual(verse("2-286", .hafs)?.key, Key(surah: 2, ayah: 286))
+        // A nickname is a Hafs verse, shown under the number Warsh gives it.
+        XCTAssertEqual(verse("kursi", .warsh)?.key, Key(surah: 2, ayah: 255))
+        XCTAssertEqual(verse("kursi", .warsh)?.label, " 2:253")
+    }
+    // @ai-end
 
     // MARK: - C091: a search hit flashes its matched words
 

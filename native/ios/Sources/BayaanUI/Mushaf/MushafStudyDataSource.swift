@@ -119,6 +119,10 @@ public struct ShapedLineModel: Identifiable, Hashable, Sendable {
     public let words: [ShapedWordRunModel]
     public let glyphs: [PositionedGlyphModel]
     public let tajweedSpans: [LineTajweedSpanModel]
+    /// Marks that `fontFamily` has no glyph for, positioned like `glyphs`. Their ids belong to
+    /// `fallbackFontFamily`, and they are drawn after `glyphs` at `effectiveFontSize`.
+    public let fallbackGlyphs: [PositionedGlyphModel]
+    public let fallbackFontFamily: String?
 
     public init(
         lineNumber: UInt8,
@@ -139,7 +143,9 @@ public struct ShapedLineModel: Identifiable, Hashable, Sendable {
         basmFeatureEnabled: Bool = false,
         words: [ShapedWordRunModel],
         glyphs: [PositionedGlyphModel] = [],
-        tajweedSpans: [LineTajweedSpanModel] = []
+        tajweedSpans: [LineTajweedSpanModel] = [],
+        fallbackGlyphs: [PositionedGlyphModel] = [],
+        fallbackFontFamily: String? = nil
     ) {
         self.lineNumber = lineNumber
         self.lineType = lineType
@@ -161,6 +167,8 @@ public struct ShapedLineModel: Identifiable, Hashable, Sendable {
         self.words = words
         self.glyphs = glyphs
         self.tajweedSpans = tajweedSpans
+        self.fallbackGlyphs = fallbackGlyphs
+        self.fallbackFontFamily = fallbackFontFamily
     }
 }
 
@@ -860,8 +868,8 @@ public protocol MushafStudyDataSource: AnyObject, Sendable {
     func getWordStudyBooksTab(verseKeys: [VerseKey]) -> WordStudyBooksTabModel
     func searchAllRoots(query: String?) -> [QuranRootModel]
     func searchRootLemmas(rootId: UInt32) -> [QuranRootLemmaModel]
-    func searchRootById(rootId: UInt32, lemmaId: UInt32?) -> RootSearchHitsModel?
-    func searchRoot(rootText: String) -> RootSearchHitsModel?
+    func searchRootById(rootId: UInt32, lemmaId: UInt32?) throws -> RootSearchHitsModel?
+    func searchRoot(rootText: String) throws -> RootSearchHitsModel?
     func getAyahTheme(verseKey: VerseKey) -> AyahThemeInfo
     func getVerseArabicText(verseKey: VerseKey, script: MushafScript, rewayah: RewayahId) -> String
     func buildWbwAudioUrl(verseKey: VerseKey, wordPosition: UInt16, explicitUrl: String?) -> String
