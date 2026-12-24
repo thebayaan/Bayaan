@@ -919,6 +919,7 @@ pub enum DeepLinkRoute {
         page: u16,
         theme: Option<DeepLinkThemeHint>,
     },
+    /// `bayaan://mushaf` (no query: resume reading) or
     /// `bayaan://mushaf?page=<page>&surah=<surah>&ayah=<ayah>[&rewayah=<id>&anchor=<key>&theme=light|dark]`
     MushafQuery {
         page: Option<u16>,
@@ -1278,7 +1279,11 @@ pub fn build_deep_link_url(route: &DeepLinkRoute) -> String {
                     }
                 ));
             }
-            format!("{APP_URL_SCHEME}://mushaf?{}", parts.join("&"))
+            if parts.is_empty() {
+                format!("{APP_URL_SCHEME}://mushaf")
+            } else {
+                format!("{APP_URL_SCHEME}://mushaf?{}", parts.join("&"))
+            }
         }
         DeepLinkRoute::QuranSurah {
             surah,
@@ -1756,7 +1761,7 @@ fn parse_mushaf_route(
                 Some(raw) => Some(parse_rewayah(raw)?),
                 None => None,
             };
-            if page.is_none() && surah.is_none() && anchor.is_none() {
+            if !query.is_empty() && page.is_none() && surah.is_none() && anchor.is_none() {
                 return Err(BayaanError::InvalidArgument {
                     message: "mushaf query deep link requires page, surah, or anchor".to_owned(),
                 });
