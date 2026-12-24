@@ -7,7 +7,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.bayaan.nativeapp.widget.MidnightReceiver
 import com.bayaan.nativeapp.widget.WidgetStorage
 
-class TasbeehReceiver : GlanceAppWidgetReceiver() {
+open class TasbeehReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TasbeehWidget()
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {

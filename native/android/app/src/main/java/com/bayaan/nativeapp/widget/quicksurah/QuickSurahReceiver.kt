@@ -5,7 +5,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.bayaan.nativeapp.widget.WidgetStorage
 
-class QuickSurahReceiver : GlanceAppWidgetReceiver() {
+open class QuickSurahReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickSurahWidget()
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
