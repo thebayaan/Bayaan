@@ -34,6 +34,20 @@ pub(super) fn ayah_of((surah, ayah, _): WordLocation) -> (u16, u16) {
     (surah, ayah)
 }
 
+/// The search bias a free take gets from the open page: its hint ayah and every ayah on it.
+pub(super) type PageBias = (Option<(u16, u16)>, Vec<(u16, u16)>);
+
+pub(super) fn page_bias(
+    hint_surah: Option<u16>,
+    hint_ayah: Option<u16>,
+    page_ayat: Vec<FfiHifzVerseRef>,
+) -> PageBias {
+    (
+        hint_surah.zip(hint_ayah),
+        page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect(),
+    )
+}
+
 /// The last word the reader recited, or `None` before the first.
 ///
 /// Peeks do not count: they show a word without changing its status. The expected word stays on a
@@ -448,12 +462,7 @@ impl FfiHifzEngine {
     ) -> Result<Vec<FfiHifzWordState>, BayaanError> {
         let mut guard = self.lock_state()?;
         let index = guard.ensure_identify_index(&self.reference);
-        let hint = match (hint_surah, hint_ayah) {
-            (Some(s), Some(a)) => Some((s, a)),
-            _ => None,
-        };
-        let page_pairs: Vec<(u16, u16)> =
-            page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
+        let (hint, page_pairs) = page_bias(hint_surah, hint_ayah, page_ayat);
         let mut pipeline = HifzPipeline::new_free_follow_v1(
             Arc::clone(&self.reference),
             index,
