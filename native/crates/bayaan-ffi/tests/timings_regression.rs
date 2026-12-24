@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bayaan_db::{LocalTimestampCacheDb, RawAyahTiming, TIMESTAMPS_CACHE_DB_FILENAME};
 use bayaan_ffi::{
-    BayaanEngine, BayaanEngineConfig, FfiAudioNoticeKind, FfiMushafPlaybackRequest,
-    FfiMushafPlayerEffect, FfiRawAyahTiming, FfiRepeatStudioRequest, FfiSurahTimingMapping,
-    FfiTimingNumberingMode, FfiTimingSetClass, FfiUnifiedAudioEffect, FfiUnifiedAudioTransition,
+    BayaanEngine, BayaanEngineConfig, FfiMushafPlaybackRequest, FfiMushafPlayerEffect,
+    FfiRawAyahTiming, FfiRepeatStudioRequest, FfiSurahTimingMapping, FfiTimingNumberingMode,
+    FfiTimingSetClass, FfiUnifiedAudioEffect, FfiUnifiedAudioTransition,
 };
 use bayaan_models::{AudioSourceKind, AudioTrack, RewayahId};
 
@@ -669,16 +669,10 @@ fn a_failed_timings_download_plays_the_stale_timings() {
         .mushaf_player_on_load_failed("no audio".to_owned())
         .expect("audio failed");
     assert!(!failed.mushaf_state.active);
-    assert!(
-        failed
-            .notices
-            .iter()
-            .any(|n| n.kind == FfiAudioNoticeKind::PlaybackFailure)
-    );
 }
 
 #[test]
-fn a_failed_timings_download_without_stored_timings_is_reported() {
+fn a_failed_timings_download_without_stored_timings_ends_playback() {
     let dir = TempDir::new("load_failed_nothing");
     let engine = open_engine(&dir);
     engine
@@ -688,7 +682,8 @@ fn a_failed_timings_download_without_stored_timings_is_reported() {
         .mushaf_player_on_load_failed("offline".to_owned())
         .expect("timings failed");
     assert!(!failed.mushaf_state.active);
-    assert_eq!(failed.notices.len(), 1);
+    // The reader shows the exact reason itself.
+    assert!(failed.notices.is_empty());
 }
 
 /// Follow-along still reads stale timings while it upgrades them.
