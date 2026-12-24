@@ -6,8 +6,8 @@ use std::sync::atomic::Ordering;
 use bayaan_audio::{
     CanonicalRewayah, MushafAyahTiming, MushafPlayerEffect, REWAYAH_MEMORY_STORAGE_ID,
     RawAyahTimestamp, SurahNumberingCacheKey, SurahNumberingInput, TimingNumbering,
-    TimingNumberingMode, TimingNumberingService, TimingSetClass, UnifiedAudioEffect,
-    UnifiedAudioTransition, decide_surah_numbering,
+    TimingNumberingService, TimingSetClass, UnifiedAudioEffect, UnifiedAudioTransition,
+    decide_surah_numbering, parse_raw_timestamps_json,
 };
 use bayaan_db::{LocalTimestampCacheDb, TIMESTAMPS_CACHE_DB_FILENAME};
 use bayaan_models::{AudioTrack, BayaanError, RewayahId, VerseKey};
@@ -16,6 +16,46 @@ use bayaan_quran::RewayahVerseUnits;
 use crate::audio_types::FfiRawAyahTiming;
 
 use super::{BayaanEngine, current_unix_ms, lock_state, read_lock, write_lock};
+
+// @ai-start
+/// A surah's numbering, with the set-level class known for its timing set, if any
+/// ([`TimingNumberingService::known_set_class`]).
+pub(super) type LocalNumbering = (Arc<TimingNumbering>, Option<TimingSetClass>);
+
+/// Parses the timings a host downloaded for `surah`, refusing a payload without one timed verse.
+/// `TimestampFetchService.fetchAndCache` drops those too (the CDN can briefly answer `[]` or
+/// another shape), so they neither replace stored timings nor number the surah.
+pub(super) fn parse_downloaded_timings(
+    surah: u16,
+    json: &str,
+) -> Result<Vec<RawAyahTimestamp>, BayaanError> {
+    let mut rows = parse_raw_timestamps_json(json)?;
+    for row in &mut rows {
+        if row.surah_number == 0 {
+            row.surah_number = surah;
+        }
+    }
+    let has_timed_verse = rows
+        .iter()
+        .any(|r| r.ayah_number >= 1 && r.timestamp_to_ms > r.timestamp_from_ms);
+    if !has_timed_verse {
+        return Err(BayaanError::SerializationError {
+            message: format!("timestamps JSON for surah {surah} has no timed verse"),
+        });
+    }
+    Ok(rows)
+}
+
+pub(super) fn to_mushaf_timings(rows: Vec<RawAyahTimestamp>) -> Vec<MushafAyahTiming> {
+    rows.into_iter()
+        .map(|r| MushafAyahTiming {
+            ayah: r.ayah_number,
+            start_ms: r.timestamp_from_ms,
+            end_ms: r.timestamp_to_ms,
+        })
+        .collect()
+}
+// @ai-end
 
 impl BayaanEngine {
     pub(super) fn get_or_build_rewayah_units(
@@ -46,20 +86,22 @@ impl BayaanEngine {
         Ok(cache.insert((rewayah, surah), built))
     }
 
-    /// Resolves `rewayat_id`'s canonical rewayah using explicit input -> reciter catalog ->
-    /// persisted `timing-set-rewayah` memory, persisting any memory updates to `UserDb` AFTER
-    /// dropping `timing_numbering`. Never holds `audio` or `reciters` while locking `timing_numbering`.
+    // @ai-start
+    /// Resolves `rewayat_id`'s canonical rewayah from its reciter catalog name, else from the
+    /// persisted `timing-set-rewayah` memory (`TimingNumberingService.resolveReciterRewayah`),
+    /// persisting any memory updates to `UserDb` AFTER dropping `timing_numbering`. Never holds
+    /// `audio` or `reciters` while locking `timing_numbering`.
+    ///
+    /// `reciter_rewayah_name` is whatever label the host shows for the reciter, such as
+    /// `"Al-Duri (Abu Amr)"` or `"ورش"`. It counts only for a set the catalog does not list, and
+    /// only when it names a known rewayah.
     pub(super) fn resolve_reciter_rewayah_for_id(
         &self,
         rewayat_id: &str,
-        explicit_rewayah_name: Option<&str>,
+        reciter_rewayah_name: Option<&str>,
     ) -> Result<Option<CanonicalRewayah>, BayaanError> {
-        let (catalog_loaded, catalog_name) = if let Some(name) = explicit_rewayah_name
-            && !name.trim().is_empty()
-        {
-            (true, Some(name.to_owned()))
-        } else {
-            let _ = self.ensure_reciters();
+        let _ = self.ensure_reciters();
+        let (catalog_loaded, catalog_name) = {
             let guard = read_lock(&self.reciters, "reciters")?;
             match guard.as_ref() {
                 Some(catalog) => {
@@ -71,14 +113,20 @@ impl BayaanEngine {
                 None => (self.hydrated.load(Ordering::Acquire), None),
             }
         };
+        let name = catalog_name.or_else(|| {
+            reciter_rewayah_name
+                .filter(|name| CanonicalRewayah::resolve_from_name(name).is_some())
+                .map(str::to_owned)
+        });
+        // @ai-end
 
         let (resolved, snapshot_json) = {
             let mut svc = lock_state(&self.timing_numbering, "timing_numbering")?;
             let before = svc.rewayah_memory().get(rewayat_id);
-            let resolved =
-                svc.resolve_reciter_rewayah(rewayat_id, catalog_name.as_deref(), catalog_loaded);
+            let resolved = svc.resolve_reciter_rewayah(rewayat_id, name.as_deref(), catalog_loaded);
             let after = svc.rewayah_memory().get(rewayat_id);
             let json = if before != after {
+                svc.invalidate_resolved_rewayah(rewayat_id); // @ai
                 serde_json::to_string(&svc.rewayah_memory().to_string_map()).ok()
             } else {
                 None
@@ -337,26 +385,24 @@ impl BayaanEngine {
         rewayat_id: &str,
         surah: u16,
         reciter_rewayah_name: Option<&str>,
-    ) -> Result<Option<(Arc<TimingNumbering>, bool)>, BayaanError> {
+    ) -> Result<Option<LocalNumbering>, BayaanError> {
         let now_ms = current_unix_ms().max(0) as u64;
         let data_version = self.timestamps_cache_epoch.load(Ordering::Acquire);
         let catalog_epoch = self.current_reciters_epoch();
-        let explicit_name = reciter_rewayah_name.filter(|s| !s.trim().is_empty());
+        // @ai-start
+        // Only a name that disagrees with the cached rewayah can change the answer: it decides
+        // for a set the catalog does not list (`resolve_reciter_rewayah_for_id`).
+        let named_rw = reciter_rewayah_name.and_then(CanonicalRewayah::resolve_from_name);
+        // @ai-end
 
         // 20 Hz single-lock hot path: ZERO `reciters` / `timestamps` / `rn_timestamps_cache` locks!
         let cached_rw_for_cold: Option<Option<CanonicalRewayah>> = {
             let mut svc = lock_state(&self.timing_numbering, "timing_numbering")?;
-            let fast_rw = match explicit_name {
-                Some(name) => {
-                    let parsed = CanonicalRewayah::resolve_from_name(name);
-                    if svc.rewayah_memory().get(rewayat_id) == parsed {
-                        Some(parsed)
-                    } else {
-                        None
-                    }
-                }
-                None => svc.get_cached_resolved_rewayah(rewayat_id, catalog_epoch),
-            };
+            // @ai-start
+            let fast_rw = svc
+                .get_cached_resolved_rewayah(rewayat_id, catalog_epoch)
+                .filter(|cached| named_rw.is_none() || *cached == named_rw);
+            // @ai-end
             if let Some(reciter_rw) = fast_rw {
                 let set_class =
                     reciter_rw.and_then(|rw| svc.known_set_class(rewayat_id, rw, now_ms));
@@ -368,10 +414,7 @@ impl BayaanEngine {
                     data_version,
                 };
                 if let Some(hit) = svc.get_cached_numbering(&key) {
-                    let needs_vote = hit.mode() == TimingNumberingMode::Disabled
-                        && set_class.is_none()
-                        && reciter_rw.is_some();
-                    return Ok(Some((hit, needs_vote)));
+                    return Ok(Some((hit, set_class))); // @ai
                 }
                 Some(reciter_rw)
             } else {
@@ -383,18 +426,18 @@ impl BayaanEngine {
         // Rule 7: all lazy DB opens and `reciters` snapshots run with ZERO `timing_numbering` lock held.
         let _ = self.ensure_timestamps();
         self.ensure_rn_timestamps_cache();
-        let reciter_rw = match (explicit_name, cached_rw_for_cold) {
-            (None, Some(rw)) => rw,
-            _ => self.resolve_reciter_rewayah_for_id(rewayat_id, explicit_name)?,
+        // @ai-start
+        let reciter_rw = match cached_rw_for_cold {
+            Some(rw) => rw,
+            None => self.resolve_reciter_rewayah_for_id(rewayat_id, reciter_rewayah_name)?,
         };
+        // @ai-end
         let post_catalog_epoch = self.current_reciters_epoch();
         let post_data_version = self.timestamps_cache_epoch.load(Ordering::Acquire);
         let catalog_surahs = self.snapshot_catalog_available_surahs(rewayat_id);
 
         let mut svc = lock_state(&self.timing_numbering, "timing_numbering")?;
-        if explicit_name.is_none() {
-            svc.cache_resolved_rewayah(rewayat_id, post_catalog_epoch, reciter_rw);
-        }
+        svc.cache_resolved_rewayah(rewayat_id, post_catalog_epoch, reciter_rw); // @ai
         let set_class = reciter_rw.and_then(|rw| svc.known_set_class(rewayat_id, rw, now_ms));
         let key = SurahNumberingCacheKey {
             rewayat_id: rewayat_id.to_owned(),
@@ -404,24 +447,12 @@ impl BayaanEngine {
             data_version: post_data_version,
         };
         if let Some(hit) = svc.get_cached_numbering(&key) {
-            let needs_vote = hit.mode() == TimingNumberingMode::Disabled
-                && set_class.is_none()
-                && reciter_rw.is_some();
-            return Ok(Some((hit, needs_vote)));
+            return Ok(Some((hit, set_class))); // @ai
         }
 
         let Some(raw) = self.lookup_local_raw_timings(rewayat_id, surah) else {
             return Ok(None);
         };
-        let initial = decide_surah_numbering(
-            SurahNumberingInput {
-                reciter_rewayah: reciter_rw,
-                surah,
-                entries: &raw,
-                set_class: None,
-            },
-            svc.verse_map(),
-        );
         let numbering = self.resolve_numbering_without_poisoning_cooldown(
             &mut svc,
             rewayat_id,
@@ -444,7 +475,7 @@ impl BayaanEngine {
             },
             Arc::clone(&arc),
         );
-        Ok(Some((arc, initial.needs_set_class)))
+        Ok(Some((arc, effective_set_class))) // @ai
     }
 
     /// Inspects a Mushaf transition for `FetchTimingVoteSamples`:
@@ -630,11 +661,13 @@ impl BayaanEngine {
     /// 1. Native writable `timestamps_v5.db` (`LocalTimestampCacheDb`)
     /// 2. Pooled read-only RN `Documents/SQLite/timestamps_v5.db` (`LocalTimestampCacheDb`)
     /// 3. Bundled `TimestampsDb` (`timestamps.db`, O(log n) LRU-cached `raw_surah_timings`)
-    pub(super) fn lookup_local_raw_timings(
+    ///
+    /// The flag is `false` for stale rows.
+    fn lookup_local_timings(
         &self,
         rewayat_id: &str,
         surah: u16,
-    ) -> Option<Vec<RawAyahTimestamp>> {
+    ) -> Option<(Vec<RawAyahTimestamp>, bool)> {
         let mut stale_fallback: Option<Vec<RawAyahTimestamp>> = None;
 
         if let Ok(cache_guard) = read_lock(&self.timestamps_cache, "timestamps_cache")
@@ -654,7 +687,7 @@ impl BayaanEngine {
                 })
                 .collect();
             if cached.is_fresh {
-                return Some(converted);
+                return Some((converted, true)); // @ai
             }
             stale_fallback = Some(converted);
         }
@@ -676,7 +709,7 @@ impl BayaanEngine {
                 })
                 .collect();
             if cached.is_fresh {
-                return Some(converted);
+                return Some((converted, true)); // @ai
             }
             if stale_fallback.is_none() {
                 stale_fallback = Some(converted);
@@ -688,38 +721,47 @@ impl BayaanEngine {
             && let Ok(rows) = db.raw_surah_timings(rewayat_id, surah)
             && !rows.is_empty()
         {
-            return Some(
-                rows.into_iter()
-                    .map(|t| RawAyahTimestamp {
-                        surah_number: t.surah,
-                        ayah_number: t.ayah,
-                        timestamp_from_ms: t.timestamp_from_ms,
-                        timestamp_to_ms: t.timestamp_to_ms,
-                        duration_ms: t.duration_ms,
-                    })
-                    .collect(),
-            );
+            // @ai-start
+            let converted = rows
+                .into_iter()
+                .map(|t| RawAyahTimestamp {
+                    surah_number: t.surah,
+                    ayah_number: t.ayah,
+                    timestamp_from_ms: t.timestamp_from_ms,
+                    timestamp_to_ms: t.timestamp_to_ms,
+                    duration_ms: t.duration_ms,
+                })
+                .collect();
+            return Some((converted, true));
+            // @ai-end
         }
 
-        stale_fallback
+        stale_fallback.map(|rows| (rows, false)) // @ai
     }
 
-    /// Looks up local ayah timings for `(rewayat_id, surah)` across `timestamps_v5.db`
-    /// and bundled `timestamps.db` BEFORE any CDN fallback.
+    // @ai-start
+    /// [`Self::lookup_local_timings`], stale or not.
+    pub(super) fn lookup_local_raw_timings(
+        &self,
+        rewayat_id: &str,
+        surah: u16,
+    ) -> Option<Vec<RawAyahTimestamp>> {
+        self.lookup_local_timings(rewayat_id, surah)
+            .map(|(rows, _)| rows)
+    }
+
+    /// Current ayah timings for the Mushaf player across `timestamps_v5.db` and bundled
+    /// `timestamps.db`. Stale ones are left out so that the player asks for the regenerated ones;
+    /// [`Self::mushaf_player_provide_cached_timestamps`] plays them when that download fails
+    /// (`TimestampService.loadTimestamps`).
     pub(super) fn lookup_local_mushaf_timings(
         &self,
         rewayat_id: &str,
         surah: u16,
     ) -> Option<Vec<MushafAyahTiming>> {
-        self.lookup_local_raw_timings(rewayat_id, surah)
-            .map(|rows| {
-                rows.into_iter()
-                    .map(|r| MushafAyahTiming {
-                        ayah: r.ayah_number,
-                        start_ms: r.timestamp_from_ms,
-                        end_ms: r.timestamp_to_ms,
-                    })
-                    .collect()
-            })
+        self.lookup_local_timings(rewayat_id, surah)
+            .filter(|&(_, is_fresh)| is_fresh)
+            .map(|(rows, _)| to_mushaf_timings(rows))
     }
+    // @ai-end
 }

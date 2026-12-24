@@ -78,6 +78,8 @@ impl BayaanEngine {
     /// Removes a downloaded translation edition from `translations.db` (and FTS index).
     pub fn delete_downloaded_translation(&self, edition_id: String) -> Result<bool, BayaanError> {
         self.ensure_translations()?;
+        // Marked first: if the app stops in between, the edition is still there to delete again.
+        self.mark_migrated_translation_deleted(&edition_id)?;
         let deleted = {
             let guard = read_lock(&self.translations, "translations")?;
             let engine = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
@@ -213,6 +215,8 @@ impl BayaanEngine {
     /// Removes a downloaded tafseer edition from `tafaseer.db` (and FTS index).
     pub fn delete_downloaded_tafseer(&self, edition_id: String) -> Result<bool, BayaanError> {
         self.ensure_tafseer()?;
+        // Marked first: if the app stops in between, the edition is still there to delete again.
+        self.mark_migrated_tafseer_deleted(&edition_id)?;
         let deleted = {
             let guard = read_lock(&self.tafseer, "tafseer")?;
             let engine = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {

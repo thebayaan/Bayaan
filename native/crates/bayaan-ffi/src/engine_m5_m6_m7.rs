@@ -37,8 +37,8 @@ use bayaan_content::{
     surah_of_the_day_for_time, system_playlist_by_id, widget_adhkar_period,
 };
 use bayaan_db::{
-    SEARCH_HISTORY_MAX_ITEMS, SurahSearchIndex, is_quran_query, may_be_root_query,
-    parse_share_extension_payload, pick_next_playlist_color,
+    DownloadedSurah, SEARCH_HISTORY_MAX_ITEMS, SurahSearchIndex, UserDb, is_quran_query,
+    may_be_root_query, parse_share_extension_payload, pick_next_playlist_color,
     root_query_string as db_root_query_string, share_extension_post_import_action,
     swapped_quran_query, upload_requires_large_file_warning, validate_playlist_name,
 };
@@ -315,18 +315,14 @@ impl BayaanEngine {
             swapped.as_deref()
         };
 
-        let quran_outcome = if let Some(q) = effective_quran_query {
-            let _ = self.ensure_search();
-            check_cancelled(&cancel)?;
-            let guard = read_lock(&self.search, "search")?;
-            if let Some(db) = guard.as_ref() {
-                let flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
-                db.search_quran_outcome(q, flag)?.into()
-            } else {
-                FfiQuranSearchOutcome::None
-            }
-        } else {
-            FfiQuranSearchOutcome::None
+        let (quran_outcome, quran_search_failed) = match effective_quran_query {
+            None => (FfiQuranSearchOutcome::None, false),
+            Some(q) => match self.search_quran_outcome(q.to_owned(), cancel) {
+                Ok(outcome) => (outcome, false),
+                Err(BayaanError::Cancelled) => return Err(BayaanError::Cancelled),
+                // The catalog hits still stand (`useQuranSearch.ts` status `'error'`).
+                Err(_) => (FfiQuranSearchOutcome::None, true),
+            },
         };
 
         // Per `SearchView.tsx:311-314` (`showsOwnRows`), root outcomes hide catalog hits.
@@ -341,6 +337,7 @@ impl BayaanEngine {
             quran_outcome,
             swapped_quran_query: swapped,
             is_quran_query: direct_quran,
+            quran_search_failed,
         })
     }
 
@@ -1410,10 +1407,10 @@ impl BayaanEngine {
         Ok(removed)
     }
 
-    /// Groups downloaded surahs for the root Downloads screen:
-    /// 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+    /// Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+    /// download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
     pub fn group_downloads_for_view(&self) -> Result<Vec<FfiDownloadsListRow>, BayaanError> {
-        let all = self.user_db.list_downloaded_surahs()?;
+        let all = downloads_oldest_first(&self.user_db)?;
         Ok(group_downloads_for_view(&all)
             .into_iter()
             .map(Into::into)
@@ -1432,12 +1429,13 @@ impl BayaanEngine {
             .collect())
     }
 
-    /// Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`.
+    /// Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+    /// order they were downloaded.
     pub fn build_downloads_play_all_queue(
         &self,
         documents_dir: String,
     ) -> Result<Vec<FfiDownloadQueueItem>, BayaanError> {
-        let all = self.user_db.list_downloaded_surahs()?;
+        let all = downloads_oldest_first(&self.user_db)?;
         Ok(
             build_downloads_play_all_queue(&all, Path::new(&documents_dir))
                 .into_iter()
@@ -1866,6 +1864,13 @@ impl BayaanEngine {
         let core_req: bayaan_hifz::share::StudioShareCardRequest = request.into();
         core_plan_studio_share_card(&core_req).into()
     }
+}
+
+/// Downloads in the order they finished, as `downloadStore.ts` appends them.
+fn downloads_oldest_first(user_db: &UserDb) -> Result<Vec<DownloadedSurah>, BayaanError> {
+    let mut downloads = user_db.list_downloaded_surahs()?;
+    downloads.sort_by_key(|d| (d.downloaded_at_ms, d.surah_number));
+    Ok(downloads)
 }
 
 fn resolve_hafs_span_text(

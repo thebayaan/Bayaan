@@ -4,9 +4,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use bayaan_audio::{
-    CanonicalRewayah, REWAYAH_MEMORY_STORAGE_ID, RawAyahTimestamp, SurahNumberingCacheKey,
-    SurahNumberingInput, TimingNumbering, TimingNumberingMode, WordTimingSegment,
-    binary_search_word, decide_surah_numbering, is_in_basmala_intro, parse_raw_timestamps_json,
+    CanonicalRewayah, REWAYAH_MEMORY_STORAGE_ID, RawAyahTimestamp, RewayahVerseMapService,
+    SurahNumberingCacheKey, SurahNumberingInput, TimingNumbering, TimingNumberingMode,
+    TimingSetClass, WordTimingSegment, binary_search_word, decide_surah_numbering,
+    is_in_basmala_intro,
 };
 use bayaan_models::{BayaanError, RewayahId, VerseKey};
 
@@ -16,7 +17,30 @@ use crate::audio_types::{
 };
 use crate::types::FfiAyahTiming;
 
+use super::timing_lookup::parse_downloaded_timings;
 use super::{BayaanEngine, build_ffi_surah_timing_mapping, current_unix_ms, lock_state};
+
+// @ai-start
+/// Whether the host still has to run the set-level vote: this surah's numbering depends on the
+/// set's class, and `set_class` holds neither a verdict nor a failed vote in its cooldown
+/// (`TimingNumberingService.resolveSync` returning null).
+fn needs_set_vote(
+    numbering: &TimingNumbering,
+    set_class: Option<TimingSetClass>,
+    verse_map: &RewayahVerseMapService,
+) -> bool {
+    decide_surah_numbering(
+        SurahNumberingInput {
+            reciter_rewayah: numbering.reciter_rewayah(),
+            surah: numbering.surah(),
+            entries: numbering.entries(),
+            set_class,
+        },
+        verse_map,
+    )
+    .needs_set_class
+}
+// @ai-end
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -60,6 +84,7 @@ impl BayaanEngine {
     /// Runs complete `TimingNumberingService` resolution (`Hafs` / `Riwayah` / `Disabled`) on
     /// `timings_json` for `(rewayat_id, surah)`, consulting local discriminating surahs WITHOUT
     /// poisoning the 5-minute retry cooldown when fewer than 3 sample surahs are cached yet.
+    /// A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
     pub fn timing_resolve_surah_numbering(
         &self,
         rewayat_id: String,
@@ -71,15 +96,7 @@ impl BayaanEngine {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
         let _ = self.ensure_timestamps();
         self.ensure_rn_timestamps_cache();
-        let raw: Vec<RawAyahTimestamp> = parse_raw_timestamps_json(&timings_json)?
-            .into_iter()
-            .map(|mut r| {
-                if r.surah_number == 0 {
-                    r.surah_number = surah;
-                }
-                r
-            })
-            .collect();
+        let raw = parse_downloaded_timings(surah, &timings_json)?; // @ai
         let reciter_rw =
             self.resolve_reciter_rewayah_for_id(&rewayat_id, reciter_rewayah_name.as_deref())?;
         let catalog_surahs = self.snapshot_catalog_available_surahs(&rewayat_id);
@@ -88,15 +105,6 @@ impl BayaanEngine {
         let data_version = self.timestamps_cache_epoch.load(Ordering::Acquire);
 
         let mut svc = lock_state(&self.timing_numbering, "timing_numbering")?;
-        let initial = decide_surah_numbering(
-            SurahNumberingInput {
-                reciter_rewayah: reciter_rw,
-                surah,
-                entries: &raw,
-                set_class: None,
-            },
-            svc.verse_map(),
-        );
         let numbering = self.resolve_numbering_without_poisoning_cooldown(
             &mut svc,
             &rewayat_id,
@@ -121,7 +129,7 @@ impl BayaanEngine {
         );
         Ok(build_ffi_surah_timing_mapping(
             &arc,
-            initial.needs_set_class,
+            needs_set_vote(&arc, effective_set_class, svc.verse_map()), // @ai
             displayed,
             svc.verse_map(),
         ))
@@ -137,7 +145,7 @@ impl BayaanEngine {
         mushaf_rewayah: RewayahId,
     ) -> Result<Option<FfiSurahTimingMapping>, BayaanError> {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
-        let Some((numbering, needs_set_class)) = self.get_or_build_cached_local_numbering(
+        let Some((numbering, set_class)) = self.get_or_build_cached_local_numbering(
             &rewayat_id,
             surah,
             reciter_rewayah_name.as_deref(),
@@ -149,7 +157,7 @@ impl BayaanEngine {
         let svc = lock_state(&self.timing_numbering, "timing_numbering")?;
         Ok(Some(build_ffi_surah_timing_mapping(
             &numbering,
-            needs_set_class,
+            needs_set_vote(&numbering, set_class, svc.verse_map()), // @ai
             displayed,
             svc.verse_map(),
         )))

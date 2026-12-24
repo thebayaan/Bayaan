@@ -1,6 +1,9 @@
 //! Bookmarks, notes, highlights, playlists, favourites, history, khatmah, uploads and offline packs.
 
-use bayaan_models::{BayaanError, Bookmark, VerseHighlight, VerseKey, VerseNote};
+use std::collections::BTreeSet;
+
+use bayaan_db::ListeningHistoryEntry;
+use bayaan_models::{AudioSourceKind, BayaanError, Bookmark, VerseHighlight, VerseKey, VerseNote};
 
 use crate::types::{FfiReadingProgress, FfiUserDataDomain};
 use crate::user_v2_types::{
@@ -10,7 +13,12 @@ use crate::user_v2_types::{
     FfiListeningHistoryEntry, FfiPlaylistTrack, FfiReadingStats, FfiUserPlaylist, FfiUserUpload,
 };
 
-use super::BayaanEngine;
+use super::{BayaanEngine, current_unix_ms, lock_state};
+
+/// Preference holding the loaded tracks whose Continue Listening card the user dismissed
+/// (`dismissedKey` in RN's `recentlyPlayedStore.ts`): `"{reciter_id}:{surah}"`, or `"upload:{id}"`
+/// for an upload. It is saved, because the player restores the same track on the next launch.
+const DISMISSED_TRACKS_PREF_KEY: &str = "player.recently_played_dismissed_key";
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -423,14 +431,15 @@ impl BayaanEngine {
 
     // ── Listening History ───────────────────────────────────────────────────
 
+    // @ai-start
     pub fn record_listening_history(
         &self,
         entry: FfiListeningHistoryEntry,
         increment_plays: bool,
     ) -> Result<(), BayaanError> {
-        self.user_db
-            .record_listening_history(&entry.into(), increment_plays)?;
-        self.emit_user_data_changed(vec![FfiUserDataDomain::RecentlyPlayed]);
+        if self.save_listening_history(&entry.into(), increment_plays)? {
+            self.emit_user_data_changed(vec![FfiUserDataDomain::RecentlyPlayed]);
+        }
         Ok(())
     }
 
@@ -443,15 +452,27 @@ impl BayaanEngine {
         duration_ms: u64,
         updated_at_ms: i64,
     ) -> Result<(), BayaanError> {
-        self.user_db.update_listening_position(
-            &reciter_id,
-            rewayat_id.as_deref(),
-            surah_number,
+        let entry = ListeningHistoryEntry {
+            id: format!(
+                "{reciter_id}:{}:{surah_number}",
+                rewayat_id.as_deref().unwrap_or("")
+            ),
+            reciter_id,
+            rewayat_id,
+            surah_number: Some(surah_number),
             position_ms,
             duration_ms,
+            is_user_upload: false,
+            user_recitation_id: None,
+            title_override: None,
+            artist_override: None,
+            play_count: 1,
             updated_at_ms,
-        )
+        };
+        self.save_listening_history(&entry, false)?;
+        Ok(())
     }
+    // @ai-end
 
     pub fn last_listened(&self) -> Result<Option<FfiListeningHistoryEntry>, BayaanError> {
         Ok(self.user_db.last_listened()?.map(Into::into))
@@ -469,8 +490,22 @@ impl BayaanEngine {
             .collect())
     }
 
+    // @ai-start
     pub fn remove_listening_history_entry(&self, id: String) -> Result<bool, BayaanError> {
-        let removed = self.user_db.remove_listening_history_entry(&id)?;
+        let loaded = self.loaded_track_keys()?;
+        let removed = {
+            let _history_guard = lock_state(&self.app_settings_lock, "app_settings")?;
+            let key = self
+                .listening_history_row(&id)?
+                .as_ref()
+                .and_then(track_key);
+            if let Some(key) = key.filter(|key| loaded.contains(key)) {
+                let mut dismissed = self.dismissed_tracks()?;
+                dismissed.insert(key);
+                self.set_dismissed_tracks(&dismissed)?;
+            }
+            self.user_db.remove_listening_history_entry(&id)?
+        };
         if removed {
             self.emit_user_data_changed(vec![FfiUserDataDomain::RecentlyPlayed]);
         }
@@ -478,12 +513,18 @@ impl BayaanEngine {
     }
 
     pub fn clear_listening_history(&self) -> Result<u32, BayaanError> {
-        let count = self.user_db.clear_listening_history()?;
+        let loaded = self.loaded_track_keys()?;
+        let count = {
+            let _history_guard = lock_state(&self.app_settings_lock, "app_settings")?;
+            self.set_dismissed_tracks(&loaded)?;
+            self.user_db.clear_listening_history()?
+        };
         if count > 0 {
             self.emit_user_data_changed(vec![FfiUserDataDomain::RecentlyPlayed]);
         }
         Ok(count.min(u32::MAX as usize) as u32)
     }
+    // @ai-end
 
     // ── Khatmah Plans & Reading Stats (Existing Android/DB API Retained) ────
 
@@ -718,3 +759,107 @@ impl BayaanEngine {
         self.user_db.download_storage_summary().map(Into::into)
     }
 }
+
+// @ai-start
+/// The track a history row belongs to, as [`DISMISSED_TRACKS_PREF_KEY`] names it.
+fn track_key(entry: &ListeningHistoryEntry) -> Option<String> {
+    match (&entry.user_recitation_id, entry.surah_number) {
+        (Some(upload_id), _) if entry.is_user_upload => Some(format!("upload:{upload_id}")),
+        (_, Some(surah)) => Some(format!("{}:{surah}", entry.reciter_id)),
+        _ => None,
+    }
+}
+
+impl BayaanEngine {
+    /// Saves a history row, unless that would bring back a card the user dismissed. Returns
+    /// whether it saved.
+    ///
+    /// A loaded track goes on reporting its position, on each tick and whenever the app is left,
+    /// even while it is paused. After the user clears the list or removes that track's card, its
+    /// reports only update a row that is still there. A report from another track, or a new play,
+    /// ends this.
+    fn save_listening_history(
+        &self,
+        entry: &ListeningHistoryEntry,
+        increment_plays: bool,
+    ) -> Result<bool, BayaanError> {
+        // Held until the row is written, so that a report cannot slip in behind a clear.
+        let _history_guard = lock_state(&self.app_settings_lock, "app_settings")?;
+        let dismissed = self.dismissed_tracks()?;
+        let is_dismissed =
+            !increment_plays && track_key(entry).is_some_and(|key| dismissed.contains(&key));
+        if is_dismissed && self.listening_history_row(&entry.id)?.is_none() {
+            return Ok(false);
+        }
+        self.user_db
+            .record_listening_history(entry, increment_plays)?;
+        if !is_dismissed && !dismissed.is_empty() {
+            self.user_db.delete_preference(DISMISSED_TRACKS_PREF_KEY)?;
+        }
+        Ok(true)
+    }
+
+    fn listening_history_row(
+        &self,
+        id: &str,
+    ) -> Result<Option<ListeningHistoryEntry>, BayaanError> {
+        let rows = self.user_db.list_listening_history(u32::MAX)?;
+        Ok(rows.into_iter().find(|row| row.id == id))
+    }
+
+    fn dismissed_tracks(&self) -> Result<BTreeSet<String>, BayaanError> {
+        let Some(json) = self.user_db.get_preference(DISMISSED_TRACKS_PREF_KEY)? else {
+            return Ok(BTreeSet::new());
+        };
+        // The RN import stores the one key that RN keeps as a plain JSON string.
+        Ok(serde_json::from_str(&json)
+            .or_else(|_| serde_json::from_str::<String>(&json).map(|key| BTreeSet::from([key])))
+            .unwrap_or_default())
+    }
+
+    fn set_dismissed_tracks(&self, keys: &BTreeSet<String>) -> Result<(), BayaanError> {
+        if keys.is_empty() {
+            self.user_db.delete_preference(DISMISSED_TRACKS_PREF_KEY)?;
+            return Ok(());
+        }
+        let json = serde_json::to_string(keys).map_err(|e| BayaanError::SerializationError {
+            message: format!("failed to serialize dismissed tracks: {e}"),
+        })?;
+        self.user_db
+            .set_preference(DISMISSED_TRACKS_PREF_KEY, &json, current_unix_ms())
+    }
+
+    /// The keys the loaded tracks report under: the main queue's track, and the mushaf's, which
+    /// Android reports too. An upload has two, because Android reports it as a recitation of the
+    /// reciter and surah it is tagged with.
+    fn loaded_track_keys(&self) -> Result<BTreeSet<String>, BayaanError> {
+        let audio = lock_state(&self.audio, "audio")?;
+        let main_track = audio
+            .queue_for(AudioSourceKind::Main)
+            .and_then(|(queue, _)| queue.current_track().cloned());
+        let mut keys = BTreeSet::new();
+        for track in main_track
+            .into_iter()
+            .chain(audio.playback_state().current_track)
+        {
+            if let Some(upload_id) = track
+                .id
+                .strip_prefix("upload-")
+                .or_else(|| track.id.strip_prefix("upload:"))
+            {
+                keys.insert(format!("upload:{upload_id}"));
+            }
+            if let (Some(reciter_id), Some(surah)) = (track.reciter_id, track.surah) {
+                keys.insert(format!("{reciter_id}:{surah}"));
+            }
+        }
+        let mushaf = audio.mushaf_player();
+        if mushaf.is_active()
+            && let Some(reciter_id) = mushaf.reciter_id()
+        {
+            keys.insert(format!("{reciter_id}:{}", mushaf.current_surah()));
+        }
+        Ok(keys)
+    }
+}
+// @ai-end

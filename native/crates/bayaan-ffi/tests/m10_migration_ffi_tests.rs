@@ -2149,8 +2149,9 @@ fn all_four_mushaf_renderers_cleared_tafseer_null_and_live_content_verification_
         );
     }
 
-    // 3. BLOCKER-2 negative guard: deleting a live migrated translation/tafseer BEFORE verification
-    //    MUST cause `verify_ios_rn_v2_migration` to fail (proving verification checks live engines!).
+    // 3. BLOCKER-2 negative guard: a migrated edition missing from the live databases MUST cause
+    //    `verify_ios_rn_v2_migration` to fail (proving verification checks live engines!), unless
+    //    the user deleted it.
     {
         let sb = TempSandbox::new("live_verify_guard")?;
         let docs_dir = sb.path().join("Documents");
@@ -2183,11 +2184,19 @@ fn all_four_mushaf_renderers_cleared_tafseer_null_and_live_content_verification_
             .passed
         );
 
-        // Delete live translation -> verification MUST fail!
-        assert!(must_ok(
-            engine.delete_downloaded_translation("en.pickthall".to_owned()),
-            "delete live translation"
-        )?);
+        // Lose the live translation behind the engine's back -> verification MUST fail!
+        let live_translations = must_ok(
+            Connection::open(sb.path().join("translations.db")),
+            "open live translations.db",
+        )?;
+        must_ok(
+            live_translations.execute_batch(
+                "DELETE FROM translations WHERE identifier = 'en.pickthall';
+                 DELETE FROM translation_metadata WHERE identifier = 'en.pickthall';",
+            ),
+            "lose live translation",
+        )?;
+        drop(live_translations);
         let failed = must_ok(
             engine.verify_ios_rn_v2_migration(paths.clone()),
             "verify fail",
@@ -2205,8 +2214,36 @@ fn all_four_mushaf_renderers_cleared_tafseer_null_and_live_content_verification_
             failed.mismatches
         );
 
-        // Idempotency guarantee: re-running migrate_ios_rn_v2 does NOT resurrect a post-upgrade delete!
-        must_ok(engine.migrate_ios_rn_v2(paths, None), "rerun migrate")?;
+        // Re-running migrate_ios_rn_v2 restores the lost edition.
+        must_ok(
+            engine.migrate_ios_rn_v2(paths.clone(), None),
+            "rerun after loss",
+        )?;
+        assert!(
+            must_ok(
+                engine.verify_ios_rn_v2_migration(paths.clone()),
+                "verify restored"
+            )?
+            .passed
+        );
+
+        // Idempotency guarantee: re-running migrate_ios_rn_v2 does NOT resurrect a post-upgrade
+        // delete, and verification accepts it.
+        assert!(must_ok(
+            engine.delete_downloaded_translation("en.pickthall".to_owned()),
+            "delete live translation"
+        )?);
+        must_ok(
+            engine.migrate_ios_rn_v2(paths.clone(), None),
+            "rerun migrate",
+        )?;
+        assert!(
+            must_ok(
+                engine.verify_ios_rn_v2_migration(paths),
+                "verify after delete"
+            )?
+            .passed
+        );
         let after_rerun = must_ok(
             engine.get_verse_translations(1, 1, vec!["en.pickthall".to_owned()]),
             "still deleted after rerun",

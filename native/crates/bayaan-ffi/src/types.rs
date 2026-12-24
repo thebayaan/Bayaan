@@ -486,9 +486,10 @@ impl From<CacheStats> for FfiCacheStats {
 
 // ── Study & Timestamps DTOs ─────────────────────────────────────────────────
 
-/// Thematic ayah range decoded from `ayah-themes.db`.
+/// Thematic ayah range (`quran-themes.json`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiAyahTheme {
+    /// Title in the app's language: Arabic when that is Arabic and the passage has one.
     pub theme: String,
     pub surah_number: u16,
     pub ayah_from: u16,

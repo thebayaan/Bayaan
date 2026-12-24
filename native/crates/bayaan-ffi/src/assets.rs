@@ -2,11 +2,18 @@
 //! (`databases/`, `fonts/`, `locales/`, `data/`) and legacy `assets-linked/`
 //! (`mushaf/`, `db/`, `wbw/`, `locales/i18n-locales/`, `catalogs/`) layouts.
 
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use bayaan_content::{AdhkarEngine, ReciterCatalog, TafseerEngine, TranslationEngine};
 use bayaan_db::WordStudyPaths;
+use bayaan_models::{BayaanError, BayaanResult};
 use bayaan_mushaf::{MemoryTier, MushafEngine, MushafFontRole};
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::types::BayaanEngineConfig;
 
@@ -29,6 +36,9 @@ pub struct ResolvedAssetPaths {
     pub adhkar_json: Option<PathBuf>,
     pub adhkar_db: Option<PathBuf>,
     pub reciters_fallback_json: Option<PathBuf>,
+    /// The list the last completed API sync saved. It lives next to the user database, because on
+    /// iOS the asset root is the read-only app bundle. `None` without a user directory, and while
+    /// the killswitch holds the app on the bundled list.
     pub reciters_cache_json: Option<PathBuf>,
     pub rewayat_slugs_json: Option<PathBuf>,
     pub saheeh_json: Option<PathBuf>,
@@ -124,7 +134,6 @@ impl ResolvedAssetPaths {
         out.adhkar_json = find_file_in_dirs(&data_candidates, &["adhkar.json"]);
         out.reciters_fallback_json =
             find_file_in_dirs(&data_candidates, &["reciters-fallback.json"]);
-        out.reciters_cache_json = find_file_in_dirs(&data_candidates, &["reciters_cache.json"]);
         out.rewayat_slugs_json = find_file_in_dirs(&data_candidates, &["rewayat-slugs.json"]);
         out.saheeh_json = find_file_in_dirs(
             &data_candidates,
@@ -331,35 +340,90 @@ pub(crate) fn load_adhkar_from_paths(paths: &ResolvedAssetPaths) -> Option<Adhka
     None
 }
 
-/// Loads Reciters from `reciters-fallback.json` (+ optional `rewayat-slugs.json`)
-/// and merges any locally cached live API `reciters_cache.json`.
-pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
-    let mut catalog = if let Some(ref fallback) = paths.reciters_fallback_json
-        && fallback.is_file()
-    {
-        ReciterCatalog::from_json_files(fallback, paths.rewayat_slugs_json.as_deref()).ok()?
-    } else if let Some(ref cache) = paths.reciters_cache_json
-        && cache.is_file()
-    {
-        ReciterCatalog::from_json_files(cache, paths.rewayat_slugs_json.as_deref()).ok()?
-    } else {
-        return None;
-    };
-
-    if let Some(ref cache) = paths.reciters_cache_json
-        && cache.is_file()
-        && paths.reciters_fallback_json.as_ref() != Some(cache)
-        && let Ok(json) = std::fs::read_to_string(cache)
-    {
-        let _ = catalog.merge_api_json(&json);
-    }
-
-    Some(catalog)
+/// Where a completed API sync saves its reciter list.
+pub(crate) fn reciters_cache_path(content_db_dir: Option<&Path>) -> Option<PathBuf> {
+    content_db_dir.map(|dir| dir.join("reciters_cache.json"))
 }
 
-/// Loads strictly the bundled `reciters-fallback.json` (+ optional `rewayat-slugs.json`),
-/// intentionally bypassing `reciters_cache.json` and any API-merged reciters when the
-/// remote killswitch (`{"useBackendApi": false}`) is active (`F-CT-01`).
+/// Loads the list the last completed API sync saved, else the bundled `reciters-fallback.json`
+/// (`services/dataService.ts` `loadReciters`).
+///
+/// The saved list stands on its own. Merged over the bundled one, a reciter that the backend
+/// withdrew would come back at every launch.
+pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
+    if let Some(ref cache) = paths.reciters_cache_json
+        && cache.is_file()
+        && let Ok(catalog) =
+            ReciterCatalog::from_json_files(cache, paths.rewayat_slugs_json.as_deref())
+        && !catalog.is_empty()
+    {
+        return Some(catalog);
+    }
+    load_bundled_fallback_reciters_from_paths(paths)
+}
+
+/// One page of `/v1/reciters`, or a versioned catalogue file, which is a bare list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RecitersPage {
+    List(Vec<Value>),
+    Envelope { data: Vec<Value> },
+}
+
+/// Joins the pages of one API sync into a single JSON list. A reciter that moved to the next page
+/// while the pages were being fetched appears on both, and is kept once.
+pub(crate) fn join_reciters_api_pages(pages: &[String]) -> BayaanResult<String> {
+    let invalid = |e: serde_json::Error| BayaanError::SerializationError {
+        message: format!("failed to parse reciters page: {e}"),
+    };
+    let mut seen = HashSet::new();
+    let mut reciters = Vec::new();
+    for page in pages {
+        let (RecitersPage::List(rows) | RecitersPage::Envelope { data: rows }) =
+            serde_json::from_str(page).map_err(invalid)?;
+        reciters.extend(rows.into_iter().filter(|row| {
+            let id = row.get("id").and_then(Value::as_str);
+            id.is_none_or(|id| seen.insert(id.to_owned()))
+        }));
+    }
+    serde_json::to_string(&reciters).map_err(invalid)
+}
+
+/// Builds the catalogue from a list made by [`join_reciters_api_pages`].
+pub(crate) fn reciters_from_api_list(
+    list: &str,
+    paths: &ResolvedAssetPaths,
+) -> BayaanResult<ReciterCatalog> {
+    let slugs = paths
+        .rewayat_slugs_json
+        .as_ref()
+        .and_then(|path| std::fs::read_to_string(path).ok());
+    ReciterCatalog::from_json_str(list, slugs.as_deref())
+}
+
+/// Saves a synced list at `path`. The previous one stays in place until the new one is complete on
+/// disk, so an app killed half-way through still starts from a whole catalogue.
+pub(crate) fn save_reciters_cache(path: &Path, list: &str) -> BayaanResult<()> {
+    // Two saves must not write the same temporary file at once.
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _saving = SAVING.lock();
+
+    // Not `.part`: on Android this directory is swept for abandoned downloads.
+    let staged = path.with_extension("json.tmp");
+    File::create(&staged)
+        .and_then(|mut file| {
+            file.write_all(list.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&staged, path))
+        .map_err(|e| BayaanError::IoError {
+            message: format!("failed to save reciters '{}': {e}", path.display()),
+        })
+}
+
+/// Loads strictly the bundled `reciters-fallback.json` (+ optional `rewayat-slugs.json`), whatever
+/// `reciters_cache.json` holds: the catalogue before the first API sync, and while the remote
+/// killswitch (`{"useBackendApi": false}`) is active (`F-CT-01`).
 pub(crate) fn load_bundled_fallback_reciters_from_paths(
     paths: &ResolvedAssetPaths,
 ) -> Option<ReciterCatalog> {
