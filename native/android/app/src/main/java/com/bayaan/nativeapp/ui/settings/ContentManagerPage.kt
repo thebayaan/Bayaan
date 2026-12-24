@@ -59,6 +59,7 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -397,6 +398,7 @@ fun ContentManagerPage(
                             isSelected = false,
                             isInstalled = false,
                             isDownloading = isDownloading,
+                            progressPercent = editionProgressPercent(item.identifier, false, tasks),
                             isPaused = editionTask(item.identifier, false, tasks)?.state == DownloadState.PAUSED,
                             canDelete = false,
                             isFirst = idx == 0,
@@ -417,8 +419,8 @@ fun ContentManagerPage(
                 (it.installState != FfiEditionInstallState.AVAILABLE || it.identifier in installedIds) &&
                     it.identifier !in incompleteIds
             }
-            val activeEntry = tafaseer.firstOrNull { it.identifier == activeTafseerId }
-                ?: installedTafaseer.firstOrNull()
+            // No card for a choice that is not on the phone, as the verse sheet cannot show it either.
+            val activeEntry = installedTafaseer.firstOrNull { it.identifier == activeTafseerId }
             val remoteForLanguage = tafaseer.filter {
                 normalizeEditionLanguageCode(it.language) == effectiveTafseerLang &&
                     (
@@ -532,6 +534,7 @@ fun ContentManagerPage(
                             isSelected = false,
                             isInstalled = false,
                             isDownloading = isDownloading,
+                            progressPercent = editionProgressPercent(item.identifier, true, tasks),
                             isPaused = editionTask(item.identifier, true, tasks)?.state == DownloadState.PAUSED,
                             canDelete = false,
                             isFirst = idx == 0,
@@ -722,6 +725,7 @@ private fun EditionListRow(
     onDelete: (() -> Unit)?,
     testTag: String,
     isPaused: Boolean = false,
+    progressPercent: Int = 0,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -780,6 +784,12 @@ private fun EditionListRow(
                                 .testTag("edition_downloading_spinner"),
                             strokeWidth = 2.dp,
                             color = colors.readablePrimary,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = strings.localizeDigits("$progressPercent%"),
+                            style = Bayaan.type.style(12f, FontWeight.Medium),
+                            color = colors.text(0.55f),
                         )
                     }
                     isInstalled -> {
@@ -867,6 +877,29 @@ internal fun editionTask(
     tasks: List<DownloadTask>,
 ): DownloadTask? = editionTaskIds(identifier, isTafseer)
     .firstNotNullOfOrNull { id -> tasks.firstOrNull { it.id == id } }
+
+/** Whole percent of the edition's download; 0 until a task reports a size, or after a failure. */
+internal fun editionProgressPercent(
+    identifier: String,
+    isTafseer: Boolean,
+    tasks: List<DownloadTask>,
+): Int {
+    val task = editionTask(identifier, isTafseer, tasks)
+    // A failed task is left from an earlier attempt, not what this request has reached.
+    if (task == null || task.state == DownloadState.FAILED) return 0
+    val fraction = (if (isTafseer) finishedChapterFraction(task) else null) ?: task.progress
+    return (fraction * 100).roundToInt()
+}
+
+/**
+ * A tafsir counts whole chapters, as RN does, from the group's "done/total" subtitle. Its byte total
+ * is an estimate that swings while the long surahs are still arriving.
+ */
+private fun finishedChapterFraction(task: DownloadTask): Float? {
+    val done = task.subtitle.substringBefore('/').toIntOrNull() ?: return null
+    val total = task.subtitle.substringAfter('/', "").toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return (done.toFloat() / total).coerceIn(0f, 1f)
+}
 
 /** Tafaseer with a download that has not finished: running, waiting, paused or failed. */
 internal fun incompleteTafseerIds(identifiers: List<String>, tasks: List<DownloadTask>): Set<String> =
