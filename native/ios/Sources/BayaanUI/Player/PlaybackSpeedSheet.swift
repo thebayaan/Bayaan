@@ -52,7 +52,7 @@ public struct PlaybackSpeedSheet: View {
                             player.setPlaybackRate(speed)
                             closeSheet()
                         } label: {
-                            Text(ListeningFormatting.formattedSpeed(speed, language: language))
+                            Text(ListeningFormatting.formattedSpeedOption(speed, engine: engine, language: language))
                                 .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: language))
                                 .foregroundStyle(selected ? theme.background : theme.text)
                                 .frame(maxWidth: .infinity)

@@ -76,6 +76,8 @@
     </dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>Bayaan uses the microphone to follow along as you recite. Audio stays on your device.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Bayaan saves the images you choose to your photo library.</string>
     <key>NSPrivacyPolicyURL</key>
     <string>https://thebayaan.com/privacy</string>
     <key>NSSupportsLiveActivities</key>
@@ -106,8 +108,8 @@
         <string>processing</string>
         <string>remote-notification</string>
     </array>
-    <key>UILaunchScreen</key>
-    <dict/>
+    <key>UILaunchStoryboardName</key>
+    <string>SplashScreen</string>
     <key>UIPrefersShowingLanguageSettings</key>
     <true/>
     <key>UIRequiredDeviceCapabilities</key>

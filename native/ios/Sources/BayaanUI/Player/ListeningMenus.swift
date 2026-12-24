@@ -288,12 +288,32 @@ public enum ListeningFormatting {
 
     /// Formats playback speed with exact localized digits and decimal separator (`1.25x` / `١٫٢٥x`).
     public static func formattedSpeed(_ rate: Float, language: LanguageCode) -> String {
+        "\(formattedSpeedNumber(rate, language: language))x"
+    }
+
+    /// Speed as listed in menus and sheets, where the sign is translated (`1.25x` / `١٫٢٥×`).
+    static func formattedSpeedOption(
+        _ rate: Float,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            "sheets:playbackSpeed.speed",
+            params: [TranslationParam(key: "speed", value: formattedSpeedNumber(rate, language: language))],
+            engine: engine,
+            language: language,
+            en: "{{speed}}x",
+            ar: "{{speed}}×"
+        )
+    }
+
+    private static func formattedSpeedNumber(_ rate: Float, language: LanguageCode) -> String {
         let rounded = (Double(rate) * 100.0).rounded() / 100.0
         var raw = String(format: "%.2f", rounded)
         while raw.contains(".") && (raw.hasSuffix("0") || raw.hasSuffix(".")) {
             raw.removeLast()
         }
-        return "\(localizeDigits(raw, language: language))x"
+        return localizeDigits(raw, language: language)
     }
 
     /// Formats duration in milliseconds as `M:SS` or `H:MM:SS` with localized numerals.
@@ -545,7 +565,7 @@ public struct PlaybackSpeedMenu<TriggerLabel: View>: View {
                 Section(speedSectionTitle) {
                     ForEach(speedOptions, id: \.self) { speed in
                         let isSelected = abs(player.currentPlaybackRate - speed) < 0.01
-                        let title = ListeningFormatting.formattedSpeed(speed, language: language)
+                        let title = ListeningFormatting.formattedSpeedOption(speed, engine: engine, language: language)
                         Toggle(
                             title,
                             isOn: Binding(
