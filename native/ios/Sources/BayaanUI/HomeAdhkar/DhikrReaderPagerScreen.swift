@@ -171,6 +171,7 @@ public struct DhikrReaderPagerScreen: View {
                                 onSavedChanged?()
                             },
                             onOpenCopy: { presentCopySheet(for: dhikr) },
+                            onCopied: { showCopiedToast() },
                             onShareText: {
                                 let message = shareTextMessage(for: dhikr)
                                 BayaanSystemSharePresenter.present(items: [message])
@@ -328,6 +329,7 @@ private struct DhikrReaderPageView: View {
     let isSaved: Bool
     let onToggleSave: () -> Void
     let onOpenCopy: () -> Void
+    let onCopied: () -> Void
     let onShareText: () -> Void
     let onOpenLayout: () -> Void
 
@@ -451,7 +453,8 @@ private struct DhikrReaderPageView: View {
                     onToggleSave: onToggleSave,
                     onOpenCopy: onOpenCopy,
                     onShare: onShareText,
-                    onOpenLayout: onOpenLayout
+                    onOpenLayout: onOpenLayout,
+                    onCopied: onCopied
                 )
                 .padding(.top, BayaanScale.ms(4))
                 .padding(.bottom, BayaanScale.ms(8))

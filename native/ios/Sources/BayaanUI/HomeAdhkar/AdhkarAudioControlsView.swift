@@ -21,7 +21,10 @@ public struct AdhkarAudioControlsView: View {
     public let onOpenCopy: () -> Void
     public let onShare: () -> Void
     public let onOpenLayout: () -> Void
+    /// When set, iPad offers the copy options in a popover on the copy button instead of `onOpenCopy`.
+    public let onCopied: (() -> Void)?
 
+    @State private var showCopyMenu = false
     @State private var clockPositionSec: Double = 0
     @State private var clockDurationSec: Double = 0
     @State private var clockToken: UUID?
@@ -39,7 +42,8 @@ public struct AdhkarAudioControlsView: View {
         onToggleSave: @escaping () -> Void,
         onOpenCopy: @escaping () -> Void,
         onShare: @escaping () -> Void,
-        onOpenLayout: @escaping () -> Void
+        onOpenLayout: @escaping () -> Void,
+        onCopied: (() -> Void)? = nil
     ) {
         self.listId = listId
         self.dhikr = dhikr
@@ -51,6 +55,7 @@ public struct AdhkarAudioControlsView: View {
         self.onOpenCopy = onOpenCopy
         self.onShare = onShare
         self.onOpenLayout = onOpenLayout
+        self.onCopied = onCopied
         self._hasAudio = State(
             initialValue: (dhikr.audioFile?.isEmpty == false) || (dhikr.audioUrl?.isEmpty == false)
         )
@@ -74,6 +79,37 @@ public struct AdhkarAudioControlsView: View {
 
     private var isRepeatOn: Bool {
         coordinator.isRepeatActive(listId: listId, dhikrId: dhikr.id)
+    }
+
+    private var copyButton: some View {
+        Button {
+            if onCopied != nil, BayaanScale.isTablet {
+                showCopyMenu = true
+            } else {
+                onOpenCopy()
+            }
+        } label: {
+            BayaanIconView(.copy, size: BayaanScale.ms(18), color: theme.textSecondary)
+                .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.copyArabic", fallback: language == .ar ? "نسخ النص العربي" : "Copy Arabic text")
+        )
+        .accessibilityIdentifier("dhikr_reader_copy_button")
+        .popover(isPresented: $showCopyMenu) {
+            copyMenu
+        }
+    }
+
+    private var copyMenu: some View {
+        AdhkarCopyOptionsSheetView(dhikr: dhikr, engine: engine, asMenu: true) {
+            onCopied?()
+        }
+        .environment(\.bayaanTheme, theme)
+        .environment(\.bayaanLanguage, language)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
     }
 
     public var body: some View {
@@ -216,16 +252,7 @@ public struct AdhkarAudioControlsView: View {
                 }
 
                 HStack(spacing: 0) {
-                    Button(action: onOpenCopy) {
-                        BayaanIconView(.copy, size: BayaanScale.ms(18), color: theme.textSecondary)
-                            .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.copyArabic", fallback: language == .ar ? "نسخ النص العربي" : "Copy Arabic text")
-                    )
-                    .accessibilityIdentifier("dhikr_reader_copy_button")
+                    copyButton
 
                     Button(action: onToggleSave) {
                         Group {
