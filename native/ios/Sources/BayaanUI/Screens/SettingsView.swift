@@ -8,7 +8,7 @@ import UIKit
 /// Narrow iPad Standalone (`< 900pt`), and Phone Stack (`origin/develop/app/(tabs)/(d.settings)/` 1:1).
 ///
 /// Architectural invariants:
-/// - 100% backed by Rust `UserDb`, `bayaan-i18n`, and `BayaanM8M9Bridge` (zero `UserDefaults`)
+/// - 100% backed by Rust `UserDb`, `bayaan-i18n`, and `BayaanSettingsBridge` (zero `UserDefaults`)
 /// - iPad Split-View predicate (`width >= 900pt`), selected route resolution, and sibling navigation
 ///   state machine driven directly by Rust (`settingsIsSplitViewActive`, `settingsSelectedRoute`, `settingsPlanSplitNav`)
 /// - ZERO Khatmah, ZERO Reminders, ZERO DeclaredAgeRange, ZERO Release developer sections.

@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use bayaan_content::{
     DownloadCoordinator, DownloadsListRow, StorageBreakdownPaths, build_downloads_play_all_queue,
-    compute_storage_breakdown, execute_download_delete_plan, find_download_for_playback,
-    group_downloads_for_view, plan_delete_all_downloads, plan_delete_reciter_downloads,
-    plan_surah_download, plan_tafseer_chapter_download, plan_translation_download,
+    compute_storage_breakdown, downloads_for_reciter_sorted, execute_download_delete_plan,
+    find_download_for_playback, group_downloads_for_view, plan_delete_all_downloads,
+    plan_delete_reciter_downloads, plan_surah_download, plan_tafseer_chapter_download,
+    plan_translation_download, records_with_files_gone,
 };
 use bayaan_db::DownloadedSurah;
 use bayaan_models::{DownloadCommitAction, DownloadRetryDecision, DownloadState};
@@ -320,4 +321,50 @@ fn downloads_list_and_play_all_run_oldest_first() {
         row("a", "h", 4, "004_a_h.mp3", 100),
     ];
     assert_eq!(queue(&same_time), [4, 9]);
+}
+
+#[test]
+fn recordings_of_one_surah_keep_their_download_order() {
+    let rows = [
+        row("a", "z-first", 1, "001_a_z.mp3", 100),
+        row("a", "b-second", 1, "001_a_b.mp3", 200),
+    ];
+    let order: Vec<String> = downloads_for_reciter_sorted(&rows, "a")
+        .into_iter()
+        .map(|d| d.rewayat_id)
+        .collect();
+    assert_eq!(order, ["z-first", "b-second"]);
+}
+
+#[test]
+fn only_records_without_a_file_lose_their_row_after_a_failed_delete() {
+    let docs = TempDir::new("rows_gone");
+    docs.write("001_a_h.mp3", 4);
+    let rows = [
+        row("a", "h", 1, "001_a_h.mp3", 100),
+        row("a", "h", 2, "002_a_h.mp3", 200),
+    ];
+    let gone: Vec<u16> = records_with_files_gone(&rows, &docs.0)
+        .iter()
+        .map(|d| d.surah_number)
+        .collect();
+    assert_eq!(gone, [2]);
+}
+
+#[test]
+fn a_failure_after_a_successful_answer_is_retried() {
+    let docs = TempDir::new("retry_2xx");
+    let plan = plan_translation_download(&docs.0, "en.sahih").expect("plan");
+    let spec = &plan.specs[0];
+    let id = spec.task_id.as_str();
+    let coord = DownloadCoordinator::new();
+    coord.enqueue(spec.clone(), 0).expect("enqueue");
+    coord.mark_started(id, 1).expect("start");
+    let (decision, _) = coord
+        .on_failed(id, Some(200), "network_io", "connection lost", 2)
+        .expect("failed");
+    assert!(
+        matches!(decision, DownloadRetryDecision::Retry { .. }),
+        "{decision:?}"
+    );
 }
