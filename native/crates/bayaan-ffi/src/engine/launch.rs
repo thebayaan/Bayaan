@@ -15,7 +15,7 @@ use bayaan_mushaf::{BoundedQcfLayoutCache, MemoryTier, QcfPagesIndex};
 
 use crate::assets::{
     ResolvedAssetPaths, import_bundled_tafaseer, import_bundled_translations,
-    load_adhkar_from_paths, load_reciters_from_paths, open_mushaf_from_paths,
+    load_adhkar_from_paths, load_reciters_from_paths, open_mushaf_from_paths, saved_reciters_cache,
 };
 use crate::types::{
     BayaanEngineConfig, BayaanEngineObserver, FfiAssetLoadReport, FfiCancellationToken,
@@ -36,7 +36,7 @@ impl BayaanEngine {
     #[uniffi::constructor]
     pub fn new(config: BayaanEngineConfig) -> Result<Arc<Self>, BayaanError> {
         let memory_tier: MemoryTier = config.memory_tier.into();
-        let discovered = ResolvedAssetPaths::from_config(&config);
+        let mut discovered = ResolvedAssetPaths::from_config(&config);
 
         let (mushaf, fonts_loaded, qpc_tajweed_loaded) =
             open_mushaf_from_paths(&discovered, memory_tier)?;
@@ -82,6 +82,10 @@ impl BayaanEngine {
         };
 
         let content_db_dir = content_dir_from_user_db(config.user_db_path.as_deref());
+        discovered.reciters_cache_json = saved_reciters_cache(
+            content_db_dir.as_deref(),
+            discovered.reciters_cache_json.take(),
+        );
         let timestamps_cache = open_default_timestamps_cache(content_db_dir.as_deref());
         let timing_numbering = hydrate_timing_numbering_service(&user_db);
 
@@ -191,7 +195,11 @@ impl BayaanEngine {
         let content_db_dir = content_dir_from_user_db(user_db_path.as_deref());
         let timestamps_cache = open_default_timestamps_cache(content_db_dir.as_deref());
         let timing_numbering = hydrate_timing_numbering_service(&user_db);
-        let discovered = ResolvedAssetPaths::discover(&root);
+        let mut discovered = ResolvedAssetPaths::discover(&root);
+        discovered.reciters_cache_json = saved_reciters_cache(
+            content_db_dir.as_deref(),
+            discovered.reciters_cache_json.take(),
+        );
         let wbw_overlay_dir = discovered.wbw_overlay_dir.clone();
 
         Ok(Arc::new(Self {
@@ -269,6 +277,10 @@ impl BayaanEngine {
     /// Safe to invoke concurrently with UI reads (never overwrites already lazy-opened handles)
     /// and cooperatively cancellable between stages via `cancel`. Emits
     /// [`FfiEngineEvent::AssetsHydrated`] upon completion.
+    ///
+    /// A stage that fails is skipped: one damaged database must not keep the rest of the app
+    /// waiting (`services/AppInitializer.ts`, non-critical services). The report's `*_loaded` flags
+    /// show what is missing, and the next use of that database opens it again or returns the error.
     #[uniffi::method(default(cancel = None))]
     pub fn hydrate_background(
         &self,
@@ -286,50 +298,51 @@ impl BayaanEngine {
                 .filter(|d| d.is_dir());
             if let Some(dir) = locales_dir {
                 let initial = read_lock(&self.locales, "locales")?.active_language();
-                let loaded = LocaleStore::from_directory(&dir, initial)?;
-                let mut guard = write_lock(&self.locales, "locales")?;
-                let current = guard.active_language();
-                loaded.set_active_language(current);
-                *guard = loaded;
-                self.locales_from_disk.store(true, Ordering::Release);
+                if let Ok(loaded) = LocaleStore::from_directory(&dir, initial) {
+                    let mut guard = write_lock(&self.locales, "locales")?;
+                    let current = guard.active_language();
+                    loaded.set_active_language(current);
+                    *guard = loaded;
+                    self.locales_from_disk.store(true, Ordering::Release);
+                }
             }
         }
         check_cancelled(&cancel)?;
 
         // Stage 2: Timestamps DB
-        self.ensure_timestamps()?;
+        let _ = self.ensure_timestamps();
         check_cancelled(&cancel)?;
 
         // Stage 3: Reciters catalog (with timestamp badges)
-        self.ensure_reciters()?;
+        let _ = self.ensure_reciters();
         check_cancelled(&cancel)?;
 
         // Stage 4: Adhkar catalog
-        self.ensure_adhkar()?;
+        let _ = self.ensure_adhkar();
         check_cancelled(&cancel)?;
 
         // Stage 5: Search DB
-        self.ensure_search()?;
+        let _ = self.ensure_search();
         check_cancelled(&cancel)?;
 
         // Stage 6: Mushaf + HarfBuzz fonts + QPC Tajweed
-        self.ensure_mushaf()?;
+        let _ = self.ensure_mushaf();
         check_cancelled(&cancel)?;
 
         // Stage 7: QCF 1440 pages JSON
-        self.ensure_qcf_pages()?;
+        let _ = self.ensure_qcf_pages();
         check_cancelled(&cancel)?;
 
         // Stage 8: Word Study, I'rab & WBW
-        self.ensure_irab()?;
-        self.ensure_word_study()?;
-        self.ensure_wbw()?;
+        let _ = self.ensure_irab();
+        let _ = self.ensure_word_study();
+        let _ = self.ensure_wbw();
         check_cancelled(&cancel)?;
 
         // Stage 9: Bundled Translations & Tafaseer
-        self.ensure_translations()?;
+        let _ = self.ensure_translations();
         check_cancelled(&cancel)?;
-        self.ensure_tafseer()?;
+        let _ = self.ensure_tafseer();
         check_cancelled(&cancel)?;
 
         self.hydrated.store(true, Ordering::Release);
@@ -384,9 +397,16 @@ impl BayaanEngine {
             });
         }
 
-        let paths = ResolvedAssetPaths::discover(&root);
+        let mut paths = ResolvedAssetPaths::discover(&root);
         *write_lock(&self.assets_root, "assets_root")? = Some(root);
-        *write_lock(&self.asset_paths, "asset_paths")? = Some(paths.clone());
+        {
+            // The saved reciter list belongs to the user, not to the asset root.
+            let mut current = write_lock(&self.asset_paths, "asset_paths")?;
+            if let Some(open) = current.as_ref() {
+                paths.reciters_cache_json = open.reciters_cache_json.clone();
+            }
+            *current = Some(paths.clone());
+        }
         if let Ok(mut units_cache) = self.rewayah_units_cache.lock() {
             units_cache.clear();
         }
@@ -492,8 +512,9 @@ impl BayaanEngine {
         self.reciters_epoch.fetch_add(1, Ordering::AcqRel);
         check_cancelled(&cancel)?;
 
-        self.ensure_translations()?;
-        self.ensure_tafseer()?;
+        // These two are the user's own files. A damaged one says nothing about the new assets.
+        let _ = self.ensure_translations();
+        let _ = self.ensure_tafseer();
 
         let now_ms = current_unix_ms();
         let bundled_translations_imported = {
