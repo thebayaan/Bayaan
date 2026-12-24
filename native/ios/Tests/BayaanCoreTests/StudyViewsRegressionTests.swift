@@ -3,6 +3,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import SwiftUI
 import XCTest
 
 final class StudyViewsRegressionTests: XCTestCase {
@@ -390,5 +391,343 @@ final class StudyViewsRegressionTests: XCTestCase {
     func testActiveTranslationsWithoutACatalogueAreAllListed() {
         let list = ActiveTranslationList(savedIds: ["saheeh", "a"], installed: [])
         XCTAssertEqual(list.rows.map(\.savedIndex), [0, 1])
+    }
+
+    // MARK: - Readings of every word
+
+    private struct ReadingsStub: ReadableWordReadingsSource {
+        let rows: [WordReadingSlotModel]?
+        func readableVerseReadings(verseKey: VerseKey) -> [WordReadingSlotModel]? { rows }
+    }
+
+    private func readingsRow(
+        _ position: UInt16,
+        texts: [String],
+        members: [RewayahId],
+        overrides: [MemberReadingOverrideModel] = [],
+        basmala: [RewayahId] = []
+    ) -> WordReadingSlotModel {
+        WordReadingSlotModel(
+            verseKey: Self.verse100,
+            position: position,
+            wordId: UInt32(position),
+            texts: texts,
+            groups: [WordReadingGroupModel(kind: .asHafs, text: texts.first ?? "", members: members)],
+            memberOverrides: overrides,
+            unnumberedBasmalaMembers: basmala
+        )
+    }
+
+    private func readingOverride(
+        _ rewayah: RewayahId,
+        ownText: String? = nil,
+        verseEnd: Int32? = nil,
+        words: UInt16? = nil
+    ) -> MemberReadingOverrideModel {
+        MemberReadingOverrideModel(
+            rewayah: rewayah,
+            ownText: ownText,
+            silahIndices: [],
+            verseEndOverride: verseEnd,
+            wordCountOverride: words
+        )
+    }
+
+    func testAFailedReadIsNotAWordReadAlike() {
+        let row = readingsRow(2, texts: ["a"], members: [.hafs])
+        let verse = Self.verse100
+        XCTAssertEqual(WordReadings.rows(loaded: [row], source: nil, verseKey: verse), [row])
+        XCTAssertNil(WordReadings.rows(loaded: [], source: nil, verseKey: verse))
+        XCTAssertNil(WordReadings.rows(loaded: [], source: ReadingsStub(rows: nil), verseKey: verse))
+        XCTAssertEqual(WordReadings.rows(loaded: [], source: ReadingsStub(rows: []), verseKey: verse), [])
+        XCTAssertEqual(WordReadings.rows(loaded: [], source: ReadingsStub(rows: [row]), verseKey: verse), [row])
+    }
+
+    func testMushafSlotsOfAWordByWordPosition() {
+        func positions(_ surah: UInt16, _ ayah: UInt16, _ position: UInt16) -> [UInt16] {
+            WordReadings.mushafPositions(verseKey: VerseKey(surah: surah, ayah: ayah), position: position)
+        }
+        XCTAssertEqual(positions(2, 181, 2), [2])
+        XCTAssertEqual(positions(2, 181, 3), [3, 4])
+        XCTAssertEqual(positions(2, 181, 4), [5])
+        XCTAssertEqual(positions(2, 1, 3), [3])
+    }
+
+    /// A word without a row shows no text, so there the rewayah's own spelling is always drawn.
+    func testTheCurrentRewayahsOwnSpelling() {
+        let words = [
+            SharedPhraseText.Slot(position: 1, text: "warsh"),
+            SharedPhraseText.Slot(position: 2, text: "last \u{06DD}\u{0662}"),
+        ]
+        func own(_ slot: WordReadingSlotModel?, position: UInt16 = 1, rewayah: RewayahId = .warsh) -> String? {
+            WordReadings.currentText(
+                slot: slot,
+                rows: slot.map { [$0] } ?? [],
+                verseKey: Self.verse100,
+                position: position,
+                rewayah: rewayah,
+                mushafWords: { words }
+            )
+        }
+        XCTAssertEqual(own(nil), "warsh")
+        XCTAssertEqual(own(nil, position: 2), "last")
+        XCTAssertNil(own(nil, position: 3))
+        XCTAssertNil(own(nil, rewayah: .hafs))
+        XCTAssertEqual(own(readingsRow(1, texts: ["hafs"], members: [.hafs, .warsh])), "warsh")
+        XCTAssertNil(own(readingsRow(1, texts: ["warsh"], members: [.hafs, .warsh])))
+        let shownAlready = readingsRow(
+            1,
+            texts: ["hafs"],
+            members: [.hafs, .warsh],
+            overrides: [readingOverride(.warsh, ownText: "other")]
+        )
+        XCTAssertNil(own(shownAlready))
+    }
+
+    func testTheCurrentSpellingTakesItsPlaceAmongTheReadersLines() {
+        let row = readingsRow(
+            1,
+            texts: ["hafs"],
+            members: [.hafs, .bazzi, .warsh, .qalun],
+            overrides: [readingOverride(.bazzi, ownText: "b"), readingOverride(.qalun, ownText: "q")]
+        )
+        XCTAssertEqual(
+            MemberReadingLine.lines(of: row.groups[0], in: row, current: .warsh, mushafText: "w"),
+            [
+                MemberReadingLine(rewayah: .bazzi, text: "b"),
+                MemberReadingLine(rewayah: .warsh, text: "w"),
+                MemberReadingLine(rewayah: .qalun, text: "q"),
+            ]
+        )
+    }
+
+    /// 15:7 word 1: two Hafs words that the other rewayat write apart from Hafs's one, with a row each.
+    func testAWordWrittenOverTwoWordsIsNotedAsReadTogether() {
+        let texts = ["one two", "onetwo"]
+        let overrides = [readingOverride(.warsh, words: 1), readingOverride(.qalun, words: 3)]
+        let first = readingsRow(1, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides)
+        let second = readingsRow(2, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides)
+        let notes = WordReadings.notes(of: first, in: [first, second])
+        XCTAssertEqual(notes.span, .next)
+        XCTAssertEqual(notes.joined, [.warsh])
+        XCTAssertEqual(notes.apart, [.qalun])
+        XCTAssertEqual(WordReadings.span(of: second, in: [first, second]), .previous)
+        // 37:130 word 3 holds a space and is one word: it has no neighbour with the same texts.
+        XCTAssertNil(WordReadings.span(of: first, in: [first]))
+        XCTAssertEqual(
+            WordReadings.currentText(
+                slot: second,
+                rows: [first, second],
+                verseKey: Self.verse100,
+                position: 2,
+                rewayah: .warsh,
+                mushafWords: {
+                    [SharedPhraseText.Slot(position: 1, text: "a"), SharedPhraseText.Slot(position: 2, text: "b")]
+                }
+            ),
+            "a b"
+        )
+    }
+
+    func testVerseEndAndBasmalaNotes() {
+        let row = readingsRow(
+            4,
+            texts: ["a"],
+            members: [.hafs, .bazzi, .qunbul, .warsh, .susi],
+            overrides: [
+                readingOverride(.bazzi, verseEnd: 3),
+                readingOverride(.qunbul, verseEnd: 3),
+                readingOverride(.warsh, verseEnd: 0),
+                readingOverride(.susi, verseEnd: 0),
+            ],
+            basmala: [.warsh]
+        )
+        let notes = WordReadings.notes(of: row, in: [row])
+        XCTAssertEqual(notes.verseEnds, [WordReadings.VerseEnd(verse: 3, rewayat: [.bazzi, .qunbul])])
+        XCTAssertEqual(notes.noVerseEnd, [.susi])
+        XCTAssertEqual(notes.basmalaUnnumbered, [.warsh])
+        XCTAssertNil(notes.span)
+    }
+
+    // MARK: - I'rab books of a range
+
+    private func book(_ bookId: UInt32, _ passageIds: [UInt32]) -> IrabBookPassagesModel {
+        IrabBookPassagesModel(
+            bookId: bookId,
+            bookNameAr: "book \(bookId)",
+            authorAr: "author",
+            passages: passageIds.map {
+                IrabPassageModel(id: $0, bookId: bookId, bookNameAr: "book \(bookId)", authorAr: "author", text: "t\($0)")
+            }
+        )
+    }
+
+    private func ayat(_ range: ClosedRange<UInt16>) -> [VerseKey] {
+        range.map { VerseKey(surah: 100, ayah: $0) }
+    }
+
+    /// 100:1-6: one page covers all six, one the first five and one the sixth.
+    func testBookPassagesAreGroupedByTheVersesThatHaveThem() {
+        let parts = ayat(1...6).map { key in
+            (verseKey: key, books: [book(309, [34]), book(318, [key.ayah < 6 ? 1343 : 1344])])
+        }
+        let groups = IrabBookGroups.merge(parts)
+        XCTAssertEqual(groups.map(\.verseKeys), [ayat(1...6), ayat(1...5), ayat(6...6)])
+        XCTAssertEqual(groups.map { $0.books.map(\.bookId) }, [[309], [318], [318]])
+        XCTAssertEqual(groups.map { $0.books.flatMap(\.passages).map(\.id) }, [[34], [1343], [1344]])
+    }
+
+    func testBookPassagesKeepTheirOrderAndVersesWithoutOneMakeNoGroup() {
+        let keys = ayat(1...3)
+        let groups = IrabBookGroups.merge([
+            (verseKey: keys[0], books: [book(1, [1, 2]), book(2, [9])]),
+            (verseKey: keys[1], books: []),
+            (verseKey: keys[2], books: [book(1, [3])]),
+        ])
+        XCTAssertEqual(groups.map(\.verseKeys), [[keys[0]], [keys[2]]])
+        XCTAssertEqual(groups.first?.books, [book(1, [1, 2]), book(2, [9])])
+        XCTAssertEqual(groups.last?.books, [book(1, [3])])
+    }
+
+    func testBookGroupsAreReadOncePerSelection() {
+        let cache = IrabBookGroupsCache()
+        var reads: [UInt16] = []
+        func groups(_ range: ClosedRange<UInt16>) -> [IrabBookGroup] {
+            cache.groups(of: ayat(range)) { key in
+                reads.append(key.ayah)
+                return [book(1, [7])]
+            }
+        }
+        XCTAssertEqual(groups(1...2).map(\.verseKeys), [ayat(1...2)])
+        XCTAssertEqual(groups(1...2).count, 1)
+        XCTAssertEqual(reads, [1, 2])
+        XCTAssertEqual(groups(3...3).map(\.verseKeys), [ayat(3...3)])
+        XCTAssertEqual(reads, [1, 2, 3])
+    }
+
+    func testLongBookPassagesAreCutAt700() {
+        let exact = String(repeating: "a", count: 700)
+        XCTAssertFalse(IrabPassageCut.isLong(exact))
+        XCTAssertEqual(IrabPassageCut.shown(exact, open: false), exact)
+        XCTAssertEqual(IrabPassageCut.shown(exact + "b", open: false), exact + "…")
+        XCTAssertEqual(IrabPassageCut.shown(exact + "b", open: true), exact + "b")
+        // A letter is not parted from its mark.
+        let marked = String(repeating: "a", count: 699) + "\u{0628}\u{064E}tail"
+        XCTAssertEqual(IrabPassageCut.shown(marked, open: false), String(repeating: "a", count: 699) + "…")
+    }
+
+    // MARK: - Arabic meaning, quoted words and word options
+
+    private func meaning(_ from: UInt16?, _ to: UInt16?) -> GharibEntryModel {
+        GharibEntryModel(
+            verseKey: Self.verse100,
+            sourceId: 1,
+            ord: 1,
+            wordFrom: from,
+            wordTo: to,
+            headword: "headword",
+            gloss: "gloss",
+            note: "",
+            part: "",
+            page: ""
+        )
+    }
+
+    func testArabicMeaningQuotesTheMushafsWordsOfALongerSpanOnly() {
+        let words = [word(1, "a"), word(2, "b"), word(3, "c")]
+        XCTAssertEqual(GharibQuote.text(of: meaning(2, 3), in: words), "b c")
+        XCTAssertNil(GharibQuote.text(of: meaning(2, 2), in: words))
+        XCTAssertNil(GharibQuote.text(of: meaning(2, nil), in: words))
+        XCTAssertNil(GharibQuote.text(of: meaning(3, 4), in: words))
+        XCTAssertNil(GharibQuote.text(of: meaning(nil, nil), in: words))
+    }
+
+    func testAQuotedWordsLinkNamesItAndOpensOnlyInsideTheSelection() throws {
+        let ref = StudyWordRef(verseKey: VerseKey(surah: 2, ayah: 3), position: 1)
+        let url = try XCTUnwrap(ref.url)
+        XCTAssertEqual(url.absoluteString, "bayaan-word://word/2/3/1")
+        XCTAssertEqual(StudyWordRef(url: url), ref)
+        XCTAssertNil(StudyWordRef(url: try XCTUnwrap(URL(string: "https://example.com/2/3/1"))))
+
+        let shown = VerseKey(surah: 2, ayah: 2)
+        let third = VerseKey(surah: 2, ayah: 3)
+        XCTAssertFalse(ref.canOpen(shownVerse: shown, positions: [1, 2], selection: [shown]))
+        XCTAssertTrue(ref.canOpen(shownVerse: shown, positions: [1, 2], selection: [shown, third]))
+        XCTAssertTrue(ref.canOpen(shownVerse: third, positions: [1, 2], selection: [third]))
+        XCTAssertFalse(ref.canOpen(shownVerse: third, positions: [2], selection: [third]))
+    }
+
+    @MainActor
+    func testQuotedWordsOfTheSelectionAreLinks() {
+        let shown = VerseKey(surah: 2, ayah: 2)
+        func links(_ selection: [VerseKey]) -> [String] {
+            let line = WordStudyTextFormatter.resolveWordRefs(
+                "x {{1}} y {{2:3:1}}",
+                verseKey: shown,
+                verseWords: [word(1, "w")],
+                engine: nil,
+                language: .en,
+                linkColor: .red,
+                canOpen: { $0.canOpen(shownVerse: shown, positions: [1], selection: selection) }
+            )
+            return line.runs.compactMap { $0.link?.absoluteString }
+        }
+        XCTAssertEqual(links([shown]), ["bayaan-word://word/2/2/1"])
+        XCTAssertEqual(
+            links([shown, VerseKey(surah: 2, ayah: 3)]),
+            ["bayaan-word://word/2/2/1", "bayaan-word://word/2/3/1"]
+        )
+    }
+
+    func testWordSheetsFollowTheWordByWordOptionsOfTheLanguage() throws {
+        let engine = PreviewBayaanEngine()
+        func shown(_ language: LanguageCode) -> [Bool] {
+            let aids = WordReadingAids.of(language, engine: engine)
+            return [aids.wbwShowTranslation, aids.wbwShowTransliteration]
+        }
+        XCTAssertEqual(shown(.en), [true, false])
+        XCTAssertEqual(shown(.ar), [false, false])
+        _ = try engine.updateReadingAidsForLanguage(.en, patch: ReadingAidsPatchModel(wbwShowTranslation: false))
+        XCTAssertEqual(shown(.en), [false, false])
+        XCTAssertEqual(shown(.ar), [false, false])
+    }
+
+    // MARK: - Word study citations
+
+    private func source(_ id: UInt32, viaAr: String = "", viaEn: String = "") -> WordStudySourceModel {
+        WordStudySourceModel(
+            id: id,
+            nameAr: "name",
+            nameEn: "Name",
+            authorAr: "",
+            authorEn: "",
+            viaAr: viaAr,
+            viaEn: viaEn
+        )
+    }
+
+    func testCitationsNameThePublisherOncePerPublisher() {
+        let publisher = source(1, viaAr: "ar", viaEn: "en")
+        XCTAssertEqual(WordStudyCitation.via(of: publisher, isRTL: false), "en")
+        XCTAssertEqual(WordStudyCitation.via(of: publisher, isRTL: true), "ar")
+        XCTAssertEqual(WordStudyCitation.via(of: source(1, viaAr: "ar"), isRTL: false), "ar")
+
+        let entries = [meaning(1, 1), meaning(1, 2)]
+        XCTAssertEqual(WordStudyCitation.publishers(of: entries, sources: [1: publisher], isRTL: false), ["en"])
+        XCTAssertEqual(WordStudyCitation.publishers(of: entries, sources: [1: source(1)], isRTL: false), [])
+        XCTAssertEqual(WordStudyCitation.publishers(of: entries, sources: [:], isRTL: false), [])
+    }
+
+    @MainActor
+    func testRasmCitationNamesThePublisherNotTheBook() throws {
+        let named = try XCTUnwrap(
+            WordStudyTextFormatter.formatRasmSourceCitation(
+                sources: [source(1, viaAr: "ar", viaEn: "Publisher")],
+                engine: nil,
+                language: .en
+            )
+        )
+        XCTAssertTrue(named.contains("Publisher"))
+        XCTAssertFalse(named.contains("Name"))
     }
 }

@@ -90,18 +90,9 @@ private func recitationHafsWordText(
 ) -> String {
     if !fallback.isEmpty { return fallback }
     let idx = Int(max(1, wordPosition1Based)) - 1
-    let words = studyService?.getWbwWords(verseKey: verseKey, language: .en)
-        ?? engine?.wbwForVerse(verseKey: verseKey, language: .en)
-        ?? []
-    if words.indices.contains(idx) {
-        return words[idx].textUthmani
-    }
-    let split = recitationHafsVerseText(verseKey: verseKey, engine: engine, studyService: studyService)
-        .split(separator: " ")
-    if split.indices.contains(idx) {
-        return String(split[idx])
-    }
-    return ""
+    let text = recitationHafsVerseText(verseKey: verseKey, engine: engine, studyService: studyService)
+    let words = HifzWordText.words(of: verseKey, in: text)
+    return words.indices.contains(idx) ? words[idx] : ""
 }
 
 // MARK: - Sheet 1: Recitation Setup / Intro (`RecitationIntroSheet.tsx` 1:1)
@@ -691,6 +682,7 @@ public struct RecitationSummarySheetView: View {
     @State private var selectedTab: SectionTab
     @State private var expandedTakeId: String? = nil
     @State private var expandedTakeRecord: RecitationTakeRecordModel? = nil
+    @State private var confirmsClearHistory: Bool = false
 
     public init(
         controller: IosRecitationController,
@@ -1192,9 +1184,7 @@ public struct RecitationSummarySheetView: View {
             }
 
             Button(role: .destructive) {
-                controller.clearRecitationHistory()
-                expandedTakeId = nil
-                expandedTakeRecord = nil
+                confirmsClearHistory = true
             } label: {
                 Text(language == .ar ? "مسح السجل" : "Clear history")
                     .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
@@ -1208,6 +1198,31 @@ public struct RecitationSummarySheetView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recitation_summary_clear_history_button")
+            .alert(clearHistoryText("settings:mushafSettings.recitation.historyConfirmTitle",
+                                    en: "Clear recitation history?", ar: "مسح سجل التلاوة؟"),
+                   isPresented: $confirmsClearHistory) {
+                clearHistoryButtons
+            } message: {
+                Text(clearHistoryText(
+                    "settings:mushafSettings.recitation.historyConfirmMessage",
+                    en: "Deletes the ayat, peeks and pauses saved from your recitations on this phone.",
+                    ar: "يحذف من هذا الهاتف ما حُفظ من تلاواتك: الآيات وما كشفته منها ومواضع توقفك."
+                ))
+            }
+        }
+    }
+
+    private func clearHistoryText(_ key: String, en: String, ar: String) -> String {
+        RecitationL10n.tr(key, engine: resolvedEngine, language: language, en: en, ar: ar)
+    }
+
+    @ViewBuilder
+    private var clearHistoryButtons: some View {
+        Button(clearHistoryText("common:actions.cancel", en: "Cancel", ar: "إلغاء"), role: .cancel) {}
+        Button(clearHistoryText("common:actions.clear", en: "Clear", ar: "مسح"), role: .destructive) {
+            controller.clearRecitationHistory()
+            expandedTakeId = nil
+            expandedTakeRecord = nil
         }
     }
 
