@@ -30,6 +30,8 @@ use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::sqlite::open_legacy_read_only;
+
 // ── Wire Format Constants ────────────────────────────────────────────────────
 
 /// iOS primary relative path beneath `<Library>/`.
@@ -112,7 +114,8 @@ pub const ALL_PERSISTED_ZUSTAND_KEYS: [&str; 17] = [
 
 // ── 14 Authoritative Raw / Legacy AsyncStorage Keys ──────────────────────────
 
-/// 1. `components/mushaf/MushafSearchView.tsx` — JSON `string[]` (max 10)
+/// 1. `components/mushaf/MushafSearchView.tsx` — JSON array of
+///    `SearchHistoryItem` objects (max 10)
 pub const KEY_MUSHAF_SEARCH_HISTORY: &str = "mushaf-search-history";
 /// 2. `components/search/SearchView.tsx` — JSON `RecentSearchItem[]` (max 10)
 pub const KEY_RECENT_SEARCHES: &str = "recentSearches";
@@ -508,7 +511,8 @@ pub fn write_ios_async_storage(dir: &Path, entries: &BTreeMap<String, String>) -
 // ── Android RKStorage SQLite Reader & Writer ─────────────────────────────────
 
 /// Reads an Android React Native `RKStorage` SQLite database (`catalystLocalStorage` table)
-/// in strict `SQLITE_OPEN_READ_ONLY` mode with `PRAGMA query_only = ON`.
+/// in strict `SQLITE_OPEN_READ_ONLY` mode with `PRAGMA query_only = ON`, recovering a private copy
+/// when the old app was killed while writing.
 ///
 /// - Never creates, mutates, or touches the source SQLite database file.
 /// - Returns `Ok(BTreeMap::new())` if the database is valid SQLite without a `catalystLocalStorage`
@@ -525,19 +529,7 @@ pub fn read_android_rk_storage(db_path: &Path) -> BayaanResult<BTreeMap<String, 
         });
     }
 
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn =
-        Connection::open_with_flags(db_path, flags).map_err(|e| BayaanError::DatabaseError {
-            message: format!(
-                "failed to open Android RKStorage '{}' read-only: {e}",
-                db_path.display()
-            ),
-        })?;
-    conn.execute_batch(
-        "PRAGMA query_only = ON;
-         PRAGMA busy_timeout = 5000;",
-    )
-    .map_err(map_sqlite_err)?;
+    let conn = open_legacy_read_only(db_path)?;
 
     let table_present: i64 = conn
         .query_row(
@@ -886,9 +878,9 @@ pub struct MushafPlayerStoreData {
     pub rewayat_id: Option<String>,
     pub reciter_name: Option<String>,
     pub rate: Option<f64>,
-    /// Normalized from `savedVerseRepeatCount` (v1) or legacy `verseRepeatCount` (v0).
+    /// `savedVerseRepeatCount` (v1), or derived from the v0 counts as the RN store does.
     pub saved_verse_repeat_count: Option<u64>,
-    /// Normalized from `savedRangeRepeatCount` (v1) or legacy `rangeRepeatCount` (v0).
+    /// `savedRangeRepeatCount` (v1), or derived from the v0 counts as the RN store does.
     pub saved_range_repeat_count: Option<u64>,
 }
 
@@ -1020,7 +1012,7 @@ pub struct ParsedAsyncStorage {
     pub follow_along_store: Option<FollowAlongStoreData>,
 
     // ── All 14 raw / legacy AsyncStorage keys (12 migratable/fallback + 2 skipped caches) ──
-    pub mushaf_search_history: Option<Vec<String>>,
+    pub mushaf_search_history: Option<Vec<Value>>,
     pub recent_searches: Option<Vec<Value>>,
     pub adhkar_session_v1: Option<LegacyAdhkarSession>,
     pub last_seen_catalog_version: Option<i64>,
@@ -1541,16 +1533,29 @@ fn parse_dev_settings_store(state: &Value) -> DevSettingsData {
     }
 }
 
+/// `migrateSavedRepeatCounts` (`store/mushafPlayerStore.ts`): the `(verse, range)` repeat choice
+/// held by a v0 store. "Range: loop" with each verse once or looping is what a verse's one-off
+/// Repeat left behind, so it starts over at once / once, as does anything that is not a count.
+pub(crate) fn saved_repeat_counts_from_v0(state: &Value) -> (u64, u64) {
+    let count = |key: &str| state.get(key).and_then(Value::as_u64);
+    match (count("verseRepeatCount"), count("rangeRepeatCount")) {
+        (Some(verse), Some(range)) if !(range == 0 && verse <= 1) => (verse, range),
+        _ => (1, 1),
+    }
+}
+
 fn parse_mushaf_player_store(env: &ZustandEnvelope) -> MushafPlayerStoreData {
     let state = &env.state;
-    let saved_verse_repeat_count = state
-        .get("savedVerseRepeatCount")
-        .and_then(Value::as_u64)
-        .or_else(|| state.get("verseRepeatCount").and_then(Value::as_u64));
-    let saved_range_repeat_count = state
-        .get("savedRangeRepeatCount")
-        .and_then(Value::as_u64)
-        .or_else(|| state.get("rangeRepeatCount").and_then(Value::as_u64));
+    let saved = |key: &str| state.get(key).and_then(Value::as_u64);
+    let (saved_verse_repeat_count, saved_range_repeat_count) = if env.version == Some(0) {
+        let (verse, range) = saved_repeat_counts_from_v0(state);
+        (Some(verse), Some(range))
+    } else {
+        (
+            saved("savedVerseRepeatCount"),
+            saved("savedRangeRepeatCount"),
+        )
+    };
 
     MushafPlayerStoreData {
         version: env.version,
@@ -1760,11 +1765,11 @@ fn parse_follow_along_store(state: &Value) -> FollowAlongStoreData {
 
 fn parse_raw_key(key: &str, val: &str, out: &mut ParsedAsyncStorage) {
     match key {
-        KEY_MUSHAF_SEARCH_HISTORY => match serde_json::from_str::<Vec<String>>(val) {
+        KEY_MUSHAF_SEARCH_HISTORY => match serde_json::from_str::<Vec<Value>>(val) {
             Ok(items) => out.mushaf_search_history = Some(items),
             Err(e) => {
                 out.malformed_keys
-                    .insert(key.to_owned(), format!("invalid JSON string[]: {e}"));
+                    .insert(key.to_owned(), format!("invalid JSON array: {e}"));
             }
         },
         KEY_RECENT_SEARCHES => match serde_json::from_str::<Value>(val) {

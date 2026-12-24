@@ -1444,6 +1444,14 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
             settings.recitation_hide_text = v;
             any_migrated = true;
         }
+        if let Some(v) = parse_pref_bool(user_db, "mushaf.recitationCheckMistakes")? {
+            settings.recitation_check_mistakes = v;
+            any_migrated = true;
+        }
+        if let Some(v) = parse_pref_bool(user_db, "mushaf.recitationMistakeHaptics")? {
+            settings.recitation_mistake_haptics = v;
+            any_migrated = true;
+        }
         if let Some(tr_id) = parse_pref_str(user_db, "mushaf.selectedTranslationId")? {
             settings.active_translation_ids = vec![tr_id];
             any_migrated = true;
