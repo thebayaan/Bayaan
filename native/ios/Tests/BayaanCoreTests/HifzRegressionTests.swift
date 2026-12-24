@@ -36,6 +36,17 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     private var settling = false
     private var followReplaced = false
 
+    private var silence: HifzStopReason?
+    private var searchLimit: UInt64?
+
+    /// What the watchdog answers on its next check.
+    var watchdogReason: HifzStopReason? {
+        get { lock.withLock { silence } }
+        set { lock.withLock { silence = newValue } }
+    }
+    /// The time limit the last Which Ayah search was started with.
+    var identifyTimeoutMs: UInt64? { lock.withLock { searchLimit } }
+
     var dismissCount: Int { lock.withLock { dismissals } }
     /// While true, a second look is still pending, so a stop with a summary waits for it.
     var isSettling: Bool {
@@ -138,10 +149,11 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     }
 
     func onInterruptionBegan(nowMs: UInt64) -> Bool { true }
-    func onInterruptionEnded(nowMs: UInt64, micResumed: Bool) -> HifzStopReason? { nil }
+    // As the Rust lifecycle: the session ends only when the microphone did not come back.
+    func onInterruptionEnded(nowMs: UInt64, micResumed: Bool) -> HifzStopReason? { micResumed ? nil : .interruption }
     func holdSession() -> Bool { true }
     func releaseSession(nowMs: UInt64) -> Bool { true }
-    func checkWatchdog(nowMs: UInt64) -> HifzStopReason? { nil }
+    func checkWatchdog(nowMs: UInt64) -> HifzStopReason? { watchdogReason }
     func sessionLifecycleState() -> HifzLifecycleState { .listening }
 
     func startIdentifySession(
@@ -150,7 +162,10 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         timeoutMs: UInt64,
         engineVersion: TilawaEngineVersion
     ) -> Bool {
-        lock.withLock { followReplaced = true }
+        lock.withLock {
+            followReplaced = true
+            searchLimit = timeoutMs
+        }
         return true
     }
     func identifyFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe() }
@@ -206,6 +221,7 @@ private final class StubInference: RecitationInferenceBackend, @unchecked Sendab
 private final class StubMicrophone: AudioCaptureSource, @unchecked Sendable {
     private let lock = NSLock()
     private var onChunk: (@Sendable (Data) -> Void)?
+    private var onEvent: (@Sendable (AudioCaptureEvent) -> Void)?
     private var starts = 0
 
     var isOpen: Bool { lock.withLock { onChunk != nil } }
@@ -226,10 +242,21 @@ private final class StubMicrophone: AudioCaptureSource, @unchecked Sendable {
         lock.withLock {
             starts += 1
             onChunk = onChunkLe
+            self.onEvent = onEvent
         }
     }
 
-    func stopCapture() { lock.withLock { onChunk = nil } }
+    func stopCapture() {
+        lock.withLock {
+            onChunk = nil
+            onEvent = nil
+        }
+    }
+
+    func emit(_ event: AudioCaptureEvent) {
+        let handler = lock.withLock { onEvent }
+        handler?(event)
+    }
 
     func hear() {
         let handler = lock.withLock { onChunk }
@@ -364,8 +391,8 @@ final class HifzRegressionTests: XCTestCase {
     }
 
     @MainActor
-    private static func wait(until condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() {
+    private static func wait(attempts: Int = 200, until condition: () -> Bool) async {
+        for _ in 0..<attempts where !condition() {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
     }
@@ -995,4 +1022,101 @@ final class HifzRegressionTests: XCTestCase {
         await rig.controller.stopPracticeAsync()
         XCTAssertEqual(rig.log.takes.map(\.purpose), [.practice])
     }
+
+    // @ai-start
+    // MARK: Stops the reader did not ask for
+
+    func testOnlyASystemStopHasSomethingToSay() {
+        XCTAssertEqual(HifzReaderNotice.afterStop(.micSilent), .micSilent)
+        XCTAssertEqual(HifzReaderNotice.afterStop(.interruption), .interrupted)
+        let quiet: [HifzStopReason] = [
+            .user, .completed, .notFound, .background, .superseded, .modelRemoved, .mushafClosed,
+        ]
+        XCTAssertTrue(quiet.allSatisfy { HifzReaderNotice.afterStop($0) == nil })
+    }
+
+    @MainActor
+    func testATakeEndedByTheSystemSaysWhy() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        await rig.controller.stopFollowAlongAsync()
+        XCTAssertNil(rig.controller.uiState.errorMessage, "The reader asked for this stop.")
+
+        await rig.startFatihaTake()
+        rig.microphone.emit(.interruptionBegan)
+        rig.microphone.emit(.interruptionEnded(shouldResume: false, micResumed: false))
+        await Self.wait { rig.controller.uiState.errorMessage != nil }
+        XCTAssertEqual(rig.controller.uiState.errorMessage, HifzReaderNotice.interrupted.en)
+        XCTAssertEqual(rig.controller.uiState.phase, .completed)
+        XCTAssertFalse(rig.controller.uiState.isPermissionError)
+
+        await rig.startFatihaTake()
+        XCTAssertNil(rig.controller.uiState.errorMessage)
+        rig.microphone.emit(.engineStopped(reason: "test"))
+        await Self.wait { rig.controller.uiState.errorMessage != nil }
+        XCTAssertEqual(rig.controller.uiState.errorMessage, HifzReaderNotice.micSilent.en)
+    }
+
+    @MainActor
+    func testARefusedMicrophoneIsMarkedAsSomethingSettingsCanChange() async throws {
+        let rig = try Rig(microphone: StubMicrophone(isAllowed: false))
+        defer { rig.cleanUp() }
+        rig.prepareFatihaWord()
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .error }
+        XCTAssertEqual(rig.controller.uiState.errorMessage, HifzReaderNotice.micOff.en)
+        XCTAssertTrue(rig.controller.uiState.isPermissionError)
+
+        rig.prepareFatihaWord()
+        XCTAssertNil(rig.controller.uiState.errorMessage)
+        XCTAssertFalse(rig.controller.uiState.isPermissionError)
+    }
+
+    // MARK: Watchdog and the Which Ayah time limit
+
+    @MainActor
+    func testEveryKindOfSessionStopsWhenTheMicrophoneGoesSilent() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        rig.engine.watchdogReason = .micSilent
+        await Self.wait(attempts: 400) { rig.controller.uiState.errorMessage != nil }
+        XCTAssertEqual(rig.controller.uiState.errorMessage, HifzReaderNotice.micSilent.en)
+
+        rig.controller.startWhichAyah()
+        await Self.wait(attempts: 400) { rig.controller.identifyState.status == .error }
+        XCTAssertEqual(rig.controller.identifyState.errorCode, .mic)
+        XCTAssertFalse(rig.microphone.isOpen)
+
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait(attempts: 400) { rig.controller.practiceState.status == .done }
+        XCTAssertEqual(rig.controller.practiceState.status, .done)
+        XCTAssertEqual(rig.controller.activeMode, .none)
+        XCTAssertFalse(rig.microphone.isOpen)
+    }
+
+    @MainActor
+    func testWhichAyahsTimeLimitStartsAfreshAfterAnInterruption() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        rig.controller.identifyListenLimitMs = 1_000
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.microphone.isOpen }
+        XCTAssertEqual(rig.engine.identifyTimeoutMs, UInt64.max, "Rust's own limit must not cut the search short.")
+
+        rig.microphone.emit(.interruptionBegan)
+        await Self.wait { rig.controller.identifyState.status == .paused }
+        await Self.pause(1.4)
+        XCTAssertEqual(rig.controller.identifyState.status, .paused)
+        XCTAssertEqual(rig.controller.activeMode, .identify)
+
+        rig.microphone.emit(.interruptionEnded(shouldResume: true, micResumed: true))
+        await Self.wait { rig.controller.identifyState.status == .listening }
+        XCTAssertEqual(rig.controller.identifyState.status, .listening)
+        await Self.wait { rig.controller.identifyState.status == .notFound }
+        XCTAssertEqual(rig.controller.identifyState.status, .notFound)
+    }
+    // @ai-end
 }

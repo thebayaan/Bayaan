@@ -88,13 +88,13 @@ struct VerseAnnotationAnchors: Equatable {
 
     /// Whether a saved row marks the selection. A bare `"S:A"` marks every verse holding words of that
     /// Hafs verse, `"S:A:W"` the one verse holding that word, and a row of another rewayah the verses
-    /// from that word on.
+    /// from that word on. Hafs has no verse for a part of `S:A`, so there `"S:A:W"` marks nothing: the
+    /// sheet must neither show nor remove what the Hafs page does not paint.
     func isMarked(byRow key: String, savedIn savedRewayah: RewayahId) -> Bool {
         if anchors.contains(key) { return true }
         guard let position = Position(key), hafsKeys.contains(position.verseKey) else { return false }
-        guard let word = position.word, rewayah != .hafs, savedRewayah != rewayah else {
-            return position.word == nil || rewayah == .hafs
-        }
+        guard let word = position.word else { return true }
+        guard rewayah != .hafs, savedRewayah != rewayah else { return false }
         return nextUnitStarts[position.verseKey].map { word < $0 } ?? true
     }
 

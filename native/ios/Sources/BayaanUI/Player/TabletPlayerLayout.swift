@@ -942,6 +942,7 @@ public struct TabletPlayerLayout: View {
         )
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
+        .accessibilityValue(FullPlayerView.repeatModeValue(player.currentRepeatMode, engine: engine, language: language))
         .accessibilityHint(
             allowRepeatStudio
                 ? tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار")
@@ -1054,6 +1055,7 @@ public struct TabletPlayerLayout: View {
         }
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
 
@@ -1086,9 +1088,36 @@ public struct TabletPlayerLayout: View {
 
 // MARK: - Embedded iPad Reciters Pane (`TabletPlayerReciterColumn`)
 
-/// Queue and menu rules of the iPad Reciters pane (`TabletPlayerReciterColumn.tsx` `filteredSurahs` / `handleSurahPress`).
+/// Chip, queue and menu rules of the iPad Reciters pane (`TabletPlayerReciterColumn.tsx`).
 @MainActor
 enum TabletReciterPaneQueue {
+    /// Hafs Murattal first, in the order of the reciter page's rewayah tabs (`sortRewayat`).
+    static func profileStreams(of reciter: CatalogReciter, engine: any BayaanEngineProtocol) -> [CatalogRewayatStream] {
+        (try? engine.sortReciterRewayatForProfile(reciterId: reciter.id)) ?? reciter.rewayat
+    }
+
+    /// "Hafs · Murattal" (`rewayatLabel`). The number in a style such as "murattal 2" is all that
+    /// tells some recordings apart.
+    static func chipLabel(
+        for stream: CatalogRewayatStream,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        let rewayah = BayaanPlayerStudyL10n.localizedStreamName(stream, engine: engine, language: language)
+        let word = stream.rawStyle.prefix { !$0.isNumber }
+        let number = String(stream.rawStyle.dropFirst(word.count))
+        let trimmedWord = word.trimmingCharacters(in: .whitespaces)
+        guard !trimmedWord.isEmpty else {
+            let style = M5Formatting.localizedRecitationStyle(stream.style, engine: engine, language: language)
+            return "\(rewayah) · \(style)"
+        }
+        var style = M5Formatting.localizedRecitationStyleRaw(trimmedWord, engine: engine, language: language)
+        if !number.isEmpty {
+            style += " " + ListeningFormatting.localizeDigits(number, language: language)
+        }
+        return "\(rewayah) · \(style)"
+    }
+
     /// An empty `surahList` means the recitation is complete.
     static func availableSurahs(_ surahs: [SurahMeta], in stream: CatalogRewayatStream) -> [SurahMeta] {
         guard !stream.surahList.isEmpty else { return surahs }
@@ -1163,7 +1192,6 @@ private struct TabletPlayerReciterPane: View {
     let onOpenAllReciters: () -> Void
 
     @State private var lovedSurahIds: Set<UInt16> = []
-    @State private var startedDownloadIds: Set<String> = []
 
     private var activeReciter: CatalogReciter? {
         guard let reciterId = player.currentTrackSummary?.reciterId, !reciterId.isEmpty else {
@@ -1181,7 +1209,7 @@ private struct TabletPlayerReciterPane: View {
            let match = reciter.rewayat.first(where: { $0.id == trackRewayah }) {
             return match
         }
-        return reciter.rewayat.first
+        return TabletReciterPaneQueue.profileStreams(of: reciter, engine: engine).first
     }
 
     private func play(_ surah: SurahMeta, in orderedSurahs: [SurahMeta]) {
@@ -1255,61 +1283,29 @@ private struct TabletPlayerReciterPane: View {
         ) != nil
     }
 
+    /// Through the tracker of the reciter page: it reports offline taps, and failures after the pane has closed.
     private func download(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
         guard let executor = player.downloadExecutor else { return }
-        do {
-            let plan = try executor.downloadSurah(
-                serverUrl: stream.serverUrl,
-                reciterId: reciter.id,
-                rewayatId: stream.id,
-                surah: surah.id
-            )
-            startedDownloadIds.formUnion(plan.specs.map(\.taskId))
-        } catch {
-            postDownloadFailure(of: surah)
-        }
-    }
-
-    private var failedDownloads: [DownloadStatusModel] {
-        startedDownloadIds.compactMap { player.downloadExecutor?.tasks[$0] }.filter { $0.state == .failed }
-    }
-
-    private func reportFailedDownloads() {
-        for task in failedDownloads {
-            startedDownloadIds.remove(task.taskId)
-            if let number = BayaanDownloadExecutor.surahNumber(fromSurahTask: task),
-               let surah = try? engine.surah(number: number) {
-                postDownloadFailure(of: surah)
+        ReciterDownloadTracker.shared.startSurah(
+            executor: executor,
+            onFailure: { [player, engine, language] isOffline in
+                player.postNotice(
+                    ReciterDownloadText.failureNotice(
+                        surah: surah,
+                        isOffline: isOffline,
+                        engine: engine,
+                        language: language
+                    )
+                )
+            },
+            download: {
+                try executor.downloadSurah(
+                    serverUrl: stream.serverUrl,
+                    reciterId: reciter.id,
+                    rewayatId: stream.id,
+                    surah: surah.id
+                )
             }
-        }
-    }
-
-    private func postDownloadFailure(of surah: SurahMeta) {
-        let title = BayaanPlayerStudyL10n.tWith(
-            "sheets:options.downloadFailedTitle",
-            params: [TranslationParam(key: "surah", value: M5Formatting.surahDisplayName(surah, language: language))],
-            engine: engine,
-            language: language,
-            en: "Couldn't download {{surah}}",
-            ar: "تعذّر تنزيل سورة {{surah}}"
-        )
-        let message = BayaanPlayerStudyL10n.t(
-            "sheets:options.downloadFailedHint",
-            engine: engine,
-            language: language,
-            en: "Check your internet connection and try again.",
-            ar: "يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
-        )
-        let stamp = Int64(Date().timeIntervalSince1970 * 1000)
-        player.postNotice(
-            AudioNoticeModel(
-                kind: .mushafUntrackedSurah,
-                preset: .error,
-                title: title,
-                message: message,
-                surah: surah.id,
-                dedupeKey: "download-failed|\(surah.id)|\(stamp)"
-            )
         )
     }
 
@@ -1422,6 +1418,33 @@ private struct TabletPlayerReciterPane: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
+    }
+
+    // MARK: - Rewayah Chips
+
+    private func rewayahChips(_ streams: [CatalogRewayatStream], selectedId: String?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(streams) { stream in
+                    rewayahChip(stream, isSelected: stream.id == selectedId)
+                }
+            }
+        }
+    }
+
+    private func rewayahChip(_ stream: CatalogRewayatStream, isSelected: Bool) -> some View {
+        Button {
+            selectedRewayahId = stream.id
+        } label: {
+            Text(TabletReciterPaneQueue.chipLabel(for: stream, engine: engine, language: language))
+                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .foregroundStyle(isSelected ? theme.background : theme.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(isSelected ? theme.text : theme.text.opacity(0.06), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Surah Rows
@@ -1594,28 +1617,11 @@ private struct TabletPlayerReciterPane: View {
                     .accessibilityIdentifier("tablet_reciter_switch_button")
                 }
 
-                if let reciter = activeReciter, reciter.rewayat.count > 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(reciter.rewayat, id: \.id) { rw in
-                                let selected = resolvedStream?.id == rw.id
-                                Button {
-                                    selectedRewayahId = rw.id
-                                } label: {
-                                    Text(BayaanPlayerStudyL10n.localizedStreamName(rw, engine: engine, language: language))
-                                        .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                        .foregroundStyle(selected ? theme.background : theme.text)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            selected ? theme.text : theme.text.opacity(0.06),
-                                            in: Capsule()
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                if let reciter = shownReciter, reciter.rewayat.count > 1 {
+                    rewayahChips(
+                        TabletReciterPaneQueue.profileStreams(of: reciter, engine: engine),
+                        selectedId: shownStream?.id
+                    )
                 }
 
                 LazyVStack(spacing: 6) {
@@ -1630,7 +1636,6 @@ private struct TabletPlayerReciterPane: View {
         }
         .task(id: "\(shownReciter?.id ?? "")|\(shownStream?.id ?? "")") { refreshLovedSurahs() }
         .onChange(of: player.lovedTrackIDs) { refreshLovedSurahs() }
-        .onChange(of: Set(failedDownloads.map(\.taskId))) { reportFailedDownloads() }
     }
 }
 
@@ -1919,13 +1924,27 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
     }
 }
 
+/// VoiceOver sends increment and decrement to the focused element only, which is the track.
+private final class BayaanScrubberTrackView: UIView {
+    var onIncrement: (() -> Void)?
+    var onDecrement: (() -> Void)?
+
+    override func accessibilityIncrement() {
+        onIncrement?()
+    }
+
+    override func accessibilityDecrement() {
+        onDecrement?()
+    }
+}
+
 @MainActor
 internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDelegate {
     private let labelsOnTop: Bool
     private let labelFontSize: CGFloat
     private var textScale: CGFloat = 1
 
-    private let trackContainer = UIView()
+    private let trackContainer = BayaanScrubberTrackView()
     private let trackBgLayer = CALayer()
     private let trackFillLayer = CALayer()
     private let thumbLayer = CALayer()
@@ -1962,6 +1981,8 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
         trackContainer.accessibilityIdentifier = "player_scrubber"
         trackContainer.accessibilityLabel = "Playback Position"
         trackContainer.accessibilityTraits = .adjustable
+        trackContainer.onIncrement = { [weak self] in self?.onStepForward?() }
+        trackContainer.onDecrement = { [weak self] in self?.onStepBackward?() }
         addSubview(trackContainer)
 
         trackContainer.layer.addSublayer(trackBgLayer)
@@ -2152,7 +2173,10 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
 
     /// Only sideways drags scrub; a vertical one scrolls or closes the player.
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        // UIKit also asks this view about pans of its superviews, which must stay free to begin.
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === trackContainer else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
         let velocity = pan.velocity(in: trackContainer)
         return abs(velocity.x) > abs(velocity.y)
     }
@@ -2180,14 +2204,6 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
         default:
             break
         }
-    }
-
-    override func accessibilityIncrement() {
-        onStepForward?()
-    }
-
-    override func accessibilityDecrement() {
-        onStepBackward?()
     }
 }
 #endif
@@ -2322,7 +2338,7 @@ private struct TabletTextPaneView: View {
                 activeWordPosition: player.currentWordSegment?.wordPosition,
                 isBasmalaActive: player.isInBasmalaIntro,
                 displayedRewayah: resolvedTrackRewayah,
-                followAlongLocked: player.isActivelyPlaying && player.followAlongEnabled && player.isFollowAlongAvailable && !followAlongUserScrolled,
+                followAlongLocked: player.followAlongEnabled && player.isFollowAlongAvailable && !followAlongUserScrolled,
                 showTranslation: showTranslation,
                 showWordByWord: showWordByWord,
                 arabicFontSize: arabicFontSize,

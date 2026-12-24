@@ -2,16 +2,17 @@
 
 use std::sync::atomic::Ordering;
 
-use bayaan_audio::parse_raw_timestamps_json;
+use bayaan_audio::AudioChannel;
 use bayaan_db::{
     LocalTimestampCacheDb, RawAyahTiming, TIMESTAMP_DATA_VERSION, TIMESTAMPS_CACHE_DB_FILENAME,
 };
 use bayaan_models::{BayaanError, VerseKey};
 
 use crate::audio_types::{FfiLocalTimestampsStatus, FfiRawAyahTiming};
-use crate::types::{FfiAyahTiming, FfiTimestampMeta};
+use crate::types::{FfiAyahTiming, FfiEngineEvent, FfiTimestampMeta, FfiUnifiedAudioTransition};
 
-use super::{BayaanEngine, current_unix_ms, read_lock, write_lock};
+use super::timing_lookup::{parse_downloaded_timings, to_mushaf_timings};
+use super::{BayaanEngine, current_unix_ms, lock_state, read_lock, write_lock};
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -69,7 +70,8 @@ impl BayaanEngine {
 
     /// Parses raw CDN/local timestamp JSON (preserving `ayah == 0` pre-roll and non-Hafs
     /// rewayah ayah counts like Bazzi `112:5`) and atomically caches it into `timestamps_v5.db`
-    /// under `TIMESTAMP_DATA_VERSION = 2`.
+    /// under `TIMESTAMP_DATA_VERSION = 2`. A payload without one timed verse is an error and
+    /// leaves the timings already cached as they are.
     pub fn timestamps_cache_surah_json(
         &self,
         rewayat_id: String,
@@ -78,21 +80,18 @@ impl BayaanEngine {
         source: String,
     ) -> Result<u32, BayaanError> {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
-        let parsed = parse_raw_timestamps_json(&json)?;
-        let rows: Vec<RawAyahTiming> = parsed
+        // @ai-start
+        let rows: Vec<RawAyahTiming> = parse_downloaded_timings(surah, &json)?
             .into_iter()
             .map(|r| RawAyahTiming {
-                surah: if r.surah_number == 0 {
-                    surah
-                } else {
-                    r.surah_number
-                },
+                surah: r.surah_number,
                 ayah: r.ayah_number,
                 timestamp_from_ms: r.timestamp_from_ms,
                 timestamp_to_ms: r.timestamp_to_ms,
                 duration_ms: r.duration_ms,
             })
             .collect();
+        // @ai-end
         let count = rows.len().min(u32::MAX as usize) as u32;
         let src = if source.trim().is_empty() {
             "r2"
@@ -239,42 +238,88 @@ impl BayaanEngine {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
         let _ = self.ensure_timestamps();
         self.ensure_rn_timestamps_cache();
-        if let Some(rows) = self.lookup_local_mushaf_timings(&reciter_id, surah) {
+        // @ai-start
+        if let Some(rows) = self.lookup_local_raw_timings(&reciter_id, surah) {
             let mut out = Vec::with_capacity(rows.len());
             for row in rows {
-                if let Ok(verse_key) = VerseKey::new(surah, row.ayah) {
+                if let Ok(verse_key) = VerseKey::new(surah, row.ayah_number) {
                     out.push(FfiAyahTiming {
                         verse_key,
-                        timestamp_from_ms: row.start_ms,
-                        timestamp_to_ms: row.end_ms,
-                        duration_ms: row.end_ms.saturating_sub(row.start_ms),
+                        timestamp_from_ms: row.timestamp_from_ms,
+                        timestamp_to_ms: row.timestamp_to_ms,
+                        duration_ms: row.timestamp_to_ms.saturating_sub(row.timestamp_from_ms),
                     });
                 }
             }
             return Ok(out);
         }
+        // @ai-end
         Ok(Vec::new())
     }
 
     /// Parses Bayaan CDN timestamp JSON into sorted [`FfiAyahTiming`] entries in pure Rust.
+    /// A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
     pub fn parse_cdn_timestamps_json(
         &self,
         surah: u16,
         json: String,
     ) -> Result<Vec<FfiAyahTiming>, BayaanError> {
         let _ = VerseKey::max_ayah_for_surah(surah)?;
-        let parsed = bayaan_audio::parse_cdn_timestamps_json(&json)?;
+        // @ai-start
+        let mut parsed = parse_downloaded_timings(surah, &json)?;
+        parsed.sort_by_key(|r| (r.timestamp_from_ms, r.ayah_number));
         let mut out = Vec::with_capacity(parsed.len());
         for row in parsed {
-            if let Ok(verse_key) = VerseKey::new(surah, row.ayah) {
+            if let Ok(verse_key) = VerseKey::new(surah, row.ayah_number) {
                 out.push(FfiAyahTiming {
                     verse_key,
-                    timestamp_from_ms: row.start_ms,
-                    timestamp_to_ms: row.end_ms,
-                    duration_ms: row.end_ms.saturating_sub(row.start_ms),
+                    timestamp_from_ms: row.timestamp_from_ms,
+                    timestamp_to_ms: row.timestamp_to_ms,
+                    duration_ms: row.timestamp_to_ms.saturating_sub(row.timestamp_from_ms),
                 });
             }
         }
+        // @ai-end
         Ok(out)
     }
+
+    // @ai-start
+    /// Starts the Mushaf session waiting for `(rewayat_id, surah)` from the timings on this device,
+    /// stale ones included, without storing them again as current. For when the download
+    /// `FetchTimestamps` asked for fails: only then does RN play stale timings
+    /// (`TimestampService.loadTimestamps`).
+    ///
+    /// Returns `None` and changes nothing when the device has no timings for this surah, or when the
+    /// session is not waiting for them or has lost the audio to another player meanwhile; the host
+    /// then reports the failure.
+    pub fn mushaf_player_provide_cached_timestamps(
+        &self,
+        rewayat_id: String,
+        surah: u16,
+    ) -> Result<Option<FfiUnifiedAudioTransition>, BayaanError> {
+        let _ = self.ensure_timestamps();
+        self.ensure_rn_timestamps_cache();
+        let Some(rows) = self.lookup_local_raw_timings(&rewayat_id, surah) else {
+            return Ok(None);
+        };
+        let raw_transition = {
+            let mut audio = lock_state(&self.audio, "audio")?;
+            let player = audio.mushaf_player();
+            if audio.active_channel() != AudioChannel::Mushaf
+                || !player.is_loading()
+                || player.rewayat_id() != rewayat_id
+                || player.current_surah() != surah
+            {
+                return Ok(None);
+            }
+            audio.mushaf_provide_timestamps(&rewayat_id, surah, to_mushaf_timings(rows))
+        };
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
+        self.emit_event(FfiEngineEvent::AudioTransition {
+            transition: transition.clone(),
+        });
+        Ok(Some(transition))
+    }
+    // @ai-end
 }

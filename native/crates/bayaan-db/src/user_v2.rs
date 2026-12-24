@@ -63,7 +63,8 @@ const RECENT_READS_PREFERENCE_KEY: &str = "mushaf.recentPages";
 
 /// Preference holding RN's `dismissedKey` (`"reciter:surah"`): the catalogue track that was in the
 /// player when the user cleared Continue Listening or removed the track's card. Set until another
-/// track reports or a new play starts.
+/// track reports or a new play starts. A JSON list of keys when more than one track was loaded,
+/// such as a paused surah under the mushaf player; the engine notes those before it clears.
 const DISMISSED_RECITATION_PREFERENCE_KEY: &str = "player.recently_played_dismissed_key";
 
 /// Subdirectory under `Documents/` holding uploaded audio files (`UploadsService.ts`).
@@ -1594,11 +1595,15 @@ impl UserDb {
             [to_id],
         )
         .map_err(map_sqlite_err)?;
-        if let Some(surah) = dismissed_recitation(&tx)?
-            .as_deref()
-            .and_then(|key| key.strip_prefix(from_id)?.strip_prefix(':'))
-        {
-            set_dismissed_recitation(&tx, Some(&format!("{to_id}:{surah}")))?;
+        let from_prefix = format!("{from_id}:");
+        let mut dismissed = dismissed_recitations(&tx)?;
+        if dismissed.iter().any(|key| key.starts_with(&from_prefix)) {
+            for key in &mut dismissed {
+                if let Some(surah) = key.strip_prefix(&from_prefix) {
+                    *key = format!("{to_id}:{surah}");
+                }
+            }
+            set_dismissed_recitations(&tx, &dismissed)?;
         }
 
         tx.commit().map_err(map_sqlite_err)?;
@@ -2579,11 +2584,12 @@ impl UserDb {
 
         let stored = same_recitation_rows(&tx, entry)?;
         if increment_plays {
-            set_dismissed_recitation(&tx, None)?;
+            set_dismissed_recitations(&tx, &[])?;
         } else {
-            if let Some(dismissed) = dismissed_recitation(&tx)? {
-                if history_recitation_key(entry).as_deref() != Some(dismissed.as_str()) {
-                    set_dismissed_recitation(&tx, None)?;
+            let dismissed = dismissed_recitations(&tx)?;
+            if !dismissed.is_empty() {
+                if history_recitation_key(entry).is_none_or(|key| !dismissed.contains(&key)) {
+                    set_dismissed_recitations(&tx, &[])?;
                 } else if stored.is_empty() {
                     return Ok(());
                 }
@@ -5782,7 +5788,7 @@ fn history_row_for_card_id(
     Ok(read_listening_history(&mut stmt, [id])?.pop())
 }
 
-fn dismissed_recitation(conn: &Connection) -> BayaanResult<Option<String>> {
+fn dismissed_recitations(conn: &Connection) -> BayaanResult<Vec<String>> {
     let stored: Option<String> = conn
         .query_row(
             "SELECT value_json FROM user_preferences WHERE key = ?1",
@@ -5791,23 +5797,38 @@ fn dismissed_recitation(conn: &Connection) -> BayaanResult<Option<String>> {
         )
         .optional()
         .map_err(map_sqlite_err)?;
-    Ok(stored.and_then(|json| serde_json::from_str(&json).ok()))
+    Ok(stored
+        .and_then(|json| {
+            serde_json::from_str(&json)
+                .or_else(|_| serde_json::from_str(&json).map(|key| vec![key]))
+                .ok()
+        })
+        .unwrap_or_default())
 }
 
-fn set_dismissed_recitation(conn: &Connection, key: Option<&str>) -> BayaanResult<()> {
-    match key {
-        Some(key) => conn.execute(
-            "INSERT INTO user_preferences (key, value_json, updated_at_ms)
-             VALUES (?1, json_quote(?2), CAST(strftime('%s', 'now') AS INTEGER) * 1000)
-             ON CONFLICT(key) DO UPDATE SET
-                value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
-            (DISMISSED_RECITATION_PREFERENCE_KEY, key),
-        ),
-        None => conn.execute(
-            "DELETE FROM user_preferences WHERE key = ?1",
-            [DISMISSED_RECITATION_PREFERENCE_KEY],
-        ),
+fn set_dismissed_recitations(conn: &Connection, keys: &[String]) -> BayaanResult<()> {
+    let json = match keys {
+        [] => {
+            conn.execute(
+                "DELETE FROM user_preferences WHERE key = ?1",
+                [DISMISSED_RECITATION_PREFERENCE_KEY],
+            )
+            .map_err(map_sqlite_err)?;
+            return Ok(());
+        }
+        [key] => serde_json::to_string(key),
+        keys => serde_json::to_string(keys),
     }
+    .map_err(|e| BayaanError::SerializationError {
+        message: format!("failed to serialize dismissed recitations: {e}"),
+    })?;
+    conn.execute(
+        "INSERT INTO user_preferences (key, value_json, updated_at_ms)
+         VALUES (?1, ?2, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+         ON CONFLICT(key) DO UPDATE SET
+            value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
+        (DISMISSED_RECITATION_PREFERENCE_KEY, json),
+    )
     .map_err(map_sqlite_err)?;
     Ok(())
 }
@@ -5820,7 +5841,7 @@ fn dismiss_loaded_track(
     conn: &Connection,
     removed: Option<&ListeningHistoryEntry>,
 ) -> BayaanResult<()> {
-    if dismissed_recitation(conn)?.is_some() {
+    if !dismissed_recitations(conn)?.is_empty() {
         return Ok(());
     }
     let mut stmt = conn
@@ -5836,7 +5857,7 @@ fn dismiss_loaded_track(
             && !row.is_user_upload
     });
     if is_removed && let Some(key) = history_recitation_key(&loaded) {
-        set_dismissed_recitation(conn, Some(&key))?;
+        set_dismissed_recitations(conn, &[key])?;
     }
     Ok(())
 }

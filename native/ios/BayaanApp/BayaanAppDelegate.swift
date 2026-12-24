@@ -243,6 +243,8 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
             BayaanLaunchLinkTracker.markColdLaunchLinkDetected()
         }
         registerBackgroundTasks()
+        // A background launch may never create a scene, and widget and Siri commands need the runtime.
+        _ = BayaanAppCoordinator.shared
         cleanupLegacyReactNativeSessions(in: application)
         // Defer App Shortcuts parameter donation off synchronous didFinishLaunching so Frame 1 commits immediately.
         Task.detached(priority: .utility) {

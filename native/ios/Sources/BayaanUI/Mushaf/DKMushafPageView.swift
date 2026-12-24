@@ -131,6 +131,12 @@ internal enum DigitalKhattBasmalaGlyphs {
         Entry(gid: 1103, x: 7486, y: -50), Entry(gid: 50, x: 8411, y: -444), Entry(gid: 103, x: 8436, y: -213), Entry(gid: 313, x: 8355, y: -50),
     ]
 
+    /// Glyphs of the word Allah in a table, which the divine-name highlight colours. Known for the one table
+    /// drawn with it, `DigitalKhattFont.otf` of the Mushaf 1440 pages.
+    static func allahNameGlyphs(for fontFilename: String) -> Range<Int>? {
+        fontFilename == "DigitalKhattFont.otf" ? 28..<36 : nil
+    }
+
     static func table(for fontFilename: String) -> (totalAdvance: CGFloat, glyphs: [Entry])? {
         switch fontFilename {
         case "DigitalKhattQuranicV1.otf":
@@ -154,6 +160,7 @@ internal enum DigitalKhattBasmalaGlyphs {
         baselineY: CGFloat,
         color: CGColor,
         strokeWidth: CGFloat = 0,
+        highlight: (glyphs: Range<Int>, color: CGColor)? = nil,
         resolver: BayaanAssetResolver = .shared
     ) -> Bool {
         guard let spec = table(for: fontFilename),
@@ -165,23 +172,30 @@ internal enum DigitalKhattBasmalaGlyphs {
         let totalWidth = spec.totalAdvance * scale
         let startX = centerX - totalWidth * 0.5
 
-        var glyphs = spec.glyphs.map(\.gid)
-        var positions = spec.glyphs.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
-
         ctx.saveGState()
         ctx.textMatrix = .identity
         ctx.translateBy(x: startX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
-        ctx.setFillColor(color)
         if strokeWidth > 0 {
             ctx.setLineWidth(strokeWidth)
             ctx.setLineJoin(.round)
-            ctx.setStrokeColor(color)
             ctx.setTextDrawingMode(.fillStroke)
         } else {
             ctx.setTextDrawingMode(.fill)
         }
-        CTFontDrawGlyphs(ctFont, &glyphs, &positions, glyphs.count, ctx)
+        func paint(_ entries: [Entry], _ ink: CGColor) {
+            guard !entries.isEmpty else { return }
+            var glyphs = entries.map(\.gid)
+            var positions = entries.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
+            ctx.setFillColor(ink)
+            ctx.setStrokeColor(ink)
+            CTFontDrawGlyphs(ctFont, &glyphs, &positions, glyphs.count, ctx)
+        }
+        let lit = highlight.map { $0.glyphs.clamped(to: spec.glyphs.indices) } ?? 0..<0
+        paint(spec.glyphs.indices.filter { !lit.contains($0) }.map { spec.glyphs[$0] }, color)
+        if let highlight {
+            paint(Array(spec.glyphs[lit]), highlight.color)
+        }
         ctx.restoreGState()
         return true
     }
@@ -582,7 +596,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let pt = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
-            if let hit = hitTestWord(at: pt, allowNearestFallback: true) {
+            if let hit = hitTestWord(at: pt) {
                 isDraggingSelection = onDragSelectStart?(hit.wordId, hit.verseKey) ?? false
             } else {
                 isDraggingSelection = false
@@ -590,7 +604,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
         case .changed:
             guard isDraggingSelection else { return }
-            if let hit = hitTestWord(at: pt, allowNearestFallback: true) {
+            if let hit = hitTestWord(at: pt) {
                 onDragSelectUpdate?(hit.wordId, hit.verseKey)
             }
 
@@ -611,78 +625,64 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func hitTestWord(at point: CGPoint, allowNearestFallback: Bool) -> ShapedWordRunModel? {
-        for slot in lastLineSlots where slot.line.lineType == .ayah {
-            guard point.y >= slot.yTop - 4, point.y <= slot.yTop + slot.slotHeight + 4 else {
-                continue
-            }
-            let localX = point.x - slot.xShift
-            // Exact bounding box check first
-            for word in slot.line.words {
-                let left = CGFloat(word.x) - 3
-                let right = CGFloat(word.x + word.width) + 3
-                if localX >= left && localX <= right {
-                    return word
-                }
-            }
-            if allowNearestFallback,
-               let nearest = slot.line.words.min(by: { a, b in
-                   let midA = CGFloat(a.x + a.width * 0.5)
-                   let midB = CGFloat(b.x + b.width * 0.5)
-                   return abs(midA - localX) < abs(midB - localX)
-               }),
-               abs(CGFloat(nearest.x + nearest.width * 0.5) - localX) <= 44
-            {
-                return nearest
-            }
+    /// The line a touch is on. The first and last lines also take touches just outside them.
+    private func textSlot(atY y: CGFloat) -> LineSlot? {
+        let bounds = lastLineSlots.map {
+            MushafPageGeometry.LineBounds(yTop: $0.yTop, height: $0.slotHeight, isText: $0.line.lineType == .ayah)
         }
-        return nil
+        return MushafPageGeometry.textLine(atY: y, in: bounds, margin: 4).map { lastLineSlots[$0] }
+    }
+
+    /// The word of a line whose glyphs are nearest the touch, no farther than `slack` from them.
+    private func nearestWord(atX x: CGFloat, in slot: LineSlot, slack: CGFloat) -> ShapedWordRunModel? {
+        let words = slot.line.words
+        let boxes = words.map { word -> ClosedRange<CGFloat> in
+            let bounds = tightWordXBounds(for: word, in: slot.line)
+            return bounds.minX...max(bounds.minX, bounds.maxX)
+        }
+        return MushafPageGeometry.nearestWord(toX: x - slot.xShift, in: boxes, slack: slack).map { words[$0] }
+    }
+
+    private func hitTestWord(at point: CGPoint) -> ShapedWordRunModel? {
+        textSlot(atY: point.y).flatMap { nearestWord(atX: point.x, in: $0, slack: 44) }
     }
 
     /// Mirrors `markAtChar()` (`recitationTap.ts:31-52` & Rust `marks.rs:237-244`):
     /// checks non-added marks on the tapped word first ("Red letters come first"), then falls back
     /// to `.added` marks on that same word, and also matches `.added` gap carets within `±10pt`.
     private func markAtPoint(_ point: CGPoint) -> RecitationMistakeSelection? {
-        guard let marks = model?.recitationMarks, !marks.isEmpty else { return nil }
-        for slot in lastLineSlots where slot.line.lineType == .ayah {
-            guard point.y >= slot.yTop - 4, point.y <= slot.yTop + slot.slotHeight + 4 else {
-                continue
+        guard let marks = model?.recitationMarks, !marks.isEmpty,
+              let slot = textSlot(atY: point.y)
+        else { return nil }
+        // 1. Direct tap on word body: non-added marks first, then `.added` on the same word
+        if let word = nearestWord(atX: point.x, in: slot, slack: 3), !word.isAyahEnd {
+            if let hit = marks.first(where: {
+                $0.kind != .added
+                    && $0.verseKey == word.verseKey
+                    && $0.wordPosition == word.position
+            }) {
+                return hit
             }
-            let localX = point.x - slot.xShift
-            // 1. Direct tap on word body: non-added marks first, then `.added` on the same word
-            for word in slot.line.words where !word.isAyahEnd {
-                let left = CGFloat(word.x) - 3
-                let right = CGFloat(word.x + word.width) + 3
-                if localX >= left && localX <= right {
-                    if let hit = marks.first(where: {
-                        $0.kind != .added
-                            && $0.verseKey == word.verseKey
-                            && $0.wordPosition == word.position
-                    }) {
-                        return hit
-                    }
-                    if let added = marks.first(where: {
-                        $0.kind == .added
-                            && $0.verseKey == word.verseKey
-                            && $0.wordPosition == word.position
-                    }) {
-                        return added
-                    }
-                }
+            if let added = marks.first(where: {
+                $0.kind == .added
+                    && $0.verseKey == word.verseKey
+                    && $0.wordPosition == word.position
+            }) {
+                return added
             }
-            // 2. Added-word gap caret marks within ±10pt of the leading word boundary (matching SkiaLine.tsx:454-468)
-            let gapHalfWidth: CGFloat = 10
-            let fontSize = CGFloat(max(10, slot.line.effectiveFontSize))
-            for word in slot.line.words where !word.isAyahEnd {
-                let caretX = addedCaretX(for: word, in: slot.line, slot: slot, fontSize: fontSize)
-                if abs(point.x - caretX) <= gapHalfWidth {
-                    if let added = marks.first(where: {
-                        $0.kind == .added
-                            && $0.verseKey == word.verseKey
-                            && $0.wordPosition == word.position
-                    }) {
-                        return added
-                    }
+        }
+        // 2. Added-word gap caret marks within ±10pt of the leading word boundary (matching SkiaLine.tsx:454-468)
+        let gapHalfWidth: CGFloat = 10
+        let fontSize = CGFloat(max(10, slot.line.effectiveFontSize))
+        for word in slot.line.words where !word.isAyahEnd {
+            let caretX = addedCaretX(for: word, in: slot.line, slot: slot, fontSize: fontSize)
+            if abs(point.x - caretX) <= gapHalfWidth {
+                if let added = marks.first(where: {
+                    $0.kind == .added
+                        && $0.verseKey == word.verseKey
+                        && $0.wordPosition == word.position
+                }) {
+                    return added
                 }
             }
         }
@@ -743,14 +743,6 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         // Exact `origin/develop` (`main.tsx:360`, `SkiaSurahHeader.tsx:49`): 100% opacity `textSecondary`
         let dividerColor = UIColor(model.themeSpec.textSecondary).cgColor
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: model.renderer, rewayah: model.rewayah)
-        let strokeWidth: CGFloat = {
-            switch model.arabicTextWeight {
-            case .normal: return 0
-            case .medium: return 0.35
-            case .bold: return 0.70
-            }
-        }()
-
         // Pre-index line overlays O(N) once per draw pass (zero UniFFI calls!)
         let rewayahDiffWordIds: Set<UInt32> = {
             guard model.showRewayahDiffs, model.rewayah != .hafs, let diffs = model.rewayahDiffs else {
@@ -851,7 +843,6 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                     silahSpans: silahByLine[line.lineNumber] ?? [],
                     allahLineSpans: allahByLine[line.lineNumber],
                     marksByWordKey: marksByWordKey,
-                    strokeWidth: strokeWidth,
                     resolver: resolver
                 )
                 if line.lineType == .ayah && (!marksByWordKey.isEmpty || !addedMarkWordKeys.isEmpty) {
@@ -1344,7 +1335,15 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 let qDesc = CTFontGetDescent(qcfFont)
                 let x = -adv.width * 0.5
                 let yOff = -(qAsc - qDesc) * 0.5
-                let layerRect = CGRect(x: xOrigin, y: yTop, width: lineWidth, height: lineHeight)
+                let layerRect = MushafPageGeometry.surahNameLayerRect(
+                    xOrigin: xOrigin,
+                    yTop: yTop,
+                    lineWidth: lineWidth,
+                    lineHeight: lineHeight,
+                    centerY: centerY,
+                    ascent: qAsc,
+                    descent: qDesc
+                )
 
                 ctx.saveGState()
                 ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
@@ -1376,7 +1375,6 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         silahSpans: [RewayahSilahSpanModel],
         allahLineSpans: LineAllahNameSpansModel?,
         marksByWordKey: [String: RecitationMistakeSelection],
-        strokeWidth: CGFloat,
         resolver: BayaanAssetResolver
     ) {
         let line = slot.line
@@ -1451,6 +1449,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         ctx.translateBy(x: slot.xShift, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
 
+        let strokeWidth = model.arabicTextWeight.strokeWidth(fontSize: fontSize)
         if strokeWidth > 0 {
             ctx.setLineWidth(strokeWidth)
             ctx.setLineJoin(.round)
