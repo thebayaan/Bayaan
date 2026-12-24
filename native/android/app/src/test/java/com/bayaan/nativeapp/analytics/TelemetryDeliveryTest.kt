@@ -9,6 +9,12 @@ import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.ffi.FfiWidgetPendingEvent
 import com.bayaan.core.models.LanguageCode
+// @ai-start
+import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.PlaybackStatus
+// @ai-end
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -182,6 +188,49 @@ class TelemetryDeliveryTest {
             }
         } finally {
             executor.shutdownNow()
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun listeningEventsNameTheReciterAsTheCatalogueDoesInEveryLanguage() {
+        val dir = tempFolder.newFolder("catalogue")
+        File(dir, "reciters-fallback.json")
+            .writeText("""[{"id":"reciter-1","name":"English name","rewayat":[]}]""")
+        val engine = BayaanEngine.openFast(
+            assetsDir = dir.absolutePath,
+            userDbPath = File(dir, "user.db").absolutePath,
+            initialLanguage = LanguageCode.AR,
+            memoryTier = FfiMemoryTier.STANDARD4_GB,
+        )
+        engine.use {
+            coordinator(it).use { coordinator ->
+                coordinator.onConsentChanged(true)
+                coordinator.listenTracker.onState(
+                    PlayerUiState(
+                        activeSource = AudioSourceKind.MAIN,
+                        status = PlaybackStatus.PLAYING,
+                        currentTrack = AudioTrack(
+                            id = "track-1",
+                            source = AudioSourceKind.MAIN,
+                            title = "",
+                            subtitle = "",
+                            artist = "\u0627\u0644\u0642\u0627\u0631\u0626",
+                            url = "",
+                            surah = 1,
+                            reciterId = "reciter-1",
+                            rewayahId = "hafs",
+                        ),
+                        positionMs = 0L,
+                        durationMs = 120_000L,
+                    ),
+                )
+                coordinator.flush()
+
+                val started = postHogEvents().single { event -> event.text("event") == "playback_started" }
+                assertEquals("English name", started.props.text("reciter_name"))
+            }
         }
     }
     // @ai-end

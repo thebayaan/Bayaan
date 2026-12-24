@@ -227,7 +227,7 @@ class CatalogSyncServiceTest {
             assertTrue(failOpenOutcome.backendEnabled)
             assertFalse(failOpenOutcome.fallbackApplied)
             assertEquals(1, failOpenOutcome.apiPagesFetched)
-            assertEquals(225u, failOpenOutcome.activeReciterCount)
+            assertEquals("A finished sync replaces the whole list", 1u, failOpenOutcome.activeReciterCount)
             assertEquals(2, failOpenRecorded.size)
             assertNotNull(engine.getReciter("android-api-only-reciter"))
 
@@ -257,7 +257,7 @@ class CatalogSyncServiceTest {
             assertTrue(ioFailOpenOutcome.backendEnabled)
             assertFalse(ioFailOpenOutcome.fallbackApplied)
             assertEquals(1, ioFailOpenOutcome.apiPagesFetched)
-            assertEquals(225u, ioFailOpenOutcome.activeReciterCount)
+            assertEquals(1u, ioFailOpenOutcome.activeReciterCount)
             assertEquals(2, ioFailOpenRecorded.size)
         }
     }
@@ -431,7 +431,7 @@ class CatalogSyncServiceTest {
             assertTrue(first.backendEnabled)
             assertFalse(first.fallbackApplied)
             assertEquals(2, first.apiPagesFetched)
-            assertEquals(226u, first.activeReciterCount)
+            assertEquals(2u, first.activeReciterCount)
             assertEquals(
                 listOf(
                     "https://api.thebayaan.com/v1/reciters?page=1&limit=200",
@@ -484,7 +484,7 @@ class CatalogSyncServiceTest {
             val recovered = service.syncNow()
             assertTrue(recovered.backendEnabled)
             assertEquals(1, recovered.apiPagesFetched)
-            assertEquals(227u, recovered.activeReciterCount)
+            assertEquals(1u, recovered.activeReciterCount)
             assertEquals(5, requests.size)
             assertNotNull(engine.getReciter("api-recovered-reciter"))
         }
@@ -694,11 +694,12 @@ class CatalogSyncServiceTest {
     }
 
     private fun cacheFileIn(assetsDir: File): File =
-        File(assetsDir, "data/${CatalogSyncService.CACHE_FILE_NAME}")
+        File(assetsDir, CatalogSyncService.CACHE_FILE_NAME)
 
     private fun openEngine(assetsDir: File): BayaanEngine = BayaanEngine.openFast(
         assetsDir = assetsDir.absolutePath,
-        userDbPath = null,
+        // Rust saves the catalogue next to the user database.
+        userDbPath = File(assetsDir, "bayaan_user.db").absolutePath,
         initialLanguage = FfiLanguageCode.EN,
         memoryTier = FfiMemoryTier.STANDARD4_GB,
     )
@@ -740,10 +741,7 @@ class CatalogSyncServiceTest {
             assertNotNull("An offline launch must show the saved catalogue", restarted.getReciter("page-1"))
             assertNotNull(restarted.getReciter("page-2"))
         }
-        assertEquals(
-            setOf(CatalogSyncService.CACHE_FILE_NAME, "reciters-fallback.json"),
-            File(assetsDir, "data").list().orEmpty().toSet(),
-        )
+        assertTrue(cacheFileIn(assetsDir).isFile)
     }
 
     @Test
@@ -931,20 +929,22 @@ class CatalogSyncServiceTest {
             }
         }
 
-        BayaanEngine.inMemory().use { engine ->
-            val notAFolder = tempFolder.newFile("not-a-folder")
+        val assetsDir = newAssetsDir("versioned")
+        val cacheFile = cacheFileIn(assetsDir)
+        openEngine(assetsDir).use { engine ->
+            // A folder in its place: the list cannot be saved.
+            assertTrue(cacheFile.mkdirs())
             CatalogSyncService(
                 engineProvider = { engine },
                 configuration = versionConfiguration,
                 transport = transport,
                 scope = backgroundScope,
                 ioDispatcher = dispatcher,
-                cacheFile = File(notAFolder, CatalogSyncService.CACHE_FILE_NAME),
+                cacheFile = cacheFile,
             ).syncNow()
-            assertNotNull(engine.getReciter("versioned"))
             assertNull("An unsaved catalogue must be downloaded again", engine.catalogLastSeenVersion())
 
-            val cacheFile = File(tempFolder.newFolder("versioned"), CatalogSyncService.CACHE_FILE_NAME)
+            assertTrue(cacheFile.delete())
             val service = CatalogSyncService(
                 engineProvider = { engine },
                 configuration = versionConfiguration,

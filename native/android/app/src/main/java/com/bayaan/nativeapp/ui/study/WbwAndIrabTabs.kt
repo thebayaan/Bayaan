@@ -568,7 +568,7 @@ fun WordStudyTab(
                 val to = r.wordTo.coerceAtLeast(r.wordFrom)
                 for (p in r.wordFrom..to) add(p)
             }
-            readingSlots.filter { it.hasDifferences }.forEach { add(wbwPositionOf(verseKey, it.position)) }
+            readingSlots.filter { it.hasDifferences }.forEach { add(it.position) }
         }
     }
 

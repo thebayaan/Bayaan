@@ -4,9 +4,7 @@ import android.util.Log
 import com.bayaan.core.ffi.BayaanEngineInterface
 import com.bayaan.core.ffi.FfiCatalogApiSyncPlan
 import com.bayaan.nativeapp.BuildConfig
-import com.bayaan.nativeapp.data.bootstrap.AssetBootstrapManager
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
@@ -153,8 +151,8 @@ data class CatalogSyncOutcome(
  * - Coming back online retries at once ([scheduleReconnectSync]) and [apiDisrupted] tells the UI
  *   that the last catalogue download failed
  *
- * A complete download replaces [cacheFile], which Rust merges over the bundled list whenever it
- * loads the assets, so the live catalogue survives a restart, an asset reload and offline use.
+ * A complete download replaces the catalogue; Rust saves it as [cacheFile] and starts from it, so
+ * the live catalogue survives a restart, an asset reload and offline use.
  * [onCatalogChanged] runs after such a download unless Rust already emitted `CatalogUpdated` for it.
  *
  * Reciter parsing, fail-open rules, debounce/retry windows, pagination URL construction,
@@ -367,7 +365,7 @@ class CatalogSyncService(
                             applied = parseReciters(catalogResponse.body)?.let { applyCatalog(engine, it) }
                         }
                         if (applied != null) pagesFetched += 1
-                        refetchSucceeded = applied?.isSaved == true
+                        refetchSucceeded = applied != null
                         // With an API configured, its own download below decides.
                         if (applied != null || !apiPlan.canFetchFromApi) {
                             _apiDisrupted.value = applied == null
@@ -377,7 +375,7 @@ class CatalogSyncService(
                         val fetchResult = refreshFromApi(engine, apiPlan, nowMs)
                         pagesFetched += fetchResult.pagesFetched
                         applied = fetchResult.applied
-                        refetchSucceeded = applied?.isSaved == true
+                        refetchSucceeded = applied != null
                     }
 
                     if (refetchSucceeded) {
@@ -489,33 +487,16 @@ class CatalogSyncService(
         }
     }.getOrNull()
 
-    /** Loads a complete reciter list into Rust and saves it; `null` when it is empty or invalid. */
+    /** Swaps in a complete reciter list; `null` when it is empty, invalid or could not be saved. */
     private fun applyCatalog(
         engine: BayaanEngineInterface,
         reciters: List<JsonElement>,
     ): AppliedCatalog? {
         if (reciters.isEmpty()) return null
         val json = JsonArray(reciters).toString()
-        val count = runCatching { engine.loadRecitersJson(json) }.getOrNull() ?: return null
-        return AppliedCatalog(reciterCount = count, isSaved = saveCatalog(json))
-    }
-
-    private fun saveCatalog(json: String): Boolean {
-        val target = cacheFile ?: return true
-        val temp = AssetBootstrapManager.tempFileFor(target)
-        return try {
-            target.parentFile?.mkdirs()
-            FileOutputStream(temp).use { out ->
-                out.write(json.toByteArray(Charsets.UTF_8))
-                out.fd.sync()
-            }
-            AssetBootstrapManager.atomicReplace(temp, target)
-            true
-        } catch (err: Exception) {
-            Log.w(TAG, "Could not save the downloaded catalog", err)
-            temp.delete()
-            false
-        }
+        return runCatching { AppliedCatalog(engine.replaceRecitersFromApiPages(listOf(json))) }
+            .onFailure { err -> Log.w(TAG, "Could not apply the downloaded catalog", err) }
+            .getOrNull()
     }
 
     private suspend fun safeGet(
@@ -531,10 +512,7 @@ class CatalogSyncService(
         null
     }
 
-    private data class AppliedCatalog(
-        val reciterCount: UInt,
-        val isSaved: Boolean,
-    )
+    private data class AppliedCatalog(val reciterCount: UInt)
 
     private data class ApiFetchResult(
         val pagesFetched: Int,
@@ -542,7 +520,7 @@ class CatalogSyncService(
     )
 
     companion object {
-        /** The name Rust looks for in the `data/` folder of the assets directory. */
+        /** The name Rust saves the list under, next to the user database. */
         const val CACHE_FILE_NAME = "reciters_cache.json"
 
         private const val TAG = "CatalogSyncService"
