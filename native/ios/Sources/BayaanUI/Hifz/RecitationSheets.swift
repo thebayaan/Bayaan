@@ -575,13 +575,17 @@ public struct RecitationMistakeSheetView: View {
         isolatedWord: String,
         fullAyah: String
     ) -> some View {
-        VStack(spacing: BayaanScale.ms(12)) {
+        let arabicStyle = StudyArabicStyle(engine: resolvedEngine)
+        let wordSize = BayaanScale.ms(34)
+        let ayahSize = BayaanScale.ms(19)
+        return VStack(spacing: BayaanScale.ms(12)) {
             // Directly on sheet canvas — NO surface card wrapper (`RecitationMistakeSheet.tsx:204-242`).
             // For `.added`, NEVER displays heard non-Quran speech.
             VStack(spacing: BayaanScale.ms(8)) {
                 if !mark.isAddedMark && !isolatedWord.isEmpty {
                     Text(isolatedWord)
-                        .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(34)))
+                        .font(arabicStyle.font(size: wordSize, isMushafText: true))
+                        .studyArabicWeight(arabicStyle.weight, size: wordSize)
                         .foregroundStyle(palette.textPrimary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -591,7 +595,8 @@ public struct RecitationMistakeSheetView: View {
 
                 if !fullAyah.isEmpty {
                     Text(fullAyah)
-                        .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(19)))
+                        .font(arabicStyle.font(size: ayahSize, isMushafText: true))
+                        .studyArabicWeight(arabicStyle.weight, size: ayahSize)
                         .foregroundStyle(palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -1495,6 +1500,7 @@ public struct RecitationPracticeSheetView: View {
             }
         }
         .onAppear {
+            controller.resetPracticeState()
             let isReady = controller.modelManager.refresh().isV1BundleReady
             let action = Self.resolveInitialAction(autoStart: autoStart, isV1BundleReady: isReady)
             switch action {
@@ -1518,6 +1524,8 @@ public struct RecitationPracticeSheetView: View {
         firstAyahText: String
     ) -> some View {
         let eng = resolvedEngine
+        let arabicStyle = StudyArabicStyle(engine: eng)
+        let ayahSize = BayaanScale.ms(20)
         return VStack(spacing: BayaanScale.ms(12)) {
             Text(
                 RecitationL10n.tr(
@@ -1551,7 +1559,8 @@ public struct RecitationPracticeSheetView: View {
             if peeking && !firstAyahText.isEmpty {
                 ViewThatFits(in: .vertical) {
                     Text(firstAyahText)
-                        .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(20)))
+                        .font(arabicStyle.font(size: ayahSize, isMushafText: true))
+                        .studyArabicWeight(arabicStyle.weight, size: ayahSize)
                         .foregroundStyle(palette.textPrimary)
                         .multilineTextAlignment(.center)
                         .environment(\.layoutDirection, .rightToLeft)
@@ -1560,7 +1569,8 @@ public struct RecitationPracticeSheetView: View {
 
                     ScrollView(showsIndicators: true) {
                         Text(firstAyahText)
-                            .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(20)))
+                            .font(arabicStyle.font(size: ayahSize, isMushafText: true))
+                            .studyArabicWeight(arabicStyle.weight, size: ayahSize)
                             .foregroundStyle(palette.textPrimary)
                             .multilineTextAlignment(.center)
                             .environment(\.layoutDirection, .rightToLeft)
@@ -2443,6 +2453,8 @@ public struct WhichAyahSheetView: View {
             let surahName = recitationSurahDisplayName(current.surah, engine: eng, language: language)
             let ayahStr = RecitationL10n.formatNumber(Int(current.ayah), engine: eng, language: language)
             let verseText = (cachedFoundVerseKey == current) ? cachedFoundVerseText : ""
+            let arabicStyle = StudyArabicStyle(engine: eng)
+            let ayahSize = BayaanScale.ms(23)
 
             VStack(spacing: BayaanScale.ms(14)) {
                 // Clean Surah · Ayah pill badge
@@ -2473,7 +2485,8 @@ public struct WhichAyahSheetView: View {
                         if isLongVerse {
                             ScrollView(showsIndicators: true) {
                                 Text(verseText)
-                                    .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(23)))
+                                    .font(arabicStyle.font(size: ayahSize, isMushafText: true))
+                                    .studyArabicWeight(arabicStyle.weight, size: ayahSize)
                                     .foregroundStyle(theme.text)
                                     .lineSpacing(10)
                                     .multilineTextAlignment(.center)
@@ -2485,7 +2498,8 @@ public struct WhichAyahSheetView: View {
                             .frame(maxHeight: maxVerseCardHeight)
                         } else {
                             Text(verseText)
-                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV1, rewayah: .hafs, size: BayaanScale.ms(23)))
+                                .font(arabicStyle.font(size: ayahSize, isMushafText: true))
+                                .studyArabicWeight(arabicStyle.weight, size: ayahSize)
                                 .foregroundStyle(theme.text)
                                 .lineSpacing(10)
                                 .multilineTextAlignment(.center)
