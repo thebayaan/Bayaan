@@ -101,6 +101,12 @@ private final class DownloadLifecycleBox: @unchecked Sendable {
         lock.unlock()
     }
 
+    func commitTasksInFlight() -> [Task<Void, Never>] {
+        lock.lock()
+        defer { lock.unlock() }
+        return Array(commitTasks.values)
+    }
+
     func invalidateAll() {
         lock.lock()
         isInvalidated = true
@@ -191,8 +197,8 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
         let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
         let sessionTaskId = downloadTask.taskIdentifier
         let httpStatus = (downloadTask.response as? HTTPURLResponse)?.statusCode
-        let expectedLen = downloadTask.response?.expectedContentLength ?? -1
-        let expectedBytes: UInt64? = expectedLen > 0 ? UInt64(expectedLen) : nil
+        let expectedBytes = BayaanDownloadExecutor.expectedFileBytes(of: downloadTask.response)
+        let taskDescription = downloadTask.taskDescription
 
         // `location` is deleted by URLSession as soon as this callback returns.
         // Stage via O(1) move (falling back to copy only across volumes) on the background
@@ -227,7 +233,8 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
                 stagedTempURL: stageErrorMessage == nil ? tempStaged : nil,
                 stageErrorMessage: stageErrorMessage,
                 httpStatus: httpStatus,
-                expectedHeaderBytes: expectedBytes
+                expectedHeaderBytes: expectedBytes,
+                taskDescription: taskDescription
             )
         }
     }
@@ -247,6 +254,7 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
         let httpStatus = (task.response as? HTTPURLResponse).map { UInt16(clamping: $0.statusCode) }
         let code = "\(nsError.domain):\(nsError.code)"
         let message = error.localizedDescription
+        let taskDescription = task.taskDescription
         let isBackgroundDaemonFailure = (lane == .background)
             && BayaanDownloadExecutor.isBackgroundSessionTransportError(nsError)
         let ownerRef = currentOwner()
@@ -257,7 +265,8 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
                 errorCode: code,
                 message: message,
                 httpStatus: httpStatus,
-                isBackgroundDaemonFailure: isBackgroundDaemonFailure
+                isBackgroundDaemonFailure: isBackgroundDaemonFailure,
+                taskDescription: taskDescription
             )
         }
     }
@@ -276,7 +285,12 @@ private final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDe
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         let identifier = session.configuration.identifier ?? BayaanDownloadExecutor.backgroundSessionIdentifier
-        BayaanDownloadExecutor.invokeBackgroundCompletionHandlers(forIdentifier: identifier)
+        let ownerRef = currentOwner()
+        Task { @MainActor [weak ownerRef] in
+            // iOS may suspend the app as soon as the handler runs, so finished files are stored first.
+            await ownerRef?.waitForCommitsInFlight()
+            BayaanDownloadExecutor.invokeBackgroundCompletionHandlers(forIdentifier: identifier)
+        }
     }
 }
 
@@ -444,7 +458,8 @@ public final class BayaanDownloadExecutor {
     /// Live snapshot of all Rust-coordinated download tasks keyed by `taskId`.
     public private(set) var tasks: [String: DownloadStatusModel] = [:]
 
-    /// Current number of active in-flight `URLSessionDownloadTask` transfers (bounded by `maxConcurrentTransfers`).
+    /// Current number of active in-flight `URLSessionDownloadTask` transfers (surah audio is bounded by
+    /// `maxConcurrentTransfers`, page fonts and the other assets by their own small limit each).
     public var activeTransferCount: Int { activeURLTasks.count }
     /// Current number of queued transfers waiting for a concurrency slot.
     public var pendingTransferCount: Int { pendingTransferQueue.count }
@@ -455,10 +470,16 @@ public final class BayaanDownloadExecutor {
     private var specsByTaskId: [String: DownloadSpecModel] = [:]
     private var activeURLTasks: [String: (task: URLSessionDownloadTask, lane: DownloadSessionLane)] = [:]
     private var pendingTransferQueue: [String] = []
+    /// Surahs enqueued by a "Download all" action; a surah the user picks goes ahead of them.
+    private var batchTaskIds: Set<String> = []
     private var pausingTaskIds: Set<String> = []
     private var pendingResumeAfterPause: Set<String> = []
     private var resumeDataByTaskId: [String: (data: Data, lane: DownloadSessionLane)] = [:]
     private var taskIdBySessionTaskId: [SessionTaskKey: String] = [:]
+    /// Every session task this process started or re-attached. Any other background task comes from
+    /// an earlier run of the app.
+    private var knownSessionTasks: Set<SessionTaskKey> = []
+    private var isReattachingBackgroundTasks: Bool = false
     private let lifecycle = DownloadLifecycleBox()
     private let dataSession: URLSession
 
@@ -511,6 +532,14 @@ public final class BayaanDownloadExecutor {
         )
         proxy.bind(owner: self)
         refreshTasksFromEngine()
+        if useBackgroundSession {
+            isReattachingBackgroundTasks = true
+            session.getAllTasks { @Sendable [weak self] sessionTasks in
+                Task { @MainActor [weak self] in
+                    self?.reattachBackgroundTasks(sessionTasks)
+                }
+            }
+        }
     }
 
     deinit {
@@ -533,24 +562,32 @@ public final class BayaanDownloadExecutor {
         return plan
     }
 
+    /// `isBatch` marks one of many surahs of a "Download all" action, which let single picks go first.
     @discardableResult
-    public func downloadSurah(reciterId: String, rewayatId: String?, surah: UInt16) throws -> DownloadPlanModel {
+    public func downloadSurah(
+        reciterId: String,
+        rewayatId: String?,
+        surah: UInt16,
+        isBatch: Bool = false
+    ) throws -> DownloadPlanModel {
         let plan = try engine.downloadPlanSurah(
             reciterId: reciterId,
             rewayatId: rewayatId,
             surah: surah,
             docsDir: documentsDirectory.path
         )
-        try execute(plan: plan)
+        try executeSurah(plan: plan, isBatch: isBatch)
         return plan
     }
 
+    /// `isBatch` marks one of many surahs of a "Download all" action, which let single picks go first.
     @discardableResult
     public func downloadSurah(
         serverUrl: String,
         reciterId: String,
         rewayatId: String?,
-        surah: UInt16
+        surah: UInt16,
+        isBatch: Bool = false
     ) throws -> DownloadPlanModel {
         let plan = try engine.downloadPlanSurahWithServer(
             serverUrl: serverUrl,
@@ -559,8 +596,23 @@ public final class BayaanDownloadExecutor {
             surah: surah,
             docsDir: documentsDirectory.path
         )
-        try execute(plan: plan)
+        try executeSurah(plan: plan, isBatch: isBatch)
         return plan
+    }
+
+    private func executeSurah(plan: DownloadPlanModel, isBatch: Bool) throws {
+        for spec in plan.specs {
+            if isBatch {
+                // A surah picked on its own keeps its place when a batch includes it too.
+                if !pendingTransferQueue.contains(spec.taskId) {
+                    batchTaskIds.insert(spec.taskId)
+                }
+            } else if batchTaskIds.remove(spec.taskId) != nil {
+                // Queued again below, in front of the batch it was waiting in.
+                pendingTransferQueue.removeAll { $0 == spec.taskId }
+            }
+        }
+        try execute(plan: plan)
     }
 
     @discardableResult
@@ -582,7 +634,7 @@ public final class BayaanDownloadExecutor {
     }
 
     /// Enqueues and starts all specs inside a Rust-produced [`DownloadPlanModel`]
-    /// through the bounded concurrency queue (`maxConcurrentTransfers`).
+    /// through the bounded concurrency queue (`drainTransferQueue`).
     public func execute(plan: DownloadPlanModel) throws {
         let statuses = try engine.downloadEnqueuePlan(plan: plan)
         for status in statuses {
@@ -595,7 +647,7 @@ public final class BayaanDownloadExecutor {
     }
 
     /// Enqueues and starts a single Rust-produced [`DownloadSpecModel`]
-    /// through the bounded concurrency queue (`maxConcurrentTransfers`).
+    /// through the bounded concurrency queue (`drainTransferQueue`).
     public func execute(spec: DownloadSpecModel) throws {
         let status = try engine.downloadEnqueue(spec: spec)
         tasks[status.taskId] = status
@@ -631,7 +683,14 @@ public final class BayaanDownloadExecutor {
         drainTransferQueue()
     }
 
+    /// Resumes a paused download, or starts a failed one again from the beginning.
     public func resume(taskId: String) {
+        if tasks[taskId]?.state == .failed {
+            guard let spec = specsByTaskId[taskId] else { return }
+            batchTaskIds.remove(taskId)
+            try? execute(spec: spec)
+            return
+        }
         if let status = try? engine.downloadResume(taskId: taskId) {
             tasks[taskId] = status
         }
@@ -662,6 +721,7 @@ public final class BayaanDownloadExecutor {
         }
         resumeDataByTaskId.removeValue(forKey: taskId)
         specsByTaskId.removeValue(forKey: taskId)
+        batchTaskIds.remove(taskId)
         if let status = try? engine.downloadCancel(taskId: taskId) {
             tasks[taskId] = status
         }
@@ -701,14 +761,33 @@ public final class BayaanDownloadExecutor {
 
     // MARK: - Orphan Sweep & Storage Breakdown (Driven by Rust)
 
+    /// Whether `nsurlsessiond` may hold temp files that belong to a running or paused transfer.
+    private var hasLiveBackgroundTransfers: Bool {
+        isReattachingBackgroundTasks
+            || !pausingTaskIds.isEmpty
+            || activeURLTasks.values.contains { $0.lane == .background }
+            || resumeDataByTaskId.values.contains { $0.lane == .background }
+    }
+
+    private func sweepable(_ plan: OrphanSweepPlanModel) -> OrphanSweepPlanModel {
+        OrphanSweepPlanModel(
+            pathsToDelete: Self.sweepablePaths(
+                plan.pathsToDelete,
+                hasLiveBackgroundTransfers: hasLiveBackgroundTransfers
+            ),
+            protectedCacheEntries: plan.protectedCacheEntries
+        )
+    }
+
     /// Executes Rust's safe orphan sweep plan (legacy `QCF2*.ttf`, stale `.part`,
-    /// `CFNetworkDownload_*.tmp`) without ever touching `protectedCacheEntries`.
+    /// `CFNetworkDownload_*.tmp` while no background transfer is live) without ever touching
+    /// `protectedCacheEntries`. Returns the plan that was carried out.
     @discardableResult
     public func runOrphanSweep() throws -> OrphanSweepPlanModel {
-        let plan = try engine.downloadPlanOrphanSweep(
+        let plan = try sweepable(engine.downloadPlanOrphanSweep(
             docsDir: documentsDirectory.path,
             cachesDir: cachesDirectory.path
-        )
+        ))
         let fm = FileManager.default
         for path in plan.pathsToDelete {
             try? fm.removeItem(atPath: path)
@@ -719,21 +798,27 @@ public final class BayaanDownloadExecutor {
     /// Runs Rust's orphan sweep plan off `@MainActor` so recursive filesystem traversal
     /// never blocks UI rendering.
     @discardableResult
-    public func runOrphanSweepAsync() async throws -> OrphanSweepPlanModel {
+    public func runOrphanSweepAsync(bundledAssetsDir: String? = nil) async throws -> OrphanSweepPlanModel {
         let engineRef = self.engine
         let docsPath = documentsDirectory.path
         let cachesPath = cachesDirectory.path
-        return try await Task.detached(priority: .utility) {
-            let plan = try engineRef.downloadPlanOrphanSweep(
+        let fullPlan = try await Task.detached(priority: .utility) {
+            try engineRef.downloadPlanOrphanSweepWithBundledAssets(
                 docsDir: docsPath,
-                cachesDir: cachesPath
+                cachesDir: cachesPath,
+                bundledAssetsDir: bundledAssetsDir
             )
+        }.value
+        // Checked after planning, so a transfer that started meanwhile counts as live.
+        let plan = sweepable(fullPlan)
+        let paths = plan.pathsToDelete
+        await Task.detached(priority: .utility) {
             let fm = FileManager.default
-            for path in plan.pathsToDelete {
+            for path in paths {
                 try? fm.removeItem(atPath: path)
             }
-            return plan
         }.value
+        return plan
     }
 
     public func storageBreakdown(sqliteDirectory: URL? = nil) throws -> StorageBreakdownModel {
@@ -834,6 +919,23 @@ public final class BayaanDownloadExecutor {
         )
     }
 
+    /// Delivers a finished background file as iOS does after relaunching the app for it.
+    internal func simulateRelaunchedFinishForTesting(
+        sessionTaskId: Int,
+        taskDescription: String?,
+        stagedTempURL: URL
+    ) {
+        handleSessionFinishedDownload(
+            lane: .background,
+            sessionTaskId: sessionTaskId,
+            stagedTempURL: stagedTempURL,
+            stageErrorMessage: nil,
+            httpStatus: 200,
+            expectedHeaderBytes: nil,
+            taskDescription: taskDescription
+        )
+    }
+
     private func resolveSession(for spec: DownloadSpecModel) -> (session: URLSession, lane: DownloadSessionLane)? {
         if shouldUseBackgroundSession(for: spec.kind), let bgSession = lifecycle.getPrimarySession() {
             return (bgSession, .background)
@@ -865,10 +967,13 @@ public final class BayaanDownloadExecutor {
         stagedTempURL: URL?,
         stageErrorMessage: String?,
         httpStatus: Int?,
-        expectedHeaderBytes: UInt64?
+        expectedHeaderBytes: UInt64?,
+        taskDescription: String?
     ) {
         let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
-        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key) else {
+        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key)
+            ?? adoptBackgroundTransfer(key: key, taskDescription: taskDescription)
+        else {
             if let stagedTempURL {
                 try? FileManager.default.removeItem(at: stagedTempURL)
             }
@@ -926,13 +1031,18 @@ public final class BayaanDownloadExecutor {
         errorCode: String,
         message: String,
         httpStatus: UInt16?,
-        isBackgroundDaemonFailure: Bool
+        isBackgroundDaemonFailure: Bool,
+        taskDescription: String? = nil
     ) {
         let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
-        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key) else { return }
+        guard let taskId = taskIdBySessionTaskId.removeValue(forKey: key)
+            ?? adoptBackgroundTransfer(key: key, taskDescription: taskDescription)
+        else {
+            return
+        }
         activeURLTasks.removeValue(forKey: taskId)
 
-        if lane == .background, httpStatus == nil, (isBackgroundDaemonFailure || backgroundSessionUnavailable) {
+        if lane == .background, Self.failureStatus(httpStatus) == nil, (isBackgroundDaemonFailure || backgroundSessionUnavailable) {
             backgroundSessionUnavailable = true
             if resumeDataByTaskId[taskId]?.lane == .background {
                 resumeDataByTaskId.removeValue(forKey: taskId)
@@ -971,6 +1081,62 @@ public final class BayaanDownloadExecutor {
         drainTransferQueue()
     }
 
+    // MARK: - Background Transfers of an Earlier App Process
+
+    /// Takes over the background transfers that were still running when the app was last closed.
+    /// Files that had already finished come through the delegate instead.
+    private func reattachBackgroundTasks(_ sessionTasks: [URLSessionTask]) {
+        isReattachingBackgroundTasks = false
+        for sessionTask in sessionTasks {
+            let key = SessionTaskKey(lane: .background, sessionTaskId: sessionTask.taskIdentifier)
+            guard !knownSessionTasks.contains(key),
+                  sessionTask.state == .running || sessionTask.state == .suspended
+            else {
+                continue
+            }
+            guard let downloadTask = sessionTask as? URLSessionDownloadTask,
+                  let taskId = adoptBackgroundTransfer(key: key, taskDescription: sessionTask.taskDescription)
+            else {
+                // Nothing could show, stop or store it.
+                sessionTask.cancel()
+                continue
+            }
+            activeURLTasks[taskId] = (task: downloadTask, lane: .background)
+            taskIdBySessionTaskId[key] = taskId
+            if downloadTask.state == .suspended {
+                downloadTask.resume()
+            }
+        }
+        drainTransferQueue()
+    }
+
+    /// Registers a background transfer of an earlier app process from its `taskDescription`.
+    /// Returns `nil` when this process already handles the task or the same download.
+    private func adoptBackgroundTransfer(key: SessionTaskKey, taskDescription: String?) -> String? {
+        guard key.lane == .background,
+              !knownSessionTasks.contains(key),
+              let spec = Self.spec(fromTaskDescription: taskDescription, documentsPath: documentsDirectory.path),
+              activeURLTasks[spec.taskId] == nil,
+              tasks[spec.taskId].map({ $0.state == .pending }) ?? true,
+              let queued = try? engine.downloadEnqueue(spec: spec),
+              queued.taskId == spec.taskId
+        else {
+            return nil
+        }
+        knownSessionTasks.insert(key)
+        pendingTransferQueue.removeAll { $0 == spec.taskId }
+        lifecycle.setRetryTask(nil, for: spec.taskId)
+        specsByTaskId[spec.taskId] = spec
+        tasks[spec.taskId] = (try? engine.downloadMarkStarted(taskId: spec.taskId)) ?? queued
+        return spec.taskId
+    }
+
+    fileprivate func waitForCommitsInFlight() async {
+        for commit in lifecycle.commitTasksInFlight() {
+            await commit.value
+        }
+    }
+
     // MARK: - Private Bounded Concurrency Transport Execution
 
     private func enqueueTransfer(taskId: String) {
@@ -981,20 +1147,57 @@ public final class BayaanDownloadExecutor {
             return
         }
         if !pendingTransferQueue.contains(taskId) {
-            pendingTransferQueue.append(taskId)
+            if !batchTaskIds.contains(taskId),
+               let firstBatchIndex = pendingTransferQueue.firstIndex(where: { batchTaskIds.contains($0) })
+            {
+                pendingTransferQueue.insert(taskId, at: firstBatchIndex)
+            } else {
+                pendingTransferQueue.append(taskId)
+            }
         }
         drainTransferQueue()
     }
 
+    private enum TransferSlotGroup {
+        case surahAudio
+        case pageFont
+        case otherAsset
+    }
+
+    private static func slotGroup(for kind: DownloadAssetKind) -> TransferSlotGroup {
+        switch kind {
+        case .surahAudio: return .surahAudio
+        case .qcfFont: return .pageFont
+        default: return .otherAsset
+        }
+    }
+
+    /// Separate slots keep a page font or the recognition model from waiting behind queued surahs.
+    private func hasFreeSlot(for kind: DownloadAssetKind) -> Bool {
+        let group = Self.slotGroup(for: kind)
+        let limit = group == .surahAudio ? maxConcurrentTransfers : 4
+        let used = activeURLTasks.keys.filter { taskId in
+            specsByTaskId[taskId].map { Self.slotGroup(for: $0.kind) == group } ?? false
+        }.count
+        return used < limit
+    }
+
     private func drainTransferQueue() {
-        while activeURLTasks.count < maxConcurrentTransfers, !pendingTransferQueue.isEmpty {
-            let nextTaskId = pendingTransferQueue.removeFirst()
+        var index = 0
+        while index < pendingTransferQueue.count {
+            let nextTaskId = pendingTransferQueue[index]
             guard activeURLTasks[nextTaskId] == nil,
                   !pausingTaskIds.contains(nextTaskId),
                   let spec = specsByTaskId[nextTaskId]
             else {
+                pendingTransferQueue.remove(at: index)
                 continue
             }
+            guard hasFreeSlot(for: spec.kind) else {
+                index += 1
+                continue
+            }
+            pendingTransferQueue.remove(at: index)
             if let savedResume = resumeDataByTaskId.removeValue(forKey: nextTaskId),
                let resolved = resolveSession(for: spec),
                savedResume.lane == resolved.lane
@@ -1004,14 +1207,22 @@ public final class BayaanDownloadExecutor {
                 {
                     tasks[nextTaskId] = started
                 }
-                let task = resolved.session.downloadTask(withResumeData: savedResume.data)
-                activeURLTasks[nextTaskId] = (task: task, lane: resolved.lane)
-                taskIdBySessionTaskId[SessionTaskKey(lane: resolved.lane, sessionTaskId: task.taskIdentifier)] = nextTaskId
-                task.resume()
+                launch(resolved.session.downloadTask(withResumeData: savedResume.data), for: spec, lane: resolved.lane)
             } else {
                 startTransfer(for: spec)
             }
         }
+    }
+
+    private func launch(_ task: URLSessionDownloadTask, for spec: DownloadSpecModel, lane: DownloadSessionLane) {
+        if lane == .background {
+            task.taskDescription = Self.taskDescription(for: spec, documentsPath: documentsDirectory.path)
+        }
+        let key = SessionTaskKey(lane: lane, sessionTaskId: task.taskIdentifier)
+        activeURLTasks[spec.taskId] = (task: task, lane: lane)
+        taskIdBySessionTaskId[key] = spec.taskId
+        knownSessionTasks.insert(key)
+        task.resume()
     }
 
     private func startTransfer(for spec: DownloadSpecModel) {
@@ -1033,10 +1244,7 @@ public final class BayaanDownloadExecutor {
         }
         var request = URLRequest(url: url)
         request.allowsCellularAccess = spec.allowCellular
-        let task = resolved.session.downloadTask(with: request)
-        activeURLTasks[spec.taskId] = (task: task, lane: resolved.lane)
-        taskIdBySessionTaskId[SessionTaskKey(lane: resolved.lane, sessionTaskId: task.taskIdentifier)] = spec.taskId
-        task.resume()
+        launch(resolved.session.downloadTask(with: request), for: spec, lane: resolved.lane)
     }
 
     /// Moves the staged temp download into `spec.partPath` and runs pure-Rust SHA-256 +
@@ -1115,7 +1323,7 @@ public final class BayaanDownloadExecutor {
                         self.onFileCommitted?(spec, URL(fileURLWithPath: finalPath))
 
                     case .deleteCorruptAndFail:
-                        self.specsByTaskId.removeValue(forKey: taskId)
+                        // The spec stays so `resume(taskId:)` can start the failed download again.
                         self.refreshTasksFromEngine()
                     }
                 case let .failure(error):
@@ -1137,7 +1345,7 @@ public final class BayaanDownloadExecutor {
             taskId: taskId,
             errorCode: errorCode,
             errorMessage: message,
-            httpStatus: httpStatus
+            httpStatus: Self.failureStatus(httpStatus)
         ) else {
             refreshTasksFromEngine()
             return
