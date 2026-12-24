@@ -1650,7 +1650,8 @@ public final class MushafReaderStore {
     public func openWordStudyFromReadingList(
         verseKey: VerseKey,
         wordPosition: UInt16,
-        isUnnumberedBasmala: Bool = false
+        isUnnumberedBasmala: Bool = false,
+        rewayahUnitKeys: [String] = []
     ) {
         let targetKey = isUnnumberedBasmala ? VerseKey(surah: 1, ayah: 1) : verseKey
         selectedHit = SelectedVerseHit(
@@ -1658,7 +1659,7 @@ public final class MushafReaderStore {
             wordPosition: wordPosition,
             initialScreen: .words,
             wordStudyOnly: isUnnumberedBasmala,
-            unitKeys: isUnnumberedBasmala ? [] : [targetKey.keyString],
+            unitKeys: isUnnumberedBasmala ? [] : rewayahUnitKeys,
             hafsKeys: [targetKey],
             rangeLabel: targetKey.keyString
         )

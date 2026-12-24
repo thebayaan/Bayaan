@@ -180,7 +180,7 @@ public struct SharedPhrasesStudyView: View {
 
     public let sourceVerseKey: VerseKey
     public let rewayah: RewayahId
-    public let sourceWords: [WbwWord]
+    public let phraseTexts: [UInt32: String]
     public let phraseGroups: [SharedPhraseGroupModel]
     public let verseArabicPreviews: [VerseKey: String]
     public let surahs: [SurahMeta]
@@ -195,7 +195,7 @@ public struct SharedPhrasesStudyView: View {
     public init(
         sourceVerseKey: VerseKey,
         rewayah: RewayahId = .hafs,
-        sourceWords: [WbwWord] = [],
+        phraseTexts: [UInt32: String] = [:],
         phraseGroups: [SharedPhraseGroupModel],
         verseArabicPreviews: [VerseKey: String],
         surahs: [SurahMeta],
@@ -206,7 +206,7 @@ public struct SharedPhrasesStudyView: View {
     ) {
         self.sourceVerseKey = sourceVerseKey
         self.rewayah = rewayah
-        self.sourceWords = sourceWords
+        self.phraseTexts = phraseTexts
         self.phraseGroups = phraseGroups
         self.verseArabicPreviews = verseArabicPreviews
         self.surahs = surahs
@@ -218,12 +218,6 @@ public struct SharedPhrasesStudyView: View {
 
     private func tr(_ key: String, en: String, ar: String) -> String {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
-    }
-
-    private func phraseSnippet(for group: SharedPhraseGroupModel) -> String {
-        let range = group.sourceFrom...max(group.sourceFrom, group.sourceTo)
-        let matched = sourceWords.filter { range.contains($0.position) }.map(\.textUthmani)
-        return matched.joined(separator: " ")
     }
 
     public var body: some View {
@@ -248,7 +242,7 @@ public struct SharedPhrasesStudyView: View {
 
                 ForEach(nonEmptyGroups) { group in
                     let others = group.matches.filter { $0.matchedVerseKey != sourceVerseKey }
-                    let snippet = phraseSnippet(for: group)
+                    let snippet = phraseTexts[group.phraseId] ?? ""
                     let showAllInPhrase = expandedPhrases.contains(group.phraseId)
                     let visibleOthers = showAllInPhrase ? others : Array(others.prefix(10))
                     let occurrencesCount = max(Int(group.totalOccurrences), others.count + 1)
@@ -278,17 +272,6 @@ public struct SharedPhrasesStudyView: View {
                         arMany: "{{count}} سورة",
                         arOther: "{{count}} سورة"
                     )
-                    let rangeDigits = group.sourceTo > group.sourceFrom
-                        ? ListeningFormatting.localizeDigits("\(group.sourceFrom)–\(group.sourceTo)", language: language)
-                        : ListeningFormatting.localizeDigits("\(group.sourceFrom)", language: language)
-                    let wordsRangeLabel = BayaanPlayerStudyL10n.tWith(
-                        "sheets:irab.wordN",
-                        params: [TranslationParam(key: "n", value: rangeDigits)],
-                        engine: engine,
-                        language: language,
-                        en: "word {{n}}",
-                        ar: "الكلمة {{n}}"
-                    )
 
                     VStack(alignment: .leading, spacing: 8) {
                         if !snippet.isEmpty {
@@ -305,9 +288,6 @@ public struct SharedPhrasesStudyView: View {
                                 .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                             Spacer()
-                            Text(wordsRangeLabel)
-                                .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                         }
 
                         VStack(spacing: 0) {

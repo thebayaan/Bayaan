@@ -728,7 +728,8 @@ pub(crate) fn build_car_snapshot_document(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    let history = user_db.list_listening_history(50)?;
+    // One reciter can fill many rows in a sitting, and the car shows one card per reciter.
+    let history = user_db.list_listening_history(500)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
     let playlists = user_db.list_playlists()?;
@@ -761,14 +762,25 @@ pub(crate) fn build_car_snapshot_document(
         })
         .collect();
 
+    let custom_reciter_names: HashMap<String, String> = user_db
+        .list_custom_reciters()?
+        .into_iter()
+        .map(|c| (c.id, c.name))
+        .collect();
     let uploads: Vec<PlannerUploadInput> = user_db
         .list_user_uploads()?
         .into_iter()
         .map(|u| PlannerUploadInput {
+            custom_reciter_name: u
+                .custom_reciter_id
+                .and_then(|id| custom_reciter_names.get(&id).cloned()),
             id: u.id,
-            title: u.title.unwrap_or(u.original_filename),
-            subtitle: u.rewayah.unwrap_or_else(|| "Upload".to_owned()),
+            original_filename: u.original_filename,
+            title: u.title,
+            upload_type: u.upload_type,
             surah_id: u.surah_number,
+            reciter_id: u.reciter_id,
+            created_at_ms: u.created_at_ms,
             playable: !u.local_path.trim().is_empty(),
         })
         .collect();
@@ -778,6 +790,7 @@ pub(crate) fn build_car_snapshot_document(
         reciters: planner_reciters,
         default_reciter_id,
         recent_tracks,
+        play_counts: Vec::new(),
         loved_tracks,
         downloads,
         user_playlists,
@@ -826,8 +839,6 @@ pub(crate) fn build_car_snapshot(
         .into_iter()
         .map(Into::into)
         .collect();
-    let system_playlists: Vec<FfiSystemPlaylistSpec> =
-        SYSTEM_PLAYLISTS.iter().map(Into::into).collect();
     let featured_reciters: Vec<FfiCatalogReciter> = reciters
         .map(|cat| {
             cat.situational_reciters_for_time(time, 12)
@@ -840,6 +851,25 @@ pub(crate) fn build_car_snapshot(
 
     let doc = build_car_snapshot_document(time_ffi, time, user_db, reciters, default_reciter_id)?;
     let snapshot_json = serde_json::to_string(&doc).unwrap_or_default();
+
+    // The players queue these ids and start at a row's index, and the rows leave out surahs that the
+    // top reciter's rewayah lacks. An empty surah list means the rewayah has all of them.
+    let top_surah_list: &[u16] = reciters
+        .and_then(|cat| cat.get(doc.top_reciter_id.as_deref()?))
+        .and_then(|r| {
+            let id = doc.top_rewayat_id.as_deref()?;
+            r.rewayat.iter().find(|rw| rw.id == id)
+        })
+        .map_or(&[], |rw| rw.surah_list.as_slice());
+    let system_playlists: Vec<FfiSystemPlaylistSpec> = SYSTEM_PLAYLISTS
+        .iter()
+        .map(|sp| {
+            let mut spec = FfiSystemPlaylistSpec::from(sp);
+            spec.surah_ids
+                .retain(|id| top_surah_list.is_empty() || top_surah_list.contains(id));
+            spec
+        })
+        .collect();
 
     Ok(FfiCarSnapshot {
         generated_at_ms: time_ffi.now_unix_ms,

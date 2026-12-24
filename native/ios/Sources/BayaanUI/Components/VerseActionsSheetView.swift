@@ -740,7 +740,7 @@ public struct VerseActionsSheetView: View {
             SharedPhrasesStudyView(
                 sourceVerseKey: store.verseKey,
                 rewayah: store.rewayah,
-                sourceWords: store.wbwWords,
+                phraseTexts: store.sharedPhraseTexts,
                 phraseGroups: store.sharedPhraseGroups,
                 verseArabicPreviews: store.similarArabicPreviews,
                 surahs: store.surahs,

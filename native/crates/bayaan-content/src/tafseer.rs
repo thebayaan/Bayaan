@@ -22,6 +22,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_data::AVAILABLE_TAFASEER;
+use crate::downloads::sha256_hex_file;
 use crate::recommended::{BUNDLED_TAFSEER_ID, is_recommended_tafseer};
 use crate::translations::{
     EditionInstallState, build_fts5_query, decode_html_entities, direction_for_language,
@@ -33,6 +34,12 @@ pub const QURAN_COM_API_BASE: &str = "https://api.quran.com/api/v4";
 
 /// Number of static curated tafseer editions (`data/availableTafaseer.ts`).
 pub const STATIC_TAFASEER_COUNT: usize = 20;
+
+/// Number of surahs a surah-by-surah download must save before its edition is installed.
+const SURAH_COUNT: i64 = 114;
+
+/// Verses requested per page of a chapter download; the longest surah has 286.
+const CHAPTER_VERSES_PER_PAGE: u16 = 300;
 
 /// Exact 6 distinct languages represented across [`AVAILABLE_TAFASEER`] (sorted alphabetically).
 pub const STATIC_TAFASEER_LANGUAGES: [&str; 6] =
@@ -73,19 +80,20 @@ pub fn bundled_ibn_kathir_meta() -> TafseerEditionMeta {
 
 /// Resolves the next active tafseer ID after deleting `deleted_id` (`store/tafseerStore.ts:83-88`):
 /// if the active edition was deleted, falls back to the first remaining installed tafseer ID,
-/// or `None` when no downloaded tafaseer remain.
+/// or `None` when no downloaded tafaseer remain. Any other selection, also none, is kept.
+/// Pass `remaining_installed_ids` newest download first, as RN lists them.
 pub fn resolve_tafseer_fallback_after_delete(
     active_id: Option<&str>,
     deleted_id: &str,
     remaining_installed_ids: &[&str],
 ) -> Option<String> {
     match active_id {
-        Some(active) if active != deleted_id => Some(active.to_owned()),
-        _ => remaining_installed_ids
+        Some(active) if active == deleted_id => remaining_installed_ids
             .iter()
             .copied()
             .find(|&id| id != deleted_id)
             .map(str::to_owned),
+        kept => kept.map(str::to_owned),
     }
 }
 
@@ -249,7 +257,19 @@ impl TafseerEngine {
                 direction TEXT NOT NULL DEFAULT 'rtl',
                 downloaded_at INTEGER NOT NULL,
                 verse_count INTEGER NOT NULL DEFAULT 0,
-                author_name TEXT
+                author_name TEXT,
+                is_complete INTEGER NOT NULL DEFAULT 1
+             );
+
+             CREATE TABLE IF NOT EXISTS tafseer_import_progress (
+                identifier TEXT NOT NULL,
+                surah_number INTEGER NOT NULL,
+                PRIMARY KEY (identifier, surah_number)
+             ) WITHOUT ROWID;
+
+             CREATE TABLE IF NOT EXISTS bundled_sources (
+                identifier TEXT PRIMARY KEY,
+                sha256 TEXT NOT NULL
              );
 
              CREATE TABLE IF NOT EXISTS tafaseer (
@@ -283,6 +303,13 @@ impl TafseerEngine {
         if !col_exists(&conn, "tafseer_metadata", "author_name")? {
             conn.execute_batch("ALTER TABLE tafseer_metadata ADD COLUMN author_name TEXT;")
                 .map_err(map_db)?;
+        }
+        // Editions saved before this column existed count as complete (RN only ever wrote whole ones).
+        if !col_exists(&conn, "tafseer_metadata", "is_complete")? {
+            conn.execute_batch(
+                "ALTER TABLE tafseer_metadata ADD COLUMN is_complete INTEGER NOT NULL DEFAULT 1;",
+            )
+            .map_err(map_db)?;
         }
         for col_ddl in [
             (
@@ -338,6 +365,17 @@ impl TafseerEngine {
         .map_err(map_db)?;
         tx.execute(
             "DELETE FROM tafseer_metadata WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
+        tx.execute(
+            "DELETE FROM tafseer_import_progress WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
+        // Whatever is saved here is no longer known to come from the recorded bundled file.
+        tx.execute(
+            "DELETE FROM bundled_sources WHERE identifier = ?1",
             [&meta.identifier],
         )
         .map_err(map_db)?;
@@ -433,6 +471,10 @@ impl TafseerEngine {
     ///
     /// Replaces only rows matching `(meta.identifier, surah)` in `tafaseer` and `tafaseer_fts`
     /// and updates `tafseer_metadata.verse_count` incrementally in O(1) via delta arithmetic.
+    ///
+    /// A new edition only counts as installed once all 114 surahs have been saved, so an
+    /// interrupted download stays available for download (RN's `saveTafseer` writes the whole
+    /// edition or nothing). Its saved surahs stay readable.
     pub fn save_tafseer_chapter(
         &self,
         meta: &TafseerEditionMeta,
@@ -549,8 +591,8 @@ impl TafseerEngine {
         tx.execute(
             "INSERT INTO tafseer_metadata (
                 identifier, name, english_name, language, direction,
-                downloaded_at, verse_count, author_name
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                downloaded_at, verse_count, author_name, is_complete
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0)
              ON CONFLICT(identifier) DO UPDATE SET
                 name = excluded.name,
                 english_name = excluded.english_name,
@@ -570,6 +612,22 @@ impl TafseerEngine {
                 meta.author_name.as_deref(),
                 delta,
             ),
+        )
+        .map_err(map_db)?;
+
+        // Progress is recorded per saved surah, not per stored row: a surah whose entries are all
+        // empty upstream (edition 157, surah 114) stores no rows.
+        tx.execute(
+            "INSERT OR IGNORE INTO tafseer_import_progress (identifier, surah_number)
+             VALUES (?1, ?2)",
+            (&meta.identifier, surah_i),
+        )
+        .map_err(map_db)?;
+        tx.execute(
+            "UPDATE tafseer_metadata SET is_complete = 1
+              WHERE identifier = ?1
+                AND (SELECT COUNT(*) FROM tafseer_import_progress WHERE identifier = ?1) = ?2",
+            (&meta.identifier, SURAH_COUNT),
         )
         .map_err(map_db)?;
 
@@ -689,9 +747,43 @@ impl TafseerEngine {
         self.import_compact_json_str(&meta, &content, downloaded_at_ms)
     }
 
+    /// Imports the bundled Ibn Kathir file unless this exact file is already imported, so that a
+    /// text corrected in an app update reaches existing installs. Returns whether it imported;
+    /// on an error the stored text is unchanged.
+    pub fn import_bundled_ibn_kathir_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        let (_, sha256) = sha256_hex_file(path)?;
+        let stored: Option<String> = lock_conn(&self.conn)?
+            .query_row(
+                "SELECT s.sha256 FROM bundled_sources s
+                   JOIN tafseer_metadata m ON m.identifier = s.identifier
+                  WHERE s.identifier = ?1 AND m.is_complete = 1",
+                [BUNDLED_IBN_KATHIR_ID],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_db)?;
+        if stored.as_deref() == Some(sha256.as_str()) {
+            return Ok(false);
+        }
+
+        self.import_bundled_ibn_kathir_file(path, downloaded_at_ms)?;
+        lock_conn(&self.conn)?
+            .execute(
+                "INSERT OR REPLACE INTO bundled_sources (identifier, sha256) VALUES (?1, ?2)",
+                [BUNDLED_IBN_KATHIR_ID, sha256.as_str()],
+            )
+            .map_err(map_db)?;
+        Ok(true)
+    }
+
     /// Parses a Quran.com v4 `/api/v4/tafsirs/{id}/by_chapter/{ch}` JSON response into
     /// grouped [`TafseerVerseInput`] records (handling empty/null grouped members identically
-    /// to `QuranComTafsirProvider.ts`).
+    /// to `QuranComTafsirProvider.ts`). A page that is not the last one is an error.
     pub fn parse_quran_com_chapter_json(
         chapter_json: &str,
     ) -> BayaanResult<Vec<TafseerVerseInput>> {
@@ -701,6 +793,9 @@ impl TafseerEngine {
     /// Parses one or more paginated Quran.com v4 `/api/v4/tafsirs/{id}/by_chapter/{ch}?page=N`
     /// JSON responses in page order into grouped [`TafseerVerseInput`] records, linking
     /// empty/null grouped members even when a commentary group spans across page boundaries.
+    ///
+    /// The last page must not name a next one. A surah saved without its last verses would show
+    /// the commentary of an earlier verse for them.
     pub fn parse_quran_com_chapter_pages_json(
         pages_json: &[&str],
     ) -> BayaanResult<Vec<TafseerVerseInput>> {
@@ -711,12 +806,19 @@ impl TafseerEngine {
         }
 
         let mut all_items: Vec<RawQfTafsirItem> = Vec::new();
+        let mut missing_page = None;
         for page_json in pages_json {
             let resp: RawQfTafsirResponse =
                 serde_json::from_str(page_json).map_err(|e| BayaanError::SerializationError {
                     message: format!("failed to parse Quran.com tafsir JSON: {e}"),
                 })?;
+            missing_page = resp.pagination.and_then(|p| p.next_page);
             all_items.extend(resp.tafsirs);
+        }
+        if let Some(page) = missing_page.filter(|&next| next > 0) {
+            return Err(BayaanError::InvalidArgument {
+                message: format!("tafseer chapter is truncated: page {page} is missing"),
+            });
         }
 
         let mut groups: Vec<(VerseKey, String, Vec<VerseKey>)> = Vec::new();
@@ -763,6 +865,11 @@ impl TafseerEngine {
             [edition_id],
         )
         .map_err(map_db)?;
+        tx.execute(
+            "DELETE FROM tafseer_import_progress WHERE identifier = ?1",
+            [edition_id],
+        )
+        .map_err(map_db)?;
         let deleted = tx
             .execute(
                 "DELETE FROM tafseer_metadata WHERE identifier = ?1",
@@ -775,11 +882,11 @@ impl TafseerEngine {
 
     // ── Catalog Manifest & Installation State ───────────────────────────────
 
-    /// Returns the set of all currently installed tafseer IDs in SQLite.
+    /// Returns the set of all fully installed tafseer IDs in SQLite.
     pub fn installed_edition_ids(&self) -> BayaanResult<HashSet<String>> {
         let conn = lock_conn(&self.conn)?;
         let mut stmt = conn
-            .prepare("SELECT identifier FROM tafseer_metadata")
+            .prepare("SELECT identifier FROM tafseer_metadata WHERE is_complete = 1")
             .map_err(map_db)?;
         let rows = stmt
             .query_map([], |row| row.get::<_, String>(0))
@@ -791,12 +898,12 @@ impl TafseerEngine {
         Ok(out)
     }
 
-    /// Returns `true` if `edition_id` is installed offline in SQLite.
+    /// Returns `true` if `edition_id` is fully installed offline in SQLite.
     pub fn is_installed(&self, edition_id: &str) -> BayaanResult<bool> {
         let conn = lock_conn(&self.conn)?;
         let found: Option<i64> = conn
             .query_row(
-                "SELECT 1 FROM tafseer_metadata WHERE identifier = ?1 LIMIT 1",
+                "SELECT 1 FROM tafseer_metadata WHERE identifier = ?1 AND is_complete = 1 LIMIT 1",
                 [edition_id],
                 |row| row.get(0),
             )
@@ -805,7 +912,8 @@ impl TafseerEngine {
         Ok(found.is_some())
     }
 
-    /// Returns the persisted verse count for `edition_id`, or `None` if not installed.
+    /// Returns the persisted verse count for `edition_id` (counting the surahs saved so far for
+    /// an incomplete download), or `None` if nothing is stored.
     pub fn edition_verse_count(&self, edition_id: &str) -> BayaanResult<Option<u32>> {
         let conn = lock_conn(&self.conn)?;
         let found: Option<i64> = conn
@@ -832,7 +940,8 @@ impl TafseerEngine {
         for static_ed in &AVAILABLE_TAFASEER {
             seen.insert(static_ed.identifier);
             let db_row = installed_meta.get(static_ed.identifier);
-            let install_state = match (static_ed.is_bundled, db_row.is_some()) {
+            let is_complete = db_row.is_some_and(|m| m.is_complete);
+            let install_state = match (static_ed.is_bundled, is_complete) {
                 (true, true) => EditionInstallState::Bundled,
                 (false, true) => EditionInstallState::Installed,
                 (_, false) => EditionInstallState::Available,
@@ -848,7 +957,7 @@ impl TafseerEngine {
                 is_recommended: user_lang
                     .is_some_and(|l| is_recommended_tafseer(static_ed.identifier, l)),
                 verse_count: db_row.map_or(0, |m| m.verse_count),
-                downloaded_at_ms: db_row.map(|m| m.downloaded_at_ms),
+                downloaded_at_ms: db_row.filter(|m| m.is_complete).map(|m| m.downloaded_at_ms),
             });
         }
 
@@ -863,14 +972,16 @@ impl TafseerEngine {
                 english_name: row.meta.english_name.clone(),
                 author_name: row.meta.author_name.clone(),
                 direction: row.meta.direction,
-                install_state: if ident == BUNDLED_TAFSEER_ID {
+                install_state: if !row.is_complete {
+                    EditionInstallState::Available
+                } else if ident == BUNDLED_TAFSEER_ID {
                     EditionInstallState::Bundled
                 } else {
                     EditionInstallState::Installed
                 },
                 is_recommended: user_lang.is_some_and(|l| is_recommended_tafseer(ident, l)),
                 verse_count: row.verse_count,
-                downloaded_at_ms: Some(row.downloaded_at_ms),
+                downloaded_at_ms: row.is_complete.then_some(row.downloaded_at_ms),
             });
         }
 
@@ -1100,7 +1211,7 @@ impl TafseerEngine {
         let mut stmt = conn
             .prepare(
                 "SELECT identifier, name, english_name, language, direction,
-                        downloaded_at, verse_count, author_name
+                        downloaded_at, verse_count, author_name, is_complete
                    FROM tafseer_metadata",
             )
             .map_err(map_db)?;
@@ -1115,6 +1226,7 @@ impl TafseerEngine {
                     r.get::<_, i64>(5)?,
                     r.get::<_, i64>(6)?,
                     r.get::<_, Option<String>>(7)?,
+                    r.get::<_, bool>(8)?,
                 ))
             })
             .map_err(map_db)?;
@@ -1130,6 +1242,7 @@ impl TafseerEngine {
                 downloaded_at_ms,
                 vc_i,
                 author_name,
+                is_complete,
             ) = row.map_err(map_db)?;
             let direction = if dir_s.trim().eq_ignore_ascii_case("rtl") {
                 TextDirection::Rtl
@@ -1149,6 +1262,7 @@ impl TafseerEngine {
                     },
                     downloaded_at_ms,
                     verse_count: u32::try_from(vc_i.max(0)).unwrap_or(0),
+                    is_complete,
                 },
             );
         }
@@ -1164,6 +1278,10 @@ pub fn quran_com_tafsirs_url() -> String {
 }
 
 /// Returns Quran.com v4 chapter tafsir download URL for `(edition_id, surah, page)`.
+///
+/// The API returns 10 verses per page by default. `per_page` puts any surah on page 1, which is
+/// the only page Android requests. iOS replaces the text `page=1` to request later pages, so it
+/// must occur once.
 pub fn quran_com_chapter_tafseer_url(
     edition_id: &str,
     surah: u16,
@@ -1171,7 +1289,7 @@ pub fn quran_com_chapter_tafseer_url(
 ) -> BayaanResult<String> {
     let _ = VerseKey::max_ayah_for_surah(surah)?;
     Ok(format!(
-        "{QURAN_COM_API_BASE}/tafsirs/{edition_id}/by_chapter/{surah}?page={}",
+        "{QURAN_COM_API_BASE}/tafsirs/{edition_id}/by_chapter/{surah}?page={}&per_page={CHAPTER_VERSES_PER_PAGE}",
         page.max(1)
     ))
 }
@@ -1191,14 +1309,10 @@ pub fn sanitize_tafseer_html(html: &str) -> SanitizedTafseer {
                 }
             }
             TafseerSectionNode::Paragraph { spans } => {
-                let joined: String = spans
-                    .iter()
-                    .map(|s| s.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let cleaned = collapse_ws(&joined);
-                if !cleaned.is_empty() {
-                    plain_lines.push(cleaned);
+                // Spans carry their own spacing, exactly as the apps draw them.
+                let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+                if !text.is_empty() {
+                    plain_lines.push(text);
                 }
             }
         }
@@ -1212,12 +1326,17 @@ pub fn sanitize_tafseer_html(html: &str) -> SanitizedTafseer {
 
 /// Parses sanitized tafseer HTML into structured headings & styled inline paragraphs
 /// matching `Bayaan/utils/tafseerHtmlParser.ts`.
+///
+/// Concatenating a paragraph's span texts gives its text: a space next to a span boundary stays
+/// in one of the two spans. HTML without block tags (Kurdish edition 804) is laid out with raw
+/// newlines, so those are kept as `\n`; next to block tags a newline is only source formatting.
 pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
     let trimmed = html.trim();
     if trimmed.is_empty() {
         return Vec::new();
     }
 
+    let keep_newlines = find_next_block_tag(trimmed).is_none();
     let mut nodes: Vec<TafseerSectionNode> = Vec::new();
     let mut cursor = 0usize;
 
@@ -1230,7 +1349,7 @@ pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
 
         // Any loose content before this block tag
         let before = &rest[..open_rel];
-        push_inline_paragraph(&mut nodes, before);
+        push_inline_paragraph(&mut nodes, before, keep_newlines);
 
         let after_open = &rest[content_start_rel..];
         if let Some(close_rel) = find_ignore_ascii_case(after_open, close_tag) {
@@ -1239,18 +1358,18 @@ pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
                 "h1" => push_heading(&mut nodes, 1, inner),
                 "h2" => push_heading(&mut nodes, 2, inner),
                 "h3" => push_heading(&mut nodes, 3, inner),
-                _ => push_inline_paragraph(&mut nodes, inner),
+                _ => push_inline_paragraph(&mut nodes, inner, keep_newlines),
             }
             cursor += content_start_rel + close_rel + close_tag.len();
         } else {
             // Unclosed tag — treat remainder gracefully as plain content
-            push_inline_paragraph(&mut nodes, after_open);
+            push_inline_paragraph(&mut nodes, after_open, keep_newlines);
             cursor = trimmed.len();
         }
     }
 
     if cursor < trimmed.len() {
-        push_inline_paragraph(&mut nodes, &trimmed[cursor..]);
+        push_inline_paragraph(&mut nodes, &trimmed[cursor..], keep_newlines);
     }
 
     nodes
@@ -1306,15 +1425,23 @@ fn push_heading(nodes: &mut Vec<TafseerSectionNode>, level: u8, inner_html: &str
     }
 }
 
-fn push_inline_paragraph(nodes: &mut Vec<TafseerSectionNode>, html: &str) {
-    let spans = parse_inline_spans(html);
+fn push_inline_paragraph(nodes: &mut Vec<TafseerSectionNode>, html: &str, keep_newlines: bool) {
+    let spans = parse_inline_spans(html, keep_newlines);
     if !spans.is_empty() {
         nodes.push(TafseerSectionNode::Paragraph { spans });
     }
 }
 
-fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
+fn parse_inline_spans(html: &str, keep_newlines: bool) -> Vec<TafseerInlineSpan> {
     let mut spans: Vec<TafseerInlineSpan> = Vec::new();
+    let mut push = |kind: TafseerSpanKind, piece: &str| {
+        let text = decode_html_entities(&strip_all_tags(piece));
+        push_span(
+            &mut spans,
+            kind,
+            &collapse_ws_keep_edges(&text, keep_newlines),
+        );
+    };
     let mut cursor = 0usize;
 
     while cursor < html.len() {
@@ -1322,15 +1449,7 @@ fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
         let Some(span_rel) = find_ignore_ascii_case(rest, "<span") else {
             break;
         };
-
-        let before = &rest[..span_rel];
-        let before_clean = collapse_ws(&decode_html_entities(&strip_all_tags(before)));
-        if !before_clean.is_empty() {
-            spans.push(TafseerInlineSpan {
-                kind: TafseerSpanKind::Text,
-                text: before_clean,
-            });
-        }
+        push(TafseerSpanKind::Text, &rest[..span_rel]);
 
         let from_span = &rest[span_rel..];
         let Some(gt_rel) = from_span.find('>') else {
@@ -1338,42 +1457,52 @@ fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
             break;
         };
         let open_tag = &from_span[..gt_rel];
-        let class_name = extract_class_attr(open_tag).unwrap_or_default();
+        let kind = classify_span_class(&extract_class_attr(open_tag).unwrap_or_default());
         let after_open = &from_span[gt_rel + 1..];
 
         if let Some(close_rel) = find_ignore_ascii_case(after_open, "</span>") {
-            let inner = &after_open[..close_rel];
-            let content = collapse_ws(&decode_html_entities(&strip_all_tags(inner)));
-            if !content.is_empty() {
-                spans.push(TafseerInlineSpan {
-                    kind: classify_span_class(&class_name),
-                    text: content,
-                });
-            }
+            push(kind, &after_open[..close_rel]);
             cursor += span_rel + gt_rel + 1 + close_rel + "</span>".len();
         } else {
-            let content = collapse_ws(&decode_html_entities(&strip_all_tags(after_open)));
-            if !content.is_empty() {
-                spans.push(TafseerInlineSpan {
-                    kind: classify_span_class(&class_name),
-                    text: content,
-                });
-            }
+            push(kind, after_open);
             cursor = html.len();
         }
     }
 
     if cursor < html.len() {
-        let tail = collapse_ws(&decode_html_entities(&strip_all_tags(&html[cursor..])));
-        if !tail.is_empty() {
-            spans.push(TafseerInlineSpan {
-                kind: TafseerSpanKind::Text,
-                text: tail,
-            });
-        }
+        push(TafseerSpanKind::Text, &html[cursor..]);
     }
 
+    if let Some(last) = spans.last_mut() {
+        last.text.truncate(last.text.trim_end().len());
+    }
     spans
+}
+
+/// Appends a [`collapse_ws_keep_edges`] piece, keeping exactly one whitespace character between
+/// two words on either side of a span boundary and none at the start of the paragraph.
+fn push_span(spans: &mut Vec<TafseerInlineSpan>, kind: TafseerSpanKind, piece: &str) {
+    let body = piece.trim_start();
+    let leading = piece.chars().next().filter(|c| c.is_whitespace());
+    let mut text = piece;
+    match spans.last_mut() {
+        None => text = body,
+        Some(prev) if prev.text.ends_with([' ', '\n']) => {
+            if leading == Some('\n') {
+                prev.text.pop();
+                prev.text.push('\n');
+            }
+            text = body;
+        }
+        Some(prev) if body.is_empty() => prev.text.extend(leading),
+        Some(_) => {}
+    }
+    if !body.is_empty() {
+        spans.push(TafseerInlineSpan {
+            kind,
+            text: text.to_owned(),
+        });
+    }
 }
 
 fn classify_span_class(class_name: &str) -> TafseerSpanKind {
@@ -1442,27 +1571,56 @@ fn strip_script_and_style_blocks(html: &str) -> String {
     out
 }
 
+/// Tags that only style text: RN drops them without adding a space, so `(<b>x</b>)` stays tight.
+const INLINE_TAGS: [&str; 12] = [
+    "span", "b", "strong", "i", "em", "u", "a", "sup", "sub", "small", "font", "mark",
+];
+
+/// Removes every tag. A tag that is not in [`INLINE_TAGS`] (`<br>`, `<div>`) leaves a space.
 fn strip_all_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
-    let mut in_tag = false;
-    for ch in html.chars() {
-        match ch {
-            '<' => {
-                in_tag = true;
-                out.push(' ');
-            }
-            '>' => {
-                in_tag = false;
-            }
-            _ if !in_tag => out.push(ch),
-            _ => {}
+    let mut rest = html;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt + 1..];
+        let (tag, tail) = after.split_once('>').unwrap_or((after, ""));
+        let name = tag
+            .trim_start_matches('/')
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .next()
+            .unwrap_or_default();
+        if !INLINE_TAGS.iter().any(|t| t.eq_ignore_ascii_case(name)) {
+            out.push(' ');
         }
+        rest = tail;
     }
+    out.push_str(rest);
     out
 }
 
 fn collapse_ws(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Collapses each whitespace run to one space without trimming the ends. With `keep_newlines`, a
+/// run that contains a newline becomes one `\n` instead.
+fn collapse_ws_keep_edges(s: &str, keep_newlines: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut run: Option<char> = None;
+    for ch in s.chars() {
+        if ch.is_whitespace() {
+            if keep_newlines && ch == '\n' {
+                run = Some('\n');
+            } else {
+                run.get_or_insert(' ');
+            }
+        } else {
+            out.extend(run.take());
+            out.push(ch);
+        }
+    }
+    out.extend(run);
+    out
 }
 
 // ── Private Helpers ─────────────────────────────────────────────────────────
@@ -1471,6 +1629,8 @@ struct StoredTafseerMeta {
     meta: TafseerEditionMeta,
     downloaded_at_ms: i64,
     verse_count: u32,
+    /// `false` while a surah-by-surah download has not saved all 114 surahs.
+    is_complete: bool,
 }
 
 #[derive(Debug, Deserialize)]
