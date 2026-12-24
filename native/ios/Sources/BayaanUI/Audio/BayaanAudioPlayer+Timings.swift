@@ -43,6 +43,7 @@ extension BayaanAudioPlayer {
                     en: "Couldn't load the verse timings. Check your internet connection and try again.",
                     ar: "تعذّر تحميل توقيت الآيات. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
                 )
+                self.reportMushafTimingsFailure(rewayatId: rewayatId, surah: surah)
                 if let failed = try? engineRef.mushafPlayerOnLoadFailed(
                     errorMessage: localizedTimingError
                 ) {
@@ -66,11 +67,21 @@ extension BayaanAudioPlayer {
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
+                self.reportMushafTimingsFailure(rewayatId: rewayatId, surah: surah, error: error)
                 if let failed = try? engineRef.mushafPlayerOnLoadFailed(errorMessage: error.localizedDescription) {
                     self.applyOwnedUnifiedTransition(failed)
                 }
             }
         }
+    }
+
+    /// The reason the reader's bar gives (`timingsErrorFor` in `mushafPlayerStore.ts`).
+    private func reportMushafTimingsFailure(rewayatId: String, surah: UInt16, error: (any Error)? = nil) {
+        // `BayaanDownloadExecutor.ExecutorError.httpStatus`: the server has no such file.
+        let isMissing = error.map { String(describing: $0) == "httpStatus(404)" } ?? false
+        let isListed = catalogueHasTimings(reciterId: activeMushafReciterId, rewayatId: rewayatId, surah: surah)
+        let code: MushafPlaybackErrorCode = isMissing || !isListed ? .timestampsUnavailable : .timestampsLoadFailed
+        lastMushafErrorMessage = code.rawValue
     }
 
     private func resolvedSampleSurahFetcher() -> (@Sendable (String, UInt16) async throws -> String)? {
@@ -381,7 +392,6 @@ extension BayaanAudioPlayer {
 
         sampleSurahsTask?.cancel()
         let engineRef = self.engine
-        let displayedRewayah = self.timingDisplayRewayah
         let timeoutNs = timingVoteTimeoutNs
         sampleSurahsTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -405,7 +415,8 @@ extension BayaanAudioPlayer {
                 rewayatId: rewayatId,
                 surah: targetSurah,
                 reciterRewayahName: reciterRewayahName,
-                mushafRewayah: displayedRewayah
+                // The shown mushaf may have changed while the samples were fetched.
+                mushafRewayah: self.timingDisplayRewayah
             )) ?? nil {
                 if self.currentSurahMapping != resolved {
                     self.currentSurahMapping = resolved
@@ -809,8 +820,12 @@ extension BayaanAudioPlayer {
             // (preserving `isMasterEnabled` & selection) and `previousPrimaryPlaying` stays accurate.
             if !sawExplicitAmbientEffect && !unified.micActive {
                 let nowPrimaryPlaying = isPrimaryPlayingState(unified)
-                let primaryEnded = unified.playbackState.status == .ended
-                let primaryPaused = unified.playbackState.status == .paused
+                let status = AudioPlaybackDecisions.ambientPrimaryStatus(
+                    channel: unified.activeChannel,
+                    status: unified.playbackState.status
+                )
+                let primaryEnded = status == .ended
+                let primaryPaused = status == .paused
                 if primaryEnded {
                     ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: true)
                     previousPrimaryPlaying = false

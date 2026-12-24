@@ -69,6 +69,8 @@ struct PlayerVerseOverlays: Equatable, Sendable {
     var key = ""
     var words: [UInt32: PlayerWordDecoration] = [:]
     var transliterations: [String: String] = [:]
+    /// Offsets in `defaultVerseModeBasmallah`.
+    var basmalaTajweed: [LineTajweedSpanModel] = []
 }
 
 
@@ -127,6 +129,13 @@ enum PlayerVerseRows {
             return studyService.getRewayahBasmalaText(rewayah: rewayah, surah: surah)
         }
         return (try? engine.verseArabicText(rewayah: rewayah, verseKey: VerseKey(surah: 1, ayah: 1))) ?? ""
+    }
+
+    /// The word whose Word Study is open keeps a box until the sheet closes (`VerseItem.tsx`). The
+    /// unnumbered basmala's words open Word Study alone, so a verse row's word is never one of them.
+    static func isStudied(_ word: WbwWord, by payload: VerseSelectionPayload?, inBasmala: Bool) -> Bool {
+        guard let payload, payload.initialScreen == .words, payload.wordStudyOnly == inBasmala else { return false }
+        return payload.verseKey == word.verseKey && payload.wordPosition == word.position
     }
 
     struct WordSlot: Hashable {
@@ -291,6 +300,13 @@ enum PlayerVerseRows {
         darkMode: Bool
     ) -> PlayerVerseOverlays {
         var result = PlayerVerseOverlays(key: key(surah: surah, rewayah: rewayah))
+        if style.tajweed {
+            result.basmalaTajweed = studyService.getVerseTajweedSpans(
+                verseKey: VerseKey(surah: 1, ayah: 1),
+                text: defaultVerseModeBasmallah,
+                darkMode: darkMode
+            )
+        }
         if style.transliterationSize != nil {
             for row in rows {
                 let text = studyService.getVerseTransliteration(verseKey: row.verseKey)

@@ -455,6 +455,10 @@ public struct BayaanRootView: View {
                                 fullHeight: fullSize.height
                             )
                         },
+                        onJumpToVerseWords: { verseKey, positions in
+                            if showFullPlayer { closeFullPlayer(immediate: true) }
+                            openQuranHit(verseKey, positions: positions)
+                        },
                         onJumpToVerse: { verseKey in
                             // The player has already closed itself, which parks it.
                             if showFullPlayer { closeFullPlayer(immediate: true) }
