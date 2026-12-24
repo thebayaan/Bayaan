@@ -311,6 +311,33 @@ enum HomeRecentCardText {
         return live
     }
 
+    /// Rust words the remaining time in English ("12m"). Anything else, such as the dash for an
+    /// unknown duration, is returned as it is.
+    static func remainingTime(
+        _ label: String,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        guard let engine, let unit = label.last, let value = Int64(label.dropLast()) else { return label }
+        let number = engine.formatNumber(value)
+        let key: String
+        let arabic: String
+        switch unit {
+        case "s": (key, arabic) = ("home:duration.seconds", "\(number) ث")
+        case "m": (key, arabic) = ("home:duration.minutes", "\(number) د")
+        case "h": (key, arabic) = ("home:duration.hours", "\(number) س")
+        default: return label
+        }
+        return BayaanLocalizedText.tWith(
+            engine,
+            key,
+            params: [TranslationParam(key: "value", value: number)],
+            language: language,
+            en: "\(number)\(unit)",
+            ar: arabic
+        )
+    }
+
     static func isUpload(_ entry: ListeningHistoryRecord) -> Bool {
         entry.isUserUpload || nonEmpty(entry.userRecitationId) != nil
     }
@@ -503,6 +530,10 @@ public struct HomeRecentReciterCardView: View {
     }
 
     private var effectiveRemainingLabel: String {
+        HomeRecentCardText.remainingTime(rustRemainingLabel, engine: engine, language: language)
+    }
+
+    private var rustRemainingLabel: String {
         guard let live = livePlayback, let engine else { return remainingLabel }
         let durSec = Double(live.durationMs) / 1000.0
         let posSec = Double(live.positionMs) / 1000.0

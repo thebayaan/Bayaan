@@ -343,6 +343,18 @@ final class ParityHomeTests: XCTestCase {
         XCTAssertEqual(HomeRecents.failureNotice(engine: engine, language: .en).preset, .error)
     }
 
+    func testHomeResumeOfARecitationHeardToItsEndStartsAgain() {
+        XCTAssertEqual(HomeRecents.resumePositionMs(positionMs: 15_000, durationMs: 15_000), 0)
+        XCTAssertEqual(HomeRecents.resumePositionMs(positionMs: 12_000, durationMs: 15_000), 0)
+        XCTAssertEqual(HomeRecents.resumePositionMs(positionMs: 6_000, durationMs: 15_000), 6_000)
+        XCTAssertEqual(HomeRecents.resumePositionMs(positionMs: 6_000, durationMs: 0), 6_000)
+        XCTAssertEqual(
+            HomeRecents.resumePositionMs(positionMs: 90_000, durationMs: 15_000),
+            90_000,
+            "A position beyond a guessed duration is not the end"
+        )
+    }
+
     // MARK: - Feed refresh
 
     func testHomeOwesARefreshThatLeavingTheScreenCancelled() {
@@ -421,6 +433,23 @@ final class ParityHomeTests: XCTestCase {
         attachment.detach()
         clock.update(positionMs: 2_000, durationMs: 5_000)
         XCTAssertEqual(positions, [0, 1_000])
+    }
+
+    @MainActor
+    func testHomeRemainingTimeUsesTheUnitsOfTheLanguage() throws {
+        let (engine, _, _) = try makePlayer()
+        func label(_ rust: String, _ language: LanguageCode) -> String {
+            HomeRecentCardText.remainingTime(rust, engine: engine, language: language)
+        }
+
+        engine.setLanguage(.en)
+        XCTAssertEqual(label("12m", .en), "12m")
+
+        engine.setLanguage(.ar)
+        XCTAssertEqual(label("45s", .ar), "\(engine.formatNumber(45)) ث")
+        XCTAssertEqual(label("12m", .ar), "\(engine.formatNumber(12)) د")
+        XCTAssertEqual(label("1h", .ar), "\(engine.formatNumber(1)) س")
+        XCTAssertEqual(label("—", .ar), "—")
     }
 
     @MainActor
