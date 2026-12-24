@@ -47,13 +47,14 @@ impl BayaanEngine {
         track: AudioTrack,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let hints = self.resolve_catalog_rewayat_names_for_tracks(std::slice::from_ref(&track));
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
             for (id, name) in hints {
                 audio.register_rewayat_name(id, name);
             }
-            audio.queue_play_next(source, track).into()
+            audio.queue_play_next(source, track)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -67,13 +68,14 @@ impl BayaanEngine {
         tracks: Vec<AudioTrack>,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let hints = self.resolve_catalog_rewayat_names_for_tracks(&tracks);
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
             for (id, name) in hints {
                 audio.register_rewayat_name(id, name);
             }
-            audio.queue_add(source, tracks).into()
+            audio.queue_add(source, tracks)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -86,10 +88,11 @@ impl BayaanEngine {
         source: AudioSourceKind,
         index: u32,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio.queue_remove(source, index as usize).into()
+            audio.queue_remove(source, index as usize)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -122,12 +125,11 @@ impl BayaanEngine {
         index: u32,
         auto_play: bool,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio
-                .queue_jump_to(source, index as usize, auto_play)?
-                .into()
+            audio.queue_jump_to(source, index as usize, auto_play)?
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -442,7 +444,9 @@ impl BayaanEngine {
                 .skip_mushaf_verse_if_held(forward, |rw, s| self.lookup_local_mushaf_timings(rw, s))
         };
         let maybe_transition: Option<FfiUnifiedAudioTransition> = match maybe_raw {
-            Some(t) => Some(self.finalize_mushaf_timing_vote_if_local(t)?.into()),
+            Some(t) => {
+                Some(self.localized_transition(self.finalize_mushaf_timing_vote_if_local(t)?))
+            }
             None => None,
         };
         if let Some(ref transition) = maybe_transition {
@@ -521,10 +525,11 @@ impl BayaanEngine {
         &self,
         from_rewayah: RewayahId,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio.report_saved_rewayah_fallback(from_rewayah).into()
+            audio.report_saved_rewayah_fallback(from_rewayah)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });

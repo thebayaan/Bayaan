@@ -8,6 +8,7 @@ use bayaan_audio::{
     TimingSetClass, TrackedAyahMatch, WordTimingSegment,
 };
 use bayaan_db::RawAyahTiming;
+use bayaan_i18n::{LocaleStore, language_config};
 use bayaan_models::{AudioSourceKind, AudioTrack, RepeatMode, RewayahId};
 
 /// Resolved per-surah verse numbering mode (`TimingNumberingService`).
@@ -278,6 +279,67 @@ impl From<AudioNotice> for FfiAudioNotice {
         }
     }
 }
+
+// @ai-start
+impl FfiAudioNotice {
+    /// Rewrites `title` and `message` in the app language, with the keys the RN toasts use. The
+    /// audio state machine has no locale and fills them in English.
+    ///
+    /// `skipped_start_verse` is true when an untracked surah plays from its beginning although
+    /// playback was asked to start at a later verse.
+    pub(crate) fn localize(&mut self, locales: &LocaleStore, skipped_start_verse: bool) {
+        let short_label = |rewayah: RewayahId| {
+            locales.t(&format!(
+                "content:rewayah.short.{}",
+                rewayah.canonical_slug()
+            ))
+        };
+        match self.kind {
+            FfiAudioNoticeKind::PlayingRewayahSwitch => {
+                self.title = locales.t("content:toasts.nowReading");
+                self.message = self.rewayah.map(short_label);
+            }
+            FfiAudioNoticeKind::PlayingRewayahFallbackToHafs => {
+                self.title = locales.t("content:toasts.showingInHafs");
+            }
+            FfiAudioNoticeKind::SavedRewayahFallback => {
+                let from = short_label(self.rewayah.unwrap_or(RewayahId::Hafs));
+                let shown = short_label(RewayahId::Hafs);
+                self.title = locales.t_with(
+                    "settings:mushafSettings.fallback.title",
+                    &[("rewayah", &from)],
+                );
+                self.message = Some(locales.t_with(
+                    "settings:mushafSettings.rewayahNotice.showingInstead",
+                    &[("rewayah", &shown)],
+                ));
+            }
+            FfiAudioNoticeKind::MushafUntrackedSurah => {
+                let surah = match self.surah.map(bayaan_quran::surah) {
+                    Some(Ok(meta))
+                        if language_config(locales.active_language()).script_name_is_arabic =>
+                    {
+                        meta.name_arabic.clone()
+                    }
+                    Some(Ok(meta)) => meta.name.clone(),
+                    _ => locales.t("reader:playback.surah"),
+                };
+                let message_key = if skipped_start_verse {
+                    "reader:playback.fromBeginning"
+                } else {
+                    "reader:playback.untracked"
+                };
+                self.title = locales.t("reader:playback.trackingUnavailable");
+                self.message = Some(locales.t_with(message_key, &[("surah", &surah)]));
+            }
+            FfiAudioNoticeKind::PlaybackFailure => {
+                self.title = locales.t("player:playback.failedTitle");
+                self.message = Some(locales.t("player:playback.failedHint"));
+            }
+        }
+    }
+}
+// @ai-end
 
 /// Explicit Adhkar Play-All lock-screen Next/Previous controls (`LockScreenService.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
