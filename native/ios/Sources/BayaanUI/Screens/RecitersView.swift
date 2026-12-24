@@ -142,7 +142,7 @@ extension EnvironmentValues {
 /// - Inline `"Search reciters..."` input bar + trailing `ms(44)×ms(44)` `sliders` filter button
 /// - Canonical 10 Qira'at teacher order (`Nafi'`, `Ibn Kathir`, `Abu Amr`, `Ibn Amir`, `Asim`, ...)
 /// - Exact `BrowseReciters.tsx:873-897` chip borders & active translucent fill
-/// - FilterModal with `Sort By` (`Featured`, `Alphabetical`, `Favorites`), Styles, and available-only Rewayat chips
+/// - FilterModal with Styles and available-only Rewayat chips; the list is always A-Z
 public struct BrowseAllRecitersView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -156,6 +156,7 @@ public struct BrowseAllRecitersView: View {
     public let initialTitle: String
     public let onOpenSurahInMushaf: ((UInt16) -> Void)?
     public let surahId: UInt16?
+    private let initialRewayatName: String?
 
     @State private var searchQuery: String = ""
     @State private var selectedTeacherKey: String? = nil
@@ -163,15 +164,17 @@ public struct BrowseAllRecitersView: View {
     @State private var activeRawRewayatName: String? = nil
     @State private var selectedStyles: Set<RecitationStyleKind> = []
     @State private var selectedRewayatChipKeys: Set<String> = []
-    @State private var sortBy: ReciterBrowseSortModeKind = .alphabetical
     @State private var showFilterModal: Bool = false
     @State private var hasPickedReciter: Bool = false
+    @State private var windowWidth: CGFloat = 0
+    @FocusState private var isSearchFocused: Bool
 
     @State private var canonicalTeachers: [QiraatTeacherInfoModel] = []
     @State private var availableStudentsForSelectedTeacher: [String] = []
     @State private var availableRewayatChips: [AvailableRewayatChipModel] = []
     @State private var displayedReciters: [CatalogReciter] = []
     @State private var hasLoadedReciters: Bool = false
+    @State private var hasFailedToLoad: Bool = false
     @State private var searchTask: Task<Void, Never>?
     @State private var activeCancelToken: (any EngineCancellationToken)?
 
@@ -195,6 +198,7 @@ public struct BrowseAllRecitersView: View {
         self.surahId = surahId
 
         let seedRaw = initialRawRewayatName ?? initialRewayah?.rawValue
+        self.initialRewayatName = seedRaw
         if let seedRaw, !seedRaw.isEmpty {
             if let entry = engine.resolveRewayatInput(rawOrSlug: seedRaw) {
                 self._selectedTeacherKey = State(initialValue: entry.teacher)
@@ -246,9 +250,7 @@ public struct BrowseAllRecitersView: View {
     }
 
     private var activeFilterCount: Int {
-        var count = selectedStyles.count + selectedRewayatChipKeys.count
-        if sortBy != .alphabetical { count += 1 }
-        return count
+        selectedStyles.count + selectedRewayatChipKeys.count
     }
 
     private var hasAnyActiveFilter: Bool {
@@ -257,7 +259,6 @@ public struct BrowseAllRecitersView: View {
             || activeRawRewayatName != nil
             || !selectedStyles.isEmpty
             || !selectedRewayatChipKeys.isEmpty
-            || sortBy != .alphabetical
             || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -268,67 +269,31 @@ public struct BrowseAllRecitersView: View {
 
     public var body: some View {
         let isTablet = BayaanScale.isTablet || sizeClass == .regular
-        let gridPadding = isTablet ? 24.0 : BayaanScale.ms(10)
-        let gridGap = isTablet ? 14.0 : BayaanScale.ms(10)
-        let cols: [GridItem] = isTablet
-            ? [GridItem(.adaptive(minimum: 156, maximum: 190), spacing: 12)]
-            : [
-                GridItem(.flexible(), spacing: gridGap),
-                GridItem(.flexible(), spacing: gridGap),
-                GridItem(.flexible(), spacing: gridGap),
-            ]
+        let layout = BrowseRecitersLayout(isTablet: isTablet, windowWidth: windowWidth)
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Inline `"Search reciters..."` input bar + trailing `ms(44)×ms(44)` sliders button (`BrowseReciters.tsx:671-723`)
-            inlineSearchAndFilterRow(isTablet: isTablet)
+            inlineSearchAndFilterRow(layout: layout)
 
             // 2. Canonical 10-Qira'at Teacher -> Student horizontal chip strip (`BrowseReciters.tsx:867-897`)
-            hierarchicalQiraatChipBar
+            hierarchicalQiraatChipBar(layout: layout)
 
             // 3. Active filter count & Clear All (phone)
             if hasAnyActiveFilter && !isTablet {
-                HStack {
-                    Text(
-                        M5Formatting.recitersFoundLabel(
-                            displayedReciters.count,
-                            engine: engine,
-                            language: language
-                        )
-                    )
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                    .foregroundStyle(theme.textTertiary)
-
-                    Spacer()
-
-                    clearAllButton
-                }
-                .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.vertical, BayaanScale.ms(4))
+                phoneCountAndClear
             }
 
             // 4. 3-Column Reciter Grid
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !hasLoadedReciters && displayedReciters.isEmpty {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 48)
-                    } else if displayedReciters.isEmpty {
-                        ContentUnavailableView.search(text: searchQuery)
-                            .padding(.vertical, 36)
-                    } else {
-                        LazyVGrid(columns: cols, spacing: gridGap) {
-                            ForEach(displayedReciters) { reciter in
-                                reciterCardCell(reciter, isTablet: isTablet)
-                            }
-                        }
-                        .padding(.horizontal, gridPadding)
-                        .padding(.top, BayaanScale.ms(8))
-                    }
-                }
-                .padding(.bottom, 108)
+                results(layout: layout)
+                    .padding(.bottom, 108)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
+        }
+        .onGeometryChange(for: CGFloat.self) { geo in
+            geo.size.width
+        } action: { paneWidth in
+            windowWidth = BrowseRecitersLayout.windowWidth(paneWidth: paneWidth)
         }
         .background(theme.background.ignoresSafeArea())
         .navigationTitle(screenTitle(isTablet: isTablet))
@@ -341,7 +306,6 @@ public struct BrowseAllRecitersView: View {
                 availableChips: availableRewayatChips,
                 selectedStyles: $selectedStyles,
                 selectedRewayatChipKeys: $selectedRewayatChipKeys,
-                sortBy: $sortBy,
                 onApply: { recomputeFilteredReciters() }
             )
         }
@@ -367,9 +331,6 @@ public struct BrowseAllRecitersView: View {
         .onChange(of: selectedRewayatChipKeys) { _, _ in
             recomputeFilteredReciters(debounced: false)
         }
-        .onChange(of: sortBy) { _, _ in
-            recomputeFilteredReciters(debounced: false)
-        }
         .onDisappear {
             activeCancelToken?.cancel()
             searchTask?.cancel()
@@ -390,13 +351,127 @@ public struct BrowseAllRecitersView: View {
                 ar: isTablet ? "اختر قارئًا · \(name)" : "تصفّح القرّاء - \(name)"
             )
         }
-        return initialTitle == "Browse All" && language == .ar ? "تصفّح الكل" : initialTitle
+        return BrowseRecitersText.title(
+            initialTitle: initialTitle,
+            rewayatName: initialRewayatName,
+            engine: engine,
+            language: language
+        )
+    }
+
+    private var phoneCountAndClear: some View {
+        HStack {
+            Text(
+                BrowseRecitersText.recitersFound(
+                    displayedReciters.count,
+                    engine: engine,
+                    language: language
+                )
+            )
+            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+            .foregroundStyle(theme.textTertiary)
+
+            Spacer()
+
+            clearAllButton()
+        }
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.vertical, BayaanScale.ms(4))
+    }
+
+    @ViewBuilder
+    private func results(layout: BrowseRecitersLayout) -> some View {
+        if !displayedReciters.isEmpty {
+            reciterGrid(layout: layout)
+        } else if hasFailedToLoad {
+            loadFailure
+                .padding(.vertical, 36)
+        } else if !hasLoadedReciters {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 48)
+        } else {
+            noReciters
+                .padding(.vertical, 36)
+        }
+    }
+
+    private func reciterGrid(layout: BrowseRecitersLayout) -> some View {
+        let gridGap = layout.isTablet ? 14.0 : BayaanScale.ms(10)
+        let cols: [GridItem] = layout.isTablet
+            ? [GridItem(.adaptive(minimum: 156, maximum: 190), spacing: 12)]
+            : [
+                GridItem(.flexible(), spacing: gridGap),
+                GridItem(.flexible(), spacing: gridGap),
+                GridItem(.flexible(), spacing: gridGap),
+            ]
+        return LazyVGrid(columns: cols, spacing: gridGap) {
+            ForEach(displayedReciters) { reciter in
+                reciterCardCell(reciter, isTablet: layout.isTablet)
+            }
+        }
+        .padding(.horizontal, layout.isTablet ? layout.tabletMargin : BayaanScale.ms(10))
+        .padding(.top, BayaanScale.ms(8))
+    }
+
+    private var noReciters: some View {
+        ContentUnavailableView {
+            Label(
+                BayaanLocalizedText.t(
+                    engine,
+                    "sheets:reciterPicker.empty",
+                    language: language,
+                    en: "No reciters found",
+                    ar: "لم يُعثر على قرّاء"
+                ),
+                systemImage: "magnifyingglass"
+            )
+        } actions: {
+            if hasAnyActiveFilter {
+                clearAllButton(id: "browse_reciters_empty_clear_all")
+            }
+        }
+    }
+
+    private var loadFailure: some View {
+        ContentUnavailableView {
+            Label(
+                BayaanLocalizedText.t(
+                    engine,
+                    "common:status.error",
+                    language: language,
+                    en: "Something went wrong",
+                    ar: "حدث خطأ ما"
+                ),
+                systemImage: "exclamationmark.triangle"
+            )
+        } actions: {
+            Button(
+                BayaanLocalizedText.t(
+                    engine,
+                    "common:actions.retry",
+                    language: language,
+                    en: "Retry",
+                    ar: "إعادة المحاولة"
+                )
+            ) {
+                recomputeFilteredReciters()
+            }
+            .accessibilityIdentifier("browse_reciters_retry_button")
+        }
     }
 
     // MARK: - Inline Search Input & Rounded-Square Filter Button (`BrowseReciters.tsx:671-723`)
 
-    private func inlineSearchAndFilterRow(isTablet: Bool) -> some View {
-        let placeholder = language == .ar ? "ابحث عن قارئ..." : "Search reciters..."
+    private func inlineSearchAndFilterRow(layout: BrowseRecitersLayout) -> some View {
+        let isTablet = layout.isTablet
+        let placeholder = BayaanLocalizedText.t(
+            engine,
+            "home:browse.searchReciters",
+            language: language,
+            en: "Search reciters...",
+            ar: "ابحث عن قارئ…"
+        )
         return HStack(alignment: isTablet ? .center : .top, spacing: isTablet ? 12 : BayaanScale.ms(8)) {
             HStack(spacing: 0) {
                 M5FeatherIconView(
@@ -415,6 +490,7 @@ public struct BrowseAllRecitersView: View {
                 .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .medium, language: language))
                 .foregroundStyle(theme.text)
                 .submitLabel(.search)
+                .focused($isSearchFocused)
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
@@ -449,6 +525,7 @@ public struct BrowseAllRecitersView: View {
             .layoutPriority(isTablet ? 1 : 0)
 
             Button {
+                isSearchFocused = false
                 showFilterModal = true
             } label: {
                 ZStack(alignment: .topTrailing) {
@@ -475,7 +552,15 @@ public struct BrowseAllRecitersView: View {
                 )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(language == .ar ? "تصفية" : "Filters")
+            .accessibilityLabel(
+                BayaanLocalizedText.t(
+                    engine,
+                    "home:filters.title",
+                    language: language,
+                    en: "Filter Reciters",
+                    ar: "تصفية القرّاء"
+                )
+            )
             .accessibilityIdentifier("browse_reciters_filter_button")
 
             if isTablet {
@@ -483,7 +568,7 @@ public struct BrowseAllRecitersView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(.horizontal, isTablet ? 24 : BayaanScale.ms(16))
+        .padding(.horizontal, isTablet ? layout.tabletMargin : BayaanScale.ms(16))
         .padding(.vertical, BayaanScale.ms(6))
     }
 
@@ -499,7 +584,7 @@ public struct BrowseAllRecitersView: View {
             }
 
             if hasAnyActiveFilter {
-                clearAllButton
+                clearAllButton()
                     .padding(.horizontal, BayaanScale.ms(8))
                     .padding(.vertical, BayaanScale.ms(4))
             }
@@ -519,7 +604,7 @@ public struct BrowseAllRecitersView: View {
         )
     }
 
-    private var clearAllButton: some View {
+    private func clearAllButton(id: String = "browse_reciters_clear_all") -> some View {
         Button {
             clearAllFilters()
         } label: {
@@ -536,7 +621,7 @@ public struct BrowseAllRecitersView: View {
             .foregroundStyle(theme.text)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("browse_reciters_clear_all")
+        .accessibilityIdentifier(id)
     }
 
     // MARK: - Canonical 10-Qira'at Teacher -> Student Horizontal Chip Strip (`BrowseReciters.tsx:867-897`)
@@ -558,109 +643,143 @@ public struct BrowseAllRecitersView: View {
             .replacingOccurrences(of: " ", with: "_")
     }
 
-    private var hierarchicalQiraatChipBar: some View {
-        let isAllActive = selectedTeacherKey == nil
-            && selectedStudentName == nil
-            && activeRawRewayatName == nil
-            && selectedRewayatChipKeys.isEmpty
+    private func hierarchicalQiraatChipBar(layout: BrowseRecitersLayout) -> some View {
+        // Each chip has a margin of its own, so the row starts that much earlier.
+        let inset = layout.isTablet
+            ? layout.tabletMargin - BayaanScale.ms(2)
+            : BayaanScale.ms(16)
 
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: BayaanScale.ms(8)) {
-                qiraatChip(
-                    title: language == .ar ? "الكل" : "All",
-                    active: isAllActive,
-                    id: "all"
-                ) {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        selectedTeacherKey = nil
-                        selectedStudentName = nil
-                        activeRawRewayatName = nil
-                        selectedRewayatChipKeys.removeAll()
-                    }
+        return Group {
+            if layout.wrapsChips {
+                RtlFlowLayout(horizontalSpacing: BayaanScale.ms(8), verticalSpacing: BayaanScale.ms(8)) {
+                    qiraatChips
                 }
-
-                if let teacher = selectedTeacherInfo {
-                    // Expanded Student -> `A'n` -> Teacher mode (`BrowseReciters.tsx:225-268`)
-                    let displayedStudents: [String] = {
-                        if let activeStudent = selectedStudentName,
-                           availableStudentsForSelectedTeacher.contains(activeStudent) {
-                            return [activeStudent]
-                        }
-                        return availableStudentsForSelectedTeacher
-                    }()
-
-                    ForEach(displayedStudents, id: \.self) { student in
-                        let label = engine.qiraatPersonLabel(name: student, arabic: language == .ar)
-                        qiraatChip(
-                            title: label,
-                            active: selectedStudentName == student,
-                            id: "student_\(studentAccessibilitySlug(student))"
-                        ) {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                selectedStudentName = (selectedStudentName == student) ? nil : student
-                                activeRawRewayatName = nil
-                            }
-                        }
+                .padding(.horizontal, inset)
+                .padding(.vertical, BayaanScale.ms(6))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: BayaanScale.ms(8)) {
+                        qiraatChips
                     }
-
-                    if !displayedStudents.isEmpty {
-                        Text(language == .ar ? "عن" : "A'n")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: language))
-                            .foregroundStyle(theme.textTertiary)
-                            .padding(.horizontal, BayaanScale.ms(6))
-                            .padding(.vertical, BayaanScale.ms(6))
-                            .padding(.horizontal, BayaanScale.ms(2))
-                    }
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            selectedTeacherKey = nil
-                            selectedStudentName = nil
-                            activeRawRewayatName = nil
-                        }
-                    } label: {
-                        HStack(spacing: BayaanScale.ms(5)) {
-                            Text(language == .ar ? teacher.nameAr : teacher.nameEn)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                            M5FeatherIconView(.x, size: BayaanScale.ms(12), color: theme.text)
-                        }
-                        .foregroundStyle(theme.text)
-                        .padding(.horizontal, BayaanScale.ms(12) + 1)
-                        .padding(.vertical, BayaanScale.ms(6) + 1)
-                        .background(
-                            theme.text.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
-                                .strokeBorder(theme.text.opacity(0.20), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, BayaanScale.ms(2))
-                    .accessibilityIdentifier("browse_reciters_chip_teacher_\(teacherAccessibilitySlug(teacher))")
-                } else {
-                    // Root Level: Canonical 10 Qira'at Teachers from Rust
-                    ForEach(canonicalTeachers) { teacher in
-                        qiraatChip(
-                            title: language == .ar ? teacher.nameAr : teacher.nameEn,
-                            active: false,
-                            id: "teacher_\(teacherAccessibilitySlug(teacher))"
-                        ) {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                activeRawRewayatName = nil
-                                selectedTeacherKey = teacher.key
-                                selectedStudentName = nil
-                            }
-                        }
-                    }
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, BayaanScale.ms(6))
                 }
             }
-            .padding(.horizontal, BayaanScale.ms(16))
-            .padding(.vertical, BayaanScale.ms(6))
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("browse_reciters_qiraat_bar")
+    }
+
+    @ViewBuilder
+    private var qiraatChips: some View {
+        // The filter sheet's rewayat are not part of this strip (`isAllSelected`); Clear All drops them.
+        let isAllActive = selectedTeacherKey == nil
+            && selectedStudentName == nil
+            && activeRawRewayatName == nil
+        qiraatChip(
+            title: BayaanLocalizedText.t(
+                engine,
+                "home:browse.allChip",
+                language: language,
+                en: "All",
+                ar: "الكل"
+            ),
+            active: isAllActive,
+            id: "all"
+        ) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                selectedTeacherKey = nil
+                selectedStudentName = nil
+                activeRawRewayatName = nil
+            }
+        }
+
+        if let teacher = selectedTeacherInfo {
+            // Expanded Student -> `A'n` -> Teacher mode (`BrowseReciters.tsx:225-268`)
+            let displayedStudents: [String] = {
+                if let activeStudent = selectedStudentName,
+                   availableStudentsForSelectedTeacher.contains(activeStudent) {
+                    return [activeStudent]
+                }
+                return availableStudentsForSelectedTeacher
+            }()
+
+            ForEach(displayedStudents, id: \.self) { student in
+                let label = engine.qiraatPersonLabel(name: student, arabic: language == .ar)
+                qiraatChip(
+                    title: label,
+                    active: selectedStudentName == student,
+                    id: "student_\(studentAccessibilitySlug(student))"
+                ) {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        selectedStudentName = (selectedStudentName == student) ? nil : student
+                        activeRawRewayatName = nil
+                    }
+                }
+            }
+
+            if !displayedStudents.isEmpty {
+                Text(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "home:browse.rewayahSeparator",
+                        language: language,
+                        en: "A'n",
+                        ar: "عن"
+                    )
+                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: language))
+                .foregroundStyle(theme.textTertiary)
+                .padding(.horizontal, BayaanScale.ms(6))
+                .padding(.vertical, BayaanScale.ms(6))
+                .padding(.horizontal, BayaanScale.ms(2))
+            }
+
+            Button {
+                isSearchFocused = false
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    selectedTeacherKey = nil
+                    selectedStudentName = nil
+                    activeRawRewayatName = nil
+                }
+            } label: {
+                HStack(spacing: BayaanScale.ms(5)) {
+                    Text(language == .ar ? teacher.nameAr : teacher.nameEn)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                    M5FeatherIconView(.x, size: BayaanScale.ms(12), color: theme.text)
+                }
+                .foregroundStyle(theme.text)
+                .padding(.horizontal, BayaanScale.ms(12) + 1)
+                .padding(.vertical, BayaanScale.ms(6) + 1)
+                .background(
+                    theme.text.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
+                        .strokeBorder(theme.text.opacity(0.20), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, BayaanScale.ms(2))
+            .accessibilityAddTraits(.isSelected)
+            .accessibilityIdentifier("browse_reciters_chip_teacher_\(teacherAccessibilitySlug(teacher))")
+        } else {
+            // Root Level: Canonical 10 Qira'at Teachers from Rust
+            ForEach(canonicalTeachers) { teacher in
+                qiraatChip(
+                    title: language == .ar ? teacher.nameAr : teacher.nameEn,
+                    active: false,
+                    id: "teacher_\(teacherAccessibilitySlug(teacher))"
+                ) {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        activeRawRewayatName = nil
+                        selectedTeacherKey = teacher.key
+                        selectedStudentName = nil
+                    }
+                }
+            }
+        }
     }
 
     private func qiraatChip(
@@ -669,7 +788,10 @@ public struct BrowseAllRecitersView: View {
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            isSearchFocused = false
+            action()
+        } label: {
             Text(title)
                 .font(BayaanFont.ui(
                     size: BayaanScale.ms(12),
@@ -693,6 +815,7 @@ public struct BrowseAllRecitersView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, BayaanScale.ms(2))
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("browse_reciters_chip_\(id)")
     }
 
@@ -796,13 +919,13 @@ public struct BrowseAllRecitersView: View {
     }
 
     private func clearAllFilters() {
+        isSearchFocused = false
         searchQuery = ""
         selectedTeacherKey = nil
         selectedStudentName = nil
         activeRawRewayatName = nil
         selectedStyles.removeAll()
         selectedRewayatChipKeys.removeAll()
-        sortBy = .alphabetical
     }
 
     // MARK: - Rust-Backed Qira'at Metadata, Filtering & Cooperative Cancellable Search
@@ -834,6 +957,7 @@ public struct BrowseAllRecitersView: View {
     private func recomputeFilteredReciters(debounced: Bool = false) {
         activeCancelToken?.cancel()
         searchTask?.cancel()
+        hasFailedToLoad = false
 
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         var chipKeys = Array(selectedRewayatChipKeys)
@@ -847,7 +971,7 @@ public struct BrowseAllRecitersView: View {
             student: selectedStudentName,
             styles: selectedStyles.map(\.rawValue),
             rewayatChipKeys: chipKeys,
-            sortBy: sortBy
+            sortBy: .alphabetical
         )
         let eng = engine
         let isArabic = language == .ar
@@ -863,19 +987,18 @@ public struct BrowseAllRecitersView: View {
                 }
             }
             guard !Task.isCancelled, !token.isCancelled else { return }
-            let result: [CatalogReciter]? = await Task.detached(priority: .userInitiated) {
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[CatalogReciter], any Error>? in
                 guard !Task.isCancelled, !token.isCancelled else { return nil }
-                do {
-                    return try eng.browseReciters(filter: filter, arabic: isArabic, cancel: token)
-                } catch BayaanError.cancelled {
-                    return nil
-                } catch {
-                    return nil
-                }
+                return Result { try eng.browseReciters(filter: filter, arabic: isArabic, cancel: token) }
             }.value
-            guard !Task.isCancelled, !token.isCancelled, let result else { return }
-            self.displayedReciters = result
-            self.hasLoadedReciters = true
+            guard !Task.isCancelled, !token.isCancelled, let outcome else { return }
+            switch outcome {
+            case .success(let reciters):
+                self.displayedReciters = reciters
+                self.hasLoadedReciters = true
+            case .failure(let error):
+                self.hasFailedToLoad = (error as? BayaanError) != .cancelled
+            }
         }
     }
 }
@@ -910,66 +1033,40 @@ private struct BrowseRecitersFilterSheet: View {
     let availableChips: [AvailableRewayatChipModel]
     @Binding var selectedStyles: Set<RecitationStyleKind>
     @Binding var selectedRewayatChipKeys: Set<String>
-    @Binding var sortBy: ReciterBrowseSortModeKind
     let onApply: () -> Void
 
     @State private var draftStyles: Set<RecitationStyleKind>
     @State private var draftRewayatChipKeys: Set<String>
-    @State private var draftSortBy: ReciterBrowseSortModeKind
 
     init(
         engine: any BayaanEngineProtocol,
         availableChips: [AvailableRewayatChipModel],
         selectedStyles: Binding<Set<RecitationStyleKind>>,
         selectedRewayatChipKeys: Binding<Set<String>>,
-        sortBy: Binding<ReciterBrowseSortModeKind>,
         onApply: @escaping () -> Void
     ) {
         self.engine = engine
         self.availableChips = availableChips
         self._selectedStyles = selectedStyles
         self._selectedRewayatChipKeys = selectedRewayatChipKeys
-        self._sortBy = sortBy
         self.onApply = onApply
         self._draftStyles = State(initialValue: selectedStyles.wrappedValue)
         self._draftRewayatChipKeys = State(initialValue: selectedRewayatChipKeys.wrappedValue)
-        self._draftSortBy = State(initialValue: sortBy.wrappedValue)
-    }
-
-    private func sortLabel(_ mode: ReciterBrowseSortModeKind) -> String {
-        switch (mode, language == .ar) {
-        case (.featured, true): return "مميز"
-        case (.alphabetical, true): return "أبجدي"
-        case (.favorites, true): return "المفضلة"
-        case (.featured, false): return "Featured"
-        case (.alphabetical, false): return "Alphabetical"
-        case (.favorites, false): return "Favorites"
-        }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: BayaanScale.ms(22)) {
-                    // 1. Sort By (`FilterModal.tsx:39-43`: Featured / Alphabetical / Favorites)
+                    // 1. Recitation Styles (`FilterModal.tsx:47-51`: Mojawwad / Molim / Murattal)
                     VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                        sectionHeader(language == .ar ? "الترتيب حسب" : "Sort By")
-                        HStack(spacing: BayaanScale.ms(8)) {
-                            ForEach([ReciterBrowseSortModeKind.featured, .alphabetical, .favorites], id: \.self) { mode in
-                                toggleChip(
-                                    title: sortLabel(mode),
-                                    active: draftSortBy == mode,
-                                    id: "filter_sort_\(mode.rawValue)"
-                                ) {
-                                    draftSortBy = mode
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Recitation Styles (`FilterModal.tsx:47-51`: Mojawwad / Molim / Murattal)
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                        sectionHeader(language == .ar ? "أسلوب التلاوة" : "Recitation Style")
+                        sectionHeader(BayaanLocalizedText.t(
+                            engine,
+                            "home:filters.recitationStyles",
+                            language: language,
+                            en: "Recitation Styles",
+                            ar: "أساليب التلاوة"
+                        ))
                         HStack(spacing: BayaanScale.ms(8)) {
                             ForEach([RecitationStyleKind.mojawwad, .muallim, .murattal]) { style in
                                 let active = draftStyles.contains(style)
@@ -985,10 +1082,16 @@ private struct BrowseRecitersFilterSheet: View {
                         }
                     }
 
-                    // 3. Available Catalog Rewayat Chips (sourced strictly from Rust `availableRewayatChips`)
+                    // 2. Available Catalog Rewayat Chips (sourced strictly from Rust `availableRewayatChips`)
                     if !availableChips.isEmpty {
                         VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                            sectionHeader(language == .ar ? "الروايات" : "Rewayat")
+                            sectionHeader(BayaanLocalizedText.t(
+                                engine,
+                                "home:filters.rewayatTypes",
+                                language: language,
+                                en: "Rewayat Types",
+                                ar: "الروايات"
+                            ))
                             let cols = [GridItem(.adaptive(minimum: 145), spacing: BayaanScale.ms(8))]
                             LazyVGrid(columns: cols, alignment: .leading, spacing: BayaanScale.ms(8)) {
                                 ForEach(availableChips) { chip in
@@ -1013,6 +1116,7 @@ private struct BrowseRecitersFilterSheet: View {
                                             )
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(active ? .isSelected : [])
                                     .accessibilityIdentifier("filter_rewayah_\(chip.key)")
                                 }
                             }
@@ -1022,24 +1126,40 @@ private struct BrowseRecitersFilterSheet: View {
                 .padding(BayaanScale.ms(20))
             }
             .background(theme.background.ignoresSafeArea())
-            .navigationTitle(language == .ar ? "تصفية القراء" : "Filters")
+            .navigationTitle(BayaanLocalizedText.t(
+                engine,
+                "home:filters.title",
+                language: language,
+                en: "Filter Reciters",
+                ar: "تصفية القرّاء"
+            ))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(language == .ar ? "إعادة تعيين" : "Reset") {
+                    Button(BayaanLocalizedText.t(
+                        engine,
+                        "common:actions.reset",
+                        language: language,
+                        en: "Reset",
+                        ar: "إعادة تعيين"
+                    )) {
                         draftStyles.removeAll()
                         draftRewayatChipKeys.removeAll()
-                        draftSortBy = .alphabetical
                     }
                     .accessibilityIdentifier("browse_reciters_filter_reset")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(language == .ar ? "تطبيق" : "Apply") {
+                    Button(BayaanLocalizedText.t(
+                        engine,
+                        "common:actions.apply",
+                        language: language,
+                        en: "Apply",
+                        ar: "تطبيق"
+                    )) {
                         selectedStyles = draftStyles
                         selectedRewayatChipKeys = draftRewayatChipKeys
-                        sortBy = draftSortBy
                         onApply()
                         dismiss()
                     }
@@ -1075,6 +1195,7 @@ private struct BrowseRecitersFilterSheet: View {
                 )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 }
