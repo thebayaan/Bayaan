@@ -194,6 +194,34 @@ final class ParityCollectionTests: XCTestCase {
         XCTAssertEqual(hafsText.unicodeScalars.filter { $0 == "\u{06DD}" }.count, 6)
     }
 
+    @MainActor
+    func testRemovingOnePartOfASplitVerseKeepsTheOtherBookmark() throws {
+        let dataDir = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_collection_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        for anchor in ["1:7:1", "1:7:5"] {
+            store.addFlatBookmark(anchor: anchor, surahNumber: 1, ayahNumber: 7, rewayahId: .warsh)
+        }
+        XCTAssertEqual(Set(store.flatBookmarks.map(\.verseKey)), ["1:7:1", "1:7:5"])
+
+        store.removeFlatBookmark(anchor: "1:7:1", fallbackVerseKey: VerseKey(surah: 1, ayah: 7))
+        XCTAssertEqual(store.flatBookmarks.map(\.verseKey), ["1:7:5"])
+        XCTAssertEqual(store.flatBookmarks.map(\.rewayahId), [.warsh])
+    }
+
     // MARK: - Learn About Surah article
 
     func testSurahEssayKeepsInlineStylesAndDecodesEntities() {
