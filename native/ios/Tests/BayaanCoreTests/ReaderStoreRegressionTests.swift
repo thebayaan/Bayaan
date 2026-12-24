@@ -858,6 +858,16 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertEqual(store.rewayah, .warsh)
         XCTAssertEqual(store.activeToast?.message, store.localizedShortRewayahLabel(.warsh))
     }
+
+    @MainActor
+    func testAPickedRewayahIsSaidAfterAFontChangeToo() throws {
+        let store = try makeReader().store
+        store.setRenderer(.dkIndopak)
+        store.chooseRewayah(.warsh)
+        XCTAssertEqual(store.renderer, .dkV2)
+        XCTAssertEqual(store.activeToast?.title, "Now reading")
+        XCTAssertEqual(store.activeToast?.message, store.localizedShortRewayahLabel(.warsh))
+    }
     // @ai-end
 
     // MARK: - A saved rewayah that does not load
@@ -1163,4 +1173,84 @@ final class ReaderStoreRegressionTests: XCTestCase {
             ["Translation of all of Hafs 1:7, which Warsh divides between verses 1:6 and 1:7."]
         )
     }
+
+    // @ai-start
+    // MARK: - A repeat still playing when the reader is opened again
+
+    @MainActor
+    private func reopen(_ reader: Reader) -> MushafReaderStore {
+        MushafReaderStore(engine: reader.engine, player: reader.player, initialPage: 1, deferInitialLoad: true)
+    }
+
+    @MainActor
+    func testAReopenedReaderShowsTheLoopStillPlaying() throws {
+        let reader = try makeReader()
+        reader.store.configureAbRepeat(
+            startVerse: Key(surah: 112, ayah: 3),
+            endVerse: Key(surah: 113, ayah: 2),
+            verseRepeatCount: 1,
+            rangeRepeatCount: 0
+        )
+        let second = reopen(reader)
+        XCTAssertTrue(second.hasActiveAbRepeat)
+        XCTAssertEqual(second.repeatRangeStart, Key(surah: 112, ayah: 3))
+        XCTAssertEqual(second.repeatRangeEnd, Key(surah: 113, ayah: 2))
+        XCTAssertEqual(second.verseRepeatCount, 1)
+        XCTAssertEqual(second.rangeRepeatCount, 0)
+
+        second.clearAbRepeat()
+        XCTAssertNil(reopen(reader).repeatRangeStart)
+    }
+
+    @MainActor
+    func testAReopenedReaderShowsTheRepeatStudiosLoopOverTheReader() throws {
+        let reader = try makeReader()
+        reader.store.playMushafFromVerse(Key(surah: 2, ayah: 1))
+        reader.player.startVerseRepeatStudio(
+            VerseRepeatStudioConfig(
+                surahNumber: 2,
+                fromAyah: 2,
+                toAyah: 4,
+                verseRepeatCount: 3,
+                rangeRepeatCount: 0
+            )
+        )
+        let second = reopen(reader)
+        XCTAssertTrue(second.hasActiveAbRepeat)
+        XCTAssertEqual(second.repeatRangeStart, Key(surah: 2, ayah: 2))
+        XCTAssertEqual(second.repeatRangeEnd, Key(surah: 2, ayah: 4))
+        XCTAssertEqual(second.verseRepeatCount, 3)
+        XCTAssertEqual(second.rangeRepeatCount, 0)
+    }
+
+    @MainActor
+    func testAReopenedReaderDoesNotTakeTheRangeOfAReplacedPlayback() throws {
+        let reader = try makeReader()
+        reader.store.configureAbRepeat(startVerse: Key(surah: 2, ayah: 1), endVerse: Key(surah: 2, ayah: 5))
+        reader.player.playVerse(Key(surah: 2, ayah: 10), surahName: "Al-Baqarah", reciterId: "reader-hafs")
+        let second = reopen(reader)
+        XCTAssertNil(second.repeatRangeStart)
+        XCTAssertFalse(second.hasActiveAbRepeat)
+    }
+
+    // MARK: - Digits and the divine-name colour
+
+    func testPageDigitsFollowTheLanguagesNumberingSystem() {
+        XCTAssertEqual(MushafMetadata.localizedDigits(255, language: .bn), "২৫৫")
+        XCTAssertEqual(MushafMetadata.localizedDigits(255, language: .hi), "२५५")
+        XCTAssertEqual(MushafMetadata.localizedDigits(255, language: .fa), "۲۵۵")
+        XCTAssertEqual(MushafMetadata.localizedDigits(255, language: .ar), "٢٥٥")
+        XCTAssertEqual(MushafMetadata.localizedDigits(255, language: .ur), "255")
+    }
+
+    @MainActor
+    func testTheDivineNameColourOutlivesTheHighlight() throws {
+        let reader = try makeReader()
+        reader.store.setAllahNameHighlight(enabled: true, palette: .emerald)
+        reader.store.setAllahNameHighlight(enabled: false)
+        let second = reopen(reader)
+        XCTAssertFalse(second.allahNameHighlightEnabled)
+        XCTAssertEqual(second.allahNamePalette, .emerald)
+    }
+    // @ai-end
 }

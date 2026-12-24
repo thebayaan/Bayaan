@@ -231,6 +231,34 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertFalse(ReadingListTargets.showsWordGrid(inlineWords: true, row: Self.row(verse)))
     }
 
+    /// The word whose Word Study is open stays marked in the grid it was opened from.
+    func testTheWordBeingStudiedIsMarkedInItsGrid() {
+        let verse = VerseKey(surah: 2, ayah: 255)
+        let next = VerseKey(surah: 2, ayah: 256)
+        func hit(_ screen: VerseActionsInitialScreen, wordStudyOnly: Bool = false) -> SelectedVerseHit {
+            SelectedVerseHit(
+                verseKey: verse,
+                wordPosition: 3,
+                initialScreen: screen,
+                wordStudyOnly: wordStudyOnly
+            )
+        }
+        func marked(_ key: VerseKey, hit: SelectedVerseHit?, timed: VerseKey? = nil) -> UInt16? {
+            ReadingListTargets.markedWordPosition(
+                of: key, in: Self.row(key), hit: hit, timedVerse: timed, timedPosition: 7
+            )
+        }
+        XCTAssertEqual(marked(verse, hit: hit(.words)), 3)
+        XCTAssertNil(marked(next, hit: hit(.words)))
+        XCTAssertNil(marked(verse, hit: nil))
+        // The studied word goes before the recited one, which is marked again once the sheet closes.
+        XCTAssertEqual(marked(verse, hit: hit(.words), timed: verse), 3)
+        XCTAssertEqual(marked(verse, hit: nil, timed: verse), 7)
+        // Only Word Study opened at a word marks it, and that of the unnumbered basmala not in a verse.
+        XCTAssertNil(marked(verse, hit: hit(.hub)))
+        XCTAssertNil(marked(verse, hit: hit(.words, wordStudyOnly: true)))
+    }
+
     // MARK: - Row contents
 
     /// The verse line and the word grid spell a word differently, so the colours of one do not fit the other.
@@ -438,8 +466,20 @@ final class VerseListRegressionTests: XCTestCase {
             let bands = ReadingListBands(store: store, recitedVerse: nil, rows: rows)
             return rows.filter { ReadingListTargets.isLit($0, in: bands.recited) }.map(\.verseKey.ayah)
         }
+        /// The rows the recitation is on, lit or not: the list follows these.
+        func followed() -> [UInt16] {
+            let band = ReadingListRecitation(store: store, recitedVerse: nil).band(rows: rows, store: store)
+            return rows.filter { ReadingListTargets.isLit($0, in: band) }.map(\.verseKey.ayah)
+        }
         store.playMushafFromVerse(VerseKey(surah: 2, ayah: 255))
         XCTAssertEqual(lit(), [255])
+        // Paused playback lights no row (RN `ReadingPageView.tsx` `isPlaying`).
+        store.togglePlayPause()
+        XCTAssertEqual(lit(), [])
+        XCTAssertEqual(followed(), [255])
+        store.togglePlayPause()
+        XCTAssertEqual(lit(), [255])
+        // The main player takes over and the reader is left paused.
         player.playSurah(
             try engine.surah(number: 2),
             reciterId: "list-warsh",
@@ -447,7 +487,8 @@ final class VerseListRegressionTests: XCTestCase {
             rewayahId: "rw-warsh"
         )
         XCTAssertNotNil(player.currentSurahMapping)
-        XCTAssertEqual(lit(), [255])
+        XCTAssertEqual(followed(), [255])
+        XCTAssertEqual(lit(), [])
     }
 
     // MARK: - Show differences

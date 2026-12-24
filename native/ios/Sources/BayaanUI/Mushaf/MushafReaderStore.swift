@@ -471,6 +471,7 @@ public final class MushafReaderStore {
         }
 
         followShownRewayah()
+        restoreRepeatStateFromPlayer()
         showRecentReads(try? engine.listRecentReads())
 
         if !hasRegisteredZoomBridge {

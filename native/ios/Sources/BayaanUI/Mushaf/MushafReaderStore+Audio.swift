@@ -352,6 +352,7 @@ extension MushafReaderStore {
         readerStart = ReaderStart(reciterId: resolved.reciterId, rewayatId: resolved.rewayahId, surah: start.surah)
         audioStartSerial &+= 1
         if player.mushafState.active {
+            rememberSessionRange()
             forgetRangeWhenSessionEnds()
         } else {
             forgetRange()
@@ -360,7 +361,7 @@ extension MushafReaderStore {
 
     /// The range and the counts belong to the playback that was started: when it ends by itself they go
     /// with it (`finishPlayback`, `store/mushafPlayerStore.ts`).
-    private func forgetRangeWhenSessionEnds() {
+    func forgetRangeWhenSessionEnds() {
         guard !isWatchingSession else { return }
         isWatchingSession = true
         withObservationTracking {
@@ -385,6 +386,7 @@ extension MushafReaderStore {
         repeatRangeEnd = nil
         verseRepeatCount = 1
         rangeRepeatCount = 1
+        forgetSessionRange()
     }
 
     /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
@@ -546,6 +548,7 @@ extension MushafReaderStore {
                 verseRepeat: UInt32(effectiveVerseRepeat),
                 rangeRepeat: UInt32(effectiveRangeRepeat)
             )
+            rememberSessionRange()
         }
     }
 

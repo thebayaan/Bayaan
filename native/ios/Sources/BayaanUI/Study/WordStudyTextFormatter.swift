@@ -52,9 +52,10 @@ public enum WordStudyTextFormatter {
         verseKey: VerseKey,
         verseWords: [WbwWord],
         engine: (any BayaanEngineProtocol)?,
-        language: LanguageCode = .en
+        language: LanguageCode = .en,
+        rewayah: RewayahId = .hafs
     ) -> String {
-        wordRefPieces(text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language)
+        wordRefPieces(text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language, rewayah: rewayah)
             .map(\.text)
             .joined()
     }
@@ -67,11 +68,14 @@ public enum WordStudyTextFormatter {
         verseWords: [WbwWord],
         engine: (any BayaanEngineProtocol)?,
         language: LanguageCode,
+        rewayah: RewayahId = .hafs,
         linkColor: Color,
         canOpen: (StudyWordRef) -> Bool
     ) -> AttributedString {
         var result = AttributedString()
-        let pieces = wordRefPieces(text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language)
+        let pieces = wordRefPieces(
+            text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language, rewayah: rewayah
+        )
         for piece in pieces {
             var run = AttributedString(piece.text)
             if let ref = piece.ref, canOpen(ref), let url = ref.url {
@@ -90,9 +94,10 @@ public enum WordStudyTextFormatter {
         verseKey: VerseKey,
         verseWords: [WbwWord],
         engine: (any BayaanEngineProtocol)?,
-        language: LanguageCode
+        language: LanguageCode,
+        rewayah: RewayahId = .hafs
     ) -> [RefPiece] {
-        let plain = [RefPiece(text: text)]
+        let plain = [RefPiece(text: localizeDataDigits(text, language: language))]
         guard text.contains("{{") else { return plain }
         guard let regex = try? NSRegularExpression(pattern: #"\{\{(?:(\d+):(\d+):)?(\d+)\}\}"#) else {
             return plain
@@ -110,7 +115,7 @@ public enum WordStudyTextFormatter {
             let fullRange = match.range
             if fullRange.location > cursor {
                 let between = NSRange(location: cursor, length: fullRange.location - cursor)
-                result.append(RefPiece(text: nsText.substring(with: between)))
+                result.append(RefPiece(text: localizeDataDigits(nsText.substring(with: between), language: language)))
             }
 
             let surahRange = match.range(at: 1)
@@ -156,17 +161,18 @@ public enum WordStudyTextFormatter {
                 if !cleaned.isEmpty {
                     quoted = "«\(cleaned)»"
                 } else {
-                    quoted = fallbackWordLabel(position: position, engine: engine, language: language)
+                    quoted = wordNumberLabel(position: position, engine: engine, language: language)
                 }
             } else {
-                quoted = fallbackWordLabel(position: position, engine: engine, language: language)
+                quoted = wordNumberLabel(position: position, engine: engine, language: language)
             }
 
             let ref = StudyWordRef(verseKey: refVerseKey, position: position)
             if refVerseKey == verseKey {
                 result.append(RefPiece(text: quoted, ref: ref))
             } else {
-                let refLabel = ListeningFormatting.localizeDigits(refVerseKey.keyString, language: language)
+                let refDigits = ListeningFormatting.localizeDigits(refVerseKey.keyString, language: language)
+                let refLabel = hafsVerseLabel(refDigits, rewayah: rewayah, engine: engine, language: language)
                 let otherRef = BayaanPlayerStudyL10n.tWith(
                     "sheets:irab.otherVerseRef",
                     params: [
@@ -185,13 +191,46 @@ public enum WordStudyTextFormatter {
         }
 
         if cursor < nsText.length {
-            result.append(RefPiece(text: nsText.substring(from: cursor)))
+            result.append(RefPiece(text: localizeDataDigits(nsText.substring(from: cursor), language: language)))
         }
         return result
     }
 
-    @MainActor
-    private static func fallbackWordLabel(
+    /// A Hafs verse number as a sheet names it: "Hafs 1:7" when it shows another rewayah.
+    static func hafsVerseLabel(
+        _ digits: String,
+        rewayah: RewayahId,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        guard rewayah != .hafs else { return digits }
+        return BayaanPlayerStudyL10n.tWith(
+            "sheets:irab.hafsVerse",
+            params: [TranslationParam(key: "verse", value: digits)],
+            engine: engine,
+            language: language,
+            en: "Hafs {{verse}}",
+            ar: "حفص {{verse}}"
+        )
+    }
+
+    /// The digits of the data's own text in the app's language, such as a lemma's homonym number.
+    /// Only the digits: a full stop stays a full stop.
+    nonisolated static func localizeDataDigits(_ text: String, language: LanguageCode) -> String {
+        guard language == .ar else { return text }
+        var output = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if (0x30...0x39).contains(scalar.value), let digit = UnicodeScalar(0x0660 + scalar.value - 0x30) {
+                output.append(digit)
+            } else {
+                output.append(scalar)
+            }
+        }
+        return String(output)
+    }
+
+    /// "word 5": a word named by its place in the verse.
+    static func wordNumberLabel(
         position: UInt16,
         engine: (any BayaanEngineProtocol)?,
         language: LanguageCode

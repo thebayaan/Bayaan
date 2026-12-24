@@ -18,6 +18,8 @@ struct ReadingListSurfaceView: View {
     /// Only for the continuous list; a single page opens at its top, as in RN `main.tsx` `navigateToSurah`.
     let surahJump: ReadingListSurahJump?
     @State var expandedFootnote: ExpandedFootnote?
+    /// The bundled Saheeh footnotes are decoded. The lookup is not observable: the rows read this.
+    @State var bundledTranslationReady = PlayerBundledTranslationLookup.shared.isLoaded
 
     struct ExpandedFootnote: Equatable {
         let rowId: String
@@ -162,10 +164,17 @@ struct ReadingListSurfaceView: View {
     }
 
     var body: some View {
-        if fixedPage == nil {
-            continuousBody
-        } else {
-            pageBody
+        Group {
+            if fixedPage == nil {
+                continuousBody
+            } else {
+                pageBody
+            }
+        }
+        .task {
+            guard !bundledTranslationReady else { return }
+            await PlayerBundledTranslationLookup.shared.preloadAsync()
+            bundledTranslationReady = true
         }
     }
 
@@ -414,7 +423,7 @@ struct ReadingListSurfaceView: View {
                         .frame(height: 0)
                         .id(Self.topScrollAnchorId)
 
-                    // Top metadata row (`ReadingPageView.tsx:511-522`): Surah left, Juz right.
+                    // Top metadata row (`ReadingPageView.tsx:511-522`): surah then juz, in the app's direction.
                     // Fade out cleanly while the floating top chrome pills are visible so the static
                     // header never collides behind the `<` Back / `[Share | Settings]` glass pills (`RC-07`).
                     let isFloatingChromeShown = store.isChromeVisible && !store.isSearchMode
@@ -426,6 +435,8 @@ struct ReadingListSurfaceView: View {
                         Text(juzLabel)
                             .lineLimit(1)
                     }
+                    // The page is laid out left to right for its card; this row is not.
+                    .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
                     .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 4)

@@ -178,7 +178,7 @@ public struct WordReadingsSectionView: View {
 
     /// A member's own spelling, smaller than the group's text.
     private func memberLine(_ line: MemberReadingLine, renderer: MushafRenderer) -> some View {
-        let name = BayaanPlayerStudyL10n.shortRewayah(line.rewayah, engine: engine, language: language)
+        let name = ReadingNarrators.name(line.rewayah, engine: engine, language: language)
         let label = BayaanPlayerStudyL10n.tWith(
             "sheets:wordReadings.memberA11y",
             params: [
@@ -279,32 +279,37 @@ public struct WordReadingsSectionView: View {
 
     /// The current rewayah's own spelling of a word that has no row.
     private func currentRewayahCard(_ text: String, renderer: MushafRenderer) -> some View {
-        let name = shortName(currentRewayah)
-        let label = BayaanPlayerStudyL10n.tWith(
-            "sheets:wordReadings.groupA11yCurrent",
-            params: [
-                TranslationParam(key: "text", value: text),
-                TranslationParam(key: "narrators", value: name),
-            ],
-            engine: engine,
-            language: language,
-            en: "{{text}}, read by {{narrators}}, including the current rewayah",
-            ar: "{{text}}، بقراءة {{narrators}}، ومنها الرواية الحالية"
-        )
-        let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
+        let group = WordReadingGroupModel(kind: .differs, text: text, members: [currentRewayah])
+        let label = ReadingNarrators.groupLabel(group, current: currentRewayah, engine: engine, language: language)
         return VStack(alignment: .leading, spacing: 4) {
             readingText(MemberReadingLine(rewayah: currentRewayah, text: text), renderer: renderer, size: 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.layoutDirection, .rightToLeft)
-            Text("\(name) (\(currentTag))")
-                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
-                .foregroundStyle(themeSpec.text)
+            narratorsRow([currentRewayah])
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
         .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+
+    /// The readers of a text, with "Current" when the shown rewayah is one of them.
+    private func narratorsRow(_ members: [RewayahId]) -> some View {
+        let isCurrent = members.contains(currentRewayah)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(ReadingNarrators.line(members, engine: engine, language: language))
+                .font(BayaanFont.ui(size: 11.5, weight: isCurrent ? .semibold : .regular, language: language))
+                .foregroundStyle(isCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+            if isCurrent {
+                Text(tr("sheets:wordReadings.current", en: "Current", ar: "الحالية"))
+                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.text)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(themeSpec.text.opacity(0.08), in: Capsule())
+            }
+        }
     }
 
     private func groupCard(_ slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
@@ -320,14 +325,8 @@ public struct WordReadingsSectionView: View {
     }
 
     private func groupRow(_ group: WordReadingGroupModel, in slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
-        let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
-        let notReadLabel = tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ")
-        let clusterSep = tr("sheets:wordReadings.clusterSeparator", en: " · ", ar: " · ")
         let isDiff = group.kind == .differs
         let includesCurrent = group.members.contains(currentRewayah)
-        let memberLabels = group.members
-            .map { rew in rew == currentRewayah ? "\(shortName(rew)) (\(currentTag))" : shortName(rew) }
-            .joined(separator: clusterSep)
         let ownLines = MemberReadingLine.lines(of: group, in: slot, current: currentRewayah, mushafText: currentText)
 
         return HStack(alignment: .top, spacing: 10) {
@@ -340,20 +339,7 @@ public struct WordReadingsSectionView: View {
                 .frame(width: 3)
 
             VStack(alignment: .leading, spacing: 4) {
-                if group.kind == .omitted {
-                    Text(notReadLabel)
-                        .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
-                        .italic()
-                        .foregroundStyle(themeSpec.textSecondary)
-                } else {
-                    readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .environment(\.layoutDirection, .rightToLeft)
-                }
-
-                Text(memberLabels)
-                    .font(BayaanFont.ui(size: 11.5, weight: includesCurrent ? .semibold : .regular, language: language))
-                    .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+                groupReading(group, in: slot, renderer: renderer)
 
                 ForEach(ownLines, id: \.rewayah) { line in
                     memberLine(line, renderer: renderer)
@@ -363,5 +349,29 @@ public struct WordReadingsSectionView: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
         .bayaanPointerHover(cornerRadius: 8)
+    }
+
+    /// A group's text and readers, one element to a screen reader.
+    private func groupReading(_ group: WordReadingGroupModel, in slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if group.kind == .omitted {
+                Text(tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ"))
+                    .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                    .italic()
+                    .foregroundStyle(themeSpec.textSecondary)
+            } else {
+                readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+
+            narratorsRow(group.members)
+
+            if group.kind == .differs {
+                smallText(tr("sheets:wordReadings.differsFromHafs", en: "Differs from Hafs", ar: "تختلف عن حفص"))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ReadingNarrators.groupLabel(group, current: currentRewayah, engine: engine, language: language))
     }
 }
