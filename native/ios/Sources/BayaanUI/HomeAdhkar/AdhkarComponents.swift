@@ -1113,6 +1113,8 @@ public struct TasbeehCounterView: View {
     @State private var inFlightCommitTask: Task<Void, Never>?
     @State private var pendingIncrements: Int = 0
     @State private var activeCommitCount: Int = 0
+    /// The day `localCount` belongs to. Pending taps were always made on this day.
+    @State private var countedAt: LocalTimeContext = .now()
 
     public init(
         dhikrId: String,
@@ -1321,6 +1323,7 @@ public struct TasbeehCounterView: View {
         .onChange(of: collectionStore.adhkarDailySummary) { _, _ in
             if pendingIncrements == 0 && activeCommitCount == 0 {
                 localCount = Int(collectionStore.completedCount(for: countKey))
+                countedAt = .now()
             }
         }
         .onDisappear {
@@ -1334,10 +1337,26 @@ public struct TasbeehCounterView: View {
     }
 
     private func syncCountFromRust() {
-        collectionStore.loadAdhkarDailySummary(at: .now())
+        let now = LocalTimeContext.now()
+        collectionStore.loadAdhkarDailySummary(at: now)
         if pendingIncrements == 0 && activeCommitCount == 0 {
             localCount = Int(collectionStore.completedCount(for: countKey))
+            countedAt = now
         }
+    }
+
+    nonisolated static func isNewDay(_ now: LocalTimeContext, since countedAt: LocalTimeContext) -> Bool {
+        now.localYmd != countedAt.localYmd
+    }
+
+    /// The reader can stay open over midnight: yesterday's taps are saved to yesterday and the count
+    /// goes to today's before anything is added to it (`refreshCountsForToday`, `adhkarStore.ts:299`).
+    private func startNewDayIfNeeded(now: LocalTimeContext) {
+        guard Self.isNewDay(now, since: countedAt) else { return }
+        commitPendingIncrements(forKey: countKey)
+        collectionStore.loadAdhkarDailySummary(at: now)
+        localCount = Int(collectionStore.completedCount(for: countKey))
+        countedAt = now
     }
 
     private func animateTap() {
@@ -1356,6 +1375,7 @@ public struct TasbeehCounterView: View {
 
     private func handleTap() {
         animateTap()
+        startNewDayIfNeeded(now: .now())
         let nextCount = localCount + 1
         localCount = nextCount
         pendingIncrements += 1
@@ -1393,7 +1413,7 @@ public struct TasbeehCounterView: View {
         let previousTask = inFlightCommitTask
         let eng = engine
         let safeTarget = UInt32(max(1, targetCount))
-        let now = LocalTimeContext.now()
+        let tappedAt = countedAt
         let store = collectionStore
 
         inFlightCommitTask = Task { @MainActor in
@@ -1403,7 +1423,7 @@ public struct TasbeehCounterView: View {
                 for _ in 0..<countToCommit {
                     if let updated = try? eng.incrementAdhkarProgress(
                         dhikrKey: key,
-                        time: now,
+                        time: tappedAt,
                         targetCount: safeTarget,
                         wrapAtTarget: false
                     ) {
@@ -1414,18 +1434,22 @@ public struct TasbeehCounterView: View {
             }.value
 
             activeCommitCount = max(0, activeCommitCount - 1)
-            store.loadAdhkarDailySummary(at: LocalTimeContext.now())
+            let now = LocalTimeContext.now()
+            store.loadAdhkarDailySummary(at: now)
             if key == countKey && pendingIncrements == 0 && activeCommitCount == 0 {
-                if let lastCount {
+                if let lastCount, !Self.isNewDay(now, since: tappedAt) {
                     localCount = lastCount
                 } else {
                     localCount = Int(store.completedCount(for: key))
                 }
+                countedAt = now
             }
         }
     }
 
     private func handleReset() {
+        let now = LocalTimeContext.now()
+        startNewDayIfNeeded(now: now)
         debounceFlushTask?.cancel()
         debounceFlushTask = nil
         pendingIncrements = 0
@@ -1435,7 +1459,6 @@ public struct TasbeehCounterView: View {
         let previousTask = inFlightCommitTask
         let eng = engine
         let key = countKey
-        let now = LocalTimeContext.now()
         let store = collectionStore
 
         inFlightCommitTask = Task { @MainActor in
