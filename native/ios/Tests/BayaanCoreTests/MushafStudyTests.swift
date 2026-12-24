@@ -2014,7 +2014,9 @@ final class MushafStudyTests: XCTestCase {
     }
 
     @MainActor
-    func testWordStudyWordsAndBooksTabsRootsBackStackAndSharePresenter() throws {
+    // @ai-start
+    func testWordStudyWordsAndBooksTabsRootsBackStackAndSharePresenter() async throws {
+        // @ai-end
         guard let assetsDir = locateRepoAssetsDir() else {
             throw XCTSkip("assets-linked directory not available for live Word Study test")
         }
@@ -2058,6 +2060,9 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertFalse(allRoots.isEmpty)
         let rhmRoot = try allRoots.first { $0.root == "ر ح م" } ?? XCTUnwrap(allRoots.first)
         store.openRootSearch(root: rhmRoot.root)
+        // @ai-start
+        await store.rootSearchTask?.value
+        // @ai-end
         XCTAssertEqual(store.activeScreen, .rootSearch)
         XCTAssertEqual(store.matchedRoot?.root, rhmRoot.root)
         XCTAssertFalse(store.rootLemmas.isEmpty)
@@ -2065,9 +2070,15 @@ final class MushafStudyTests: XCTestCase {
         let allHitsCount = store.rootSearchHits.count
         if let firstLemma = store.rootLemmas.first(where: { ($0.lemma ?? "").isEmpty == false }) {
             store.filterRootByLemmaId(firstLemma.id, lemmaText: firstLemma.lemma)
+            // @ai-start
+            await store.rootSearchTask?.value
+            // @ai-end
             XCTAssertFalse(store.rootSearchHits.isEmpty, "Filtering by Rust lemma_id MUST return non-empty hits")
             XCTAssertLessThanOrEqual(store.rootSearchHits.count, allHitsCount)
             store.filterRootByLemmaId(nil, lemmaText: nil)
+            // @ai-start
+            await store.rootSearchTask?.value
+            // @ai-end
             XCTAssertEqual(store.rootSearchHits.count, allHitsCount)
         }
 

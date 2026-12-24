@@ -146,8 +146,12 @@ public struct TranslationStudyView: View {
         return code.uppercased()
     }
 
+    private var activeList: ActiveTranslationList {
+        ActiveTranslationList(savedIds: selectedEditionIds, installed: availableEditions)
+    }
+
     public var body: some View {
-        let countDigits = ListeningFormatting.localizeDigits("\(selectedEditionIds.count)", language: language)
+        let countDigits = ListeningFormatting.localizeDigits("\(activeList.rows.count)", language: language)
         let switchLabel = "\(tr("sheets:translationContent.switch", en: "Switch", ar: "تبديل")) (\(countDigits))"
 
         VStack(alignment: .leading, spacing: 12) {
@@ -243,13 +247,17 @@ public struct TranslationStudyView: View {
     }
 
     private var managePanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let active = activeList
+        return VStack(alignment: .leading, spacing: 8) {
             Text(tr("home:translations.activeTranslation", en: "ACTIVE TRANSLATION", ar: "الترجمة الحالية"))
                 .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
                 .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
-            ForEach(Array(selectedEditionIds.enumerated()), id: \.element) { idx, id in
+            ForEach(Array(active.rows.enumerated()), id: \.element.editionId) { idx, row in
+                let id = row.editionId
+                let indexAbove = active.savedIndex(from: idx, by: -1)
+                let indexBelow = active.savedIndex(from: idx, by: 1)
                 let edition = availableEditions.first { $0.identifier == id }
                 let idxDigits = ListeningFormatting.localizeDigits("\(idx + 1)", language: language)
                 let editionTitle = localizedEditionName(
@@ -263,24 +271,24 @@ public struct TranslationStudyView: View {
                         .foregroundStyle(themeSpec.text)
                     Spacer()
                     Button {
-                        onReorderEdition(idx, idx - 1)
+                        if let indexAbove { onReorderEdition(row.savedIndex, indexAbove) }
                     } label: {
                         Image(systemName: "chevron.up")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(themeSpec.text)
                     }
                     .buttonStyle(.plain)
-                    .disabled(idx == 0)
+                    .disabled(indexAbove == nil)
 
                     Button {
-                        onReorderEdition(idx, idx + 1)
+                        if let indexBelow { onReorderEdition(row.savedIndex, indexBelow) }
                     } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(themeSpec.text)
                     }
                     .buttonStyle(.plain)
-                    .disabled(idx >= selectedEditionIds.count - 1)
+                    .disabled(indexBelow == nil)
                 }
                 .padding(.vertical, 3)
             }
@@ -301,7 +309,7 @@ public struct TranslationStudyView: View {
                     )
                     let langLabel = localizedLanguageCode(edition.language)
                     Button {
-                        onToggleEdition(edition.identifier)
+                        if active.canToggle(edition.identifier) { onToggleEdition(edition.identifier) }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -348,6 +356,8 @@ public struct TafseerStudyView: View {
     public let engine: (any BayaanEngineProtocol)?
     public let onSelectTafseer: (String) -> Void
     public let onFontScaleChange: (Float) -> Void
+    /// Opens the Translations & Tafaseer page, where a tafseer can be downloaded.
+    public let onOpenSettings: (() -> Void)?
 
     @State private var showManageTafaseer: Bool = false
 
@@ -359,7 +369,8 @@ public struct TafseerStudyView: View {
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil,
         onSelectTafseer: @escaping (String) -> Void,
-        onFontScaleChange: @escaping (Float) -> Void
+        onFontScaleChange: @escaping (Float) -> Void,
+        onOpenSettings: (() -> Void)? = nil
     ) {
         self.tafseer = tafseer
         self.availableTafaseer = availableTafaseer
@@ -369,6 +380,7 @@ public struct TafseerStudyView: View {
         self.engine = engine
         self.onSelectTafseer = onSelectTafseer
         self.onFontScaleChange = onFontScaleChange
+        self.onOpenSettings = onOpenSettings
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -387,6 +399,45 @@ public struct TafseerStudyView: View {
             return nativeName
         }
         return englishName
+    }
+
+    private var notAvailableText: String {
+        tr("sheets:tafseerContent.notAvailable", en: "Tafseer not available for this verse", ar: "التفسير غير متاح لهذه الآية")
+    }
+
+    /// Nothing downloaded is not the same as a tafseer without text for this verse
+    /// (`TafseerContent.tsx`, `hasNoTafaseer`).
+    @ViewBuilder
+    private var emptyState: some View {
+        if !availableTafaseer.isEmpty {
+            Text(notAvailableText)
+                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let onOpenSettings {
+            Button {
+                onOpenSettings()
+            } label: {
+                nothingDownloadedCard(
+                    message: tr(
+                        "sheets:tafseerContent.emptyMessage",
+                        en: "Tap here to download a tafseer and view commentary.",
+                        ar: "اضغط هنا لتنزيل تفسير وعرض الشرح."
+                    )
+                )
+            }
+            .buttonStyle(.plain)
+        } else {
+            nothingDownloadedCard(message: notAvailableText)
+        }
+    }
+
+    private func nothingDownloadedCard(message: String) -> some View {
+        EmptyStudyStateCard(
+            title: tr("sheets:tafseerContent.emptyTitle", en: "No Tafaseer Downloaded", ar: "لا توجد تفاسير منزّلة"),
+            message: message,
+            themeSpec: themeSpec
+        )
     }
 
     public var body: some View {
@@ -573,11 +624,7 @@ public struct TafseerStudyView: View {
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
             } else {
-                EmptyStudyStateCard(
-                    title: tr("sheets:tafseerContent.emptyTitle", en: "No Tafaseer Downloaded", ar: "لا توجد تفاسير منزّلة"),
-                    message: tr("sheets:tafseerContent.notAvailable", en: "Tafseer not available for this verse", ar: "التفسير غير متاح لهذه الآية"),
-                    themeSpec: themeSpec
-                )
+                emptyState
             }
         }
     }

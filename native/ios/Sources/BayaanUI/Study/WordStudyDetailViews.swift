@@ -436,15 +436,20 @@ public struct RootSearchStudyView: View {
     @Environment(\.bayaanLanguage) private var language
 
     @Bindable public var store: VerseStudyStore
+    public let searchState: RootSearchState
     public let themeSpec: MushafReadingThemeSpec
     public let onJumpToVerse: (VerseKey) -> Void
 
+    @State private var paging = RootSearchPaging()
+
     public init(
         store: VerseStudyStore,
+        searchState: RootSearchState = .done,
         themeSpec: MushafReadingThemeSpec,
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
         self.store = store
+        self.searchState = searchState
         self.themeSpec = themeSpec
         self.onJumpToVerse = onJumpToVerse
     }
@@ -456,7 +461,6 @@ public struct RootSearchStudyView: View {
     public var body: some View {
         let rootText = store.rootTarget?.root ?? store.matchedRoot?.root ?? ""
         let rootKeyword = tr("reader:quranSearch.rootKeyword", en: "root", ar: "جذر")
-        let hafsShort = BayaanPlayerStudyL10n.shortRewayah(.hafs, engine: store.engine, language: language)
 
         VStack(alignment: .leading, spacing: 12) {
             // Root Summary Header
@@ -583,8 +587,20 @@ public struct RootSearchStudyView: View {
                 .environment(\.layoutDirection, .rightToLeft)
             }
 
-            // Ranked Verse Occurrences from Rust `searchQuran`
-            if store.rootSearchHits.isEmpty {
+            // The root's ayahs in mushaf order
+            if searchState == .searching {
+                searchingRow
+            } else if searchState == .failed {
+                EmptyStudyStateCard(
+                    title: tr("sheets:verseActions.rootSearch", en: "Root search", ar: "البحث بالجذر"),
+                    message: tr(
+                        "reader:quranSearch.loadFailed",
+                        en: "Couldn't search the Quran text.",
+                        ar: "تعذّر البحث في نص القرآن."
+                    ),
+                    themeSpec: themeSpec
+                )
+            } else if store.rootSearchHits.isEmpty {
                 EmptyStudyStateCard(
                     title: tr("sheets:verseActions.rootSearch", en: "Root search", ar: "البحث بالجذر"),
                     message: BayaanPlayerStudyL10n.tWith(
@@ -616,56 +632,151 @@ public struct RootSearchStudyView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
-                ForEach(store.rootSearchHits) { hit in
-                    let surahName = store.surahs.first { $0.id == hit.verseKey.surah }
-                        .map { M5Formatting.surahDisplayName($0, language: language) }
-                        ?? BayaanPlayerStudyL10n.surahNumberLabel(hit.verseKey.surah, engine: store.engine, language: language)
-                    let keyDigits = ListeningFormatting.localizeDigits(hit.verseKey.keyString, language: language)
-                    let label = store.rewayah == .hafs
-                        ? "\(surahName) \(keyDigits)"
-                        : "\(surahName) \(keyDigits) · \(hafsShort)"
-                    Button {
-                        onJumpToVerse(hit.verseKey)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(label)
-                                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
-                                    .foregroundStyle(themeSpec.text)
-                                Spacer()
-                                Image(systemName: "arrow.forward")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(themeSpec.textSecondary)
-                            }
-                            if !hit.arabicSnippet.isEmpty {
-                                Text(hit.arabicSnippet)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
-                                    .foregroundStyle(themeSpec.textSecondary)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
-                            if !hit.translationSnippet.isEmpty {
-                                Text(hit.translationSnippet)
-                                    .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
-                                    .lineLimit(2)
-                            }
-                        }
-                        .padding(14)
-                        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
-                        )
-                        .bayaanPointerHover(cornerRadius: 12)
+                let query = pagingQuery
+                let shown = paging.shown(of: store.rootSearchHits.count, for: query)
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(store.rootSearchHits.prefix(shown)) { hit in
+                        hitCard(hit)
                     }
-                    .buttonStyle(.plain)
                 }
+                showMoreButton(
+                    count: paging.nextPage(of: store.rootSearchHits.count, for: query),
+                    query: query
+                )
             }
+        }
+        .onChange(of: pagingQuery) {
+            // Coming back to an earlier form also starts at the first page.
+            paging = RootSearchPaging()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("root_search_screen")
+    }
+
+    private var pagingQuery: RootSearchPaging.Query {
+        RootSearchPaging.Query(
+            root: store.rootTarget?.root ?? store.matchedRoot?.root ?? "",
+            lemmaId: store.selectedRootLemmaId,
+            lemma: store.selectedRootLemma
+        )
+    }
+
+    private var searchingRow: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+            Text(tr("reader:quranSearch.searching", en: "Searching the Quran…", ar: "جارٍ البحث في القرآن…"))
+                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(20)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("root_search_loading")
+    }
+
+    @ViewBuilder
+    private func showMoreButton(count: Int, query: RootSearchPaging.Query) -> some View {
+        if count > 0 {
+            let label = BayaanPlayerStudyL10n.tPlural(
+                "reader:quranSearch.showMore",
+                count: count,
+                engine: store.engine,
+                language: language,
+                enOne: "Show {{count}} more",
+                enOther: "Show {{count}} more",
+                arOne: "عرض آية أخرى",
+                arTwo: "عرض آيتين أخريين",
+                arFew: "عرض {{count}} آيات أخرى",
+                arMany: "عرض {{count}} آية أخرى",
+                arOther: "عرض {{count}} آية أخرى"
+            )
+            Button {
+                paging.showMore(for: query)
+            } label: {
+                Text(label)
+                    .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.text)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .bayaanPointerHover(cornerRadius: 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("root_search_show_more")
+        }
+    }
+
+    private func verseLabel(_ key: VerseKey) -> String {
+        let surahName = store.surahs.first { $0.id == key.surah }
+            .map { M5Formatting.surahDisplayName($0, language: language) }
+            ?? BayaanPlayerStudyL10n.surahNumberLabel(key.surah, engine: store.engine, language: language)
+        let keyDigits = ListeningFormatting.localizeDigits(key.keyString, language: language)
+        guard store.rewayah != .hafs else { return "\(surahName) \(keyDigits)" }
+        let hafsShort = BayaanPlayerStudyL10n.shortRewayah(.hafs, engine: store.engine, language: language)
+        return "\(surahName) \(keyDigits) · \(hafsShort)"
+    }
+
+    /// The ayah with the words of the root tinted, as in the Quran search results.
+    private func markedSnippet(_ hit: SearchHit) -> AttributedString {
+        var result = AttributedString(hit.arabicSnippet)
+        let ranges = QuranSnippetWords.highlightRanges(
+            in: hit.arabicSnippet,
+            verseKey: hit.verseKey,
+            positions: hit.matchedPositions
+        )
+        for range in ranges {
+            if let start = AttributedString.Index(range.lowerBound, within: result),
+               let end = AttributedString.Index(range.upperBound, within: result)
+            {
+                result[start..<end].backgroundColor = themeSpec.searchFlashFill
+            }
+        }
+        return result
+    }
+
+    private func hitCard(_ hit: SearchHit) -> some View {
+        Button {
+            onJumpToVerse(hit.verseKey)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(verseLabel(hit.verseKey))
+                        .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                        .foregroundStyle(themeSpec.text)
+                    Spacer()
+                    Image(systemName: "arrow.forward")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(themeSpec.textSecondary)
+                }
+                hitTexts(hit)
+            }
+            .padding(14)
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+            )
+            .bayaanPointerHover(cornerRadius: 12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func hitTexts(_ hit: SearchHit) -> some View {
+        if !hit.arabicSnippet.isEmpty {
+            Text(markedSnippet(hit))
+                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: .hafs, size: 18))
+                .foregroundStyle(themeSpec.textSecondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+        if !hit.translationSnippet.isEmpty {
+            Text(hit.translationSnippet)
+                .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+                .lineLimit(2)
+        }
     }
 }
 
@@ -815,17 +926,21 @@ public struct RasmStudyView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let bundle: WordStudyBundleModel?
+    /// The verse's words: the Mushaf row is left out without them.
+    public let words: [WbwWord]
     public let themeSpec: MushafReadingThemeSpec
     public let fontScale: Float
     public let engine: (any BayaanEngineProtocol)?
 
     public init(
         bundle: WordStudyBundleModel?,
+        words: [WbwWord] = [],
         themeSpec: MushafReadingThemeSpec,
         fontScale: Float,
         engine: (any BayaanEngineProtocol)? = nil
     ) {
         self.bundle = bundle
+        self.words = words
         self.themeSpec = themeSpec
         self.fontScale = fontScale
         self.engine = engine
@@ -836,29 +951,27 @@ public struct RasmStudyView: View {
     }
 
     public var body: some View {
-        let shownNotes = bundle?.rasmNotes.filter { $0.basis.isShown } ?? []
+        let units = RasmWordUnit.units(from: bundle?.rasmNotes ?? [])
         let titleLabel = tr("sheets:wordStudy.rasm.title", en: "Rasm", ar: "الرسم")
-        let mushafLabel = tr("sheets:wordStudy.rasm.uthmani", en: "Mushaf", ar: "العثماني")
-        let standardLabel = tr("sheets:wordStudy.rasm.imlaei", en: "Standard", ar: "الإملائي")
 
-        if shownNotes.isEmpty {
+        if units.isEmpty {
             EmptyStudyStateCard(
                 title: titleLabel,
                 message: tr("common:status.empty", en: "Nothing here yet", ar: "لا يوجد شيء هنا بعد"),
                 themeSpec: themeSpec
             )
         } else {
-            let countDigits = ListeningFormatting.localizeDigits("\(shownNotes.count)", language: language)
+            let countDigits = ListeningFormatting.localizeDigits("\(units.count)", language: language)
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(titleLabel) (\(countDigits))")
                     .font(BayaanFont.ui(size: 13, weight: .bold, language: language))
                     .foregroundStyle(themeSpec.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                ForEach(shownNotes) { note in
-                    let rangeDigits = note.wordTo > note.wordFrom
-                        ? ListeningFormatting.localizeDigits("\(note.wordFrom)–\(note.wordTo)", language: language)
-                        : ListeningFormatting.localizeDigits("\(note.wordFrom)", language: language)
+                ForEach(units, id: \.self) { unit in
+                    let rangeDigits = unit.wordTo > unit.wordFrom
+                        ? ListeningFormatting.localizeDigits("\(unit.wordFrom)–\(unit.wordTo)", language: language)
+                        : ListeningFormatting.localizeDigits("\(unit.wordFrom)", language: language)
                     let wordBadge = BayaanPlayerStudyL10n.tWith(
                         "sheets:irab.wordN",
                         params: [TranslationParam(key: "n", value: rangeDigits)],
@@ -869,47 +982,17 @@ public struct RasmStudyView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(note.kind.localizedLabel(engine: engine, language: language))
-                                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(themeSpec.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            Spacer()
-                            Text(wordBadge)
-                                .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                        }
-
-                        HStack {
-                            Text(note.mushaf)
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: CGFloat(22 * min(max(0.85, fontScale), 1.4))))
-                                .foregroundStyle(themeSpec.text)
-                            Spacer()
-                            Text(mushafLabel)
-                                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                        }
-
-                        Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-
-                        HStack {
-                            Text(note.standard.isEmpty ? note.imlaei : note.standard)
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: CGFloat(20 * min(max(0.85, fontScale), 1.4))))
-                                .foregroundStyle(themeSpec.text)
-                            Spacer()
-                            Text(standardLabel)
-                                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                        }
-
-                        Text(note.localizedExplanation(engine: engine, language: language))
-                            .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
-                            .foregroundStyle(themeSpec.textSecondary)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+                        Text(wordBadge)
+                            .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                            .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                        RasmUnitView(
+                            unit: unit,
+                            mushafText: unit.mushafText(in: words),
+                            arabicSize: CGFloat(22 * min(max(0.85, fontScale), 1.4)),
+                            language: language,
+                            themeSpec: themeSpec,
+                            engine: engine
+                        )
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
@@ -918,7 +1001,6 @@ public struct RasmStudyView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                     )
-                    .environment(\.layoutDirection, .rightToLeft)
                 }
             }
         }
@@ -931,6 +1013,8 @@ public struct AyahThemesStudyView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let themeInfo: AyahThemeInfo?
+    /// The rewayah whose verse numbers the passage is given in.
+    public let rewayah: RewayahId
     public let surahs: [SurahMeta]
     public let themeSpec: MushafReadingThemeSpec
     public let engine: (any BayaanEngineProtocol)?
@@ -938,12 +1022,14 @@ public struct AyahThemesStudyView: View {
 
     public init(
         themeInfo: AyahThemeInfo?,
+        rewayah: RewayahId = .hafs,
         surahs: [SurahMeta],
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil,
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
         self.themeInfo = themeInfo
+        self.rewayah = rewayah
         self.surahs = surahs
         self.themeSpec = themeSpec
         self.engine = engine
@@ -954,12 +1040,27 @@ public struct AyahThemesStudyView: View {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
     }
 
+    /// The passage in the shown rewayah's own numbering. It stays empty, as in the reference app, when no verse of
+    /// the rewayah holds it: Hafs numbers would name other verses there.
+    private func passage(of themeInfo: AyahThemeInfo) -> ThemePassage {
+        guard rewayah != .hafs else {
+            return ThemePassage(rangeLabel: themeInfo.passageRangeLabel, verseCount: themeInfo.verseCount)
+        }
+        let units = (try? engine?.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: themeInfo.surahId)) ?? []
+        return ThemePassage.inRewayah(
+            surah: themeInfo.surahId,
+            ayahFrom: themeInfo.ayahFrom,
+            ayahTo: themeInfo.ayahTo,
+            units: units
+        ) ?? ThemePassage(rangeLabel: "", verseCount: 0)
+    }
+
     public var body: some View {
         if let themeInfo, !themeInfo.themeTitle.isEmpty {
             let surahName = surahs.first { $0.id == themeInfo.surahId }
                 .map { M5Formatting.surahDisplayName($0, language: language) }
                 ?? BayaanPlayerStudyL10n.surahNumberLabel(themeInfo.surahId, engine: engine, language: language)
-            let relatedHeading = tr("sheets:verseActions.similarVerses", en: "Similar Verses", ar: "آيات متشابهة")
+            let shownPassage = passage(of: themeInfo)
 
             VStack(alignment: .leading, spacing: 12) {
                 Text(themeInfo.themeTitle)
@@ -992,12 +1093,12 @@ public struct AyahThemesStudyView: View {
                     Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1).padding(.horizontal, 14)
                     infoRow(
                         label: tr("sheets:themeContent.passage", en: "Passage", ar: "المقطع"),
-                        value: ListeningFormatting.localizeDigits(themeInfo.passageRangeLabel, language: language)
+                        value: ListeningFormatting.localizeDigits(shownPassage.rangeLabel, language: language)
                     )
                     Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1).padding(.horizontal, 14)
                     infoRow(
                         label: tr("sheets:themeContent.verses", en: "Verses", ar: "الآيات"),
-                        value: ListeningFormatting.localizeDigits("\(themeInfo.verseCount)", language: language)
+                        value: ListeningFormatting.localizeDigits("\(shownPassage.verseCount)", language: language)
                     )
                 }
                 .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1005,42 +1106,6 @@ public struct AyahThemesStudyView: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
-
-                if !themeInfo.relatedVerses.isEmpty {
-                    Text(language == .ar ? relatedHeading : relatedHeading.uppercased())
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                        .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
-                        .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(themeInfo.relatedVerses) { vk in
-                                let targetName = surahs.first { $0.id == vk.surah }
-                                    .map { M5Formatting.surahDisplayName($0, language: language) }
-                                    ?? BayaanPlayerStudyL10n.surahNumberLabel(vk.surah, engine: engine, language: language)
-                                let keyDigits = ListeningFormatting.localizeDigits(vk.keyString, language: language)
-                                Button {
-                                    onJumpToVerse(vk)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Text("\(targetName) \(keyDigits)")
-                                            .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
-                                            .foregroundStyle(themeSpec.text)
-                                        Image(systemName: "arrow.forward")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(themeSpec.textSecondary)
-                                    }
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
-                                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(themeSpec.text.opacity(0.06), lineWidth: 1))
-                                    .bayaanPointerHover(cornerRadius: 10)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
             }
         } else {
             EmptyStudyStateCard(
