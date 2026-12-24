@@ -458,7 +458,10 @@ class ShareCardRustAndCanvasTest {
                 "Warsh citation must reflect split units 2:253–254 (got ${warshInput.verseRefText})",
                 warshInput.verseRefText.contains("2:253\u2013254"),
             )
-            assertEquals("2:255", warshInput.anchorKey)
+            // @ai-start
+            // The storage anchor of Warsh 2:253: the first word of a Hafs verse it shares with 2:254.
+            assertEquals("2:255:1", warshInput.anchorKey)
+            // @ai-end
             assertEquals(255, warshInput.linkAyah)
             assertEquals(
                 "Non-Hafs Share Link MUST keep Hafs storage anchor 2:255 in URL path",
