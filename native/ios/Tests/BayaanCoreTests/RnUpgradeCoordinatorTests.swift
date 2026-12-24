@@ -386,11 +386,12 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
         XCTAssertFalse(ambientMixer.isMasterEnabled)
         XCTAssertFalse(ambientMixer.isAudible, "ambient-store must NEVER auto-start audio on launch")
         XCTAssertNil(ambientMixer.selectedTrack)
-        XCTAssertEqual(ambientMixer.preferredTrack, .ocean)
+        // RN keeps the last sound even after "None", so only the volume carries over.
+        XCTAssertNil(ambientMixer.preferredTrack)
         XCTAssertEqual(ambientMixer.masterVolume, 0.65, accuracy: 0.001)
         ambientMixer.setMasterEnabled(true)
-        XCTAssertEqual(ambientMixer.activeTracks, [.ocean])
-        XCTAssertEqual(ambientMixer.effectiveGain(for: .ocean), 0.65, accuracy: 0.001)
+        XCTAssertEqual(ambientMixer.activeTracks, [.rain])
+        XCTAssertEqual(ambientMixer.effectiveGain(for: .rain), 0.65, accuracy: 0.001)
         // @ai-end
 
         XCTAssertEqual(try upgradeEngine.getPreference(key: "lastReadSurahId"), "18")

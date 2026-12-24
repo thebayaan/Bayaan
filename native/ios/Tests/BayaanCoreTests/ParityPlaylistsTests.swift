@@ -464,8 +464,8 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(saved.items.count, 3, "Hidden rows stay saved")
 
         let listed = store.listedItems(of: saved)
-        XCTAssertEqual(listed.map(\.id), ["deleted-upload", "good"])
-        XCTAssertEqual(listed.first?.audioUrl, "", "Not the reciter's own recording")
+        XCTAssertEqual(listed.map(\.id), ["good", "deleted-upload"], "The newest row comes first")
+        XCTAssertEqual(listed.last?.audioUrl, "", "Not the reciter's own recording")
 
         let queue = { (start: String?) in
             UserCollectionStore.playbackQueue(listed, startingAt: start) { store.audioTrack(for: $0) }
