@@ -266,19 +266,10 @@ public struct VerseActionsSheetView: View {
         // Suppress underlying reader keyboard shortcuts while sheet is open (`VerseActionsSheet.tsx:908-918`)
         // and handle RTL ← (Next Word) / → (Prev Word) inside Word Study `'words'` tab (`WordStudyContent.tsx:341-366`).
         .onKeyPress(.leftArrow) {
-            if isWordStudySteppingActive {
-                _ = store.stepWord(delta: 1)
-            }
-            return .handled
+            stepWordFromKey(delta: 1)
         }
         .onKeyPress(.rightArrow) {
-            if isWordStudySteppingActive {
-                _ = store.stepWord(delta: -1)
-            }
-            return .handled
-        }
-        .onKeyPress(.space) {
-            return .handled
+            stepWordFromKey(delta: -1)
         }
         .onKeyPress(.escape) {
             handleBackAction()
@@ -310,6 +301,15 @@ public struct VerseActionsSheetView: View {
             BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
             BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
         }
+    }
+
+    /// The sheet takes the arrows only for Word Study's stepper. A handled press never reaches text input,
+    /// so elsewhere (the note editor) they are ignored, as Space is everywhere; the registry layers keep
+    /// these keys from the reader and player behind the sheet.
+    private func stepWordFromKey(delta: Int) -> KeyPress.Result {
+        guard isWordStudySteppingActive else { return .ignored }
+        _ = store.stepWord(delta: delta)
+        return .handled
     }
 
     // MARK: - Translations & Tafaseer Page
@@ -854,7 +854,7 @@ public struct VerseActionsSheetView: View {
         if store.wordByWordParts.isEmpty {
             wordByWordGrid(
                 verseKey: store.verseKey,
-                words: store.wbwWords,
+                words: store.verseWbwWords,
                 wordStudy: store.wordStudy,
                 selected: store.selectedWordPosition
             )
@@ -1173,7 +1173,7 @@ public struct VerseActionsSheetView: View {
     }
 
     private var wordTajweedCacheKey: String {
-        "\(store.verseKey.keyString)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(store.wbwWords.count)|\(store.activeScreen == .wordByWord)"
+        "\(store.verseKey.keyString)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(store.verseWbwWords.count)|\(store.activeScreen == .wordByWord)"
     }
 
     private func refreshArabicPreviewCache() {
