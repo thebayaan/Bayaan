@@ -97,9 +97,6 @@ public enum SurahBrowseSortOption: String, CaseIterable, Sendable, Identifiable 
 ///   (left calligraphic glyph `w = ms(60), h = ms(45)`, NO octagram/star badge, `"${id}. ${displayName}"`,
 ///   and pinned Juz section headers + iPad multi-column inline Juz labels)
 public struct SurahsListView: View {
-    private static let viewModePrefKey = "browseViewMode"
-    private static let sortOptionPrefKey = "browseSortOption"
-
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -116,7 +113,6 @@ public struct SurahsListView: View {
 
     @State private var viewMode: SurahBrowseViewMode = .card
     @State private var sortOption: SurahBrowseSortOption = .asc
-    @State private var hasLoadedPrefs: Bool = false
     @State private var listeningHeroItem: SurahsListeningHero.Item?
     @State private var cachedSurahs: [SurahMeta] = []
     @State private var cachedSurahById: [UInt16: SurahMeta] = [:]
@@ -217,13 +213,25 @@ public struct SurahsListView: View {
         if let page = effectiveLastReadPage, page >= 1 {
             let surahId = engine.lastReadSurahForPage(page, savedSurahId: settingsStore?.lastReadSurahId)
             if let matched = lookup[surahId] {
-                let kicker = language == .ar ? "متابعة القراءة" : "CONTINUE READING"
+                let kicker = SurahsHeroText.continueReading(engine: engine, language: language)
                 return (matched, kicker, page)
             }
         }
         let surah = lookup[cachedSotdId] ?? allSurahs[0]
-        let kicker = language == .ar ? "سورة اليوم" : "SURAH OF THE DAY"
+        let kicker = SurahsHeroText.surahOfTheDay(engine: engine, language: language)
         return (surah, kicker, nil)
+    }
+
+    /// Two cards per row on phones and in the narrowest iPad windows (`SurahsView.tsx` `tabletColumns`).
+    static func cardColumnCount(paneWidth: CGFloat, isTablet: Bool) -> Int {
+        guard isTablet else { return 2 }
+        return HomeShelfSizing.computeGridLayout(
+            containerWidth: paneWidth,
+            minCardWidth: BayaanScale.ms(150),
+            horizontalPadding: BayaanScale.ms(16),
+            gap: BayaanScale.ms(12),
+            minColumns: 2
+        ).columns
     }
 
     public var body: some View {
@@ -231,9 +239,7 @@ public struct SurahsListView: View {
             let viewportWidth = max(320, proxy.size.width)
             let isTablet = BayaanScale.isTablet || sizeClass == .regular || viewportWidth >= 720
             let listColumnCount = isTablet ? max(1, Int((viewportWidth - 32 + 24) / (300 + 24))) : 1
-            let cardColumnCount = isTablet
-                ? max(3, Int((viewportWidth - 32 + BayaanScale.ms(12)) / (BayaanScale.ms(150) + BayaanScale.ms(12))))
-                : 2
+            let cardColumnCount = Self.cardColumnCount(paneWidth: proxy.size.width, isTablet: isTablet)
 
             let activeColumns = viewMode == .list ? listColumnCount : cardColumnCount
             let built = cachedBuiltSurahList(columns: activeColumns)
@@ -269,12 +275,12 @@ public struct SurahsListView: View {
                 cachedSurahs = loaded
                 cachedSurahById = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
             }
-            loadPersistedPreferences()
             refreshDynamicHeroState()
         }
         .onAppear {
             refreshDynamicHeroState()
         }
+        .modifier(SurahBrowsePreferencesLoader { loadPersistedPreferences() })
         .onChange(of: effectiveLastReadPage) { _, _ in
             refreshDynamicHeroState()
         }
@@ -372,7 +378,7 @@ public struct SurahsListView: View {
                         withAnimation(.easeInOut(duration: 0.16)) {
                             sortOption = option
                         }
-                        persistSortOption(option)
+                        SurahBrowsePreferences.save(option, engine: engine)
                     } label: {
                         HStack(spacing: BayaanScale.ms(4)) {
                             M5FeatherIconView(
@@ -402,7 +408,7 @@ public struct SurahsListView: View {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     let next: SurahBrowseViewMode = (viewMode == .card) ? .list : .card
                     viewMode = next
-                    persistViewMode(next)
+                    SurahBrowsePreferences.save(next, engine: engine)
                 }
             } label: {
                 M5FeatherIconView(
@@ -444,15 +450,13 @@ public struct SurahsListView: View {
         )
 
         return LazyVGrid(columns: cols, spacing: BayaanScale.ms(12)) {
+            // No now-playing mark: these cards stand for the surah, not for one recitation of it.
             ForEach(orderedSurahs) { surah in
-                let isCurrent = player.playbackState.currentTrack?.surah == surah.id
                 SurahGridCardView(
                     surah: surah,
                     theme: theme,
                     language: language,
                     engine: engine,
-                    isCurrentTrack: isCurrent,
-                    isPlaying: isCurrent && player.isActivelyPlaying,
                     onTap: { onOpenSurah(surah) },
                     onPlayAudio: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) },
                     onLongPress: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) }
@@ -467,7 +471,6 @@ public struct SurahsListView: View {
     private struct PinnedJuzGroup: Identifiable {
         let id: String
         let juz: UInt8?
-        let startPage: UInt16?
         let title: String?
         let surahIds: [UInt16]
     }
@@ -475,7 +478,6 @@ public struct SurahsListView: View {
     private func groupBuiltListForPinnedSections(_ built: BuiltSurahListModel) -> [PinnedJuzGroup] {
         var groups: [PinnedJuzGroup] = []
         var currentJuz: UInt8? = nil
-        var currentPage: UInt16? = nil
         var currentTitle: String? = nil
         var currentKey: String = "group-initial"
         var currentIds: [UInt16] = []
@@ -486,7 +488,6 @@ public struct SurahsListView: View {
                 PinnedJuzGroup(
                     id: currentKey,
                     juz: currentJuz,
-                    startPage: currentPage,
                     title: currentTitle,
                     surahIds: currentIds
                 )
@@ -496,10 +497,9 @@ public struct SurahsListView: View {
 
         for row in built.items {
             switch row {
-            case let .juzHeader(juz, startPage, labelEn, labelAr, key):
+            case let .juzHeader(juz, _, labelEn, labelAr, key):
                 flush()
                 currentJuz = juz
-                currentPage = startPage
                 currentTitle = M5Formatting.juzLabel(
                     juz: juz,
                     labelEn: labelEn,
@@ -530,7 +530,7 @@ public struct SurahsListView: View {
                         }
                     }
                 } header: {
-                    juzSectionHeaderView(juz: juz, title: title, startPage: group.startPage)
+                    juzSectionHeaderView(juz: juz, title: title)
                 }
             } else {
                 ForEach(group.surahIds, id: \.self) { sid in
@@ -542,28 +542,21 @@ public struct SurahsListView: View {
         }
     }
 
-    private func juzSectionHeaderView(juz: UInt8, title: String, startPage: UInt16?) -> some View {
-        let track = BayaanTypographyRegistry.safeTracking(0.8, for: language)
-        return Button {
-            if let page = startPage, let onOpenPage {
-                onOpenPage(page)
-            }
-        } label: {
-            HStack {
-                Text(language == .ar ? title : title.uppercased())
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                    .tracking(track)
-                    .foregroundStyle(theme.textSecondary)
+    private func juzSectionHeaderView(juz: UInt8, title: String) -> some View {
+        HStack {
+            Text(language == .ar ? title : title.uppercased())
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
+                .foregroundStyle(theme.textSecondary)
 
-                Spacer()
-            }
-            .padding(.horizontal, BayaanScale.ms(16))
-            .padding(.top, BayaanScale.ms(14))
-            .padding(.bottom, BayaanScale.ms(6))
-            .background(theme.background.opacity(0.96))
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.top, BayaanScale.ms(14))
+        .padding(.bottom, BayaanScale.ms(6))
+        .background(theme.background.opacity(0.96))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("surahs_juz_header_\(juz)")
     }
 
@@ -577,9 +570,9 @@ public struct SurahsListView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(built.items) { row in
                 switch row {
-                case let .juzHeader(juz, startPage, labelEn, labelAr, _):
+                case let .juzHeader(juz, _, labelEn, labelAr, _):
                     let title = M5Formatting.juzLabel(juz: juz, labelEn: labelEn, labelAr: labelAr, language: language)
-                    juzSectionHeaderView(juz: juz, title: title, startPage: startPage)
+                    juzSectionHeaderView(juz: juz, title: title)
 
                 case let .surahRow(_, cells, hasJuzStarts, _):
                     HStack(alignment: .top, spacing: 24) {
@@ -590,25 +583,16 @@ public struct SurahsListView: View {
                                     if hasJuzStarts {
                                         if let juz = cell.juzStart {
                                             let juzTitle = engine.juzDisplayName(juz: juz, arabic: language == .ar)
-                                            Button {
-                                                if let onOpenPage,
-                                                   let startPage = try? engine.pageForJuz(juz: juz, script: script)
-                                                {
-                                                    onOpenPage(startPage)
-                                                }
-                                            } label: {
-                                                Text(language == .ar ? juzTitle : juzTitle.uppercased())
-                                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                                    .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
-                                                    .foregroundStyle(theme.textSecondary)
-                                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                                    .padding(.leading, BayaanScale.ms(12))
-                                                    .padding(.top, BayaanScale.ms(14))
-                                                    .padding(.bottom, BayaanScale.ms(2))
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityIdentifier("surahs_juz_header_\(juz)")
+                                            Text(language == .ar ? juzTitle : juzTitle.uppercased())
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                                                .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
+                                                .foregroundStyle(theme.textSecondary)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.leading, BayaanScale.ms(12))
+                                                .padding(.top, BayaanScale.ms(14))
+                                                .padding(.bottom, BayaanScale.ms(2))
+                                                .accessibilityAddTraits(.isHeader)
+                                                .accessibilityIdentifier("surahs_juz_header_\(juz)")
                                         } else {
                                             // Keep row baseline aligned across sibling columns (`SurahsView.tsx`)
                                             Text(" ")
@@ -679,26 +663,43 @@ public struct SurahsListView: View {
     }
 
     private func loadPersistedPreferences() {
-        guard !hasLoadedPrefs else { return }
-        hasLoadedPrefs = true
-        if let rawMode = try? engine.getPreference(key: Self.viewModePrefKey),
-           let parsedMode = SurahBrowseViewMode(rawValue: rawMode) {
-            viewMode = parsedMode
+        if let savedMode = SurahBrowsePreferences.viewMode(engine: engine), savedMode != viewMode {
+            viewMode = savedMode
         }
-        if let rawSort = try? engine.getPreference(key: Self.sortOptionPrefKey),
-           let parsedSort = SurahBrowseSortOption(rawValue: rawSort) {
-            sortOption = parsedSort
+        if let savedSort = SurahBrowsePreferences.sortOption(engine: engine), savedSort != sortOption {
+            sortOption = savedSort
         }
     }
+}
 
-    private func persistViewMode(_ mode: SurahBrowseViewMode) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.viewModePrefKey, value: mode.rawValue, updatedAtMs: nowMs)
+/// Words on the reading hero (`SurahsHero.tsx`). The two stat labels are uppercased there by style.
+enum SurahsHeroText {
+    static func continueReading(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(
+            engine,
+            "home:hero.continueReading",
+            language: language,
+            en: "CONTINUE READING",
+            ar: "متابعة القراءة"
+        )
     }
 
-    private func persistSortOption(_ option: SurahBrowseSortOption) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.sortOptionPrefKey, value: option.rawValue, updatedAtMs: nowMs)
+    static func surahOfTheDay(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(
+            engine,
+            "home:hero.surahOfTheDay",
+            language: language,
+            en: "SURAH OF THE DAY",
+            ar: "سورة اليوم"
+        )
+    }
+
+    static func verses(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(engine, "home:hero.verses", language: language, en: "Verses", ar: "آيات").uppercased()
+    }
+
+    static func number(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(engine, "home:hero.number", language: language, en: "Number", ar: "الرقم").uppercased()
     }
 }
 
@@ -725,7 +726,6 @@ private struct ContinueReadingHeroCard: View {
         let track = BayaanTypographyRegistry.safeTracking(BayaanScale.ms(0.8), for: language)
         let displayName = M5Formatting.surahDisplayName(surah, language: language)
         let meaning = M5Formatting.surahMeaning(surah, language: language)
-            ?? M5Formatting.revelationLabel(surah.revelationPlace, language: language)
 
         SurahCardButton(
             scaleTo: 0.98,
@@ -774,12 +774,14 @@ private struct ContinueReadingHeroCard: View {
                     .minimumScaleFactor(0.80)
                     .padding(.bottom, BayaanScale.ms(1))
 
-                Text(meaning)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.80)
-                    .padding(.bottom, BayaanScale.ms(3))
+                if let meaning {
+                    Text(meaning)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                        .padding(.bottom, BayaanScale.ms(3))
+                }
 
                 HStack(spacing: BayaanScale.ms(16)) {
                     HStack(spacing: BayaanScale.ms(4)) {
@@ -787,7 +789,7 @@ private struct ContinueReadingHeroCard: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
                             .foregroundStyle(titleColor)
                             .lineLimit(1)
-                        Text(language == .ar ? "آية" : "VERSES")
+                        Text(SurahsHeroText.verses(engine: engine, language: language))
                             .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
                             .foregroundStyle(kickerColor)
                             .lineLimit(1)
@@ -797,7 +799,7 @@ private struct ContinueReadingHeroCard: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
                             .foregroundStyle(titleColor)
                             .lineLimit(1)
-                        Text(language == .ar ? "رقم" : "NUMBER")
+                        Text(SurahsHeroText.number(engine: engine, language: language))
                             .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
                             .foregroundStyle(kickerColor)
                             .lineLimit(1)
