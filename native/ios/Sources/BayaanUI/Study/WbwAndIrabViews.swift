@@ -190,7 +190,8 @@ public struct WordByWordStudyView: View {
                                         verseKey: verseKey,
                                         verseWords: words,
                                         engine: engine,
-                                        language: language
+                                        language: language,
+                                        rewayah: rewayah
                                     )
                                     let isArabicChip = WordStudyTextFormatter.containsArabicScript(fact.label)
                                         || WordStudyTextFormatter.containsArabicScript(resolvedValue)
@@ -434,14 +435,7 @@ public struct IrabStudyView: View {
                             Text(passage.bookNameAr)
                                 .font(BayaanFont.ui(size: 14, weight: .bold, language: .ar))
                                 .foregroundStyle(themeSpec.text)
-                            let resolvedPassage = WordStudyTextFormatter.resolveWordRefPlaceholders(
-                                passage.text,
-                                verseKey: verseKey,
-                                verseWords: words,
-                                engine: engine,
-                                language: language
-                            )
-                            Text(resolvedPassage)
+                            Text(passage.text)
                                 .font(BayaanFont.ui(size: 15, weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)

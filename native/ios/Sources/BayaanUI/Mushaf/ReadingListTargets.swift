@@ -179,6 +179,24 @@ enum ReadingListTargets {
         inlineWords && !row.wbwWords.isEmpty
     }
 
+    /// The word to mark in the grid of `verse`: the one whose Word Study is open (RN `VerseItem.tsx`), else
+    /// the one being recited.
+    static func markedWordPosition(
+        of verse: VerseKey,
+        in row: VerseByVerseRowItem,
+        hit: SelectedVerseHit?,
+        timedVerse: VerseKey?,
+        // Read only for the timed verse: the other grids are not to be redrawn as the recitation moves on.
+        timedPosition: @autoclosure () -> UInt16?
+    ) -> UInt16? {
+        if let hit, hit.initialScreen == .words, let position = hit.wordPosition, hit.verseKey == verse,
+           // The unnumbered basmala has Hafs 1:1's words, and its Word Study is that word's alone.
+           hit.wordStudyOnly == row.isUnnumberedBasmala {
+            return position
+        }
+        return verse == timedVerse ? timedPosition() : nil
+    }
+
     /// Whether the notice over a rewayah's word grid names the Hafs verse (RN `wordByWordNotice`):
     /// always, unless the grid is the whole of the row's own verse.
     static func noticeNamesHafsVerse(_ verse: VerseKey, row: VerseByVerseRowItem, wordsAreCut: Bool) -> Bool {

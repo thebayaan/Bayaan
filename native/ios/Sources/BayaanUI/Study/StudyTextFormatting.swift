@@ -42,12 +42,13 @@ struct WordByWordPart: Identifiable, Sendable {
 
 /// Aggregates Hafs-aligned parallel translations across multi-verse drag selections (`2:1–3`)
 /// and merged non-Hafs verse units (e.g. Warsh `2:1` = Hafs `2:1` + `2:2`), deduplicating
-/// constituent Hafs keys in reading order and joining non-empty edition texts with `separator`.
+/// constituent Hafs keys in reading order and joining non-empty edition texts with `separator`: each
+/// Hafs verse gets its own line (`joinPartTexts`).
 public enum VerseTranslationAggregator {
     public static func aggregate(
         verseKeys: [VerseKey],
         editionIds: [String],
-        separator: String = " ",
+        separator: String = "\n",
         fetch: (_ verseKey: VerseKey, _ editionIds: [String]) -> [VerseTranslationModel]
     ) -> [VerseTranslationModel] {
         var uniqueKeys: [VerseKey] = []

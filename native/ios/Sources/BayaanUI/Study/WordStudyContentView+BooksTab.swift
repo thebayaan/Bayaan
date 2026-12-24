@@ -72,11 +72,11 @@ extension WordStudyContentView {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.bookNameAr)
-                    .font(BayaanFont.ui(size: 15, weight: .bold, language: .ar))
+                    .font(irabFont(19).bold())
                     .foregroundStyle(themeSpec.text)
                 if !book.authorAr.isEmpty {
                     Text(book.authorAr)
-                        .font(BayaanFont.ui(size: 12, weight: .regular, language: .ar))
+                        .font(irabFont(14))
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 }
             }
@@ -102,21 +102,15 @@ extension WordStudyContentView {
 
     @ViewBuilder
     private func passageText(_ passage: IrabPassageModel, key: String) -> some View {
-        let resolved = WordStudyTextFormatter.resolveWordRefPlaceholders(
-            passage.text,
-            verseKey: store.verseKey,
-            verseWords: activeWords,
-            engine: store.engine,
-            language: language
-        )
+        // A book's page holds no word references, and its own digits stay as printed.
         let isOpen = expandedPassageKeys.contains(key)
-        Text(IrabPassageCut.shown(resolved, open: isOpen))
-            .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
+        Text(IrabPassageCut.shown(passage.text, open: isOpen))
+            .font(irabFont(17 * irabScale))
             .lineSpacing(6)
             .foregroundStyle(themeSpec.text)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-        if IrabPassageCut.isLong(resolved) {
+        if IrabPassageCut.isLong(passage.text) {
             readMoreButton(isOpen: isOpen, key: key)
         }
     }

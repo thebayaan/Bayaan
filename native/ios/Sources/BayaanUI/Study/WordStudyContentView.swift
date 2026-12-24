@@ -86,17 +86,7 @@ public struct WordStudyContentView: View {
 
     func localizedVerseRef(_ rawKey: String) -> String {
         let digits = ListeningFormatting.localizeDigits(rawKey, language: language)
-        if store.rewayah == .hafs {
-            return digits
-        }
-        return BayaanPlayerStudyL10n.tWith(
-            "sheets:irab.hafsVerse",
-            params: [TranslationParam(key: "verse", value: digits)],
-            engine: store.engine,
-            language: language,
-            en: "Hafs {{verse}}",
-            ar: "حفص {{verse}}"
-        )
+        return WordStudyTextFormatter.hafsVerseLabel(digits, rewayah: store.rewayah, engine: store.engine, language: language)
     }
 
     var verseCaption: String {
@@ -120,6 +110,7 @@ public struct WordStudyContentView: View {
             verseWords: activeWords,
             engine: store.engine,
             language: language,
+            rewayah: store.rewayah,
             linkColor: themeSpec.accent,
             canOpen: { $0.canOpen(shownVerse: shownVerse, positions: positions, selection: selection) }
         )

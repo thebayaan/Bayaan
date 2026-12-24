@@ -5,7 +5,8 @@ import SwiftUI
 /// (`components/mushaf/reading/ReadingPageView.tsx`, `SurahDivider.tsx`, `VerseItem.tsx`, `FormattedText.tsx`):
 /// - Wrapped inside the Book Page Edge Decoration (`40pt` outer corner radius, 2 darkened strips,
 ///   3 uniform `1pt` concentric borders, `edgeBackground` backdrop) when `pageDesign == .book`.
-/// - Clean top metadata row (`Surah` left, `Juz N` right in `Manrope-Regular 12pt`) & bottom page numeral.
+/// - Clean top metadata row (`Surah`, then `Juz N`, in the app's direction, `Manrope-Regular 12pt`) & bottom
+///   page numeral.
 /// - Ornamental calligraphic `SurahDivider` (`quran-common.ttf` U+E000 + `surah-name-qcf.ttf`) + Basmala.
 /// - Flat borderless verse rows directly on page paper separated by hairline bottom dividers,
 ///   with neutral alpha tint (`0.06` selected/search flash, `0.12` playing/zebra) only when active.
