@@ -67,8 +67,10 @@ fn read_pcm16_wav(path: &Path) -> Vec<i16> {
 
     let data = data_slice.expect("missing data chunk in WAV");
     assert_eq!(data.len() % 2, 0, "odd PCM byte count");
-    data.chunks_exact(2)
-        .map(|c| i16::from_le_bytes([c[0], c[1]]))
+    data.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
         .collect()
 }
 
