@@ -22,6 +22,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_data::AVAILABLE_TAFASEER;
+use crate::downloads::sha256_hex_file;
 use crate::recommended::{BUNDLED_TAFSEER_ID, is_recommended_tafseer};
 use crate::translations::{
     EditionInstallState, build_fts5_query, decode_html_entities, direction_for_language,
@@ -740,6 +741,40 @@ impl TafseerEngine {
         })?;
         let meta = bundled_ibn_kathir_meta();
         self.import_compact_json_str(&meta, &content, downloaded_at_ms)
+    }
+
+    /// Imports the bundled Ibn Kathir file unless this exact file is already imported, so that a
+    /// text corrected in an app update reaches existing installs. Returns whether it imported;
+    /// on an error the stored text is unchanged.
+    pub fn import_bundled_ibn_kathir_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        let (_, sha256) = sha256_hex_file(path)?;
+        let stored: Option<String> = lock_conn(&self.conn)?
+            .query_row(
+                "SELECT s.sha256 FROM bundled_sources s
+                   JOIN tafseer_metadata m ON m.identifier = s.identifier
+                  WHERE s.identifier = ?1 AND m.is_complete = 1",
+                [BUNDLED_IBN_KATHIR_ID],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_db)?;
+        if stored.as_deref() == Some(sha256.as_str()) {
+            return Ok(false);
+        }
+
+        self.import_bundled_ibn_kathir_file(path, downloaded_at_ms)?;
+        lock_conn(&self.conn)?
+            .execute(
+                "INSERT OR REPLACE INTO bundled_sources (identifier, sha256) VALUES (?1, ?2)",
+                [BUNDLED_IBN_KATHIR_ID, sha256.as_str()],
+            )
+            .map_err(map_db)?;
+        Ok(true)
     }
 
     /// Parses a Quran.com v4 `/api/v4/tafsirs/{id}/by_chapter/{ch}` JSON response into

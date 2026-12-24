@@ -140,6 +140,112 @@ fn search_splits_the_query_like_the_index() {
     }
 }
 
+// ── Bundled text refresh (f09-5) ────────────────────────────────────────────
+
+#[test]
+fn bundled_translation_is_reimported_only_when_its_file_changes() {
+    let dir = temp_dir("refresh");
+    let engine = TranslationEngine::open(dir.join("translations.db")).expect("engine");
+    let text = || {
+        engine
+            .get_verse_translations(key(1, 1), &["saheeh"])
+            .expect("verse")[0]
+            .text
+            .clone()
+    };
+
+    let json = dir.join("saheeh.json");
+    std::fs::write(&json, r#"{"1:1":{"t":"old"}}"#).expect("write");
+    // An install from before the file was recorded.
+    engine
+        .import_saheeh_json_file(&json, 1)
+        .expect("legacy import");
+    assert!(
+        engine
+            .import_saheeh_if_changed(&json, 2)
+            .expect("records the file")
+    );
+    assert!(
+        !engine
+            .import_saheeh_if_changed(&json, 3)
+            .expect("unchanged")
+    );
+
+    std::fs::write(&json, r#"{"1:1":{"t":"new"}}"#).expect("write");
+    assert!(engine.import_saheeh_if_changed(&json, 4).expect("changed"));
+    assert_eq!(text(), "new");
+    assert!(
+        engine
+            .search("old", None, None, 10, 0)
+            .expect("search")
+            .is_empty()
+    );
+
+    std::fs::write(&json, "{").expect("write");
+    assert!(engine.import_saheeh_if_changed(&json, 5).is_err());
+    assert_eq!(text(), "new");
+
+    // Rows that did not come from the bundled file are replaced by it.
+    std::fs::write(&json, r#"{"1:1":{"t":"new"}}"#).expect("write");
+    engine
+        .import_saheeh_json_str(r#"{"1:1":{"t":"other"}}"#, 6)
+        .expect("other source");
+    assert!(
+        engine
+            .import_saheeh_if_changed(&json, 7)
+            .expect("other source")
+    );
+    assert_eq!(text(), "new");
+
+    let clear = dir.join("clear.json");
+    std::fs::write(&clear, r#"{"translations":[{"text":"clear"}]}"#).expect("write");
+    assert!(
+        engine
+            .import_clear_quran_if_changed(&clear, 1)
+            .expect("first")
+    );
+    assert!(
+        !engine
+            .import_clear_quran_if_changed(&clear, 2)
+            .expect("unchanged")
+    );
+}
+
+#[test]
+fn bundled_ibn_kathir_is_reimported_only_when_its_file_changes() {
+    let dir = temp_dir("refresh_tafseer");
+    let engine = TafseerEngine::open(dir.join("tafaseer.db")).expect("engine");
+    let json = dir.join("ibn-kathir.json");
+    std::fs::write(&json, r#"[{"s":1,"f":1,"t":1,"text":"old"}]"#).expect("write");
+    assert!(
+        engine
+            .import_bundled_ibn_kathir_if_changed(&json, 1)
+            .expect("first")
+    );
+    assert!(
+        !engine
+            .import_bundled_ibn_kathir_if_changed(&json, 2)
+            .expect("unchanged")
+    );
+    std::fs::write(&json, r#"[{"s":1,"f":1,"t":1,"text":"new"}]"#).expect("write");
+    assert!(
+        engine
+            .import_bundled_ibn_kathir_if_changed(&json, 3)
+            .expect("changed")
+    );
+    let row = engine
+        .get_verse_tafseer(key(1, 1), "169")
+        .expect("query")
+        .expect("row");
+    assert_eq!(row.plain_text, "new");
+    assert!(engine.delete_tafseer("169").expect("delete"));
+    assert!(
+        engine
+            .import_bundled_ibn_kathir_if_changed(&json, 4)
+            .expect("deleted")
+    );
+}
+
 // ── Damaged translations.db (f09-6) ─────────────────────────────────────────
 
 #[test]

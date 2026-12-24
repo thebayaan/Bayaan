@@ -14,6 +14,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_data::{AVAILABLE_TRANSLATIONS, BUNDLED_TRANSLATIONS};
+use crate::downloads::sha256_hex_file;
 use crate::recommended::{is_bundled_translation, is_recommended_translation};
 
 /// Default AlQuran.cloud REST API base URL (`AlQuranCloudTranslationProvider.ts`).
@@ -204,6 +205,12 @@ impl TranslationEngine {
             [&meta.identifier],
         )
         .map_err(map_db)?;
+        // Whatever is saved here is no longer known to come from the recorded bundled file.
+        tx.execute(
+            "DELETE FROM bundled_sources WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
 
         let mut inserted = 0usize;
         {
@@ -375,6 +382,63 @@ impl TranslationEngine {
             message: format!("failed to read '{}': {e}", path.as_ref().display()),
         })?;
         self.import_clear_quran_json_str(&content, downloaded_at_ms)
+    }
+
+    /// Imports the bundled Saheeh International file unless this exact file is already imported,
+    /// so that a text corrected in an app update reaches existing installs. Returns whether it
+    /// imported; on an error the stored text is unchanged.
+    pub fn import_saheeh_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        self.import_bundled_if_changed(SAHEEH_ID, path, || {
+            self.import_saheeh_json_file(path, downloaded_at_ms)
+        })
+    }
+
+    /// The Clear Quran counterpart of [`Self::import_saheeh_if_changed`].
+    pub fn import_clear_quran_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        self.import_bundled_if_changed(CLEAR_QURAN_ID, path, || {
+            self.import_clear_quran_json_file(path, downloaded_at_ms)
+        })
+    }
+
+    fn import_bundled_if_changed(
+        &self,
+        edition_id: &str,
+        path: &Path,
+        import: impl FnOnce() -> BayaanResult<usize>,
+    ) -> BayaanResult<bool> {
+        let (_, sha256) = sha256_hex_file(path)?;
+        let stored: Option<String> = lock_conn(&self.conn)?
+            .query_row(
+                "SELECT s.sha256 FROM bundled_sources s
+                   JOIN translation_metadata m ON m.identifier = s.identifier
+                  WHERE s.identifier = ?1",
+                [edition_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_db)?;
+        if stored.as_deref() == Some(sha256.as_str()) {
+            return Ok(false);
+        }
+
+        import()?;
+        lock_conn(&self.conn)?
+            .execute(
+                "INSERT OR REPLACE INTO bundled_sources (identifier, sha256) VALUES (?1, ?2)",
+                [edition_id, sha256.as_str()],
+            )
+            .map_err(map_db)?;
+        Ok(true)
     }
 
     /// Imports a live AlQuran.cloud `/v1/quran/{editionId}` JSON response payload directly.
