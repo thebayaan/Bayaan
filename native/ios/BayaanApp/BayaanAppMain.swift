@@ -970,6 +970,7 @@ private struct BayaanWindowView: View {
                         coordinator.retryBootstrap()
                     }
                 )
+                .environment(coordinator.upgradeCoordinator)
                 .id(coordinator.bootstrapGeneration)
                 .task(id: coordinator.bootstrapGeneration) {
                     if scenePhase == .active {
