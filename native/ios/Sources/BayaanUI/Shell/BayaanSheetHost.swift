@@ -1085,7 +1085,8 @@ extension BayaanAudioPlayer {
                 title: title,
                 message: message,
                 surah: surah.id,
-                dedupeKey: "surah-unavailable|\(reciter.id)|\(surah.id)"
+                // A repeated tap is a new notice, with its full time on screen.
+                dedupeKey: "surah-unavailable|\(reciter.id)|\(surah.id)|\(UUID().uuidString)"
             )
         )
         return true
@@ -1108,7 +1109,6 @@ public struct BayaanSelectReciterChoiceSheetView: View {
     public let onBrowseAllReciters: () -> Void
 
     @State private var askEveryTime: Bool = true
-    @State private var defaultReciterName: String?
 
     public init(
         surahNumber: UInt16,
@@ -1219,8 +1219,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                 VStack(spacing: BayaanScale.ms(8)) {
                     choiceRow(
                         systemImage: "person",
-                        title: useDefaultText,
-                        subtitle: defaultReciterName
+                        title: useDefaultText
                     ) {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
@@ -1237,8 +1236,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
 
                     choiceRow(
                         systemImage: "sparkles",
-                        title: randomText,
-                        subtitle: nil
+                        title: randomText
                     ) {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
@@ -1254,8 +1252,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
 
                     choiceRow(
                         systemImage: "person.2",
-                        title: browseAllText,
-                        subtitle: nil
+                        title: browseAllText
                     ) {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
@@ -1288,16 +1285,12 @@ public struct BayaanSelectReciterChoiceSheetView: View {
         }
         .onAppear {
             askEveryTime = preferences.askEveryTime
-            defaultReciterName = player.defaultCatalogReciter.map {
-                M5Formatting.reciterDisplayName($0, engine: engine, language: language)
-            }
         }
     }
 
     private func choiceRow(
         systemImage: String,
         title: String,
-        subtitle: String?,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -1307,18 +1300,10 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                     .foregroundStyle(theme.text)
                     .frame(width: BayaanScale.ms(24))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                        .foregroundStyle(theme.text)
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(title)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
+                    .foregroundStyle(theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, BayaanScale.ms(15))
             .padding(.horizontal, BayaanScale.ms(16))
@@ -1365,20 +1350,23 @@ public struct BayaanCustomReciterPickerSheetView: View {
     @MainActor
     private func refreshReciters() {
         let source = customReciters ?? ((try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? [])
+        cachedReciters = Self.reciters(in: source, matching: query, engine: engine)
+    }
+
+    static func reciters(
+        in source: [CatalogReciter],
+        matching query: String,
+        engine: any BayaanEngineProtocol
+    ) -> [CatalogReciter] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty {
-            cachedReciters = source
-            return
-        }
-        if let ranked = try? engine.rankReciters(query: q, limit: 80, cancel: nil) {
+        guard !q.isEmpty else { return source }
+        // The ranking covers the whole catalogue, so a limit would drop reciters of `source`.
+        if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
             let byId = Dictionary(uniqueKeysWithValues: source.map { ($0.id, $0) })
             let matched = ranked.compactMap { byId[$0.reciterId] }
-            if !matched.isEmpty {
-                cachedReciters = matched
-                return
-            }
+            if !matched.isEmpty { return matched }
         }
-        cachedReciters = source.filter {
+        return source.filter {
             $0.name.localizedCaseInsensitiveContains(q)
                 || ($0.nameArabic?.localizedCaseInsensitiveContains(q) ?? false)
         }

@@ -108,6 +108,26 @@ enum SurahRowAccessibility {
         }
     }
 
+    static func optionsLabel(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(
+            engine,
+            "home:surahItem.moreOptions",
+            language: language,
+            en: "More options",
+            ar: "خيارات إضافية"
+        )
+    }
+
+    static func optionsHint(engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(
+            engine,
+            "home:surahItem.moreOptionsHint",
+            language: language,
+            en: "Opens menu with additional actions for this Surah",
+            ar: "يفتح قائمة بإجراءات إضافية لهذه السورة"
+        )
+    }
+
     /// A long press does the other of the two: it plays where a tap reads, and opens the mushaf where a tap plays.
     static func longPressName(
         for action: SurahRowPressAction,
@@ -459,14 +479,16 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                 optionsIcon
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(optionsLabel)
+            .accessibilityLabel(SurahRowAccessibility.optionsLabel(engine: engine, language: language))
+            .accessibilityHint(SurahRowAccessibility.optionsHint(engine: engine, language: language))
             .accessibilityIdentifier("\(accessibilityIdPrefix)_options_\(surah.id)")
         } else if let onOptionsPress {
             Button(action: onOptionsPress) {
                 optionsIcon
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(optionsLabel)
+            .accessibilityLabel(SurahRowAccessibility.optionsLabel(engine: engine, language: language))
+            .accessibilityHint(SurahRowAccessibility.optionsHint(engine: engine, language: language))
             .accessibilityIdentifier("\(accessibilityIdPrefix)_options_\(surah.id)")
         }
     }
@@ -481,12 +503,6 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
         }
         .frame(width: SurahRowMetrics.optionsWidth, height: BayaanScale.ms(45))
         .contentShape(Rectangle())
-    }
-
-    private var optionsLabel: String {
-        language == .ar
-            ? "خيارات \(M5Formatting.surahDisplayName(surah, language: language))"
-            : "Options for \(surah.name)"
     }
 }
 
