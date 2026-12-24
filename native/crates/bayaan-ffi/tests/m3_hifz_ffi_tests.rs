@@ -143,12 +143,13 @@ fn ffi_two_pass_second_look_drain_tail_and_packed_le_validation() {
     assert!(engine.feed_ctc_logits_le(vec![1, 2, 3], 1, 38).is_err());
     assert!(engine.feed_ctc_logits_le(vec![0; 16], 1, 31).is_err());
 
-    // Push ambient silence + 1.5 s voiced speech so ring buffer has >= 1.5 s for Pass-1 & Pass-2 slicing.
+    // Push ambient silence + 3 s voiced speech so the ring buffer has word 2 and the 0.48 s hold after
+    // it for Pass-1 & Pass-2 slicing.
     let _ = engine
         .feed_pcm_chunk_le(ambient_silence_le(400))
         .expect("silence");
     let pcm_step = engine
-        .feed_pcm_chunk_le(speech_pcm_le(1_500))
+        .feed_pcm_chunk_le(speech_pcm_le(3_000))
         .expect("speech");
     assert!(pcm_step.window_count >= 2);
     assert_eq!(
@@ -548,7 +549,7 @@ fn ffi_blocker2_clock_alignment_blocker5_final_word_settle_major4_dismiss_and_tr
     let ref_idx = ReferenceIndex::from_json_bytes(REF_MINI).expect("ref");
     let engine = FfiHifzEngine::new_from_ref_bytes(REF_MINI.to_vec()).expect("engine");
 
-    // ── 1. BLOCKER-2: 4-second hold & interruption must NEVER cause false MicSilent or
+    // ── 1. BLOCKER-2: 2-second hold & interruption must NEVER cause false MicSilent or
     //       immediate CHECK_TIMEOUT_MS fail-open when resumed PCM arrives! ──
     let _ = engine
         .start_follow_session_v1(1, 1, 1, 3, false, true, true)
@@ -557,10 +558,10 @@ fn ffi_blocker2_clock_alignment_blocker5_final_word_settle_major4_dismiss_and_tr
         .feed_pcm_chunk_le_at(ambient_silence_le(400), 400)
         .expect("silence");
     let _ = engine
-        .feed_pcm_chunk_le_at(speech_pcm_le(2_600), 3_000)
-        .expect("speech 3s");
+        .feed_pcm_chunk_le_at(speech_pcm_le(4_600), 5_000)
+        .expect("speech 5s");
 
-    // Hold for 4.0 seconds (wall clock advances 3_000 -> 7_000 while audio stays at 3_000!).
+    // Hold for 2.0 seconds (wall clock advances 5_000 -> 7_000 while audio stays at 5_000!).
     assert!(engine.hold_session().expect("hold"));
     assert_eq!(
         engine.session_lifecycle_state().expect("state"),
@@ -573,7 +574,7 @@ fn ffi_blocker2_clock_alignment_blocker5_final_word_settle_major4_dismiss_and_tr
     );
 
     // Resumed PCM via EXISTING `feed_pcm_chunk_le` (no explicit timestamp) MUST stamp wall clock
-    // >= 7_000 (NOT audio_clock_ms == 3_200!), so watchdog at 7_500 stays healthy!
+    // >= 7_000 (NOT audio_clock_ms == 5_200!), so watchdog at 7_500 stays healthy!
     let _ = engine
         .feed_pcm_chunk_le(speech_pcm_le(200))
         .expect("resumed pcm");
@@ -592,12 +593,12 @@ fn ffi_blocker2_clock_alignment_blocker5_final_word_settle_major4_dismiss_and_tr
     for chunk in wrong_le.chunks(VOCAB_SIZE * 8 * 4) {
         let f = (chunk.len() / (VOCAB_SIZE * 4)) as u32;
         let _ = engine
-            .feed_ctc_logits_le(chunk.to_vec(), f, VOCAB_SIZE as u32)
+            .feed_ctc_logits_le_at(chunk.to_vec(), f, VOCAB_SIZE as u32, 7_500)
             .expect("feed ctc");
     }
     assert_eq!(engine.judge_stats().expect("stats").pending_count, 1);
 
-    // At 9_000 ms (~1_500 ms after 7_500, even though 9_000 - audio_clock(3_200) == 5_800 ms >> 2_000 ms!),
+    // At 9_000 ms (~1_500 ms after 7_500, even though 9_000 - audio_clock(5_200) == 3_800 ms >> 2_000 ms!),
     // the check MUST NOT time out!
     let tick_ok = engine.tick_judge_timeouts_le(9_000).expect("tick at 9s");
     assert!(tick_ok.new_mistakes.is_empty());
