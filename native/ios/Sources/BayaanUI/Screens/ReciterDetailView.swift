@@ -25,6 +25,8 @@ public struct ReciterDetailView: View {
     private static let pinnedHeroMinWidth: CGFloat = 1168
     private static let tableColumnsMinWidth: CGFloat = 720
     private static let expandedHeroMinWidth: CGFloat = 900
+    private static let pageSpace = "reciterPage"
+    private static let contentTopId = "reciterContentTop"
 
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -50,6 +52,12 @@ public struct ReciterDetailView: View {
     /// The rewayah tab shown last, which the header buttons act on while My Uploads is open.
     @State private var lastRewayatTabIndex: Int = 1
     @State private var isSearchActive: Bool = false
+    /// Search left My Uploads and no tab has been chosen since, so closing it goes back there.
+    @State private var returnsToUploads: Bool = false
+    /// The tabs and controls sit at the top of the page because the hero has scrolled away.
+    @State private var isHeaderPinned: Bool = false
+    @State private var pinnedHeaderHeight: CGFloat = 0
+    @State private var swipeTapGuard = ReciterSwipeTapGuard()
     @State private var searchText: String = ""
     @State private var searchedSurahIds: [UInt16]? = nil
     @State private var surahSearchTask: Task<Void, Never>?
@@ -291,59 +299,20 @@ public struct ReciterDetailView: View {
                 reciterNotFoundView
             } else {
                 GeometryReader { proxy in
-                    let width = max(320, proxy.size.width)
-                    let isTablet = BayaanScale.isTablet || sizeClass == .regular || width >= Self.tableColumnsMinWidth
-                    let usesHeroColumn = width >= Self.pinnedHeroMinWidth
-                    let tableColumns = width >= Self.tableColumnsMinWidth
-
-                    Group {
-                        if usesHeroColumn {
-                            HStack(alignment: .top, spacing: 0) {
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    tabletHeroView(viewportWidth: width, layout: .column)
-                                }
-                                .frame(width: 448)
-                                .background(theme.background)
-
-                                Divider()
-                                    .overlay(theme.border.opacity(0.12))
-
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    contentColumn(
-                                        viewportWidth: max(320, width - 448),
-                                        isTablet: true,
-                                        tableColumns: tableColumns,
-                                        includeHero: false
-                                    )
-                                }
-                                .frame(maxWidth: .infinity)
-                                .background(theme.background)
-                            }
-                        } else {
-                            ScrollView(.vertical, showsIndicators: false) {
-                                contentColumn(
-                                    viewportWidth: width,
-                                    isTablet: isTablet,
-                                    tableColumns: tableColumns,
-                                    includeHero: true
-                                )
-                            }
-                            .background(theme.background.ignoresSafeArea())
-                        }
-                    }
-                    .background(theme.background.ignoresSafeArea())
+                    pageLayout(proxy)
                 }
                 .modifier(uploadPresentations)
                 .modifier(removeDownloadPresentation)
                 .modifier(downloadResultPresentation)
             }
         }
-        #if os(iOS)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        #endif
+        .modifier(
+            ReciterNavigationBarModifier(
+                title: reciterDisplayName,
+                isOpaque: isHeaderPinned || isSearchActive,
+                background: theme.background
+            )
+        )
         .toolbar {
             #if os(iOS)
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -357,7 +326,7 @@ public struct ReciterDetailView: View {
         }
         .fileImporter(
             isPresented: $showUploadFileImporter,
-            allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .aiff],
+            allowedContentTypes: BayaanUploadMetadataOptions.importContentTypes,
             allowsMultipleSelection: true
         ) { result in
             handleImportedAudioFiles(result)
@@ -478,15 +447,7 @@ public struct ReciterDetailView: View {
             .accessibilityIdentifier("reciter_share_button")
 
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    isSearchActive.toggle()
-                    if isSearchActive {
-                        isSearchFieldFocused = true
-                    } else {
-                        searchText = ""
-                        isSearchFieldFocused = false
-                    }
-                }
+                toggleSearch()
             } label: {
                 M5FeatherIconView(
                     isSearchActive ? .x : .search,
@@ -494,16 +455,48 @@ public struct ReciterDetailView: View {
                     color: theme.text
                 )
             }
-            .accessibilityLabel(
-                BayaanLocalizedText.t(
-                    engine,
-                    "player:reciterProfile.searchPlaceholder",
-                    language: language,
-                    en: "Search surahs",
-                    ar: "ابحث في السور"
-                )
-            )
+            .accessibilityLabel(searchButtonLabel)
             .accessibilityIdentifier("reciter_search_button")
+        }
+    }
+
+    private var searchButtonLabel: String {
+        if isSearchActive {
+            return BayaanLocalizedText.t(
+                engine,
+                "common:actions.cancel",
+                language: language,
+                en: "Cancel",
+                ar: "إلغاء"
+            )
+        }
+        return BayaanLocalizedText.t(
+            engine,
+            "player:reciterProfile.searchPlaceholder",
+            language: language,
+            en: "Search surahs",
+            ar: "ابحث في السور"
+        )
+    }
+
+    private func toggleSearch() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSearchActive.toggle()
+            if isSearchActive {
+                let tab = ReciterTabs.searchTab(
+                    selected: selectedTabIndex,
+                    lastRewayat: lastRewayatTabIndex,
+                    rewayatCount: sortedRewayat.count
+                )
+                returnsToUploads = tab != selectedTabIndex
+                selectedTabIndex = tab
+                isSearchFieldFocused = true
+            } else {
+                searchText = ""
+                isSearchFieldFocused = false
+                if returnsToUploads { selectedTabIndex = 0 }
+                returnsToUploads = false
+            }
         }
     }
 
@@ -603,47 +596,196 @@ public struct ReciterDetailView: View {
         .padding(.horizontal, BayaanScale.ms(20))
         .padding(.top, BayaanScale.ms(8))
         .padding(.bottom, BayaanScale.ms(4))
+        .background(theme.background)
+        // The field takes focus only once it is on screen. With text in it, the page is being returned to.
+        .onAppear {
+            if searchText.isEmpty { isSearchFieldFocused = true }
+        }
+    }
+
+    // MARK: - Page Layout
+
+    private func pageLayout(_ page: GeometryProxy) -> some View {
+        let width = max(320, page.size.width)
+        let isTablet = BayaanScale.isTablet || sizeClass == .regular || width >= Self.tableColumnsMinWidth
+        let usesHeroColumn = width >= Self.pinnedHeroMinWidth && !isSearchActive
+
+        return Group {
+            if usesHeroColumn {
+                HStack(alignment: .top, spacing: 0) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        tabletHeroView(viewportWidth: width, layout: .column)
+                    }
+                    .frame(width: 448)
+                    .background(theme.background)
+
+                    Divider()
+                        .overlay(theme.border.opacity(0.12))
+
+                    contentScrollView(
+                        page: page,
+                        viewportWidth: max(320, width - 448),
+                        isTablet: true,
+                        includeHero: false
+                    )
+                    .frame(maxWidth: .infinity)
+                    .background(theme.background)
+                }
+            } else {
+                contentScrollView(
+                    page: page,
+                    viewportWidth: width,
+                    isTablet: isTablet,
+                    includeHero: !isSearchActive
+                )
+                .background(theme.background.ignoresSafeArea())
+            }
+        }
+        .background(theme.background.ignoresSafeArea())
+        .coordinateSpace(name: Self.pageSpace)
+    }
+
+    private func contentScrollView(
+        page: GeometryProxy,
+        viewportWidth: CGFloat,
+        isTablet: Bool,
+        includeHero: Bool
+    ) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView(.vertical, showsIndicators: false) {
+                contentColumn(
+                    page: page,
+                    viewportWidth: viewportWidth,
+                    isTablet: isTablet,
+                    includeHero: includeHero
+                )
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if isSearchActive {
+                    inlineSearchBar
+                }
+            }
+            .onChange(of: selectedTabIndex) { _, _ in
+                if isHeaderPinned || isSearchActive { scroll.scrollTo(Self.contentTopId, anchor: .top) }
+            }
+            .onChange(of: isSearchActive) { _, isActive in
+                if isActive { scroll.scrollTo(Self.contentTopId, anchor: .top) }
+            }
+        }
     }
 
     // MARK: - Main Content Column
 
-    @ViewBuilder
     private func contentColumn(
+        page: GeometryProxy,
         viewportWidth: CGFloat,
         isTablet: Bool,
-        tableColumns: Bool,
         includeHero: Bool
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if isSearchActive {
-                inlineSearchBar
+        let tableColumns = page.size.width >= Self.tableColumnsMinWidth
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if includeHero {
+                heroSection(viewportWidth: viewportWidth, isTablet: isTablet)
             }
 
-            if includeHero {
-                if isTablet {
-                    tabletHeroView(viewportWidth: viewportWidth, layout: .row)
-                } else {
-                    phoneReciterHeader
-                    phoneActionButtons
-                        .padding(.horizontal, BayaanScale.ms(20))
-                        .padding(.top, BayaanScale.ms(16))
-                        .padding(.bottom, BayaanScale.ms(10))
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    tabContent(page: page, isTablet: isTablet, tableColumns: tableColumns)
+                } header: {
+                    pinnedHeader(tableColumns: tableColumns)
                 }
             }
+            .id(Self.contentTopId)
+        }
+    }
 
+    @ViewBuilder
+    private func heroSection(viewportWidth: CGFloat, isTablet: Bool) -> some View {
+        if isTablet {
+            tabletHeroView(viewportWidth: viewportWidth, layout: .row)
+        } else {
+            phoneReciterHeader
+            phoneActionButtons
+                .padding(.horizontal, BayaanScale.ms(20))
+                .padding(.top, BayaanScale.ms(16))
+                .padding(.bottom, BayaanScale.ms(10))
+        }
+    }
+
+    /// Tabs, controls and the table's column labels, which stay at the top while the list scrolls under them.
+    private func pinnedHeader(tableColumns: Bool) -> some View {
+        let space = Self.pageSpace
+        let showsTableHeader = tableColumns
+            && viewMode == .list
+            && !isUploadsTab
+            && !cachedFilteredSurahIds.isEmpty
+
+        return VStack(alignment: .leading, spacing: 0) {
             // RewayatTabBar (`forceLTR`: Tab 0 = My Uploads, Tabs 1..N = Rust-sorted rewayat)
             rewayatTabBar
 
             // Controls Bar (Asc / Desc / Rev + Loved Heart Filter + Grid/List toggle)
-            controlsBar
+            if !isSearchActive {
+                controlsBar
+            }
 
+            if showsTableHeader {
+                SurahTableHeaderView(horizontalInset: 18)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.background)
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.frame(in: .named(space)).minY <= 1
+        } action: { isPinned in
+            isHeaderPinned = isPinned
+        }
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.height
+        } action: { height in
+            pinnedHeaderHeight = height
+        }
+    }
+
+    private func tabContent(page: GeometryProxy, isTablet: Bool, tableColumns: Bool) -> some View {
+        // Tall enough that a short tab leaves the header pinned, as in RN. Search has no hero to keep away.
+        let minHeight = isSearchActive ? page.size.height / 2 : max(0, page.size.height - pinnedHeaderHeight)
+
+        return Group {
             if isUploadsTab {
                 uploadsTabContent(isTablet: isTablet)
             } else {
-                surahContent(viewportWidth: viewportWidth, isTablet: isTablet, tableColumns: tableColumns)
+                surahContent(isTablet: isTablet, tableColumns: tableColumns)
             }
         }
         .padding(.bottom, 112)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
+        .modifier(
+            ReciterTabSwipeModifier(
+                page: page,
+                selectedIndex: selectedTabIndex,
+                rewayatCount: sortedRewayat.count,
+                tapGuard: swipeTapGuard,
+                onSelect: { selectTab($0) }
+            )
+        )
+    }
+
+    private func selectTab(_ index: Int) {
+        returnsToUploads = false
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            selectedTabIndex = index
+        }
+        persistSelectedRewayatTab(index: index)
+    }
+
+    /// Plays from a row or card, unless the touch was a swipe between tabs, and puts the keyboard away.
+    private func playFromTap(_ play: () -> Void) {
+        guard swipeTapGuard.allowsTap() else { return }
+        isSearchFieldFocused = false
+        play()
     }
 
     // MARK: - Phone `ReciterHeader` (`ReciterHeader/index.tsx` 1:1 — Flat Solid Background, ZERO Gradient/Blur!)
@@ -1109,19 +1251,34 @@ public struct ReciterDetailView: View {
     }
 
     private var rewayatTabBar: some View {
+        ScrollViewReader { proxy in
+            rewayatTabStrip
+                .onAppear { proxy.scrollTo(selectedTabIndex, anchor: .center) }
+                .onChange(of: selectedTabIndex) { _, index in
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        proxy.scrollTo(index, anchor: .center)
+                    }
+                }
+                .onChange(of: sortedRewayat) { _, _ in
+                    // The new tabs are laid out only after this update.
+                    Task { @MainActor in
+                        proxy.scrollTo(selectedTabIndex, anchor: .center)
+                    }
+                }
+        }
+        // My Uploads stays leftmost in Arabic, as in RN (`forceLTR`).
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reciter_rewayat_tab_bar")
+    }
+
+    private var rewayatTabStrip: some View {
         let myUploadsTitle = BayaanLocalizedText.t(
             engine,
             "player:reciterProfile.myUploads",
             language: language,
             en: "My Uploads",
             ar: "تلاواتي"
-        )
-        let rewayatInfoTitle = BayaanLocalizedText.t(
-            engine,
-            "sheets:rewayatInfo.title",
-            language: language,
-            en: "About Rewayat",
-            ar: "عن الروايات"
         )
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: BayaanScale.ms(4)) {
@@ -1139,44 +1296,48 @@ public struct ReciterDetailView: View {
                         title: localizedRewayatTabTitle(rew),
                         accessibilityId: "reciter_tab_\(rew.id)"
                     )
-                    .contextMenu {
-                        if let sheetCoordinator, !sortedRewayat.isEmpty {
-                            Button {
-                                sheetCoordinator.present(
-                                    .rewayatInfo(
-                                        rewayat: sortedRewayat,
-                                        selectedId: activeRewayat?.id,
-                                        onSelect: { selectedId in
-                                            if let matchIdx = sortedRewayat.firstIndex(where: { $0.id == selectedId }) {
-                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                                    selectedTabIndex = matchIdx + 1
-                                                }
-                                                persistSelectedRewayatTab(index: matchIdx + 1)
-                                            }
-                                        }
-                                    )
-                                )
-                            } label: {
-                                Label(rewayatInfoTitle, systemImage: "info.circle")
-                            }
-                        }
-                    }
+                    .contextMenu { rewayatInfoMenu }
                 }
             }
             .padding(.horizontal, BayaanScale.ms(16))
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("reciter_rewayat_tab_bar")
+    }
+
+    @ViewBuilder
+    private var rewayatInfoMenu: some View {
+        if let sheetCoordinator, !sortedRewayat.isEmpty {
+            Button {
+                sheetCoordinator.present(
+                    .rewayatInfo(
+                        rewayat: sortedRewayat,
+                        selectedId: activeRewayat?.id,
+                        onSelect: { selectedId in
+                            if let matchIdx = sortedRewayat.firstIndex(where: { $0.id == selectedId }) {
+                                selectTab(matchIdx + 1)
+                            }
+                        }
+                    )
+                )
+            } label: {
+                Label(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "sheets:rewayatInfo.title",
+                        language: language,
+                        en: "About Rewayat",
+                        ar: "عن الروايات"
+                    ),
+                    systemImage: "info.circle"
+                )
+            }
+        }
     }
 
     private func rewayatTabItem(index: Int, title: String, accessibilityId: String) -> some View {
         let isSelected = selectedTabIndex == index
 
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                selectedTabIndex = index
-            }
-            persistSelectedRewayatTab(index: index)
+            selectTab(index)
         } label: {
             ZStack {
                 Text(title)
@@ -1219,6 +1380,7 @@ public struct ReciterDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityId)
+        .id(index)
     }
 
     // MARK: - Controls Bar (`h: ms(40)` — Asc/Desc/Rev text-only + Loved Heart Filter + Grid/List Toggle)
@@ -1334,7 +1496,7 @@ public struct ReciterDetailView: View {
     // MARK: - Surah Content (Rust `buildSurahListItems` + `SurahItemRowView` / `SurahGridCardView`)
 
     @ViewBuilder
-    private func surahContent(viewportWidth: CGFloat, isTablet: Bool, tableColumns: Bool) -> some View {
+    private func surahContent(isTablet: Bool, tableColumns: Bool) -> some View {
         let ids = cachedFilteredSurahIds
         let lookup = cachedSurahById
         let built = cachedBuiltList
@@ -1350,15 +1512,18 @@ public struct ReciterDetailView: View {
             rewayatId: activeRewayat?.id
         )
 
+        // The heart is hidden while searching, so there an empty list is a search without matches.
+        let showsLovedEmpty = lovedOnlyFilter && !isSearchActive
+
         if ids.isEmpty {
             VStack(spacing: BayaanScale.ms(8)) {
                 M5FeatherIconView(
-                    lovedOnlyFilter ? .heart : .search,
+                    showsLovedEmpty ? .heart : .search,
                     size: BayaanScale.ms(32),
                     color: theme.textSecondary.opacity(0.28)
                 )
                 Text(
-                    lovedOnlyFilter
+                    showsLovedEmpty
                         ? BayaanLocalizedText.t(
                             engine,
                             "collection:collectionScreen.empty.loved",
@@ -1405,18 +1570,14 @@ public struct ReciterDetailView: View {
                         isDownloaded: status.isDownloaded,
                         isDownloading: status.isDownloading,
                         downloadProgress: status.downloadProgress,
-                        onTap: { playSurah(surah, orderedSurahs: orderedSurahs) },
-                        onPlayAudio: { playSurah(surah, orderedSurahs: orderedSurahs) },
+                        onTap: { playFromTap { playSurah(surah, orderedSurahs: orderedSurahs) } },
+                        onPlayAudio: { playFromTap { playSurah(surah, orderedSurahs: orderedSurahs) } },
                         optionsMenu: surahOptionsMenu(surah, status: status, orderedSurahs: orderedSurahs)
                     )
                 }
             }
             .padding(.horizontal, BayaanScale.ms(16))
         } else {
-            if tableColumns {
-                SurahTableHeaderView(horizontalInset: 18)
-            }
-
             LazyVStack(alignment: .leading, spacing: BayaanScale.ms(4)) {
                 ForEach(built.items) { row in
                     switch row {
@@ -1520,7 +1681,7 @@ public struct ReciterDetailView: View {
             tableColumns: tableColumns,
             horizontalInset: tableColumns ? 18 : BayaanScale.ms(12),
             accessibilityIdPrefix: "reciter_surah_row",
-            onPress: { playSurah(surah, orderedSurahs: orderedSurahs) }
+            onPress: { playFromTap { playSurah(surah, orderedSurahs: orderedSurahs) } }
         ) {
             ReciterSurahMenuButtons(items: options())
         }
@@ -1800,7 +1961,7 @@ public struct ReciterDetailView: View {
             engine: engine,
             player: player,
             menu: uploadOptionsMenu(upload, allUploads: allUploads),
-            onPlay: { playUpload(upload, in: allUploads) },
+            onPlay: { playFromTap { playUpload(upload, in: allUploads) } },
             onPhoneOptions: sheetCoordinator == nil
                 ? nil
                 : { presentUploadOptions(upload, allUploads: allUploads) }
@@ -1814,7 +1975,7 @@ public struct ReciterDetailView: View {
             engine: engine,
             player: player,
             menu: uploadOptionsMenu(upload, allUploads: allUploads),
-            onPlay: { playUpload(upload, in: allUploads) }
+            onPlay: { playFromTap { playUpload(upload, in: allUploads) } }
         )
     }
 
