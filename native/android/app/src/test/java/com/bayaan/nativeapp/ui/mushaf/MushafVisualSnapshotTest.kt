@@ -207,7 +207,6 @@ class MushafVisualSnapshotTest {
                             activePlayingVerses = emptySet(), // @ai
                             selectedVerseKeys = emptySet(),
                             searchHighlightedVerse = null,
-                            searchHighlightedWordPosition = null,
                             highlightsByVerse = emptyMap(),
                             bookmarkedVerses = setOf(VerseKey(1, 5)),
                             arabicTextWeight = MushafTextWeight.NORMAL,
@@ -278,7 +277,6 @@ class MushafVisualSnapshotTest {
                             activePlayingVerses = setOf(VerseKey(2, 255)), // @ai
                             selectedVerseKeys = emptySet(),
                             searchHighlightedVerse = null,
-                            searchHighlightedWordPosition = null,
                             highlightsByVerse = emptyMap(),
                             bookmarkedVerses = emptySet(),
                             arabicTextWeight = MushafTextWeight.NORMAL,
@@ -360,7 +358,6 @@ class MushafVisualSnapshotTest {
                         activePlayingVerses = emptySet(), // @ai
                         selectedVerseKeys = emptySet(),
                         searchHighlightedVerse = null,
-                        searchHighlightedWordPosition = null,
                         highlightsByVerse = highlights,
                         bookmarkedVerses = setOf(VerseKey(2, 256)),
                         arabicTextWeight = MushafTextWeight.NORMAL,
@@ -405,7 +402,6 @@ class MushafVisualSnapshotTest {
                         activePlayingVerses = emptySet(), // @ai
                         selectedVerseKeys = emptySet(),
                         searchHighlightedVerse = null,
-                        searchHighlightedWordPosition = null,
                         highlightsByVerse = emptyMap(),
                         bookmarkedVerses = setOf(VerseKey(1, 1)),
                         arabicTextWeight = MushafTextWeight.NORMAL,

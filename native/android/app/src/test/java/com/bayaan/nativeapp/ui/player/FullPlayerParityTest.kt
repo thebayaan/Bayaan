@@ -1,0 +1,598 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.player
+
+import android.app.Application
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiAudioNoticeKind
+import com.bayaan.core.ffi.FfiAudioNoticePreset
+import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.AmbientSound
+import com.bayaan.nativeapp.core.AudioNotice
+import com.bayaan.nativeapp.core.MiniPlayerState
+import com.bayaan.nativeapp.core.PlayerActions
+import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.RepeatStudioUiState
+import com.bayaan.nativeapp.core.RustBayaanRepository
+import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.core.model.RepeatMode
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.i18n.BayaanLocalizationController
+import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
+import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
+import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
+import com.bayaan.nativeapp.ui.theme.BayaanTheme
+import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
+import com.bayaan.nativeapp.ui.uploads.UserUpload
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** What the full player, mini player, dock and queue do that the React Native player does. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-xxhdpi")
+class FullPlayerParityTest {
+
+    @Rule
+    @JvmField
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Rule
+    @JvmField
+    val composeRule = createComposeRule()
+
+    private fun withEngine(
+        language: LanguageCode = LanguageCode.EN,
+        block: (UniFfiBayaanNativeEngine, BayaanLocalizationController) -> Unit,
+    ) {
+        val dir = tempFolder.newFolder()
+        val raw = BayaanEngine.openFast(
+            assetsDir = dir.absolutePath,
+            userDbPath = File(dir, "user.db").absolutePath,
+            initialLanguage = if (language == LanguageCode.AR) FfiLanguageCode.AR else FfiLanguageCode.EN,
+            memoryTier = FfiMemoryTier.STANDARD4_GB,
+        )
+        UniFfiBayaanNativeEngine(initialEngine = raw, assetsRootDir = dir).use { engine ->
+            block(engine, BayaanLocalizationController(UniFfiRustI18nBridge { engine.engine }, language))
+        }
+    }
+
+    @Composable
+    private fun Shell(
+        engine: UniFfiBayaanNativeEngine,
+        i18n: BayaanLocalizationController,
+        repository: RustBayaanRepository? = null,
+        shell: PlayerShell = PlayerShell(),
+        content: @Composable () -> Unit,
+    ) {
+        val catalog = ReadingThemeCatalog.fromFfi(engine.getReadingThemes())
+        CompositionLocalProvider(
+            LocalBayaanRepository provides repository,
+            LocalPlayerEngine provides engine.engine,
+            LocalPlayerShell provides shell,
+        ) {
+            BayaanLocalizationProvider(controller = i18n) {
+                BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog, content = content)
+            }
+        }
+    }
+
+    private fun track(surah: Int?, id: String = "r:w:$surah", reciterId: String? = "r") = AudioTrack(
+        id = id,
+        source = AudioSourceKind.MAIN,
+        title = "Track $surah",
+        subtitle = "",
+        artist = "Reciter",
+        url = "https://example.com/$surah.mp3",
+        durationMs = 600_000L,
+        surah = surah,
+        reciterId = reciterId,
+        rewayahId = "hafs",
+    )
+
+    private fun playing(vararg tracks: AudioTrack, index: Int = 0) = PlayerUiState(
+        activeSource = AudioSourceKind.MAIN,
+        status = PlaybackStatus.PLAYING,
+        currentTrack = tracks[index],
+        queue = tracks.toList(),
+        queueIndex = index,
+        positionMs = 120_000L,
+        durationMs = 600_000L,
+    )
+
+    // ── Transport and control buttons ────────────────────────────────────────
+
+    @Test
+    fun previousRestartsTheFirstTrackWhileItPlays() = withEngine { engine, i18n ->
+        var presses = 0
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlayerTransportControls(playing(track(2)), PlayerActions(onSkipPrevious = { presses += 1 }))
+            }
+        }
+        composeRule.onNodeWithContentDescription("Previous").assertIsEnabled().performClick()
+        assertEquals(1, presses)
+    }
+
+    @Test
+    fun repeatAndTogglesTellTheirState() = withEngine { engine, i18n ->
+        var state by mutableStateOf(playing(track(2)).copy(repeatMode = RepeatMode.ONE))
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(state, PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.onNodeWithContentDescription("Repeat").assert(hasStateDescription("One"))
+        composeRule.onNodeWithContentDescription("Ambient Sounds").assertIsNotSelected()
+        state = state.copy(
+            repeatMode = RepeatMode.OFF,
+            ambient = state.ambient.copy(
+                sound = AmbientSound.RAIN,
+                isEnabled = true,
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Repeat").assert(hasStateDescription("Off"))
+        composeRule.onNodeWithContentDescription("Ambient Sounds").assertIsSelected()
+    }
+
+    @Test
+    fun followAlongWithoutTimingsExplainsItself() = withEngine { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.onNodeWithContentDescription("Follow along").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Verse-by-verse playback is not supported", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun speedLabelsUseTheTranslatedSign() = withEngine(LanguageCode.AR) { _, i18n ->
+        val strings = i18n.strings.value
+        assertEquals("\u0661\u066B\u0662\u0665\u00D7", PlaybackSpeed.label(1.25f, LanguageCode.AR, strings))
+    }
+
+    @Test
+    fun repeatOpensOnTheChosenVerseNotTheRunningRange() = withEngine { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                RepeatStudioSheet(
+                    surahId = 2,
+                    currentAyah = 10,
+                    currentRate = 1f,
+                    repeatStudio = RepeatStudioUiState(isActive = true, surah = 2, fromAyah = 10, toAyah = 12),
+                    activeSource = AudioSourceKind.MAIN,
+                    rewayatId = "hafs",
+                    mushafRewayah = RewayahId.HAFS,
+                    onStart = { _, _ -> },
+                    onStop = {},
+                    onDismiss = {},
+                    seedAyah = 50,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2:50", substring = true).assertExists()
+    }
+
+    // ── Mini player and dock ─────────────────────────────────────────────────
+
+    @Test
+    fun aStalledStreamShowsProgressAndStillPauses() = withEngine { engine, i18n ->
+        val stalled = MiniPlayerState(isVisible = true, title = "Al-Baqarah", artist = "Reciter", isBuffering = true)
+        var docked by mutableStateOf(false)
+        var presses = 0
+        val actions = PlayerActions(onTogglePlayPause = { presses += 1 })
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                if (docked) {
+                    TabletDockedPlayer(state = stalled, actions = actions, labelled = false)
+                } else {
+                    MiniPlayerBar(state = stalled, actions = actions)
+                }
+            }
+        }
+        listOf(false, true).forEachIndexed { index, isDocked ->
+            docked = isDocked
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Pause")
+                .assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+                .performClick()
+            assertEquals(index + 1, presses)
+            composeRule.onNodeWithContentDescription("Al-Baqarah, Reciter").assert(
+                SemanticsMatcher("opens the full player") {
+                    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Opens the full player"
+                },
+            )
+        }
+    }
+
+    // ── Queue ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun theCurrentRowRestartsOnlyAfterTheQueueEnded() = withEngine { engine, i18n ->
+        val selected = mutableListOf<Int>()
+        var state by mutableStateOf(playing(track(1), track(2), track(3), index = 1))
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlayerQueueList(state, PlayerActions(onSelectQueueItem = { selected += it }), PaddingValues())
+            }
+        }
+        composeRule.onNodeWithTag("player_queue_row_1").assertHasNoClickAction()
+        composeRule.onNodeWithTag("player_queue_row_2").performClick()
+        state = state.copy(status = PlaybackStatus.ENDED)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_queue_row_1").assertHasClickAction().performClick()
+        assertEquals(listOf(2, 1), selected)
+    }
+
+    @Test
+    fun onlyUpNextRowsMoveAndTalkBackCanMoveThem() = withEngine { engine, i18n ->
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val state = playing(track(1), track(2), track(3), track(4), index = 1)
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlayerQueueList(state, PlayerActions(onMoveQueueItem = { a, b -> moves += a to b }), PaddingValues())
+            }
+        }
+        composeRule.onNodeWithTag("player_queue_handle_0", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_queue_handle_1", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_queue_handle_2", useUnmergedTree = true).assertExists()
+        fun actionsOf(row: Int) = composeRule.onNodeWithTag("player_queue_row_$row").fetchSemanticsNode()
+            .config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals(listOf("Move down"), actionsOf(2).map { it.label })
+        val up = actionsOf(3).single()
+        assertEquals("Move up", up.label)
+        composeRule.runOnUiThread { up.action() }
+        assertEquals(listOf(3 to 2), moves)
+    }
+
+    @Test
+    fun touchingTheHandleNeitherPlaysTheRowNorOpensItsMenu() = withEngine { engine, i18n ->
+        val selected = mutableListOf<Int>()
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val actions = PlayerActions(onSelectQueueItem = { selected += it }, onMoveQueueItem = { a, b -> moves += a to b })
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlayerQueueList(playing(track(1), track(2), track(3)), actions, PaddingValues(), isTablet = true)
+            }
+        }
+        composeRule.waitForIdle()
+        // A lifted row keeps asking for frames.
+        composeRule.mainClock.autoAdvance = false
+        val handle = composeRule.onNodeWithTag("player_queue_handle_1", useUnmergedTree = true)
+        handle.performTouchInput { down(center); up() }
+        composeRule.mainClock.advanceTimeBy(500L)
+        assertEquals(emptyList<Int>(), selected)
+
+        handle.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.onNodeWithTag("bayaan_dropdown_item_play_next").assertDoesNotExist()
+        composeRule.onNodeWithTag("bayaan_dropdown_item_play_now").assertDoesNotExist()
+        handle.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(500L)
+        assertEquals(emptyList<Int>(), selected)
+        assertEquals(emptyList<Pair<Int, Int>>(), moves)
+    }
+
+    @Test
+    fun theCallerLearnsWhetherTheQueueIsShown() = withEngine { engine, i18n ->
+        var isQueueShown by mutableStateOf(false)
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(
+                    playing(track(2)),
+                    PlayerActions(),
+                    onDismiss = {},
+                    startWithQueue = isQueueShown,
+                    onQueueShownChange = { isQueueShown = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertFalse(isQueueShown)
+        composeRule.onNodeWithContentDescription("Queue").performClick()
+        composeRule.waitForIdle()
+        assertTrue(isQueueShown)
+        composeRule.onNodeWithTag("player_queue_row_0").assertExists()
+        composeRule.onNodeWithContentDescription("Queue").performClick()
+        composeRule.waitForIdle()
+        assertFalse(isQueueShown)
+        composeRule.onNodeWithTag("player_queue_row_0").assertDoesNotExist()
+    }
+
+    @Test
+    fun rowsNumberTheSurahAndUseTheAppLanguage() = withEngine(LanguageCode.AR) { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) { PlayerQueueList(playing(track(18)), PlayerActions(), PaddingValues()) }
+        }
+        composeRule.onNodeWithText("١٨. الكهف", substring = true).assertExists()
+    }
+
+    @Test
+    fun theTabletQueueShufflesFoldsPlayedAndHasARowMenu() = withEngine { engine, i18n ->
+        var shuffles = 0
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val actions = PlayerActions(onShuffleUpNext = { shuffles += 1 }, onMoveQueueItem = { a, b -> moves += a to b })
+        var state by mutableStateOf(playing(track(1), track(2), track(3), track(4), track(5), index = 1))
+        composeRule.setContent {
+            Shell(engine, i18n) { PlayerQueueList(state, actions, PaddingValues(), isTablet = true) }
+        }
+        composeRule.onNodeWithTag("player_queue_row_0").assertDoesNotExist()
+        composeRule.onNodeWithText("Played (1)").performClick()
+        composeRule.onNodeWithTag("player_queue_row_0").assertExists()
+        composeRule.onNodeWithText("Shuffle").performClick()
+        assertEquals(1, shuffles)
+        composeRule.onNodeWithTag("player_queue_row_3").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("bayaan_dropdown_item_play_next").performClick()
+        assertEquals(listOf(3 to 2), moves)
+        state = playing(track(1))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nothing up next").assertExists()
+        composeRule.onNodeWithText("Shuffle").assertIsNotEnabled()
+    }
+
+    // ── Notices ──────────────────────────────────────────────────────────────
+
+    private fun notice(kind: FfiAudioNoticeKind, rewayah: RewayahId? = null, emittedAtMs: Long = 0L) = AudioNotice(
+        kind = kind,
+        preset = FfiAudioNoticePreset.ERROR,
+        title = "Couldn't play this recitation",
+        message = "Check your internet connection and try again.",
+        rewayah = rewayah,
+        dedupeKey = "k",
+        emittedAtMs = emittedAtMs,
+    )
+
+    @Test
+    fun noticesAreInTheAppLanguage() = withEngine(LanguageCode.AR) { _, i18n ->
+        val strings = i18n.strings.value
+        val failure = playbackNoticeText(notice(FfiAudioNoticeKind.PLAYBACK_FAILURE), false, strings)
+        assertEquals("تعذّر تشغيل هذه التلاوة", failure.first)
+        FfiAudioNoticeKind.entries.forEach { kind ->
+            val (title, message) = playbackNoticeText(notice(kind, RewayahId.WARSH), true, strings)
+            assertFalse("$kind: $title", title.any { it in 'a'..'z' })
+            assertFalse("$kind: $message", message.orEmpty().any { it in 'a'..'z' })
+        }
+    }
+
+    @Test
+    fun aFailureOfEarlierPlaybackIsDroppedAndNotShown() = withEngine { engine, i18n ->
+        var dismissed = 0
+        val old = notice(FfiAudioNoticeKind.PLAYBACK_FAILURE, emittedAtMs = System.currentTimeMillis() - 60_000L)
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlaybackFailureNotice(
+                    state = playing(track(2)).copy(playbackFailureNotice = old, playbackFailureCount = 1),
+                    onRetry = {},
+                    onDismissFailure = { dismissed += 1 },
+                    onDismissNotice = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+        composeRule.onNodeWithText("Couldn't play this recitation").assertDoesNotExist()
+    }
+
+    @Test
+    fun retryIsOfferedOnlyWhilePlaybackIsInError() = withEngine { engine, i18n ->
+        composeRule.mainClock.autoAdvance = false
+        var state by mutableStateOf(
+            playing(track(2)).copy(
+                status = PlaybackStatus.ERROR,
+                playbackFailureNotice = notice(FfiAudioNoticeKind.PLAYBACK_FAILURE),
+                playbackFailureCount = 1,
+            ),
+        )
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlaybackFailureNotice(state, onRetry = {}, onDismissFailure = {}, onDismissNotice = {})
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithText("Retry").assertExists()
+        composeRule.runOnUiThread {
+            state = state.copy(status = PlaybackStatus.PLAYING)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoticeWhoseWordingChangesStillGoesAway() = withEngine { engine, i18n ->
+        composeRule.mainClock.autoAdvance = false
+        var dismissed = 0
+        val state = playing(track(2)).copy(activeNotice = notice(FfiAudioNoticeKind.MUSHAF_UNTRACKED_SURAH))
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                PlaybackFailureNotice(
+                    state,
+                    onRetry = {},
+                    onDismissFailure = {},
+                    onDismissNotice = { dismissed += 1 },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.onNodeWithText("Verse tracking unavailable").assertExists()
+        composeRule.runOnUiThread { i18n.setLanguage(LanguageCode.AR) }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.onNodeWithText("تتبّع الآيات غير متاح").assertExists()
+        composeRule.mainClock.advanceTimeBy(4_000L)
+        composeRule.onNodeWithText("تتبّع الآيات غير متاح").assertDoesNotExist()
+        assertEquals(1, dismissed)
+    }
+
+    // ── Uploads, love and the reciter ────────────────────────────────────────
+
+    @Test
+    fun anUntaggedUploadOffersToEditItsDetails() = withEngine { engine, i18n ->
+        engine.engine.upsertUserUpload(
+            UserUpload(
+                id = "u1",
+                localPath = "u1.mp3",
+                originalFilename = "lesson.mp3",
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+            ).toFfi(),
+        )
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(
+                    playing(track(null, id = "upload-u1", reciterId = null)),
+                    PlayerActions(),
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Tag this recitation to see surah text and details").assertIsDisplayed()
+        composeRule.waitUntil(5_000L) {
+            runCatching { composeRule.onNodeWithText("Edit Details").assertExists() }.isSuccess
+        }
+        composeRule.onNodeWithContentDescription("Love").assertDoesNotExist()
+    }
+
+    @Test
+    fun theHeartOnAnUploadLovesTheUpload() = withEngine { engine, i18n ->
+        RustBayaanRepository(nativeEngine = engine, ioDispatcher = Dispatchers.Unconfined).use { repository ->
+            composeRule.setContent {
+                Shell(engine, i18n) {
+                    CompositionLocalProvider(LocalBayaanRepository provides repository) {
+                        FullPlayerSheet(playing(track(36, id = "upload-u1")), PlayerActions(), onDismiss = {})
+                    }
+                }
+            }
+            composeRule.onNodeWithContentDescription("Love").assertIsNotSelected().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Love").assertIsSelected()
+            val saved = runBlocking { repository.listFavoriteSurahs() }.single()
+            assertEquals("u1", saved.userRecitationId)
+            assertTrue(saved.rewayatId.isNullOrEmpty())
+        }
+    }
+
+    @Test
+    fun theTrackRowOpensTheReciterAndClosesThePlayer() = withEngine { engine, i18n ->
+        val opened = mutableListOf<String>()
+        var dismissals = 0
+        composeRule.setContent {
+            Shell(engine, i18n, shell = PlayerShell(openReciter = { opened += it })) {
+                FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = { dismissals += 1 })
+            }
+        }
+        composeRule.onNodeWithTag("player_track_reciter").performClick()
+        assertEquals(listOf("r"), opened)
+        assertEquals(1, dismissals)
+    }
+
+    // ── The surface itself ───────────────────────────────────────────────────
+
+    @Test
+    fun touchesDoNotReachTheScreenBehind() = withEngine { engine, i18n ->
+        var behind = 0
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().clickable { behind += 1 })
+                    FullPlayerSheet(
+                        playing(track(null, id = "adhkar-1", reciterId = null)),
+                        PlayerActions(),
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("player_surface").performTouchInput { down(center); up() }
+        assertEquals(0, behind)
+    }
+
+    @Test
+    fun draggingTheHeaderDownClosesThePlayer() = withEngine { engine, i18n ->
+        var dismissals = 0
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = { dismissals += 1 })
+            }
+        }
+        composeRule.onNodeWithTag("player_header").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 1_600f, durationMillis = 200L)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun thePlayerClosesWhenNothingIsLoaded() = withEngine { engine, i18n ->
+        var dismissals = 0
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(PlayerUiState(), PlayerActions(), onDismiss = { dismissals += 1 }) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-xhdpi")
+    fun aPortraitTabletKeepsItsControlsAndHasPanes() = withEngine { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.onNodeWithTag("player_pane_reciters").assertExists()
+        composeRule.onNodeWithTag("player_pane_queue").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("player_queue_row_0").assertExists()
+        composeRule.onNodeWithTag("player_pane_text").performClick().assertIsSelected()
+        assertTrue(
+            composeRule.onNodeWithTag("player_header").fetchSemanticsNode().boundsInRoot.width <=
+                with(composeRule.density) { ReadingColumnMaxWidth.toPx() } + 1f,
+        )
+    }
+}

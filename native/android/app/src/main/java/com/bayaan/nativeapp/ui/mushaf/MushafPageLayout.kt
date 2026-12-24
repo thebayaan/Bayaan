@@ -1,0 +1,158 @@
+package com.bayaan.nativeapp.ui.mushaf
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
+import com.bayaan.core.ffi.FfiPageDecorations
+import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.i18n.BayaanStrings
+
+internal const val LINES_PER_PAGE = 15
+
+/** Lines of a page: the opening spread has 8, every other page 15. */
+internal fun mushafLineCount(pageNumber: Int): Int = if (pageNumber <= 2) 8 else LINES_PER_PAGE
+
+/** Widest page of a facing spread, and of one page on a landscape tablet. */
+internal val MaxSpreadPageWidth = 640.dp
+
+/** Widest single page on a portrait tablet. */
+private val MaxSinglePageWidth = 720.dp
+
+/** Gap between the two pages of a spread. */
+internal val SpreadGap = 12.dp
+
+/** Height of the reader's top and bottom bars, without the system insets. */
+private val ChromeBarHeight = 60.dp
+
+/** Size and gutters of one mushaf page (`components/mushaf/constants.ts:getMushafLayout`). */
+@Immutable
+internal data class MushafPageMetrics(
+    val pageWidth: Dp,
+    /** Null: the page fills the height it is given. Otherwise it is taller than the screen. */
+    val pageHeight: Dp?,
+    val padTop: Dp,
+    val padBottom: Dp,
+    /** Side padding between the paper and the canvas. */
+    val padSide: Dp,
+) {
+    val labelTop: Dp get() = padTop - 30.dp
+    val pageNumberBottom: Dp get() = padBottom - 36.dp
+}
+
+/** A phone held sideways: the page is wider than it can show, so it scrolls. */
+internal fun isPhoneLandscapeWindow(windowWidthDp: Int, windowHeightDp: Int, isTablet: Boolean): Boolean =
+    !isTablet && windowWidthDp >= windowHeightDp
+
+/**
+ * @param width room for the page; for a spread, one half of it
+ * @param height height of the window's reader, not of a scrolled page
+ * @param isLandscape the window is wider than tall
+ * @param continuousLines lines of a page of the vertical scroll, which has no gutters; else null
+ */
+internal fun mushafPageMetrics(
+    width: Dp,
+    height: Dp,
+    isTablet: Boolean,
+    isLandscape: Boolean,
+    isSpreadPane: Boolean,
+    insetTop: Dp,
+    insetBottom: Dp,
+    continuousLines: Int? = null,
+): MushafPageMetrics {
+    if (continuousLines != null) {
+        val page = mushafPageMetrics(width, height, isTablet, isLandscape, isSpreadPane, insetTop, insetBottom)
+        val contentWidth = page.pageWidth - if (isTablet) 48.dp else 16.dp
+        // `continuousRenderConstants.ts`: a tenth of the width, or the paged line when that is less.
+        val pagedLine = ((page.pageHeight ?: height) - page.padTop - page.padBottom) / LINES_PER_PAGE
+        val line = min(pagedLine, contentWidth * 0.1f).coerceAtLeast(1.dp)
+        return page.copy(pageHeight = line * continuousLines, padTop = 0.dp, padBottom = 0.dp)
+    }
+    if (isTablet || isSpreadPane) {
+        return MushafPageMetrics(
+            pageWidth = when {
+                isSpreadPane -> min(width, MaxSpreadPageWidth)
+                isLandscape -> min((width - SpreadGap) / 2, MaxSpreadPageWidth)
+                else -> min(width, MaxSinglePageWidth)
+            },
+            pageHeight = null,
+            // Both bars show when the reader opens, and must leave every line clear.
+            padTop = ChromeBarHeight + max(insetTop, 8.dp) + 28.dp,
+            padBottom = ChromeBarHeight + max(insetBottom, 8.dp) + 24.dp,
+            padSide = 18.dp,
+        )
+    }
+    if (isLandscape) {
+        val padTop = ChromeBarHeight + insetTop + 12.dp
+        val padBottom = ChromeBarHeight + insetBottom + 8.dp
+        // The glyphs follow the page's width, so the lines must too: 2.1 times the font size.
+        val lineHeight = (width - 8.dp).coerceAtLeast(1.dp) * 0.053f * 2.1f
+        return MushafPageMetrics(
+            pageWidth = width,
+            pageHeight = lineHeight * LINES_PER_PAGE + padTop + padBottom,
+            padTop = padTop,
+            padBottom = padBottom,
+            padSide = 6.dp,
+        )
+    }
+    val isCompact = height < 700.dp
+    return MushafPageMetrics(
+        pageWidth = width,
+        pageHeight = null,
+        padTop = if (isCompact) 95.dp else 130.dp,
+        padBottom = if (isCompact) 70.dp else 100.dp,
+        padSide = 6.dp,
+    )
+}
+
+/**
+ * The surahs named in a page's header: every surah whose title is on the page, or, without one,
+ * the surah the page belongs to (`main.tsx:getSurahNamesForPage`).
+ */
+internal fun pageSurahLabel(decorations: FfiPageDecorations?, isRtl: Boolean): String {
+    if (decorations == null) return ""
+    val titles = decorations.surahBanners
+        .map { if (isRtl) it.nameArabic else it.nameEnglish }
+        .filter { it.isNotBlank() }
+        .distinct()
+    if (titles.isNotEmpty()) return titles.joinToString(" \u00B7 ")
+    val arabic = decorations.primarySurahNameAr?.removePrefix("سورة ")
+    return (if (isRtl) arabic ?: decorations.primarySurahNameEn else decorations.primarySurahNameEn ?: arabic)
+        .orEmpty()
+}
+
+/** What TalkBack says for a page: "Mushaf, Page 5, Al-Baqarah" in the app's language. */
+internal fun pageContentDescription(
+    pageNumber: Int,
+    decorations: FfiPageDecorations?,
+    strings: BayaanStrings,
+): String = listOf(
+    strings.termMushaf,
+    strings.pageLabel(pageNumber),
+    pageSurahLabel(decorations, strings.isRtl),
+).filter { it.isNotBlank() }.joinToString(", ")
+
+/**
+ * Whether a word is lit after a jump to a search hit.
+ * @param positions words of [verse] to light; empty: all of it
+ * @param wordIds when not empty, the words to light in place of [verse], for a verse that Hafs
+ *   numbers in another way
+ */
+internal fun isSearchFlashed(
+    wordId: Long,
+    wordVerse: VerseKey,
+    wordPosition: Int,
+    verse: VerseKey?,
+    positions: Set<Int>,
+    wordIds: Set<Long>,
+): Boolean = if (wordIds.isNotEmpty()) {
+    wordId in wordIds
+} else {
+    wordVerse == verse && (positions.isEmpty() || wordPosition in positions)
+}
+
+/** Whether page data came, or came again, since a load that began with [previous] failed. */
+internal fun hasNewPageData(previous: FfiPageDecorations?, current: FfiPageDecorations?): Boolean =
+    current != null && current !== previous

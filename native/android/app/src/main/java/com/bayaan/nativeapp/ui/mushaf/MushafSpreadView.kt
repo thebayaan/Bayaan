@@ -1,32 +1,39 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Facing two-page RTL Mushaf spread matching Rust `FfiPageSpread` (strictly 604 pages = 302 spreads). */
@@ -86,7 +93,6 @@ fun MushafSpreadView(
     activePlayingVerses: Set<VerseKey>,
     userAnnotations: MushafUserAnnotations,
     searchHighlightedVerse: VerseKey?,
-    searchHighlightedWordPosition: Int?,
     arabicTextWeight: MushafTextWeight,
     onViewportMeasured: (widthDp: Float, heightDp: Float) -> Unit,
     onSpreadSettled: (primaryRightPage: Int) -> Unit,
@@ -95,6 +101,11 @@ fun MushafSpreadView(
     onLongPressQcf: (pageNumber: Int, dpX: Float, dpY: Float, fallbackHit: QcfLongPressHit?) -> Unit,
     onLongPressNotReady: () -> Unit,
     modifier: Modifier = Modifier,
+    playingBasmalaSurah: Int? = null,
+    recitation: MushafRecitationOverlayState = MushafRecitationOverlayState.Dormant,
+    onRecitationMarkTap: (MushafRecitationWordMark) -> Unit = {},
+    /** The words of [searchHighlightedVerse] to flash; empty: all of it. */
+    searchHighlightedWordPositions: Set<Int> = emptySet(),
 ) {
     val outerLayoutDirection = LocalLayoutDirection.current
     val spreads = remember { buildMushafSpreads(TOTAL_MUSHAF_PAGES) }
@@ -110,17 +121,25 @@ fun MushafSpreadView(
     LaunchedEffect(currentPage) {
         val targetSpread = spreadIndexForMushafPage(currentPage)
             .coerceIn(0, (spreads.size - 1).coerceAtLeast(0))
-        if (pagerState.currentPage != targetSpread) {
-            pagerState.scrollToPage(targetSpread)
+        when (abs(pagerState.currentPage - targetSpread)) {
+            0 -> Unit
+            // Following the recitation onto the next page turns it; a jump is instant.
+            1 -> pagerState.animateScrollToPage(targetSpread)
+            else -> pagerState.scrollToPage(targetSpread)
         }
     }
 
+    val latestPage by rememberUpdatedState(currentPage)
     LaunchedEffect(pagerState, spreads) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { spreadIdx ->
                 val pair = spreads.getOrNull(spreadIdx) ?: return@collect
-                onSpreadSettled(pair.rightPage)
+                // A spread that holds the current page keeps it (`spreadPage.ts:spreadPageToShow`):
+                // a jump or a rotation to an even page must not move the reader back one page.
+                if (latestPage != pair.rightPage && latestPage != pair.leftPage) {
+                    onSpreadSettled(pair.rightPage)
+                }
             }
     }
 
@@ -151,7 +170,7 @@ fun MushafSpreadView(
                 activePlayingVerses = activePlayingVerses,
                 userAnnotations = userAnnotations,
                 searchHighlightedVerse = searchHighlightedVerse,
-                searchHighlightedWordPosition = searchHighlightedWordPosition,
+                searchHighlightedWordPositions = searchHighlightedWordPositions,
                 arabicTextWeight = arabicTextWeight,
                 onViewportMeasured = onViewportMeasured,
                 onToggleImmersive = onToggleImmersive,
@@ -159,6 +178,9 @@ fun MushafSpreadView(
                 onLongPressQcf = onLongPressQcf,
                 onLongPressNotReady = onLongPressNotReady,
                 outerLayoutDirection = outerLayoutDirection,
+                playingBasmalaSurah = playingBasmalaSurah,
+                recitation = recitation,
+                onRecitationMarkTap = onRecitationMarkTap,
             )
         }
     }
@@ -184,7 +206,6 @@ fun MushafSpreadView(
     activePlayingVerses: Set<VerseKey>,
     selectedVerseKeys: Set<VerseKey>,
     searchHighlightedVerse: VerseKey?,
-    searchHighlightedWordPosition: Int?,
     highlightsByVerse: Map<VerseKey, VerseHighlight>,
     bookmarkedVerses: Set<VerseKey>,
     arabicTextWeight: MushafTextWeight,
@@ -221,7 +242,6 @@ fun MushafSpreadView(
         activePlayingVerses = activePlayingVerses,
         userAnnotations = userAnnotations,
         searchHighlightedVerse = searchHighlightedVerse,
-        searchHighlightedWordPosition = searchHighlightedWordPosition,
         arabicTextWeight = arabicTextWeight,
         onViewportMeasured = onViewportMeasured,
         onSpreadSettled = onSpreadSettled,
@@ -250,7 +270,7 @@ private fun MushafFacingSpreadItem(
     activePlayingVerses: Set<VerseKey>,
     userAnnotations: MushafUserAnnotations,
     searchHighlightedVerse: VerseKey?,
-    searchHighlightedWordPosition: Int?,
+    searchHighlightedWordPositions: Set<Int>,
     arabicTextWeight: MushafTextWeight,
     onViewportMeasured: (widthDp: Float, heightDp: Float) -> Unit,
     onToggleImmersive: () -> Unit,
@@ -258,14 +278,20 @@ private fun MushafFacingSpreadItem(
     onLongPressQcf: (pageNumber: Int, dpX: Float, dpY: Float, fallbackHit: QcfLongPressHit?) -> Unit,
     onLongPressNotReady: () -> Unit,
     outerLayoutDirection: LayoutDirection,
+    playingBasmalaSurah: Int?,
+    recitation: MushafRecitationOverlayState,
+    onRecitationMarkTap: (MushafRecitationWordMark) -> Unit,
 ) {
     // Exact develop-ref DKSpreadView (`main.tsx:544-589`): clean 12dp `edgeBg` gap (`facingGap`)
     // between the two facing pages with zero center vertical line and zero protruding spine crease.
-    Row(modifier = Modifier.fillMaxSize()) {
+    // Pages stop growing at 640dp and stay centred, so the glyphs never outgrow the line pitch.
+    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
         // Physical Left half: Even page (next page in RTL Mushaf order)
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
+                .widthIn(max = MaxSpreadPageWidth)
+                .fillMaxWidth()
                 .fillMaxHeight(),
         ) {
             val leftPage = pair.leftPage
@@ -286,7 +312,7 @@ private fun MushafFacingSpreadItem(
                         activePlayingVerses = activePlayingVerses,
                         userAnnotations = userAnnotations,
                         searchHighlightedVerse = searchHighlightedVerse,
-                        searchHighlightedWordPosition = searchHighlightedWordPosition,
+                        searchHighlightedWordPositions = searchHighlightedWordPositions,
                         arabicTextWeight = arabicTextWeight,
                         onViewportMeasured = onViewportMeasured,
                         onToggleImmersive = onToggleImmersive,
@@ -295,6 +321,9 @@ private fun MushafFacingSpreadItem(
                         onLongPressNotReady = onLongPressNotReady,
                         symmetricEdges = false,
                         isDualSpreadPane = true,
+                        playingBasmalaSurah = playingBasmalaSurah,
+                        recitation = recitation,
+                        onRecitationMarkTap = onRecitationMarkTap,
                     )
                 }
             }
@@ -303,14 +332,16 @@ private fun MushafFacingSpreadItem(
         // Exact develop-ref facingGap (12dp clean edgeBg separation, no divider or crease shadow)
         Spacer(
             modifier = Modifier
-                .width(12.dp)
+                .width(SpreadGap)
                 .fillMaxHeight(),
         )
 
         // Physical Right half: Odd page (primary page in RTL Mushaf order)
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
+                .widthIn(max = MaxSpreadPageWidth)
+                .fillMaxWidth()
                 .fillMaxHeight(),
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
@@ -329,7 +360,7 @@ private fun MushafFacingSpreadItem(
                     activePlayingVerses = activePlayingVerses,
                     userAnnotations = userAnnotations,
                     searchHighlightedVerse = searchHighlightedVerse,
-                    searchHighlightedWordPosition = searchHighlightedWordPosition,
+                    searchHighlightedWordPositions = searchHighlightedWordPositions,
                     arabicTextWeight = arabicTextWeight,
                     onViewportMeasured = onViewportMeasured,
                     onToggleImmersive = onToggleImmersive,
@@ -338,6 +369,9 @@ private fun MushafFacingSpreadItem(
                     onLongPressNotReady = onLongPressNotReady,
                     symmetricEdges = false,
                     isDualSpreadPane = true,
+                    playingBasmalaSurah = playingBasmalaSurah,
+                    recitation = recitation,
+                    onRecitationMarkTap = onRecitationMarkTap,
                 )
             }
         }

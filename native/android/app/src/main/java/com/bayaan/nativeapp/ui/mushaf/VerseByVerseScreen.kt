@@ -27,15 +27,15 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -49,10 +49,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -84,8 +88,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiBasmalaMarker
+import com.bayaan.core.ffi.FfiReadingVerse
 import com.bayaan.core.ffi.FfiReadingWord
 import com.bayaan.core.ffi.FfiSurahBannerDescriptor
+import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
@@ -97,12 +105,15 @@ import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.settings.arabicScaleToLevel
+import com.bayaan.nativeapp.ui.settings.mushafActualFontSizeSp
 import com.bayaan.nativeapp.ui.study.GlossedWord
 import com.bayaan.nativeapp.ui.study.hafsPartsOf
 import com.bayaan.nativeapp.ui.study.loadHafsWords
 import com.bayaan.nativeapp.ui.study.pairWithGlosses
 import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
 import com.bayaan.nativeapp.ui.study.studyArabicScript
+import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlinx.coroutines.CancellationException
 
@@ -154,24 +165,82 @@ fun VerseByVerseScreen(
     isAudioPlaying: Boolean = true,
     onToggleChrome: () -> Unit = {},
     onOpenRowActions: (VerseKey, Set<VerseKey>) -> Unit = { verseKey, _ -> onOpenVerseActions(verseKey) },
+    /** Opens the actions of a whole row, in place of [onOpenRowActions]. */
+    onOpenRow: ((VerseByVerseDisplayEntry.VerseRow) -> Unit)? = null,
+    /** Every Hafs verse in the reciter's current verse. */
+    activePlayingVerses: Set<VerseKey> = setOfNotNull(activePlayingVerse),
+    /** The recited verses in [rewayah]'s own numbering; when known they decide in place of [activePlayingVerses]. */
+    playingUnitKeys: Set<String> = emptySet(),
+    /** The selected verses in [rewayah]'s own numbering; when known they decide in place of [selectedVerseKeys]. */
+    selectedUnitKeys: Collection<String> = emptyList(),
+    /** Surah whose basmala is being recited. */
+    playingBasmalaSurah: Int? = null,
+    transliterationFontScale: Float = translationFontScale,
+    /** The searched verse in [rewayah]'s own numbering; when known it decides in place of [searchHighlightedVerse]. */
+    searchHighlightedUnitKey: String? = null,
+    /** Rises with every jump of the reader, each of which places the page anew. */
+    jumpCount: Int = 0,
+    /** Whether the last jump went to this page. */
+    isJumpTarget: Boolean = true,
+    /** The surah on this page the last jump asked for. */
+    askedSurah: Int? = null,
 ) {
     val strings = LocalBayaanStrings.current
     val arabicFont = rememberStudyArabicFontFamily(studyArabicScript(script, rewayah))
     val hafsFont = rememberStudyArabicFontFamily(studyArabicScript(script, RewayahId.HAFS))
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The same with the bars hidden, so the text does not move when they go.
+    val statusBarHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    val navigationBarHeight = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
 
-    // The old page's rows stay until the next page has loaded: the list starts anew with the new rows.
-    val shownPage = entries.firstNotNullOfOrNull { (it as? VerseByVerseDisplayEntry.VerseRow)?.readingVerse?.pageNumber }
-    val listState = key(shownPage) {
-        rememberLazyListState(initialFirstVisibleItemIndex = entries.rowIndexOf(searchHighlightedVerse) ?: 0)
+    // A page keeps its place until a jump goes to it: then it starts at the verse or surah asked for, or its top.
+    val searchedRow = entries.rowIndexOf(searchHighlightedVerse, searchHighlightedUnitKey)
+    val listState = rememberSaveable(pageNumber, saver = LazyListState.Saver) {
+        LazyListState(firstVisibleItemIndex = searchedRow ?: 0)
     }
-    LaunchedEffect(listState, searchHighlightedVerse) {
-        entries.rowIndexOf(searchHighlightedVerse)?.let { listState.scrollToItem(it) }
+    val followedJump = rememberSaveable(pageNumber) { mutableIntStateOf(0) }
+    val recitedRowAtSurahJump = remember(pageNumber) { mutableIntStateOf(-1) }
+    val recitedRow = if (isAudioPlaying) {
+        entries.indexOfFirst { it is VerseByVerseDisplayEntry.VerseRow && it.holdsAny(activePlayingVerses, playingUnitKeys) }
+    } else {
+        -1
     }
-    LaunchedEffect(listState, activePlayingVerse, isAudioPlaying) {
-        if (!isAudioPlaying || searchHighlightedVerse != null) return@LaunchedEffect
-        entries.rowIndexOf(activePlayingVerse)?.let { listState.animateScrollToItem(it) }
+    LaunchedEffect(
+        listState,
+        entries.isEmpty(),
+        jumpCount,
+        searchedRow,
+        searchHighlightedVerse,
+        searchHighlightedUnitKey,
+    ) {
+        if (!isJumpTarget) {
+            followedJump.intValue = jumpCount
+            return@LaunchedEffect
+        }
+        if (entries.isEmpty()) return@LaunchedEffect
+        // The count starts over when Android ended the app: at 0 the reader has not jumped since.
+        val isNewJump = jumpCount != 0 && jumpCount != followedJump.intValue
+        followedJump.intValue = jumpCount
+        if (searchedRow != null) {
+            listState.scrollToItem(searchedRow)
+        } else if (isNewJump) {
+            val surahRow = entries.surahHeaderIndexOf(askedSurah)
+            recitedRowAtSurahJump.intValue = if (surahRow != null) recitedRow else -1
+            listState.scrollToItem(surahRow ?: 0)
+        }
+    }
+    LaunchedEffect(listState, recitedRow) {
+        // A surah just asked for stays in view until the recitation moves on.
+        val isBehindJump = recitedRow == recitedRowAtSurahJump.intValue
+        if (recitedRow >= 0 && searchHighlightedVerse == null && !isBehindJump) {
+            recitedRowAtSurahJump.intValue = -1
+            listState.animateScrollToItem(recitedRow)
+        }
+    }
+    val wordGrids = if (wbwInlineEnabled) {
+        // Row keys are verse numbers, which another rewayah gives to other words.
+        key(rewayah) { rememberInlineWordGrids(entries, rewayah, themeSpec.isDark, tajweedEnabled) }
+    } else {
+        emptyMap()
     }
 
     Box(
@@ -221,58 +290,49 @@ fun VerseByVerseScreen(
                                 themeSpec = themeSpec,
                                 arabicFont = arabicFont,
                                 arabicTextWeight = arabicTextWeight,
+                                allahNameColor = allahNameColor,
+                                isBasmalaRecited = isAudioPlaying &&
+                                    playingBasmalaSurah == entry.banner.surahNumber.toInt(),
                             )
                         }
 
                         is VerseByVerseDisplayEntry.VerseRow -> {
-                            if (entry.readingVerse.isUnnumberedBasmala) {
-                                // No verse of this rewayah: its words open Word Study alone.
-                                MushafVerseText(
-                                    words = entry.readingVerse.words,
-                                    fontFamily = arabicFont,
-                                    fontSizeSp = (23f * fontScale).coerceIn(18f, 38f),
-                                    textColor = themeSpec.text,
-                                    textWeight = arabicTextWeight,
-                                    tajweedEnabled = false,
-                                    allahNameColor = allahNameColor,
-                                    onWordTap = { verseKey, position -> onWordTap(verseKey, position, true) },
-                                    onTap = onToggleChrome,
-                                    onLongPress = {},
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .padding(vertical = 10.dp, horizontal = 8.dp)
-                                        .testTag("unnumbered_basmala_row"),
-                                )
-                            } else {
-                                val vk = entry.verseKey
-                                val rowKeys = remember(entry.readingVerse) { entry.hafsVerseKeys() }
-                                FlatReadingListVerseRow(
-                                    entry = entry,
-                                    rewayah = rewayah,
-                                    themeSpec = themeSpec,
-                                    arabicFont = arabicFont,
-                                    hafsFont = hafsFont,
-                                    tajweedEnabled = tajweedEnabled,
-                                    allahNameColor = allahNameColor,
-                                    fontScale = fontScale,
-                                    translationFontScale = translationFontScale,
-                                    arabicTextWeight = arabicTextWeight,
-                                    showTranslations = showTranslations,
-                                    showTransliteration = showTransliteration && rewayah == RewayahId.HAFS,
-                                    wbwInlineEnabled = wbwInlineEnabled,
-                                    wbwShowTranslation = wbwShowTranslation,
-                                    wbwShowTransliteration = wbwShowTransliteration,
-                                    isPlayingVerse = activePlayingVerse in rowKeys,
-                                    isBookmarked = rowKeys.any(bookmarkedVerses::contains),
-                                    hasNote = rowKeys.any(notedVerses::contains),
-                                    highlight = rowKeys.firstNotNullOfOrNull(highlightsByVerse::get),
-                                    isSelected = rowKeys.any(selectedVerseKeys::contains),
-                                    isSearchFlash = searchHighlightedVerse in rowKeys,
-                                    onWordTap = { verseKey, position -> onWordTap(verseKey, position, false) },
-                                    onTap = onToggleChrome,
-                                    onOpenActions = { onOpenRowActions(vk, rowKeys) },
-                                )
-                            }
+                            val rowKeys = remember(entry.readingVerse) { entry.hafsVerseKeys() }
+                            // The basmala that opens the Fatiha is no verse of this rewayah.
+                            val isNumbered = !entry.readingVerse.isUnnumberedBasmala
+                            FlatReadingListVerseRow(
+                                entry = entry,
+                                rewayah = rewayah,
+                                themeSpec = themeSpec,
+                                arabicFont = arabicFont,
+                                hafsFont = hafsFont,
+                                tajweedEnabled = tajweedEnabled,
+                                allahNameColor = allahNameColor,
+                                fontScale = fontScale,
+                                translationFontScale = translationFontScale,
+                                transliterationFontScale = transliterationFontScale,
+                                arabicTextWeight = arabicTextWeight,
+                                showTranslations = showTranslations,
+                                showTransliteration = showTransliteration && rewayah == RewayahId.HAFS,
+                                wordGrids = wordGrids[entry.readingVerse.rowKey].orEmpty(),
+                                wbwShowTranslation = wbwShowTranslation,
+                                wbwShowTransliteration = wbwShowTransliteration,
+                                isPlayingVerse = isAudioPlaying && entry.holdsAny(activePlayingVerses, playingUnitKeys),
+                                isBookmarked = rowKeys.any(bookmarkedVerses::contains),
+                                hasNote = rowKeys.any(notedVerses::contains),
+                                highlight = if (isNumbered) rowKeys.firstNotNullOfOrNull(highlightsByVerse::get) else null,
+                                isSelected = entry.holdsAny(selectedVerseKeys, selectedUnitKeys),
+                                isSearchFlash = entry.holdsAny(
+                                    setOfNotNull(searchHighlightedVerse),
+                                    listOfNotNull(searchHighlightedUnitKey),
+                                ),
+                                // Its words open Word Study alone: there are no actions for it.
+                                onWordTap = { verseKey, position -> onWordTap(verseKey, position, !isNumbered) },
+                                onTap = onToggleChrome,
+                                onOpenActions = {
+                                    if (onOpenRow != null) onOpenRow(entry) else onOpenRowActions(entry.verseKey, rowKeys)
+                                }.takeIf { isNumbered },
+                            )
                         }
                     }
                 }
@@ -348,15 +408,30 @@ internal fun VerseByVerseDisplayEntry.VerseRow.hafsVerseKeys(): Set<VerseKey> =
         if (surah != null && ayah != null) VerseKey(surah, ayah) else null
     }
 
-/** Index of the first row holding [verseKey], or null when it is not on the page. */
-internal fun List<VerseByVerseDisplayEntry>.rowIndexOf(verseKey: VerseKey?): Int? {
-    if (verseKey == null) return null
-    return indexOfFirst {
-        it is VerseByVerseDisplayEntry.VerseRow &&
-            !it.readingVerse.isUnnumberedBasmala &&
-            verseKey in it.hafsVerseKeys()
-    }.takeIf { it >= 0 }
+/**
+ * Whether the row is one of the given verses. [unitKeys] are in the row's own numbering and, when known,
+ * decide alone: only they tell the parts of a divided Hafs verse from each other.
+ */
+internal fun VerseByVerseDisplayEntry.VerseRow.holdsAny(
+    verses: Set<VerseKey>,
+    unitKeys: Collection<String>,
+): Boolean = when {
+    readingVerse.isUnnumberedBasmala -> false
+    unitKeys.isNotEmpty() -> readingVerse.unitKey in unitKeys
+    else -> verses.isNotEmpty() && hafsVerseKeys().any(verses::contains)
 }
+
+/** Index of the first row that is [unitKey], or holds [verseKey] when that is not known; null when not on the page. */
+internal fun List<VerseByVerseDisplayEntry>.rowIndexOf(verseKey: VerseKey?, unitKey: String? = null): Int? {
+    val verses = setOfNotNull(verseKey)
+    val unitKeys = listOfNotNull(unitKey)
+    return indexOfFirst { it is VerseByVerseDisplayEntry.VerseRow && it.holdsAny(verses, unitKeys) }.takeIf { it >= 0 }
+}
+
+/** Index of the header [surah] starts under, or null when it does not start on the page. */
+internal fun List<VerseByVerseDisplayEntry>.surahHeaderIndexOf(surah: Int?): Int? =
+    indexOfFirst { it is VerseByVerseDisplayEntry.SurahHeader && it.banner.surahNumber.toInt() == surah }
+        .takeIf { it >= 0 }
 
 /** The caller's padding already allows for a 24dp system bar; a taller one (cutout, 3 buttons) needs the rest. */
 private fun extraInset(systemBar: Dp): Dp = (systemBar - 24.dp).coerceAtLeast(0.dp)
@@ -373,6 +448,8 @@ private fun ReadingListSurahDivider(
     themeSpec: ReadingThemeSpec,
     arabicFont: FontFamily,
     arabicTextWeight: MushafTextWeight,
+    allahNameColor: Color?,
+    isBasmalaRecited: Boolean,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -483,10 +560,18 @@ private fun ReadingListSurahDivider(
             MushafBasmalaText(
                 text = basmala.text,
                 fontFamily = arabicFont,
-                fontSizeSp = 23f,
+                fontSizeSp = 26f,
                 textColor = themeSpec.text,
                 textWeight = arabicTextWeight,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                allahNameColor = allahNameColor,
+                modifier = Modifier
+                    .background(
+                        color = if (isBasmalaRecited) themeSpec.activeVerseFill else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .semantics { if (isBasmalaRecited) selected = true }
+                    .testTag("reading_list_basmala_${banner.surahNumber}")
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
     }
@@ -509,10 +594,11 @@ private fun FlatReadingListVerseRow(
     allahNameColor: Color?,
     fontScale: Float,
     translationFontScale: Float,
+    transliterationFontScale: Float,
     arabicTextWeight: MushafTextWeight,
     showTranslations: Boolean,
     showTransliteration: Boolean,
-    wbwInlineEnabled: Boolean,
+    wordGrids: List<InlineWordGrid>,
     wbwShowTranslation: Boolean,
     wbwShowTransliteration: Boolean,
     isPlayingVerse: Boolean,
@@ -523,7 +609,8 @@ private fun FlatReadingListVerseRow(
     isSearchFlash: Boolean,
     onWordTap: (VerseKey, Int) -> Unit,
     onTap: () -> Unit,
-    onOpenActions: () -> Unit,
+    /** Null for the unnumbered basmala, which has no number, no actions and no menu. */
+    onOpenActions: (() -> Unit)?,
 ) {
     val strings = LocalBayaanStrings.current
     val readingVerse = entry.readingVerse
@@ -539,14 +626,18 @@ private fun FlatReadingListVerseRow(
         else -> Color.Transparent
     }
 
-    val badgeLabel = readingVerse.displayLabel?.takeIf { it.isNotBlank() }
-        ?: verseKey.asKeyString()
+    val badgeLabel = RustQuranMetadata.formatText(
+        strings.language.numberingSystem,
+        readingVerse.displayLabel?.takeIf { it.isNotBlank() } ?: verseKey.asKeyString(),
+    )
+    val arabicSizeSp = mushafActualFontSizeSp(arabicScaleToLevel(fontScale))
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
+                .background(if (entry.isEvenTheme) themeSpec.text.copy(alpha = 0.12f) else Color.Transparent)
                 .background(rowBgTint)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -554,72 +645,71 @@ private fun FlatReadingListVerseRow(
                     onClick = onTap,
                     onLongClick = onOpenActions,
                 )
+                .semantics { selected = isPlayingVerse }
+                .testTag("reading_list_row_${readingVerse.rowKey}")
                 .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
             // 1. Minimalist Verse Header Row (`VerseItem.tsx:582,940-952`):
             // 6dp pill badge (4dp horizontal pad, text@8% fill) + 4dp gap to 12dp indicators + `...` ONLY
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            if (onOpenActions != null) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(themeSpec.text.copy(alpha = 0.08f))
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = badgeLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = themeSpec.textSecondary,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(themeSpec.text.copy(alpha = 0.08f))
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = themeSpec.textSecondary,
+                            )
+                        }
+                        if (isBookmarked) {
+                            Icon(
+                                imageVector = BayaanMushafIcons.BookmarkOutline,
+                                contentDescription = strings.get("common:terms.bookmark", fallback = "Bookmark"),
+                                tint = themeSpec.text.copy(alpha = 0.70f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        if (hasNote) {
+                            Icon(
+                                imageVector = BayaanMushafIcons.FileText,
+                                contentDescription = strings.get("collection:collectionScreen.notes", fallback = "Notes"),
+                                tint = themeSpec.text.copy(alpha = 0.70f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                     }
-                    if (isBookmarked) {
+
+                    IconButton(
+                        onClick = onOpenActions,
+                        modifier = Modifier.size(26.dp),
+                    ) {
                         Icon(
-                            imageVector = BayaanMushafIcons.BookmarkOutline,
-                            contentDescription = strings.get("common:terms.bookmark", fallback = "Bookmark"),
-                            tint = themeSpec.text.copy(alpha = 0.70f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                    if (hasNote) {
-                        Icon(
-                            imageVector = BayaanMushafIcons.FileText,
-                            contentDescription = strings.get("collection:collectionScreen.notes", fallback = "Notes"),
-                            tint = themeSpec.text.copy(alpha = 0.70f),
-                            modifier = Modifier.size(12.dp),
+                            imageVector = BayaanMushafIcons.EllipsisHorizontal,
+                            contentDescription = strings.get("player:a11y.moreOptions", fallback = "More options"),
+                            tint = themeSpec.text.copy(alpha = 0.50f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onOpenActions,
-                    modifier = Modifier.size(26.dp),
-                ) {
-                    Icon(
-                        imageVector = BayaanMushafIcons.EllipsisHorizontal,
-                        contentDescription = strings.get("player:a11y.moreOptions", fallback = "More options"),
-                        tint = themeSpec.text.copy(alpha = 0.50f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
 
             // 2. Arabic Verse OR Inline WBW Replacement (`WBWVerseView.tsx`: WBW REPLACES Arabic, never duplicates!)
-            val wordGrids = if (wbwInlineEnabled) {
-                rememberInlineWordGrids(entry, rewayah, themeSpec.isDark, tajweedEnabled)
-            } else {
-                null
-            }
-            if (!wordGrids.isNullOrEmpty()) {
+            if (wordGrids.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     wordGrids.forEach { grid ->
                         grid.hafsNotice?.let { notice ->
@@ -631,7 +721,7 @@ private fun FlatReadingListVerseRow(
                             allahNameColor = allahNameColor,
                             showTranslation = wbwShowTranslation,
                             showTransliteration = wbwShowTransliteration,
-                            fontScale = fontScale,
+                            arabicSizeSp = arabicSizeSp,
                             textWeight = arabicTextWeight,
                             themeSpec = themeSpec,
                             arabicFont = hafsFont,
@@ -641,10 +731,11 @@ private fun FlatReadingListVerseRow(
                     }
                 }
             } else {
+                val diffWordIds = remember(entry.diffWordIds) { entry.diffWordIds.mapTo(HashSet()) { it.toUInt() } }
                 MushafVerseText(
                     words = readingVerse.words,
                     fontFamily = arabicFont,
-                    fontSizeSp = (26f * fontScale).coerceIn(19f, 47f),
+                    fontSizeSp = arabicSizeSp,
                     textColor = themeSpec.text,
                     textWeight = arabicTextWeight,
                     tajweedEnabled = tajweedEnabled && rewayah == RewayahId.HAFS,
@@ -652,19 +743,25 @@ private fun FlatReadingListVerseRow(
                     onWordTap = onWordTap,
                     onTap = onTap,
                     onLongPress = onOpenActions,
+                    textAlign = if (onOpenActions != null) TextAlign.Start else TextAlign.Center,
+                    markedWordIds = diffWordIds,
+                    markedWordColor = entry.diffBackground ?: BayaanSemantic.RewayahDiffBackground,
+                    silahSpans = entry.silahSpans,
+                    silahColor = entry.silahColor,
                     modifier = Modifier.testTag("reading_list_arabic_verse_${readingVerse.rowKey}"),
                 )
             }
 
             if (showTransliteration) {
-                VerseTransliteration(verseKey = verseKey, themeSpec = themeSpec, fontScale = translationFontScale)
+                VerseTransliteration(verseKey = verseKey, themeSpec = themeSpec, fontScale = transliterationFontScale)
             }
 
             // 3. Parallel Multi-Translations (18sp default, clickable inline superscripts, italic 11sp attribution)
-            if (showTranslations && entry.translations.isNotEmpty()) {
+            val translations = remember(entry.translations) { entry.translations.filter { it.text.isNotBlank() } }
+            if (showTranslations && translations.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    entry.translations.forEach { translation ->
+                    translations.forEach { translation ->
                         ReadingListTranslationBlock(
                             translation = translation,
                             themeSpec = themeSpec,
@@ -673,6 +770,16 @@ private fun FlatReadingListVerseRow(
                             onLongPress = onOpenActions,
                         )
                     }
+                }
+            }
+            if (showTranslations) {
+                entry.translationNotes.forEach { note ->
+                    Text(
+                        text = note,
+                        fontSize = 11.sp,
+                        color = themeSpec.textSecondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -699,14 +806,13 @@ private fun VerseTransliteration(verseKey: VerseKey, themeSpec: ReadingThemeSpec
         }
     }
     if (transliteration.isBlank()) return
-    val sizeSp = (16f * fontScale).coerceIn(9f, 41f)
+    val sizeSp = (18f * fontScale).coerceIn(10f, 46f)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Text(
             text = transliteration,
             fontSize = sizeSp.sp,
             lineHeight = (sizeSp * 1.45f).sp,
-            fontStyle = FontStyle.Italic,
-            color = themeSpec.textSecondary,
+            color = themeSpec.text,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
     }
@@ -714,55 +820,81 @@ private fun VerseTransliteration(verseKey: VerseKey, themeSpec: ReadingThemeSpec
 
 /** One word-by-word grid of a row: the words of one Hafs verse with their glosses. */
 @Immutable
-private data class InlineWordGrid(
+internal data class InlineWordGrid(
     val words: List<GlossedWord>,
     val endMarker: FfiReadingWord?,
     val hafsNotice: String? = null,
 )
 
+/** The grids of another rewayah's rows; [notices] gives the Hafs label without and with the verse. */
+internal suspend fun BayaanRepository.loadInlineWordGrids(
+    verses: List<FfiReadingVerse>,
+    language: LanguageCode,
+    isDark: Boolean,
+    tajweedEnabled: Boolean,
+    notices: (VerseKey) -> Pair<String, String>,
+): Map<String, List<InlineWordGrid>> {
+    val hafsKeys = verses.flatMap { verse -> verse.words.map { it.verseKey.toAppModel() } }.distinct()
+    val hafsWords = loadHafsWords(hafsKeys, isDark, tajweedEnabled)
+    val glosses = hafsKeys.associateWith { getWbwWords(it, language) }
+    return verses.mapNotNull { verse ->
+        val parts = hafsPartsOf(verse.words, hafsWords) ?: return@mapNotNull null
+        verse.rowKey to parts.map { part ->
+            val (notice, noticeWithVerse) = notices(part.verseKey)
+            val isSameVerse = parts.size == 1 && part.isWholeVerse && verse.unitKey == part.verseKey.asKeyString()
+            InlineWordGrid(
+                words = pairWithGlosses(part.words, glosses[part.verseKey].orEmpty()),
+                endMarker = part.words.lastOrNull { it.isAyahEnd },
+                hafsNotice = if (isSameVerse) notice else noticeWithVerse,
+            )
+        }
+    }.toMap()
+}
+
 /**
- * The word-by-word grids of a row, or null while they load or when there are none. A Hafs row pairs its
- * own words. Word-by-word data is Hafs, so another rewayah's row shows one grid per Hafs verse it holds,
- * cut to the row's own words and labelled as Hafs (`UnitRowWordByWord`).
+ * The word-by-word grids of the page's rows, by row key; none while they load. A Hafs row pairs its own
+ * words. Word-by-word data is Hafs, so another rewayah's row shows one grid per Hafs verse it holds, cut
+ * to the row's own words and labelled as Hafs (`UnitRowWordByWord`). They are read once for the page:
+ * read by each row, they were read again every time a row came back into view.
  */
 @Composable
 private fun rememberInlineWordGrids(
-    entry: VerseByVerseDisplayEntry.VerseRow,
+    entries: List<VerseByVerseDisplayEntry>,
     rewayah: RewayahId,
     isDark: Boolean,
     tajweedEnabled: Boolean,
-): List<InlineWordGrid>? {
-    val row = entry.readingVerse
+): Map<String, List<InlineWordGrid>> {
+    val rows = remember(entries) { entries.filterIsInstance<VerseByVerseDisplayEntry.VerseRow>() }
     if (rewayah == RewayahId.HAFS) {
-        return remember(row.words, entry.wbwWords) {
-            if (entry.wbwWords.isEmpty()) {
-                null
-            } else {
-                listOf(InlineWordGrid(pairWithGlosses(row.words, entry.wbwWords), row.words.lastOrNull { it.isAyahEnd }))
+        return remember(rows) {
+            rows.filter { it.wbwWords.isNotEmpty() }.associate { row ->
+                val words = row.readingVerse.words
+                row.readingVerse.rowKey to
+                    listOf(InlineWordGrid(pairWithGlosses(words, row.wbwWords), words.lastOrNull { it.isAyahEnd }))
             }
         }
     }
-    val repository = LocalBayaanRepository.current ?: return null
+    val repository = LocalBayaanRepository.current ?: return emptyMap()
     val strings = LocalBayaanStrings.current
-    val grids by produceState<List<InlineWordGrid>?>(null, repository, row, strings, isDark, tajweedEnabled) {
-        value = null
+    val verses = remember(rows) { rows.map { it.readingVerse } }
+    val grids by produceState(
+        emptyMap<String, List<InlineWordGrid>>(),
+        repository,
+        verses,
+        strings,
+        isDark,
+        tajweedEnabled,
+    ) {
+        val notice = strings.get("player:verse.wbwHafsNotice", fallback = "Word-by-word shown in Hafs")
         value = try {
-            val verseKeys = row.words.map { it.verseKey.toAppModel() }.distinct()
-            val parts = hafsPartsOf(row.words, repository.loadHafsWords(verseKeys, isDark, tajweedEnabled))
-            val glosses = verseKeys.flatMap { repository.getWbwWords(it, strings.language) }
-            val notice = strings.get("player:verse.wbwHafsNotice", fallback = "Word-by-word shown in Hafs")
-            parts?.map { part ->
-                val isSameVerse = parts.size == 1 && part.isWholeVerse && row.unitKey == part.verseKey.asKeyString()
-                InlineWordGrid(
-                    words = pairWithGlosses(part.words, glosses),
-                    endMarker = part.words.lastOrNull { it.isAyahEnd },
-                    hafsNotice = if (isSameVerse) notice else "$notice ${part.verseKey.asKeyString()}",
-                )
+            repository.loadInlineWordGrids(verses, strings.language, isDark, tajweedEnabled) { hafsVerse ->
+                val label = RustQuranMetadata.formatText(strings.language.numberingSystem, hafsVerse.asKeyString())
+                notice to "$notice $label"
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            null
+            emptyMap()
         }
     }
     return grids
@@ -782,15 +914,14 @@ private fun WbwInlineColumnsBlock(
     allahNameColor: Color?,
     showTranslation: Boolean,
     showTransliteration: Boolean,
-    fontScale: Float,
+    arabicSizeSp: Float,
     textWeight: MushafTextWeight,
     themeSpec: ReadingThemeSpec,
     arabicFont: FontFamily,
     onWordTap: (VerseKey, Int) -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (() -> Unit)?,
 ) {
     val strings = LocalBayaanStrings.current
-    val arabicWordSp = (23f * fontScale).coerceIn(18f, 42f)
     val glossLayoutDir = if (strings.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -816,7 +947,7 @@ private fun WbwInlineColumnsBlock(
                     MushafWordText(
                         word = word,
                         fontFamily = arabicFont,
-                        fontSizeSp = arabicWordSp,
+                        fontSizeSp = arabicSizeSp,
                         textColor = themeSpec.text,
                         textWeight = textWeight,
                         tajweedEnabled = tajweedEnabled,
@@ -868,7 +999,7 @@ private fun WbwInlineColumnsBlock(
                     MushafWordText(
                         word = marker,
                         fontFamily = arabicFont,
-                        fontSizeSp = arabicWordSp,
+                        fontSizeSp = arabicSizeSp,
                         textColor = themeSpec.text,
                         textWeight = textWeight,
                         tajweedEnabled = false,
@@ -892,8 +1023,9 @@ private fun ReadingListTranslationBlock(
     themeSpec: ReadingThemeSpec,
     translationFontScale: Float,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (() -> Unit)?,
 ) {
+    val strings = LocalBayaanStrings.current
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val haptics = LocalHapticFeedback.current
@@ -932,8 +1064,10 @@ private fun ReadingListTranslationBlock(
                     .pointerInput(annotatedBody) {
                         detectTapGestures(
                             onLongPress = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                latestOnLongPress()
+                                latestOnLongPress?.let { open ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    open()
+                                }
                             },
                             onTap = { position ->
                                 val key = textLayout?.let { footnoteKeyAt(it, annotatedBody, position) }
@@ -949,8 +1083,12 @@ private fun ReadingListTranslationBlock(
 
             // Expandable inline footnote card shown only when a superscript marker is tapped
             val expandedKey = activeFootnoteKey
-            val expandedBody = expandedKey?.let { translation.footnotes[it] }
-            if (expandedKey != null && !expandedBody.isNullOrBlank()) {
+            if (expandedKey != null) {
+                val expandedBody = translation.footnotes[expandedKey]?.takeIf { it.isNotBlank() }
+                    ?: strings.get(
+                        "player:verse.footnoteContentUnavailable",
+                        fallback = "Footnote content not available",
+                    )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

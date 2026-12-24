@@ -18,14 +18,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -34,11 +34,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,10 +48,20 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font as ComposeFont
@@ -65,20 +77,23 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.model.IrabEntry
 import com.bayaan.nativeapp.core.model.IrabEntryKind
 import com.bayaan.nativeapp.core.model.IrabPassage
+import com.bayaan.nativeapp.core.model.IrabWord
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
 import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
 import java.io.File
 
-private const val LONG_PASSAGE_CHAR_LIMIT = 450
+private const val LONG_PASSAGE_CHAR_LIMIT = 700
 private const val LRM = '\u200E'
 private val LATIN_CHAR_REGEX = Regex("[A-Za-z]")
 
@@ -110,10 +125,19 @@ fun WordByWordStudyTab(
     onPlayWordAudio: (WbwWord, String) -> Unit,
     onOpenWordDetail: (Int) -> Unit,
     onOpenRootSearch: ((rootText: String, initialLemma: String?) -> Unit)? = null,
+    /** Reports the tapped word, so that the screens opened from here can come back to it. */
+    onSelectWord: (Int) -> Unit = {},
+    /** The words that belong to the shown rewayah's verse, when it divides this Hafs verse. */
+    ownWordRange: IntRange? = null,
+    wordClip: WordClipPlayer = rememberWordClipPlayer(),
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
     val aids = rememberWordReadingAids(language)
+    val textSettings = rememberStudyTextSettings()
+    val arabicScale = textSettings.scaleOr(fontScale)
+    val script = studyArabicScript(textSettings.script, RewayahId.HAFS)
+    val clipControl = rememberWordClipControl(wordClip, key = verseKey)
     val allahNameColor = rememberAllahNameColor(palette.isDark)
     val mushafWords = rememberMushafWords(words, palette.isDark, tajweedEnabled && rewayah == RewayahId.HAFS)
     // The caller's spans index the text the words came with, not the mushaf's.
@@ -128,7 +152,7 @@ fun WordByWordStudyTab(
     val selectedMorph = remember(selectedIrab) {
         selectedIrab?.morph?.let { MorphSummary.from(it) }
     }
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
 
     val annotatedPositions = remember(wordStudy) {
         buildSet {
@@ -200,16 +224,23 @@ fun WordByWordStudyTab(
                     showTranslation = aids.showTranslation,
                     showTransliteration = aids.showTransliteration,
                     tajweedEnabled = tajweedEnabled,
-                    fontScale = fontScale,
+                    fontScale = arabicScale,
                     annotatedPositions = annotatedPositions,
                     tajweedSpansProvider = { spansOf(it).orEmpty() },
                     allahNameColor = allahNameColor,
+                    script = script,
+                    textWeight = textSettings.weight,
+                    endMarker = mushafWords.endMarker,
                     onWordPress = { tapped ->
                         selectedPos = tapped.position
+                        onSelectWord(tapped.position)
                         val url = resolveWordAudioUrl(tapped)
                         if (url != null) {
-                            onPlayWordAudio(tapped, url)
+                            clipControl.play { onPlayWordAudio(tapped, url) }
                         }
+                    },
+                    onWordLongPress = { pressed ->
+                        if (ownWordRange == null || pressed.position in ownWordRange) onOpenWordDetail(pressed.position)
                     },
                 )
             }
@@ -285,7 +316,7 @@ fun WordByWordStudyTab(
                             Text(
                                 text = formattedSelected,
                                 fontFamily = arabicFontFamily,
-                                fontSize = 28.sp,
+                                fontSize = (28f * arabicScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.sp,
                                 color = palette.text,
@@ -308,6 +339,7 @@ fun WordByWordStudyTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (playableUrl != null) {
+                            val isPlaying = clipControl.isPlaying(selectedWord.verseKey, selectedWord.position)
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = palette.accent.copy(alpha = 0.14f),
@@ -315,7 +347,9 @@ fun WordByWordStudyTab(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable(role = Role.Button) {
-                                        onPlayWordAudio(selectedWord, playableUrl)
+                                        clipControl.toggle(selectedWord.verseKey, selectedWord.position) {
+                                            onPlayWordAudio(selectedWord, playableUrl)
+                                        }
                                     },
                             ) {
                                 Row(
@@ -323,15 +357,28 @@ fun WordByWordStudyTab(
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                        contentDescription = strings.get("sheets:wordView.playWord", "Play the word"),
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    if (isPlaying) {
+                                        BayaanIconImage(
+                                            icon = BayaanIcon.Pause,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = palette.accent,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                            contentDescription = null,
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = strings.get("sheets:wordView.playWord", "Play the word"),
+                                        text = if (isPlaying) {
+                                            strings.get("common:actions.pause", "Pause")
+                                        } else {
+                                            strings.get("sheets:wordView.playWord", "Play the word")
+                                        },
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.accent,
@@ -340,29 +387,48 @@ fun WordByWordStudyTab(
                             }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = palette.pillBackground,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(role = Role.Button) { onOpenWordDetail(selectedWord.position) },
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center,
+                        if (ownWordRange == null || selectedWord.position in ownWordRange) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.pillBackground,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(role = Role.Button) { onOpenWordDetail(selectedWord.position) },
                             ) {
-                                Text(
-                                    text = "${strings.get("sheets:verseActions.wordStudy", "Word Study")} →",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.text,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = strings.get("sheets:verseActions.wordStudy", "Word Study"),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.text,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Scrolls back up to the word card when the word changes while its top is above the visible part. */
+private class WordCardReveal {
+    val header = BringIntoViewRequester()
+    var card: LayoutCoordinates? = null
+    var shownWord: Pair<VerseKey, Int>? = null
+
+    suspend fun show(word: Pair<VerseKey, Int>) {
+        val previous = shownWord
+        shownWord = word
+        if (previous == null || previous == word) return
+        // The new word's card is laid out by the next frame.
+        withFrameNanos {}
+        val placed = card?.takeIf { it.isAttached } ?: return
+        if (placed.positionInWindow().y < placed.boundsInWindow().top) header.bringIntoView()
     }
 }
 
@@ -413,10 +479,19 @@ fun WordStudyTab(
     onOpenReadingsScreen: (() -> Unit)? = null,
     onOpenGharibScreen: (() -> Unit)? = null,
     onOpenRasmScreen: (() -> Unit)? = null,
+    /** Shows only these words of the verse, when the shown rewayah divides it. */
+    ownWordRange: IntRange? = null,
+    /** The studied words over all verses of the selection: i'rab links to those of other verses. */
+    wordSequence: List<Pair<VerseKey, Int>> = emptyList(),
+    onOpenOtherVerseWord: (VerseKey, Int) -> Unit = { _, _ -> },
+    wordClip: WordClipPlayer = rememberWordClipPlayer(),
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
     val aids = rememberWordReadingAids(language)
+    val textSettings = rememberStudyTextSettings()
+    val arabicScale = textSettings.scaleOr(fontScale)
+    val script = studyArabicScript(textSettings.script, RewayahId.HAFS)
     val allahNameColor = rememberAllahNameColor(palette.isDark)
     val mushafWords = rememberMushafWords(words, palette.isDark, tajweedEnabled && rewayah == RewayahId.HAFS)
     // The caller's spans index the text the words came with, not the mushaf's.
@@ -425,30 +500,64 @@ fun WordStudyTab(
     }
     var irabSectionExpanded by rememberSaveable { mutableStateOf(true) }
     var morphSectionExpanded by rememberSaveable { mutableStateOf(true) }
-    var morphShowMore by rememberSaveable(verseKey.asKeyString(), selectedWordPosition) {
-        mutableStateOf(false)
-    }
+    var morphShowMore by rememberSaveable { mutableStateOf(false) }
 
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
     val irabFontFamily = rememberIrabScheherazadeFontFamily()
-    val orderedPositions = remember(words, wordStudy) {
-        val fromWbw = words.map { it.position }
-        if (fromWbw.isNotEmpty()) {
-            fromWbw
-        } else {
+    val orderedPositions = remember(words, wordStudy, ownWordRange) {
+        val all = words.map { it.position }.ifEmpty {
             wordStudy?.irabWords?.map { it.position }?.distinct()?.sorted().orEmpty()
         }
+        if (ownWordRange == null) all else all.filter { it in ownWordRange }
     }
 
     val effectiveSelectedPos = selectedWordPosition
         ?.takeIf { it in orderedPositions }
         ?: orderedPositions.firstOrNull()
         ?: 1
-    val currentIndex = orderedPositions.indexOf(effectiveSelectedPos).coerceAtLeast(0)
-    val canPreviousWord = currentIndex > 0
-    val canNextWord = currentIndex < orderedPositions.lastIndex
 
-    val annotatedPositions = remember(wordStudy, rewayahReadings) {
+    val verseReadings = rememberVerseReadings(
+        verseKey = verseKey,
+        known = remember(verseKey, rewayahReadings) { rewayahReadings.filter { it.verseKey == verseKey } },
+    )
+    val cardReveal = remember { WordCardReveal() }
+    // A word chosen inside the tab leaves the scroll position alone; only a step from outside reveals the card.
+    val chooseWord: (Int) -> Unit = { position ->
+        cardReveal.shownWord = verseKey to position
+        onSelectWord(position)
+        onToggleShowAll(false)
+    }
+
+    val readingSlots = (verseReadings as? VerseReadingsState.Ready)?.slots.orEmpty()
+    val currentWords = rememberRewayahWords(verseKey, rewayah)
+    val wordText: (Int) -> String? = { position ->
+        mushafWords.words.firstOrNull { it.position == position }?.textUthmani
+    }
+    val otherVerseTexts = rememberHafsWordTexts(
+        remember(wordStudy, verseKey) { otherReferredVerses(wordStudy?.irabWords.orEmpty(), verseKey) },
+    )
+    val irabRefs = IrabRefContext(
+        verseKey = verseKey,
+        rewayah = rewayah,
+        strings = strings,
+        linkColor = palette.accent,
+        wordText = { verse, position ->
+            if (verse == verseKey) wordText(position) else otherVerseTexts[verse]?.get(position)
+        },
+        canOpen = { verse, position ->
+            if (verse == verseKey) position in orderedPositions else (verse to position) in wordSequence
+        },
+        onOpenWord = { verse, position ->
+            if (verse == verseKey) {
+                chooseWord(position)
+            } else {
+                cardReveal.shownWord = verse to position
+                onOpenOtherVerseWord(verse, position)
+            }
+        },
+    )
+
+    val annotatedPositions = remember(verseKey, wordStudy, readingSlots) {
         buildSet {
             wordStudy?.gharibEntries?.forEach { e ->
                 val from = e.wordFrom ?: return@forEach
@@ -459,7 +568,7 @@ fun WordStudyTab(
                 val to = r.wordTo.coerceAtLeast(r.wordFrom)
                 for (p in r.wordFrom..to) add(p)
             }
-            rewayahReadings.filter { it.hasDifferences }.forEach { add(it.position) }
+            readingSlots.filter { it.hasDifferences }.forEach { add(wbwPositionOf(verseKey, it.position)) }
         }
     }
 
@@ -471,6 +580,7 @@ fun WordStudyTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .clip(RoundedCornerShape(10.dp))
                 .background(palette.text.copy(alpha = 0.05f))
                 .padding(3.dp),
@@ -494,7 +604,7 @@ fun WordStudyTab(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 36.dp)
-                        .clickable(role = Role.Tab) { onSelectTab(tab) },
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(tab) }),
                 ) {
                     Box(
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -516,8 +626,8 @@ fun WordStudyTab(
                 booksTab = booksTab,
                 fallbackPassages = wordStudy?.irabPassages.orEmpty(),
                 isLoading = isLoadingBooks,
+                rewayah = rewayah,
                 palette = palette,
-                arabicFontFamily = arabicFontFamily,
                 fontScale = fontScale,
             )
             return
@@ -543,7 +653,7 @@ fun WordStudyTab(
             StudyCard(palette = palette) {
                 Box(modifier = Modifier.padding(12.dp)) {
                     HafsWordGrid(
-                        words = mushafWords.words,
+                        words = mushafWords.words.filter { it.position in orderedPositions },
                         selectedWordPosition = if (showAllWords) null else effectiveSelectedPos,
                         palette = palette,
                         language = language,
@@ -551,14 +661,14 @@ fun WordStudyTab(
                         showTranslation = false,
                         showTransliteration = false,
                         tajweedEnabled = tajweedEnabled,
-                        fontScale = fontScale,
+                        fontScale = arabicScale,
                         annotatedPositions = annotatedPositions,
                         tajweedSpansProvider = { spansOf(it).orEmpty() },
                         allahNameColor = allahNameColor,
-                        onWordPress = { tapped ->
-                            onSelectWord(tapped.position)
-                            onToggleShowAll(false)
-                        },
+                        script = script,
+                        textWeight = textSettings.weight,
+                        endMarker = mushafWords.endMarker.takeIf { words.last().position in orderedPositions },
+                        onWordPress = { tapped -> chooseWord(tapped.position) },
                     )
                 }
             }
@@ -571,11 +681,7 @@ fun WordStudyTab(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (showAllWords) {
-                    verseKey.asKeyString()
-                } else {
-                    strings.get("sheets:wordView.tapWord", "Tap a word to study it")
-                },
+                text = strings.get("sheets:wordView.tapWord", "Tap a word to study it"),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = palette.text.copy(alpha = 0.80f),
@@ -615,10 +721,7 @@ fun WordStudyTab(
                     val irab = irabByPos[pos]
                     StudyCard(
                         palette = palette,
-                        modifier = Modifier.clickable {
-                            onSelectWord(pos)
-                            onToggleShowAll(false)
-                        },
+                        modifier = Modifier.clickable { chooseWord(pos) },
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Column(
@@ -633,40 +736,37 @@ fun WordStudyTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = wbw?.textUthmani ?: wbw?.textIndoPak
-                                            ?: strings.format(
-                                                "sheets:irab.wordN",
-                                                mapOf("n" to strings.formatNumber(pos)),
-                                                fallback = "word $pos",
-                                            ),
+                                        text = wbw?.textUthmani ?: wbw?.textIndoPak ?: wordNumberLabel(pos, strings),
                                         fontFamily = arabicFontFamily,
-                                        fontSize = 22.sp,
+                                        fontSize = (22f * arabicScale).sp,
                                         fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.sp,
                                         color = palette.text,
                                     )
-                                    Text(
-                                        text = "#${strings.formatNumber(pos)}",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textTertiary,
-                                    )
-                                }
-                                if (irab != null) {
-                                    irab.entries.forEach { entry ->
-                                        IrabEntryLine(
-                                            entry = entry,
-                                            palette = palette,
-                                            irabFontFamily = irabFontFamily,
-                                            fontScale = fontScale,
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 12.dp),
+                                    ) {
+                                        val meaning = wbw?.translation?.trim().orEmpty()
+                                        if (aids.showTranslation && meaning.isNotEmpty()) {
+                                            Text(
+                                                text = meaning,
+                                                fontSize = 13.sp,
+                                                color = palette.textSecondary,
+                                            )
+                                        }
+                                        Text(
+                                            text = wordNumberLabel(pos, strings),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textTertiary,
                                         )
                                     }
-                                } else if (aids.showTranslation && wbw != null && wbw.translation.isNotBlank()) {
-                                    Text(
-                                        text = wbw.translation.trim(),
-                                        fontSize = 13.sp,
-                                        color = palette.textSecondary,
-                                    )
+                                }
+                                if (irab != null) {
+                                    IrabEntryList(irab, irabRefs, palette, irabFontFamily, fontScale)
                                 }
                             }
                         }
@@ -678,9 +778,6 @@ fun WordStudyTab(
             val focusedIrab = wordStudy?.irabWords?.firstOrNull { it.position == effectiveSelectedPos }
             val focusedMorph = remember(focusedIrab) {
                 focusedIrab?.morph?.let { MorphSummary.from(it) }
-            }
-            val focusedReadingSlot = remember(rewayahReadings, effectiveSelectedPos) {
-                rewayahReadings.firstOrNull { it.position == effectiveSelectedPos }
             }
             val wordGharib = remember(wordStudy, effectiveSelectedPos) {
                 wordStudy?.gharibEntries?.filter { e ->
@@ -698,13 +795,21 @@ fun WordStudyTab(
                 focusedWord?.let { resolveWordAudioUrl(it) }
             }
 
+            val clipControl = rememberWordClipControl(wordClip, key = verseKey to effectiveSelectedPos)
+
+            LaunchedEffect(verseKey, effectiveSelectedPos, orderedPositions.isEmpty()) {
+                if (orderedPositions.isNotEmpty()) cardReveal.show(verseKey to effectiveSelectedPos)
+            }
+
             // Exact `WordCard.tsx` surface hierarchy: transparent outer card with hairline text@8% border
             // so inner Readings card (`text@4%`) stands out distinctly.
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.Transparent,
                 border = BorderStroke(1.dp, palette.text.copy(alpha = 0.08f)),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { cardReveal.card = it },
             ) {
                 Column(
                     modifier = Modifier
@@ -714,7 +819,9 @@ fun WordStudyTab(
                 ) {
                     // 1. WordCard Header: Hafs badge, Rust Tajweed Arabic word, gloss, Play Pill (44dp min), ref
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(cardReveal.header),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -735,11 +842,7 @@ fun WordStudyTab(
 
                         val headerArabic = focusedWord?.textUthmani
                             ?: focusedWord?.textIndoPak
-                            ?: strings.format(
-                                "sheets:irab.wordN",
-                                mapOf("n" to strings.formatNumber(effectiveSelectedPos)),
-                                fallback = "word $effectiveSelectedPos",
-                            )
+                            ?: wordNumberLabel(effectiveSelectedPos, strings)
                         val annotatedHeader = remember(
                             headerArabic,
                             tajweedEnabled,
@@ -764,7 +867,8 @@ fun WordStudyTab(
                             )
                             withAllahNameColor(formatted, allahNameColor)
                         }
-                        val headerArabicSp = 32f * fontScale.coerceIn(0.85f, 1.4f)
+                        val headerArabicSp = 32f * arabicScale
+                        var headerLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
                                 text = annotatedHeader,
@@ -774,11 +878,14 @@ fun WordStudyTab(
                                     color = palette.text,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                modifier = Modifier.trimDigitalKhattVerticalPadding(
-                                    fontSizeSp = headerArabicSp,
-                                    ascentEm = 0.82f,
-                                    descentEm = 0.34f,
-                                ),
+                                onTextLayout = { headerLayout = it },
+                                modifier = Modifier
+                                    .trimDigitalKhattVerticalPadding(
+                                        fontSizeSp = headerArabicSp,
+                                        ascentEm = 0.82f,
+                                        descentEm = 0.34f,
+                                    )
+                                    .arabicTextWeight(textSettings.weight, headerArabicSp) { headerLayout },
                             )
                         }
 
@@ -825,13 +932,26 @@ fun WordStudyTab(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (focusedWord != null && playableUrl != null) {
+                                val isPlaying = clipControl.isPlaying(focusedWord.verseKey, focusedWord.position)
+                                val playLabel = strings.get("sheets:wordView.playWord", "Play the word")
+                                val stateLabel = if (isPlaying) {
+                                    strings.get("common:actions.pause", "Pause")
+                                } else {
+                                    strings.get("common:actions.play", "Play")
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = palette.text.copy(alpha = 0.08f),
                                     modifier = Modifier
                                         .heightIn(min = 44.dp)
                                         .clickable(role = Role.Button) {
-                                            onPlayWordAudio(focusedWord, playableUrl)
+                                            clipControl.toggle(focusedWord.verseKey, focusedWord.position) {
+                                                onPlayWordAudio(focusedWord, playableUrl)
+                                            }
+                                        }
+                                        .semantics {
+                                            contentDescription = playLabel
+                                            stateDescription = stateLabel
                                         },
                                 ) {
                                     Row(
@@ -840,13 +960,13 @@ fun WordStudyTab(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         BayaanIconImage(
-                                            icon = BayaanIcon.Play,
-                                            contentDescription = strings.get("sheets:wordView.playWord", "Play the word"),
+                                            icon = if (isPlaying) BayaanIcon.Pause else BayaanIcon.Play,
+                                            contentDescription = null,
                                             modifier = Modifier.size(13.dp),
                                             tint = palette.text,
                                         )
                                         Text(
-                                            text = strings.get("common:actions.play", "Play"),
+                                            text = stateLabel,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = palette.text,
@@ -854,24 +974,8 @@ fun WordStudyTab(
                                     }
                                 }
                             }
-                            val verseLabel = if (rewayah == RewayahId.HAFS) {
-                                verseKey.asKeyString()
-                            } else {
-                                strings.format(
-                                    "sheets:irab.hafsVerse",
-                                    mapOf("verse" to verseKey.asKeyString()),
-                                    fallback = "Hafs ${verseKey.asKeyString()}",
-                                )
-                            }
                             Text(
-                                text = strings.format(
-                                    "sheets:wordView.wordRef",
-                                    mapOf(
-                                        "verse" to verseLabel,
-                                        "n" to strings.formatNumber(effectiveSelectedPos),
-                                    ),
-                                    fallback = "$verseLabel · word $effectiveSelectedPos",
-                                ),
+                                text = wordReference(verseKey, effectiveSelectedPos, rewayah, strings),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.text.copy(alpha = 0.80f),
@@ -892,69 +996,40 @@ fun WordStudyTab(
                         }
                     }
 
-                    // 2. Inline Qira'at / 8 Rewayat Readings (`WordReadingsSection.tsx:477-479` — 20dp spacing, NO divider)
-                    if (focusedReadingSlot != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        WordReadingSlotSection(
-                            slot = focusedReadingSlot,
-                            currentRewayah = rewayah,
-                            palette = palette,
-                            arabicFontFamily = arabicFontFamily,
-                            fontScale = fontScale,
-                            rewayahShortLabel = rewayahShortLabel,
-                            onViewAllVerseReadings = onOpenReadingsScreen,
-                        )
-                    }
+                    // 2. Inline Qira'at / 8 Rewayat Readings
+                    WordReadingsSection(
+                        readings = verseReadings,
+                        verseKey = verseKey,
+                        wbwPosition = effectiveSelectedPos,
+                        currentRewayah = rewayah,
+                        currentWords = currentWords,
+                        script = textSettings.script,
+                        palette = palette,
+                        fontScale = fontScale,
+                        onViewAllVerseReadings = onOpenReadingsScreen.takeIf { readingSlots.isNotEmpty() },
+                    )
 
                     // 3. Collapsible I'rab Grammatical Analysis Section
-                    HorizontalDivider(color = palette.rowDivider)
-                    CollapsibleWordStudySection(
-                        title = strings.get("sheets:verseActions.irab", "I'rab"),
-                        expanded = irabSectionExpanded,
-                        palette = palette,
-                        onToggle = { irabSectionExpanded = !irabSectionExpanded },
-                    ) {
-                        if (focusedIrab == null || focusedIrab.entries.isEmpty()) {
-                            Text(
-                                text = strings.get("sheets:irab.loadFailed", "No grammatical entries for this word."),
-                                fontSize = 13.sp,
-                                color = palette.textTertiary,
-                            )
-                        } else {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    focusedIrab.entries.forEach { entry ->
-                                        IrabEntryLine(
-                                            entry = entry,
-                                            palette = palette,
-                                            irabFontFamily = irabFontFamily,
-                                            fontScale = fontScale,
-                                        )
-                                    }
-                                    if (focusedIrab.agreed) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.CheckCircle,
-                                                contentDescription = null,
-                                                tint = palette.accent,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = strings.get(
-                                                    "sheets:irab.agreed",
-                                                    "Confirmed by two independent analyses",
-                                                ),
-                                                fontSize = 11.5.sp,
-                                                letterSpacing = 0.sp,
-                                                color = palette.accent,
-                                            )
-                                        }
+                    val irabFailed = wordStudy != null && wordStudy.irabWords.isEmpty() && !isLoadingWords
+                    val hasIrab = focusedIrab != null && (focusedIrab.entries.isNotEmpty() || focusedIrab.agreed)
+                    if (irabFailed || hasIrab) {
+                        HorizontalDivider(color = palette.rowDivider)
+                        CollapsibleWordStudySection(
+                            title = strings.get("sheets:verseActions.irab", "I'rab"),
+                            expanded = irabSectionExpanded,
+                            palette = palette,
+                            onToggle = { irabSectionExpanded = !irabSectionExpanded },
+                        ) {
+                            if (focusedIrab == null) {
+                                Text(
+                                    text = strings.get("sheets:irab.loadFailed", "Couldn't load the i'rab."),
+                                    fontSize = 13.sp,
+                                    color = palette.textTertiary,
+                                )
+                            } else {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        IrabEntryList(focusedIrab, irabRefs, palette, irabFontFamily, fontScale)
                                     }
                                 }
                             }
@@ -1010,7 +1085,7 @@ fun WordStudyTab(
                                             color = palette.textTertiary,
                                         )
                                         Text(
-                                            text = focusedMorph.lemma,
+                                            text = irabText(focusedMorph.lemma, irabRefs),
                                             fontFamily = arabicFontFamily,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -1020,7 +1095,9 @@ fun WordStudyTab(
                                     }
                                 }
                                 if (focusedMorph.rest.isNotEmpty()) {
-                                    val visibleRest = if (morphShowMore) focusedMorph.rest else emptyList()
+                                    // A particle has neither root nor lemma: its facts are all there is.
+                                    val isHeaded = !focusedMorph.root.isNullOrBlank() || !focusedMorph.lemma.isNullOrBlank()
+                                    val visibleRest = if (morphShowMore || !isHeaded) focusedMorph.rest else emptyList()
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                         Column(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1042,7 +1119,7 @@ fun WordStudyTab(
                                                         color = palette.textTertiary,
                                                     )
                                                     Text(
-                                                        text = fact.value,
+                                                        text = irabText(fact.value, irabRefs),
                                                         fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         letterSpacing = 0.sp,
@@ -1050,20 +1127,14 @@ fun WordStudyTab(
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                text = if (morphShowMore) {
-                                                    strings.get("common:actions.showLess", "Show less")
-                                                } else {
-                                                    "${strings.get("common:actions.showMore", "Show more")} (+${strings.formatNumber(focusedMorph.rest.size)})"
-                                                },
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = palette.accent,
-                                                modifier = Modifier
-                                                    .clickable { morphShowMore = !morphShowMore }
-                                                    .padding(vertical = 4.dp),
-                                            )
                                         }
+                                    }
+                                    if (isHeaded) {
+                                        ShowMoreButton(
+                                            isOpen = morphShowMore,
+                                            palette = palette,
+                                            onToggle = { morphShowMore = !morphShowMore },
+                                        )
                                     }
                                 }
                             }
@@ -1079,6 +1150,7 @@ fun WordStudyTab(
                             palette = palette,
                             arabicFontFamily = arabicFontFamily,
                             fontScale = fontScale,
+                            wordText = wordText,
                             onOpenAllGharib = onOpenGharibScreen,
                         )
                     }
@@ -1092,38 +1164,31 @@ fun WordStudyTab(
                             palette = palette,
                             arabicFontFamily = arabicFontFamily,
                             fontScale = fontScale,
+                            wordText = wordText,
                             onOpenAllRasm = onOpenRasmScreen,
                         )
                     }
 
                     // Quick links when verse has verse-wide Gharib / Rasm / Readings not on this specific word
                     val hasVerseWideLinks = (wordGharib.isEmpty() && wordStudy?.gharibEntries?.isNotEmpty() == true && onOpenGharibScreen != null) ||
-                        (wordRasm.isEmpty() && wordStudy?.rasmNotes?.any { it.basis.isShown } == true && onOpenRasmScreen != null) ||
-                        (focusedReadingSlot == null && rewayahReadings.isNotEmpty() && onOpenReadingsScreen != null)
+                        (wordRasm.isEmpty() && wordStudy?.rasmNotes?.any { it.basis.isShown } == true && onOpenRasmScreen != null)
                     if (hasVerseWideLinks) {
                         HorizontalDivider(color = palette.rowDivider)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (focusedReadingSlot == null && rewayahReadings.isNotEmpty() && onOpenReadingsScreen != null) {
-                                StudyJumpChip(
-                                    label = "${strings.get("sheets:wordReadings.title", "Readings")} (${strings.formatNumber(rewayahReadings.size)}) →",
-                                    palette = palette,
-                                    onClick = onOpenReadingsScreen,
-                                )
-                            }
                             if (wordGharib.isEmpty() && wordStudy?.gharibEntries?.isNotEmpty() == true && onOpenGharibScreen != null) {
                                 StudyJumpChip(
-                                    label = "${strings.get("sheets:wordStudy.gharib.title", "Arabic meaning")} (${strings.formatNumber(wordStudy.gharibEntries.size)}) →",
+                                    label = "${strings.get("sheets:wordStudy.gharib.title", "Arabic meaning")} (${strings.formatNumber(wordStudy.gharibEntries.size)})",
                                     palette = palette,
                                     onClick = onOpenGharibScreen,
                                 )
                             }
                             if (wordRasm.isEmpty() && wordStudy?.rasmNotes?.any { it.basis.isShown } == true && onOpenRasmScreen != null) {
-                                val count = wordStudy.rasmNotes.count { it.basis.isShown }
+                                val count = rasmUnits(wordStudy.rasmNotes).size
                                 StudyJumpChip(
-                                    label = "${strings.get("sheets:wordStudy.rasm.title", "Rasm")} (${strings.formatNumber(count)}) →",
+                                    label = "${strings.get("sheets:wordStudy.rasm.title", "Rasm")} (${strings.formatNumber(count)})",
                                     palette = palette,
                                     onClick = onOpenRasmScreen,
                                 )
@@ -1134,8 +1199,59 @@ fun WordStudyTab(
             }
             // Bottom RTL Word Stepper bar is rendered as a pinned footer in VerseActionsSheet
         }
+
+        Text(
+            text = strings.get("sheets:irab.sources", "Word i'rab from The Quranic Treebank, checked against MASAQ."),
+            fontSize = 12.sp,
+            lineHeight = 20.sp,
+            color = palette.textSecondary,
+        )
     }
 }
+
+/** A word's i'rab entries, then the mark that both analyses agree. */
+@Composable
+private fun IrabEntryList(
+    word: IrabWord,
+    refs: IrabRefContext,
+    palette: StudyPalette,
+    irabFontFamily: FontFamily,
+    fontScale: Float,
+) {
+    val strings = LocalBayaanStrings.current
+    word.entries.forEach { entry ->
+        IrabEntryLine(
+            entry = entry,
+            refs = refs,
+            palette = palette,
+            irabFontFamily = irabFontFamily,
+            fontScale = fontScale,
+        )
+    }
+    if (word.agreed) {
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = strings.get("sheets:irab.agreed", "Confirmed by two independent analyses"),
+                fontSize = 11.5.sp,
+                letterSpacing = 0.sp,
+                color = palette.accent,
+            )
+        }
+    }
+}
+
+private fun irabText(text: String, refs: IrabRefContext): AnnotatedString =
+    buildAnnotatedString { appendIrabText(text, refs) }
 
 /** Tappable root chip (`الجذر`) that opens Root Explorer (`VerseSheetScreen.ROOT_SEARCH`). */
 @Composable
@@ -1204,7 +1320,7 @@ internal fun StudyJumpChip(
  * (`origin/develop` `IrabContent.tsx:35-36,388-408`), falling back to [rememberScheherazadeFontFamily].
  */
 @Composable
-private fun rememberIrabScheherazadeFontFamily(): FontFamily {
+internal fun rememberIrabScheherazadeFontFamily(): FontFamily {
     val context = LocalContext.current
     val fallback = rememberScheherazadeFontFamily()
     return remember(context, fallback) {
@@ -1245,6 +1361,7 @@ private fun rememberIrabScheherazadeFontFamily(): FontFamily {
 @Composable
 private fun IrabEntryLine(
     entry: IrabEntry,
+    refs: IrabRefContext,
     palette: StudyPalette,
     irabFontFamily: FontFamily,
     fontScale: Float,
@@ -1263,22 +1380,20 @@ private fun IrabEntryLine(
         else -> palette.text
     }
     val scaled = fontScale.coerceIn(0.85f, 1.5f)
-    val annotated = remember(label, entry.text, palette.accent) {
-        buildAnnotatedString {
-            if (!label.isNullOrBlank()) {
-                val sep = if (LATIN_CHAR_REGEX.containsMatchIn(label)) ":$LRM " else ": "
-                withStyle(
-                    SpanStyle(
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accent,
-                    ),
-                ) {
-                    append(label)
-                    append(sep)
-                }
+    val annotated = buildAnnotatedString {
+        if (!label.isNullOrBlank()) {
+            val sep = if (LATIN_CHAR_REGEX.containsMatchIn(label)) ":$LRM " else ": "
+            withStyle(
+                SpanStyle(
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accent,
+                ),
+            ) {
+                append(label)
+                append(sep)
             }
-            append(entry.text)
         }
+        appendIrabText(entry.text, refs)
     }
 
     val phraseRuleColor = palette.accent.copy(alpha = 0.45f)
@@ -1342,7 +1457,8 @@ private fun CollapsibleWordStudySection(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .clickable(role = Role.Button, onClick = onToggle),
+                .clickable(role = Role.Button, onClick = onToggle)
+                .expandable(expanded, onToggle),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1355,7 +1471,7 @@ private fun CollapsibleWordStudySection(
             )
             Icon(
                 imageVector = if (expanded) BayaanMushafIcons.ChevronUp else BayaanMushafIcons.ChevronDown,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = null,
                 tint = palette.textSecondary,
                 modifier = Modifier.size(16.dp),
             )
@@ -1377,19 +1493,25 @@ private fun IrabBooksPassagesView(
     booksTab: WordStudyBooksTabData?,
     fallbackPassages: List<IrabPassage>,
     isLoading: Boolean,
+    rewayah: RewayahId,
     palette: StudyPalette,
-    arabicFontFamily: FontFamily,
     fontScale: Float,
 ) {
     val strings = LocalBayaanStrings.current
+    val bookFont = rememberIrabScheherazadeFontFamily()
+    val textScale = fontScale.coerceIn(0.85f, 1.5f)
     var expandedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
-    val passages = remember(booksTab, fallbackPassages) {
-        val fromTab = booksTab?.books?.flatMap { it.passages }.orEmpty()
-        fromTab.ifEmpty { fallbackPassages }
+    val groups = remember(booksTab, fallbackPassages) {
+        booksTab?.groups.orEmpty()
+            .map { group -> group.verseKeys to group.books.flatMap { it.passages } }
+            .filter { it.second.isNotEmpty() }
+            .ifEmpty { if (fallbackPassages.isEmpty()) emptyList() else listOf(emptyList<VerseKey>() to fallbackPassages) }
     }
+    // Which verses a page discusses is plain only when the reader selected one Hafs verse.
+    val showsVerses = rewayah != RewayahId.HAFS || booksTab?.verseKeys.orEmpty().size > 1
 
-    if (isLoading && passages.isEmpty()) {
+    if (isLoading && groups.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1404,7 +1526,7 @@ private fun IrabBooksPassagesView(
         return
     }
 
-    if (passages.isEmpty()) {
+    if (groups.isEmpty()) {
         Text(
             text = strings.get("sheets:irab.noBooks", "These books have no passage for this verse."),
             fontSize = 14.sp,
@@ -1427,57 +1549,77 @@ private fun IrabBooksPassagesView(
             color = palette.textTertiary,
         )
 
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                passages.forEach { passage ->
-                    val isLong = passage.text.length > LONG_PASSAGE_CHAR_LIMIT
-                    val isOpen = passage.id in expandedIds
-                    val shownText = if (isLong && !isOpen) {
-                        passage.text.take(LONG_PASSAGE_CHAR_LIMIT).trimEnd() + "…"
-                    } else {
-                        passage.text
-                    }
-                    StudyCard(palette = palette) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+        groups.forEach { (verseKeys, passages) ->
+            if (showsVerses && verseKeys.isNotEmpty()) {
+                Text(
+                    text = hafsVerseRef(strings.localizeDigits(verseRangeLabel(verseKeys)), rewayah, strings),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textSecondary,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            passages.forEach { passage ->
+                val isLong = passage.text.length > LONG_PASSAGE_CHAR_LIMIT
+                val isOpen = passage.id in expandedIds
+                val toggle = { expandedIds = if (isOpen) expandedIds - passage.id else expandedIds + passage.id }
+                StudyCard(palette = palette) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
                                 text = passage.bookNameAr,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.sp,
                                 color = palette.accent,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            val citation = buildString {
-                                append(passage.authorAr)
-                                if (!passage.part.isNullOrBlank() || !passage.page.isNullOrBlank()) {
-                                    append(" · ")
-                                    if (!passage.part.isNullOrBlank()) append("ج${passage.part}")
-                                    if (!passage.page.isNullOrBlank()) append(" ص${passage.page}")
-                                }
-                            }
                             Text(
-                                text = citation,
+                                text = passage.authorAr,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.sp,
-                                color = palette.textSecondary.copy(alpha = 0.72f),
+                                color = palette.textSecondary,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            HorizontalDivider(color = palette.rowDivider)
+                        }
+                        passageReference(passage, strings)?.let { reference ->
                             Text(
-                                text = shownText,
-                                fontFamily = arabicFontFamily,
-                                fontSize = (16f * fontScale.coerceIn(0.85f, 1.5f)).sp,
-                                lineHeight = (27f * fontScale.coerceIn(0.85f, 1.5f)).sp,
+                                text = reference,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.sp,
+                                color = palette.textSecondary,
+                            )
+                        }
+                        HorizontalDivider(color = palette.rowDivider)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = if (isLong && !isOpen) {
+                                    passage.text.take(LONG_PASSAGE_CHAR_LIMIT).trimEnd() + "…"
+                                } else {
+                                    passage.text
+                                },
+                                style = TextStyle(textAlign = TextAlign.Right, textDirection = TextDirection.Rtl),
+                                fontFamily = bookFont,
+                                fontSize = (17f * textScale).sp,
+                                lineHeight = (31f * textScale).sp,
                                 letterSpacing = 0.sp,
                                 color = palette.text,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            if (isLong) {
+                        }
+                        if (isLong) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .clickable(role = Role.Button, onClick = toggle)
+                                    .expandable(isOpen, toggle),
+                            ) {
                                 Text(
                                     text = if (isOpen) {
                                         strings.get("sheets:irab.readLess", "Show less")
@@ -1488,15 +1630,6 @@ private fun IrabBooksPassagesView(
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.sp,
                                     color = palette.accent,
-                                    modifier = Modifier
-                                        .clickable {
-                                            expandedIds = if (isOpen) {
-                                                expandedIds - passage.id
-                                            } else {
-                                                expandedIds + passage.id
-                                            }
-                                        }
-                                        .padding(vertical = 4.dp),
                                 )
                             }
                         }
@@ -1511,4 +1644,17 @@ private fun IrabBooksPassagesView(
             color = palette.textTertiary,
         )
     }
+}
+
+/** "Vol. 1, p. 23"; null when the book gives neither. */
+internal fun passageReference(passage: IrabPassage, strings: BayaanStrings): String? {
+    val part = passage.part?.takeIf { it.isNotBlank() } ?: return null
+    val page = passage.page?.takeIf { it.isNotBlank() } ?: return null
+    // Digit by digit: a page number takes no thousands separator.
+    fun digits(value: String) = value.map { if (it in '0'..'9') strings.formatNumber(it - '0') else it.toString() }.joinToString("")
+    return strings.format(
+        "sheets:irab.passageRef",
+        mapOf("part" to digits(part), "page" to digits(page)),
+        fallback = "Vol. ${digits(part)}, p. ${digits(page)}",
+    )
 }

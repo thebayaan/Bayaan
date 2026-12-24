@@ -94,8 +94,8 @@ class RewayahVerseStudyTest {
         assertEquals("2:253", sheet.state.value.rangeLabel)
         assertNull(sheet.state.value.qulVerseKey)
 
-        val copied = sheet.formatForClipboard(CopyFormatPreset.ARABIC_ONLY)
-        assertTrue(copied, copied.contains("Al-Baqarah 2:253 · Warsh"))
+        val copied = sheet.formatForClipboard()
+        assertTrue(copied, copied.endsWith("Quran 2:253 · Warsh"))
         assertTrue(copied.contains("\u06DD٢٥٣"))
         assertFalse(copied.contains("٢٥٤") || copied.contains("2:255"))
 
@@ -130,7 +130,8 @@ class RewayahVerseStudyTest {
         val basmala = controller(session.repository, RewayahId.WARSH, listOf(VerseKey(1, 1)))
         basmala.loadForVerse()
         assertEquals("", basmala.state.value.rangeLabel)
-        assertEquals("", basmala.formatForClipboard(CopyFormatPreset.BOTH_WITH_CITATION))
+        assertEquals("", basmala.formatForClipboard())
+        assertEquals(SelectionProblem.UNNUMBERED, basmala.state.value.selectionProblem)
         basmala.close()
     }
 
@@ -201,12 +202,13 @@ class RewayahVerseStudyTest {
         basmala.loadForVerse()
         basmala.ensureWordStudyWordsLoaded()
         val words = basmala.state.value.wordStudy?.irabWords.orEmpty()
-        val texts = words.flatMap { word -> word.entries.map { it.text } + word.morph.map { it.value } }
-        assertTrue(texts.none { "{{" in it })
-        val secondWord = RustVerseStudyGateway(session.repository)
-            .getMarkedVerseText(VerseKey(1, 1), RewayahId.HAFS)
-            .split(' ')[1]
-        assertTrue(texts.any { "«$secondWord»" in it })
+        // The screen names the words: the texts keep their placeholders, each a word of the verse.
+        val positions = basmala.state.value.wbwWords.map { it.position }
+        val refs = words.flatMap { word -> word.entries.map { it.text } }
+            .flatMap { splitIrabRefs(it, VerseKey(1, 1)) }
+            .filterIsInstance<IrabTextPart.WordRef>()
+        assertTrue(refs.isNotEmpty())
+        assertTrue(refs.filter { it.verseKey == VerseKey(1, 1) }.all { it.position in positions })
         basmala.close()
     }
 
@@ -233,17 +235,13 @@ class RewayahVerseStudyTest {
     }
 
     @Test
-    fun irabPlaceholdersBecomeQuotedWords() {
-        val slots = mapOf(1 to "a", 2 to "b\u06DA", 3 to "c", 4 to "d", 5 to "e")
-        val wordText = { verse: VerseKey, position: Int -> IrabRefResolver.wordAt(verse, position, slots) }
-        assertEquals("x «b» y", IrabRefResolver.resolve("x {{2}} y", VerseKey(1, 1), wordText))
-        assertEquals(
-            "x \u2068«a» (1:6)\u2069",
-            IrabRefResolver.resolve("x {{1:6:1}}", VerseKey(1, 7), wordText),
-        )
+    fun joinedWordsTakeTwoMushafWords() {
+        val slots = mapOf(1 to "a", 2 to "b", 3 to "c", 4 to "d", 5 to "e")
+        assertEquals("b", mushafWordAt(VerseKey(1, 1), 2, slots))
         // The third word-by-word word of 2:181 is two mushaf words, and later positions shift.
-        assertEquals("c d", IrabRefResolver.wordAt(VerseKey(2, 181), 3, slots))
-        assertEquals("e", IrabRefResolver.wordAt(VerseKey(2, 181), 4, slots))
+        assertEquals("c d", mushafWordAt(VerseKey(2, 181), 3, slots))
+        assertEquals("e", mushafWordAt(VerseKey(2, 181), 4, slots))
+        assertNull(mushafWordAt(VerseKey(1, 1), 9, slots))
     }
 
     @Test
@@ -309,9 +307,8 @@ class RewayahVerseStudyTest {
             language = LanguageCode.AR,
             resolver = object : StringResolver {
                 override fun translate(key: String): String = when (key) {
-                    "sheets:copy.arabic" -> "العربية"
-                    "sheets:verseActions.translation" -> "الترجمة"
-                    "sheets:copy.verseReference" -> "مرجع الآية"
+                    "home:tafseerNames.169" -> "تفسير ابن كثير (مختصر)"
+                    "sheets:translationContent.names.saheeh" -> "صحيح إنترناشونال (بالإنجليزية)"
                     else -> key
                 }
 
@@ -324,9 +321,9 @@ class RewayahVerseStudyTest {
                     value.toString().map { '\u0660' + (it - '0') }.joinToString("")
             },
         )
-        CopyFormatPreset.entries.forEach { preset ->
-            assertFalse(copyPresetLabel(preset, arabic).any { it in 'a'..'z' || it in 'A'..'Z' })
-        }
+        assertEquals("تفسير ابن كثير (مختصر)", tafseerDisplayName(arabic, "169", "Ibn Kathir (Abridged)", ""))
+        assertEquals("صحيح إنترناشونال (بالإنجليزية)", translationDisplayName(arabic, "saheeh", "Saheeh International"))
+        assertEquals("Pickthall", translationDisplayName(arabic, "en.pickthall", "Pickthall"))
         assertEquals("٢:٣٠ – ٢:٣٩", arabic.localizeDigits("2:30 – 2:39"))
         assertEquals("حفص ٢:٢٥٥", hafsVerseRef(arabic.localizeDigits("2:255"), RewayahId.WARSH, arabic))
         assertEquals("2:255", hafsVerseRef("2:255", RewayahId.HAFS, arabic))
