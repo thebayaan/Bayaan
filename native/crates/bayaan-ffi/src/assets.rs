@@ -4,9 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bayaan_content::{
-    AdhkarEngine, BUNDLED_TAFSEER_ID, ReciterCatalog, TafseerEngine, TranslationEngine,
-};
+use bayaan_content::{AdhkarEngine, ReciterCatalog, TafseerEngine, TranslationEngine};
 use bayaan_db::WordStudyPaths;
 use bayaan_mushaf::{MemoryTier, MushafEngine, MushafFontRole};
 
@@ -373,7 +371,7 @@ pub(crate) fn load_bundled_fallback_reciters_from_paths(
 }
 
 /// Auto-imports bundled English translations (`saheeh`, `clear-quran`) if present on disk
-/// and not yet installed in `engine`. Returns the count of newly imported editions.
+/// and not installed in `engine` from the same file yet. Returns the count of imported editions.
 pub(crate) fn import_bundled_translations(
     engine: &TranslationEngine,
     paths: &ResolvedAssetPaths,
@@ -382,23 +380,23 @@ pub(crate) fn import_bundled_translations(
     let mut imported = 0u32;
     if let Some(ref p) = paths.saheeh_json
         && p.is_file()
-        && !engine.is_installed("saheeh").unwrap_or(false)
-        && engine.import_saheeh_json_file(p, now_ms).is_ok()
+        && engine.import_saheeh_if_changed(p, now_ms).unwrap_or(false)
     {
         imported += 1;
     }
     if let Some(ref p) = paths.clear_quran_json
         && p.is_file()
-        && !engine.is_installed("clear-quran").unwrap_or(false)
-        && engine.import_clear_quran_json_file(p, now_ms).is_ok()
+        && engine
+            .import_clear_quran_if_changed(p, now_ms)
+            .unwrap_or(false)
     {
         imported += 1;
     }
     imported
 }
 
-/// Auto-imports bundled Ibn Kathir Abridged (`"169"`) if present on disk and not yet
-/// installed in `engine`. Returns the count of newly imported editions.
+/// Auto-imports bundled Ibn Kathir Abridged (`"169"`) if present on disk and not
+/// installed in `engine` from the same file yet. Returns the count of imported editions.
 pub(crate) fn import_bundled_tafaseer(
     engine: &TafseerEngine,
     paths: &ResolvedAssetPaths,
@@ -406,8 +404,9 @@ pub(crate) fn import_bundled_tafaseer(
 ) -> u32 {
     if let Some(ref p) = paths.ibn_kathir_json
         && p.is_file()
-        && !engine.is_installed(BUNDLED_TAFSEER_ID).unwrap_or(false)
-        && engine.import_bundled_ibn_kathir_file(p, now_ms).is_ok()
+        && engine
+            .import_bundled_ibn_kathir_if_changed(p, now_ms)
+            .unwrap_or(false)
     {
         return 1;
     }

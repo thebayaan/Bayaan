@@ -82,6 +82,7 @@ impl BayaanEngine {
     /// Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
     pub fn themes_for_verse(&self, verse_key: VerseKey) -> Result<Vec<FfiAyahTheme>, BayaanError> {
         self.ensure_word_study()?;
+        let arabic = self.active_language_is_arabic()?;
         let guard = read_lock(&self.word_study, "word_study")?;
         let db = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
             name: "ayah-themes.db".to_owned(),
@@ -89,7 +90,7 @@ impl BayaanEngine {
         Ok(db
             .themes_for_verse(verse_key)?
             .into_iter()
-            .map(Into::into)
+            .map(|theme| theme_in_language(theme, arabic))
             .collect())
     }
 
@@ -243,6 +244,7 @@ impl BayaanEngine {
     /// Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
     pub fn themes_for_surah(&self, surah: u16) -> Result<Vec<FfiAyahTheme>, BayaanError> {
         let _ = self.ensure_word_study();
+        let arabic = self.active_language_is_arabic()?;
         let guard = read_lock(&self.word_study, "word_study")?;
         let Some(db) = guard.as_ref() else {
             return Ok(Vec::new());
@@ -250,7 +252,7 @@ impl BayaanEngine {
         Ok(db
             .themes_for_surah(surah)?
             .into_iter()
-            .map(Into::into)
+            .map(|theme| theme_in_language(theme, arabic))
             .collect())
     }
 
@@ -624,6 +626,20 @@ impl BayaanEngine {
         let books = self.irab_book_passages_for_verses(verse_keys.clone())?;
         Ok(FfiWordStudyBooksTab { verse_keys, books })
     }
+}
+
+impl BayaanEngine {
+    fn active_language_is_arabic(&self) -> Result<bool, BayaanError> {
+        Ok(read_lock(&self.locales, "locales")?.active_language() == LanguageCode::Ar)
+    }
+}
+
+/// The theme with its Arabic title when the app is in Arabic and the dataset has one.
+fn theme_in_language(mut theme: bayaan_db::AyahTheme, arabic: bool) -> FfiAyahTheme {
+    if arabic && let Some(title) = theme.theme_ar.take() {
+        theme.theme = title;
+    }
+    theme.into()
 }
 
 pub(crate) fn read_verse_words_with_script_fallback(
