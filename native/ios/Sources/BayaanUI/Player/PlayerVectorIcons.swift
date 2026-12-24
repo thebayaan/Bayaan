@@ -538,6 +538,12 @@ public enum PlayerTrackMetadataHelper {
         }
         return "\(localizedShort) · \(style)"
     }
+
+    /// False when the track does not say which rewayah it is, as an upload without the tag. Its text is Hafs
+    /// then, but no label may say that the recitation is (`useNowPlayingMeta.ts`).
+    static func namesRewayah(_ resolved: ResolvedTrackRewayahModel) -> Bool {
+        resolved.canonicalSlug != nil || resolved.isFallback
+    }
 }
 
 // MARK: - Bundled Formatted Translation & Clickable Footnotes (`FormattedText.tsx` + `VerseItem.tsx`)
@@ -734,6 +740,8 @@ public struct PlayerFormattedTranslationView: View {
     public let fontSize: CGFloat
 
     @State private var activeFootnoteId: String?
+    /// The text size setting in percent, for the translation label, which does not follow it by itself.
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 100
 
     #if !os(iOS)
     private static let footnoteBlue = Color(bayaanHex: "#3498db")
@@ -749,7 +757,7 @@ public struct PlayerFormattedTranslationView: View {
             #if os(iOS)
             PlayerTranslationLabelView(
                 html: record.rawHtml,
-                baseFontSize: fontSize,
+                baseFontSize: fontSize * textScale / 100,
                 textColor: theme.text,
                 isRTL: record.isRTL,
                 onTapFootnote: { fnId in

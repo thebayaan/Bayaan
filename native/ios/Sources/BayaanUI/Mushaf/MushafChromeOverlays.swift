@@ -776,7 +776,7 @@ public struct MushafAudioOptionsSheetView: View {
                                     if expandedSection == .startVerse {
                                         expandedSection = nil
                                     } else {
-                                        startPickStep = .surahList
+                                        startPickStep = .ayahGrid(startSurah)
                                         expandedSection = .startVerse
                                     }
                                 }
@@ -811,7 +811,7 @@ public struct MushafAudioOptionsSheetView: View {
                                     if expandedSection == .endVerse {
                                         expandedSection = nil
                                     } else {
-                                        endPickStep = .surahList
+                                        endPickStep = .ayahGrid(endSurah)
                                         expandedSection = .endVerse
                                     }
                                 }
@@ -879,13 +879,6 @@ public struct MushafAudioOptionsSheetView: View {
                                             let isSelected = reciter.id == selectedReciterId
                                             Button {
                                                 selectedReciterId = reciter.id
-                                                store.selectReciter(reciter.id)
-                                                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-                                                try? store.engine.setPreference(
-                                                    key: Self.reciterPrefKey,
-                                                    value: reciter.id,
-                                                    updatedAtMs: nowMs
-                                                )
                                                 withAnimation(.easeInOut(duration: 0.2)) {
                                                     expandedSection = nil
                                                 }
@@ -1042,9 +1035,7 @@ public struct MushafAudioOptionsSheetView: View {
                         let pickedEnd = VerseKey(surah: endSurah, ayah: endAyah)
                         guard canPlay, let range = numbering.hafsRange(from: pickedStart, to: pickedEnd)
                         else { return }
-                        if let chosen = selectedReciterId, !chosen.isEmpty, store.activeReciterId != chosen {
-                            store.selectReciter(chosen)
-                        }
+                        applySelectedReciter()
                         if verseRepeat != 1 || rangeRepeat != 1 {
                             store.configureAbRepeat(
                                 startVerse: range.start,
@@ -1109,6 +1100,17 @@ public struct MushafAudioOptionsSheetView: View {
         .onDisappear {
             sheetCoordinator?.clearInlineOverlay(sheetId: .mushafReciterPicker)
         }
+    }
+
+    /// The reciter tapped in the list is only a choice until Play (`handlePlayAudio`, `MushafPlayerOptionsSheet.tsx`).
+    private func applySelectedReciter() {
+        guard let chosen = selectedReciterId, !chosen.isEmpty else { return }
+        if store.activeReciterId != chosen {
+            store.selectReciter(chosen)
+            return
+        }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? store.engine.setPreference(key: Self.reciterPrefKey, value: chosen, updatedAtMs: nowMs)
     }
 
     private func seedInitialReciter() {

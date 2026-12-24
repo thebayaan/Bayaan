@@ -1,0 +1,194 @@
+import BayaanCoreModels
+import SwiftUI
+
+struct ReadingListFlowRow: Identifiable {
+    let page: UInt16
+    let row: VerseByVerseRowItem
+
+    var id: String { ReadingListPaging.rowID(page: page, rowKey: row.rowKey) }
+}
+
+/// One list of the whole mushaf without page breaks (RN `ContinuousListView.tsx`). The pages around the
+/// reader are loaded; further ones join at either end while the reader scrolls.
+struct ReadingListContinuousScroll<RowContent: View>: View {
+    let store: MushafReaderStore
+    let loader: ReadingListRowLoader
+    let topPad: CGFloat
+    let bottomPad: CGFloat
+    let horizontalPad: CGFloat
+    let rowContent: (UInt16, VerseByVerseRowItem) -> RowContent
+
+    /// Row at the top of the screen. SwiftUI keeps it in place when pages are added above it.
+    @State private var topRowID: String?
+    /// Page whose loaded surroundings are listed.
+    @State private var anchorPage: UInt16?
+    /// Page of a jump whose rows have not loaded yet.
+    @State private var pendingPage: UInt16?
+    /// Page this list itself has told the reader about.
+    @State private var reportedPage: UInt16?
+    @State private var positioningUntil = Date.distantPast
+
+    init(
+        store: MushafReaderStore,
+        loader: ReadingListRowLoader,
+        topPad: CGFloat,
+        bottomPad: CGFloat,
+        horizontalPad: CGFloat,
+        @ViewBuilder rowContent: @escaping (UInt16, VerseByVerseRowItem) -> RowContent
+    ) {
+        self.store = store
+        self.loader = loader
+        self.topPad = topPad
+        self.bottomPad = bottomPad
+        self.horizontalPad = horizontalPad
+        self.rowContent = rowContent
+    }
+
+    var body: some View {
+        observed(list)
+    }
+
+    private var list: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(flowRows) { item in
+                    rowContent(item.page, item.row)
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, horizontalPad)
+        }
+        .scrollPosition(id: $topRowID, anchor: .top)
+        .contentMargins(.top, topPad, for: .scrollContent)
+        .contentMargins(.bottom, bottomPad, for: .scrollContent)
+        .accessibilityIdentifier("reading_list_scroll")
+        .contentShape(Rectangle())
+        .onTapGesture {
+            store.toggleImmersive()
+        }
+    }
+
+    private func observed(_ content: some View) -> some View {
+        content
+            .onAppear {
+                // Coming back from another screen leaves the reader where the list was.
+                if topRowID != nil, anchorPage == store.currentPage {
+                    loadPages(around: store.currentPage)
+                } else {
+                    jump(to: store.currentPage)
+                }
+            }
+            .onChange(of: store.currentPage) { _, page in
+                guard page != reportedPage else { return }
+                jump(to: page)
+            }
+            .onChange(of: store.searchHighlightNonce) { _, _ in
+                jump(to: store.currentPage)
+            }
+            .onChange(of: store.activePlayingVerse) { _, verse in
+                follow(verse)
+            }
+            .onChange(of: loader.revision) { _, _ in
+                handleLoadedPages()
+            }
+            .onChange(of: topRowID) { _, rowID in
+                reportPage(ofTopRow: rowID)
+            }
+    }
+
+    private var listedPages: ClosedRange<UInt16>? {
+        guard let anchorPage else { return nil }
+        return ReadingListPaging.contiguousPages(around: anchorPage, loaded: loader.loadedPages)
+    }
+
+    private var flowRows: [ReadingListFlowRow] {
+        guard let listedPages else { return [] }
+        return listedPages.flatMap { page in
+            loader.rows(on: page).map { ReadingListFlowRow(page: page, row: $0) }
+        }
+    }
+
+    // MARK: - Moving to a page or verse
+
+    private func jump(to page: UInt16) {
+        pendingPage = page
+        reportedPage = nil
+        loadPages(around: page)
+        finishJumpIfLoaded()
+    }
+
+    private func finishJumpIfLoaded() {
+        guard let page = pendingPage, loader.isCurrent(page) else { return }
+        pendingPage = nil
+        anchorPage = page
+        let rows = loader.rows(on: page)
+        let verse = store.searchHighlightedVerse ?? store.activePlayingVerse
+        let verseRow = verse.flatMap { VerseByVerseView.targetRowId(for: $0, in: rows) }
+        if let rowKey = verseRow ?? rows.first?.rowKey {
+            moveToRow(rowKey, on: page, animated: false)
+        }
+        if let kept = ReadingListPaging.contiguousPages(around: page, loaded: loader.loadedPages) {
+            loader.prune { kept.contains($0) }
+        }
+    }
+
+    private func moveToRow(_ rowKey: String, on page: UInt16, animated: Bool) {
+        positioningUntil = Date().addingTimeInterval(0.6)
+        let rowID = ReadingListPaging.rowID(page: page, rowKey: rowKey)
+        if animated {
+            withAnimation(.easeInOut(duration: 0.25)) { topRowID = rowID }
+        } else {
+            topRowID = rowID
+        }
+    }
+
+    /// Scrolls to the recited verse when it is listed; for one further away the reader turns the page first.
+    private func follow(_ verse: VerseKey?) {
+        guard pendingPage == nil, let verse, let listedPages else { return }
+        for page in listedPages {
+            if let rowKey = VerseByVerseView.targetRowId(for: verse, in: loader.rows(on: page)) {
+                moveToRow(rowKey, on: page, animated: true)
+                if page != store.currentPage { settle(on: page) }
+                return
+            }
+        }
+    }
+
+    private func handleLoadedPages() {
+        if pendingPage != nil {
+            finishJumpIfLoaded()
+            return
+        }
+        // After a change of riwayah the row being read may no longer exist.
+        guard let topRowID, let page = ReadingListPaging.page(ofRowID: topRowID) else { return }
+        guard !loader.rows(on: page).contains(where: {
+            ReadingListPaging.rowID(page: page, rowKey: $0.rowKey) == topRowID
+        }) else { return }
+        jump(to: store.currentPage)
+    }
+
+    // MARK: - Following the reader
+
+    private func reportPage(ofTopRow rowID: String?) {
+        guard pendingPage == nil else { return }
+        let page = ReadingListPaging.pageToReport(
+            topRowID: rowID,
+            currentPage: store.currentPage,
+            isPositioning: Date() < positioningUntil
+        )
+        guard let page else { return }
+        settle(on: page)
+    }
+
+    /// Makes `page` the reader's page without moving the list, which is already there.
+    private func settle(on page: UInt16) {
+        reportedPage = page
+        anchorPage = page
+        store.onPageSettled(page)
+        loadPages(around: page)
+    }
+
+    private func loadPages(around page: UInt16) {
+        loader.focus(on: page, radius: ReadingListSurfaceView.continuousPageRadius, totalPages: store.totalPages)
+    }
+}

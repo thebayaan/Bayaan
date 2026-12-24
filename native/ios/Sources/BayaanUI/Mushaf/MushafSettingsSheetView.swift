@@ -634,28 +634,26 @@ public struct MushafSettingsSheetView: View {
                 }
 
                 // 2. SCROLL DIRECTION (`MushafSettingsContent.tsx:960-1011`)
-                if store.readingMode != .verseByVerse {
-                    sectionHeader(t("settings:mushafSettings.scrollDirectionHeader", fallback: "Scroll Direction"), theme: theme)
-                    BayaanSheetGroupedCard(textColor: theme.text) {
-                        singleLineIconRow(
-                            icon: .horizontalScrollPill,
-                            title: t("settings:mushafSettings.horizontal", fallback: "Horizontal"),
-                            selected: !isVerticalScroll,
-                            theme: theme,
-                            identifier: "settings_scroll_horizontal"
-                        ) {
-                            setVerticalScroll(false)
-                        }
-                        BayaanSheetCardDivider(textColor: theme.text, hairline: true)
-                        singleLineIconRow(
-                            icon: .verticalScrollPill,
-                            title: t("settings:mushafSettings.vertical", fallback: "Vertical"),
-                            selected: isVerticalScroll,
-                            theme: theme,
-                            identifier: "settings_scroll_vertical"
-                        ) {
-                            setVerticalScroll(true)
-                        }
+                sectionHeader(t("settings:mushafSettings.scrollDirectionHeader", fallback: "Scroll Direction"), theme: theme)
+                BayaanSheetGroupedCard(textColor: theme.text) {
+                    singleLineIconRow(
+                        icon: .horizontalScrollPill,
+                        title: t("settings:mushafSettings.horizontal", fallback: "Horizontal"),
+                        selected: !isVerticalScroll,
+                        theme: theme,
+                        identifier: "settings_scroll_horizontal"
+                    ) {
+                        setVerticalScroll(false)
+                    }
+                    BayaanSheetCardDivider(textColor: theme.text, hairline: true)
+                    singleLineIconRow(
+                        icon: .verticalScrollPill,
+                        title: t("settings:mushafSettings.vertical", fallback: "Vertical"),
+                        selected: isVerticalScroll,
+                        theme: theme,
+                        identifier: "settings_scroll_vertical"
+                    ) {
+                        setVerticalScroll(true)
                     }
                 }
 

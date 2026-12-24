@@ -360,4 +360,115 @@ final class ListeningCarPlayTests: XCTestCase {
         // The card reads the same for both reciters, but a tap plays its own one.
         XCTAssertNotEqual(try home(defaultReciterId: "full"), try home(defaultReciterId: "other"))
     }
+
+    // MARK: - Refreshes
+
+    private final class NotificationCount: @unchecked Sendable {
+        var value = 0
+    }
+
+    func testARebuildThatChangesNothingIsNotAnnounced() async throws {
+        let car = try makeCar()
+        car.controller.setCarConnected(true)
+        defer { car.controller.setCarConnected(false) }
+        _ = await car.controller.refreshSnapshotAsync(time: Self.time)
+
+        let count = NotificationCount()
+        let token = NotificationCenter.default.addObserver(
+            forName: BayaanCarPlayNotifications.snapshotDidUpdate,
+            object: nil,
+            queue: nil
+        ) { _ in
+            count.value += 1
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let fiveSecondsLater = LocalTimeContext(
+            nowUnixMs: Self.time.nowUnixMs + 5_000,
+            localYmd: Self.time.localYmd,
+            localHour: Self.time.localHour,
+            localWeekday: Self.time.localWeekday,
+            tzOffsetMinutes: 0
+        )
+        _ = await car.controller.refreshSnapshotAsync(time: fiveSecondsLater)
+        XCTAssertEqual(count.value, 0)
+
+        try car.engine.toggleFavoriteReciter(reciterId: "other", rewayatId: nil, nowMs: 4_000)
+        _ = await car.controller.refreshSnapshotAsync(time: fiveSecondsLater)
+        XCTAssertEqual(count.value, 1)
+    }
+
+    func testSavedPositionsAskForARebuildOnlyEveryTenth() throws {
+        let car = try makeCar()
+        func key(surah: UInt16, positionMs: UInt64, at updatedAtMs: Int64) throws -> String {
+            try recordHistory(
+                car.engine,
+                surah: surah,
+                positionMs: positionMs,
+                durationMs: 1_000_000,
+                at: updatedAtMs
+            )
+            return BayaanCarSnapshotController.recentlyPlayedKey(try car.engine.listListeningHistory(limit: 50))
+        }
+        let start = try key(surah: 2, positionMs: 100_000, at: 1_000)
+        XCTAssertEqual(try key(surah: 2, positionMs: 105_000, at: 2_000), start)
+        let nextTenth = try key(surah: 2, positionMs: 200_000, at: 3_000)
+        XCTAssertNotEqual(nextTenth, start)
+
+        let twoSurahs = try key(surah: 18, positionMs: 0, at: 4_000)
+        XCTAssertNotEqual(twoSurahs, nextTenth)
+        // Going back to the first surah changes only the order.
+        XCTAssertNotEqual(try key(surah: 2, positionMs: 200_000, at: 5_000), twoSurahs)
+    }
+
+    // MARK: - Siri vocabulary
+
+    func testSiriGetsTheNamesWithoutACar() async throws {
+        let car = try makeCar()
+        var donations: [[String]] = []
+        car.controller.donateVocabulary = { snapshot in
+            donations.append(snapshot.voiceSearch?.reciterVocabulary ?? [])
+        }
+        // The second call replaces the first, so the names are donated once.
+        car.controller.scheduleVocabularyDonation(delayMilliseconds: 50)
+        car.controller.scheduleVocabularyDonation(delayMilliseconds: 50)
+        for _ in 0 ..< 500 where donations.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(donations.map(Set.init), [["Full Reciter", "Other Reciter"]])
+        XCTAssertNil(car.controller.latestSnapshot, "The car screens are still built only for a car")
+    }
+
+    func testARenamedPlaylistChangesTheVocabularyKey() throws {
+        let car = try makeCar()
+        try car.engine.createPlaylist(
+            UserPlaylistRecord(id: "pl", name: "New", createdAtMs: 1, updatedAtMs: 1)
+        )
+        try car.engine.addPlaylistTrack(
+            PlaylistTrackRecord(
+                id: "item",
+                playlistId: "pl",
+                surahNumber: 67,
+                reciterId: "full",
+                rewayatId: "complete",
+                userRecitationId: nil,
+                orderIndex: 0,
+                addedAtMs: 1
+            )
+        )
+        func key(playlistName: String) throws -> String {
+            _ = try car.engine.updatePlaylist(
+                id: "pl",
+                name: playlistName,
+                description: nil,
+                color: "#1B7A5E",
+                updatedAtMs: 2
+            )
+            return BayaanCarSnapshotController.vocabularyKey(try XCTUnwrap(try car.snapshot().voiceSearch))
+        }
+        let fajr = try key(playlistName: "Fajr")
+        XCTAssertEqual(try key(playlistName: "Fajr"), fajr)
+        XCTAssertNotEqual(try key(playlistName: "Isha"), fajr)
+    }
 }
