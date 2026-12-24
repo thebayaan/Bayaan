@@ -6,14 +6,15 @@
 //! parallel queries, and PR #589 smart language catalog ranking.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use bayaan_models::{BayaanError, BayaanResult, LanguageCode, TextDirection, VerseKey};
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_data::{AVAILABLE_TRANSLATIONS, BUNDLED_TRANSLATIONS};
+use crate::downloads::sha256_hex_file;
 use crate::recommended::{is_bundled_translation, is_recommended_translation};
 
 /// Default AlQuran.cloud REST API base URL (`AlQuranCloudTranslationProvider.ts`).
@@ -31,6 +32,9 @@ pub const STATIC_REMOTE_TRANSLATION_LANGUAGES_COUNT: usize = 48;
 /// Fallback translation identifier selected if the user deletes the currently active translation
 /// (`components/screens/TranslationsContent.tsx:334-336`).
 pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = "saheeh";
+
+const SAHEEH_ID: &str = "saheeh";
+const CLEAR_QURAN_ID: &str = "clear-quran";
 
 /// Exact RTL language codes recognized by `AlQuranCloudTranslationProvider.ts`.
 pub const RTL_TRANSLATION_LANGUAGES: [&str; 9] =
@@ -83,13 +87,15 @@ pub struct TranslationVerseInput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerseTranslation {
     pub edition_id: String,
+    /// Catalogue English name (RN `getTranslationName`), or the native name when it has none.
     pub edition_name: String,
     pub language: String,
     pub direction: TextDirection,
     pub verse_key: VerseKey,
     /// Clean display text with `<sup foot_note=...>` and HTML tags stripped.
     pub text: String,
-    /// Original raw text (retaining `<sup foot_note="...">` markers when present).
+    /// Original raw text (retaining `<sup foot_note="...">` markers when present). The Clear
+    /// Quran has no footnote texts to open, so its markers are removed as in RN.
     pub raw_text: String,
     /// Footnote map (`footnote_id -> footnote_text`, populated for Saheeh International).
     pub footnotes: BTreeMap<String, String>,
@@ -106,6 +112,7 @@ pub struct SurahVerseTranslations {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranslationSearchHit {
     pub edition_id: String,
+    /// Same caption as [`VerseTranslation::edition_name`].
     pub edition_name: String,
     pub language: String,
     pub direction: TextDirection,
@@ -126,6 +133,9 @@ const _: fn() = || {
 
 impl TranslationEngine {
     /// Opens (or creates) `translations.db` at `path` in WAL mode.
+    ///
+    /// A file that is not a database, or is corrupt, is moved to `<path>.corrupt` and replaced by
+    /// an empty one, so that the bundled editions can be imported again.
     pub fn open(path: impl AsRef<Path>) -> BayaanResult<Self> {
         let path_ref = path.as_ref();
         if let Some(parent) = path_ref.parent()
@@ -135,14 +145,17 @@ impl TranslationEngine {
                 message: format!("failed to create directory '{}': {e}", parent.display()),
             })?;
         }
-        let conn = Connection::open_with_flags(
-            path_ref,
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-                | OpenFlags::SQLITE_OPEN_CREATE
-                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
+        let conn = match open_initialized(path_ref) {
+            Err(e) if is_corruption(&e) => {
+                set_corrupt_db_aside(path_ref)?;
+                open_initialized(path_ref)
+            }
+            opened => opened,
+        }
         .map_err(map_db)?;
-        Self::from_connection(conn)
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
     }
 
     /// Opens an in-memory [`TranslationEngine`] (ideal for unit tests).
@@ -153,58 +166,7 @@ impl TranslationEngine {
 
     /// Initializes schema & FTS5 index on an existing SQLite connection.
     pub fn from_connection(conn: Connection) -> BayaanResult<Self> {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA busy_timeout = 5000;
-
-             CREATE TABLE IF NOT EXISTS translation_metadata (
-                identifier TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                english_name TEXT NOT NULL,
-                language TEXT NOT NULL,
-                direction TEXT NOT NULL DEFAULT 'ltr',
-                downloaded_at INTEGER NOT NULL,
-                verse_count INTEGER NOT NULL DEFAULT 0
-             );
-
-             CREATE TABLE IF NOT EXISTS translations (
-                identifier TEXT NOT NULL,
-                verse_key TEXT NOT NULL,
-                surah_number INTEGER NOT NULL,
-                ayah_number INTEGER NOT NULL,
-                text TEXT NOT NULL,
-                plain_text TEXT NOT NULL DEFAULT '',
-                footnotes_json TEXT,
-                PRIMARY KEY (identifier, verse_key)
-             );
-
-             CREATE INDEX IF NOT EXISTS idx_translations_surah
-                ON translations (identifier, surah_number, ayah_number);
-
-             CREATE VIRTUAL TABLE IF NOT EXISTS translations_fts USING fts5(
-                identifier UNINDEXED,
-                verse_key UNINDEXED,
-                surah_number UNINDEXED,
-                ayah_number UNINDEXED,
-                plain_text,
-                tokenize = 'unicode61 remove_diacritics 2'
-             );",
-        )
-        .map_err(map_db)?;
-
-        // Backwards-compatible additive columns for legacy RN `translations.db` files
-        if !col_exists(&conn, "translations", "plain_text")? {
-            conn.execute_batch(
-                "ALTER TABLE translations ADD COLUMN plain_text TEXT NOT NULL DEFAULT '';",
-            )
-            .map_err(map_db)?;
-        }
-        if !col_exists(&conn, "translations", "footnotes_json")? {
-            conn.execute_batch("ALTER TABLE translations ADD COLUMN footnotes_json TEXT;")
-                .map_err(map_db)?;
-        }
-
+        init_schema(&conn).map_err(map_db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -240,6 +202,12 @@ impl TranslationEngine {
         .map_err(map_db)?;
         tx.execute(
             "DELETE FROM translation_metadata WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
+        // Whatever is saved here is no longer known to come from the recorded bundled file.
+        tx.execute(
+            "DELETE FROM bundled_sources WHERE identifier = ?1",
             [&meta.identifier],
         )
         .map_err(map_db)?;
@@ -347,7 +315,7 @@ impl TranslationEngine {
         verses.sort_by_key(|v| (v.verse_key.surah, v.verse_key.ayah));
 
         let meta = TranslationEditionMeta {
-            identifier: "saheeh".to_owned(),
+            identifier: SAHEEH_ID.to_owned(),
             name: "Saheeh International".to_owned(),
             english_name: "Saheeh International".to_owned(),
             language: "en".to_owned(),
@@ -395,7 +363,7 @@ impl TranslationEngine {
         }
 
         let meta = TranslationEditionMeta {
-            identifier: "clear-quran".to_owned(),
+            identifier: CLEAR_QURAN_ID.to_owned(),
             name: "The Clear Quran".to_owned(),
             english_name: "The Clear Quran".to_owned(),
             language: "en".to_owned(),
@@ -414,6 +382,63 @@ impl TranslationEngine {
             message: format!("failed to read '{}': {e}", path.as_ref().display()),
         })?;
         self.import_clear_quran_json_str(&content, downloaded_at_ms)
+    }
+
+    /// Imports the bundled Saheeh International file unless this exact file is already imported,
+    /// so that a text corrected in an app update reaches existing installs. Returns whether it
+    /// imported; on an error the stored text is unchanged.
+    pub fn import_saheeh_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        self.import_bundled_if_changed(SAHEEH_ID, path, || {
+            self.import_saheeh_json_file(path, downloaded_at_ms)
+        })
+    }
+
+    /// The Clear Quran counterpart of [`Self::import_saheeh_if_changed`].
+    pub fn import_clear_quran_if_changed(
+        &self,
+        path: impl AsRef<Path>,
+        downloaded_at_ms: i64,
+    ) -> BayaanResult<bool> {
+        let path = path.as_ref();
+        self.import_bundled_if_changed(CLEAR_QURAN_ID, path, || {
+            self.import_clear_quran_json_file(path, downloaded_at_ms)
+        })
+    }
+
+    fn import_bundled_if_changed(
+        &self,
+        edition_id: &str,
+        path: &Path,
+        import: impl FnOnce() -> BayaanResult<usize>,
+    ) -> BayaanResult<bool> {
+        let (_, sha256) = sha256_hex_file(path)?;
+        let stored: Option<String> = lock_conn(&self.conn)?
+            .query_row(
+                "SELECT s.sha256 FROM bundled_sources s
+                   JOIN translation_metadata m ON m.identifier = s.identifier
+                  WHERE s.identifier = ?1",
+                [edition_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_db)?;
+        if stored.as_deref() == Some(sha256.as_str()) {
+            return Ok(false);
+        }
+
+        import()?;
+        lock_conn(&self.conn)?
+            .execute(
+                "INSERT OR REPLACE INTO bundled_sources (identifier, sha256) VALUES (?1, ?2)",
+                [edition_id, sha256.as_str()],
+            )
+            .map_err(map_db)?;
+        Ok(true)
     }
 
     /// Imports a live AlQuran.cloud `/v1/quran/{editionId}` JSON response payload directly.
@@ -665,15 +690,8 @@ impl TranslationEngine {
             let Some((raw_text, stored_plain, footnotes_opt)) = row else {
                 continue;
             };
-            let text = if stored_plain.is_empty() && !raw_text.is_empty() {
-                strip_translation_markup(&raw_text)
-            } else {
-                stored_plain
-            };
-            let footnotes: BTreeMap<String, String> = footnotes_opt
-                .as_deref()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_default();
+            let (text, raw_text, footnotes) =
+                resolve_verse_text(ed_id, raw_text, stored_plain, footnotes_opt.as_deref());
 
             let (name, language, direction) = resolve_edition_display(ed_id, &meta_map);
             out.push(VerseTranslation {
@@ -735,15 +753,8 @@ impl TranslationEngine {
                 if ayah == 0 || ayah > max_ayah {
                     continue;
                 }
-                let text = if stored_plain.is_empty() && !raw_text.is_empty() {
-                    strip_translation_markup(&raw_text)
-                } else {
-                    stored_plain
-                };
-                let footnotes: BTreeMap<String, String> = footnotes_opt
-                    .as_deref()
-                    .and_then(|s| serde_json::from_str(s).ok())
-                    .unwrap_or_default();
+                let (text, raw_text, footnotes) =
+                    resolve_verse_text(ed_id, raw_text, stored_plain, footnotes_opt.as_deref());
 
                 per_ayah[usize::from(ayah - 1)].push(VerseTranslation {
                     edition_id: ed_id.to_owned(),
@@ -1195,25 +1206,17 @@ pub(crate) fn decode_html_entities(input: &str) -> String {
 }
 
 /// Safely escapes a user query into a valid SQLite FTS5 `MATCH` expression.
+///
+/// Each word is quoted verbatim, so FTS5 splits its punctuation and combining marks exactly as
+/// it did when it indexed the text.
 pub(crate) fn build_fts5_query(raw: &str) -> Option<String> {
-    let tokens: Vec<String> = raw
+    let quoted: Vec<String> = raw
         .split_whitespace()
-        .map(|tok| {
-            tok.chars()
-                .filter(|c| c.is_alphanumeric() || *c == '\'' || *c == '-')
-                .collect::<String>()
-        })
-        .filter(|t| !t.is_empty())
+        .filter(|tok| tok.chars().any(char::is_alphanumeric))
+        // FTS5 reads the expression as a C string, so a NUL would cut it short.
+        .map(|tok| format!("\"{}\"*", tok.replace('\0', "").replace('"', "\"\"")))
         .collect();
-
-    if tokens.is_empty() {
-        return None;
-    }
-    let quoted: Vec<String> = tokens
-        .into_iter()
-        .map(|t| format!("\"{}\"*", t.replace('"', "\"\"")))
-        .collect();
-    Some(quoted.join(" "))
+    (!quoted.is_empty()).then(|| quoted.join(" "))
 }
 
 pub(crate) fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
@@ -1293,13 +1296,22 @@ struct RawAlQuranEdition {
     direction: Option<String>,
 }
 
+/// RN captions every translation with its `englishName` (`store/translationStore.ts`).
+fn caption_name<'a>(english_name: &'a str, name: &'a str) -> &'a str {
+    if english_name.trim().is_empty() {
+        name
+    } else {
+        english_name
+    }
+}
+
 fn resolve_edition_display(
     ed_id: &str,
     meta_map: &HashMap<String, StoredTranslationMeta>,
 ) -> (String, String, TextDirection) {
     if let Some(m) = meta_map.get(ed_id) {
         return (
-            m.meta.name.clone(),
+            caption_name(&m.meta.english_name, &m.meta.name).to_owned(),
             m.meta.language.clone(),
             m.meta.direction,
         );
@@ -1309,9 +1321,37 @@ fn resolve_edition_display(
         .chain(AVAILABLE_TRANSLATIONS.iter())
         .find(|e| e.identifier == ed_id)
     {
-        return (s.name.to_owned(), s.language.to_owned(), s.direction);
+        return (
+            caption_name(s.english_name, s.name).to_owned(),
+            s.language.to_owned(),
+            s.direction,
+        );
     }
     (ed_id.to_owned(), "en".to_owned(), TextDirection::Ltr)
+}
+
+/// Returns `(text, raw_text, footnotes)` for one stored row.
+fn resolve_verse_text(
+    ed_id: &str,
+    raw_text: String,
+    stored_plain: String,
+    footnotes_json: Option<&str>,
+) -> (String, String, BTreeMap<String, String>) {
+    let text = if stored_plain.is_empty() && !raw_text.is_empty() {
+        strip_translation_markup(&raw_text)
+    } else {
+        stored_plain
+    };
+    let footnotes: BTreeMap<String, String> = footnotes_json
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+    // Done on read so that databases filled before this rule are corrected too.
+    let raw_text = if ed_id == CLEAR_QURAN_ID && footnotes.is_empty() {
+        text.clone()
+    } else {
+        raw_text
+    };
+    (text, raw_text, footnotes)
 }
 
 fn parse_direction(raw: &str) -> TextDirection {
@@ -1334,16 +1374,119 @@ fn lock_conn(mutex: &Mutex<Connection>) -> BayaanResult<std::sync::MutexGuard<'_
     })
 }
 
-fn col_exists(conn: &Connection, table: &str, col: &str) -> BayaanResult<bool> {
+fn col_exists(conn: &Connection, table: &str, col: &str) -> rusqlite::Result<bool> {
     let sql = format!("PRAGMA table_info(\"{}\")", table.replace('"', "\"\""));
-    let mut stmt = conn.prepare(&sql).map_err(map_db)?;
-    let rows = stmt
-        .query_map([], |r| r.get::<_, String>(1))
-        .map_err(map_db)?;
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
     for r in rows {
-        if r.map_err(map_db)? == col {
+        if r? == col {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+fn open_initialized(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    init_schema(&conn)?;
+    // The schema batch reads little beyond page 1. Every query needs this table, so damage in it
+    // makes the whole file useless.
+    conn.query_row(
+        "SELECT COUNT(identifier || name) FROM translation_metadata",
+        [],
+        |_| Ok(()),
+    )?;
+    Ok(conn)
+}
+
+fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;
+
+         CREATE TABLE IF NOT EXISTS translation_metadata (
+            identifier TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            english_name TEXT NOT NULL,
+            language TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'ltr',
+            downloaded_at INTEGER NOT NULL,
+            verse_count INTEGER NOT NULL DEFAULT 0
+         );
+
+         CREATE TABLE IF NOT EXISTS bundled_sources (
+            identifier TEXT PRIMARY KEY,
+            sha256 TEXT NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS translations (
+            identifier TEXT NOT NULL,
+            verse_key TEXT NOT NULL,
+            surah_number INTEGER NOT NULL,
+            ayah_number INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            plain_text TEXT NOT NULL DEFAULT '',
+            footnotes_json TEXT,
+            PRIMARY KEY (identifier, verse_key)
+         );
+
+         CREATE INDEX IF NOT EXISTS idx_translations_surah
+            ON translations (identifier, surah_number, ayah_number);
+
+         CREATE VIRTUAL TABLE IF NOT EXISTS translations_fts USING fts5(
+            identifier UNINDEXED,
+            verse_key UNINDEXED,
+            surah_number UNINDEXED,
+            ayah_number UNINDEXED,
+            plain_text,
+            tokenize = 'unicode61 remove_diacritics 2'
+         );",
+    )?;
+
+    // Backwards-compatible additive columns for legacy RN `translations.db` files
+    if !col_exists(conn, "translations", "plain_text")? {
+        conn.execute_batch(
+            "ALTER TABLE translations ADD COLUMN plain_text TEXT NOT NULL DEFAULT '';",
+        )?;
+    }
+    if !col_exists(conn, "translations", "footnotes_json")? {
+        conn.execute_batch("ALTER TABLE translations ADD COLUMN footnotes_json TEXT;")?;
+    }
+
+    Ok(())
+}
+
+fn is_corruption(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+    )
+}
+
+/// Renames a damaged database to `<path>.corrupt`, replacing an earlier one. The WAL files go
+/// first so that a new database can never pick up the old log.
+fn set_corrupt_db_aside(path: &Path) -> BayaanResult<()> {
+    let sibling = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    for suffix in ["-wal", "-shm", ""] {
+        let from = sibling(suffix);
+        match std::fs::rename(&from, sibling(&format!(".corrupt{suffix}"))) {
+            Err(e) if !(suffix.starts_with('-') && e.kind() == std::io::ErrorKind::NotFound) => {
+                return Err(BayaanError::IoError {
+                    message: format!("failed to set aside '{}': {e}", from.display()),
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
