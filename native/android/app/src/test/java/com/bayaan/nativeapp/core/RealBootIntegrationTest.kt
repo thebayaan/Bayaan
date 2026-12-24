@@ -225,7 +225,7 @@ class RealBootIntegrationTest {
             val savedNote = repo1.saveNote(VerseKey(2, 255), body = "Tadabbur reflection", tags = listOf("tawheed"))
             assertEquals("Tadabbur reflection", savedNote.body)
             val savedHighlight = repo1.setHighlight(VerseKey(2, 255), colorHex = "#FFF3B0")
-            assertEquals("#FFF3B0", savedHighlight.colorHex)
+            assertEquals("#FFF3B0", savedHighlight?.colorHex)
             repo1.setLastReadPage(293)
 
             assertTrue(repo1.whatsNewShouldShow("2.4.0"))
