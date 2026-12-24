@@ -635,8 +635,26 @@ public final class MushafReaderStore {
     }
 
     public var activePlayingVerse: VerseKey? {
-        isAudioActive ? player.activeVerseKey : nil
+        guard isAudioActive else { return nil }
+        guard player.mushafState.active else { return player.activeVerseKey }
+        return Self.recitedVerse(
+            in: player.mushafState,
+            isInBasmalaIntro: player.isInBasmalaIntro && player.activeChannel == .mushaf
+        )
     }
+
+    /// First Hafs verse of the timing entry the reader's player is on. The player's own `activeVerseKey`
+    /// lags behind it while paused, and still names the previous recitation while a surah loads.
+    nonisolated static func recitedVerse(
+        in state: MushafPlaybackSnapshotModel,
+        isInBasmalaIntro: Bool
+    ) -> VerseKey? {
+        guard state.active, state.hasTimestamps, !isInBasmalaIntro,
+              let first = state.currentVerseKeys.first
+        else { return nil }
+        return try? VerseKey.parse(first)
+    }
+
     public var isAudioActive: Bool {
         (isMushafAudioChannel && player.playbackState.status != .idle)
             || player.mushafState.active
@@ -650,6 +668,8 @@ public final class MushafReaderStore {
     }
     public var isAudioLoading: Bool {
         guard isMushafAudioChannel else { return false }
+        // The state is the main player's while it has taken over from a paused reader.
+        if player.mushafState.active, player.activeChannel != .mushaf { return false }
         return player.playbackState.status == .loading || player.playbackState.status == .buffering
     }
     public var playbackRate: Float { player.playbackState.playbackRate }
@@ -2481,54 +2501,22 @@ public final class MushafReaderStore {
 
     // MARK: - Audio Strip & WBW Pronunciation
 
-    /// Plays from `startVerse` (enforcing `endVerse` cleanly even on `1x/1x` single-play ranges
-    /// and supporting cross-surah ranges via Rust `MushafPlaybackController`) honoring the user's
-    /// selected `activeReciterId`, `audioServerUrl`, and `rewayahId`.
+    /// Plays from `startVerse` through `endVerse` once (also across surahs), or on without an end
+    /// when `endVerse` is `nil`.
     public func playMushafSelection(startVerse: VerseKey, endVerse: VerseKey? = nil) {
-        isAbRepeatActive = false
-        player.stopVerseRepeatStudio()
-        if player.mushafState.active {
-            _ = try? player.mushafStop()
-        }
-        if let endVerse {
-            let startIsFirst = (startVerse.surah, startVerse.ayah) <= (endVerse.surah, endVerse.ayah)
-            let start = startIsFirst ? startVerse : endVerse
-            let end = startIsFirst ? endVerse : startVerse
-            repeatRangeStart = start
-            repeatRangeEnd = end
-            verseRepeatCount = 1
-            rangeRepeatCount = 1
-            if start.surah == end.surah {
-                player.dispatch(.setRepeatMode(mode: .off))
-                playMushafFromVerse(start, singleSurahOnly: true)
-                // Enforce the finite ending-verse boundary (`1x/1x`) so playback stops cleanly
-                // after `end.ayah` instead of continuing past the selected range (`D3-03`).
-                player.configureRepeatStudio(
-                    VerseRepeatStudioConfig(
-                        surahNumber: start.surah,
-                        fromAyah: start.ayah,
-                        toAyah: end.ayah,
-                        verseRepeatCount: 1,
-                        rangeRepeatCount: 1,
-                        rate: playbackRate,
-                        isActive: true
-                    )
-                )
-            } else {
-                // Cross-surah finite range (`1x/1x`) routed through Rust `MushafPlaybackController`.
-                if !startRustMushafPlayback(start: start, end: end, verseRepeat: 1, rangeRepeat: 1) {
-                    player.dispatch(.setRepeatMode(mode: .off))
-                    playMushafFromVerse(start, singleSurahOnly: false, endSurahLimit: end.surah)
-                }
-            }
-        } else {
-            repeatRangeStart = nil
-            repeatRangeEnd = nil
-            verseRepeatCount = 1
-            rangeRepeatCount = 1
-            player.dispatch(.setRepeatMode(mode: .off))
+        guard let endVerse else {
             playMushafFromVerse(startVerse)
+            return
         }
+        let startIsFirst = (startVerse.surah, startVerse.ayah) <= (endVerse.surah, endVerse.ayah)
+        let start = startIsFirst ? startVerse : endVerse
+        let end = startIsFirst ? endVerse : startVerse
+        isAbRepeatActive = false
+        repeatRangeStart = start
+        repeatRangeEnd = end
+        verseRepeatCount = 1
+        rangeRepeatCount = 1
+        startRustMushafPlayback(start: start, end: end, verseRepeat: 1, rangeRepeat: 1)
     }
 
     private nonisolated static func makeReciterOption(
@@ -2597,8 +2585,12 @@ public final class MushafReaderStore {
             if let defId = savedDefaultId, !defId.isEmpty {
                 return defId
             }
-            if let activeTrackReciter = player.playbackState.currentTrack?.reciterId,
-               !activeTrackReciter.isEmpty {
+            // The reader's own player has no `currentTrack`.
+            let session = player.mushafState
+            let activeTrackReciter = session.active
+                ? session.reciterId
+                : player.playbackState.currentTrack?.reciterId
+            if let activeTrackReciter, !activeTrackReciter.isEmpty {
                 return activeTrackReciter
             }
             return nil
@@ -2634,9 +2626,8 @@ public final class MushafReaderStore {
         let reciterId: String
         let reciterName: String
         let rewayahId: String
-        let rewayahDisplayName: String?
+        let rewayahName: String?
         let audioServer: String
-        let coveredSurahs: Set<UInt16>
     }
 
     private func resolveMushafReciterStream(forSurah surah: UInt16) -> ResolvedMushafReciterStream {
@@ -2645,8 +2636,9 @@ public final class MushafReaderStore {
         let savedSettings = try? engine.getAppSettings()
         let preferredRewayahId = savedSettings?.defaultRewayatId
 
-        var coveredSurahs: Set<UInt16> = []
-        var streamDisplayName: String?
+        // The catalogue's own name (`rewayat.name`): Rust knows every one of them, but not all of the short
+        // display names ("Al-Duri (Abu Amr)"), and picks the timing numbering by it.
+        var streamRewayahName: String?
         let selected: ReciterOptionModel? = {
             if let catalogRec = try? engine.reciter(id: activeReciterId) {
                 let option = Self.makeReciterOption(
@@ -2657,11 +2649,8 @@ public final class MushafReaderStore {
                     forSurah: surah
                 )
                 if let matchedStream = catalogRec.rewayat.first(where: { $0.id == option.rewayahId }) {
-                    if !matchedStream.displayName.isEmpty {
-                        streamDisplayName = matchedStream.displayName
-                    }
-                    if matchedStream.surahTotal < 114 && !matchedStream.surahList.isEmpty {
-                        coveredSurahs = Set(matchedStream.surahList)
+                    if !matchedStream.rawName.isEmpty {
+                        streamRewayahName = matchedStream.rawName
                     }
                 }
                 if !option.audioServerUrl.isEmpty {
@@ -2693,35 +2682,26 @@ public final class MushafReaderStore {
             reciterId: reciterId,
             reciterName: reciterName,
             rewayahId: reciterRewayahId,
-            rewayahDisplayName: streamDisplayName,
-            audioServer: audioServer,
-            coveredSurahs: coveredSurahs
+            rewayahName: streamRewayahName,
+            audioServer: audioServer
         )
     }
 
-    private func localizedSurahTitleForPlayback(_ surahNumber: UInt16) -> String {
-        let isRTL = engine.isLanguageRTL(language)
-        if let meta = surahs.first(where: { $0.id == surahNumber }) {
-            let candidate = isRTL ? meta.nameArabic : meta.name
-            if !candidate.isEmpty { return candidate }
-        }
-        return translatedOrFallback(
-            "common:labels.surahNumber",
-            params: [TranslationParam(key: "number", value: "\(surahNumber)")],
-            fallback: isRTL
-                ? "سورة \(MushafMetadata.localizedDigits(Int(surahNumber), language: language))"
-                : "Surah \(surahNumber)"
-        )
-    }
-
-    @discardableResult
+    /// Starts every reader playback. The Rust player loads the audio only once the surah's verse timings
+    /// (and their numbering) are known, repeats verses and ranges, and moves on to the next surah itself.
     private func startRustMushafPlayback(
         start: VerseKey,
         end: VerseKey?,
         verseRepeat: Int,
         rangeRepeat: Int
-    ) -> Bool {
+    ) {
+        let rate = playbackRate
         let resolved = resolveMushafReciterStream(forSurah: start.surah)
+        // The verse heard now must not go on while the new start waits for its timings.
+        if player.mushafState.active {
+            _ = try? player.mushafStop()
+        }
+        player.stopVerseRepeatStudio()
         audioTimestampError = nil
         audioIgnoredStartVerseKey = nil
         audioNumberingMode = .tracked
@@ -2738,127 +2718,27 @@ public final class MushafReaderStore {
             rangeEndAyah: end?.ayah,
             verseRepeat: UInt32(max(0, verseRepeat)),
             rangeRepeat: UInt32(max(0, rangeRepeat)),
-            rate: playbackRate,
-            reciterRewayahName: resolved.rewayahDisplayName,
+            rate: rate,
+            reciterRewayahName: resolved.rewayahName,
             mushafRewayah: rewayah,
             reciterId: resolved.reciterId
         )
-        return (try? player.startMushafPlayback(request)) != nil
+        _ = try? player.startMushafPlayback(request)
     }
 
+    /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
     public func playMushafFromVerse(_ verseKey: VerseKey) {
-        playMushafFromVerse(verseKey, singleSurahOnly: false, endSurahLimit: nil)
+        isAbRepeatActive = false
+        repeatRangeStart = nil
+        repeatRangeEnd = nil
+        verseRepeatCount = 1
+        rangeRepeatCount = 1
+        startRustMushafPlayback(start: verseKey, end: nil, verseRepeat: 1, rangeRepeat: 1)
     }
 
-    private func playMushafFromVerse(
-        _ verseKey: VerseKey,
-        singleSurahOnly: Bool,
-        endSurahLimit: UInt16? = nil
-    ) {
-        if player.mushafState.active {
-            _ = try? player.mushafStop()
-        }
-        let resolved = resolveMushafReciterStream(forSurah: verseKey.surah)
-
-        audioTimestampError = nil
-        audioIgnoredStartVerseKey = nil
-        audioNumberingMode = .tracked
-
-        let lastSurah: UInt16 = {
-            if singleSurahOnly { return verseKey.surah }
-            if let limit = endSurahLimit { return min(114, max(verseKey.surah, limit)) }
-            return 114
-        }()
-
-        if lastSurah == verseKey.surah {
-            let surahName = localizedSurahTitleForPlayback(verseKey.surah)
-            player.playVerse(
-                verseKey,
-                surahName: surahName,
-                reciterId: resolved.reciterId,
-                reciterName: resolved.reciterName,
-                rewayahId: resolved.rewayahId,
-                audioBaseUrl: resolved.audioServer
-            )
-            return
-        }
-
-        // Queue continuation surahs (`verseKey.surah...lastSurah`) on the `.mushaf` channel so
-        // finishing Surah 1:7 seamlessly continues into Surah 2:1 (and onwards) instead of stopping dead (`D3-02`).
-        let cleanBase = resolved.audioServer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        var tracks: [AudioTrack] = []
-        tracks.reserveCapacity(Int(lastSurah - verseKey.surah) + 1)
-
-        for surahNum in verseKey.surah...lastSurah {
-            if surahNum != verseKey.surah,
-               !resolved.coveredSurahs.isEmpty,
-               !resolved.coveredSurahs.contains(surahNum) {
-                continue
-            }
-            let padded = String(format: "%03d", surahNum)
-            let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
-                serverUrl: resolved.audioServer,
-                rewayatId: resolved.rewayahId,
-                surah: surahNum
-            )) ?? "\(cleanBase)/\(padded).mp3"
-            let offlineURL = remoteUrlString.contains("?v=")
-                ? nil
-                : BayaanAudioURLResolver.resolveOfflineSurahURL(
-                    surah: surahNum,
-                    reciterId: resolved.reciterId,
-                    rewayatId: resolved.rewayahId,
-                    documentsDirectory: docsDir
-                )
-            let surahTitle = localizedSurahTitleForPlayback(surahNum)
-            let startAyahForTrack: UInt16 = surahNum == verseKey.surah ? verseKey.ayah : 1
-            let title = surahNum == verseKey.surah
-                ? "\(surahTitle) \(verseKey.keyString)"
-                : surahTitle
-            tracks.append(
-                AudioTrack(
-                    id: "mushaf-\(resolved.reciterId)-\(resolved.rewayahId)-\(surahNum)",
-                    source: .mushaf,
-                    title: title,
-                    subtitle: resolved.reciterName,
-                    artist: resolved.reciterName,
-                    url: remoteUrlString,
-                    durationMs: 0,
-                    surah: surahNum,
-                    ayah: startAyahForTrack,
-                    localPath: offlineURL?.path,
-                    reciterId: resolved.reciterId,
-                    rewayahId: resolved.rewayahId
-                )
-            )
-        }
-
-        player.loadQueue(source: .mushaf, tracks: tracks, startIndex: 0, autoPlay: true)
-        player.loadLiveTimestamps(
-            rewayahId: resolved.rewayahId,
-            surah: verseKey.surah,
-            seekToAyah: verseKey.ayah,
-            reciterRewayahName: resolved.rewayahDisplayName
-        )
-    }
-
-    /// Hydrates live ayah timestamps whenever continuous `.mushaf` queue playback advances to a new surah.
-    public func syncMushafContinuationTimestampsIfNeeded() {
-        guard isMushafAudioChannel,
-              !player.mushafState.active,
-              let track = player.playbackState.currentTrack,
-              track.source == .mushaf,
-              let surah = track.surah,
-              let rw = track.rewayahId,
-              !rw.isEmpty
-        else {
-            return
-        }
-        if player.currentSurahTimestamps.first?.surahNumber != surah {
-            player.loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil)
-        }
-    }
+    /// Nothing to do: the Rust player loads each following surah's timings itself, also while the reader
+    /// is closed. Kept until `MushafReaderView` no longer calls it.
+    public func syncMushafContinuationTimestampsIfNeeded() {}
 
     /// Auto-turns the Mushaf page when `autoPageTurnEnabled && isAudioPlaying` and the active playing
     /// verse moves onto a page that is not currently visible (honoring facing dual-spread pages).
@@ -2904,6 +2784,8 @@ public final class MushafReaderStore {
             if player.mushafState.active {
                 if player.mushafState.paused {
                     _ = try? player.mushafResume()
+                    // The verse may have been changed with Next or Previous while paused.
+                    followActivePlayingVersePageIfNeeded(activePlayingVerse)
                 } else {
                     _ = try? player.mushafPause()
                 }
@@ -2936,55 +2818,17 @@ public final class MushafReaderStore {
         }
     }
 
+    /// Steps by the reciter's own verses, keeping the range, the repeat counts and a pause.
     public func skipNextAyah() {
-        guard audioNumberingMode != .disabled else { return }
-        if player.mushafState.active {
-            _ = try? player.mushafNextVerse()
-            _ = followActivePlayingVersePageIfNeeded(activePlayingVerse)
-            return
-        }
-        guard let current = activePlayingVerse else { return }
-        let maxAyah = QuranCatalog.verseCount(forSurah: current.surah)
-        let nextKey: VerseKey
-        if current.ayah < maxAyah {
-            nextKey = VerseKey(surah: current.surah, ayah: current.ayah + 1)
-        } else if current.surah < 114 {
-            nextKey = VerseKey(surah: current.surah + 1, ayah: 1)
-        } else {
-            return
-        }
-        playMushafFromVerse(nextKey)
-        if autoPageTurnEnabled,
-           let targetPage = try? engine.pageForVerse(script: script, verseKey: nextKey),
-           targetPage != currentPage {
-            onPageSettled(targetPage)
-        }
+        guard audioNumberingMode != .disabled, player.mushafState.active else { return }
+        _ = try? player.mushafNextVerse()
+        followActivePlayingVersePageIfNeeded(activePlayingVerse)
     }
 
     public func skipPreviousAyah() {
-        guard audioNumberingMode != .disabled else { return }
-        if player.mushafState.active {
-            _ = try? player.mushafPreviousVerse()
-            _ = followActivePlayingVersePageIfNeeded(activePlayingVerse)
-            return
-        }
-        guard let current = activePlayingVerse else { return }
-        let prevKey: VerseKey
-        if current.ayah > 1 {
-            prevKey = VerseKey(surah: current.surah, ayah: current.ayah - 1)
-        } else if current.surah > 1 {
-            let prevSurah = current.surah - 1
-            let lastAyah = QuranCatalog.verseCount(forSurah: prevSurah)
-            prevKey = VerseKey(surah: prevSurah, ayah: lastAyah)
-        } else {
-            return
-        }
-        playMushafFromVerse(prevKey)
-        if autoPageTurnEnabled,
-           let targetPage = try? engine.pageForVerse(script: script, verseKey: prevKey),
-           targetPage != currentPage {
-            onPageSettled(targetPage)
-        }
+        guard audioNumberingMode != .disabled, player.mushafState.active else { return }
+        _ = try? player.mushafPreviousVerse()
+        followActivePlayingVersePageIfNeeded(activePlayingVerse)
     }
 
     public func setPlaybackRate(_ rate: Float) {
@@ -3037,55 +2881,24 @@ public final class MushafReaderStore {
         let effectiveVerseRepeat = max(0, verseRepeatCount ?? (start == end ? 0 : 1))
         let effectiveRangeRepeat = max(0, rangeRepeatCount)
 
-        if start.surah == end.surah {
-            if player.mushafState.active {
-                _ = try? player.mushafStop()
-            }
-            repeatRangeStart = start
-            repeatRangeEnd = end
-            self.verseRepeatCount = effectiveVerseRepeat
-            self.rangeRepeatCount = effectiveRangeRepeat
-            isAbRepeatActive = true
-            if startPlaybackNow {
-                playMushafFromVerse(start, singleSurahOnly: true)
-            }
-            player.configureRepeatStudio(
-                VerseRepeatStudioConfig(
-                    surahNumber: start.surah,
-                    fromAyah: start.ayah,
-                    toAyah: end.ayah,
-                    verseRepeatCount: effectiveVerseRepeat,
-                    rangeRepeatCount: effectiveRangeRepeat,
-                    rate: playbackRate,
-                    isActive: true
-                )
+        repeatRangeStart = start
+        repeatRangeEnd = end
+        self.verseRepeatCount = effectiveVerseRepeat
+        self.rangeRepeatCount = effectiveRangeRepeat
+        isAbRepeatActive = true
+        if startPlaybackNow {
+            startRustMushafPlayback(
+                start: start,
+                end: end,
+                verseRepeat: effectiveVerseRepeat,
+                rangeRepeat: effectiveRangeRepeat
             )
-            player.dispatch(.setRepeatMode(mode: .ayahRange))
         } else {
-            // Cross-surah A-B repeat: clear single-surah Repeat Studio and route through Rust's
-            // cross-surah `MushafPlaybackController` (`D3-03`) preserving verse & range repeat counts.
-            player.stopVerseRepeatStudio()
-            repeatRangeStart = start
-            repeatRangeEnd = end
-            self.verseRepeatCount = effectiveVerseRepeat
-            self.rangeRepeatCount = effectiveRangeRepeat
-            isAbRepeatActive = true
-            if startPlaybackNow {
-                if !startRustMushafPlayback(
-                    start: start,
-                    end: end,
-                    verseRepeat: effectiveVerseRepeat,
-                    rangeRepeat: effectiveRangeRepeat
-                ) {
-                    playMushafFromVerse(start, singleSurahOnly: false, endSurahLimit: end.surah)
-                }
-            } else {
-                _ = try? player.mushafSetRange(start: start, end: end)
-                _ = try? player.mushafSetRepeatCounts(
-                    verseRepeat: UInt32(effectiveVerseRepeat),
-                    rangeRepeat: UInt32(effectiveRangeRepeat)
-                )
-            }
+            _ = try? player.mushafSetRange(start: start, end: end)
+            _ = try? player.mushafSetRepeatCounts(
+                verseRepeat: UInt32(effectiveVerseRepeat),
+                rangeRepeat: UInt32(effectiveRangeRepeat)
+            )
         }
     }
 

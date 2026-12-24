@@ -2636,30 +2636,34 @@ final class MushafStudyTests: XCTestCase {
             XCTAssertEqual(liveStore.activeReciterId, chosen.id)
             liveStore.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
             XCTAssertEqual(livePlayer.playbackState.activeSource, .mushaf)
-            XCTAssertEqual(livePlayer.playbackState.currentTrack?.artist, chosen.name)
+            // @ai-start
+            XCTAssertEqual(livePlayer.mushafState.reciterName, chosen.name)
 
-            // MINOR-4: Playing a WBW word clip uses isolated `.word` channel and NEVER clobbers `.mushaf` queue!
-            let mushafTrackIdBefore = livePlayer.playbackState.currentTrack?.id
-            let mushafSourceBefore = livePlayer.playbackState.activeSource
+            // MINOR-4: Playing a WBW word clip uses isolated `.word` channel and NEVER ends the reader's session!
+            // @ai-end
             WordPronunciationPlayer.shared.playWord(
                 verseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 2),
                 position: 5,
                 url: "https://audio.qurancdn.com/wbw/002_002_005.mp3",
                 engine: liveRust
             )
-            XCTAssertEqual(livePlayer.playbackState.activeSource, mushafSourceBefore)
-            XCTAssertEqual(livePlayer.playbackState.currentTrack?.id, mushafTrackIdBefore)
+            // @ai-start
+            XCTAssertTrue(livePlayer.mushafState.active)
+            XCTAssertEqual(livePlayer.mushafState.currentSurah, 2)
+            // @ai-end
             WordPronunciationPlayer.shared.stop(engine: liveRust)
         } else {
             store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
-            let mushafTrackIdBefore = player.playbackState.currentTrack?.id
             WordPronunciationPlayer.shared.playWord(
                 verseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 2),
                 position: 5,
                 url: "https://audio.qurancdn.com/wbw/002_002_005.mp3",
                 engine: rust
             )
-            XCTAssertEqual(player.playbackState.currentTrack?.id, mushafTrackIdBefore)
+            // @ai-start
+            XCTAssertTrue(player.mushafState.active)
+            XCTAssertEqual(player.mushafState.currentSurah, 2)
+            // @ai-end
             WordPronunciationPlayer.shared.stop(engine: rust)
         }
 
@@ -2845,7 +2849,7 @@ final class MushafStudyTests: XCTestCase {
             endVerse: studyStore.selectionEndVerse
         )
         XCTAssertEqual(player.playbackState.activeSource, .mushaf)
-        XCTAssertEqual(player.playbackState.currentTrack?.artist, nonDefaultReciter.name)
+        XCTAssertEqual(player.mushafState.reciterName, nonDefaultReciter.name) // @ai
         XCTAssertEqual(store.repeatRangeStart, BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
         XCTAssertEqual(store.repeatRangeEnd, BayaanCoreModels.VerseKey(surah: 2, ayah: 3))
         XCTAssertFalse(store.hasActiveAbRepeat, "Play Selection must not force A-B repeat mode")
@@ -2859,10 +2863,13 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertTrue(store.hasActiveAbRepeat)
         XCTAssertEqual(store.repeatRangeStart, BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
         XCTAssertEqual(store.repeatRangeEnd, BayaanCoreModels.VerseKey(surah: 2, ayah: 3))
-        XCTAssertTrue(player.repeatStudio.isActive)
-        XCTAssertEqual(player.repeatStudio.fromAyah, 1)
-        XCTAssertEqual(player.repeatStudio.toAyah, 3)
-        XCTAssertEqual(player.playbackState.currentTrack?.artist, nonDefaultReciter.name)
+        // @ai-start
+        XCTAssertTrue(player.mushafState.active)
+        XCTAssertEqual(player.mushafState.currentAyah, 1)
+        XCTAssertEqual(player.mushafState.verseRepeatCount, 1)
+        XCTAssertEqual(player.mushafState.rangeRepeatCount, 0)
+        XCTAssertEqual(player.mushafState.reciterName, nonDefaultReciter.name)
+        // @ai-end
 
         // 3. Merged Warsh 2:1 (Hafs 2:1 + 2:2) Repeat covers both Hafs keys [2:1..2:2]
         let warshMergedPayload = VerseSelectionPayload(
@@ -3056,15 +3063,17 @@ final class MushafStudyTests: XCTestCase {
         let player = BayaanAudioPlayer(engine: rust, backend: backend)
         let store = MushafReaderStore(engine: rust, player: player, dataSource: adapter, initialPage: 1)
 
+        // @ai-start
         // Deterministic Surah 1 timestamps: 1:1 = 0..4000, ..., 1:7 = 24000..28000
-        let fatihaTimestamps: [AyahTimestamp] = (1...7).map { ayah in
-            AyahTimestamp(
-                surahNumber: 1,
-                ayahNumber: UInt16(ayah),
-                timestampFromMs: UInt64(ayah - 1) * 4_000,
-                timestampToMs: UInt64(ayah) * 4_000
-            )
+        let fatihaEntries = (1...7).map { ayah in
+            #"{"surah_number":1,"ayah_number":\#(ayah),"timestamp_from":\#((ayah - 1) * 4_000),"timestamp_to":\#(ayah * 4_000)}"#
         }
+        let fatihaJson = "[\(fatihaEntries.joined(separator: ","))]"
+        // The surah loads, and its first verse starts, once the timings have arrived.
+        func provideFatihaTimings() {
+            player.applyCdnTimestampsJson(rewayahId: player.mushafState.rewayatId, surah: 1, json: fatihaJson)
+        }
+        // @ai-end
 
         func hasSeekEffect(_ effects: [BayaanCoreModels.AudioEffect], toMs: UInt64? = nil) -> Bool {
             effects.contains { effect in
@@ -3098,24 +3107,25 @@ final class MushafStudyTests: XCTestCase {
         )
         XCTAssertTrue(store.hasActiveAbRepeat)
         XCTAssertEqual(store.verseRepeatCount, 1, "Multi-verse A-B Repeat MUST default verseRepeatCount to 1, not 0")
-        XCTAssertTrue(player.repeatStudio.isActive)
-        XCTAssertEqual(player.repeatStudio.surahNumber, 1)
-        XCTAssertEqual(player.repeatStudio.fromAyah, 1)
-        XCTAssertEqual(player.repeatStudio.toAyah, 7)
-        XCTAssertEqual(player.repeatStudio.verseRepeatCount, 1)
-        XCTAssertEqual(player.repeatStudio.rangeRepeatCount, 0)
+        // @ai-start
+        XCTAssertFalse(player.repeatStudio.isActive, "The reader's own player repeats, not the Repeat Studio")
+        XCTAssertTrue(player.mushafState.active)
+        XCTAssertEqual(player.mushafState.currentSurah, 1)
+        XCTAssertEqual(player.mushafState.verseRepeatCount, 1)
+        XCTAssertEqual(player.mushafState.rangeRepeatCount, 0)
 
-        player.setTimestamps(fatihaTimestamps)
+        provideFatihaTimings()
+        // @ai-end
         player.syncPositionMs(100)
-        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
+        XCTAssertEqual(store.activePlayingVerse, BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
 
         // Drive end-of-ayah ticks across 1:1 -> 1:2 -> ... -> 1:6: MUST advance cleanly with ZERO seek-back!
         for ayah in UInt16(1)...UInt16(6) {
             let startMs = UInt64(ayah - 1) * 4_000 + 200
-            let nearEndMs = UInt64(ayah) * 4_000 - 80
+            let nearEndMs = UInt64(ayah) * 4_000 - 50 // @ai
             backend.effects.removeAll()
             player.syncPositionMs(startMs)
-            XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 1, ayah: ayah))
+            XCTAssertEqual(store.activePlayingVerse, BayaanCoreModels.VerseKey(surah: 1, ayah: ayah))
 
             backend.effects.removeAll()
             player.syncPositionMs(nearEndMs)
@@ -3128,14 +3138,14 @@ final class MushafStudyTests: XCTestCase {
         // End of 1:7 (toAyah): MUST loop cleanly back to 1:1 (position 0 ms)!
         backend.effects.removeAll()
         player.syncPositionMs(24_200)
-        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 1, ayah: 7))
+        XCTAssertEqual(store.activePlayingVerse, BayaanCoreModels.VerseKey(surah: 1, ayah: 7))
         backend.effects.removeAll()
-        player.syncPositionMs(27_920)
+        player.syncPositionMs(27_950) // @ai
         XCTAssertTrue(
             hasSeekEffect(backend.effects, toMs: 0) && hasSeekEffect(player.lastEffects, toMs: 0),
             "End of 1:7 in A-B Repeat 1:1..1:7 must seek back to 1:1 (0 ms)"
         )
-        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
+        XCTAssertEqual(store.activePlayingVerse, BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
 
         // 3. Explicit finite verseRepeatCount = 2, rangeRepeatCount = 1 on 1:1..1:2:
         //    Repeats 1:1 twice (even if an extra tick fires near end of pass 2), advances to 1:2,
@@ -3146,39 +3156,45 @@ final class MushafStudyTests: XCTestCase {
             verseRepeatCount: 2,
             rangeRepeatCount: 1
         )
-        player.setTimestamps(fatihaTimestamps)
+        provideFatihaTimings() // @ai
         player.syncPositionMs(100)
         // End of 1:1 pass 1 -> seeks back to 0
         backend.effects.removeAll()
-        player.syncPositionMs(3_920)
+        player.syncPositionMs(3_950) // @ai
         XCTAssertTrue(hasSeekEffect(backend.effects, toMs: 0), "Pass 1 of 1:1 with verseRepeatCount=2 must loop back")
         // End of 1:1 pass 2 -> must advance without seeking (even on two ticks before boundary)
+        // @ai-start
+        player.syncPositionMs(100) // Two ticks inside the verse settle the seek.
+        player.syncPositionMs(200)
         backend.effects.removeAll()
-        player.syncPositionMs(3_920)
+        player.syncPositionMs(3_950)
+        // @ai-end
         XCTAssertFalse(hasSeekEffect(backend.effects), "Pass 2 of 1:1 must advance to 1:2")
         player.syncPositionMs(3_960)
         XCTAssertFalse(hasSeekEffect(backend.effects), "Stray tick at end of 1:1 pass 2 must not falsely re-loop 1:1")
         // Enter 1:2 -> pass 1 loops back to 4000, pass 2 finishes rangeRepeatCount=1 and pauses
         player.syncPositionMs(4_200)
-        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 1, ayah: 2))
+        XCTAssertEqual(store.activePlayingVerse, BayaanCoreModels.VerseKey(surah: 1, ayah: 2))
         backend.effects.removeAll()
-        player.syncPositionMs(7_920)
+        player.syncPositionMs(7_950) // @ai
         XCTAssertTrue(hasSeekEffect(backend.effects, toMs: 4_000), "Pass 1 of 1:2 must loop back to 4000 ms")
-        backend.effects.removeAll()
-        player.syncPositionMs(7_920)
-        XCTAssertFalse(player.repeatStudio.isActive, "Completing finite rangeRepeatCount=1 must stop repeatStudio")
-        XCTAssertEqual(player.playbackState.status, .paused, "Completing finite rangeRepeatCount=1 must pause playback")
+        // @ai-start
+        player.syncPositionMs(4_100)
+        player.syncPositionMs(4_200)
+        player.syncPositionMs(7_950)
+        XCTAssertFalse(player.mushafState.active, "Completing finite rangeRepeatCount=1 must end the playback")
+        // @ai-end
 
         // 4. Single-verse repeat (1:1 -> 1:1) defaults verseRepeatCount to 0 (infinite single-verse loop)
         store.configureAbRepeat(
             startVerse: BayaanCoreModels.VerseKey(surah: 1, ayah: 1),
             endVerse: BayaanCoreModels.VerseKey(surah: 1, ayah: 1)
         )
-        XCTAssertEqual(player.repeatStudio.verseRepeatCount, 0)
-        player.setTimestamps(fatihaTimestamps)
+        XCTAssertEqual(player.mushafState.verseRepeatCount, 0) // @ai
+        provideFatihaTimings() // @ai
         player.syncPositionMs(100)
         backend.effects.removeAll()
-        player.syncPositionMs(3_920)
+        player.syncPositionMs(3_950) // @ai
         XCTAssertTrue(hasSeekEffect(backend.effects, toMs: 0), "Single-verse repeat must loop 1:1 back to 0 ms")
 
         // 5. Cross-surah range (112:4 -> 113:1) MUST clear stale Surah 1 repeatStudio
@@ -3377,10 +3393,11 @@ final class MushafStudyTests: XCTestCase {
         // 2. Playing from Mushaf plays Hussary (NOT Mishary).
         store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
         XCTAssertEqual(
-            player.playbackState.currentTrack?.reciterId,
+            player.mushafState.reciterId, // @ai
             hussary.id,
             "playMushafFromVerse must play user's default reciter (Hussary), never hardcoded Mishary"
         )
+        store.stopPlayback() // @ai The reader's session hides the queue's track.
 
         // 3. Direct player.playVerse (e.g. VerseActionsSheet / Search 'Play from Here') plays Hussary.
         player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 255), surahName: "Al-Baqarah")
@@ -3571,11 +3588,13 @@ final class MushafStudyTests: XCTestCase {
             startVerse: BayaanCoreModels.VerseKey(surah: 1, ayah: 1),
             endVerse: BayaanCoreModels.VerseKey(surah: 1, ayah: 3)
         )
-        XCTAssertTrue(player.repeatStudio.isActive, "1x/1x finite range must enforce ending verse boundary")
-        XCTAssertEqual(player.repeatStudio.fromAyah, 1)
-        XCTAssertEqual(player.repeatStudio.toAyah, 3)
-        XCTAssertEqual(player.repeatStudio.verseRepeatCount, 1)
-        XCTAssertEqual(player.repeatStudio.rangeRepeatCount, 1)
+        // @ai-start
+        // (ReaderStoreRegressionTests plays such a range to its end.)
+        XCTAssertTrue(player.mushafState.active, "1x/1x finite range must run via Rust MushafPlaybackController")
+        XCTAssertEqual(player.mushafState.currentSurah, 1)
+        XCTAssertEqual(player.mushafState.verseRepeatCount, 1)
+        XCTAssertEqual(player.mushafState.rangeRepeatCount, 1)
+        // @ai-end
         XCTAssertEqual(store.repeatRangeStart, BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
         XCTAssertEqual(store.repeatRangeEnd, BayaanCoreModels.VerseKey(surah: 1, ayah: 3))
         XCTAssertFalse(store.hasActiveAbRepeat, "1x/1x finite play must not falsely show repeat-active badge")
@@ -3590,11 +3609,14 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertEqual(store.repeatRangeEnd, BayaanCoreModels.VerseKey(surah: 113, ayah: 2))
         XCTAssertFalse(store.hasActiveAbRepeat)
 
-        // 3. D3-02: Continuous playMushafFromVerse queues remaining surahs (1...114) so playback never stops dead at 1:7
+        // @ai-start
+        // 3. D3-02: Continuous playMushafFromVerse has no end, so playback never stops dead at 1:7
         store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
-        XCTAssertEqual(player.queueTracks.count, 114, "Continuous Mushaf play from Surah 1 must queue Surahs 1...114")
-        XCTAssertEqual(player.queueTracks.first?.surah, 1)
-        XCTAssertEqual(player.queueTracks.dropFirst().first?.surah, 2)
+        XCTAssertNil(store.repeatRangeEnd)
+        player.audioBackendDidFinishCurrentItem()
+        XCTAssertTrue(player.mushafState.active)
+        XCTAssertEqual(player.mushafState.currentSurah, 2, "After Surah 1 the reader goes on to Surah 2")
+        // @ai-end
 
         // 4. D3-02: Auto-page-turn follows activePlayingVerse onto Page 42 (2:255) when enabled
         player.audioBackendDidBecomeReady(durationMs: 45_000)
