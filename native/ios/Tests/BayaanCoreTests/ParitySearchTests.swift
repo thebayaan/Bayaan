@@ -138,4 +138,119 @@ final class ParitySearchTests: XCTestCase {
             "Root \u{2068}ر ح م\u{2069}"
         )
     }
+
+    // MARK: Search flow
+
+    private struct SearchStubError: Error {}
+
+    private func universalResult(
+        _ hits: [UnifiedCatalogHitModel],
+        _ outcome: QuranSearchOutcomeModel,
+        swapped: String? = nil,
+        isQuran: Bool
+    ) -> UniversalSearchResultModel {
+        UniversalSearchResultModel(
+            catalogHits: hits,
+            quranOutcome: outcome,
+            swappedQuranQuery: swapped,
+            isQuranQuery: isQuran
+        )
+    }
+
+    private func failingAnswer(
+        catalogue: () throws -> [UnifiedCatalogHitModel],
+        isQuran: Bool,
+        swapped: String? = nil,
+        isCancelled: Bool = false
+    ) -> SearchAnswer? {
+        SearchFlow.answer(
+            universal: { throw SearchStubError() },
+            catalogue: catalogue,
+            isQuranQuery: { isQuran },
+            swappedQuery: { $0 == 0 ? swapped : nil },
+            isCancelled: { isCancelled }
+        )
+    }
+
+    func testSearchKeepsTheCatalogueWhenTheQuranSearchFails() {
+        let surah = UnifiedCatalogHitModel.surah(surahId: 2, score: 0)
+        let answer = failingAnswer(catalogue: { [surah] }, isQuran: true)
+        XCTAssertEqual(answer?.result.catalogHits, [surah])
+        XCTAssertEqual(answer?.result.isQuranQuery, true)
+        XCTAssertEqual(answer?.quranSearchFailed, true)
+    }
+
+    func testSearchReportsAFailedSwappedQuery() {
+        XCTAssertEqual(failingAnswer(catalogue: { [] }, isQuran: false, swapped: "سلام")?.quranSearchFailed, true)
+        XCTAssertEqual(failingAnswer(catalogue: { [] }, isQuran: false)?.quranSearchFailed, false)
+        XCTAssertEqual(
+            failingAnswer(catalogue: { throw SearchStubError() }, isQuran: false, swapped: "سلام")?.quranSearchFailed,
+            false
+        )
+    }
+
+    func testSearchReportsAnIndexThatDidNotOpen() {
+        func answer(_ result: UniversalSearchResultModel) -> SearchAnswer? {
+            SearchFlow.answer(
+                universal: { result },
+                catalogue: { throw SearchStubError() },
+                isQuranQuery: { true },
+                swappedQuery: { _ in nil },
+                isCancelled: { false }
+            )
+        }
+        let surah = UnifiedCatalogHitModel.surah(surahId: 2, score: 0)
+        let unopened = answer(universalResult([surah], .none, isQuran: true))
+        XCTAssertEqual(unopened?.quranSearchFailed, true)
+        XCTAssertEqual(unopened?.result.catalogHits, [surah])
+
+        let swapped = answer(universalResult([], .none, swapped: "سلام", isQuran: false))
+        XCTAssertEqual(swapped?.quranSearchFailed, true)
+        XCTAssertNil(swapped?.result.swappedQuranQuery)
+
+        let nothingFound = QuranSearchOutcomeModel.text(
+            result: QuranTextSearchResultModel(kind: .phrase, hits: [], ayahCount: 0, occurrenceCount: 0),
+            rootSuggestions: []
+        )
+        XCTAssertEqual(answer(universalResult([], nothingFound, isQuran: true))?.quranSearchFailed, false)
+        XCTAssertEqual(answer(universalResult([surah], .none, isQuran: false))?.quranSearchFailed, false)
+    }
+
+    func testSearchCancellationIsNotAFailure() {
+        XCTAssertNil(failingAnswer(catalogue: { [] }, isQuran: true, isCancelled: true))
+        XCTAssertNil(
+            SearchFlow.answer(
+                universal: { throw BayaanError.cancelled },
+                catalogue: { [] },
+                isQuranQuery: { true },
+                swappedQuery: { _ in nil },
+                isCancelled: { false }
+            )
+        )
+    }
+
+    func testSearchRunsAgainWhenTheResultIsForAnotherQuery() {
+        XCTAssertTrue(SearchFlow.needsSearch(query: "mulk", searchedQuery: "yasin", isSearching: false))
+        XCTAssertTrue(SearchFlow.needsSearch(query: "mulk", searchedQuery: "", isSearching: false))
+        XCTAssertFalse(SearchFlow.needsSearch(query: "mulk", searchedQuery: "mulk", isSearching: false))
+        XCTAssertFalse(SearchFlow.needsSearch(query: "mulk", searchedQuery: "yasin", isSearching: true))
+        XCTAssertFalse(SearchFlow.needsSearch(query: "", searchedQuery: "yasin", isSearching: false))
+    }
+
+    func testSearchSaysNoResultsOnlyOnceTheQueryWasSearched() {
+        XCTAssertEqual(SearchFlow.phase(hasHits: false, isSearching: true), .searching)
+        XCTAssertEqual(SearchFlow.phase(hasHits: false, isSearching: false), .noResults)
+        XCTAssertEqual(SearchFlow.phase(hasHits: true, isSearching: true), .results)
+    }
+
+    func testSearchNoResultsHintForAnAyahQuery() {
+        XCTAssertEqual(
+            QuranResultCopy.noResultsHint(isQuranQuery: true, engine: nil, language: .en),
+            "Try fewer words or another spelling"
+        )
+        XCTAssertEqual(
+            QuranResultCopy.noResultsHint(isQuranQuery: false, engine: nil, language: .en),
+            "Try different keywords or check the spelling"
+        )
+    }
 }

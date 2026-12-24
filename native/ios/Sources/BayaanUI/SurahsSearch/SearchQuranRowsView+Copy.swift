@@ -57,6 +57,50 @@ internal enum QuranResultCopy {
         }
     }
 
+    static func searchFailed(engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanPlayerStudyL10n.t(
+            "reader:quranSearch.loadFailed",
+            engine: engine,
+            language: language,
+            en: "Couldn't search the Quran text.",
+            ar: "تعذّر البحث في نص القرآن."
+        )
+    }
+
+    /// The advice under "No results found".
+    static func noResultsHint(
+        isQuranQuery: Bool,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        if isQuranQuery {
+            return BayaanPlayerStudyL10n.t(
+                "reader:quranSearch.noAyahsHint",
+                engine: engine,
+                language: language,
+                en: "Try fewer words or another spelling",
+                ar: "جرّب كلمات أقل أو إملاءً آخر"
+            )
+        }
+        return BayaanPlayerStudyL10n.t(
+            "home:search.noResultsHint",
+            engine: engine,
+            language: language,
+            en: "Try different keywords or check the spelling",
+            ar: "جرّب كلمات أخرى أو تحقّق من الإملاء"
+        )
+    }
+
+    static func hitHint(engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanPlayerStudyL10n.t(
+            "reader:quranSearch.hitHint",
+            engine: engine,
+            language: language,
+            en: "Opens the ayah in the Mushaf",
+            ar: "يفتح الآية في المصحف"
+        )
+    }
+
     static func ayahsTitle(engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
         BayaanPlayerStudyL10n.t(
             "common:terms.ayahs",

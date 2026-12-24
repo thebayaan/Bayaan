@@ -19,6 +19,12 @@ private enum SearchScrollContext: Equatable {
 private final class SearchViewState {
     var isInSearchMode: Bool = false
     var searchResult: UniversalSearchResultModel?
+    /// The query `searchResult` answers; empty without a result.
+    var searchedQuery: String = ""
+    /// Belongs to `searchResult`, so it does not count while the next search runs.
+    var quranSearchFailed: Bool = false
+    /// Raised when the results must go back to the top.
+    var scrollToTopToken: Int = 0
     var isSearchingInFlight: Bool = false
     var visibleQuranCount: Int = M5SearchLayoutConstants.quranPageSize
     var selectedRootLemmaId: UInt32? = nil
@@ -77,12 +83,31 @@ private final class SearchViewState {
     }
 
     /// Puts a new result on screen. A form chip tapped while it was loading belonged to the last root.
-    func showResult(_ result: UniversalSearchResultModel) {
+    func showAnswer(_ answer: SearchAnswer, for query: String) {
         lemmaFilterTask?.cancel()
         lemmaFilterTask = nil
         selectedRootLemmaId = nil
         lemmaFilteredHits = nil
-        searchResult = result
+        searchResult = answer.result
+        quranSearchFailed = answer.quranSearchFailed
+        if query != searchedQuery {
+            searchedQuery = query
+            scrollResultsToTop()
+        }
+    }
+
+    func clearResult() {
+        searchResult = nil
+        searchedQuery = ""
+        quranSearchFailed = false
+        selectedRootLemmaId = nil
+        lemmaFilteredHits = nil
+    }
+
+    /// The best matches are at the top, not at the offset the last list was scrolled to.
+    func scrollResultsToTop() {
+        resultsScrollOffsetY = 0
+        scrollToTopToken &+= 1
     }
 
     func cancelPendingTasks() {
@@ -112,8 +137,12 @@ public struct SearchView: View {
     public let rewayah: RewayahId
     public let isTabActive: Bool
     public let isBottomGlassSearch: Bool
+    /// A new value returns the tab to its first screen; the query stays.
+    public let popToRootToken: Int
     public let onOpenPage: (UInt16) -> Void
     public let onOpenVerse: (VerseKey) -> Void
+    /// Opens an ayah found by its text, with the 1-based positions of its matched words.
+    public let onOpenQuranHit: (VerseKey, [UInt32]) -> Void
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
 
@@ -134,8 +163,10 @@ public struct SearchView: View {
         downloadExecutor: BayaanDownloadExecutor,
         isTabActive: Bool = true,
         isBottomGlassSearch: Bool = false,
+        popToRootToken: Int = 0,
         onOpenPage: @escaping (UInt16) -> Void,
-        onOpenVerse: @escaping (VerseKey) -> Void
+        onOpenVerse: @escaping (VerseKey) -> Void,
+        onOpenQuranHit: ((VerseKey, [UInt32]) -> Void)? = nil
     ) {
         self.engine = engine
         self.player = player
@@ -146,8 +177,10 @@ public struct SearchView: View {
         self.downloadExecutor = downloadExecutor
         self.isTabActive = isTabActive
         self.isBottomGlassSearch = isBottomGlassSearch
+        self.popToRootToken = popToRootToken
         self.onOpenPage = onOpenPage
         self.onOpenVerse = onOpenVerse
+        self.onOpenQuranHit = onOpenQuranHit ?? { verseKey, _ in onOpenVerse(verseKey) }
     }
 
     private var resolvedRecitationController: IosRecitationController? {
@@ -185,7 +218,8 @@ public struct SearchView: View {
             collectionStore: collectionStore,
             downloadExecutor: downloadExecutor,
             onOpenPage: onOpenPage,
-            onOpenVerse: onOpenVerse
+            onOpenVerse: onOpenVerse,
+            onOpenQuranHit: onOpenQuranHit
         )
         .modifier(ConditionalTopSafeAreaIgnoreModifier(ignoreTop: isBottomGlassSearch))
         .background(theme.background.ignoresSafeArea())
@@ -218,6 +252,9 @@ public struct SearchView: View {
             if nowActive {
                 handleSearchFocusRequestIfNeeded(force: false)
             }
+        }
+        .onChange(of: popToRootToken) { _, _ in
+            popToRoot()
         }
         .onChange(of: isSearchPresented) { _, nowPresented in
             let hasQuery = !queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -273,9 +310,14 @@ public struct SearchView: View {
 
         if !isBottomGlassSearch {
             if !active {
-                isSearchPresented = false
                 if queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    isSearchPresented = false
                     searchState.isInSearchMode = false
+                } else {
+                    // Dismissing the search controller would clear its text, and the query with it.
+                    #if os(iOS)
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    #endif
                 }
             } else {
                 if !searchBarMounted {
@@ -341,6 +383,14 @@ public struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(80))
             BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
             BayaanSearchFocusCoordinator.focusVisibleSearchBarInKeyWindow()
+        }
+        #endif
+    }
+
+    private func popToRoot() {
+        #if os(iOS)
+        if searchState.hasPushedNavigationRoute {
+            searchState.navigationController?.popToRootViewController(animated: true)
         }
         #endif
     }
@@ -480,7 +530,11 @@ private final class SearchNavigationProbeView: UIView {
 }
 #endif
 
+/// Returns the results to the top when asked, and with `isEnabled` also restores saved offsets.
 private struct SearchScrollPreservationModifier: ViewModifier {
+    /// The id of the scrolled content.
+    static let contentId = "search_scroll_content"
+
     let isEnabled: Bool
     let canRecord: Bool
     let context: SearchScrollContext
@@ -499,7 +553,15 @@ private struct SearchScrollPreservationModifier: ViewModifier {
                 )
             )
         } else {
-            content
+            ScrollViewReader { proxy in
+                content.onChange(of: state.scrollToTopToken) { _, _ in
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        proxy.scrollTo(Self.contentId, anchor: .top)
+                    }
+                }
+            }
         }
     }
 }
@@ -550,6 +612,9 @@ private struct IOS18SearchScrollPreservationModifier: ViewModifier {
                 restoreScroll(allowZero: false)
             }
             .onChange(of: context) { _, _ in
+                restoreScroll(allowZero: true)
+            }
+            .onChange(of: state.scrollToTopToken) { _, _ in
                 restoreScroll(allowZero: true)
             }
             .onDisappear {
@@ -612,6 +677,7 @@ private struct SearchViewInnerContent: View {
     @Bindable var downloadExecutor: BayaanDownloadExecutor
     let onOpenPage: (UInt16) -> Void
     let onOpenVerse: (VerseKey) -> Void
+    let onOpenQuranHit: (VerseKey, [UInt32]) -> Void
 
     private var trimmedQuery: String {
         queryText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -671,6 +737,7 @@ private struct SearchViewInnerContent: View {
                 }
                 .padding(.top, topPadding)
                 .padding(.bottom, bottomPadding)
+                .id(SearchScrollPreservationModifier.contentId)
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(
@@ -690,7 +757,11 @@ private struct SearchViewInnerContent: View {
             await hydrateRecentsAndCatalog()
         }
         .onAppear {
-            if !trimmedQuery.isEmpty && state.searchResult == nil && !state.isSearchingInFlight {
+            if SearchFlow.needsSearch(
+                query: trimmedQuery,
+                searchedQuery: state.searchedQuery,
+                isSearching: state.isSearchingInFlight
+            ) {
                 scheduleUniversalSearch(for: queryText)
             }
         }
@@ -902,6 +973,7 @@ private struct SearchViewInnerContent: View {
                     engine: engine,
                     showOptionsButton: false,
                     accessibilityIdPrefix: "search_recent_surah",
+                    pressAction: .read,
                     onPress: {
                         openSurahFromSearch(surah)
                     }
@@ -920,7 +992,7 @@ private struct SearchViewInnerContent: View {
                 onPress: {
                     if let key = try? VerseKey.parse(item.targetId) {
                         recordRecentVerse(verseKey: key, label: item.displayLabel, positions: item.positions)
-                        onOpenVerse(key)
+                        onOpenQuranHit(key, item.positions)
                     }
                 },
                 onRemove: nil
@@ -935,9 +1007,7 @@ private struct SearchViewInnerContent: View {
         let lookup = surahById
 
         if state.isSearchingInFlight && state.searchResult == nil {
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, BayaanScale.ms(40))
+            searchingView
         } else if let result = state.searchResult {
             let isRootOutcome: Bool = {
                 if case .root = result.quranOutcome { return true }
@@ -952,11 +1022,17 @@ private struct SearchViewInnerContent: View {
                 if case let .reciter(rid, _) = hit { return resolveReciter(id: rid) }
                 return nil
             }
-            let hasAnyHits = !visibleCatalogHits.isEmpty || hasQuranHits(result.quranOutcome)
+            let quranSearchFailed = state.quranSearchFailed && !state.isSearchingInFlight
+            let hasAnyHits = !visibleCatalogHits.isEmpty
+                || hasQuranHits(result.quranOutcome)
+                || quranSearchFailed
 
-            if !hasAnyHits {
-                noResultsView
-            } else {
+            switch SearchFlow.phase(hasHits: hasAnyHits, isSearching: state.isSearchingInFlight) {
+            case .searching:
+                searchingView
+            case .noResults:
+                noResultsView(isQuranQuery: result.isQuranQuery)
+            case .results:
                 // Swapped keyboard layout hint (e.g., Latin typed on Arabic keyboard)
                 if let swapped = result.swappedQuranQuery, !swapped.isEmpty {
                     HStack(spacing: BayaanScale.ms(6)) {
@@ -987,6 +1063,7 @@ private struct SearchViewInnerContent: View {
                         totalOccurrenceCount: quranText.occurrenceCount,
                         matchKind: quranText.matchKind,
                         showHafsNote: rewayah != .hafs,
+                        quranSearchFailed: quranSearchFailed,
                         engine: engine,
                         renderer: MushafRenderer.from(script: script),
                         player: player,
@@ -1001,10 +1078,16 @@ private struct SearchViewInnerContent: View {
                         onPlaySurah: { surah in
                             recordRecentSurah(surah)
                             player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                        }
+                        },
+                        onScopeChange: { state.scrollResultsToTop() }
                     )
                 } else {
-                    phoneUniversalResultsList(result: result, surahLookup: lookup, hideCatalogHits: isRootOutcome)
+                    phoneUniversalResultsList(
+                        result: result,
+                        surahLookup: lookup,
+                        hideCatalogHits: isRootOutcome,
+                        quranSearchFailed: quranSearchFailed
+                    )
                 }
             }
         }
@@ -1014,79 +1097,89 @@ private struct SearchViewInnerContent: View {
     private func phoneUniversalResultsList(
         result: UniversalSearchResultModel,
         surahLookup: [UInt16: SurahMeta],
-        hideCatalogHits: Bool
+        hideCatalogHits: Bool,
+        quranSearchFailed: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 1. Unified Ranked Catalog Rows (hidden on `.root` outcomes per `SearchView.tsx:311-314`)
             if !hideCatalogHits {
-                ForEach(result.catalogHits) { hit in
-                    switch hit {
-                    case let .surah(surahId, _):
-                        if let surah = surahLookup[surahId] {
-                            SurahItemRowView(
-                                surah: surah,
-                                engine: engine,
-                                isCurrentTrack: player?.playbackState.currentTrack?.surah == surah.id,
-                                isPlaying: (player?.isActivelyPlaying ?? false)
-                                    && player?.playbackState.currentTrack?.surah == surah.id,
-                                showOptionsButton: false,
-                                accessibilityIdPrefix: "search_surah_row",
-                                onPress: { openSurahFromSearch(surah) }
-                            )
-                            .contextMenu {
-                                Button {
-                                    openSurahFromSearch(surah)
-                                } label: {
-                                    Label(
-                                        BayaanLocalizedText.t(
-                                            engine,
-                                            "sheets:whichAyah.openMushaf",
-                                            language: language,
-                                            en: "Open in mushaf",
-                                            ar: "افتح في المصحف"
-                                        ),
-                                        systemImage: "book.pages"
-                                    )
-                                }
-                                Button {
-                                    recordRecentSurah(surah)
-                                    player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                                } label: {
-                                    Label(
-                                        BayaanLocalizedText.t(
-                                            engine,
-                                            "sheets:options.playNow",
-                                            language: language,
-                                            en: "Play Now",
-                                            ar: "تشغيل الآن"
-                                        ),
-                                        systemImage: "play.fill"
-                                    )
-                                }
-                                Button {
-                                    let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
-                                    M5ShareSheetPresenter.present(items: [url])
-                                } label: {
-                                    Label(
-                                        BayaanLocalizedText.t(
-                                            engine,
-                                            "common:actions.share",
-                                            language: language,
-                                            en: "Share",
-                                            ar: "مشاركة"
-                                        ),
-                                        systemImage: "square.and.arrow.up"
-                                    )
+                // Lazy here only: a broad query matches 200 reciters. The ayahs come 30 at a time, and
+                // their uneven heights would make the saved scroll offset land elsewhere.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(result.catalogHits) { hit in
+                        switch hit {
+                        case let .surah(surahId, _):
+                            if let surah = surahLookup[surahId] {
+                                SurahItemRowView(
+                                    surah: surah,
+                                    engine: engine,
+                                    isCurrentTrack: player?.playbackState.currentTrack?.surah == surah.id,
+                                    isPlaying: (player?.isActivelyPlaying ?? false)
+                                        && player?.playbackState.currentTrack?.surah == surah.id,
+                                    showOptionsButton: false,
+                                    accessibilityIdPrefix: "search_surah_row",
+                                    pressAction: .read,
+                                    onPress: { openSurahFromSearch(surah) }
+                                )
+                                .contextMenu {
+                                    Button {
+                                        openSurahFromSearch(surah)
+                                    } label: {
+                                        Label(
+                                            BayaanLocalizedText.t(
+                                                engine,
+                                                "sheets:whichAyah.openMushaf",
+                                                language: language,
+                                                en: "Open in mushaf",
+                                                ar: "افتح في المصحف"
+                                            ),
+                                            systemImage: "book.pages"
+                                        )
+                                    }
+                                    Button {
+                                        recordRecentSurah(surah)
+                                        player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
+                                    } label: {
+                                        Label(
+                                            BayaanLocalizedText.t(
+                                                engine,
+                                                "sheets:options.playNow",
+                                                language: language,
+                                                en: "Play Now",
+                                                ar: "تشغيل الآن"
+                                            ),
+                                            systemImage: "play.fill"
+                                        )
+                                    }
+                                    Button {
+                                        let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                                        M5ShareSheetPresenter.present(items: [url])
+                                    } label: {
+                                        Label(
+                                            BayaanLocalizedText.t(
+                                                engine,
+                                                "common:actions.share",
+                                                language: language,
+                                                en: "Share",
+                                                ar: "مشاركة"
+                                            ),
+                                            systemImage: "square.and.arrow.up"
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                    case let .reciter(reciterId, _):
-                        if let reciter = resolveReciter(id: reciterId) {
-                            reciterResultRow(reciter, prefix: "search_reciter_row", onRemove: nil)
+                        case let .reciter(reciterId, _):
+                            if let reciter = resolveReciter(id: reciterId) {
+                                reciterResultRow(reciter, prefix: "search_reciter_row", onRemove: nil)
+                            }
                         }
                     }
                 }
+            }
+
+            if quranSearchFailed {
+                QuranSearchFailedRowView(engine: engine)
             }
 
             // 2. Offline Quran Search Outcome (Text / Root / Lemma Chips / 30-item Pagination)
@@ -1250,7 +1343,13 @@ private struct SearchViewInnerContent: View {
         }
     }
 
-    private var noResultsView: some View {
+    private var searchingView: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, BayaanScale.ms(40))
+    }
+
+    private func noResultsView(isQuranQuery: Bool) -> some View {
         VStack(spacing: BayaanScale.ms(8)) {
             M5FeatherIconView(
                 .search,
@@ -1268,15 +1367,7 @@ private struct SearchViewInnerContent: View {
             )
                 .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
                 .foregroundStyle(theme.textSecondary.opacity(0.80))
-            Text(
-                BayaanLocalizedText.t(
-                    engine,
-                    "home:search.noResultsHint",
-                    language: language,
-                    en: "Try different keywords or check the spelling",
-                    ar: "جرّب كلمات أخرى أو تحقّق من الإملاء"
-                )
-            )
+            Text(QuranResultCopy.noResultsHint(isQuranQuery: isQuranQuery, engine: engine, language: language))
                 .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
                 .foregroundStyle(theme.textSecondary.opacity(0.64))
         }
@@ -1297,10 +1388,8 @@ private struct SearchViewInnerContent: View {
             state.resultsScrollOffsetY = 0
         }
         guard !trimmed.isEmpty else {
-            state.searchResult = nil
+            state.clearResult()
             state.isSearchingInFlight = false
-            state.selectedRootLemmaId = nil
-            state.lemmaFilteredHits = nil
             state.visibleQuranCount = M5SearchLayoutConstants.quranPageSize
             return
         }
@@ -1322,34 +1411,21 @@ private struct SearchViewInnerContent: View {
             }
             guard !Task.isCancelled, !token.isCancelled else { return }
 
-            let payload: (UniversalSearchResultModel, [String: CatalogReciter])? =
+            let payload: (SearchAnswer, [String: CatalogReciter])? =
                 await Task.detached(priority: .userInitiated) {
                     guard !Task.isCancelled, !token.isCancelled else { return nil }
-                    do {
-                        let outcome = try eng.searchUniversal(query: trimmed, cancel: token)
-                        if Task.isCancelled || token.isCancelled { return nil }
-                        var newlyLoaded: [String: CatalogReciter] = [:]
-                        for hit in outcome.catalogHits {
-                            if case let .reciter(rid, _) = hit {
-                                if let rec = try? eng.reciter(id: rid) {
-                                    newlyLoaded[rid] = rec
-                                }
+                    guard let answer = SearchFlow.answer(to: trimmed, engine: eng, cancel: token) else { return nil }
+                    if Task.isCancelled || token.isCancelled { return nil }
+                    var newlyLoaded: [String: CatalogReciter] = [:]
+                    for hit in answer.result.catalogHits {
+                        if case let .reciter(rid, _) = hit {
+                            if let rec = try? eng.reciter(id: rid) {
+                                newlyLoaded[rid] = rec
                             }
                         }
-                        if Task.isCancelled || token.isCancelled { return nil }
-                        return (outcome, newlyLoaded)
-                    } catch BayaanError.cancelled {
-                        return nil
-                    } catch {
-                        if Task.isCancelled || token.isCancelled { return nil }
-                        let empty = UniversalSearchResultModel(
-                            catalogHits: [],
-                            quranOutcome: .none,
-                            swappedQuranQuery: nil,
-                            isQuranQuery: false
-                        )
-                        return (empty, [:])
                     }
+                    if Task.isCancelled || token.isCancelled { return nil }
+                    return (answer, newlyLoaded)
                 }.value
 
             guard !Task.isCancelled, !token.isCancelled else { return }
@@ -1360,7 +1436,7 @@ private struct SearchViewInnerContent: View {
             for (k, v) in payload.1 {
                 viewState.recitersById[k] = v
             }
-            viewState.showResult(payload.0)
+            viewState.showAnswer(payload.0, for: trimmed)
             viewState.isSearchingInFlight = false
         }
     }
@@ -1407,7 +1483,7 @@ private struct SearchViewInnerContent: View {
     private func openVerseFromSearch(_ hit: SearchHit) {
         let label = hit.arabicSnippet.isEmpty ? hit.verseKey.keyString : String(hit.arabicSnippet.prefix(64))
         recordRecentVerse(verseKey: hit.verseKey, label: label, positions: hit.matchedPositions)
-        onOpenVerse(hit.verseKey)
+        onOpenQuranHit(hit.verseKey, hit.matchedPositions)
     }
 
     private func recordRecentSurah(_ surah: SurahMeta) {
