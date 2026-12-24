@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::LazyLock;
 
-use bayaan_db::{UserDb, UserUploadType, parse_share_extension_handoff_url};
+use bayaan_db::{TasbihOp, UserDb, UserUploadType, parse_share_extension_handoff_url};
 use bayaan_models::{
     BayaanError, BayaanResult, LocalTimeContext, RewayahId, SURAH_VERSE_COUNTS, TOTAL_SURAHS,
 };
@@ -41,6 +41,7 @@ use crate::adhkar::{
     AdhkarSegmentKind, AdhkarTranslationSegmentKind, parse_adhkar_arabic_segments,
     segment_adhkar_translation,
 };
+use crate::catalog_data::system_playlist_by_id;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. Shell Identity, Tabs (5, NO Hifz, NO Khatmah) & 32 Registered Sheets
@@ -4818,6 +4819,7 @@ pub fn reconcile_pending_widget_tasbeeh_into_db(
 
     let mut applied_increments = 0u32;
     let mut resets_applied = 0u32;
+    let mut db_ops = Vec::with_capacity(ops.len());
 
     for (dhikr_key, op) in &ops {
         let target = op
@@ -4825,19 +4827,17 @@ pub fn reconcile_pending_widget_tasbeeh_into_db(
             .or_else(|| default_targets.get(dhikr_key).copied())
             .unwrap_or(TASBEEH_BEADS_IN_RING)
             .max(1);
-        if op.reset {
-            user_db.reset_tasbih(dhikr_key, &today, now_ms)?;
-            resets_applied = resets_applied.saturating_add(1);
-        }
-        if op.increments > 0 {
-            let current = user_db
-                .get_tasbih_progress(dhikr_key, &today)?
-                .map_or(0, |p| p.count);
-            let next_count = current.saturating_add(op.increments);
-            let _ = user_db.set_tasbih_count(dhikr_key, &today, next_count, target, now_ms)?;
-            applied_increments = applied_increments.saturating_add(op.increments);
-        }
+        applied_increments = applied_increments.saturating_add(op.increments);
+        resets_applied = resets_applied.saturating_add(u32::from(op.reset));
+        db_ops.push(TasbihOp {
+            dhikr_key: dhikr_key.clone(),
+            reset: op.reset,
+            increments: op.increments,
+            target_count: target,
+        });
     }
+    // One transaction: on an error the caller queues the whole payload again.
+    user_db.apply_tasbih_ops(&today, &db_ops, now_ms)?;
 
     Ok(TasbeehReconciliationReport {
         local_ymd: today,
@@ -6038,7 +6038,7 @@ pub fn build_car_snapshot(
             playlist_entries.push(CarItem {
                 id: lid.clone(),
                 title: p.title.clone(),
-                subtitle: Some(p.subtitle.clone()),
+                subtitle: Some(p.subtitle.clone()).filter(|s| !s.is_empty()),
                 artwork: CarArtwork::Icon {
                     name: CarIconName::Playlist,
                     hex: Some(p.background_color.clone()),
@@ -6441,7 +6441,19 @@ pub fn build_car_snapshot(
         .take(CAR_SEARCH_RECENTS_LIMIT)
         .collect();
 
-    let voice_search = build_car_voice_search_metadata(&reciters, &lists, surahs.len() as u16);
+    let mut voice_search = build_car_voice_search_metadata(&reciters, &lists, surahs.len() as u16);
+    // A curated playlist listed under a translated name still answers to its English one.
+    for p in &sys_sorted {
+        let list_id = format!("system:{}", p.id);
+        if let Some(spec) = system_playlist_by_id(&p.id)
+            && spec.title != p.title
+            && lists.contains_key(&list_id)
+        {
+            voice_search
+                .list_aliases
+                .insert(list_id, vec![car_voice_normalize(spec.title)]);
+        }
+    }
 
     Ok(CarSnapshotDocument {
         version: CAR_SNAPSHOT_VERSION,
