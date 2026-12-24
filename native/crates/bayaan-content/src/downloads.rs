@@ -487,14 +487,24 @@ pub fn plan_translation_download(
     })
 }
 
+/// Page size requested for a tafseer chapter. The longest surah has 286 ayahs, so every chapter
+/// arrives whole in one response; the API default is 10 records per page.
+const TAFSEER_CHAPTER_PER_PAGE: u16 = 300;
+
 /// Builds a single-chapter Quran.com v4 tafseer JSON download plan.
+///
+/// The one spec asks for the whole chapter, because a host may import its body as the complete
+/// surah. `page=1` stays in the URL exactly once: iOS rewrites it to follow `next_page`.
 pub fn plan_tafseer_chapter_download(
     documents_dir: &Path,
     edition_id: &str,
     surah: u16,
 ) -> BayaanResult<DownloadPlan> {
     let safe_id = sanitize_path_token(edition_id)?;
-    let url = quran_com_chapter_tafseer_url(edition_id, surah, 1)?;
+    let mut url = quran_com_chapter_tafseer_url(edition_id, surah, 1)?;
+    if !url.contains("per_page=") {
+        url.push_str(&format!("&per_page={TAFSEER_CHAPTER_PER_PAGE}"));
+    }
     let relative_path = format!("downloads/tafseer/{safe_id}/{surah:03}.json");
     let final_path = documents_dir.join(&relative_path);
     let part_path = part_staging_path(&final_path);
