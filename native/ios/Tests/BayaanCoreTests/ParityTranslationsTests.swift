@@ -42,6 +42,17 @@ final class ParityTranslationsTests: XCTestCase {
         try engine.listTafseerCatalog(language: .en).first { $0.identifier == id }?.installState
     }
 
+    /// An edition counts as downloaded only with all 114 surahs.
+    private func installTafseer(_ id: String, in engine: UniFfiBayaanEngine) throws {
+        for surah in 1 ... 114 {
+            _ = try engine.importTafseerChapterPagesJson(
+                editionId: id,
+                surah: UInt16(surah),
+                pagesJson: [page(surah: surah)]
+            )
+        }
+    }
+
     // MARK: - Tafseer downloads
 
     func testTafseerDownloadThatLosesTheConnectionStoresNothing() async throws {
@@ -84,7 +95,7 @@ final class ParityTranslationsTests: XCTestCase {
         settings.setActiveTafseer(id: nil)
         let store = makeStore(engine: engine) { url in
             let surah = try self.surah(inURL: url)
-            if surah == 2, url.hasSuffix("page=2") {
+            if surah == 2, url.contains("?page=2&") {
                 return Data(#"{"tafsirs":[{"verse_key":"2:2","text":"<p>Second page</p>"}],"pagination":{"next_page":null}}"#.utf8)
             }
             return Data(self.page(surah: surah, nextPage: surah == 2 ? "2" : "null").utf8)
@@ -104,7 +115,7 @@ final class ParityTranslationsTests: XCTestCase {
 
     func testRunningTafseerDownloadIsVisibleAndRefusesASecondStartAndADelete() async throws {
         let engine = try UniFfiBayaanEngine.inMemory()
-        _ = try engine.importTafseerChapterPagesJson(editionId: muyassarId, surah: 1, pagesJson: [page(surah: 1)])
+        try installTafseer(muyassarId, in: engine)
         let settings = AppSettingsStore(engine: engine)
         let probe = Probe()
         let muyassarId = muyassarId
@@ -167,7 +178,7 @@ final class ParityTranslationsTests: XCTestCase {
     func testDeletingATafseerOnlyMovesTheSelectionWhenItWasActive() async throws {
         let engine = try UniFfiBayaanEngine.inMemory()
         for id in ["169", muyassarId] {
-            _ = try engine.importTafseerChapterPagesJson(editionId: id, surah: 1, pagesJson: [page(surah: 1)])
+            try installTafseer(id, in: engine)
         }
         let settings = AppSettingsStore(engine: engine)
         let store = makeStore(engine: engine) { _ in Data() }
@@ -177,7 +188,7 @@ final class ParityTranslationsTests: XCTestCase {
         XCTAssertEqual(settings.activeTafseerId, "169")
 
         settings.setActiveTafseer(id: nil)
-        _ = try engine.importTafseerChapterPagesJson(editionId: muyassarId, surah: 1, pagesJson: [page(surah: 1)])
+        try installTafseer(muyassarId, in: engine)
         await store.deleteTafseer(id: "169", settingsStore: settings)
         XCTAssertNil(settings.activeTafseerId)
     }

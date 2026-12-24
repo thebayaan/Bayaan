@@ -162,6 +162,11 @@ fn now_playing_stays_on_the_paused_main_track_while_the_mushaf_plays() -> TestRe
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: Some(RewayahId::Hafs),
         reciter_id: None,
+        // @ai-start
+        start_unit: None,
+        range_start_unit: None,
+        range_end_unit: None,
+        // @ai-end
     })?;
     let timings: Vec<String> = (1..=4u64)
         .map(|ayah| {

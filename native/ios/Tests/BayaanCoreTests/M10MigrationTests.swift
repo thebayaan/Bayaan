@@ -343,7 +343,7 @@ final class M10MigrationTests: XCTestCase {
         XCTAssertEqual(report.downloadsImported, 1)
         XCTAssertEqual(report.downloadSizesRecomputed, 1)
         XCTAssertEqual(report.widgetPendingTasbeehDrained, 1)
-        XCTAssertEqual(report.widgetPendingEventsDrained, 1)
+        XCTAssertEqual(report.widgetPendingEventsDrained, 0, "The app sends queued widget events itself")
         XCTAssertEqual(report.shareHandoffsImported, 1)
         XCTAssertGreaterThan(report.reciterMergesApplied, 0)
         XCTAssertGreaterThan(report.totalImportedCount, 10)
@@ -477,7 +477,7 @@ final class M10MigrationTests: XCTestCase {
         XCTAssertEqual(classified.preservedConfigKeys, ["config.42", "config.99"])
         XCTAssertTrue(classified.drainableKeys.contains("pendingTasbeeh"))
         XCTAssertTrue(classified.drainableKeys.contains("adhkarSession"))
-        XCTAssertTrue(classified.drainableKeys.contains("pendingEvents"))
+        XCTAssertFalse(classified.drainableKeys.contains("pendingEvents"), "The app sends queued widget events itself")
 
         // PreviewBayaanEngine parity check
         #if DEBUG

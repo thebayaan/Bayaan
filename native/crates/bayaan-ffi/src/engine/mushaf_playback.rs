@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use bayaan_audio::{CanonicalRewayah, MushafPlaybackConfig, MushafVerseEndpoint, TimingSetClass};
 use bayaan_db::{RawAyahTiming, TIMESTAMP_DATA_VERSION};
-use bayaan_models::BayaanError;
+use bayaan_models::{BayaanError, RewayahId};
 
 use crate::mushaf_native_ffi::FfiMushafPlaybackRequest;
 use crate::types::{FfiEngineEvent, FfiUnifiedAudioTransition};
@@ -23,7 +23,7 @@ impl BayaanEngine {
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let _ = self.ensure_timestamps();
         self.ensure_rn_timestamps_cache();
-        let mut cfg: MushafPlaybackConfig = req.into();
+        let mut cfg = MushafPlaybackConfig::try_from(req)?;
 
         // Auto-resolve catalog `reciter_id` when omitted so offline downloaded MP3s resolve locally (`BLOCKER-2`).
         if cfg
@@ -345,7 +345,32 @@ impl BayaanEngine {
         Ok(transition)
     }
 
-    /// Updates playback rate on the Mushaf player.
+    /// Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+    /// and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+    pub fn mushaf_player_set_displayed_rewayah(
+        &self,
+        rewayah: RewayahId,
+    ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
+        let raw_transition = {
+            let mut audio = lock_state(&self.audio, "audio")?;
+            audio.mushaf_set_displayed_rewayah(rewayah)
+        };
+        let transition = self.localized_transition(raw_transition);
+        self.emit_event(FfiEngineEvent::AudioTransition {
+            transition: transition.clone(),
+        });
+        Ok(transition)
+    }
+
+    /// The Mushaf player's own speed: the session's, or with none active the one set last.
+    /// It is not saved across launches.
+    pub fn mushaf_player_rate(&self) -> Result<f32, BayaanError> {
+        Ok(lock_state(&self.audio, "audio")?.mushaf_player().rate())
+    }
+
+    /// Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+    /// session active, the next [`Self::mushaf_player_start`] plays at it whatever
+    /// [`FfiMushafPlaybackRequest::rate`] asks for.
     pub fn mushaf_player_set_rate(
         &self,
         rate: f32,

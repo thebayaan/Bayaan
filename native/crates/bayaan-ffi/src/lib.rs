@@ -22,10 +22,10 @@ use bayaan_models::{BayaanError, LanguageCode, MushafScript, PlaybackState, Rewa
 
 pub use audio_types::{
     FfiAudioNotice, FfiAudioNoticeKind, FfiAudioNoticePreset, FfiAudioQueueSnapshot,
-    FfiEntryAyahRange, FfiLocalTimestampsStatus, FfiMappedAyahTiming, FfiPlaybackSpeedPresets,
-    FfiRawAyahTiming, FfiRepeatStudioRequest, FfiRepeatStudioSnapshot, FfiResolvedTrackRewayah,
-    FfiSleepTimerPresets, FfiSurahTimingMapping, FfiTimingNumberingMode, FfiTimingSetClass,
-    FfiTrackControls, FfiTrackedPositionResult, FfiWordTimingSegment,
+    FfiAudioUnitTarget, FfiEntryAyahRange, FfiLocalTimestampsStatus, FfiMappedAyahTiming,
+    FfiPlaybackSpeedPresets, FfiRawAyahTiming, FfiRepeatStudioRequest, FfiRepeatStudioSnapshot,
+    FfiResolvedTrackRewayah, FfiSleepTimerPresets, FfiSurahTimingMapping, FfiTimingNumberingMode,
+    FfiTimingSetClass, FfiTrackControls, FfiTrackedPositionResult, FfiWordTimingSegment,
 };
 pub use content_types::{
     FfiAdhkarAudioRef, FfiAdhkarCategoryGroup, FfiAdhkarSearchResults, FfiAdhkarSuperCategory,

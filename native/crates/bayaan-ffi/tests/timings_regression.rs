@@ -206,6 +206,11 @@ fn mushaf_request(set: &str, surah: u16, start_ayah: u16) -> FfiMushafPlaybackRe
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: Some(RewayahId::Hafs),
         reciter_id: Some("qari".to_owned()),
+        // @ai-start
+        start_unit: None,
+        range_start_unit: None,
+        range_end_unit: None,
+        // @ai-end
     }
 }
 
@@ -318,6 +323,10 @@ fn a_label_from_the_ui_never_replaces_the_catalogue_rewayah() {
                 mushaf_rewayah: None,
                 raw_timings: timings(106, 5, FRESH_START_MS),
                 seek_to_start: true,
+                // @ai-start
+                range_start_unit: None,
+                range_end_unit: None,
+                // @ai-end
             })
             .expect("start repeat studio");
         assert_eq!(

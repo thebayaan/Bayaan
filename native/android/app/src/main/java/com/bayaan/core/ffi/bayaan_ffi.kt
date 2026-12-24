@@ -1165,6 +1165,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_reset_playback_settings(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_sleep_timer(
@@ -1639,7 +1641,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_rate(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_displayed_rewayah(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range(
     ): Int
@@ -2694,6 +2700,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_remote_capabilities(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_reset_playback_settings(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_set_ambient(`ptr`: Long,`soundId`: RustBuffer.ByValue,`volume`: Float,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_set_sleep_timer(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3168,7 +3176,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_provide_timestamps_json(`ptr`: Long,`rewayatId`: RustBuffer.ByValue,`surah`: Short,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_rate(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Float
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_resume(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_displayed_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_range(`ptr`: Long,`rangeStartSurah`: RustBuffer.ByValue,`rangeStartAyah`: RustBuffer.ByValue,`rangeEndSurah`: RustBuffer.ByValue,`rangeEndAyah`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -4591,6 +4603,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() and 0xFFFF) != 63573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_reset_playback_settings() and 0xFFFF) != 21987) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() and 0xFFFF) != 12011) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -5302,13 +5317,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() and 0xFFFF) != 27991) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_rate() and 0xFFFF) != 16326) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() and 0xFFFF) != 30179) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_displayed_rewayah() and 0xFFFF) != 50530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() and 0xFFFF) != 28099) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 8669) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 39470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() and 0xFFFF) != 39231) {
@@ -7621,6 +7642,12 @@ public interface BayaanEngineInterface {
     fun `audioRemoteCapabilities`(): FfiRemoteCapabilities
     
     /**
+     * Clear cache: puts the main player's speed and repeat mode back to their defaults and
+     * cancels the sleep timer, with or without an active source. The Mushaf speed is kept.
+     */
+    fun `audioResetPlaybackSettings`(): FfiUnifiedAudioTransition
+    
+    /**
      * Configures one of the 7 concurrent ambient overlay tracks without stealing `active_channel`
      * or lock-screen ownership (and never starting audio while `MicActive` is true).
      */
@@ -8783,9 +8810,21 @@ public interface BayaanEngineInterface {
     fun `mushafPlayerProvideTimestampsJson`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort, `json`: kotlin.String): FfiUnifiedAudioTransition
     
     /**
+     * The Mushaf player's own speed: the session's, or with none active the one set last.
+     * It is not saved across launches.
+     */
+    fun `mushafPlayerRate`(): kotlin.Float
+    
+    /**
      * Resumes a paused Mushaf playback session (atomically pausing competing playback/mic).
      */
     fun `mushafPlayerResume`(): FfiUnifiedAudioTransition
+    
+    /**
+     * Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+     * and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+     */
+    fun `mushafPlayerSetDisplayedRewayah`(`rewayah`: RewayahId): FfiUnifiedAudioTransition
     
     /**
      * Updates or clears the inclusive A-B verse range on the Mushaf player (cleanly resetting
@@ -8794,7 +8833,9 @@ public interface BayaanEngineInterface {
     fun `mushafPlayerSetRange`(`rangeStartSurah`: kotlin.UShort?, `rangeStartAyah`: kotlin.UShort?, `rangeEndSurah`: kotlin.UShort?, `rangeEndAyah`: kotlin.UShort?): FfiUnifiedAudioTransition
     
     /**
-     * Updates playback rate on the Mushaf player.
+     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * session active, the next [`Self::mushaf_player_start`] plays at it whatever
+     * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
     fun `mushafPlayerSetRate`(`rate`: kotlin.Float): FfiUnifiedAudioTransition
     
@@ -12351,6 +12392,24 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audio_remote_capabilities(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Clear cache: puts the main player's speed and repeat mode back to their defaults and
+     * cancels the sleep timer, with or without an active source. The Mushaf speed is kept.
+     */
+    @Throws(BayaanException::class)override fun `audioResetPlaybackSettings`(): FfiUnifiedAudioTransition {
+            return FfiConverterTypeFfiUnifiedAudioTransition.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audio_reset_playback_settings(
         it,
         _status)
 }
@@ -16723,6 +16782,24 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * The Mushaf player's own speed: the session's, or with none active the one set last.
+     * It is not saved across launches.
+     */
+    @Throws(BayaanException::class)override fun `mushafPlayerRate`(): kotlin.Float {
+            return FfiConverterFloat.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_rate(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Resumes a paused Mushaf playback session (atomically pausing competing playback/mic).
      */
     @Throws(BayaanException::class)override fun `mushafPlayerResume`(): FfiUnifiedAudioTransition {
@@ -16732,6 +16809,25 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_resume(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+     * and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+     */
+    @Throws(BayaanException::class)override fun `mushafPlayerSetDisplayedRewayah`(`rewayah`: RewayahId): FfiUnifiedAudioTransition {
+            return FfiConverterTypeFfiUnifiedAudioTransition.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_displayed_rewayah(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),_status)
 }
     }
     )
@@ -16762,7 +16858,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Updates playback rate on the Mushaf player.
+     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * session active, the next [`Self::mushaf_player_start`] plays at it whatever
+     * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
     @Throws(BayaanException::class)override fun `mushafPlayerSetRate`(`rate`: kotlin.Float): FfiUnifiedAudioTransition {
             return FfiConverterTypeFfiUnifiedAudioTransition.lift(
@@ -28329,6 +28427,78 @@ public object FfiConverterTypeFfiAudioTransition: FfiConverterRustBuffer<FfiAudi
 
 
 
+/**
+ * One verse of a rewayah to play or repeat on its own, such as one half of a Hafs verse the
+ * rewayah divides.
+ */
+data class FfiAudioUnitTarget (
+    /**
+     * The mushaf whose numbering `ayah` is in.
+     */
+    var `rewayah`: RewayahId
+    , 
+    /**
+     * Target surah (`1..=114`).
+     */
+    var `surah`: kotlin.UShort
+    , 
+    /**
+     * Verse number in `rewayah`'s own count, from 1.
+     */
+    var `ayah`: kotlin.UShort
+    , 
+    /**
+     * First Hafs ayah with words in this verse.
+     */
+    var `hafsFirstAyah`: kotlin.UShort
+    , 
+    /**
+     * Last Hafs ayah with words in this verse (`>= hafs_first_ayah`).
+     */
+    var `hafsLastAyah`: kotlin.UShort
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiAudioUnitTarget: FfiConverterRustBuffer<FfiAudioUnitTarget> {
+    override fun read(buf: ByteBuffer): FfiAudioUnitTarget {
+        return FfiAudioUnitTarget(
+            FfiConverterTypeRewayahId.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiAudioUnitTarget) = (
+            FfiConverterTypeRewayahId.allocationSize(value.`rewayah`) +
+            FfiConverterUShort.allocationSize(value.`surah`) +
+            FfiConverterUShort.allocationSize(value.`ayah`) +
+            FfiConverterUShort.allocationSize(value.`hafsFirstAyah`) +
+            FfiConverterUShort.allocationSize(value.`hafsLastAyah`)
+    )
+
+    override fun write(value: FfiAudioUnitTarget, buf: ByteBuffer) {
+            FfiConverterTypeRewayahId.write(value.`rewayah`, buf)
+            FfiConverterUShort.write(value.`surah`, buf)
+            FfiConverterUShort.write(value.`ayah`, buf)
+            FfiConverterUShort.write(value.`hafsFirstAyah`, buf)
+            FfiConverterUShort.write(value.`hafsLastAyah`, buf)
+    }
+}
+
+
+
 data class FfiAutoScrollLineCue (
     var `lineNumber`: kotlin.UByte
     , 
@@ -36727,6 +36897,24 @@ data class FfiMushafPlaybackRequest (
     var `mushafRewayah`: RewayahId? = null 
     , 
     var `reciterId`: kotlin.String? = null 
+    , 
+    /**
+     * The verse unit to start at. It only applies when `surah` and `start_ayah` equal the
+     * unit's `surah` and `hafs_first_ayah`.
+     */
+    var `startUnit`: FfiAudioUnitTarget? = null 
+    , 
+    /**
+     * First verse of a range given as verse units. With `range_end_unit`, the units replace
+     * `range_start_*` / `range_end_*` with their Hafs verses; one unit alone is ignored. The
+     * same unit at both ends repeats that verse alone.
+     */
+    var `rangeStartUnit`: FfiAudioUnitTarget? = null 
+    , 
+    /**
+     * Last verse of the unit range.
+     */
+    var `rangeEndUnit`: FfiAudioUnitTarget? = null 
     
 ){
     
@@ -36758,6 +36946,9 @@ public object FfiConverterTypeFfiMushafPlaybackRequest: FfiConverterRustBuffer<F
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeRewayahId.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeFfiAudioUnitTarget.read(buf),
+            FfiConverterOptionalTypeFfiAudioUnitTarget.read(buf),
+            FfiConverterOptionalTypeFfiAudioUnitTarget.read(buf),
         )
     }
 
@@ -36776,7 +36967,10 @@ public object FfiConverterTypeFfiMushafPlaybackRequest: FfiConverterRustBuffer<F
             FfiConverterFloat.allocationSize(value.`rate`) +
             FfiConverterOptionalString.allocationSize(value.`reciterRewayahName`) +
             FfiConverterOptionalTypeRewayahId.allocationSize(value.`mushafRewayah`) +
-            FfiConverterOptionalString.allocationSize(value.`reciterId`)
+            FfiConverterOptionalString.allocationSize(value.`reciterId`) +
+            FfiConverterOptionalTypeFfiAudioUnitTarget.allocationSize(value.`startUnit`) +
+            FfiConverterOptionalTypeFfiAudioUnitTarget.allocationSize(value.`rangeStartUnit`) +
+            FfiConverterOptionalTypeFfiAudioUnitTarget.allocationSize(value.`rangeEndUnit`)
     )
 
     override fun write(value: FfiMushafPlaybackRequest, buf: ByteBuffer) {
@@ -36795,6 +36989,9 @@ public object FfiConverterTypeFfiMushafPlaybackRequest: FfiConverterRustBuffer<F
             FfiConverterOptionalString.write(value.`reciterRewayahName`, buf)
             FfiConverterOptionalTypeRewayahId.write(value.`mushafRewayah`, buf)
             FfiConverterOptionalString.write(value.`reciterId`, buf)
+            FfiConverterOptionalTypeFfiAudioUnitTarget.write(value.`startUnit`, buf)
+            FfiConverterOptionalTypeFfiAudioUnitTarget.write(value.`rangeStartUnit`, buf)
+            FfiConverterOptionalTypeFfiAudioUnitTarget.write(value.`rangeEndUnit`, buf)
     }
 }
 
@@ -41082,6 +41279,18 @@ data class FfiRepeatStudioRequest (
      * 2,000 ms seek-settle window.
      */
     var `seekToStart`: kotlin.Boolean
+    , 
+    /**
+     * First verse of a range given as verse units. With `range_end_unit`, both in `surah`, the
+     * units replace `from_ayah` / `to_ayah` with their Hafs verses; otherwise they are ignored.
+     * The same unit at both ends repeats that verse alone.
+     */
+    var `rangeStartUnit`: FfiAudioUnitTarget? = null 
+    , 
+    /**
+     * Last verse of the unit range.
+     */
+    var `rangeEndUnit`: FfiAudioUnitTarget? = null 
     
 ){
     
@@ -41109,6 +41318,8 @@ public object FfiConverterTypeFfiRepeatStudioRequest: FfiConverterRustBuffer<Ffi
             FfiConverterOptionalTypeRewayahId.read(buf),
             FfiConverterSequenceTypeFfiRawAyahTiming.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeFfiAudioUnitTarget.read(buf),
+            FfiConverterOptionalTypeFfiAudioUnitTarget.read(buf),
         )
     }
 
@@ -41123,7 +41334,9 @@ public object FfiConverterTypeFfiRepeatStudioRequest: FfiConverterRustBuffer<Ffi
             FfiConverterOptionalString.allocationSize(value.`reciterRewayahName`) +
             FfiConverterOptionalTypeRewayahId.allocationSize(value.`mushafRewayah`) +
             FfiConverterSequenceTypeFfiRawAyahTiming.allocationSize(value.`rawTimings`) +
-            FfiConverterBoolean.allocationSize(value.`seekToStart`)
+            FfiConverterBoolean.allocationSize(value.`seekToStart`) +
+            FfiConverterOptionalTypeFfiAudioUnitTarget.allocationSize(value.`rangeStartUnit`) +
+            FfiConverterOptionalTypeFfiAudioUnitTarget.allocationSize(value.`rangeEndUnit`)
     )
 
     override fun write(value: FfiRepeatStudioRequest, buf: ByteBuffer) {
@@ -41138,6 +41351,8 @@ public object FfiConverterTypeFfiRepeatStudioRequest: FfiConverterRustBuffer<Ffi
             FfiConverterOptionalTypeRewayahId.write(value.`mushafRewayah`, buf)
             FfiConverterSequenceTypeFfiRawAyahTiming.write(value.`rawTimings`, buf)
             FfiConverterBoolean.write(value.`seekToStart`, buf)
+            FfiConverterOptionalTypeFfiAudioUnitTarget.write(value.`rangeStartUnit`, buf)
+            FfiConverterOptionalTypeFfiAudioUnitTarget.write(value.`rangeEndUnit`, buf)
     }
 }
 
@@ -59137,6 +59352,38 @@ public object FfiConverterOptionalTypeFfiAdhkarSessionState: FfiConverterRustBuf
         } else {
             buf.put(1)
             FfiConverterTypeFfiAdhkarSessionState.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiAudioUnitTarget: FfiConverterRustBuffer<FfiAudioUnitTarget?> {
+    override fun read(buf: ByteBuffer): FfiAudioUnitTarget? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiAudioUnitTarget.read(buf)
+    }
+
+    override fun allocationSize(value: FfiAudioUnitTarget?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiAudioUnitTarget.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiAudioUnitTarget?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiAudioUnitTarget.write(value, buf)
         }
     }
 }
