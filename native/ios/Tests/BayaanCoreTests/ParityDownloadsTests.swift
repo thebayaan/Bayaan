@@ -287,4 +287,131 @@ final class ParityDownloadsTests: XCTestCase {
             XCTAssertEqual(executor.activeTransferCount, 1)
         }
     }
+
+    // MARK: - Downloads Screens
+
+    private func makeDownload(rewayatId: String) -> DownloadedSurahModel {
+        DownloadedSurahModel(
+            reciterId: "rec1",
+            rewayatId: rewayatId,
+            surahNumber: 2,
+            localPath: "002_rec1.mp3",
+            fileSizeBytes: 1,
+            downloadedAtMs: 1
+        )
+    }
+
+    private func makeTrack(
+        id: String = "t",
+        source: AudioSourceKind = .main,
+        surah: UInt16 = 2,
+        rewayahId: String?
+    ) -> AudioTrack {
+        AudioTrack(
+            id: id,
+            source: source,
+            title: "",
+            subtitle: "",
+            artist: "",
+            url: "",
+            surah: surah,
+            reciterId: "rec1",
+            rewayahId: rewayahId
+        )
+    }
+
+    private func makeStatus(
+        _ taskId: String,
+        kind: DownloadAssetKind = .surahAudio,
+        state: DownloadTaskState = .downloading,
+        finalPath: String = ""
+    ) -> DownloadStatusModel {
+        DownloadStatusModel(
+            taskId: taskId,
+            kind: kind,
+            state: state,
+            bytesDone: 404,
+            bytesTotal: 1000,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: finalPath,
+            updatedAtMs: 1
+        )
+    }
+
+    func testOnlyThePlayingRewayahIsTheCurrentDownload() {
+        func isCurrent(_ rewayatId: String, _ track: AudioTrack?) -> Bool {
+            DownloadRowPlayback.isCurrent(makeDownload(rewayatId: rewayatId), track: track, firstRewayatId: "hafs")
+        }
+        XCTAssertTrue(isCurrent("warsh", makeTrack(rewayahId: "warsh")))
+        XCTAssertFalse(isCurrent("hafs", makeTrack(rewayahId: "warsh")))
+        XCTAssertTrue(isCurrent("", makeTrack(rewayahId: "hafs")))
+        XCTAssertFalse(isCurrent("", makeTrack(rewayahId: "warsh")))
+        XCTAssertTrue(isCurrent("", makeTrack(rewayahId: nil)))
+        XCTAssertFalse(isCurrent("warsh", makeTrack(rewayahId: nil)))
+        XCTAssertFalse(isCurrent("warsh", makeTrack(source: .mushaf, rewayahId: "warsh")))
+        XCTAssertFalse(isCurrent("warsh", makeTrack(surah: 3, rewayahId: "warsh")))
+        XCTAssertFalse(isCurrent("warsh", makeTrack(id: "upload-1", rewayahId: "warsh")))
+        XCTAssertFalse(isCurrent("warsh", nil))
+    }
+
+    func testRemoveConfirmationWaitsForTheOptionsSheetToClose() throws {
+        let coordinator = BayaanSheetCoordinator(engine: try UniFfiBayaanEngine.inMemory())
+        let prompt = DownloadRemovalPrompt()
+        let target = DownloadRemovalTarget.surah(downloadId: "rec1::2")
+        let menu = OptionsMenuModel(entries: [], onSelect: { _ in })
+
+        prompt.presentOptions(menu, on: coordinator)
+        XCTAssertEqual(coordinator.activeSheetId, .downloadOptions)
+        coordinator.dismissActive()
+        prompt.request(target)
+        XCTAssertNil(prompt.target)
+        coordinator.handleSheetDidDismiss()
+        XCTAssertEqual(prompt.target, target)
+
+        prompt.close(.all)
+        XCTAssertEqual(prompt.target, target)
+        prompt.close(target)
+        XCTAssertNil(prompt.target)
+
+        prompt.request(target)
+        prompt.presentOptions(menu, on: coordinator)
+        XCTAssertNil(prompt.target)
+        coordinator.dismissActive()
+        coordinator.handleSheetDidDismiss()
+        XCTAssertNil(prompt.target)
+    }
+
+    func testRemoveConfirmationOpensAtOnceWithoutASheet() {
+        let prompt = DownloadRemovalPrompt()
+        prompt.request(.reciter(id: "rec1"))
+        XCTAssertEqual(prompt.target, .reciter(id: "rec1"))
+    }
+
+    func testRunningDownloadsListsUnfinishedSurahsWithTheirIds() {
+        let items = DownloadTransferItem.items(from: [
+            makeStatus("surah:rec1:rw1:018", state: .paused, finalPath: "/d/018_rec1_rw1.mp3"),
+            makeStatus("surah:rec1:002"),
+            makeStatus("surah:rec1:rw1:003", state: .completed),
+            makeStatus("surah:rec1:rw1:004", state: .cancelled),
+            makeStatus("font", kind: .qcfFont),
+        ])
+        XCTAssertEqual(items.map(\.taskId), ["surah:rec1:002", "surah:rec1:rw1:018"])
+        XCTAssertEqual(items.map(\.surahNumber), [2, 18])
+        XCTAssertEqual(items.map(\.reciterId), ["rec1", "rec1"])
+        XCTAssertEqual(items.map(\.percent), [40, 40])
+        XCTAssertNil(DownloadTransferItem.reciterId(fromTaskId: "font"))
+    }
+
+    func testRunningDownloadShowsTheSurahNameAndAPausedState() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let task = makeStatus("surah:rec1:rw1:018", state: .paused, finalPath: "/d/018_rec1_rw1.mp3")
+        let item = DownloadTransferItem(task: task)
+        let surah = try engine.surah(number: 18)
+        XCTAssertEqual(DownloadTransferRow.names(for: item, engine: engine, language: .en).title, surah.name)
+        XCTAssertEqual(DownloadTransferRow.names(for: item, engine: engine, language: .ar).title, surah.nameArabic)
+        XCTAssertEqual(DownloadTransferRow.stateLabel(.paused, engine: engine, language: .en), "Paused")
+    }
 }
