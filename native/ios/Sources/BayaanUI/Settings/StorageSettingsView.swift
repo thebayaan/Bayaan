@@ -8,11 +8,11 @@ import SwiftUI
 ///   `Other apps` (`#007AFF`), `Downloads` (`#34C759`), `Uploads` (`#FF9500`), `Cache` (`#8E8E93`), `Free` (`#E5E5EA`)
 /// - Rust-formatted localized byte sizes (`engine.formatStorageBytes`)
 /// - Mutually locked (`isClearing`) destructive actions with `confirmDestructive`:
-///   1. Remove all downloads (`collectionStore.deleteAllDownloads()` + `downloadExecutor.runOrphanSweepAsync()`)
+///   1. Remove all downloads (`collectionStore.deleteAllDownloads()`; running downloads continue, as in RN)
 ///   2. Clear cache (strict order: stop/reset player + delete Rust `storageClearPlayerCacheKeys()` ->
 ///      Rust `clearCacheDirectoryResilient` preserving all 6 `PROTECTED_CACHE_ENTRIES` -> refresh)
-///   3. Clear recognition models (shown when on-device Tilawa models occupy storage, cleanly deleting
-///      both `recitation` and legacy `tilawa-models` directories!)
+///   3. Clear recognition models (shown when on-device Tilawa models occupy storage): stops the
+///      recitation controller and its download, then deletes both `recitation` and legacy `tilawa-models`
 public struct StorageSettingsView: View {
     @Environment(\.bayaanTheme) private var theme
 
@@ -519,11 +519,10 @@ public struct StorageSettingsView: View {
         guard !isClearing else { return }
         isClearing = true
         defer { isClearing = false }
-        do {
-            _ = collectionStore.deleteAllDownloads()
-            _ = try await downloadExecutor.runOrphanSweepAsync()
-            await refreshStorage()
-            let isArabic = settingsStore.language == .ar
+        let report = collectionStore.deleteAllDownloads()
+        await refreshStorage()
+        let isArabic = settingsStore.language == .ar
+        if report.errors.isEmpty {
             presentAlert(
                 title: settingsStore.translateLocalized(
                     "settings:storage.success",
@@ -534,8 +533,7 @@ public struct StorageSettingsView: View {
                     fallback: isArabic ? "تمت إزالة جميع التنزيلات." : "All downloads have been removed."
                 )
             )
-        } catch {
-            let isArabic = settingsStore.language == .ar
+        } else {
             presentAlert(
                 title: settingsStore.translateLocalized(
                     "settings:storage.error",
@@ -620,6 +618,15 @@ public struct StorageSettingsView: View {
         let plan = engine.downloadPlanTilawaV1Bundle(docsDir: docsPath, includeSecondLook: true)
         let activeSubdir = summary?.tilawaModelsSubdir ?? "recitation"
         let legacySubdir = summary?.legacyTilawaModelsSubdir ?? "tilawa-models"
+
+        // The controller owns the loaded sessions, the model download and the "installed" state.
+        let controller = IosRecitationController.activeShared
+        await controller?.deleteDownloadedModelsAsync()
+        for spec in plan.specs {
+            if let status = downloadExecutor.tasks[spec.taskId], !status.state.isTerminal {
+                downloadExecutor.cancel(taskId: spec.taskId)
+            }
+        }
         await Task.detached(priority: .utility) {
             let fm = FileManager.default
             for spec in plan.specs {
@@ -634,17 +641,8 @@ public struct StorageSettingsView: View {
             }
         }.value
 
+        controller?.modelManager.refresh()
         await refreshStorage()
-        let isArabic = settingsStore.language == .ar
-        presentAlert(
-            title: settingsStore.translateLocalized(
-                "settings:storage.success",
-                fallback: isArabic ? "تم بنجاح" : "Success"
-            ),
-            message: isArabic
-                ? "تمت إزالة نموذج التعرّف على التلاوة."
-                : "Recognition models have been removed."
-        )
     }
 
     nonisolated private static func readDeviceDiskStats() -> (total: UInt64, free: UInt64) {
