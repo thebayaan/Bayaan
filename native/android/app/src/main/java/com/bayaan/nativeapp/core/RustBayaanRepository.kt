@@ -161,6 +161,8 @@ interface BayaanNativeEngine {
     fun getSupportedRewayat(): List<RewayahId>
     fun isValidMushafPage(script: MushafScript, pageNumber: Int): Boolean
     fun parseSearchJump(rawQuery: String, script: MushafScript): SearchJumpTarget?
+    fun searchSurahs(query: String): List<SurahMeta>
+    fun rankReciterIds(query: String): List<String>
 
     fun getMushafPage(pageNumber: Int, script: MushafScript, rewayah: RewayahId): PageLayout?
     fun shapeMushafPageForRenderer(
@@ -1076,6 +1078,14 @@ class RustBayaanRepository(
         nativeEngine.parseSearchJump(rawQuery, script)
     }
 
+    override suspend fun searchSurahs(query: String): List<SurahMeta> = withContext(ioDispatcher) {
+        if (query.isBlank()) emptyList() else nativeEngine.searchSurahs(query)
+    }
+
+    override suspend fun rankReciterIds(query: String): List<String> = withContext(ioDispatcher) {
+        if (query.isBlank()) emptyList() else nativeEngine.rankReciterIds(query)
+    }
+
     override suspend fun searchQuran(query: String, limit: Int, offset: Int): List<SearchHit> =
         searchQuranCancellable(query, limit, offset, null)
 
@@ -1356,6 +1366,11 @@ class RustBayaanRepository(
             nativeEngine.notesForVerse(verseKey).firstOrNull()
         }
 
+    override suspend fun getNotesForVerse(verseKey: VerseKey): List<VerseNote> =
+        withContext(ioDispatcher) {
+            nativeEngine.notesForVerse(verseKey)
+        }
+
     override suspend fun saveNote(
         verseKey: VerseKey,
         body: String,
@@ -1366,7 +1381,13 @@ class RustBayaanRepository(
         val saved = if (existing != null) {
             updateNote(existing.id, body)
         } else {
-            addNote(listOf(verseKey), body, tags, rewayah)
+            val rangeTag = tags.firstOrNull { it.startsWith(NOTE_RANGE_TAG) }
+            val range = rangeTag?.removePrefix(NOTE_RANGE_TAG)?.split(',')?.mapNotNull { VerseKey.parse(it) }
+            if (range.isNullOrEmpty()) {
+                addNote(listOf(verseKey), body, tags, rewayah)
+            } else {
+                addNote(range, body, tags.filterNot { it == rangeTag }, rewayah)
+            }
         }
         saved ?: existing?.copy(body = body) ?: newNote(verseKey, body, tags)
     }
@@ -1380,8 +1401,11 @@ class RustBayaanRepository(
     ): VerseNote? = withContext(ioDispatcher) {
         val keys = verseKeys.distinct()
         val first = keys.firstOrNull() ?: return@withContext null
+        val savedRewayah = rewayah ?: _preferences.value.rewayah
+        val savedKeys = anchors?.takeIf { it.isNotEmpty() } ?: keys.map { it.asKeyString() }
         val note = newNote(first, body, tags)
-        val persisted = nativeEngine.addNote(note, keys, rewayah ?: _preferences.value.rewayah, anchors)
+            .copy(rewayah = savedRewayah, anchor = savedKeys.first(), anchors = savedKeys)
+        val persisted = nativeEngine.addNote(note, keys, savedRewayah, anchors)
         nativeNotes.value = nativeEngine.listNotes()
         note.takeIf { persisted }
     }
@@ -2231,6 +2255,10 @@ class RustBayaanRepository(
 
     private companion object {
         const val TAG = "RustBayaanRepository"
+
+        /** A range note's verses, passed to [saveNote] as `verse_keys:S:A,S:A`. */
+        const val NOTE_RANGE_TAG = "verse_keys:"
+
         const val KEY_APPEARANCE_MODE = "android.ui.appearance_mode"
 
         /** The key and JSON shape of the earlier app version, whose value is migrated as it is. */
