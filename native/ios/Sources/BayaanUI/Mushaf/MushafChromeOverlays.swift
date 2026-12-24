@@ -167,20 +167,16 @@ public struct MushafFloatingHeaderView: View {
         return isRTL ? fallbackAr : fallbackEn
     }
 
-    /// Resolves `pageToSurah[currentPage]` (`mushafLayout.ts:53-66`), ensuring multi-surah pages like
-    /// Page 604 display `An-Nas` / `الناس` rather than the first surah on the page.
+    /// The surah the store's page was opened for (`askedSurah`, `components/mushaf/main.tsx`), else the page's
+    /// own (`pageToSurah`, `mushafLayout.ts`).
     private var resolvedSurahTitle: String {
-        if let store, !store.surahs.isEmpty,
-           let primary = MushafMetadata.primarySurahForPage(
-               currentPage,
-               surahs: store.surahs,
-               script: store.script
-           ) {
-            let preferred = isRTL ? primary.nameArabic : primary.name
-            if !preferred.isEmpty { return preferred }
-            return primary.name
-        }
-        return surahTitle
+        guard let store, !store.surahs.isEmpty,
+              let surah = currentPage == store.currentPage
+                  ? store.headerSurah
+                  : MushafMetadata.primarySurahForPage(currentPage, surahs: store.surahs, script: store.script)
+        else { return surahTitle }
+        let preferred = isRTL ? surah.nameArabic : surah.name
+        return preferred.isEmpty ? surah.name : preferred
     }
 
     private var resolvedRewayahLabel: String {
@@ -523,15 +519,11 @@ private struct PlaybackOptionsScrollHeightKey: PreferenceKey {
 public struct MushafAudioOptionsSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanLanguage) private var envLanguage
-    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Bindable public var store: MushafReaderStore
-
-    private static let reciterPrefKey = MushafReaderStore.reciterPrefKey
 
     private enum ExpandedAccordion: Equatable {
         case startVerse
         case endVerse
-        case reciter
     }
 
     private enum VersePickStep: Equatable {
@@ -550,6 +542,10 @@ public struct MushafAudioOptionsSheetView: View {
     @State private var startPickStep: VersePickStep = .surahList
     @State private var endPickStep: VersePickStep = .surahList
     @State private var selectedReciterId: String? = nil
+    /// The recording (`CatalogRewayatStream.id`) of the chosen reciter; a reciter can have several.
+    @State private var selectedRewayatId: String? = nil
+    @State private var pickedReciterName: String? = nil
+    @State private var showsReciterPicker = false
     @State private var scrollContentHeight: CGFloat = 0
     @State private var numbering: PlaybackRangeNumbering
 
@@ -652,42 +648,6 @@ public struct MushafAudioOptionsSheetView: View {
         )
     }
 
-    private func localizedReciterSubtitle(_ reciter: ReciterOptionModel) -> String {
-        let catalogRec = try? store.engine.reciter(id: reciter.id)
-        let matchedStream = catalogRec?.rewayat.first(where: { $0.id == reciter.rewayahId })
-            ?? catalogRec?.rewayat.first
-
-        let rawStyle = matchedStream?.rawStyle ?? reciter.style
-        let localizedStyle = M5Formatting.localizedRecitationStyleRaw(
-            rawStyle,
-            engine: store.engine,
-            language: activeLanguage
-        )
-
-        let localizedRewayah: String = {
-            if let stream = matchedStream {
-                return M5Formatting.localizedRewayahName(
-                    slug: stream.slug,
-                    fallback: stream.displayName,
-                    engine: store.engine,
-                    language: activeLanguage
-                )
-            }
-            let slug = reciter.rewayahId.lowercased()
-            if let rew = RewayahId(rawValue: slug) {
-                return store.localizedShortRewayahLabel(rew)
-            }
-            return M5Formatting.localizedRewayahName(
-                slug: reciter.rewayahId,
-                fallback: reciter.rewayahId.capitalized,
-                engine: store.engine,
-                language: activeLanguage
-            )
-        }()
-
-        return "\(localizedStyle) · \(localizedRewayah)"
-    }
-
     private var allSurahs: [(id: UInt16, name: String, ayahCount: UInt16)] {
         if !store.surahs.isEmpty {
             return store.surahs.map { s in
@@ -710,10 +670,10 @@ public struct MushafAudioOptionsSheetView: View {
         guard let selectedReciterId, !selectedReciterId.isEmpty else {
             return placeholder
         }
-        let found = store.availableReciters.first(where: { $0.id == selectedReciterId })
+        let found = store.availableReciters.first(where: { $0.reciterId == selectedReciterId })
         let resolved = store.reciterDisplayName(
             for: selectedReciterId,
-            fallbackName: found?.name,
+            fallbackName: pickedReciterName ?? found?.name,
             language: activeLanguage
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         return resolved.isEmpty ? placeholder : resolved
@@ -843,79 +803,7 @@ public struct MushafAudioOptionsSheetView: View {
                                 theme: theme
                             )
 
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    expandedSection = (expandedSection == .reciter) ? nil : .reciter
-                                }
-                            } label: {
-                                HStack(spacing: BayaanScale.ms(8)) {
-                                    Text(selectedReciterLabel)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: activeLanguage))
-                                        .foregroundStyle(theme.text)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 4)
-                                    BayaanExtendedIconView(
-                                        .ioniconsChevronDown,
-                                        size: BayaanScale.ms(16),
-                                        color: theme.textSecondary
-                                    )
-                                    .rotationEffect(.degrees(
-                                        expandedSection == .reciter
-                                            ? 0
-                                            : (isRTL ? 90 : -90)
-                                    ))
-                                }
-                                .padding(.vertical, BayaanScale.ms(14))
-                                .padding(.horizontal, BayaanScale.ms(16))
-                                .background(rowBg, in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.bottom, BayaanScale.ms(8))
-
-                            if expandedSection == .reciter {
-                                ScrollView(.vertical, showsIndicators: true) {
-                                    VStack(spacing: 0) {
-                                        ForEach(store.availableReciters) { reciter in
-                                            let isSelected = reciter.id == selectedReciterId
-                                            Button {
-                                                selectedReciterId = reciter.id
-                                                withAnimation(.easeInOut(duration: 0.2)) {
-                                                    expandedSection = nil
-                                                }
-                                            } label: {
-                                                HStack {
-                                                    VStack(alignment: .leading, spacing: 2) {
-                                                        Text(store.reciterDisplayName(reciter, language: activeLanguage))
-                                                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: activeLanguage))
-                                                            .foregroundStyle(theme.text)
-                                                        Text(localizedReciterSubtitle(reciter))
-                                                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                                                            .foregroundStyle(theme.textSecondary.opacity(0.75))
-                                                    }
-                                                    Spacer()
-                                                    if isSelected {
-                                                        BayaanExtendedIconView(
-                                                            .featherCheck,
-                                                            size: BayaanScale.ms(16),
-                                                            color: theme.text.opacity(0.75)
-                                                        )
-                                                    }
-                                                }
-                                                .padding(.vertical, BayaanScale.ms(11))
-                                                .padding(.horizontal, BayaanScale.ms(16))
-                                                .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                                .frame(maxHeight: BayaanScale.ms(220))
-                                .background(
-                                    theme.text.opacity(0.03),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                )
-                                .padding(.bottom, BayaanScale.ms(8))
-                            }
+                            reciterRow(theme: theme, rowBg: rowBg)
                         }
                         .padding(.bottom, BayaanScale.ms(20))
 
@@ -1088,31 +976,54 @@ public struct MushafAudioOptionsSheetView: View {
             numbering = PlaybackRangeNumbering(rewayah: rewayah, engine: store.engine)
             seedInitialRange()
         }
-        .onChange(of: expandedSection) { _, next in
-            if next == .reciter {
-                sheetCoordinator?.registerInlineOverlay(sheetId: .mushafReciterPicker) {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        expandedSection = nil
-                    }
-                }
-            } else {
-                sheetCoordinator?.clearInlineOverlay(sheetId: .mushafReciterPicker)
-            }
+        // A local sheet: the sheet coordinator shows one sheet at a time and would queue the picker behind this one.
+        .sheet(isPresented: $showsReciterPicker) {
+            reciterPicker
         }
-        .onDisappear {
-            sheetCoordinator?.clearInlineOverlay(sheetId: .mushafReciterPicker)
+    }
+
+    /// Opens the searchable picker (`handleOpenReciterPicker`, `MushafPlayerOptionsSheet.tsx`).
+    private func reciterRow(theme: MushafReadingThemeSpec, rowBg: Color) -> some View {
+        Button {
+            expandedSection = nil
+            showsReciterPicker = true
+        } label: {
+            HStack(spacing: BayaanScale.ms(8)) {
+                Text(selectedReciterLabel)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: activeLanguage))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                BayaanExtendedIconView(
+                    .ioniconsChevronDown,
+                    size: BayaanScale.ms(16),
+                    color: theme.textSecondary
+                )
+                .rotationEffect(.degrees(isRTL ? 90 : -90))
+            }
+            .padding(.vertical, BayaanScale.ms(14))
+            .padding(.horizontal, BayaanScale.ms(16))
+            .background(rowBg, in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, BayaanScale.ms(8))
+        .accessibilityIdentifier("mushaf_audio_options_reciter")
+    }
+
+    /// One row per recording with verse timings (`MushafReciterPickerSheet.tsx`).
+    private var reciterPicker: some View {
+        BayaanMushafReciterPickerSheetView(engine: store.engine, selectedRewayatId: selectedRewayatId) { reciter, stream in
+            selectedReciterId = reciter.id
+            selectedRewayatId = stream.id
+            pickedReciterName = reciter.name
         }
     }
 
     /// The reciter tapped in the list is only a choice until Play (`handlePlayAudio`, `MushafPlayerOptionsSheet.tsx`).
     private func applySelectedReciter() {
         guard let chosen = selectedReciterId, !chosen.isEmpty else { return }
-        if store.activeReciterId != chosen {
-            store.selectReciter(chosen)
-            return
-        }
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(key: Self.reciterPrefKey, value: chosen, updatedAtMs: nowMs)
+        // Without a pick the seeded recording stays unpinned, so one that lacks a surah can still give way.
+        store.selectReciter(chosen, rewayatId: pickedReciterName == nil ? nil : selectedRewayatId)
     }
 
     /// The sheet opens on the counts last played from it (`savedVerseRepeatCount`,
@@ -1132,19 +1043,9 @@ public struct MushafAudioOptionsSheetView: View {
 
     private func seedInitialReciter() {
         store.syncPreferredReciter()
-        if let saved = try? store.engine.getPreference(key: Self.reciterPrefKey), !saved.isEmpty {
-            selectedReciterId = saved
-            return
-        }
-        if let defaultId = (try? store.engine.getAppSettings())?.defaultReciterId, !defaultId.isEmpty {
-            selectedReciterId = defaultId
-            return
-        }
-        if !store.activeReciterId.isEmpty {
-            selectedReciterId = store.activeReciterId
-            return
-        }
-        selectedReciterId = nil
+        selectedReciterId = store.activeReciterId.isEmpty ? nil : store.activeReciterId
+        let rowId = store.selectedReciterOptionId
+        selectedRewayatId = store.availableReciters.first { $0.id == rowId }?.rewayahId
     }
 
     /// The stored ranges and the page hold Hafs verses; the pickers show the mushaf's own numbers.

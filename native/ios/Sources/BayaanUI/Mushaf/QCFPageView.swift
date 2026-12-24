@@ -27,6 +27,7 @@ public struct QCFPageRenderModel: Equatable {
     public let selectedVerseKeys: Set<VerseKey>
     public let searchHighlightedVerse: VerseKey?
     public let searchHighlightedWordPosition: UInt16?
+    public let searchHighlightedWords: Set<UInt16>
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands
@@ -71,6 +72,7 @@ public struct QCFPageRenderModel: Equatable {
         selectedVerseKeys: Set<VerseKey> = [],
         searchHighlightedVerse: VerseKey? = nil,
         searchHighlightedWordPosition: UInt16? = nil,
+        searchHighlightedWords: Set<UInt16> = [],
         highlightsByVerse: [VerseKey: VerseHighlight] = [:],
         bookmarkedVerses: Set<VerseKey> = [],
         verseBands: MushafVerseBands? = nil,
@@ -103,6 +105,7 @@ public struct QCFPageRenderModel: Equatable {
         self.selectedVerseKeys = selectedVerseKeys
         self.searchHighlightedVerse = searchHighlightedVerse
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
+        self.searchHighlightedWords = searchHighlightedWords
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
         self.verseBands = verseBands ?? MushafVerseBands(
@@ -1235,11 +1238,18 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             }
         }
 
-        // Layer 2b: Whole-verse search flash (neutral charcoal `searchFlashFill`, never cyan)
-        if let flashVerse = model.searchHighlightedVerse, model.searchHighlightedWordPosition == nil {
-            let flash = UIColor(model.themeSpec.searchFlashFill).cgColor
+        // Layer 2b: Flashed verse, in the selection tint as RN flashes it (the matched words go over it in 2c)
+        // Mushaf 1440 glyph pages are Hafs, so the flashed verse needs no word ids.
+        let searchFlash = MushafSearchFlash(
+            verse: model.searchHighlightedVerse,
+            wordPosition: model.searchHighlightedWordPosition,
+            words: model.searchHighlightedWords,
+            wordIds: nil
+        )
+        if searchFlash.verse != nil {
+            let flash = UIColor(model.themeSpec.selectedVerseFill).cgColor
             drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
-                pw.word.verseKey == flashVerse ? ("flash", flash) : nil
+                searchFlash.holds(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("flash", flash) : nil
             }
         }
 
@@ -1260,9 +1270,9 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             let pillRect = CGRect(x: pw.x, y: pillY, width: max(4, pw.width), height: pillH)
             let isPlaying = vk == model.activePlayingVerse
             let isKaraoke = isPlaying && model.activeWordPosition == pw.word.position && !pw.word.isAyahEnd
-            let isWordSearchFlash = vk == model.searchHighlightedVerse
-                && model.searchHighlightedWordPosition != nil
-                && model.searchHighlightedWordPosition == pw.word.position
+            let isWordSearchFlash = searchFlash.matches(
+                verseKey: vk, position: pw.word.position, isAyahEnd: pw.word.isAyahEnd
+            )
             let recStatus = !pw.word.isAyahEnd ? model.recitationWordStatuses[pw.wordKey] : nil
             let isHiddenWord = model.recitationHideText && !pw.word.isAyahEnd && !isWordRevealed(pw, model: model)
 

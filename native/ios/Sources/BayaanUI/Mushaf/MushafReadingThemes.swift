@@ -157,10 +157,16 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
         text.opacity(0.12)
     }
 
-    /// Search / QuickJump flash highlight fill (`useWordFlashHighlights.ts:50-52`):
-    /// neutral charcoal tint `Color(text).alpha(isDark ? 0.22 : 0.25)` (never cyan accent).
+    /// The words a Quran search matched (`useWordFlashHighlights.ts`): `Color(text).alpha(isDark ? 0.22 : 0.25)`,
+    /// never the accent. The flashed verse under them takes `selectedVerseFill`, as RN flashes it by selecting it.
     public var searchFlashFill: Color {
         text.opacity(isDark ? 0.22 : 0.25)
+    }
+
+    /// `searchFlashFill` over `selectedVerseFill`: a matched word of the flashed verse, where one fill is drawn
+    /// per word.
+    var searchMatchFill: Color {
+        text.opacity(isDark ? 0.34 : 0.39)
     }
 
     /// Exact `origin/develop` book-edge border stroke (`main.tsx:728-730`):
