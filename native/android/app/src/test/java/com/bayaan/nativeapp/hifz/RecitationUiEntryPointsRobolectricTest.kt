@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText // @ai
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
@@ -33,6 +34,7 @@ import com.bayaan.nativeapp.ui.hifz.MushafRecitationStatus
 import com.bayaan.nativeapp.ui.hifz.ReciteToSearchRow
 import com.bayaan.nativeapp.ui.hifz.RecitationMicToolbarButton
 import com.bayaan.nativeapp.ui.mushaf.MushafBottomChromeBar
+import com.bayaan.nativeapp.ui.mushaf.MushafReadingMode // @ai
 import com.bayaan.nativeapp.ui.mushaf.MushafSettingsSheet
 import com.bayaan.nativeapp.ui.mushaf.MushafUiState
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -158,8 +160,8 @@ class RecitationUiEntryPointsRobolectricTest {
         if (BuildConfig.ENABLE_ANDROID_RECITATION) {
             assertEquals("Opt-in build must show Mushaf mic button on Hafs", 1, hafsMicNodes.size)
             assertEquals(
-                "Opt-in build must render active MushafRecitationOverlayHost status pill",
-                1,
+                "Opt-in build must render the status in the reciting bar and in the overlay pill", // @ai
+                2, // @ai
                 listeningPillNodes.size,
             )
             assertEquals(
@@ -294,7 +296,7 @@ class RecitationUiEntryPointsRobolectricTest {
         val modelsDir = File(root, "models").apply { mkdirs() }
         val assetsDir = File(root, "assets").apply { mkdirs() }
         val userDb = File(root, "bayaan_user.db")
-        val paths = HifzRecitationControllerTest.createReadyPaths(modelsDir, includeJudge = false)
+        val paths = HifzRecitationControllerTest.createReadyPaths(modelsDir, includeJudge = true) // @ai
 
         val rustCore = BayaanEngine.openFast(
             assetsDir = assetsDir.absolutePath,
@@ -568,6 +570,9 @@ class RecitationUiEntryPointsRobolectricTest {
             currentPage = 1,
             renderer = MushafRenderer.DK_V2,
             rewayah = RewayahId.HAFS,
+            // @ai-start
+            readingMode = MushafReadingMode.VERSE_BY_VERSE,
+            // @ai-end
             themeCatalog = ReadingThemeCatalog.Empty,
             appearanceMode = AppearanceMode.LIGHT,
             activeReadingThemeId = theme.id,
@@ -605,6 +610,23 @@ class RecitationUiEntryPointsRobolectricTest {
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
 
+        // @ai-start
+        val list = composeRule.onNodeWithTag("mushaf_settings_list")
+        listOf("view_type", "scroll_direction").forEach { key ->
+            assertTrue(
+                "Player context has no $key section",
+                runCatching { list.performScrollToKey(key) }.isFailure,
+            )
+        }
+        list.performScrollToKey("wbw_section")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("English Meanings").assertExists()
+        // The section header stays; a second match would be the inline switch.
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("Word by Word", ignoreCase = true).fetchSemanticsNodes().size,
+        )
+        // @ai-end
         composeRule.onNodeWithTag("mushaf_settings_list").performScrollToKey("font_section")
         composeRule.waitForIdle()
         assertTrue(

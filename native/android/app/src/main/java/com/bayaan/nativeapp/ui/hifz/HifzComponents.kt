@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,9 +43,11 @@ import com.bayaan.core.ffi.FfiHifzWordMarkKind
 import com.bayaan.core.ffi.FfiHifzWordMarkStatus
 import com.bayaan.core.ffi.hifzMarkAtChar
 import com.bayaan.nativeapp.BuildConfig
+import com.bayaan.nativeapp.hifz.mushafWordPosition
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import kotlin.math.roundToInt
 
 /**
  * Authoritative Android Tilawa / Recitation availability gate matching `origin/develop@e7495f2e`
@@ -145,7 +154,7 @@ data class MushafRecitationWordMark(
 ) {
     /** 1-based Hafs word position matching Mushaf canvas word spans. */
     val wordPosition1Based: Int
-        get() = wordIndex0Based + 1
+        get() = mushafWordPosition(surah, ayah, wordIndex0Based)
 
     /**
      * Per `useRecitationMarkColors.ts:23-24,35`: an `ADDED` mark colors NO letters (both adjacent
@@ -232,6 +241,8 @@ data class MushafRecitationOverlayState(
     val marks: List<MushafRecitationWordMark> = emptyList(),
     val statusLabel: String? = null,
     val downloadProgress: Float = 0f,
+    /** Ayat ("surah:ayah") that may have been left out or mixed up with a similar one. */
+    val flaggedVerseKeys: Set<String> = emptySet(),
 ) {
     val isTakeActive: Boolean
         get() = status == MushafRecitationStatus.LISTENING || status == MushafRecitationStatus.PAUSED
@@ -259,8 +270,13 @@ interface MushafRecitationOverlayActions {
     fun onToggleMic(currentPage: Int)
     fun onPeekWord(currentPage: Int)
     fun onPeekAyah(currentPage: Int)
+
+    /** The mark's sheet opens: the take is held until [onMistakeSheetClosed]. */
     fun onMistakeMarkTap(mark: MushafRecitationWordMark)
     fun onDismissMistake(mark: MushafRecitationWordMark)
+    fun onMistakeSheetClosed()
+    fun onStop()
+    fun onToggleHideText()
 
     /** Zero-op implementation wired in default production Android builds. */
     object NoOp : MushafRecitationOverlayActions {
@@ -269,6 +285,9 @@ interface MushafRecitationOverlayActions {
         override fun onPeekAyah(currentPage: Int) = Unit
         override fun onMistakeMarkTap(mark: MushafRecitationWordMark) = Unit
         override fun onDismissMistake(mark: MushafRecitationWordMark) = Unit
+        override fun onMistakeSheetClosed() = Unit
+        override fun onStop() = Unit
+        override fun onToggleHideText() = Unit
     }
 }
 
@@ -398,24 +417,49 @@ fun RecitationMicToolbarButton(
         )
     }
 
-    IconButton(
-        onClick = onClick,
+    // Not an IconButton: the button grows with the download percentage.
+    Box(
         modifier = modifier
-            .size(36.dp)
+            .height(36.dp)
+            .widthIn(min = 36.dp)
             .clip(CircleShape)
             .background(bg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = micDescription }
             .testTag("mushaf_recitation_mic_button"),
+        contentAlignment = Alignment.Center,
     ) {
         if (isBusy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = textColor,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = textColor,
+                )
+                if (state.status == MushafRecitationStatus.DOWNLOADING) {
+                    Text(
+                        text = "${strings.formatNumber((state.downloadProgress * 100).roundToInt())}%",
+                        color = textColor.copy(alpha = 0.7f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else if (state.status == MushafRecitationStatus.PAUSED) {
+            Icon(
+                imageVector = Icons.Outlined.MicOff,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = textColor,
             )
         } else {
             BayaanIconImage(
                 icon = BayaanIcon.Microphone,
-                contentDescription = micDescription,
+                contentDescription = null,
                 modifier = Modifier.size(19.dp),
                 tint = tint,
             )
