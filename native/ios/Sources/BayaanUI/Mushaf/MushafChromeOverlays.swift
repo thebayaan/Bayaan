@@ -403,6 +403,22 @@ public struct MushafToastBannerView: View {
         }
     }
 
+    /// The label replaces the combined children, so it must carry the reason as well as the title.
+    nonisolated static func spokenLabel(title: String, message: String?) -> String {
+        [title, message ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
+    /// The banner leaves by itself, so VoiceOver is told when it comes up.
+    @MainActor
+    private func announce() {
+        #if os(iOS)
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: Self.spokenLabel(title: notice.title, message: notice.message)
+        )
+        #endif
+    }
+
     public var body: some View {
         // Native iOS `burnt` / `SPIndicator` Capsule pill toast (`[F-14]`, matching `AudioNoticeToastBanner`)
         Button(action: onDismiss) {
@@ -440,9 +456,10 @@ public struct MushafToastBannerView: View {
         .padding(.horizontal, 16)
         .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(notice.title)
+        .accessibilityLabel(Self.spokenLabel(title: notice.title, message: notice.message))
         .accessibilityHint(language.isRTL ? "اضغط للإغلاق" : "Tap to dismiss")
         .accessibilityIdentifier("mushaf_toast_banner")
+        .task(id: notice.id) { @MainActor in announce() }
     }
 }
 
