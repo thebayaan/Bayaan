@@ -10,18 +10,16 @@ extension BayaanWidgetSyncBridge {
             analytics.policyStatus.isReadyToCapture
         }
         onWidgetPendingEvent = { event in
-            var props: [String: String] = ["source": "widget"]
-            if let data = event.propsJson.data(using: .utf8),
-               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            {
-                for (k, v) in dict {
-                    props[k] = String(describing: v)
-                }
+            let data = Data(event.propsJson.utf8)
+            var props = (try? JSONDecoder().decode([String: AnalyticsPropertyValue].self, from: data)) ?? [:]
+            if props["source"] == nil {
+                props["source"] = "widget"
             }
             if let completedAt = event.completedAtMs {
-                props["completed_at_ms"] = String(completedAt)
+                props["completed_at_ms"] = .string(String(completedAt))
             }
-            analytics.captureEvent(event.name, properties: props)
+            let timestamp = event.completedAtMs.map { Date(timeIntervalSince1970: Double($0) / 1_000) }
+            analytics.captureEvent(event.name, properties: props, timestamp: timestamp)
         }
     }
 }

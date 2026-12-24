@@ -14,6 +14,10 @@ public struct VerseRepeatStudioSheet: View {
     public let engine: any BayaanEngineProtocol
 
     @State private var config: VerseRepeatStudioConfig
+    /// The picked verses in the numbers of the shown mushaf. `config` takes their Hafs verses on Start.
+    @State private var fromAyah: UInt16
+    @State private var toAyah: UInt16
+    @State private var numbering: PlaybackRangeNumbering
 
     private let repeatValues = [1, 2, 3, 0]
 
@@ -22,7 +26,8 @@ public struct VerseRepeatStudioSheet: View {
         engine: any BayaanEngineProtocol,
         initialSurah: UInt16? = nil,
         initialFromAyah: UInt16? = nil,
-        initialToAyah: UInt16? = nil
+        initialToAyah: UInt16? = nil,
+        rewayah: RewayahId? = nil
     ) {
         self.player = player
         self.engine = engine
@@ -49,6 +54,68 @@ public struct VerseRepeatStudioSheet: View {
                 isActive: player.repeatStudio.isActive
             )
         )
+
+        let shown = rewayah ?? player.resolvedRewayah(for: player.playbackState.currentTrack).rewayah
+        let numbering = PlaybackRangeNumbering(rewayah: shown, engine: engine)
+        let mapped = player.currentMappedAyah
+        let isRecited = mapped?.surah == surah && mapped?.primaryHafsAyah == range.from
+        let picked = Self.pickerRange(
+            surah: surah,
+            hafs: range,
+            recitedEntry: isRecited ? mapped?.entryAyah : nil,
+            numbering: numbering
+        )
+        self._fromAyah = State(initialValue: picked.from)
+        self._toAyah = State(initialValue: picked.to)
+        self._numbering = State(initialValue: numbering)
+    }
+
+    /// The verses of the shown mushaf that hold a Hafs range. Some begin or end inside a Hafs verse, so
+    /// those that start and end where the range does come first: Start takes in no neighbouring verse.
+    @MainActor
+    static func pickerRange(
+        surah: UInt16,
+        hafs: (from: UInt16, to: UInt16),
+        recitedEntry: UInt16?,
+        numbering: PlaybackRangeNumbering
+    ) -> (from: UInt16, to: UInt16) {
+        let low = numbering.firstVerse(holding: VerseKey(surah: surah, ayah: hafs.from)).ayah
+        let high = max(low, numbering.lastVerse(holding: VerseKey(surah: surah, ayah: hafs.to)).ayah)
+        let holding = low...high
+        func span(_ ayah: UInt16) -> (from: UInt16, to: UInt16)? {
+            let key = VerseKey(surah: surah, ayah: ayah)
+            return numbering.hafsRange(from: key, to: key).map { (from: $0.start.ayah, to: $0.end.ayah) }
+        }
+        let first = holding.first { span($0)?.from == hafs.from } ?? low
+        guard hafs.from == hafs.to else {
+            let last = holding.last { $0 >= first && span($0)?.to == hafs.to } ?? high
+            return (first, last)
+        }
+        // One Hafs verse can be two verses here: open on the one being recited.
+        let exact = holding.filter { span($0)?.from == hafs.from && span($0)?.to == hafs.to }
+        if let recited = recitedEntry, holding.contains(recited), exact.isEmpty || exact.contains(recited) {
+            return (recited, recited)
+        }
+        let one = exact.first ?? first
+        return (one, one)
+    }
+
+    /// `config` with the Hafs verses of the picked range, which is what the player repeats.
+    @MainActor
+    static func startConfig(
+        _ config: VerseRepeatStudioConfig,
+        from: UInt16,
+        to: UInt16,
+        numbering: PlaybackRangeNumbering
+    ) -> VerseRepeatStudioConfig {
+        var resolved = config
+        let start = VerseKey(surah: config.surahNumber, ayah: from)
+        let end = VerseKey(surah: config.surahNumber, ayah: to)
+        if let range = numbering.hafsRange(from: start, to: end) {
+            resolved.fromAyah = range.start.ayah
+            resolved.toAyah = range.end.ayah
+        }
+        return resolved
     }
 
     /// The range of a running studio on this surah, else the single verse being recited.
@@ -120,15 +187,12 @@ public struct VerseRepeatStudioSheet: View {
     }
 
     public var body: some View {
-        let totalVerses = max(UInt16(1), QuranCatalog.verseCount(forSurah: config.surahNumber))
+        let totalVerses = UInt16(max(1, numbering.verseCount(of: config.surahNumber)))
         let surahName = (try? engine.surah(number: config.surahNumber)).map {
             M5Formatting.surahDisplayName($0, language: language)
         } ?? BayaanPlayerStudyL10n.surahNumberLabel(config.surahNumber, engine: engine, language: language)
-        let rangeRaw = config.fromAyah == config.toAyah
-            ? "\(config.surahNumber):\(config.fromAyah)"
-            : "\(config.surahNumber):\(config.fromAyah)–\(config.toAyah)"
-        let refText = "\(surahName) \(ListeningFormatting.localizeDigits(rangeRaw, language: language))"
-        let isSingleVerse = config.fromAyah == config.toAyah
+        let refText = referenceText(surahName: surahName)
+        let isSingleVerse = fromAyah == toAyah
         let canRepeat = Self.canRepeat(surah: config.surahNumber, player: player, engine: engine)
 
         PlayerFlushActionSheet(
@@ -147,7 +211,7 @@ public struct VerseRepeatStudioSheet: View {
                                 active: isSingleVerse,
                                 identifier: "repeat_mode_single"
                             ) {
-                                config.toAyah = config.fromAyah
+                                toAyah = fromAyah
                             }
                             chipButton(
                                 title: tr("sheets:repeat.verseRange", en: "Verse range", ar: "نطاق الآيات"),
@@ -155,12 +219,12 @@ public struct VerseRepeatStudioSheet: View {
                                 identifier: "repeat_mode_range"
                             ) {
                                 let widened = Self.widenedRange(
-                                    from: config.fromAyah,
-                                    to: config.toAyah,
+                                    from: fromAyah,
+                                    to: toAyah,
                                     totalVerses: totalVerses
                                 )
-                                config.fromAyah = widened.from
-                                config.toAyah = widened.to
+                                fromAyah = widened.from
+                                toAyah = widened.to
                             }
                         }
 
@@ -169,23 +233,23 @@ public struct VerseRepeatStudioSheet: View {
                             sectionLabel(tr("sheets:repeat.verseRange", en: "Verse range", ar: "نطاق الآيات"))
                             rangeStepperRow(
                                 label: tr("sheets:repeat.from", en: "From", ar: "من"),
-                                value: config.fromAyah,
-                                canDecrement: config.fromAyah > 1,
-                                canIncrement: config.fromAyah < config.toAyah,
+                                value: fromAyah,
+                                canDecrement: fromAyah > 1,
+                                canIncrement: fromAyah < toAyah,
                                 minusId: "repeat_from_minus",
                                 plusId: "repeat_from_plus",
-                                onDecrement: { config.fromAyah = max(1, config.fromAyah - 1) },
-                                onIncrement: { config.fromAyah = min(config.toAyah, config.fromAyah + 1) }
+                                onDecrement: { fromAyah = max(1, fromAyah - 1) },
+                                onIncrement: { fromAyah = min(toAyah, fromAyah + 1) }
                             )
                             rangeStepperRow(
                                 label: tr("sheets:repeat.to", en: "To", ar: "إلى"),
-                                value: config.toAyah,
-                                canDecrement: config.toAyah > config.fromAyah,
-                                canIncrement: config.toAyah < totalVerses,
+                                value: toAyah,
+                                canDecrement: toAyah > fromAyah,
+                                canIncrement: toAyah < totalVerses,
                                 minusId: "repeat_to_minus",
                                 plusId: "repeat_to_plus",
-                                onDecrement: { config.toAyah = max(config.fromAyah, config.toAyah - 1) },
-                                onIncrement: { config.toAyah = min(totalVerses, config.toAyah + 1) }
+                                onDecrement: { toAyah = max(fromAyah, toAyah - 1) },
+                                onIncrement: { toAyah = min(totalVerses, toAyah + 1) }
                             )
                         }
 
@@ -269,7 +333,9 @@ public struct VerseRepeatStudioSheet: View {
                     }
 
                     Button {
-                        player.startVerseRepeatStudio(config)
+                        player.startVerseRepeatStudio(
+                            Self.startConfig(config, from: fromAyah, to: toAyah, numbering: numbering)
+                        )
                         closeSheet()
                     } label: {
                         HStack(spacing: 8) {
@@ -294,6 +360,16 @@ public struct VerseRepeatStudioSheet: View {
                 }
             }
         }
+    }
+
+    private func referenceText(surahName: String) -> String {
+        let range = fromAyah == toAyah
+            ? "\(config.surahNumber):\(fromAyah)"
+            : "\(config.surahNumber):\(fromAyah)–\(toAyah)"
+        let text = "\(surahName) \(ListeningFormatting.localizeDigits(range, language: language))"
+        guard numbering.isHafsFallback else { return text }
+        let hafs = BayaanPlayerStudyL10n.shortRewayah(.hafs, engine: engine, language: language)
+        return "\(text) (\(hafs))"
     }
 
     private var timingsUnavailableNotice: some View {

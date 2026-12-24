@@ -1536,10 +1536,18 @@ public final class BayaanWidgetSyncBridge {
 
         switch command {
         case let .setPlayback(playing):
+            // Widgets, Control Center and Siri act on the Main player, as RN's do, never on the
+            // adhkar or Mushaf one.
             if playing {
                 restoreSavedSessionIfIdle(player)
+                // Rust pauses the Mushaf player and stops the microphone even when it then finds
+                // nothing to activate in Main, and Play would start the other player.
+                guard (try? engine.audioQueueSnapshot(source: .main))?.tracks.isEmpty == false else { return }
+                if player.activeChannel != .main {
+                    player.dispatch(.activateSource(source: .main))
+                }
                 player.dispatch(.play)
-            } else {
+            } else if player.activeChannel == .main {
                 player.dispatch(.pause)
             }
 
@@ -1551,19 +1559,13 @@ public final class BayaanWidgetSyncBridge {
             } else {
                 reciter = defaultCommandReciter()
             }
-            // RN resumes only a recent with the command's own rewayah; one that names none
-            // (Quick Surah, Siri) matches just the old entries saved without it.
-            let resumes = rewayatId?.isEmpty == false
-                || listeningHistory(reciterId: reciter?.id)
-                .contains { $0.surahNumber == surahId && $0.rewayatId?.isEmpty != false }
-            playSurahTrack(
-                surahId: surahId,
-                reciter: reciter,
-                rewayatId: rewayatId,
-                ayah: ayah,
-                fromStart: !resumes,
-                player: player
-            )
+            // A row tap goes on instead of starting over: in the queue, else from its recent card.
+            if ayah == nil, let reciter,
+               continueRow(surahId: surahId, reciter: reciter, rewayatId: rewayatId, player: player)
+            {
+                return
+            }
+            playSurahTrack(surahId: surahId, reciter: reciter, rewayatId: rewayatId, ayah: ayah, player: player)
 
         case let .playReciter(reciterId):
             playReciterDefaultSurah(reciterId: reciterId, player: player)
@@ -1578,17 +1580,14 @@ public final class BayaanWidgetSyncBridge {
                 reciter: chosen ?? defaultCommandReciter(),
                 rewayatId: nil,
                 ayah: nil,
-                fromStart: true,
                 player: player
             )
             if sleepMinutes > 0 {
                 player.setSleepTimer(minutes: Int(sleepMinutes))
             }
             if let ambient, let track = AmbientSoundTrack(rawValue: ambient.rawValue) {
-                for existing in AmbientSoundTrack.allCases {
-                    player.ambientMixer.setTrackEnabled(existing, enabled: existing == track)
-                }
-                player.ambientMixer.setMasterEnabled(true)
+                // As the in-app picker does: enabling the track alone keeps its lower mix level.
+                player.ambientMixer.selectSingleTrack(track)
             }
 
         case let .playAdhkar(superId, dhikrId):
@@ -1622,11 +1621,79 @@ public final class BayaanWidgetSyncBridge {
         player.restorePersistedSessionIfNeeded()
     }
 
+    /// A surah that is still to come in the Main queue is played there, which keeps the queue; one
+    /// on a Continue Listening card goes on with the rest of its rewayah (`upNextIndexOf`,
+    /// `findRecent` and `resumeRecent` in RN). Only a card gives a position. `false` when neither.
+    private func continueRow(
+        surahId: UInt16,
+        reciter: CatalogReciter,
+        rewayatId: String?,
+        player: BayaanAudioPlayer
+    ) -> Bool {
+        restoreSavedSessionIfIdle(player)
+        // Older surahs of a reciter have no card.
+        let card = HomeRecents.collapse(allListeningHistory()).first {
+            !$0.isUserUpload && $0.reciterId == reciter.id && $0.surahNumber == surahId
+                && ($0.rewayatId ?? "") == (rewayatId ?? "")
+        }
+        let positionMs = card.map { cardPositionMs($0, player: player) } ?? 0
+
+        if let queue = try? engine.audioQueueSnapshot(source: .main),
+           let index = queue.tracks.indices.dropFirst(Int(queue.currentIndex) + 1).first(where: {
+               let track = queue.tracks[$0]
+               return !track.id.hasPrefix("upload-") && track.surah == surahId
+                   && track.reciterId == reciter.id && (track.rewayahId ?? "") == (rewayatId ?? "")
+           })
+        {
+            player.loadQueue(
+                source: .main,
+                tracks: queue.tracks,
+                startIndex: UInt32(index),
+                autoPlay: true,
+                startPositionMs: positionMs,
+                allowAutoResume: false
+            )
+            return true
+        }
+
+        guard let card else { return false }
+        // A card whose rewayah is gone plays nothing rather than another recitation, as in RN.
+        HomeRecents.resume(
+            surahId: surahId,
+            reciter: reciter,
+            rewayatId: card.rewayatId,
+            startPositionMs: positionMs,
+            engine: engine,
+            player: player,
+            language: engine.currentLanguage()
+        )
+        return true
+    }
+
+    /// The live position when the card's recitation is the current track, else the saved one.
+    private func cardPositionMs(_ card: ListeningHistoryRecord, player: BayaanAudioPlayer) -> UInt64 {
+        if let current = player.playbackState.currentTrack,
+           current.source == .main,
+           !current.id.hasPrefix("upload-"),
+           current.surah == card.surahNumber,
+           current.reciterId == card.reciterId,
+           (current.rewayahId ?? "") == (card.rewayatId ?? ""),
+           player.playbackState.status != .ended
+        {
+            return player.timeClock.positionMs
+        }
+        return HomeRecents.resumePositionMs(positionMs: card.positionMs, durationMs: card.durationMs)
+    }
+
+    /// The widgets list a card however many later rows other reciters have, so no newest-rows limit.
+    private func allListeningHistory() -> [ListeningHistoryRecord] {
+        (try? engine.listListeningHistory(limit: .max)) ?? []
+    }
+
     /// The catalog surahs heard from a reciter, newest first.
     private func listeningHistory(reciterId: String?) -> [ListeningHistoryRecord] {
         guard let reciterId else { return [] }
-        let history = (try? engine.listListeningHistory(limit: 200)) ?? []
-        return history.filter { $0.reciterId == reciterId && !$0.isUserUpload && $0.surahNumber != nil }
+        return allListeningHistory().filter { $0.reciterId == reciterId && !$0.isUserUpload && $0.surahNumber != nil }
     }
 
     /// The reciter of a command that names none: the user's default, else the built-in one.
@@ -1665,13 +1732,13 @@ public final class BayaanWidgetSyncBridge {
         return best
     }
 
-    /// A `nil` reciter means the catalog is not available.
+    /// Plays one surah from `ayah`, else from its start. A `nil` reciter means the catalog is not
+    /// available.
     private func playSurahTrack(
         surahId: UInt16,
         reciter: CatalogReciter?,
         rewayatId: String?,
         ayah: UInt16?,
-        fromStart: Bool,
         player: BayaanAudioPlayer
     ) {
         let clampedSurah = max(UInt16(1), min(UInt16(114), surahId))
@@ -1680,9 +1747,6 @@ public final class BayaanWidgetSyncBridge {
         let rewayah = reciter.flatMap {
             Self.rewayahForCommand($0, surah: clampedSurah, rewayatId: rewayatId, hasAyah: ayah != nil)
         }
-        // Ayah 1 plays from the start; without an ayah the player resumes a saved position.
-        let startAyah = ayah ?? (fromStart ? UInt16(1) : nil)
-
         player.playSurah(
             surah,
             reciterId: reciter?.id ?? BayaanAudioPlayer.defaultReciterId,
@@ -1690,7 +1754,8 @@ public final class BayaanWidgetSyncBridge {
             rewayahId: rewayah?.id ?? BayaanAudioPlayer.defaultRewayahId,
             audioBaseUrl: rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer,
             rewayahSubtitle: rewayah?.displayName,
-            seekToAyah: startAyah
+            // Ayah 1 keeps the player from resuming a saved position.
+            seekToAyah: ayah ?? 1
         )
     }
 
@@ -1702,14 +1767,7 @@ public final class BayaanWidgetSyncBridge {
         if !reciter.rewayat.contains(where: { $0.surahList.contains(surahId) }) {
             surahId = Self.fullestRewayah(reciter.rewayat)?.surahList.first ?? surahId
         }
-        playSurahTrack(
-            surahId: surahId,
-            reciter: reciter,
-            rewayatId: nil,
-            ayah: nil,
-            fromStart: true,
-            player: player
-        )
+        playSurahTrack(surahId: surahId, reciter: reciter, rewayatId: nil, ayah: nil, player: player)
     }
 
     private func playWidgetPlaylist(playlistId: String, itemId: String?, player: BayaanAudioPlayer) {

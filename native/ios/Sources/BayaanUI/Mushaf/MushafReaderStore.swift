@@ -467,6 +467,13 @@ public final class MushafReaderStore {
     public private(set) var askedSurah: MushafAskedSurah?
     @ObservationIgnored private var savedShownSurah: MushafAskedSurah?
 
+    // MARK: - Recent Reads
+
+    /// The places to return to, the one being read first.
+    public private(set) var recentReads: [MushafRecentRead] = []
+    /// The reader opening is a jump of its own; the pages after it move that place.
+    @ObservationIgnored private var hasOpenedRecentRead = false
+
     // MARK: - Toasts & Playback Notice State
 
     public private(set) var activeToast: MushafToastNotice?
@@ -479,6 +486,7 @@ public final class MushafReaderStore {
     }
 
     private var readerStart: ReaderStart?
+    @ObservationIgnored private var isWatchingSession = false
     /// Grows with every start, so that the same refusal twice in a row is reported twice.
     public private(set) var audioStartSerial: UInt64 = 0
 
@@ -872,9 +880,15 @@ public final class MushafReaderStore {
         return units.selected(unitKeys: payload.unitKeys, hafsKeys: payload.hafsKeys)
     }
 
+    /// The player's verse timings while they belong to what the reader plays: they are the main player's
+    /// while it has taken over from a paused reader.
+    var readerTimingMapping: SurahTimingMappingModel? {
+        player.mushafState.active && player.activeChannel != .mushaf ? nil : player.currentSurahMapping
+    }
+
     private func playingBand(_ units: MushafShownVerses) -> MushafVerseBand {
         let session = player.mushafState
-        let mapping = player.currentSurahMapping
+        let mapping = readerTimingMapping
         let entry = session.active
             ? MushafShownVerses.recitedEntry(in: session, mapping: mapping)
             : player.currentMappedAyah
@@ -1050,6 +1064,7 @@ public final class MushafReaderStore {
         }
 
         followShownRewayah()
+        recentReads = storedRecentReads().places
 
         if !hasRegisteredZoomBridge {
             hasRegisteredZoomBridge = true
@@ -1188,6 +1203,13 @@ public final class MushafReaderStore {
         )
     }
 
+    /// Lists the reciters again after the catalogue changed.
+    public func reloadReciterCatalogIfLoaded() {
+        guard hasLoadedReciterCatalog else { return }
+        hasLoadedReciterCatalog = false
+        ensureReciterCatalogLoaded()
+    }
+
     private func loadReciterCatalogInBackground() {
         guard !hasLoadedReciterCatalog else { return }
         let eng = self.engine
@@ -1289,7 +1311,8 @@ public final class MushafReaderStore {
 
     public func onPageSettled(_ page: UInt16) {
         let clamped = min(max(1, page), totalPages)
-        if currentPage != clamped {
+        let isTurn = currentPage != clamped
+        if isTurn {
             currentPage = clamped
             if isPageZoomed {
                 setPageZoomed(false)
@@ -1304,6 +1327,12 @@ public final class MushafReaderStore {
             self.listSurahJump = nil
         }
         saveShownSurah()
+        // `showPage` / `startChainAt(initialPage)`, `components/mushaf/main.tsx`.
+        if !hasOpenedRecentRead {
+            startRecentRead(page: clamped)
+        } else if isTurn {
+            moveRecentRead(to: clamped)
+        }
         currentSpread = Self.computeLocalSpread(script: script, page: clamped, totalPages: totalPages)
         loadWindowAround(clamped)
         if readingMode == .verseByVerse {
@@ -1843,10 +1872,68 @@ public final class MushafReaderStore {
         )
     }
 
+    // MARK: - Recent Reads (`store/mushafSettingsStore.ts`)
+
+    /// Turns back to a place of `recentReads` and makes it the one being read.
+    public func resumeRecentRead(at index: Int) {
+        guard recentReads.indices.contains(index) else { return }
+        let page = recentReads[index].page
+        guard (1...totalPages).contains(page) else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        editRecentReads { $0.resume(at: index, timestamp: now) }
+        jumpNonce &+= 1
+        onPageSettled(page)
+    }
+
+    public func clearRecentReads() {
+        editRecentReads { $0 = MushafRecentReads(json: nil) }
+    }
+
+    /// A jump leaves the place being read behind as its own entry.
+    private func startRecentRead(page: UInt16) {
+        guard let place = recentPlace(page: page) else { return }
+        hasOpenedRecentRead = true
+        editRecentReads { $0.start(at: place) }
+    }
+
+    private func moveRecentRead(to page: UInt16) {
+        guard let place = recentPlace(page: page) else { return }
+        editRecentReads { $0.turn(to: place) }
+    }
+
+    /// `nil` until the surahs are loaded.
+    private func recentPlace(page: UInt16) -> MushafRecentRead? {
+        let clamped = min(max(1, page), totalPages)
+        guard let surah = MushafMetadata.primarySurahForPage(clamped, surahs: surahs, script: script) else {
+            return nil
+        }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        return MushafRecentRead(surahId: surah.id, page: clamped, timestamp: now)
+    }
+
+    /// Read again for each change: another reader store may have written it.
+    private func storedRecentReads() -> MushafRecentReads {
+        MushafRecentReads(json: (try? engine.getPreference(key: MushafRecentReads.prefKey)) ?? nil)
+    }
+
+    private func editRecentReads(_ edit: (inout MushafRecentReads) -> Void) {
+        let stored = storedRecentReads()
+        var reads = stored
+        edit(&reads)
+        if reads != stored, let json = reads.json {
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            try? engine.setPreference(key: MushafRecentReads.prefKey, value: json, updatedAtMs: now)
+        }
+        if recentReads != reads.places {
+            recentReads = reads.places
+        }
+    }
+
     // MARK: - Navigation & Search Result Highlight Flash
 
     public func jumpToPage(_ page: UInt16) {
         jumpNonce &+= 1
+        startRecentRead(page: page)
         onPageSettled(page)
     }
 
@@ -1855,6 +1942,7 @@ public final class MushafReaderStore {
             jumpNonce &+= 1
             listSurahJumpNonce &+= 1
             listSurahJump = ReadingListSurahJump(surah: surahId, page: target, nonce: listSurahJumpNonce)
+            startRecentRead(page: target)
             onPageSettled(target)
             askSurah(surahId, page: target)
         }
@@ -1863,6 +1951,7 @@ public final class MushafReaderStore {
     public func jumpToJuz(_ juz: UInt8) {
         if let target = try? engine.pageForJuz(juz: juz, script: script) {
             jumpNonce &+= 1
+            startRecentRead(page: target)
             onPageSettled(target)
         }
     }
@@ -1870,12 +1959,14 @@ public final class MushafReaderStore {
     public func jumpToHizb(_ hizb: UInt8) {
         let target = MushafMetadata.startPageForHizb(hizb, script: script)
         jumpNonce &+= 1
+        startRecentRead(page: target)
         onPageSettled(target)
     }
 
     public func jumpToVerse(_ verseKey: VerseKey, openActionsSheet: Bool = false) {
         if let target = try? engine.pageForVerse(script: script, verseKey: verseKey) {
             jumpNonce &+= 1
+            startRecentRead(page: target)
             onPageSettled(target)
             // The surah lists, search, links and saved verses all name what they open (`initialSurahId`).
             askSurah(verseKey.surah, page: target)
@@ -2294,6 +2385,29 @@ public final class MushafReaderStore {
     public func setRewayah(_ next: RewayahId) {
         guard rewayah != next else { return }
         switchRewayah(to: next, save: true)
+    }
+
+    /// A rewayah picked by the reader, with the message RN shows (`chooseMushafRewayah`,
+    /// `components/sheets/rewayahSelection.ts`). `setRewayah` also follows changes made on other screens,
+    /// so it says nothing by itself.
+    public func chooseRewayah(_ next: RewayahId) {
+        if rewayah == next {
+            // Tapping the Hafs shown after a fallback keeps it.
+            guard next == .hafs, rewayahFallbackFrom != nil else { return }
+            clearRewayahFallback()
+        } else {
+            let previousToast = activeToast?.id
+            setRewayah(next)
+            // `setRewayah` already explained a font change.
+            guard activeToast?.id == previousToast else { return }
+        }
+        showToast(
+            title: translatedOrFallback(
+                "settings:mushafSettings.rewayahNotice.nowReading",
+                fallback: engine.isLanguageRTL(language) ? "الرواية الحالية" : "Now reading"
+            ),
+            message: localizedShortRewayahLabel(next)
+        )
     }
 
     /// The player maps its verse labels and units to the rewayah on screen.
@@ -2794,6 +2908,7 @@ public final class MushafReaderStore {
     /// hydrating the reciter into `availableReciters` when needed so Mushaf playback never falls
     /// back to hardcoded Mishary when the user has selected another reciter (e.g. Al-Hussary).
     public func syncPreferredReciter() {
+        adoptUpgradedRecording()
         let savedMushafPref = (try? engine.getPreference(key: Self.reciterPrefKey))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let savedDefaultId = (try? engine.getAppSettings())?.defaultReciterId?
@@ -2803,7 +2918,7 @@ public final class MushafReaderStore {
             if let pref = savedMushafPref, !pref.isEmpty {
                 return pref
             }
-            if let defId = savedDefaultId, !defId.isEmpty {
+            if let defId = savedDefaultId, !defId.isEmpty, canPickUnasked(defId) {
                 return defId
             }
             // The reader's own player has no `currentTrack`.
@@ -2811,7 +2926,7 @@ public final class MushafReaderStore {
             let activeTrackReciter = session.active
                 ? session.reciterId
                 : player.playbackState.currentTrack?.reciterId
-            if let activeTrackReciter, !activeTrackReciter.isEmpty {
+            if let activeTrackReciter, !activeTrackReciter.isEmpty, canPickUnasked(activeTrackReciter) {
                 return activeTrackReciter
             }
             return nil
@@ -2830,6 +2945,44 @@ public final class MushafReaderStore {
         } else {
             activeReciterId = BayaanAudioPlayer.defaultReciterId
         }
+    }
+
+    /// Whether the reader may take this reciter without being asked to: only one it can follow verse by
+    /// verse (`rewayatWithSource`), unless no reciter is known to have verse timings.
+    private func canPickUnasked(_ reciterId: String) -> Bool {
+        guard let reciter = try? engine.reciter(id: reciterId),
+              !reciter.rewayat.contains(where: \.hasTimestamps)
+        else { return true }
+        return !catalogReciters().contains { $0.rewayat.contains(where: \.hasTimestamps) }
+    }
+
+    private func catalogReciters() -> [CatalogReciter] {
+        (try? engine.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false)) ?? []
+    }
+
+    /// Takes over, once, the recording the RN reader was set to (`mushaf-player-store`). The upgrade
+    /// keeps the reciter (`project_migrated_player_choices`) but not which of his recordings.
+    private func adoptUpgradedRecording() {
+        let savedRecording = (try? engine.getPreference(key: Self.rewayatPrefKey)) ?? nil
+        guard (savedRecording ?? "").isEmpty,
+              let recording = MushafReaderPlaybackRules.upgradedRewayatId(
+                  (try? engine.getPreference(key: SavedRepeatCounts.upgradedStoreKey)) ?? nil
+              )
+        else { return }
+        func holdsIt(_ reciter: CatalogReciter) -> Bool {
+            reciter.rewayat.contains { $0.id == recording }
+        }
+        let chosen = ((try? engine.getPreference(key: Self.reciterPrefKey)) ?? nil) ?? ""
+        let owner: CatalogReciter? = chosen.isEmpty
+            ? catalogReciters().first(where: holdsIt)
+            : (try? engine.reciter(id: chosen))
+        // A reciter chosen here since the upgrade stays.
+        guard let owner, holdsIt(owner) else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if chosen.isEmpty {
+            try? engine.setPreference(key: Self.reciterPrefKey, value: owner.id, updatedAtMs: nowMs)
+        }
+        try? engine.setPreference(key: Self.rewayatPrefKey, value: recording, updatedAtMs: nowMs)
     }
 
     private struct ResolvedMushafReciterStream {
@@ -2934,15 +3087,45 @@ public final class MushafReaderStore {
         _ = try? player.startMushafPlayback(request)
         readerStart = ReaderStart(reciterId: resolved.reciterId, rewayatId: resolved.rewayahId, surah: start.surah)
         audioStartSerial &+= 1
+        if player.mushafState.active {
+            forgetRangeWhenSessionEnds()
+        } else {
+            forgetRange()
+        }
     }
 
-    /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
-    public func playMushafFromVerse(_ verseKey: VerseKey) {
+    /// The range and the counts belong to the playback that was started: when it ends by itself they go
+    /// with it (`finishPlayback`, `store/mushafPlayerStore.ts`).
+    private func forgetRangeWhenSessionEnds() {
+        guard !isWatchingSession else { return }
+        isWatchingSession = true
+        withObservationTracking {
+            _ = player.mushafState
+        } onChange: { [weak self] in
+            // Called before the change is made.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isWatchingSession = false
+                if self.player.mushafState.active {
+                    self.forgetRangeWhenSessionEnds()
+                } else {
+                    self.forgetRange()
+                }
+            }
+        }
+    }
+
+    private func forgetRange() {
         isAbRepeatActive = false
         repeatRangeStart = nil
         repeatRangeEnd = nil
         verseRepeatCount = 1
         rangeRepeatCount = 1
+    }
+
+    /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
+    public func playMushafFromVerse(_ verseKey: VerseKey) {
+        forgetRange()
         startRustMushafPlayback(start: verseKey, end: nil, verseRepeat: 1, rangeRepeat: 1)
     }
 
@@ -3006,11 +3189,7 @@ public final class MushafReaderStore {
     }
 
     public func stopPlayback() {
-        isAbRepeatActive = false
-        repeatRangeStart = nil
-        repeatRangeEnd = nil
-        verseRepeatCount = 1
-        rangeRepeatCount = 1
+        forgetRange()
         player.stopVerseRepeatStudio()
         readerStart = nil
         if player.mushafState.active {
@@ -3046,8 +3225,9 @@ public final class MushafReaderStore {
         }
     }
 
-    /// Chooses the reciter, and the recording when `optionId` names a row of `availableReciters`.
-    public func selectReciter(_ optionId: String) {
+    /// Chooses the reciter, and the recording: `rewayatId`, else the one of the row of `availableReciters`
+    /// that `optionId` names.
+    public func selectReciter(_ optionId: String, rewayatId: String? = nil) {
         let trimmed = optionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let row = availableReciters.first { $0.id == trimmed }
@@ -3055,8 +3235,8 @@ public final class MushafReaderStore {
         activeReciterId = reciterId
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         try? engine.setPreference(key: Self.reciterPrefKey, value: reciterId, updatedAtMs: nowMs)
-        if let row {
-            try? engine.setPreference(key: Self.rewayatPrefKey, value: row.rewayahId, updatedAtMs: nowMs)
+        if let recording = rewayatId ?? row?.rewayahId {
+            try? engine.setPreference(key: Self.rewayatPrefKey, value: recording, updatedAtMs: nowMs)
         }
         listReciterUntilLoaded(reciterId)
     }
@@ -3106,17 +3286,12 @@ public final class MushafReaderStore {
     }
 
     public func clearAbRepeat() {
-        isAbRepeatActive = false
-        repeatRangeStart = nil
-        repeatRangeEnd = nil
-        verseRepeatCount = 1
-        rangeRepeatCount = 1
+        forgetRange()
         player.stopVerseRepeatStudio()
         if player.mushafState.active {
             _ = try? player.mushafSetRange(start: nil, end: nil)
             _ = try? player.mushafSetRepeatCounts(verseRepeat: 1, rangeRepeat: 1)
         }
-        player.dispatch(.setRepeatMode(mode: .off))
     }
 
     public func toggleBookmark(_ verseKey: VerseKey) {
