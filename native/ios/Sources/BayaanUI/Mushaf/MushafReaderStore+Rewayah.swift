@@ -119,9 +119,7 @@ extension MushafReaderStore {
 
     /// The player maps its verse labels and units to the rewayah on screen.
     func followShownRewayah() {
-        if player.displayedMushafRewayah != rewayah {
-            player.displayedMushafRewayah = rewayah
-        }
+        player.setDisplayedMushafRewayah(rewayah)
     }
 
     private func switchRewayah(to next: RewayahId, save: Bool) {

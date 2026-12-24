@@ -241,6 +241,8 @@ object MushafFontLoader {
             null
         }
         if (cachedPrimary != null && (!needMonoOverlay || primaryVariant == QcfFontVariant.V4_MONO || cachedMono != null)) {
+            recordQcfTypeface(repository, cachedPrimary)
+            cachedMono?.let { recordQcfTypeface(repository, it) }
             return@withContext QcfFontLoadResult.Ready(
                 primary = cachedPrimary,
                 mono = if (primaryVariant == QcfFontVariant.V4_MONO) cachedPrimary else cachedMono,
@@ -628,25 +630,9 @@ object MushafFontLoader {
             byteSize = patchedBytes.size.toLong(),
         )
 
-        val lruOutcome = try {
-            repository.qcfRecordTypefaceLoaded(
-                pageNumber = pageNumber,
-                variant = variant.id,
-                byteSize = handle.byteSize,
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
-
+        recordQcfTypeface(repository, handle)
         val key = qcfCacheKey(pageNumber, variant)
-        val evictedPage = lruOutcome?.evictedPage
-        val evictedVariant = lruOutcome?.evictedVariant
         synchronized(cacheLock) {
-            if (evictedPage != null && evictedVariant != null) {
-                qcfTypefaceCache.remove("p${evictedPage.toInt()}-$evictedVariant")
-            }
             while (qcfTypefaceCache.size >= MAX_QCF_TYPEFACES) {
                 val eldest = qcfTypefaceCache.entries.firstOrNull()?.key ?: break
                 qcfTypefaceCache.remove(eldest)
@@ -654,6 +640,29 @@ object MushafFontLoader {
             qcfTypefaceCache[key] = handle
         }
         return handle
+    }
+
+    /**
+     * Tells Rust's LRU that [handle] was loaded or used again, so that the entry it evicts is the
+     * least recently used one, and drops that entry here.
+     */
+    private fun recordQcfTypeface(repository: BayaanRepository, handle: QcfTypefaceHandle) {
+        val outcome = try {
+            repository.qcfRecordTypefaceLoaded(
+                pageNumber = handle.pageNumber,
+                variant = handle.variant.id,
+                byteSize = handle.byteSize,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return
+        }
+        val evictedPage = outcome.evictedPage ?: return
+        val evictedVariant = outcome.evictedVariant ?: return
+        synchronized(cacheLock) {
+            qcfTypefaceCache.remove("p${evictedPage.toInt()}-$evictedVariant")
+        }
     }
 
     private fun createTypefaceFromBytes(

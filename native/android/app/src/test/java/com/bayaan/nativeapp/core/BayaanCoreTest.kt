@@ -158,4 +158,12 @@ class BayaanCoreTest {
         assertFalse(bridge.miniPlayerState.value.isVisible)
         assertNotNull(bridge.uiState.value.ambient.sound)
     }
+
+    // @ai-start
+    // al-Kisa'i also has an Al-Duri, so the narrator's name alone does not say which reading it is.
+    @Test
+    fun duriShortLabelNamesItsReader() {
+        assertEquals("Al-Duri (Abu Amr)", RewayahId.DURI.shortLabel)
+    }
+    // @ai-end
 }

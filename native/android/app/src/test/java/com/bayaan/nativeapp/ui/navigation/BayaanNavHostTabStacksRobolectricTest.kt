@@ -117,7 +117,7 @@ class BayaanNavHostTabStacksRobolectricTest {
         search = { Tagged("screen_search") },
         collection = { scope ->
             key(scope.collectionNavNonce) {
-                remember { collectionMounts += 1 }
+                remember { ++collectionMounts }
                 collectionShown.add(scope.collectionDestination)
                 val observer = LocalCollectionDestinationObserver.current
                 LaunchedEffect(observer) {
@@ -549,6 +549,17 @@ class BayaanNavHostTabStacksRobolectricTest {
         open(DeepLinkTarget.QuranVerse(VerseKey(1, 7), rewayah = RewayahId.HAFS, wordPosition = 3))
         assertEquals(3, mushafShown.last().wordPosition)
     }
+
+    // @ai-start
+    @Test
+    fun aLinkFromAnotherRewayahKeepsTheSavedOne() = withHost {
+        open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), rewayah = RewayahId.WARSH))
+        assertEquals(VerseKey(2, 255), mushafShown.last().highlightedVerse)
+        open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
+        assertEquals(5, mushafShown.last().page)
+        assertEquals(RewayahId.HAFS, repo.observePreferences().value.rewayah)
+    }
+    // @ai-end
 
     @Test
     fun theLastScreenIsStillRecordedAfterARestore() {

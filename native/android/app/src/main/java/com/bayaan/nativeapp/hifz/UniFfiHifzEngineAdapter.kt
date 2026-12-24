@@ -868,6 +868,7 @@ private fun FfiHifzPcmStepLe.toAppModel(passage: List<HifzPassageWord>): HifzPcm
         windowCount = windowCount.toInt(),
         wordUpdates = wordUpdates.map { it.toAppModel(passage) },
         judgeRequests = judgeRequests.map { it.toAppModel() },
+        shouldStopReason = shouldStopReason?.toAppModel(),
     )
 
 private fun FfiHifzTailWindows.toAppModel(): HifzTailWindowsLe = HifzTailWindowsLe(

@@ -3,10 +3,13 @@ package com.bayaan.nativeapp.ui.study
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.bayaan.core.ffi.FfiCancellationToken
+import com.bayaan.core.ffi.FfiUnitAnnotationMarks
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.ShareCardPresentationRequest
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.Bookmark
 import com.bayaan.nativeapp.core.model.GharibEntry
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -24,6 +27,9 @@ import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.share.HafsVersePart
 import com.bayaan.nativeapp.share.RewayahVerse
 import com.bayaan.nativeapp.share.RewayahVerseText
+import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
+import com.bayaan.nativeapp.ui.mushaf.highlightOf
+import com.bayaan.nativeapp.ui.mushaf.shownIn
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,6 +45,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * All drill-in screens inside Bayaan's `origin/develop@e7495f2e` `VerseActionsSheet`:
@@ -194,7 +202,6 @@ data class VerseStudyUiState(
     val isBookmarked: Boolean = false,
     val activeHighlight: VerseHighlight? = null,
     val annotationsHydrated: Boolean = false,
-    val existingNote: VerseNote? = null,
     val noteDraft: String = "",
     val fontScale: Float = 1.0f,
     val isLoadingHub: Boolean = true,
@@ -223,11 +230,11 @@ data class VerseStudyUiState(
     /**
      * What bookmarks, highlights and notes are saved on (`selectionAnnotations.ts`): one row per selected
      * verse. In another rewayah that is the verse's anchor, the Hafs verse of its first word and `S:A:W`
-     * when it starts inside that verse; a Hafs verse needs none.
+     * when it starts inside that verse; a Hafs verse is its own anchor.
      */
-    val annotationTargets: List<Pair<VerseKey, String?>>
+    val annotationTargets: List<Pair<VerseKey, String>>
         get() = if (rewayahVerses.isEmpty()) {
-            effectiveSelectionKeys.map { it to null }
+            effectiveSelectionKeys.map { it to it.asKeyString() }
         } else {
             rewayahVerses.map { hafsVerseKey(it.anchorKey.split(':').take(2).joinToString(":")) to it.anchorKey }
         }
@@ -391,6 +398,8 @@ class VerseStudyStateController(
     wordStudyOnly: Boolean = false,
     private val repository: BayaanRepository,
     private val gateway: VerseStudyGateway = RustVerseStudyGateway(repository = repository),
+    private val analytics: () -> BayaanAnalyticsEvents? = { null },
+    private val unitMarksSource: MushafUnitMarksSource? = null,
 ) : Closeable {
 
     private val initialPrefs = repository.observePreferences().value
@@ -437,6 +446,9 @@ class VerseStudyStateController(
      * screens: the menu always acts on the verses the reader selected.
      */
     private var pagerOrigin: VerseStudyUiState? = null
+
+    private val noteSave = Mutex()
+    private var addedNote: VerseNote? = null
 
     // ── Cooperative FfiCancellationToken Slot Management ──────────────────────
 
@@ -607,7 +619,6 @@ class VerseStudyStateController(
                     async { vk to gateway.getMarkedVerseText(vk, rewayah, handle.ffiToken) }
                 }
                 val paletteDef = async { gateway.getHighlightPalette(handle.ffiToken) }
-                val noteDef = async { repository.getNoteForVerse(verseKey) }
                 val bookmarksDef = async { repository.observeBookmarks().first() }
                 val highlightsDef = async { repository.observeHighlights().first() }
                 val similarGateDef = async {
@@ -624,7 +635,6 @@ class VerseStudyStateController(
                     selection.rewayahVerses.map { it.text }
                 }
                 val swatches = paletteDef.await()
-                val loadedNote = noteDef.await()
                 val allBookmarks = bookmarksDef.await()
                 val allHighlights = highlightsDef.await()
                 val hasSimilar = similarGateDef.await()
@@ -632,12 +642,22 @@ class VerseStudyStateController(
 
                 if (handle.isCancelled) return@coroutineScope
 
-                val bookmarkedKeys = allBookmarks.map { it.verseKey.asKeyString() }.toSet()
+                val marks = marksOf(rewayah, selection.rewayahVerses)
+                val bookmarkedKeys = allBookmarks.shownIn(rewayah) { it.anchor }.map { it.verseKey.asKeyString() }.toSet()
                 // As RN: the row says Remove only when every selected verse has a mark.
-                val isBookmarkedNow = selection.rewayahVerses.map { it.hafsKeys }
-                    .ifEmpty { selectionKeys.map { listOf(it.asKeyString()) } }
-                    .all { keys -> keys.any(bookmarkedKeys::contains) }
-                val activeHl = allHighlights.firstOrNull { it.verseKey == verseKey && it.colorHex.isNotBlank() }
+                val isBookmarkedNow = if (marks != null) {
+                    selection.rewayahVerses.all { marks[it.key]?.bookmarkRowKeys.orEmpty().isNotEmpty() }
+                } else {
+                    selection.rewayahVerses.map { it.hafsKeys }
+                        .ifEmpty { selectionKeys.map { listOf(it.asKeyString()) } }
+                        .all { keys -> keys.any(bookmarkedKeys::contains) }
+                }
+                val activeHl = if (marks != null) {
+                    marks[selection.rewayahVerses.first().key]?.let { highlightOf(it, allHighlights, rewayah) }
+                } else {
+                    allHighlights.shownIn(rewayah) { it.anchor }
+                        .firstOrNull { it.verseKey == verseKey && it.colorHex.isNotBlank() }
+                }
 
                 _state.update { current ->
                     current.copy(
@@ -652,8 +672,6 @@ class VerseStudyStateController(
                             RewayahVerseText.joinVerseTexts(texts)
                         },
                         highlightSwatches = swatches,
-                        existingNote = loadedNote,
-                        noteDraft = loadedNote?.body.orEmpty(),
                         isBookmarked = isBookmarkedNow,
                         activeHighlight = activeHl,
                         annotationsHydrated = true,
@@ -1886,21 +1904,21 @@ class VerseStudyStateController(
      */
     suspend fun toggleBookmark(pageNumber: Int): Boolean {
         val snapshot = _state.value
-        val keys = snapshot.effectiveSelectionKeys
-        val currentlyBookmarked = snapshot.isBookmarked
-        val existingSet = repository.observeBookmarks().first().map { it.verseKey }.toSet()
-
-        if (currentlyBookmarked) {
-            for (vk in keys) {
-                if (vk in existingSet) {
-                    repository.toggleBookmark(verseKey = vk, pageNumber = pageNumber, label = null)
-                }
-            }
-            _state.update { it.copy(isBookmarked = false, annotationsHydrated = true) }
-            return false
+        val marks = marksOf(snapshot.rewayah, snapshot.rewayahVerses)
+        val bookmarks = repository.observeBookmarks().first().shownIn(snapshot.rewayah) { it.anchor }
+        // Every row that marks a selected verse, each whole: a verse it also marks loses the mark too.
+        fun rowsMarking(target: Int, verseKey: VerseKey): List<Bookmark> = if (marks != null) {
+            val rowKeys = marks[snapshot.rewayahVerses[target].key]?.bookmarkRowKeys.orEmpty()
+            bookmarks.filter { it.anchor in rowKeys }
         } else {
-            for ((verseKey, anchor) in snapshot.annotationTargets) {
-                if (verseKey !in existingSet) {
+            bookmarks.filter { it.verseKey == verseKey }
+        }
+
+        val isBookmarked = !snapshot.isBookmarked
+        val targets = snapshot.annotationTargets
+        if (isBookmarked) {
+            targets.forEachIndexed { index, (verseKey, anchor) ->
+                if (rowsMarking(index, verseKey).isEmpty()) {
                     repository.toggleBookmark(
                         verseKey = verseKey,
                         pageNumber = pageNumber,
@@ -1909,15 +1927,36 @@ class VerseStudyStateController(
                     )
                 }
             }
-            _state.update { it.copy(isBookmarked = true, annotationsHydrated = true) }
-            return true
+        } else {
+            targets.flatMapIndexed { index, (verseKey, _) -> rowsMarking(index, verseKey) }
+                .distinctBy { it.anchor }
+                .forEach { repository.toggleBookmark(it.verseKey, pageNumber, anchor = it.anchor) }
         }
+        _state.update { it.copy(isBookmarked = isBookmarked, annotationsHydrated = true) }
+        return isBookmarked
     }
 
-    suspend fun setHighlightColor(hexOrKey: String) {
+    /**
+     * The rows that mark [verses] of a rewayah other than Hafs, by the verse's own number; null in Hafs and
+     * when they cannot be read, where the rows of its Hafs verses count.
+     */
+    private suspend fun marksOf(
+        rewayah: RewayahId,
+        verses: List<RewayahVerse>,
+    ): Map<String, FfiUnitAnnotationMarks>? {
+        val source = unitMarksSource ?: return null
+        if (rewayah == RewayahId.HAFS || verses.isEmpty()) return null
+        return verses.map { it.surah }.distinct()
+            .flatMap { source.marksOf(rewayah, it) ?: return null }
+            .associateBy { it.unitKey }
+    }
+
+    /** False when a selected verse could not be highlighted. */
+    suspend fun setHighlightColor(hexOrKey: String): Boolean {
         val snapshot = _state.value
         val resolvedHex = StudyHighlightPalette.resolveHex(hexOrKey, snapshot.highlightSwatches)
         var primaryHighlight: VerseHighlight? = null
+        var allSaved = true
         for ((verseKey, anchor) in snapshot.annotationTargets) {
             val saved = repository.setHighlight(
                 verseKey = verseKey,
@@ -1925,24 +1964,32 @@ class VerseStudyStateController(
                 rewayah = snapshot.rewayah,
                 anchor = anchor,
             )
-            if (verseKey == snapshot.verseKey || primaryHighlight == null) {
+            if (saved == null) {
+                allSaved = false
+            } else if (verseKey == snapshot.verseKey || primaryHighlight == null) {
                 primaryHighlight = saved
             }
         }
-        _state.update { it.copy(activeHighlight = primaryHighlight, annotationsHydrated = true) }
+        _state.update {
+            it.copy(activeHighlight = primaryHighlight ?: it.activeHighlight, annotationsHydrated = true)
+        }
+        return allSaved
     }
 
     suspend fun clearHighlight(highlightId: String? = _state.value.activeHighlight?.id) {
         val snapshot = _state.value
-        val keys = snapshot.effectiveSelectionKeys.toSet()
-        val allHighlights = repository.observeHighlights().first()
-        val idsToRemove = buildSet {
-            if (!highlightId.isNullOrBlank()) add(highlightId)
-            allHighlights.filter { it.verseKey in keys }.forEach { add(it.id) }
+        val marks = marksOf(snapshot.rewayah, snapshot.rewayahVerses)
+        val highlights = repository.observeHighlights().first().shownIn(snapshot.rewayah) { it.anchor }
+        val marking = if (marks != null) {
+            val rowKeys = snapshot.rewayahVerses.flatMapTo(HashSet()) { marks[it.key]?.highlightRowKeys.orEmpty() }
+            highlights.filter { it.anchor in rowKeys }
+        } else {
+            val keys = snapshot.effectiveSelectionKeys.toSet()
+            highlights.filter { it.verseKey in keys }
         }
-        for (id in idsToRemove) {
-            repository.removeHighlight(id)
-        }
+        val ids = marking.mapTo(LinkedHashSet()) { it.id }
+        if (!highlightId.isNullOrBlank()) ids += highlightId
+        for (id in ids) repository.removeHighlight(id)
         _state.update { it.copy(activeHighlight = null, annotationsHydrated = true) }
     }
 
@@ -1951,41 +1998,43 @@ class VerseStudyStateController(
     }
 
     /**
-     * Saves the draft: over the text of the note that is open, which keeps its verses, or as a new note on
-     * the selected verses. Returns null, and keeps the draft, when it could not be stored.
+     * Adds the draft as a new note on the selected verses; the notes they already have are edited in
+     * Collection. Returns null, and keeps the draft, when it could not be stored.
      */
     suspend fun saveNote(tags: List<String> = emptyList()): VerseNote? {
-        val snapshot = _state.value
-        val body = snapshot.noteDraft.trim()
-        if (body.isEmpty()) return null
-        return try {
-            val existing = snapshot.existingNote
-            val saved = if (existing != null) {
-                repository.updateNote(existing.id, body)
-            } else {
+        return noteSave.withLock {
+            val snapshot = _state.value
+            val body = snapshot.noteDraft.trim()
+            if (body.isEmpty()) return@withLock null
+            // Save stays tappable while the sheet closes.
+            addedNote?.takeIf { it.body == body }?.let { return@withLock it }
+            try {
                 val targets = snapshot.annotationTargets
                 repository.addNote(
                     verseKeys = targets.map { it.first },
                     body = body,
                     tags = tags,
                     rewayah = snapshot.rewayah,
-                    anchors = targets.mapNotNull { it.second }.takeIf { it.size == targets.size },
-                )
-            } ?: return null
-            _state.update { it.copy(existingNote = saved, noteDraft = saved.body) }
-            saved
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            logLoadFailure("note", error)
-            null
+                    anchors = targets.map { it.second },
+                ).also { addedNote = it }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                logLoadFailure("note", error)
+                null
+            }
         }
     }
 
-    suspend fun deleteNote() {
-        val id = _state.value.existingNote?.id ?: return
-        repository.deleteNote(id)
-        _state.update { it.copy(existingNote = null, noteDraft = "") }
+    /** `translation_viewed` for the translation the sheet shows first, named as RN names it. */
+    fun trackTranslationViewed() {
+        val id = _state.value.selectedTranslationIds.firstOrNull() ?: return
+        val language = if (id in BUNDLED_ENGLISH_TRANSLATIONS) {
+            "English"
+        } else {
+            id.substringBefore('.').ifEmpty { "unknown" }
+        }
+        analytics()?.translationViewed(id, language)
     }
 
     // ── Clipboard, ShareCardPresenter Seam, Word Audio & Tajweed Helpers ──────
@@ -2072,6 +2121,7 @@ class VerseStudyStateController(
         private const val SLOT_ROOT = "root"
         private const val SLOT_ROOT_PREVIEW = "root_preview"
         private const val INITIAL_PHRASE_PREVIEWS = 30
+        private val BUNDLED_ENGLISH_TRANSLATIONS = setOf("saheeh", "clear-quran")
 
         fun adjacentVerseKey(current: VerseKey, delta: Int): VerseKey? {
             if (delta == 0) return current

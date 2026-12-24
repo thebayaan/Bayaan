@@ -719,7 +719,6 @@ struct TabletTextPaneView: View {
     @Binding var followAlongUserScrolled: Bool
     let onEditUploadDetails: (() -> Void)?
     let onOpenVerseStudy: (VerseSelectionPayload) -> Void
-    @Environment(\.bayaanTheme) private var theme
 
     private var activeVerseKeySet: Set<String> {
         if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
@@ -737,6 +736,16 @@ struct TabletTextPaneView: View {
 
     private var resolvedTrackRewayah: RewayahId {
         player.resolvedRewayah(for: player.currentTrackSummary).rewayah
+    }
+
+    private var scrollAction: (() -> Void)? {
+        guard player.followAlongEnabled else { return nil }
+        return { followAlongUserScrolled = true }
+    }
+
+    private var recenterAction: (() -> Void)? {
+        guard player.followAlongEnabled, followAlongUserScrolled else { return nil }
+        return { followAlongUserScrolled = false }
     }
 
     var body: some View {
@@ -798,9 +807,8 @@ struct TabletTextPaneView: View {
                     )
                 },
                 onOpenVerseStudy: onOpenVerseStudy,
-                onUserScrolledManually: {
-                    followAlongUserScrolled = true
-                }
+                onUserScrolledManually: scrollAction,
+                onRecenter: recenterAction
             )
             .environment(\.bayaanTheme, theme.readingSurface)
             .padding(.horizontal, BayaanScale.ms(20))

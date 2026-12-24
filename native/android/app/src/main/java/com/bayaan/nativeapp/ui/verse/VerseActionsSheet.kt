@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
@@ -54,7 +54,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -109,6 +108,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
 import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
@@ -230,6 +230,13 @@ fun VerseActionsSheet(
             ?: localSharePresenter
     }
 
+    val unitMarksSource = remember(context) {
+        EngineUnitMarksSource { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
+    }
+    val analyticsEvents = remember(context) {
+        { (context.applicationContext as? BayaanApplication)?.analyticsCoordinator?.events }
+    }
+
     val controller = remember(
         verseKey,
         selectionVerseKeys,
@@ -253,6 +260,8 @@ fun VerseActionsSheet(
                 wordStudyOnly = wordStudyOnly,
                 repository = repository,
                 gateway = studyGateway,
+                analytics = analyticsEvents,
+                unitMarksSource = unitMarksSource,
             )
         } else {
             VerseStudyStateController(
@@ -265,6 +274,8 @@ fun VerseActionsSheet(
                 initialScreen = initialScreen,
                 wordStudyOnly = wordStudyOnly,
                 repository = repository,
+                analytics = analyticsEvents,
+                unitMarksSource = unitMarksSource,
             )
         }
     }
@@ -272,6 +283,12 @@ fun VerseActionsSheet(
 
     DisposableEffect(controller) {
         onDispose { controller.cancelAll() }
+    }
+
+    val viewedTranslation = studyState.selectedTranslationIds.firstOrNull()
+        .takeIf { studyState.activeScreen == VerseSheetScreen.TRANSLATION }
+    LaunchedEffect(controller, viewedTranslation) {
+        if (viewedTranslation != null) controller.trackTranslationViewed()
     }
 
     // Lightweight Hub load on verse/script/rewayah/language change
@@ -522,8 +539,11 @@ fun VerseActionsSheet(
                                         palette = palette,
                                         onSelectColor = { hex ->
                                             scope.launch {
-                                                controller.setHighlightColor(hex)
-                                                onDismiss()
+                                                if (controller.setHighlightColor(hex)) {
+                                                    onDismiss()
+                                                } else {
+                                                    context.showNothingSaved(strings)
+                                                }
                                             }
                                         },
                                         onRemoveHighlight = { id ->
@@ -536,7 +556,6 @@ fun VerseActionsSheet(
 
                                     VerseSheetScreen.NOTE -> PersonalNoteSubScreen(
                                         noteDraft = studyState.noteDraft,
-                                        hasExisting = studyState.existingNote != null,
                                         rangeLabel = if (studyState.isRange) rangeLabel else null,
                                         palette = palette,
                                         onDraftChange = controller::updateNoteDraft,
@@ -545,21 +564,8 @@ fun VerseActionsSheet(
                                                 if (controller.saveNote() != null) {
                                                     onDismiss()
                                                 } else {
-                                                    Toast.makeText(
-                                                        context,
-                                                        strings.get(
-                                                            "sheets:selectionFailure.nothingDoneRetry.saved",
-                                                            "Nothing was saved. Please try again.",
-                                                        ),
-                                                        Toast.LENGTH_LONG,
-                                                    ).show()
+                                                    context.showNothingSaved(strings)
                                                 }
-                                            }
-                                        },
-                                        onDelete = {
-                                            scope.launch {
-                                                controller.deleteNote()
-                                                onDismiss()
                                             }
                                         },
                                     )
@@ -960,6 +966,8 @@ fun VerseActionsSheet(
                 scrimAlpha = 0.50f,
                 sheetState = sheetState,
                 isTabletOverride = true,
+                // The tablet card is its own window: without this the keyboard covers Save.
+                modifier = Modifier.imePadding(),
             ) {
                 // Exact Android Back-button stepping inside the tablet AdaptiveActionSheet window:
                 // Child BackHandler runs LIFO before AdaptiveActionSheet's outer BackHandler,
@@ -1205,11 +1213,7 @@ private fun VerseActionsHub(
             )
             VerseCardDivider(palette)
             VerseActionRow(
-                label = if (studyState.existingNote != null) {
-                    strings.get("sheets:note.editTitleWithoutRef", "Edit Note")
-                } else {
-                    strings.get("sheets:verseActions.addNote", "Add Note")
-                },
+                label = strings.get("sheets:verseActions.addNote", "Add Note"),
                 palette = palette,
                 leadingIcon = {
                     Icon(
@@ -1867,12 +1871,10 @@ private fun HighlightSubScreen(
 @Composable
 private fun PersonalNoteSubScreen(
     noteDraft: String,
-    hasExisting: Boolean,
     rangeLabel: String?,
     palette: StudyPalette,
     onDraftChange: (String) -> Unit,
     onSave: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
     val focusRequester = remember { FocusRequester() }
@@ -1915,48 +1917,20 @@ private fun PersonalNoteSubScreen(
                 .focusRequester(focusRequester),
         )
 
-        Row(
+        Button(
+            onClick = onSave,
+            enabled = noteDraft.isNotBlank(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accent,
+                contentColor = palette.onAccent,
+            ),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(
-                onClick = onSave,
-                enabled = noteDraft.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent,
-                ),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = if (hasExisting) {
-                        strings.get("sheets:note.update", "Update Note")
-                    } else {
-                        strings.get("sheets:note.save", "Save Note")
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (hasExisting) {
-                OutlinedButton(
-                    onClick = onDelete,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, palette.destructive.copy(alpha = 0.4f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = strings.get("sheets:note.delete", "Delete Note"),
-                        tint = palette.destructive,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = strings.get("common:actions.delete", "Delete"),
-                        color = palette.destructive,
-                    )
-                }
-            }
+            Text(
+                text = strings.get("sheets:note.save", "Save Note"),
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -2048,6 +2022,14 @@ private fun VerseStepperFooter(
 /** The light tap RN gives on every action of the menu. */
 private fun View.lightTap() {
     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+private fun Context.showNothingSaved(strings: BayaanStrings) {
+    Toast.makeText(
+        this,
+        strings.get("sheets:selectionFailure.nothingDoneRetry.saved", "Nothing was saved. Please try again."),
+        Toast.LENGTH_LONG,
+    ).show()
 }
 
 /** Says why nothing was [done] ("copied" or "shared"). */

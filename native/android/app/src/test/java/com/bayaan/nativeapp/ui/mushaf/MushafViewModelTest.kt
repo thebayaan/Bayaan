@@ -11,6 +11,7 @@ import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
 import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.MiniPlayerState
+import com.bayaan.nativeapp.core.MushafPlaybackError
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -28,6 +29,7 @@ import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.media.MushafPlayerPreferences
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -1037,36 +1039,85 @@ class MushafViewModelTest {
     )
 
     @Test
-    fun playbackFailuresAreShownInTheReader() = withPlayback("failures") { _, viewModel, bridge ->
+    fun playbackFailuresAreShownInTheReader() = withPlayback("failures") { session, viewModel, bridge ->
+        fun message(error: MushafPlaybackError) = session.repository
+            .localizedString("reader", error.messageKey.substringAfter(':'), error.name)
+
         viewModel.playMushafFromVerse(VerseKey(2, 255))
         advanceUntilIdle()
         bridge.playMushaf(VerseKey(2, 255), status = PlaybackStatus.LOADING)
         advanceUntilIdle()
         assertNull(viewModel.uiState.value.toast)
-        bridge.uiState.value = PlayerUiState(playbackFailureNotice = failureNotice(1L))
-        advanceUntilIdle()
-        assertEquals("reader:playback.timestampsLoadFailed", viewModel.uiState.value.toast?.i18nKey)
 
-        viewModel.dismissToast()
-        bridge.playMushaf(VerseKey(2, 255))
-        advanceUntilIdle()
-        bridge.uiState.value = PlayerUiState(playbackFailureNotice = failureNotice(2L))
-        advanceUntilIdle()
-        assertEquals("reader:playback.audioLoadFailed", viewModel.uiState.value.toast?.i18nKey)
-
-        // Repeat on a surah without verse tracking: Rust refuses twice with the same message.
-        repeat(2) { attempt ->
+        // A load failure may clear on another try: a notice naming it, and no bar in place of Play.
+        for (error in listOf(MushafPlaybackError.TIMESTAMPS_LOAD_FAILED, MushafPlaybackError.AUDIO_LOAD_FAILED)) {
             viewModel.dismissToast()
-            viewModel.configureAbRepeat(VerseKey(2, 255))
+            bridge.uiState.value = PlayerUiState(playbackFailureNotice = failureNotice(1L), mushafPlaybackError = error)
             advanceUntilIdle()
-            bridge.uiState.value = PlayerUiState(errorMessage = "refused", transitionSeq = attempt + 1L)
-            advanceUntilIdle()
-            assertEquals("reader:playback.verseTimingUnavailable", viewModel.uiState.value.playbackError?.i18nKey)
-            assertNull("The player bar keeps this one, with another reciter to try", viewModel.uiState.value.toast)
-            viewModel.stopPlayback()
+            val toast = viewModel.uiState.value.toast
+            assertEquals("reader:playback.unavailable", toast?.i18nKey)
+            assertEquals(message(error), toast?.subtitle)
             assertNull(viewModel.uiState.value.playbackError)
+            bridge.uiState.value = PlayerUiState()
+            advanceUntilIdle()
         }
+
+        // Only another reciter helps with these, even with the player's failure notice alongside.
+        for (error in listOf(MushafPlaybackError.TIMESTAMPS_UNAVAILABLE, MushafPlaybackError.VERSE_TIMING_UNAVAILABLE)) {
+            viewModel.dismissToast()
+            bridge.uiState.value = PlayerUiState(playbackFailureNotice = failureNotice(2L), errorMessage = "refused")
+            advanceUntilIdle()
+            bridge.uiState.value = bridge.uiState.value.copy(mushafPlaybackError = error)
+            advanceUntilIdle()
+            assertEquals(error.messageKey, viewModel.uiState.value.playbackError?.i18nKey)
+            assertNull("The player bar says it, with another reciter to try", viewModel.uiState.value.toast)
+
+            bridge.commands.clear()
+            viewModel.onAudioOptionsOpened()
+            assertNull(viewModel.uiState.value.playbackError)
+            assertEquals(listOf<AudioCommand>(AudioCommand.DismissPlaybackFailure), bridge.commands)
+            bridge.uiState.value = PlayerUiState()
+            advanceUntilIdle()
+        }
+
+        // Another source's failure.
+        viewModel.dismissToast()
+        bridge.uiState.value = PlayerUiState(playbackFailureNotice = failureNotice(3L))
+        advanceUntilIdle()
+        assertEquals("player:playback.failedTitle", viewModel.uiState.value.toast?.i18nKey)
     }
+
+    @Test
+    fun aRefusalFromBeforeTheReaderOpenedStaysOnTheBar() = withPlayback(
+        name = "old_refusal",
+        bridge = RecordingPlayerBridge().apply {
+            uiState.value = PlayerUiState(mushafPlaybackError = MushafPlaybackError.TIMESTAMPS_UNAVAILABLE)
+        },
+    ) { _, viewModel, _ ->
+        assertEquals("reader:playback.timestampsUnavailable", viewModel.uiState.value.playbackError?.i18nKey)
+    }
+
+    @Test
+    fun choicesMadeInTheReaderAreTheOnesTheMushafPlayerStartsWith() =
+        withPlayback("shared_choices") { session, viewModel, bridge ->
+            val other = session.repository.getReciters().flatMap { it.rewayat }.first {
+                it.id != viewModel.uiState.value.mushafRewayatId && it.serverUrl.isNotBlank() && 2 in it.surahList
+            }
+            viewModel.selectReciter(other.id)
+            viewModel.setPlaybackRate(1.5f)
+            advanceUntilIdle()
+            assertTrue(bridge.commands.isEmpty())
+
+            val chosen = MushafPlayerPreferences.load(session.repository)
+            assertEquals(other.id, chosen.rewayatId)
+            assertEquals(1.5f, chosen.rate)
+
+            viewModel.playSelectedRange(VerseKey(2, 1), VerseKey(2, 5), 3, 2)
+            advanceUntilIdle()
+            val counted = MushafPlayerPreferences.load(session.repository)
+            assertEquals(3, counted.verseRepeatCount)
+            assertEquals(2, counted.rangeRepeatCount)
+        }
 
     @Test
     fun aSkippedStartVerseIsAnnounced() = withPlayback("untracked") { _, viewModel, bridge ->

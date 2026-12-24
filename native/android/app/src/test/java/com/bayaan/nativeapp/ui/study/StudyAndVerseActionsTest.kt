@@ -356,14 +356,17 @@ class StudyAndVerseActionsTest {
                 controller.clearHighlight(savedHl?.id)
                 assertNull(repo.observeHighlights().first().firstOrNull { it.verseKey == VerseKey(1, 3) })
 
-                // 3. Personal Note save, update, delete in Rust UserDb
+                // 3. Personal Note added in Rust UserDb
+                // @ai-start
                 controller.updateNoteDraft("Tadabbur reflection on Al-Fatihah 1:3")
                 val note = controller.saveNote(tags = listOf("Tadabbur"))
                 assertNotNull(note)
-                assertEquals("Tadabbur reflection on Al-Fatihah 1:3", controller.state.value.existingNote?.body)
-                controller.deleteNote()
-                assertNull(controller.state.value.existingNote)
-                assertEquals("", controller.state.value.noteDraft)
+                assertEquals(
+                    "Tadabbur reflection on Al-Fatihah 1:3",
+                    repo.observeNotes().first().single { it.id == note?.id }.body,
+                )
+                repo.deleteNote(requireNotNull(note).id)
+                // @ai-end
 
                 // 4. Copy presets via Rust shareFormatCitation + ShareCardPresentationRequest seam
                 // @ai-start

@@ -213,7 +213,8 @@ extension BayaanAudioPlayer {
                 "This reciter's timings for this surah can't be matched to its verses.",
                 "لا يمكن مطابقة توقيت هذا القارئ لهذه السورة مع آياتها."
             )
-        } else if failedTimestampsRequest != nil && catalogueHasTimings(for: track) {
+        } else if failedTimestampsRequest != nil,
+                  catalogueHasTimings(reciterId: track.reciterId, rewayatId: track.rewayahId, surah: surah) {
             text(
                 "reader:playback.timestampsLoadFailed",
                 "Couldn't load the verse timings. Check your internet connection and try again.",
@@ -238,10 +239,9 @@ extension BayaanAudioPlayer {
     }
 
     /// `false` only when the catalogue says the reciter has no timing for the surah.
-    private func catalogueHasTimings(for track: AudioTrack) -> Bool {
-        guard let reciterId = track.reciterId,
-              let stream = (try? engine.reciter(id: reciterId))?.rewayat.first(where: { $0.id == track.rewayahId }),
-              let surah = track.surah
+    func catalogueHasTimings(reciterId: String?, rewayatId: String?, surah: UInt16) -> Bool {
+        guard let reciterId,
+              let stream = (try? engine.reciter(id: reciterId))?.rewayat.first(where: { $0.id == rewayatId })
         else { return true }
         return stream.hasTimestamps
             && (stream.timestampsSurahList.isEmpty || stream.timestampsSurahList.contains(surah))

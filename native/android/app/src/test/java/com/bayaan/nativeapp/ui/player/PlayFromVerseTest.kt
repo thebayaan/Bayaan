@@ -28,6 +28,7 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.TimingLoadStatus
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.appSettingsPatch
@@ -72,6 +73,7 @@ class PlayFromVerseTest {
     private val actions = PlayerActions(
         onSeekTo = { heard += "seek $it" },
         onSeekToAyah = { heard += "ayah $it" },
+        onPlayFromAyah = { heard += "play from $it" },
         onDispatch = { if (it == AudioCommand.Play) heard += "play" },
     )
 
@@ -201,7 +203,8 @@ class PlayFromVerseTest {
         }
         openVerse("112:2")
         choose("Play from Here")
-        assertEquals(listOf("ayah 2", "play"), heard)
+        // One command: the controller starts the player only if it finds the verse.
+        assertEquals(listOf("play from 2"), heard)
     }
 
     @Test
@@ -214,6 +217,20 @@ class PlayFromVerseTest {
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.onNodeWithText("Verse-by-verse playback is not supported", substring = true).assertIsDisplayed()
         assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test
+    fun aSurahWithUnknownNumberingSaysItsVersesCannotBeTracked() = withSession { session ->
+        var current by mutableStateOf(state(112, "hafs", PlaybackStatus.PLAYING, hasTimings = false))
+        show(session, session.repository) { FullPlayerSheet(current, actions, onDismiss = {}) }
+        // Timings that are still loading are not a failure.
+        composeRule.onNodeWithText("Verse tracking unavailable").assertDoesNotExist()
+        current = current.copy(
+            timingLoadStatus = TimingLoadStatus.READY,
+            timingNumberingMode = FfiTimingNumberingMode.DISABLED,
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Verse tracking unavailable").assertExists()
     }
 
     @Test

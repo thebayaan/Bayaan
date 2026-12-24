@@ -130,6 +130,7 @@ fun QcfPageCanvas(
     val themeZebraVerses = annotations.themeZebraVerses
     val bookmarkedVerses = annotations.bookmarkedVerses
     val highlightsByVerse = annotations.highlightsByVerse
+    val unitMarks = annotations.unitMarks
     val selectedVerseKeys = annotations.selectedVerseKeys
     val selectedWordIds = annotations.selectedWordIds
     val playingWordIds = annotations.playingWordIds
@@ -192,6 +193,12 @@ fun QcfPageCanvas(
     val activeVerseArgb = themeSpec.activeVerseFill.toArgb()
     val searchFlashArgb = themeSpec.searchFlashFill.toArgb()
     val selectedVerseArgb = themeSpec.selectedVerseFill.toArgb()
+
+    val unitHighlightColors = remember(unitMarks) {
+        unitMarks?.highlightByWordId.orEmpty().mapValues { (_, highlight) ->
+            MushafVisualTokens.resolveHighlightTint(highlight.colorHex).toArgb()
+        }
+    }
 
     // Pre-resolve highlight colors outside Canvas.onDraw (zero per-frame string allocations)
     val resolvedHighlightColors = remember(highlightsByVerse) {
@@ -257,10 +264,11 @@ fun QcfPageCanvas(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value.coerceAtLeast(1f)
         val heightDp = maxHeight.value.coerceAtLeast(1f)
-        val padHDp = 8f
-        val padTopDp = if (continuous) 0f else 6f
-        val padBottomDp = if (continuous) 0f else 6f
-        val contentWidthDp = (widthDp - padHDp * 2f).coerceAtLeast(1f)
+        val box = qcfContentBox(widthDp)
+        val padHDp = box.leftDp
+        val padTopDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
+        val padBottomDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
+        val contentWidthDp = box.widthDp
         val contentHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
         val baseLineHeightDp = contentHeightDp / (if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE)
 
@@ -323,8 +331,8 @@ fun QcfPageCanvas(
                             prepareQcfPage(
                                 qcfPage = qcfPage,
                                 placedLines = placed,
-                                contentLeftPx = padHDp * density,
-                                contentWidthPx = contentWidthDp * density,
+                                lineLeftPx = MUSHAF_CANVAS_PAD_H_DP * density,
+                                lineWidthPx = box.lineWidthDp * density,
                                 density = density,
                                 primaryTypeface = loadResult.primary.typeface,
                             )
@@ -344,10 +352,7 @@ fun QcfPageCanvas(
         }
 
         val highlightRadiusPx = 4f * density
-        val highlightPadXPx = 2f * density
-        val strokeWidthPx = arabicTextWeight.strokeDp * density
         val isColorColrFont = primaryVariant != QcfFontVariant.V4_MONO
-        val boldOffsetPx = strokeWidthPx * 0.55f
         val a11yDescription = remember(pageNumber, decorations, strings) {
             pageContentDescription(pageNumber, decorations, strings)
         }
@@ -446,8 +451,8 @@ fun QcfPageCanvas(
                                 surahNumber = line.surahNumber,
                                 yTopPx = line.yTopPx,
                                 lineHeightPx = line.heightPx,
-                                xOriginPx = prepared.contentLeftPx,
-                                pageWidthPx = prepared.contentWidthPx,
+                                xOriginPx = prepared.lineLeftPx,
+                                pageWidthPx = prepared.lineWidthPx,
                                 hasLineAbove = line.lineNumber > 1,
                                 density = density,
                                 ornamentTypeface = ornamentTypeface,
@@ -469,7 +474,8 @@ fun QcfPageCanvas(
                     for (idx in prepared.lines.indices) {
                         val line = prepared.lines[idx]
                         if (line.lineType == FfiQcfLineType.BASMALLAH) {
-                            val textSize = prepared.contentWidthPx * BASMALA_SIZE_TO_WIDTH
+                            // Sized from the content box the line sits in, margins included.
+                            val textSize = prepared.lineWidthPx / QCF_LINE_WIDTH_RATIO * BASMALA_SIZE_TO_WIDTH
                             basmalaPaint.textSize = textSize
                             basmalaPaint.getFontMetrics(scratchFontMetrics)
                             sizes[idx] = textSize
@@ -524,24 +530,26 @@ fun QcfPageCanvas(
                         // 1. Continuous merged per-line highlight bands (r = 4dp; zero per-frame allocs)
                         for (i in prepared.lines.indices) {
                             val line = prepared.lines[i]
+                            val band = highlightBand(line.yTopPx, line.heightPx, QCF_BAND_INSET)
+                            val bandTop = band.start
+                            val bandBottom = band.endInclusive
+                            val highlightPadXPx = QCF_BAND_SIDE_PAD_EM * line.fontSizePx
                             if (line.lineType == FfiQcfLineType.BASMALLAH &&
                                 playingBasmalaSurah != null &&
                                 line.surahNumber == playingBasmalaSurah
                             ) {
                                 fillPaint.color = activeVerseArgb
                                 scratchRectF.set(
-                                    prepared.contentLeftPx,
-                                    line.yTopPx + line.heightPx * 0.10f,
-                                    prepared.contentLeftPx + prepared.contentWidthPx,
-                                    line.yTopPx + line.heightPx * 0.90f,
+                                    prepared.lineLeftPx,
+                                    bandTop,
+                                    prepared.lineLeftPx + prepared.lineWidthPx,
+                                    bandBottom,
                                 )
                                 canvas.drawRoundRect(scratchRectF, highlightRadiusPx, highlightRadiusPx, fillPaint)
                             }
                             if (line.lineType != FfiQcfLineType.AYAH) continue
                             val words = line.words
                             if (words.isEmpty()) continue
-                            val bandTop = line.yTopPx + line.heightPx * 0.10f
-                            val bandBottom = bandTop + line.heightPx * 0.80f
 
                             if (pageRecitation != null) {
                                 drawMergedQcfBands(
@@ -585,10 +593,14 @@ fun QcfPageCanvas(
                                     when {
                                         isSelected -> selectedVerseArgb
                                         isPlaying -> activeVerseArgb
-                                        else -> resolvedHighlightColors[w.verseKey] ?: when (w.verseKey) {
-                                            in bookmarkedVerses -> bookmarkArgb
-                                            in themeZebraVerses -> themeZebraArgb
-                                            else -> 0
+                                        else -> {
+                                            val highlight = if (unitMarks != null) unitHighlightColors[w.wordId] else resolvedHighlightColors[w.verseKey]
+                                            val isBookmarked = unitMarks?.bookmarkedWordIds?.contains(w.wordId) ?: (w.verseKey in bookmarkedVerses)
+                                            highlight ?: when {
+                                                isBookmarked -> bookmarkArgb
+                                                w.verseKey in themeZebraVerses -> themeZebraArgb
+                                                else -> 0
+                                            }
                                         }
                                     }
                                 }
@@ -677,6 +689,8 @@ fun QcfPageCanvas(
                                         basmalaPaint.typeface = resolvedBasmalaTypeface
                                         basmalaPaint.color = defaultTextArgb
                                         basmalaPaint.textSize = basmalaSizes[i]
+                                        val strokeWidthPx =
+                                            mushafStrokeWidthPx(arabicTextWeight, basmalaSizes[i], density)
                                         if (strokeWidthPx > 0f) {
                                             basmalaPaint.style = Paint.Style.FILL_AND_STROKE
                                             basmalaPaint.strokeWidth = strokeWidthPx
@@ -687,7 +701,7 @@ fun QcfPageCanvas(
                                         drawBasmala(
                                             canvas = canvas,
                                             text = basmalaText,
-                                            centerX = prepared.contentLeftPx + prepared.contentWidthPx * 0.5f,
+                                            centerX = prepared.lineLeftPx + prepared.lineWidthPx * 0.5f,
                                             baseline = basmalaBaselines[i],
                                             top = line.yTopPx - line.heightPx,
                                             bottom = line.yTopPx + line.heightPx * 2f,
@@ -700,6 +714,9 @@ fun QcfPageCanvas(
 
                                 FfiQcfLineType.AYAH -> {
                                     qcfPaint.textSize = line.fontSizePx
+                                    val strokeWidthPx =
+                                        mushafStrokeWidthPx(arabicTextWeight, line.fontSizePx, density)
+                                    val boldOffsetPx = strokeWidthPx * 0.55f
                                     val words = line.words
                                     for (wIdx in words.indices) {
                                         val word = words[wIdx]
@@ -763,7 +780,7 @@ fun QcfPageCanvas(
                                 drawRecitationMarks(
                                     canvas = canvas,
                                     line = prepared.lines[i],
-                                    maxRightPx = prepared.contentLeftPx + prepared.contentWidthPx,
+                                    maxRightPx = prepared.lineLeftPx + prepared.lineWidthPx,
                                     recitation = pageRecitation,
                                     density = density,
                                     paint = fillPaint,
@@ -775,6 +792,31 @@ fun QcfPageCanvas(
             }
         }
     }
+}
+
+/** Share of the content box that Rust's line takes (`QCFPageLayout.ts:QCF_LINE_WIDTH_RATIO`). */
+private const val QCF_LINE_WIDTH_RATIO = 1f - (2f * 400f) / 17000f
+
+/** Highlight bands, as shares of the slot and of the font size (`qcfDrawing.ts`). */
+private const val QCF_BAND_INSET = 0.04f
+private const val QCF_BAND_SIDE_PAD_EM = 0.06f
+
+/** The box handed to Rust's layout, in dp from the canvas' left edge, and the line it makes. */
+internal data class QcfContentBox(val leftDp: Float, val widthDp: Float, val lineWidthDp: Float)
+
+/**
+ * The content box of a canvas [canvasWidthDp] wide whose line covers the same block as a
+ * DigitalKhatt line, so that switching fonts keeps the text in place. Rust takes its margins
+ * inside the box, so the box starts a little outside the canvas.
+ */
+internal fun qcfContentBox(canvasWidthDp: Float): QcfContentBox {
+    val lineWidth = (canvasWidthDp - MUSHAF_CANVAS_PAD_H_DP * 2f).coerceAtLeast(1f)
+    val width = lineWidth / QCF_LINE_WIDTH_RATIO
+    return QcfContentBox(
+        leftDp = MUSHAF_CANVAS_PAD_H_DP - (width - lineWidth) * 0.5f,
+        widthDp = width,
+        lineWidthDp = lineWidth,
+    )
 }
 
 /** Size of the surah-opening basmala as a share of the page width, as on DigitalKhatt pages. */
@@ -863,7 +905,7 @@ private fun drawRecitationMarks(
     density: Float,
     paint: Paint,
 ) {
-    val bottom = line.yTopPx + line.heightPx * 0.90f
+    val bottom = highlightBand(line.yTopPx, line.heightPx, QCF_BAND_INSET).endInclusive
     for (i in line.words.indices) {
         val word = line.words[i]
         val right = word.xPx + word.widthPx
@@ -921,8 +963,8 @@ private class PreparedQcfLine(
 
 @Immutable
 private class PreparedQcfPage(
-    val contentLeftPx: Float,
-    val contentWidthPx: Float,
+    val lineLeftPx: Float,
+    val lineWidthPx: Float,
     val primaryTypeface: AndroidTypeface,
     val lines: List<PreparedQcfLine>,
 )
@@ -930,8 +972,8 @@ private class PreparedQcfPage(
 private fun prepareQcfPage(
     qcfPage: FfiQcfPage,
     placedLines: List<FfiQcfPlacedLine>,
-    contentLeftPx: Float,
-    contentWidthPx: Float,
+    lineLeftPx: Float,
+    lineWidthPx: Float,
     density: Float,
     primaryTypeface: AndroidTypeface,
 ): PreparedQcfPage {
@@ -978,8 +1020,8 @@ private fun prepareQcfPage(
         )
     }
     return PreparedQcfPage(
-        contentLeftPx = contentLeftPx,
-        contentWidthPx = contentWidthPx,
+        lineLeftPx = lineLeftPx,
+        lineWidthPx = lineWidthPx,
         primaryTypeface = primaryTypeface,
         lines = linesOut,
     )
