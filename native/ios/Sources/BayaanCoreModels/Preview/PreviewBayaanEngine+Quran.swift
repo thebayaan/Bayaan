@@ -41,6 +41,26 @@ extension PreviewBayaanEngine {
         return madaniStarts[Int(juz - 1)]
     }
 
+    public func pageForHizb(hizb: UInt8, script: MushafScript) throws -> UInt16 {
+        guard (1...60).contains(hizb) else {
+            throw BayaanError.invalidArgument(message: "hizb must be 1..=60")
+        }
+        return try pageForJuz(juz: (hizb + 1) / 2, script: script)
+    }
+
+    public func parseNavigationCommandForRewayah(
+        input: String,
+        script: MushafScript?,
+        rewayah: RewayahId
+    ) -> RewayahNavigationCommand? {
+        guard rewayah == .hafs, let command = parseNavigationCommand(input: input, script: script) else {
+            return nil
+        }
+        var verse: RewayahVerseNumber?
+        if case let .verse(key) = command { verse = RewayahVerseNumber(surah: key.surah, ayah: key.ayah) }
+        return RewayahNavigationCommand(command: .navigate(command), rewayahVerse: verse)
+    }
+
     public func parseNavigationCommand(input: String, script: MushafScript?) -> NavigationCommand? {
         let trimmed = foldArabicDigits(input).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

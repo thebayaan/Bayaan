@@ -318,6 +318,8 @@ public struct CarSnapshotModel: Hashable, Codable, Sendable {
     public let surahsCount: UInt16
     public let surahArtworkBase: String
     public let topReciterId: String?
+    /// The rewayah of `topReciterId` that system playlists are listed and played in.
+    public let topRewayatId: String?
     public let homeSections: [CarSectionModel]
     public let libraryItems: [CarItemModel]
     public let lists: [CarListModel]
@@ -349,6 +351,7 @@ public struct CarSnapshotModel: Hashable, Codable, Sendable {
         surahsCount: UInt16,
         surahArtworkBase: String,
         topReciterId: String?,
+        topRewayatId: String? = nil,
         homeSections: [CarSectionModel],
         libraryItems: [CarItemModel],
         lists: [CarListModel],
@@ -379,6 +382,7 @@ public struct CarSnapshotModel: Hashable, Codable, Sendable {
         self.surahsCount = surahsCount
         self.surahArtworkBase = surahArtworkBase
         self.topReciterId = topReciterId
+        self.topRewayatId = topRewayatId
         self.homeSections = homeSections
         self.libraryItems = libraryItems
         self.lists = lists

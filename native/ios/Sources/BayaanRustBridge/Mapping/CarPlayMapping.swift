@@ -226,6 +226,7 @@ extension BayaanFFI.FfiCarSnapshot {
             surahsCount: surahsCount,
             surahArtworkBase: surahArtworkBase,
             topReciterId: topReciterId,
+            topRewayatId: topRewayatId,
             homeSections: homeSections.map { $0.toCoreModel() },
             libraryItems: libraryItems.map { $0.toCoreModel() },
             lists: lists.map { $0.toCoreModel() },

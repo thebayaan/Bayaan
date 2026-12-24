@@ -221,6 +221,12 @@ extension PreviewBayaanEngine {
         nil
     }
 
+    public func replaceRecitersFromApiPages(_ pages: [String]) throws -> UInt32 { 0 }
+
+    public func defaultReciter() throws -> CatalogReciter? { nil }
+
+    public func defaultReciterRewayatId(forSurah surah: UInt16, preferredRewayatId: String?) throws -> String? { nil }
+
     public func reciterBySlug(slug: String) throws -> CatalogReciter? {
         try listRecitersSortedByName(arabic: false).first(where: { $0.slug == slug || $0.id == slug })
     }

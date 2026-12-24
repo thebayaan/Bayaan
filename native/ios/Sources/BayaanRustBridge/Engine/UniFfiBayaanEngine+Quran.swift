@@ -32,20 +32,54 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func pageForHizb(hizb: UInt8, script: BayaanCoreModels.MushafScript) throws -> UInt16 {
+        try mapError {
+            try engine.pageForHizb(hizb: hizb, script: script.toFfi())
+        }
+    }
+
     public func parseNavigationCommand(
         input: String,
         script: BayaanCoreModels.MushafScript?
     ) -> BayaanCoreModels.NavigationCommand? {
-        guard let cmd = engine.parseNavigationCommand(input: input, script: script?.toFfi()) else {
+        guard let cmd = engine.parseNavigationCommand(input: input, script: script?.toFfi()),
+              case let .navigate(command) = Self.navigationCommand(cmd)
+        else {
             return nil
         }
-        switch cmd {
-        case let .verse(verseKey): return .verse(verseKey.toCoreModel())
-        case let .page(page): return .page(page)
-        case let .surah(surah): return .surah(surah)
-        case let .juz(juz): return .juz(juz)
-        case let .hizb(hizb): return .hizb(hizb)
-        case .ayahInCurrentSurah: return nil
+        return command
+    }
+
+    public func parseNavigationCommandForRewayah(
+        input: String,
+        script: BayaanCoreModels.MushafScript?,
+        rewayah: BayaanCoreModels.RewayahId
+    ) -> BayaanCoreModels.RewayahNavigationCommand? {
+        guard let parsed = engine.parseNavigationCommandForRewayah(
+            input: input,
+            script: script?.toFfi(),
+            rewayah: rewayah.toFfi()
+        ) else {
+            return nil
+        }
+        return BayaanCoreModels.RewayahNavigationCommand(
+            command: Self.navigationCommand(parsed.command),
+            rewayahVerse: parsed.rewayahVerse.map {
+                BayaanCoreModels.RewayahVerseNumber(surah: $0.surah, ayah: $0.ayah)
+            }
+        )
+    }
+
+    private static func navigationCommand(
+        _ command: BayaanFFI.FfiNavigationCommand
+    ) -> BayaanCoreModels.RewayahNavigationCommand.Command {
+        switch command {
+        case let .verse(verseKey): return .navigate(.verse(verseKey.toCoreModel()))
+        case let .page(page): return .navigate(.page(page))
+        case let .surah(surah): return .navigate(.surah(surah))
+        case let .juz(juz): return .navigate(.juz(juz))
+        case let .hizb(hizb): return .navigate(.hizb(hizb))
+        case let .ayahInCurrentSurah(ayah): return .ayahInCurrentSurah(ayah)
         }
     }
 

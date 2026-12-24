@@ -65,6 +65,23 @@ public protocol BayaanHomeBridge: AnyObject, Sendable {
     @discardableResult
     func removeListeningHistoryEntry(id: String) throws -> Bool
 
+    /// Recent reading places in the mushaf, the active one first.
+    func listRecentReads() throws -> [RecentReadModel]
+
+    /// Moves the active place; call when a page settles.
+    @discardableResult
+    func updateActiveRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws -> [RecentReadModel]
+
+    /// Starts a new place; call on a jump, and when the mushaf opens at a page.
+    @discardableResult
+    func startRecentRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws -> [RecentReadModel]
+
+    /// `index` is the entry's position in the unfiltered `listRecentReads()`.
+    @discardableResult
+    func resumeRecentRead(index: UInt32, nowMs: Int64) throws -> [RecentReadModel]
+
+    func clearRecentReads() throws
+
     func adhkarRestoreSession(
         _ session: AdhkarPlaybackSessionModel,
         tzOffsetSeconds: Int32,

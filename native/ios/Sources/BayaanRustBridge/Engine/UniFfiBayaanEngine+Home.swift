@@ -210,6 +210,49 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func listRecentReads() throws -> [BayaanCoreModels.RecentReadModel] {
+        try mapError { Self.recentReads(try rawEngine.listRecentReads()) }
+    }
+
+    @discardableResult
+    public func updateActiveRead(
+        surahId: UInt16,
+        page: UInt16,
+        nowMs: Int64
+    ) throws -> [BayaanCoreModels.RecentReadModel] {
+        try mapError {
+            Self.recentReads(try rawEngine.updateActiveRead(surahId: surahId, page: page, nowMs: nowMs))
+        }
+    }
+
+    @discardableResult
+    public func startRecentRead(
+        surahId: UInt16,
+        page: UInt16,
+        nowMs: Int64
+    ) throws -> [BayaanCoreModels.RecentReadModel] {
+        try mapError {
+            Self.recentReads(try rawEngine.startRecentRead(surahId: surahId, page: page, nowMs: nowMs))
+        }
+    }
+
+    @discardableResult
+    public func resumeRecentRead(index: UInt32, nowMs: Int64) throws -> [BayaanCoreModels.RecentReadModel] {
+        try mapError { Self.recentReads(try rawEngine.resumeRecentRead(index: index, nowMs: nowMs)) }
+    }
+
+    public func clearRecentReads() throws {
+        try mapError { try rawEngine.clearRecentReads() }
+    }
+
+    private static func recentReads(
+        _ reads: [BayaanFFI.FfiRecentRead]
+    ) -> [BayaanCoreModels.RecentReadModel] {
+        reads.map {
+            BayaanCoreModels.RecentReadModel(surahId: $0.surahId, page: $0.page, timestampMs: $0.timestampMs)
+        }
+    }
+
     public func adhkarRestoreSession(
         _ session: BayaanCoreModels.AdhkarPlaybackSessionModel,
         tzOffsetSeconds: Int32,

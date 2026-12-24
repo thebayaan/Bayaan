@@ -937,6 +937,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_func_hifz_mushaf_word_position(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_func_list_share_reading_themes(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_func_plan_share_card(
@@ -1135,6 +1137,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_unit_annotations_for_surah(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight(
@@ -1238,6 +1242,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reciter_rewayat_id_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_default_reciter(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_rewayat_id_for_surah(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue(
     ): Int
@@ -1761,11 +1771,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_hizb(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command_for_rewayah(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_definitions(
     ): Int
@@ -1780,6 +1794,16 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_surahs(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recent_reads(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_recent_reads(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resume_recent_read(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_start_recent_read(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_update_active_read(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recitation_history(
     ): Int
@@ -1968,6 +1992,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_allah_name_highlight_enabled(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah(
     ): Int
@@ -2632,6 +2658,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(`ptr`: Long,`surahNumber`: Short,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`userRecitationId`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_unit_annotations_for_surah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(`ptr`: Long,`id`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,`updatedAtMs`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(`ptr`: Long,`highlight`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -2735,6 +2763,12 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(`ptr`: Long,`query`: RustBuffer.ByValue,`artistHint`: RustBuffer.ByValue,`wantsPlaylist`: Byte,`shuffle`: Byte,`maxResults`: Int,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_default_reciter_rewayat_id_for_surah(`ptr`: Long,`surah`: Short,`preferredRewayatId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_default_reciter(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_widget_rewayat_id_for_surah(`ptr`: Long,`surah`: Short,`reciterId`: RustBuffer.ByValue,`hasAyah`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3258,11 +3292,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_page_bounds(`ptr`: Long,`script`: RustBufferMushafScript.ByValue,`page`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_page_for_hizb(`ptr`: Long,`hizb`: Byte,`script`: RustBufferMushafScript.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_page_for_juz(`ptr`: Long,`juz`: Byte,`script`: RustBufferMushafScript.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_page_for_verse(`ptr`: Long,`script`: RustBufferMushafScript.ByValue,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_navigation_command(`ptr`: Long,`input`: RustBuffer.ByValue,`script`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_navigation_command_for_rewayah(`ptr`: Long,`input`: RustBuffer.ByValue,`script`: RustBuffer.ByValue,`rewayah`: RustBufferRewayahId.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_definitions(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3277,6 +3315,16 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_surahs(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tajweed_rule_definitions(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_recent_reads(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_recent_reads(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resume_recent_read(`ptr`: Long,`index`: Int,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_start_recent_read(`ptr`: Long,`surahId`: Short,`page`: Short,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_update_active_read(`ptr`: Long,`surahId`: Short,`page`: Short,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_recitation_history(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -3465,6 +3513,8 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(`ptr`: Long,`codes`: RustBuffer.ByValue,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(`ptr`: Long,`code`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_allah_name_highlight_enabled(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3974,6 +4024,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_fn_func_hifz_mark_at_char(`spans`: RustBuffer.ByValue,`charIndex`: Int,`marks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_func_hifz_mushaf_word_position(`surah`: Short,`ayah`: Short,`word`: Short,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_bayaan_ffi_fn_func_list_share_reading_themes(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_func_plan_share_card(`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -4179,6 +4231,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() and 0xFFFF) != 12616) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_func_hifz_mushaf_word_position() and 0xFFFF) != 49504) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() and 0xFFFF) != 26585) {
@@ -4478,6 +4533,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() and 0xFFFF) != 61614) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_unit_annotations_for_surah() and 0xFFFF) != 37563) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() and 0xFFFF) != 49919) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -4632,6 +4690,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() and 0xFFFF) != 48682) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reciter_rewayat_id_for_surah() and 0xFFFF) != 46914) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_default_reciter() and 0xFFFF) != 10182) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_rewayat_id_for_surah() and 0xFFFF) != 32719) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() and 0xFFFF) != 28234) {
@@ -5417,6 +5484,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() and 0xFFFF) != 15182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_hizb() and 0xFFFF) != 36572) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() and 0xFFFF) != 37567) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -5424,6 +5494,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() and 0xFFFF) != 14219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command_for_rewayah() and 0xFFFF) != 6609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_definitions() and 0xFFFF) != 48975) {
@@ -5445,6 +5518,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() and 0xFFFF) != 5792) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recent_reads() and 0xFFFF) != 17379) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_recent_reads() and 0xFFFF) != 15409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resume_recent_read() and 0xFFFF) != 13488) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_start_recent_read() and 0xFFFF) != 1142) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_active_read() and 0xFFFF) != 7) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recitation_history() and 0xFFFF) != 59230) {
@@ -5727,6 +5815,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() and 0xFFFF) != 32512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_allah_name_highlight_enabled() and 0xFFFF) != 28914) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() and 0xFFFF) != 14783) {
@@ -6233,7 +6324,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() and 0xFFFF) != 25486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() and 0xFFFF) != 20951) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() and 0xFFFF) != 46576) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() and 0xFFFF) != 59797) {
@@ -6251,7 +6342,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 54834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 53970) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 24867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 57742) {
@@ -6419,7 +6510,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() and 0xFFFF) != 15669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() and 0xFFFF) != 15895) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() and 0xFFFF) != 27128) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() and 0xFFFF) != 10888) {
@@ -7430,6 +7521,12 @@ public interface BayaanEngineInterface {
     fun `toggleLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?, `nowMs`: kotlin.Long): kotlin.Boolean
     
     /**
+     * Marks of each verse of `surah` in `rewayah`'s own numbering, for the page tint and the
+     * verse sheet. Only marked verses are returned, in reading order.
+     */
+    fun `unitAnnotationsForSurah`(`rewayah`: RewayahId, `surah`: kotlin.UShort): List<FfiUnitAnnotationMarks>
+    
+    /**
      * Updates a note's text content and `updated_at_ms`.
      */
     fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean
@@ -7706,6 +7803,30 @@ public interface BayaanEngineInterface {
      * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
      */
     fun `carVoiceSearch`(`query`: kotlin.String?, `artistHint`: kotlin.String?, `wantsPlaylist`: kotlin.Boolean, `shuffle`: kotlin.Boolean, `maxResults`: kotlin.UInt, `time`: FfiLocalTimeContext): List<FfiCarVoiceMatch>
+    
+    /**
+     * The rewayah in which "Use Default Reciter" plays `surah`: `preferred_rewayat_id`, the one
+     * last chosen for this reciter, when it has the surah, else the first that has it, Hafs first
+     * (`hooks/useReciterSelection.ts`). `None` when the default reciter has not recorded the
+     * surah: open the reciter list then.
+     */
+    fun `defaultReciterRewayatIdForSurah`(`surah`: kotlin.UShort, `preferredRewayatId`: kotlin.String? = null): kotlin.String?
+    
+    /**
+     * The default reciter: the one picked in Settings, else Mishary Alafasi, else the first with
+     * a Hafs recording (`store/reciterStore.ts` `resolveDefaultReciter`). `None` only while the
+     * catalogue is empty.
+     */
+    fun `getDefaultReciter`(): FfiCatalogReciter?
+    
+    /**
+     * The rewayah that a widget command without one plays, or `None` when the reciter is unknown
+     * or has not recorded `surah` (`services/widgets/handleWidgetCommand.ts` `rewayatForSurah`).
+     *
+     * Leave `reciter_id` out when the command names no reciter: it means the default one. Set
+     * `has_ayah` when the command starts at a verse, whose number is a Hafs one.
+     */
+    fun `widgetRewayatIdForSurah`(`surah`: kotlin.UShort, `reciterId`: kotlin.String? = null, `hasAyah`: kotlin.Boolean = false): kotlin.String?
     
     /**
      * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
@@ -9015,6 +9136,11 @@ public interface BayaanEngineInterface {
     fun `pageBounds`(`script`: MushafScript, `page`: kotlin.UShort): FfiPageBounds
     
     /**
+     * Resolves the starting Mushaf page for `hizb` (`1..=60`) in `script`.
+     */
+    fun `pageForHizb`(`hizb`: kotlin.UByte, `script`: MushafScript): kotlin.UShort
+    
+    /**
      * Resolves the starting Mushaf page for `juz` (`1..=30`) in `script`.
      */
     fun `pageForJuz`(`juz`: kotlin.UByte, `script`: MushafScript): kotlin.UShort
@@ -9032,6 +9158,16 @@ public interface BayaanEngineInterface {
      * Parses free-form multi-language Mushaf navigation input.
      */
     fun `parseNavigationCommand`(`input`: kotlin.String, `script`: MushafScript?): FfiNavigationCommand?
+    
+    /**
+     * [`Self::parse_navigation_command`] for a reader showing `rewayah`: a typed surah and ayah
+     * name that rewayah's own verse, and there is no result for a verse it does not have (or,
+     * outside Hafs, while its verses cannot be read).
+     *
+     * `AyahInCurrentSurah` carries the number as typed. To resolve it outside Hafs, pass
+     * `"surah:ayah"` back here.
+     */
+    fun `parseNavigationCommandForRewayah`(`input`: kotlin.String, `script`: MushafScript?, `rewayah`: RewayahId): FfiRewayahNavigationCommand?
     
     /**
      * Returns the canonical 14 reading themes (7 light + 7 dark, shared across Reader & Settings).
@@ -9069,6 +9205,31 @@ public interface BayaanEngineInterface {
      * `silah` `#8A4FFF`, excluding the 5 removed legacy diff rules).
      */
     fun `tajweedRuleDefinitions`(): List<FfiTajweedRuleMeta>
+    
+    /**
+     * Forgets all recent reading places.
+     */
+    fun `clearRecentReads`()
+    
+    /**
+     * Lists the recent reading places, the active one first.
+     */
+    fun `listRecentReads`(): List<FfiRecentRead>
+    
+    /**
+     * Goes back to the place at `index` of [`Self::list_recent_reads`], moving it to the front.
+     */
+    fun `resumeRecentRead`(`index`: kotlin.UInt, `nowMs`: kotlin.Long): List<FfiRecentRead>
+    
+    /**
+     * Starts a new reading place; call on a jump, and when the mushaf opens at a page.
+     */
+    fun `startRecentRead`(`surahId`: kotlin.UShort, `page`: kotlin.UShort, `nowMs`: kotlin.Long): List<FfiRecentRead>
+    
+    /**
+     * Moves the active reading place; call when a page settles.
+     */
+    fun `updateActiveRead`(`surahId`: kotlin.UShort, `page`: kotlin.UShort, `nowMs`: kotlin.Long): List<FfiRecentRead>
     
     /**
      * Deletes all recitation takes, per-ayah history, word results, and dismissed flags.
@@ -9552,6 +9713,13 @@ public interface BayaanEngineInterface {
      * capitalized code (`TranslationsContent.tsx:170-175`).
      */
     fun `translationLanguageDisplayName`(`code`: kotlin.String, `language`: LanguageCode?): kotlin.String
+    
+    /**
+     * The on/off switch of the Allah-name highlight (`showAllahNameHighlight` in RN). The
+     * settings hold no colour while it is off, so turning it off saves the colour here and
+     * turning it on brings it back, or gold when none was chosen.
+     */
+    fun `setAllahNameHighlightEnabled`(`enabled`: kotlin.Boolean): FfiAppSettingsSnapshot
     
     /**
      * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
@@ -11869,6 +12037,26 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Marks of each verse of `surah` in `rewayah`'s own numbering, for the page tint and the
+     * verse sheet. Only marked verses are returned, in reading order.
+     */
+    @Throws(BayaanException::class)override fun `unitAnnotationsForSurah`(`rewayah`: RewayahId, `surah`: kotlin.UShort): List<FfiUnitAnnotationMarks> {
+            return FfiConverterSequenceTypeFfiUnitAnnotationMarks.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_unit_annotations_for_surah(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Updates a note's text content and `updated_at_ms`.
      */
     @Throws(BayaanException::class)override fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean {
@@ -12832,6 +13020,71 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         FfiConverterBoolean.lower(`shuffle`),
         FfiConverterUInt.lower(`maxResults`),
         FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The rewayah in which "Use Default Reciter" plays `surah`: `preferred_rewayat_id`, the one
+     * last chosen for this reciter, when it has the surah, else the first that has it, Hafs first
+     * (`hooks/useReciterSelection.ts`). `None` when the default reciter has not recorded the
+     * surah: open the reciter list then.
+     */
+    @Throws(BayaanException::class)override fun `defaultReciterRewayatIdForSurah`(`surah`: kotlin.UShort, `preferredRewayatId`: kotlin.String?): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_default_reciter_rewayat_id_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterOptionalString.lower(`preferredRewayatId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The default reciter: the one picked in Settings, else Mishary Alafasi, else the first with
+     * a Hafs recording (`store/reciterStore.ts` `resolveDefaultReciter`). `None` only while the
+     * catalogue is empty.
+     */
+    @Throws(BayaanException::class)override fun `getDefaultReciter`(): FfiCatalogReciter? {
+            return FfiConverterOptionalTypeFfiCatalogReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_default_reciter(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The rewayah that a widget command without one plays, or `None` when the reciter is unknown
+     * or has not recorded `surah` (`services/widgets/handleWidgetCommand.ts` `rewayatForSurah`).
+     *
+     * Leave `reciter_id` out when the command names no reciter: it means the default one. Set
+     * `has_ayah` when the command starts at a verse, whose number is a Hafs one.
+     */
+    @Throws(BayaanException::class)override fun `widgetRewayatIdForSurah`(`surah`: kotlin.UShort, `reciterId`: kotlin.String?, `hasAyah`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_widget_rewayat_id_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterOptionalString.lower(`reciterId`),
+        FfiConverterBoolean.lower(`hasAyah`),_status)
 }
     }
     )
@@ -17709,6 +17962,25 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Resolves the starting Mushaf page for `hizb` (`1..=60`) in `script`.
+     */
+    @Throws(BayaanException::class)override fun `pageForHizb`(`hizb`: kotlin.UByte, `script`: MushafScript): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_page_for_hizb(
+        it,
+        
+        FfiConverterUByte.lower(`hizb`),
+        FfiConverterTypeMushafScript.lower(`script`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Resolves the starting Mushaf page for `juz` (`1..=30`) in `script`.
      */
     @Throws(BayaanException::class)override fun `pageForJuz`(`juz`: kotlin.UByte, `script`: MushafScript): kotlin.UShort {
@@ -17761,6 +18033,30 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`input`),
         FfiConverterOptionalTypeMushafScript.lower(`script`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * [`Self::parse_navigation_command`] for a reader showing `rewayah`: a typed surah and ayah
+     * name that rewayah's own verse, and there is no result for a verse it does not have (or,
+     * outside Hafs, while its verses cannot be read).
+     *
+     * `AyahInCurrentSurah` carries the number as typed. To resolve it outside Hafs, pass
+     * `"surah:ayah"` back here.
+     */override fun `parseNavigationCommandForRewayah`(`input`: kotlin.String, `script`: MushafScript?, `rewayah`: RewayahId): FfiRewayahNavigationCommand? {
+            return FfiConverterOptionalTypeFfiRewayahNavigationCommand.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_navigation_command_for_rewayah(
+        it,
+        
+        FfiConverterString.lower(`input`),
+        FfiConverterOptionalTypeMushafScript.lower(`script`),
+        FfiConverterTypeRewayahId.lower(`rewayah`),_status)
 }
     }
     )
@@ -17881,6 +18177,98 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_tajweed_rule_definitions(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Forgets all recent reading places.
+     */
+    @Throws(BayaanException::class)override fun `clearRecentReads`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_recent_reads(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Lists the recent reading places, the active one first.
+     */
+    @Throws(BayaanException::class)override fun `listRecentReads`(): List<FfiRecentRead> {
+            return FfiConverterSequenceTypeFfiRecentRead.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_recent_reads(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Goes back to the place at `index` of [`Self::list_recent_reads`], moving it to the front.
+     */
+    @Throws(BayaanException::class)override fun `resumeRecentRead`(`index`: kotlin.UInt, `nowMs`: kotlin.Long): List<FfiRecentRead> {
+            return FfiConverterSequenceTypeFfiRecentRead.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resume_recent_read(
+        it,
+        
+        FfiConverterUInt.lower(`index`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a new reading place; call on a jump, and when the mushaf opens at a page.
+     */
+    @Throws(BayaanException::class)override fun `startRecentRead`(`surahId`: kotlin.UShort, `page`: kotlin.UShort, `nowMs`: kotlin.Long): List<FfiRecentRead> {
+            return FfiConverterSequenceTypeFfiRecentRead.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_start_recent_read(
+        it,
+        
+        FfiConverterUShort.lower(`surahId`),
+        FfiConverterUShort.lower(`page`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Moves the active reading place; call when a page settles.
+     */
+    @Throws(BayaanException::class)override fun `updateActiveRead`(`surahId`: kotlin.UShort, `page`: kotlin.UShort, `nowMs`: kotlin.Long): List<FfiRecentRead> {
+            return FfiConverterSequenceTypeFfiRecentRead.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_update_active_read(
+        it,
+        
+        FfiConverterUShort.lower(`surahId`),
+        FfiConverterUShort.lower(`page`),
+        FfiConverterLong.lower(`nowMs`),_status)
 }
     }
     )
@@ -19582,6 +19970,26 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`code`),
         FfiConverterOptionalTypeLanguageCode.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The on/off switch of the Allah-name highlight (`showAllahNameHighlight` in RN). The
+     * settings hold no colour while it is off, so turning it off saves the colour here and
+     * turning it on brings it back, or gold when none was chosen.
+     */
+    @Throws(BayaanException::class)override fun `setAllahNameHighlightEnabled`(`enabled`: kotlin.Boolean): FfiAppSettingsSnapshot {
+            return FfiConverterTypeFfiAppSettingsSnapshot.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_set_allah_name_highlight_enabled(
+        it,
+        
+        FfiConverterBoolean.lower(`enabled`),_status)
 }
     }
     )
@@ -23222,8 +23630,11 @@ public interface FfiHifzEngineInterface {
     fun `activeMarks`(): List<FfiHifzWordMark>
     
     /**
-     * Checks whether the active locked recitation cursor crossed onto a different Mushaf page
-     * and emits an [`FfiHifzAutoPageTurn`] event when it did.
+     * Checks whether the active locked recitation moved onto a different Mushaf page and emits
+     * an [`FfiHifzAutoPageTurn`] event when it did (`hooks/useMushafAutoPageTurn.ts`).
+     *
+     * With the text shown, the page turns as its last word is recited. With the text hidden, it
+     * turns on the next page's first word, so that page is not given away.
      */
     fun `checkAutoPageTurn`(`script`: MushafScript): FfiHifzAutoPageTurn?
     
@@ -23254,6 +23665,9 @@ public interface FfiHifzEngineInterface {
     
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     *
+     * A page other than the one last set or turned to is one the reader opened by hand:
+     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
      */
     fun `setCurrentMushafPage`(`page`: kotlin.UShort)
     
@@ -23564,6 +23978,9 @@ public interface FfiHifzEngineInterface {
     
     /**
      * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     *
+     * Stop the take once `should_stop_reason` is set: silence decodes no window, so
+     * [`practice_feed_ctc_logits_le`] never gets to report it.
      */
     fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe
     
@@ -23721,8 +24138,11 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Checks whether the active locked recitation cursor crossed onto a different Mushaf page
-     * and emits an [`FfiHifzAutoPageTurn`] event when it did.
+     * Checks whether the active locked recitation moved onto a different Mushaf page and emits
+     * an [`FfiHifzAutoPageTurn`] event when it did (`hooks/useMushafAutoPageTurn.ts`).
+     *
+     * With the text shown, the page turns as its last word is recited. With the text hidden, it
+     * turns on the next page's first word, so that page is not given away.
      */
     @Throws(BayaanException::class)override fun `checkAutoPageTurn`(`script`: MushafScript): FfiHifzAutoPageTurn? {
             return FfiConverterOptionalTypeFfiHifzAutoPageTurn.lift(
@@ -23830,6 +24250,9 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     *
+     * A page other than the one last set or turned to is one the reader opened by hand:
+     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
      */
     @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
         = 
@@ -24901,6 +25324,9 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     
     /**
      * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     *
+     * Stop the take once `should_stop_reason` is set: silence decodes no window, so
+     * [`practice_feed_ctc_logits_le`] never gets to report it.
      */
     @Throws(BayaanException::class)override fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe {
             return FfiConverterTypeFfiHifzPcmStepLe.lift(
@@ -32394,6 +32820,12 @@ data class FfiHifzPcmStepLe (
     var `wordUpdates`: List<FfiHifzWordState>
     , 
     var `judgeRequests`: List<FfiHifzJudgeRequestLe>
+    , 
+    /**
+     * Set by the practice PCM calls once the take should stop, even when no window was decoded
+     * (`PRACTICE_TIMEOUT_MS` of silence). Always `None` for follow-along and Identify.
+     */
+    var `shouldStopReason`: FfiPracticeStopReason? = null 
     
 ){
     
@@ -32417,6 +32849,7 @@ public object FfiConverterTypeFfiHifzPcmStepLe: FfiConverterRustBuffer<FfiHifzPc
             FfiConverterUInt.read(buf),
             FfiConverterSequenceTypeFfiHifzWordState.read(buf),
             FfiConverterSequenceTypeFfiHifzJudgeRequestLe.read(buf),
+            FfiConverterOptionalTypeFfiPracticeStopReason.read(buf),
         )
     }
 
@@ -32427,7 +32860,8 @@ public object FfiConverterTypeFfiHifzPcmStepLe: FfiConverterRustBuffer<FfiHifzPc
             FfiConverterByteArray.allocationSize(value.`fbankWindowsF32Le`) +
             FfiConverterUInt.allocationSize(value.`windowCount`) +
             FfiConverterSequenceTypeFfiHifzWordState.allocationSize(value.`wordUpdates`) +
-            FfiConverterSequenceTypeFfiHifzJudgeRequestLe.allocationSize(value.`judgeRequests`)
+            FfiConverterSequenceTypeFfiHifzJudgeRequestLe.allocationSize(value.`judgeRequests`) +
+            FfiConverterOptionalTypeFfiPracticeStopReason.allocationSize(value.`shouldStopReason`)
     )
 
     override fun write(value: FfiHifzPcmStepLe, buf: ByteBuffer) {
@@ -32438,6 +32872,7 @@ public object FfiConverterTypeFfiHifzPcmStepLe: FfiConverterRustBuffer<FfiHifzPc
             FfiConverterUInt.write(value.`windowCount`, buf)
             FfiConverterSequenceTypeFfiHifzWordState.write(value.`wordUpdates`, buf)
             FfiConverterSequenceTypeFfiHifzJudgeRequestLe.write(value.`judgeRequests`, buf)
+            FfiConverterOptionalTypeFfiPracticeStopReason.write(value.`shouldStopReason`, buf)
     }
 }
 
@@ -32864,7 +33299,8 @@ data class FfiHifzWordMark (
     var `ayah`: kotlin.UShort
     , 
     /**
-     * 0-based Tilawa word index within `(surah, ayah)`.
+     * 0-based Tilawa word index within `(surah, ayah)`. Its place on the page is
+     * [`hifz_mushaf_word_position`].
      */
     var `word`: kotlin.UShort
     , 
@@ -39465,6 +39901,66 @@ public object FfiConverterTypeFfiReadingThemePreviewContent: FfiConverterRustBuf
 
 
 
+/**
+ * How the translation of one Hafs verse is shown on a reading row.
+ */
+data class FfiReadingTranslationPart (
+    var `hafsKey`: kotlin.String
+    , 
+    /**
+     * The first row holding this Hafs verse. A list shows its translation under this row only.
+     */
+    var `ownedHere`: kotlin.Boolean
+    , 
+    /**
+     * The rewayah divides this Hafs verse between rows.
+     */
+    var `shared`: kotlin.Boolean
+    , 
+    /**
+     * Shown under every row holding a shared verse.
+     */
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiReadingTranslationPart: FfiConverterRustBuffer<FfiReadingTranslationPart> {
+    override fun read(buf: ByteBuffer): FfiReadingTranslationPart {
+        return FfiReadingTranslationPart(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiReadingTranslationPart) = (
+            FfiConverterString.allocationSize(value.`hafsKey`) +
+            FfiConverterBoolean.allocationSize(value.`ownedHere`) +
+            FfiConverterBoolean.allocationSize(value.`shared`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: FfiReadingTranslationPart, buf: ByteBuffer) {
+            FfiConverterString.write(value.`hafsKey`, buf)
+            FfiConverterBoolean.write(value.`ownedHere`, buf)
+            FfiConverterBoolean.write(value.`shared`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
 data class FfiReadingVerse (
     var `verseKey`: VerseKey
     , 
@@ -39513,6 +40009,11 @@ data class FfiReadingVerse (
     var `isPartialStart`: kotlin.Boolean
     , 
     var `isPartialEnd`: kotlin.Boolean
+    , 
+    /**
+     * The Hafs translations this row draws on, in reading order.
+     */
+    var `translationParts`: List<FfiReadingTranslationPart> = listOf() 
     
 ){
     
@@ -39553,6 +40054,7 @@ public object FfiConverterTypeFfiReadingVerse: FfiConverterRustBuffer<FfiReading
             FfiConverterOptionalTypeFfiWordAudioTiming.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeFfiReadingTranslationPart.read(buf),
         )
     }
 
@@ -39580,7 +40082,8 @@ public object FfiConverterTypeFfiReadingVerse: FfiConverterRustBuffer<FfiReading
             FfiConverterByteArray.allocationSize(value.`lineNumbers`) +
             FfiConverterOptionalTypeFfiWordAudioTiming.allocationSize(value.`audioRangeMs`) +
             FfiConverterBoolean.allocationSize(value.`isPartialStart`) +
-            FfiConverterBoolean.allocationSize(value.`isPartialEnd`)
+            FfiConverterBoolean.allocationSize(value.`isPartialEnd`) +
+            FfiConverterSequenceTypeFfiReadingTranslationPart.allocationSize(value.`translationParts`)
     )
 
     override fun write(value: FfiReadingVerse, buf: ByteBuffer) {
@@ -39608,6 +40111,7 @@ public object FfiConverterTypeFfiReadingVerse: FfiConverterRustBuffer<FfiReading
             FfiConverterOptionalTypeFfiWordAudioTiming.write(value.`audioRangeMs`, buf)
             FfiConverterBoolean.write(value.`isPartialStart`, buf)
             FfiConverterBoolean.write(value.`isPartialEnd`, buf)
+            FfiConverterSequenceTypeFfiReadingTranslationPart.write(value.`translationParts`, buf)
     }
 }
 
@@ -39706,6 +40210,52 @@ public object FfiConverterTypeFfiReadingWord: FfiConverterRustBuffer<FfiReadingW
             FfiConverterUInt.write(value.`endChar`, buf)
             FfiConverterSequenceTypeFfiTajweedSpan.write(value.`tajweedSpans`, buf)
             FfiConverterOptionalTypeFfiWordAudioTiming.write(value.`audioTiming`, buf)
+    }
+}
+
+
+
+data class FfiRecentRead (
+    /**
+     * `None` only for a place imported without one.
+     */
+    var `surahId`: kotlin.UShort?
+    , 
+    var `page`: kotlin.UShort
+    , 
+    var `timestampMs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRecentRead: FfiConverterRustBuffer<FfiRecentRead> {
+    override fun read(buf: ByteBuffer): FfiRecentRead {
+        return FfiRecentRead(
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiRecentRead) = (
+            FfiConverterOptionalUShort.allocationSize(value.`surahId`) +
+            FfiConverterUShort.allocationSize(value.`page`) +
+            FfiConverterLong.allocationSize(value.`timestampMs`)
+    )
+
+    override fun write(value: FfiRecentRead, buf: ByteBuffer) {
+            FfiConverterOptionalUShort.write(value.`surahId`, buf)
+            FfiConverterUShort.write(value.`page`, buf)
+            FfiConverterLong.write(value.`timestampMs`, buf)
     }
 }
 
@@ -41012,6 +41562,54 @@ public object FfiConverterTypeFfiRewayahMeta: FfiConverterRustBuffer<FfiRewayahM
 
 
 /**
+ * A navigation command whose typed verse numbers were read in a rewayah's own numbering.
+ */
+data class FfiRewayahNavigationCommand (
+    /**
+     * A verse command carries the Hafs key that the page and the highlight take.
+     */
+    var `command`: FfiNavigationCommand
+    , 
+    /**
+     * That verse in the rewayah's own numbering, for the result row. `None` for a command that
+     * names no verse.
+     */
+    var `rewayahVerse`: FfiUnitKey? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRewayahNavigationCommand: FfiConverterRustBuffer<FfiRewayahNavigationCommand> {
+    override fun read(buf: ByteBuffer): FfiRewayahNavigationCommand {
+        return FfiRewayahNavigationCommand(
+            FfiConverterTypeFfiNavigationCommand.read(buf),
+            FfiConverterOptionalTypeFfiUnitKey.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiRewayahNavigationCommand) = (
+            FfiConverterTypeFfiNavigationCommand.allocationSize(value.`command`) +
+            FfiConverterOptionalTypeFfiUnitKey.allocationSize(value.`rewayahVerse`)
+    )
+
+    override fun write(value: FfiRewayahNavigationCommand, buf: ByteBuffer) {
+            FfiConverterTypeFfiNavigationCommand.write(value.`command`, buf)
+            FfiConverterOptionalTypeFfiUnitKey.write(value.`rewayahVerse`, buf)
+    }
+}
+
+
+
+/**
  * Foreground Silah (`#8A4FFF` = `0xFF8A_4FFF`) character highlight span.
  */
 data class FfiRewayahSilahSpan (
@@ -42101,6 +42699,18 @@ data class FfiShapedLine (
     var `glyphs`: List<FfiPositionedGlyph>
     , 
     var `tajweedSpans`: List<FfiTajweedSpan>
+    , 
+    /**
+     * Marks that `font_family` has no glyph for, positioned like `glyphs`. Their ids belong to
+     * `fallback_font_family`: draw them after `glyphs`, in that font, at `effective_font_size`.
+     * Leaving them out drops Quranic marks from IndoPak pages.
+     */
+    var `fallbackGlyphs`: List<FfiPositionedGlyph> = listOf() 
+    , 
+    /**
+     * The font of `fallback_glyphs`; `None` when there are none.
+     */
+    var `fallbackFontFamily`: kotlin.String? = null 
     
 ){
     
@@ -42137,6 +42747,8 @@ public object FfiConverterTypeFfiShapedLine: FfiConverterRustBuffer<FfiShapedLin
             FfiConverterSequenceTypeFfiShapedWordRun.read(buf),
             FfiConverterSequenceTypeFfiPositionedGlyph.read(buf),
             FfiConverterSequenceTypeFfiTajweedSpan.read(buf),
+            FfiConverterSequenceTypeFfiPositionedGlyph.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -42160,7 +42772,9 @@ public object FfiConverterTypeFfiShapedLine: FfiConverterRustBuffer<FfiShapedLin
             FfiConverterTypeFfiKashidaStretchMetrics.allocationSize(value.`stretch`) +
             FfiConverterSequenceTypeFfiShapedWordRun.allocationSize(value.`words`) +
             FfiConverterSequenceTypeFfiPositionedGlyph.allocationSize(value.`glyphs`) +
-            FfiConverterSequenceTypeFfiTajweedSpan.allocationSize(value.`tajweedSpans`)
+            FfiConverterSequenceTypeFfiTajweedSpan.allocationSize(value.`tajweedSpans`) +
+            FfiConverterSequenceTypeFfiPositionedGlyph.allocationSize(value.`fallbackGlyphs`) +
+            FfiConverterOptionalString.allocationSize(value.`fallbackFontFamily`)
     )
 
     override fun write(value: FfiShapedLine, buf: ByteBuffer) {
@@ -42184,6 +42798,8 @@ public object FfiConverterTypeFfiShapedLine: FfiConverterRustBuffer<FfiShapedLin
             FfiConverterSequenceTypeFfiShapedWordRun.write(value.`words`, buf)
             FfiConverterSequenceTypeFfiPositionedGlyph.write(value.`glyphs`, buf)
             FfiConverterSequenceTypeFfiTajweedSpan.write(value.`tajweedSpans`, buf)
+            FfiConverterSequenceTypeFfiPositionedGlyph.write(value.`fallbackGlyphs`, buf)
+            FfiConverterOptionalString.write(value.`fallbackFontFamily`, buf)
     }
 }
 
@@ -46143,6 +46759,75 @@ public object FfiConverterTypeFfiUnifiedAudioTransition: FfiConverterRustBuffer<
 
 
 /**
+ * Annotations marking one verse of the shown rewayah. Removing a mark from the verse takes every
+ * key of its list in [`FfiAnnotationBatchChanges`].
+ */
+data class FfiUnitAnnotationMarks (
+    /**
+     * `"S:A"` in the shown rewayah's own numbering.
+     */
+    var `unitKey`: kotlin.String
+    , 
+    /**
+     * `verse_key` of every bookmark row marking the verse.
+     */
+    var `bookmarkRowKeys`: List<kotlin.String>
+    , 
+    /**
+     * `verse_key` of every highlight row marking the verse.
+     */
+    var `highlightRowKeys`: List<kotlin.String>
+    , 
+    /**
+     * The colour to show.
+     */
+    var `highlightColor`: FfiHighlightColor?
+    , 
+    var `noteIds`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiUnitAnnotationMarks: FfiConverterRustBuffer<FfiUnitAnnotationMarks> {
+    override fun read(buf: ByteBuffer): FfiUnitAnnotationMarks {
+        return FfiUnitAnnotationMarks(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeFfiHighlightColor.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiUnitAnnotationMarks) = (
+            FfiConverterString.allocationSize(value.`unitKey`) +
+            FfiConverterSequenceString.allocationSize(value.`bookmarkRowKeys`) +
+            FfiConverterSequenceString.allocationSize(value.`highlightRowKeys`) +
+            FfiConverterOptionalTypeFfiHighlightColor.allocationSize(value.`highlightColor`) +
+            FfiConverterSequenceString.allocationSize(value.`noteIds`)
+    )
+
+    override fun write(value: FfiUnitAnnotationMarks, buf: ByteBuffer) {
+            FfiConverterString.write(value.`unitKey`, buf)
+            FfiConverterSequenceString.write(value.`bookmarkRowKeys`, buf)
+            FfiConverterSequenceString.write(value.`highlightRowKeys`, buf)
+            FfiConverterOptionalTypeFfiHighlightColor.write(value.`highlightColor`, buf)
+            FfiConverterSequenceString.write(value.`noteIds`, buf)
+    }
+}
+
+
+
+/**
  * Rewayah-native verse unit coordinate (`"S:A"` in the rewayah's own numbering).
  */
 data class FfiUnitKey (
@@ -48894,6 +49579,47 @@ public object FfiConverterTypeFfiWordHit: FfiConverterRustBuffer<FfiWordHit> {
 
 
 
+/**
+ * The two Hafs word slots of a reading that covers both.
+ */
+data class FfiWordIdSpan (
+    var `firstWordId`: kotlin.UInt
+    , 
+    var `lastWordId`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiWordIdSpan: FfiConverterRustBuffer<FfiWordIdSpan> {
+    override fun read(buf: ByteBuffer): FfiWordIdSpan {
+        return FfiWordIdSpan(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiWordIdSpan) = (
+            FfiConverterUInt.allocationSize(value.`firstWordId`) +
+            FfiConverterUInt.allocationSize(value.`lastWordId`)
+    )
+
+    override fun write(value: FfiWordIdSpan, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`firstWordId`, buf)
+            FfiConverterUInt.write(value.`lastWordId`, buf)
+    }
+}
+
+
+
 data class FfiWordPlaybackState (
     var `verseKey`: VerseKey
     , 
@@ -48956,6 +49682,12 @@ data class FfiWordReadingSlot (
     var `memberOverrides`: List<FfiMemberReadingOverride>
     , 
     var `unnumberedBasmalaMembers`: List<RewayahId>
+    , 
+    /**
+     * Set when the readings cover the next word too (`word_id` is its first slot) or the
+     * previous one (`word_id` is its last).
+     */
+    var `mergedSpan`: FfiWordIdSpan? = null 
     
 ){
     
@@ -48979,6 +49711,7 @@ public object FfiConverterTypeFfiWordReadingSlot: FfiConverterRustBuffer<FfiWord
             FfiConverterSequenceTypeFfiReadingGroup.read(buf),
             FfiConverterSequenceTypeFfiMemberReadingOverride.read(buf),
             FfiConverterSequenceTypeRewayahId.read(buf),
+            FfiConverterOptionalTypeFfiWordIdSpan.read(buf),
         )
     }
 
@@ -48989,7 +49722,8 @@ public object FfiConverterTypeFfiWordReadingSlot: FfiConverterRustBuffer<FfiWord
             FfiConverterSequenceString.allocationSize(value.`texts`) +
             FfiConverterSequenceTypeFfiReadingGroup.allocationSize(value.`groups`) +
             FfiConverterSequenceTypeFfiMemberReadingOverride.allocationSize(value.`memberOverrides`) +
-            FfiConverterSequenceTypeRewayahId.allocationSize(value.`unnumberedBasmalaMembers`)
+            FfiConverterSequenceTypeRewayahId.allocationSize(value.`unnumberedBasmalaMembers`) +
+            FfiConverterOptionalTypeFfiWordIdSpan.allocationSize(value.`mergedSpan`)
     )
 
     override fun write(value: FfiWordReadingSlot, buf: ByteBuffer) {
@@ -49000,6 +49734,7 @@ public object FfiConverterTypeFfiWordReadingSlot: FfiConverterRustBuffer<FfiWord
             FfiConverterSequenceTypeFfiReadingGroup.write(value.`groups`, buf)
             FfiConverterSequenceTypeFfiMemberReadingOverride.write(value.`memberOverrides`, buf)
             FfiConverterSequenceTypeRewayahId.write(value.`unnumberedBasmalaMembers`, buf)
+            FfiConverterOptionalTypeFfiWordIdSpan.write(value.`mergedSpan`, buf)
     }
 }
 
@@ -59538,6 +60273,38 @@ public object FfiConverterOptionalTypeFfiResolvedRewayatTeacherStudent: FfiConve
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiRewayahNavigationCommand: FfiConverterRustBuffer<FfiRewayahNavigationCommand?> {
+    override fun read(buf: ByteBuffer): FfiRewayahNavigationCommand? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiRewayahNavigationCommand.read(buf)
+    }
+
+    override fun allocationSize(value: FfiRewayahNavigationCommand?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiRewayahNavigationCommand.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiRewayahNavigationCommand?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiRewayahNavigationCommand.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFfiRewayahTaxonomyEntry: FfiConverterRustBuffer<FfiRewayahTaxonomyEntry?> {
     override fun read(buf: ByteBuffer): FfiRewayahTaxonomyEntry? {
         if (buf.get().toInt() == 0) {
@@ -60114,6 +60881,38 @@ public object FfiConverterOptionalTypeFfiUnifiedAudioTransition: FfiConverterRus
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiUnitKey: FfiConverterRustBuffer<FfiUnitKey?> {
+    override fun read(buf: ByteBuffer): FfiUnitKey? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiUnitKey.read(buf)
+    }
+
+    override fun allocationSize(value: FfiUnitKey?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiUnitKey.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiUnitKey?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiUnitKey.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFfiUserPlaylist: FfiConverterRustBuffer<FfiUserPlaylist?> {
     override fun read(buf: ByteBuffer): FfiUserPlaylist? {
         if (buf.get().toInt() == 0) {
@@ -60488,6 +61287,38 @@ public object FfiConverterOptionalTypeFfiWordHit: FfiConverterRustBuffer<FfiWord
         } else {
             buf.put(1)
             FfiConverterTypeFfiWordHit.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiWordIdSpan: FfiConverterRustBuffer<FfiWordIdSpan?> {
+    override fun read(buf: ByteBuffer): FfiWordIdSpan? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiWordIdSpan.read(buf)
+    }
+
+    override fun allocationSize(value: FfiWordIdSpan?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiWordIdSpan.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiWordIdSpan?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiWordIdSpan.write(value, buf)
         }
     }
 }
@@ -60936,6 +61767,38 @@ public object FfiConverterOptionalTypeFfiHifzStopReason: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeFfiHifzStopReason.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiHighlightColor: FfiConverterRustBuffer<FfiHighlightColor?> {
+    override fun read(buf: ByteBuffer): FfiHighlightColor? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiHighlightColor.read(buf)
+    }
+
+    override fun allocationSize(value: FfiHighlightColor?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiHighlightColor.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiHighlightColor?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiHighlightColor.write(value, buf)
         }
     }
 }
@@ -64510,6 +65373,34 @@ public object FfiConverterSequenceTypeFfiReadingPageProjection: FfiConverterRust
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiReadingTranslationPart: FfiConverterRustBuffer<List<FfiReadingTranslationPart>> {
+    override fun read(buf: ByteBuffer): List<FfiReadingTranslationPart> {
+        val len = buf.getInt()
+        return List<FfiReadingTranslationPart>(len) {
+            FfiConverterTypeFfiReadingTranslationPart.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiReadingTranslationPart>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiReadingTranslationPart.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiReadingTranslationPart>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiReadingTranslationPart.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiReadingVerse: FfiConverterRustBuffer<List<FfiReadingVerse>> {
     override fun read(buf: ByteBuffer): List<FfiReadingVerse> {
         val len = buf.getInt()
@@ -64556,6 +65447,34 @@ public object FfiConverterSequenceTypeFfiReadingWord: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiReadingWord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiRecentRead: FfiConverterRustBuffer<List<FfiRecentRead>> {
+    override fun read(buf: ByteBuffer): List<FfiRecentRead> {
+        val len = buf.getInt()
+        return List<FfiRecentRead>(len) {
+            FfiConverterTypeFfiRecentRead.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiRecentRead>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiRecentRead.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiRecentRead>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiRecentRead.write(it, buf)
         }
     }
 }
@@ -65620,6 +66539,34 @@ public object FfiConverterSequenceTypeFfiTranslationSearchHit: FfiConverterRustB
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiTranslationSearchHit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiUnitAnnotationMarks: FfiConverterRustBuffer<List<FfiUnitAnnotationMarks>> {
+    override fun read(buf: ByteBuffer): List<FfiUnitAnnotationMarks> {
+        val len = buf.getInt()
+        return List<FfiUnitAnnotationMarks>(len) {
+            FfiConverterTypeFfiUnitAnnotationMarks.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiUnitAnnotationMarks>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiUnitAnnotationMarks.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiUnitAnnotationMarks>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiUnitAnnotationMarks.write(it, buf)
         }
     }
 }
@@ -67725,6 +68672,26 @@ object BayaanExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Ba
         FfiConverterSequenceTypeFfiHifzLineWordCharSpan.lower(`spans`),
         FfiConverterUInt.lower(`charIndex`),
         FfiConverterSequenceTypeFfiHifzWordMark.lower(`marks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 1-based Mushaf word position of Tilawa's 0-based `word`, for drawing and tapping marks and the
+         * word being recited (`components/mushaf/skia/recitedWord.ts::dkWordPosition`).
+         *
+         * Both count the words of every ayah alike but `37:130`, where Tilawa splits `إِلْ يَاسِينَ` in
+         * two: its fourth word is still the Mushaf's third, not the ayah medallion after it.
+         */ fun `hifzMushafWordPosition`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `word`: kotlin.UShort): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_func_hifz_mushaf_word_position(
+    
+        
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterUShort.lower(`ayah`),
+        FfiConverterUShort.lower(`word`),_status)
 }
     )
     }

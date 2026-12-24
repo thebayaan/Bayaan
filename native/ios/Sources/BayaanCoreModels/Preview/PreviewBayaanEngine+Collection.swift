@@ -10,6 +10,10 @@ extension PreviewBayaanEngine {
 
     public func listFlatBookmarks() throws -> [FlatBookmarkModel] { [] }
 
+    public func describeSavedVerse(rewayah: RewayahId, verseKeys: [String]) throws -> SavedVerseDescription {
+        SavedVerseDescription(unitKeys: [], label: "", text: "")
+    }
+
     public func flatBookmarksForSurah(_ surah: UInt16) throws -> [FlatBookmarkModel] { [] }
 
     public func upsertAnnotatedHighlight(_ highlight: AnnotatedHighlightModel) throws -> AnnotatedHighlightModel { highlight }
@@ -39,6 +43,11 @@ extension PreviewBayaanEngine {
     public func multiVerseNotesForSurah(_ surah: UInt16) throws -> [MultiVerseNoteModel] { [] }
 
     public func annotationsForSurah(_ surah: UInt16) throws -> SurahAnnotationsBundleModel { SurahAnnotationsBundleModel() }
+
+    public func unitAnnotationsForSurah(
+        rewayah: RewayahId,
+        surah: UInt16
+    ) throws -> [UnitAnnotationMarksModel] { [] }
 
     public func collectionCounts() throws -> CollectionCountsModel { CollectionCountsModel() }
 

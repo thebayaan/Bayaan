@@ -77,6 +77,20 @@ public protocol BayaanBrowseBridge: AnyObject, Sendable {
 
     func swappedQuranQuery(_ query: String, catalogHitCount: UInt32) -> String?
 
+    /// Replaces the catalogue with every page of the reciters API, in order, and saves it.
+    /// Returns the number of reciters. Changes nothing when it throws.
+    @discardableResult
+    func replaceRecitersFromApiPages(_ pages: [String]) throws -> UInt32
+
+    /// The reciter picked in Settings, else the app's default. Nil only while the catalogue is empty.
+    func defaultReciter() throws -> CatalogReciter?
+
+    /// The rewayah the default reciter plays `surah` in. Nil when they have not recorded it.
+    func defaultReciterRewayatId(
+        forSurah surah: UInt16,
+        preferredRewayatId: String?
+    ) throws -> String?
+
     func reciterBySlug(slug: String) throws -> CatalogReciter?
 
     func reciterDisplayName(reciterId: String, arabic: Bool) throws -> String?

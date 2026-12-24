@@ -294,6 +294,17 @@ public struct MemberReadingOverrideModel: Hashable, Codable, Sendable {
     }
 }
 
+/// The two Hafs word slots of a reading that covers both.
+public struct WordIdSpanModel: Hashable, Codable, Sendable {
+    public let firstWordId: UInt32
+    public let lastWordId: UInt32
+
+    public init(firstWordId: UInt32, lastWordId: UInt32) {
+        self.firstWordId = firstWordId
+        self.lastWordId = lastWordId
+    }
+}
+
 public struct WordReadingSlotModel: Hashable, Codable, Sendable, Identifiable {
     public var id: String { "\(verseKey.keyString):\(position)" }
     public let verseKey: VerseKey
@@ -303,6 +314,9 @@ public struct WordReadingSlotModel: Hashable, Codable, Sendable, Identifiable {
     public let groups: [WordReadingGroupModel]
     public let memberOverrides: [MemberReadingOverrideModel]
     public let unnumberedBasmalaMembers: [RewayahId]
+    /// Set when the readings cover the next word too (`wordId` is its first slot) or the previous
+    /// one (`wordId` is its last).
+    public let mergedSpan: WordIdSpanModel?
 
     public init(
         verseKey: VerseKey,
@@ -311,7 +325,8 @@ public struct WordReadingSlotModel: Hashable, Codable, Sendable, Identifiable {
         texts: [String],
         groups: [WordReadingGroupModel],
         memberOverrides: [MemberReadingOverrideModel],
-        unnumberedBasmalaMembers: [RewayahId]
+        unnumberedBasmalaMembers: [RewayahId],
+        mergedSpan: WordIdSpanModel? = nil
     ) {
         self.verseKey = verseKey
         self.position = position
@@ -320,6 +335,7 @@ public struct WordReadingSlotModel: Hashable, Codable, Sendable, Identifiable {
         self.groups = groups
         self.memberOverrides = memberOverrides
         self.unnumberedBasmalaMembers = unnumberedBasmalaMembers
+        self.mergedSpan = mergedSpan
     }
 }
 
