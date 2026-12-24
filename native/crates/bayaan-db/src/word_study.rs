@@ -8,7 +8,7 @@
 //! Each database is **individually optional**: if a file has not been downloaded yet,
 //! its handle stays `None` and queries against that capability return an empty `Vec`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -42,7 +42,9 @@ pub struct AyahTheme {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedPhraseGroup {
     pub phrase_id: u32,
+    /// The verse the phrase is quoted from. It is often not the verse that was asked about.
     pub source_verse_key: VerseKey,
+    /// 1-based word positions in `source_verse_key`, never in the verse that was asked about.
     pub source_from: u16,
     pub source_to: u16,
     pub surahs_count: u16,
@@ -355,7 +357,7 @@ impl WordStudyDb {
     // ── Similar Verses (`matching-ayah.db` + `mutashabihat.db`) ─────────────
 
     /// Returns all similar-verse matches from `matching-ayah.db` with `score >= min_score`,
-    /// ordered by `score DESC`.
+    /// ordered by `score DESC`. Equal scores keep the dataset's order, as in RN.
     pub fn matching_ayahs_for_verse(
         &self,
         verse_key: VerseKey,
@@ -372,7 +374,7 @@ impl WordStudyDb {
                 "SELECT matched_ayah_key, matched_words_count, coverage, score, match_words_range
                    FROM similar_ayahs
                   WHERE verse_key = ?1 AND score >= ?2
-                  ORDER BY score DESC, matched_ayah_key",
+                  ORDER BY score DESC, rowid",
             )
             .map_err(map_sqlite_err)?;
 
@@ -448,6 +450,8 @@ impl WordStudyDb {
 
     /// Returns recurring Shared Phrases (`'phrases'` screen from `mutashabihat.db`) including
     /// `phrases.count` (`total_occurrences`), completely separate from `matching-ayah.db`.
+    ///
+    /// Phrases, and the verses of each phrase, keep the dataset's order, as in RN.
     pub fn shared_phrases_for_verse(
         &self,
         verse_key: VerseKey,
@@ -461,11 +465,12 @@ impl WordStudyDb {
 
         let mut phrase_stmt = conn
             .prepare(
-                "SELECT DISTINCT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs, p.count
+                "SELECT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs, p.count
                    FROM phrase_verses pv
                    JOIN phrases p ON p.id = pv.phrase_id
                   WHERE pv.verse_key = ?1
-                  ORDER BY p.id",
+                  GROUP BY p.id
+                  ORDER BY MIN(pv.rowid)",
             )
             .map_err(map_sqlite_err)?;
 
@@ -494,7 +499,7 @@ impl WordStudyDb {
                 "SELECT verse_key, word_from, word_to
                    FROM phrase_matches
                   WHERE phrase_id = ?1
-                  ORDER BY verse_key, word_from",
+                  ORDER BY rowid",
             )
             .map_err(map_sqlite_err)?;
 
@@ -519,7 +524,8 @@ impl WordStudyDb {
             let ayahs_count = i64_to_u16(ayahs_i, "phrases.ayahs")?;
             let total_occurrences = i64_to_u16(count_i, "phrases.count")?;
 
-            let mut by_verse: BTreeMap<VerseKey, Vec<WordRange>> = BTreeMap::new();
+            let mut by_verse: Vec<(VerseKey, Vec<WordRange>)> = Vec::new();
+            let mut verse_slots: HashMap<VerseKey, usize> = HashMap::new();
             let match_rows = match_stmt
                 .query_map([phrase_id_i], |row| {
                     Ok((
@@ -539,7 +545,11 @@ impl WordStudyDb {
                     from: i64_to_u16(wf_i, "phrase_matches.word_from")?,
                     to: i64_to_u16(wt_i, "phrase_matches.word_to")?,
                 };
-                by_verse.entry(vk).or_default().push(range);
+                let slot = *verse_slots.entry(vk).or_insert_with(|| {
+                    by_verse.push((vk, Vec::new()));
+                    by_verse.len() - 1
+                });
+                by_verse[slot].1.push(range);
             }
 
             let matches = by_verse
@@ -578,115 +588,19 @@ impl WordStudyDb {
         &self,
         verse_key: VerseKey,
     ) -> BayaanResult<Vec<SimilarVerseGroup>> {
-        verse_key.validate()?;
-        let Some(mutex) = &self.mutashabihat else {
-            return Ok(Vec::new());
-        };
-        let conn = lock_mutex(mutex, "mutashabihat")?;
-        let key_str = verse_key.as_key_string();
-
-        let mut phrase_stmt = conn
-            .prepare(
-                "SELECT DISTINCT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs
-                   FROM phrase_verses pv
-                   JOIN phrases p ON p.id = pv.phrase_id
-                  WHERE pv.verse_key = ?1
-                  ORDER BY p.id",
-            )
-            .map_err(map_sqlite_err)?;
-
-        let phrase_rows = phrase_stmt
-            .query_map([&key_str], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, i64>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                ))
+        Ok(self
+            .shared_phrases_for_verse(verse_key)?
+            .into_iter()
+            .map(|group| SimilarVerseGroup {
+                source_verse_key: group.source_verse_key,
+                phrase_id: Some(group.phrase_id),
+                source_from: Some(group.source_from),
+                source_to: Some(group.source_to),
+                surahs_count: group.surahs_count,
+                ayahs_count: group.ayahs_count,
+                matches: group.matches,
             })
-            .map_err(map_sqlite_err)?;
-
-        let mut phrases = Vec::new();
-        for row in phrase_rows {
-            phrases.push(row.map_err(map_sqlite_err)?);
-        }
-        drop(phrase_stmt);
-
-        let mut match_stmt = conn
-            .prepare(
-                "SELECT verse_key, word_from, word_to
-                   FROM phrase_matches
-                  WHERE phrase_id = ?1
-                  ORDER BY verse_key, word_from",
-            )
-            .map_err(map_sqlite_err)?;
-
-        let mut groups = Vec::with_capacity(phrases.len());
-        for (phrase_id_i, source_verse_str, source_from_i, source_to_i, surahs_i, ayahs_i) in
-            phrases
-        {
-            let Ok(source_verse_key) = VerseKey::parse(&source_verse_str) else {
-                continue;
-            };
-            let phrase_id = i64_to_u32(phrase_id_i, "phrases.id")?;
-            let source_from = i64_to_u16(source_from_i, "phrases.source_from")?;
-            let source_to = i64_to_u16(source_to_i, "phrases.source_to")?;
-            let surahs_count = i64_to_u16(surahs_i, "phrases.surahs")?;
-            let ayahs_count = i64_to_u16(ayahs_i, "phrases.ayahs")?;
-
-            let mut by_verse: BTreeMap<VerseKey, Vec<WordRange>> = BTreeMap::new();
-            let match_rows = match_stmt
-                .query_map([phrase_id_i], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, i64>(2)?,
-                    ))
-                })
-                .map_err(map_sqlite_err)?;
-
-            for m_row in match_rows {
-                let (vk_str, wf_i, wt_i) = m_row.map_err(map_sqlite_err)?;
-                let Ok(vk) = VerseKey::parse(&vk_str) else {
-                    continue;
-                };
-                let range = WordRange {
-                    from: i64_to_u16(wf_i, "phrase_matches.word_from")?,
-                    to: i64_to_u16(wt_i, "phrase_matches.word_to")?,
-                };
-                by_verse.entry(vk).or_default().push(range);
-            }
-
-            let matches = by_verse
-                .into_iter()
-                .map(|(matched_verse_key, word_ranges)| {
-                    let matched_words_count: u16 = word_ranges
-                        .iter()
-                        .map(|r| r.to.saturating_sub(r.from).saturating_add(1))
-                        .fold(0u16, u16::saturating_add);
-                    SimilarVerseMatch {
-                        matched_verse_key,
-                        matched_words_count,
-                        coverage: 100,
-                        score: 100,
-                        word_ranges,
-                    }
-                })
-                .collect();
-
-            groups.push(SimilarVerseGroup {
-                source_verse_key,
-                phrase_id: Some(phrase_id),
-                source_from: Some(source_from),
-                source_to: Some(source_to),
-                surahs_count,
-                ayahs_count,
-                matches,
-            });
-        }
-        Ok(groups)
+            .collect())
     }
 
     /// Unified similar-verses lookup combining `matching-ayah.db` (if present) and
