@@ -182,7 +182,11 @@ public struct AmbientSoundsPopoverContentView: View {
     public var body: some View {
         let masterToggle = Binding<Bool>(
             get: { mixer.isMasterEnabled },
-            set: { mixer.setMasterEnabled($0) }
+            set: { isOn in
+                let sound = mixer.preferredTrack
+                mixer.setMasterEnabled(isOn)
+                BayaanAnalytics.track(.ambientToggled(soundType: (sound ?? mixer.preferredTrack)?.rawValue, enabled: isOn))
+            }
         )
         let masterVol = Binding<Double>(
             get: { Double(mixer.masterVolume) },
@@ -311,6 +315,7 @@ public struct AmbientSoundsPopoverContentView: View {
 
                 if mixer.isMasterEnabled {
                     Button {
+                        BayaanAnalytics.track(.ambientToggled(soundType: mixer.preferredTrack?.rawValue, enabled: false))
                         mixer.stopAll()
                     } label: {
                         Text(stopAllText)

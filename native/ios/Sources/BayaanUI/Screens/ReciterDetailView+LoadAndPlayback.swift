@@ -185,6 +185,10 @@ extension ReciterDetailView {
 
         if !hasLoadedProfile {
             hasLoadedProfile = true
+            // A catalogue reciter only, never the stand-in of an unknown link.
+            if let shown = loaded.0 {
+                BayaanAnalytics.track(.reciterSelected(reciterId: shown.id, reciterName: shown.name))
+            }
             if let rawMode = try? engine.getPreference(key: Self.viewModePrefKey),
                let parsedMode = SurahBrowseViewMode(rawValue: rawMode) {
                 viewMode = parsedMode

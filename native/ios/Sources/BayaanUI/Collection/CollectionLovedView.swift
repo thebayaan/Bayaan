@@ -337,12 +337,14 @@ public struct CollectionLovedView: View {
                     label: CollectionCategoryKind.t(engine, "common:actions.share", fallback: "Share"),
                     systemImage: "square.and.arrow.up"
                 ) {
-                    shareURLItem = engine.shareRecitationUrl(
+                    let url = engine.shareRecitationUrl(
                         reciterSlug: rec.slug,
                         surahNum: track.surahId,
                         rewayahId: playableRewayahId,
                         timestampSec: nil
                     )
+                    BayaanAnalytics.track(.shareCreated(url: url))
+                    shareURLItem = url
                 }
             )
         }
