@@ -147,6 +147,12 @@ final class ListeningAppTests: XCTestCase {
         XCTAssertFalse(source.contains("try? UniFfiBayaanEngine"))
     }
 
+    /// A slot of the app's own would be a second builder of the card, which knows Hafs verses only.
+    func testTheAppSharesAVerseWithTheCardOfTheRootView() throws {
+        let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains("shareCardView"))
+    }
+
     // MARK: - Data behind the study adapter (`RustAdapters.swift`, app target)
 
     /// The adapter renumbers the readings of three verses. If the engine ever does it itself, this test
@@ -251,6 +257,24 @@ final class ListeningAppTests: XCTestCase {
             )
             let text = try XCTUnwrap(strings[key])
             XCTAssertEqual(text == base, language == "en")
+        }
+    }
+
+    /// `CatalogSyncConfiguration` reads these from the Info.plist, which only a build setting can fill.
+    func testEveryCatalogueSettingOfTheInfoPlistHasABuildSetting() throws {
+        let info = try infoPlist()
+        let project = try String(
+            contentsOf: appURL.deletingLastPathComponent().appendingPathComponent("project.yml"),
+            encoding: .utf8
+        )
+        for (key, setting) in [
+            ("BayaanApiBaseURL", "BAYAAN_API_URL"),
+            ("BayaanApiKey", "BAYAAN_API_KEY"),
+            ("BAYAAN_CATALOG_VERSION_ENDPOINT", "BAYAAN_CATALOG_VERSION_ENDPOINT"),
+            ("BAYAAN_KILLSWITCH_URL", "BAYAAN_KILLSWITCH_URL"),
+        ] {
+            XCTAssertEqual(info[key] as? String, "$(\(setting))", key)
+            XCTAssertTrue(project.contains("\n    \(setting): "), setting)
         }
     }
 

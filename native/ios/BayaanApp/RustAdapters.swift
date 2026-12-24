@@ -2372,8 +2372,9 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             return []
         }
         let isArabic = rustEngine.currentLanguage() == .ar
-        return list.map { r in
-            let stream = r.rewayat.first(where: \.hasTimestamps) ?? r.rewayat.first
+        return list.compactMap { r -> ReciterOptionModel? in
+            // The mushaf plays a verse by its timings, so as in RN only timed recordings are offered.
+            guard let stream = r.rewayat.first(where: \.hasTimestamps) else { return nil }
             let displayName: String = {
                 if let resolved = try? rustEngine.reciterDisplayName(reciterId: r.id, arabic: isArabic) {
                     let trimmed = resolved.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2391,10 +2392,10 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             return ReciterOptionModel(
                 id: r.id,
                 name: displayName,
-                style: stream?.rawStyle ?? "Murattal",
-                rewayahId: stream?.id ?? "hafs",
-                audioServerUrl: stream?.serverUrl ?? "",
-                hasTimestamps: stream?.hasTimestamps ?? false
+                style: stream.rawStyle,
+                rewayahId: stream.id,
+                audioServerUrl: stream.serverUrl,
+                hasTimestamps: true
             )
         }
     }
@@ -2986,6 +2987,18 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         }
     }
 
+    public func getMushafWordSlots(
+        verseKey: BayaanCoreModels.VerseKey,
+        rewayah: BayaanCoreModels.RewayahId
+    ) -> [SharedPhraseText.Slot] {
+        let words = try? rustEngine.rawEngine.mushafVerseWords(
+            script: .madani1421,
+            rewayah: Self.toFfiRewayah(rewayah),
+            verseKey: BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
+        )
+        return (words ?? []).map { SharedPhraseText.Slot(position: $0.position, text: $0.text) }
+    }
+
     public func hasSimilarVerses(verseKey: BayaanCoreModels.VerseKey) -> Bool {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         return (try? rustEngine.rawEngine.studyHasSimilarVerses(verseKey: ffiKey)) ?? false
@@ -3186,12 +3199,12 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         }
         let hits = ffi.hits.map { h -> BayaanCoreModels.SearchHit in
             let vk = BayaanCoreModels.VerseKey(surah: h.verseKey.surah, ayah: h.verseKey.ayah)
-            let page = (try? rustEngine.pageForVerse(script: .madani1421, verseKey: vk)) ?? 1
             return BayaanCoreModels.SearchHit(
                 verseKey: vk,
                 arabicSnippet: h.snippet ?? "",
                 translationSnippet: "",
-                pageNumber: page,
+                // Not read on the root screen, and one root can have well over a thousand hits.
+                pageNumber: 1,
                 score: h.score,
                 matches: h.matches.map {
                     BayaanCoreModels.SearchMatchSpanModel(position: $0.position, length: $0.length)

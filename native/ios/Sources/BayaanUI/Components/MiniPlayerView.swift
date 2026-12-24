@@ -33,12 +33,10 @@ public struct MiniPlayerView: View {
     @State private var isExpandDragActive = false
     @GestureState private var isDragging = false
 
-    /// `onDismiss` is ignored: closing the mini player would drop the saved queue and position.
     public init(
         player: BayaanAudioPlayer,
         useGlassContainer: Bool = true,
         hostedInBottomAccessory: Bool = false,
-        onDismiss: (() -> Void)? = nil,
         onExpandDragChanged: ((CGFloat) -> Void)? = nil,
         onExpandDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         onTapExpand: @escaping () -> Void

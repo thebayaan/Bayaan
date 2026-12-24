@@ -105,6 +105,9 @@ public struct PlayerQueueListView: View {
     }
 
     private static let playedRowId = "queue_played_disclosure"
+    private static let listSpace = "queue_list"
+
+    @State private var isAtTop = true
 
     /// Opened, Played adds its rows under the fold: scroll them into view, with the Played row at the top at most.
     private func revealPlayed(_ proxy: ScrollViewProxy) {
@@ -212,6 +215,7 @@ public struct PlayerQueueListView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                        .modifier(QueueTopReader(space: Self.listSpace, topMargin: topInset, isAtTop: $isAtTop))
 
                     // Now Playing section (inert tap while playing/paused; playable when ended)
                     if let currentTrack {
@@ -316,6 +320,8 @@ public struct PlayerQueueListView: View {
                 .scrollContentBackground(.hidden)
                 .contentMargins(.top, topInset, for: .scrollContent)
                 .contentMargins(.bottom, bottomInset, for: .scrollContent)
+                .coordinateSpace(.named(Self.listSpace))
+                .modifier(PlayerPullDownToClose(isAtTop: isAtTop))
                 .onChange(of: tracks.map(\.id).filter { $0.hasPrefix("upload-") }, initial: true) { _, ids in
                     loadUploads(trackIds: ids)
                 }
@@ -661,5 +667,24 @@ public struct PlayerQueueListView: View {
             engine: localizationEngine,
             language: language
         )
+    }
+}
+
+/// The list is at its top while its first row has not moved up past the top content margin.
+private struct QueueTopReader: ViewModifier {
+    let space: String
+    let topMargin: CGFloat
+    @Binding var isAtTop: Bool
+
+    func body(content: Content) -> some View {
+        let space = space
+        let topMargin = topMargin
+        return content
+            .onGeometryChange(for: Bool.self) { geo in
+                geo.frame(in: .named(space)).minY >= topMargin
+            } action: { atTop in
+                isAtTop = atTop
+            }
+            .onDisappear { isAtTop = false }
     }
 }

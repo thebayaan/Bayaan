@@ -338,6 +338,28 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(try loved(), [])
     }
 
+    /// `sortRewayat` and `rewayatLabel` of `TabletPlayerReciterColumn.tsx`.
+    @MainActor
+    func testReciterPaneChipsNameTheStyleAndStartWithHafs() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        {"data": [{"id": "panes-chips", "name": "Reciter", "slug": "panes-chips", "rewayat": [
+            {"id": "molim", "name": "Hafs A'n Assem", "style": "molim", "server": "https://example.com/a"},
+            {"id": "warsh", "name": "Warsh A'n Nafi'", "style": "murattal", "server": "https://example.com/b"},
+            {"id": "two", "name": "Hafs A'n Assem", "style": "murattal 2", "server": "https://example.com/c"},
+            {"id": "mojawwad", "name": "Hafs A'n Assem", "style": "mojawwad", "server": "https://example.com/d"},
+            {"id": "one", "name": "Hafs A'n Assem", "style": "murattal 1", "server": "https://example.com/e"}
+        ]}]}
+        """)
+        let reciter = try XCTUnwrap(try engine.reciter(id: "panes-chips"))
+        let streams = TabletReciterPaneQueue.profileStreams(of: reciter, engine: engine)
+        XCTAssertEqual(streams.map(\.id), ["two", "one", "molim", "mojawwad", "warsh"])
+        XCTAssertEqual(
+            streams.map { TabletReciterPaneQueue.chipLabel(for: $0, engine: engine, language: .en) },
+            ["Hafs · Murattal 2", "Hafs · Murattal 1", "Hafs · Molim", "Hafs · Mojawwad", "Warsh · Murattal"]
+        )
+    }
+
     @MainActor
     func testReciterPaneRowOptionsAreInTheOrderOfASurahRow() throws {
         let engine = try UniFfiBayaanEngine.inMemory()
@@ -523,6 +545,32 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(title(track(subtitle: ""), .ar), "٢. \(surah.nameArabic)")
     }
 
+    @MainActor
+    func testQueueRowsNameARewayahWithoutMushafText() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        {"data": [{"id": "panes-kisai", "name": "Reciter", "slug": "panes-kisai", "rewayat": [
+            {"id": "panes-duri", "name": "AlDorai A'n Al-Kisa'ai", "style": "murattal", "server": "https://example.com/a"}
+        ]}]}
+        """)
+        let track = BayaanCoreModels.AudioTrack(
+            id: "panes-kisai-2",
+            source: .main,
+            title: "Al-Baqarah",
+            subtitle: "Al-Duri (al-Kisa'i)",
+            artist: "Reciter",
+            url: "https://example.com/2.mp3",
+            surah: 2,
+            reciterId: "panes-kisai",
+            rewayahId: "panes-duri"
+        )
+        let artist = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: engine, language: .ar)
+        XCTAssertEqual(
+            BayaanPlayerStudyL10n.queueRowSubtitle(track, engine: engine, language: .ar),
+            "\(artist) · الدوري (الكسائي)"
+        )
+    }
+
     private func uploadTrack(rewayah: String? = nil) -> BayaanCoreModels.AudioTrack {
         BayaanCoreModels.AudioTrack(
             id: "upload-panes",
@@ -681,6 +729,76 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(label("Warsh", .ar), "Now reading، Warsh")
         XCTAssertEqual(label(nil, .en), "Now reading")
         XCTAssertEqual(label("", .en), "Now reading")
+    }
+
+    @MainActor
+    func testRustNoticesAreShownInTheAppLanguage() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let previous = engine.currentLanguage()
+        defer { engine.setLanguage(previous) }
+        engine.setLanguage(.ar)
+        let surah = try engine.surah(number: 2)
+
+        func shown(
+            _ kind: AudioNoticeKindModel,
+            title: String,
+            message: String?,
+            rewayah: RewayahId? = nil,
+            dedupeKey: String = "panes"
+        ) -> [String?] {
+            let notice = AudioNoticeModel(
+                kind: kind,
+                preset: .done,
+                title: title,
+                message: message,
+                rewayah: rewayah,
+                surah: 2,
+                dedupeKey: dedupeKey
+            )
+            let result = PlayerNoticesOverlayHost.localized(notice, engine: engine, language: .ar)
+            XCTAssertEqual(result.id, notice.id)
+            return [result.title, result.message]
+        }
+
+        XCTAssertEqual(
+            shown(.playingRewayahSwitch, title: "Now reading", message: "Warsh", rewayah: .warsh),
+            ["الرواية الحالية", "ورش"]
+        )
+        XCTAssertEqual(
+            shown(.playingRewayahFallbackToHafs, title: "Showing in Hafs", message: nil, rewayah: .hafs),
+            ["العرض برواية حفص", nil]
+        )
+        XCTAssertEqual(
+            shown(.savedRewayahFallback, title: "Couldn't load Warsh", message: "Showing Hafs instead.", rewayah: .warsh),
+            ["تعذّر تحميل رواية ورش", "تُعرض رواية حفص بدلًا منها."]
+        )
+        XCTAssertEqual(
+            shown(.playbackFailure, title: "Couldn't play this recitation", message: "Check your internet connection and try again."),
+            ["تعذّر تشغيل هذه التلاوة", "يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."]
+        )
+        XCTAssertEqual(
+            shown(
+                .mushafUntrackedSurah,
+                title: "Verse tracking unavailable",
+                message: "Al-Baqarah plays without verse highlighting for this reciter.",
+                dedupeKey: "untracked|panes|2"
+            ),
+            ["تتبّع الآيات غير متاح", "تُشغّل \(surah.nameArabic) دون تمييز الآيات لهذا القارئ."]
+        )
+        XCTAssertEqual(
+            shown(
+                .mushafUntrackedSurah,
+                title: "Verse tracking unavailable",
+                message: "Al-Baqarah plays from the beginning without verse tracking for this reciter.",
+                dedupeKey: "untracked|panes|2"
+            ),
+            ["تتبّع الآيات غير متاح", "تُشغّل \(surah.nameArabic) من البداية دون تتبّع الآيات لهذا القارئ."]
+        )
+        XCTAssertEqual(
+            shown(.mushafUntrackedSurah, title: "Posted by the app", message: nil, dedupeKey: "download-failed|2"),
+            ["Posted by the app", nil],
+            "The app words its own notices"
+        )
     }
 
     @MainActor
