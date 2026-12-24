@@ -433,7 +433,11 @@ class BayaanShareInAndAdaptiveShellRobolectricTest {
 
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("android-upgrade-progress-overlay").assertIsDisplayed()
-            composeRule.onNodeWithText("Transient SQLite lock").assertIsDisplayed()
+            // @ai-start
+            // The raw exception text is for logs only; the user sees the localized message.
+            composeRule.onNodeWithText("An unexpected error occurred. Please try again.").assertIsDisplayed()
+            composeRule.onNodeWithText("Transient SQLite lock").assertDoesNotExist()
+            // @ai-end
             composeRule.onNodeWithText("Retry").performClick()
             composeRule.waitForIdle()
             assertTrue("Clicking Retry on Failed upgrade overlay must invoke onRetry", retried)

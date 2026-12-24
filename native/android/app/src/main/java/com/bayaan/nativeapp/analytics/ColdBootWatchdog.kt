@@ -24,7 +24,9 @@ data class ColdBootTimeoutReport(
 /**
  * 8-second cold-boot watchdog (`ANDROID_SPEC.md` & `ANDROID_FEATURE_PARITY_MATRIX.md`):
  *
- * Arms on process cold launch (`Application.onCreate`) and cancels as soon as the first
+ * Arms on process cold launch (`Application.onCreate`), or with [armOnUiLaunch] when the first
+ * activity mounts, because a process started for a widget, a download or the car never draws a
+ * frame and would always look stalled. Cancels as soon as the first
  * interactive Compose frame renders (`markBootCompleted()`). If startup stalls past
  * [timeoutMs] (`8_000L` ms), records a diagnostic report and forwards a fail-closed Sentry
  * message (dropped automatically if analytics/Sentry consent is not yet hydrated or opted out).
@@ -35,6 +37,7 @@ class ColdBootWatchdog(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val sentryReporter: ((ColdBootTimeoutReport) -> Unit)? = null,
     private val onTimeout: (ColdBootTimeoutReport) -> Unit = {},
+    private val armOnUiLaunch: Boolean = false,
 ) : Closeable {
 
     private val scope = CoroutineScope(
@@ -50,6 +53,7 @@ class ColdBootWatchdog(
     private var currentPhase: String = PHASE_INIT
 
     private var timerJob: Job? = null
+    private var uiLaunched: Boolean = false
 
     val isCompleted: Boolean get() = completed.get()
     val didTimeout: Boolean get() = timedOut.get()
@@ -59,8 +63,9 @@ class ColdBootWatchdog(
     @Synchronized
     fun start(initialPhase: String = PHASE_OPEN_FAST) {
         if (completed.get() || timerJob != null) return
-        startedAtMs = clockMs()
         currentPhase = initialPhase
+        if (armOnUiLaunch && !uiLaunched) return
+        startedAtMs = clockMs()
         timerJob = scope.launch {
             delay(timeoutMs)
             if (completed.get()) return@launch
@@ -76,6 +81,14 @@ class ColdBootWatchdog(
             runCatching { sentryReporter?.invoke(report) }
             runCatching { onTimeout(report) }
         }
+    }
+
+    /** The first activity mounted, so a first frame is due. Repeated calls do nothing. */
+    @Synchronized
+    fun onUiLaunched() {
+        if (uiLaunched) return
+        uiLaunched = true
+        start(currentPhase)
     }
 
     /** Records forward boot progress (`openFast` -> `assetBootstrap` -> `rustHydrate` -> `firstFrame`). */

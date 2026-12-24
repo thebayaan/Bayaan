@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Android in-app language picker options matching `origin/develop`
@@ -147,6 +148,9 @@ interface RustI18nBridge {
     fun translateWith(key: String, params: Map<String, String>): String
     fun translatePlural(key: String, count: Long, params: Map<String, String>): String
     fun formatNumber(value: Long): String
+
+    /** Replaces the ASCII digits in [text] with the active language's digits. */
+    fun localizeDigits(text: String): String = text.replace(Regex("[0-9]")) { formatNumber(it.value.toLong()) }
     fun languageConfigs(): List<FfiLanguageConfig>
     fun supportedLanguages(): List<LanguageCode>
 }
@@ -154,6 +158,10 @@ interface RustI18nBridge {
 /**
  * Production [RustI18nBridge] delegating directly to the live Rust UniFFI [BayaanEngine].
  * Uses an [engineProvider] lambda so hot-reloads or lifecycle rebindings always hit the active engine.
+ *
+ * Translated text gets the active language's digits, like RN's global `localizedDigits`
+ * post-processor (`i18n/index.ts`). Texts that keep Latin digits (licence versions) are read with
+ * `BayaanEngine.translateWithLocalized(..., localizeDigits = false)` instead.
  */
 class UniFfiRustI18nBridge(
     private val engineProvider: () -> BayaanEngine,
@@ -167,25 +175,41 @@ class UniFfiRustI18nBridge(
         engineProvider().setLanguage(language.toFfiLanguage())
     }
 
-    override fun translate(key: String): String = engineProvider().translate(key)
+    override fun translate(key: String): String =
+        withLocalizedDigits(key, engineProvider().translate(key))
 
-    override fun translateWith(key: String, params: Map<String, String>): String =
+    override fun translateWith(key: String, params: Map<String, String>): String = withLocalizedDigits(
+        key,
         engineProvider().translateWith(
             key = key,
             params = params.entries.map { FfiTranslationParam(key = it.key, value = it.value) },
-        )
+        ),
+    )
 
     override fun translatePlural(
         key: String,
         count: Long,
         params: Map<String, String>,
-    ): String = engineProvider().translatePlural(
-        key = key,
-        count = count,
-        params = params.entries.map { FfiTranslationParam(key = it.key, value = it.value) },
+    ): String = withLocalizedDigits(
+        key,
+        engineProvider().translatePlural(
+            key = key,
+            count = count,
+            params = params.entries.map { FfiTranslationParam(key = it.key, value = it.value) },
+        ),
     )
 
     override fun formatNumber(value: Long): String = engineProvider().formatNumber(value)
+
+    override fun localizeDigits(text: String): String {
+        if (text.none { it in '0'..'9' }) return text
+        val engine = engineProvider()
+        return engine.localizeDigits(engine.currentLanguage(), text)
+    }
+
+    /** Rust returns the key itself when it is missing; callers compare against it to use a fallback. */
+    private fun withLocalizedDigits(key: String, text: String): String =
+        if (text == key) text else localizeDigits(text)
 
     override fun languageConfigs(): List<FfiLanguageConfig> = engineProvider().languageConfigs()
 
@@ -448,6 +472,8 @@ class BayaanLocalizationController(
             ): String = rustBridge.translatePlural(key, count, params)
 
             override fun formatNumber(value: Long): String = rustBridge.formatNumber(value)
+
+            override fun localizeDigits(text: String): String = rustBridge.localizeDigits(text)
         }
 
         return BayaanStrings(
@@ -495,9 +521,10 @@ class BayaanLocalizationController(
                 else -> readOsSystemLocaleTags()
             }
             for (tag in candidates) {
-                when (LanguageCode.fromBcp47(tag)) {
-                    LanguageCode.AR -> return LanguageCode.AR
-                    LanguageCode.EN -> return LanguageCode.EN
+                // Not LanguageCode.fromBcp47: it turns a language Bayaan does not know into EN.
+                when (tag.trim().split('-', '_').first().lowercase()) {
+                    LanguageCode.AR.bcp47 -> return LanguageCode.AR
+                    LanguageCode.EN.bcp47 -> return LanguageCode.EN
                     else -> continue
                 }
             }
@@ -528,6 +555,10 @@ private fun extractConfigurationLocaleTags(configuration: Configuration): List<S
  * Android 13+ Per-App Language (`AppCompatDelegate`), and OS locales — strictly no-op while
  * [isBlockingUpgradeStartup] is `true` so cold-boot RN v2 upgrade migration is never clobbered
  * by pre-migration `i18n.language_preference` or default `app:settings:v1` writes (`R3-BLOCKER-1`).
+ *
+ * The resolved language is also written to the app settings when they hold another one, even if
+ * [controller] did not change: it resolves System by itself at startup, while the player and the
+ * reader read the language from the settings.
  */
 internal fun reconcileLocalizationHost(
     controller: BayaanLocalizationController,
@@ -559,21 +590,29 @@ internal fun reconcileLocalizationHost(
         preferOsSystemLocales = true,
     )
     if (changed != null) {
-        val (choice, resolved) = changed
-        onLanguageReconciled?.invoke(choice, resolved)
-        if (app != null && app.localizationController === controller) {
-            val bridgeState = app.settingsBridge.state.value
-            if (bridgeState.hasHydrated &&
-                (bridgeState.languageChoice != choice || bridgeState.language != resolved)
-            ) {
-                val synced = choice != AppLanguageChoice.SYSTEM &&
-                    BayaanLocalizationController.readAppCompatLanguageChoice() == choice
-                app.settingsBridge.setLanguageChoice(
-                    choice = choice,
-                    resolvedLanguage = resolved,
-                    appCompatLocaleSynced = synced,
-                )
-            }
+        onLanguageReconciled?.invoke(changed.first, changed.second)
+    }
+    if (app != null && app.localizationController === controller) {
+        val choice = controller.languageChoice.value
+        val resolved = controller.activeLanguage.value
+        val bridgeState = app.settingsBridge.state.value
+        val isOutdated = if (bridgeState.languageChoice != choice) {
+            // Without a change here, the stored choice is the newer one (e.g. an imported setting).
+            changed != null
+        } else {
+            // The repository can still hold the engine's initial language from before [controller]
+            // set the resolved one, which the bridge already read.
+            bridgeState.language != resolved ||
+                app.repository.observePreferences().value.language != resolved
+        }
+        if (bridgeState.hasHydrated && isOutdated) {
+            val synced = choice != AppLanguageChoice.SYSTEM &&
+                BayaanLocalizationController.readAppCompatLanguageChoice() == choice
+            app.settingsBridge.setLanguageChoice(
+                choice = choice,
+                resolvedLanguage = resolved,
+                appCompatLocaleSynced = synced,
+            )
         }
     }
     return changed
@@ -613,6 +652,10 @@ fun BayaanLocalizationProvider(
     }
 
     LaunchedEffect(controller, configLocaleTags) {
+        val app = context.applicationContext as? BayaanApplication
+        if (app != null && app.startupError == null && app.isBlockingUpgradeStartup()) {
+            app.upgradeMigrator.state.first { !app.isBlockingUpgradeStartup() }
+        }
         reconcileNow()
     }
 

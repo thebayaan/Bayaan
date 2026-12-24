@@ -115,7 +115,7 @@ object WidgetConfigHelper {
 
     /** Resolves a `widget_strings.xml` resource using the app's active language without blocking SQLite I/O. */
     fun widgetString(context: Context, @StringRes resId: Int, vararg formatArgs: Any): String {
-        val app = context.applicationContext as? BayaanApplication
+        val app = (context.applicationContext as? BayaanApplication)?.takeIf { it.startupError == null }
         val lang = app?.localizationController?.activeLanguage?.value ?: LanguageCode.EN
         val localizedContext = runCatching {
             val config = Configuration(context.resources.configuration).apply {
@@ -132,7 +132,7 @@ object WidgetConfigHelper {
 
     /** Resolves verified Rust i18n label or returns the exact `origin/develop` English fallback. */
     fun localizedLabel(context: Context, key: String, fallback: String): String {
-        val app = context.applicationContext as? BayaanApplication
+        val app = (context.applicationContext as? BayaanApplication)?.takeIf { it.startupError == null }
         app?.localizationController?.strings?.value?.let { strings ->
             return strings.get(key, fallback = fallback)
         }
@@ -170,7 +170,7 @@ fun BayaanWidgetConfigTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val app = context.applicationContext as? BayaanApplication
+    val app = (context.applicationContext as? BayaanApplication)?.takeIf { it.startupError == null }
     val engine = remember(context) { WidgetEngineLocator.engineOrNull(context) }
     val language = remember(engine, app) {
         app?.localizationController?.activeLanguage?.value
@@ -249,8 +249,8 @@ fun WidgetConfigDialogSurface(
     val cardContent: @Composable () -> Unit = {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .heightIn(max = 680.dp),
             shape = RoundedCornerShape(24.dp),
             color = colors.background,

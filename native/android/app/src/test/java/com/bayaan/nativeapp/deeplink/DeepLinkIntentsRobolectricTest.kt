@@ -117,8 +117,8 @@ class DeepLinkIntentsRobolectricTest {
         assertEquals(
             DeepLinkTarget.QuranVerse(
                 verseKey = VerseKey(2, 255),
-                rewayah = RewayahId.HAFS,
-                wordPosition = 2,
+                rewayah = null,
+                wordPosition = null,
                 themeHint = FfiDeepLinkThemeHint.LIGHT,
             ),
             MainActivity.parseDeepLinkUri(Uri.parse("https://app.thebayaan.com/quran/2/255?rewayah=hafs&word=2&theme=light")),

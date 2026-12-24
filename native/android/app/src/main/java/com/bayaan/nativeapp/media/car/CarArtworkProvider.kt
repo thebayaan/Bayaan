@@ -112,6 +112,7 @@ class OkHttpCarArtworkFetcher(
  *   (defaulting to `https://cdn.thebayaan.com/assets/car/surah/`).
  * - SSRF defense: `url-*` and remote `asset-*` keys are downloaded ONLY when HTTPS and present in
  *   the current snapshot or Now Playing allowlist.
+ * - `reciter-<slug>` keys only select a portrait from the index of images shipped with the app.
  * - Bounded 256×256 PNG LRU disk cache (`1,000` files / `50 MB`) at `<cacheDir>/bayaan-car/artwork/`
  *   (protected from Clear Cache via Rust `storageProtectedCacheExclusions()`).
  */
@@ -120,6 +121,7 @@ class CarArtworkProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val ctx = context ?: return false
         authority = "${ctx.packageName}$AUTHORITY_SUFFIX"
+        reciterImages = CarReciterImages(ctx.assets, ctx.filesDir)
         return true
     }
 
@@ -139,11 +141,16 @@ class CarArtworkProvider : ContentProvider() {
 
         // Surah files are keyed by resolved CDN URL too, so a new surahArtworkBase or dark/light
         // switch never serves stale cards.
-        val cacheName = if (key is ArtworkKey.Surah) {
-            val resolvedUrl = resolveSurahUrl(ctx, key.surahId, key.isLight)
-            CarArtworkKeys.fileNameFor("$keyString|$resolvedUrl")
-        } else {
-            CarArtworkKeys.fileNameFor(keyString)
+        // Reciter files are keyed by app install and file version, so an update can replace a portrait.
+        val cacheName = when (key) {
+            is ArtworkKey.Surah -> {
+                val resolvedUrl = resolveSurahUrl(ctx, key.surahId, key.isLight)
+                CarArtworkKeys.fileNameFor("$keyString|$resolvedUrl")
+            }
+            is ArtworkKey.Reciter -> CarArtworkKeys.fileNameFor(
+                "$keyString|${appUpdatedAtMs(ctx)}|${reciterImages?.versionOf(key.slug)}",
+            )
+            else -> CarArtworkKeys.fileNameFor(keyString)
         }
 
         val file = File(dir, cacheName)
@@ -250,7 +257,11 @@ class CarArtworkProvider : ContentProvider() {
             renderTileBitmap(label, hex)
         }
         is ArtworkKey.Icon -> renderIconBitmap(ctx, key)
+        is ArtworkKey.Reciter -> reciterImages?.readBytes(key.slug)?.let(::decodeSquare)
     }
+
+    private fun appUpdatedAtMs(ctx: Context): Long =
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
 
     private fun fetchIfAllowed(ctx: Context, url: String): Bitmap? {
         if (!CarArtworkKeys.isHttps(url)) return null
@@ -383,6 +394,9 @@ class CarArtworkProvider : ContentProvider() {
         private var authority: String? = null
 
         @Volatile
+        private var reciterImages: CarReciterImages? = null
+
+        @Volatile
         private var fetcherOverride: CarArtworkFetcher? = null
 
         private val defaultFetcher: CarArtworkFetcher by lazy { OkHttpCarArtworkFetcher() }
@@ -422,6 +436,7 @@ class CarArtworkProvider : ContentProvider() {
             fetcherOverride = null
             cachedAllowlist = null
             authority = null
+            reciterImages = null
         }
 
         /**
@@ -431,6 +446,14 @@ class CarArtworkProvider : ContentProvider() {
         fun uriFor(artwork: FfiCarArtwork, isLight: Boolean = false): Uri? {
             val auth = authority ?: return null
             val key = CarArtworkKeys.keyFor(artwork, isLight = isLight) ?: return null
+            return Uri.parse("content://$auth/$key")
+        }
+
+        /** `content://` URI of the bundled portrait of the reciter called [name]; `null` when there is none. */
+        fun reciterUriFor(name: String): Uri? {
+            val auth = authority ?: return null
+            val slug = reciterImages?.slugForReciter(name) ?: return null
+            val key = CarArtworkKeys.reciterKey(slug) ?: return null
             return Uri.parse("content://$auth/$key")
         }
 

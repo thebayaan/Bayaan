@@ -53,18 +53,23 @@ class BayaanDeepLinkRouterTest {
 
     @Test fun quranTrailingSlash() = assertEquals(Quran(36, null), parse("bayaan://quran/36/"))
 
-    @Test fun quranRewayahWordAndThemeQueryParams() {
+    // @ai-start
+    @Test fun quranLinksDropTheSendersRewayahAndAnchorWord() {
         assertEquals(
-            Quran(
-                surah = 2,
-                ayah = 255,
-                rewayah = RewayahId.WARSH,
-                wordPosition = 4,
-                themeHint = FfiDeepLinkThemeHint.DARK,
-            ),
+            Quran(surah = 2, ayah = 255, themeHint = FfiDeepLinkThemeHint.DARK),
             parse("bayaan://quran/2/255?rewayah=warsh&word=4&theme=dark"),
         )
+        assertEquals(Quran(2, 255), parse("https://app.thebayaan.com/quran/2/255?rewayah=warsh"))
+        assertEquals(Quran(1, 7), parse("https://app.thebayaan.com/quran/1/7?rewayah=warsh&word=5"))
+        assertEquals(Quran(18, 10), parse("bayaan://quran/18?ayah=10&rewayah=warsh"))
     }
+
+    @Test fun mushafVerseQueryKeepsItsRewayahColdAndWarm() {
+        val expected = Quran(1, 7, RewayahId.WARSH)
+        assertEquals(expected, parse("bayaan://mushaf?surah=1&ayah=7&rewayah=warsh"))
+        assertEquals(expected, parse("bayaan://mushaf?surah=1&ayah=7&rewayah=warsh", isInitial = false))
+    }
+    // @ai-end
 
     @Test fun quranBoundsAccepted() {
         assertEquals(Quran(1, 1), parse("bayaan://quran/1/1"))
@@ -174,7 +179,7 @@ class BayaanDeepLinkRouterTest {
     @Test fun adhkarRootCategoryDhikrAndSaved() {
         assertEquals(Adhkar(null, null, openSaved = false), parse("bayaan://adhkar"))
         assertEquals(Adhkar("morning-adhkar", null, openSaved = false), parse("bayaan://adhkar/morning-adhkar"))
-        assertEquals(Adhkar("morning-adhkar", "83", openSaved = false), parse("bayaan://adhkar/morning-adhkar?dhikr=83"))
+        assertEquals(Adhkar("morning-adhkar", "83", focusOnly = true), parse("bayaan://adhkar/morning-adhkar?dhikr=83"))
         assertEquals(Adhkar("morning-adhkar", "83", openSaved = false), parse("bayaan://adhkar/morning-adhkar/83"))
         assertEquals(Adhkar("saved", null, openSaved = true), parse("bayaan://adhkar/saved"))
         assertEquals(AdhkarPlaying, parse("bayaan://adhkar-playing"))
@@ -293,13 +298,14 @@ class BayaanDeepLinkRouterTest {
             Reciter("abc", 18, "hafs", 45),
             Quran(18, null),
             Quran(18, 10),
-            Quran(2, 255, RewayahId.WARSH, 3, FfiDeepLinkThemeHint.DARK),
+            Quran(2, 255, themeHint = FfiDeepLinkThemeHint.DARK),
             Mushaf(null),
             Mushaf(99),
             Mushaf(99, RewayahId.WARSH),
             Adhkar(null, null),
             Adhkar("morning-adhkar", null),
             Adhkar("morning-adhkar", "83"),
+            Adhkar("morning-adhkar", "83", focusOnly = true),
             Adhkar("saved", null, openSaved = true),
         )
         for (dest in destinations) {

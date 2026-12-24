@@ -11,6 +11,7 @@ package com.bayaan.nativeapp.widget
 object WidgetDhikrText {
     private val INNERMOST_PARENS = Regex("\\([^()]*\\)")
     private val INNERMOST_BRACKETS = Regex("\\[[^\\[\\]]*\\]")
+    private val PARENTHESIS_MARKS = Regex("[()]")
     private val MULTISPACE = Regex("\\s+")
     private val SPACE_BEFORE_PUNCT = Regex("\\s+([,.;:!?،؛])")
     private val LEADING_PUNCT = Regex("^[\\s،,.:;؛\\-–]+")
@@ -89,7 +90,23 @@ object WidgetDhikrText {
             .replace("»", "")
             .replace(TRAILING_ARABIC_PUNCT, "")
             .trim()
+            .ifEmpty { withoutParenthesisMarks(trimmed) }
     }
+
+    /**
+     * Text of an Adhkar card, like `sessionDhikrText` in `services/widgets/widgetStaticData.ts`: the
+     * `(( ))` dhikr of a row that opens with one, else the whole text without its bare parentheses.
+     */
+    fun sessionDhikrText(arabic: String): String {
+        val trimmed = arabic.trim()
+        return if (trimmed.startsWith("((")) cleanDhikrArabic(trimmed) else withoutParenthesisMarks(trimmed)
+    }
+
+    private fun withoutParenthesisMarks(text: String): String = text
+        .replace(PARENTHESIS_MARKS, " ")
+        .replace(MULTISPACE, " ")
+        .replace(TRAILING_ARABIC_PUNCT, "")
+        .trim()
 
     /**
      * Clean English translation matching `develop-ref/services/widgets/dhikrText.ts:tasbeehTranslation`.

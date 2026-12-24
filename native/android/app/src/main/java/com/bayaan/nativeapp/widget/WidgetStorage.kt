@@ -31,10 +31,11 @@ object WidgetStorage {
     const val KEY_ADHKAR_SESSION = "adhkarSession"
     const val KEY_PENDING_EVENTS = "pendingEvents"
     const val KEY_HANDLED_THROUGH = "commandsHandledThrough"
+    private const val CONFIG_KEY_PREFIX = "config."
     private const val KEY_ADHKAR_PERIOD_PREFIX = "adhkarPeriod."
     private const val MAX_REQUESTED_RECITERS = 50
 
-    fun configKey(appWidgetId: Int): String = "config.$appWidgetId"
+    fun configKey(appWidgetId: Int): String = "$CONFIG_KEY_PREFIX$appWidgetId"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -143,6 +144,14 @@ object WidgetStorage {
         prefs(context).edit().putString(KEY_TASBEEH, json).commit()
     }
 
+    /** Rewrites `pendingTasbeeh` in one step, so a tap can neither undo a drain nor lose another tap. */
+    @Synchronized
+    fun updatePendingTasbeeh(context: Context, transform: (String) -> String): String {
+        val updated = transform(readPendingTasbeehJson(context))
+        writePendingTasbeehJson(context, updated)
+        return updated
+    }
+
     /** Atomically reads and clears `pendingTasbeeh` for Rust `drainPendingWidgetTasbeeh`. */
     @Synchronized
     fun takePendingTasbeeh(context: Context): String? {
@@ -151,13 +160,17 @@ object WidgetStorage {
         return raw?.takeIf { it.isNotBlank() && it.trim() != "[]" }
     }
 
-    /** Restores unapplied pending Tasbeeh JSON if drain failed, without overwriting newer taps. */
+    /** Puts the taps of a failed drain back in front of the ones made since. */
     @Synchronized
-    fun restorePendingTasbeehIfEmpty(context: Context, pendingJson: String) {
-        val existing = prefs(context).getString(KEY_TASBEEH, null)
-        if (existing.isNullOrBlank() || existing.trim() == "[]") {
-            prefs(context).edit().putString(KEY_TASBEEH, pendingJson).commit()
+    fun restorePendingTasbeeh(context: Context, pendingJson: String) {
+        val newer = runCatching { JSONArray(readPendingTasbeehJson(context)) }.getOrDefault(JSONArray())
+        if (newer.length() == 0) {
+            writePendingTasbeehJson(context, pendingJson)
+            return
         }
+        val merged = runCatching { JSONArray(pendingJson) }.getOrNull() ?: return
+        for (i in 0 until newer.length()) merged.put(newer.get(i))
+        writePendingTasbeehJson(context, merged.toString())
     }
 
     // ── Widget-Local Adhkar Card Session & Pending Events ─────────────────────
@@ -192,6 +205,13 @@ object WidgetStorage {
 
     fun readConfigJson(context: Context, appWidgetId: Int): String? =
         prefs(context).getString(configKey(appWidgetId), null)
+
+    /** The reciters chosen on the placed widgets. */
+    fun configuredReciterIds(context: Context): Set<String> =
+        prefs(context).all.mapNotNullTo(mutableSetOf<String>()) { (key, value) ->
+            if (!key.startsWith(CONFIG_KEY_PREFIX) || value !is String) return@mapNotNullTo null
+            runCatching { JSONObject(value).opt("reciterId") as? String }.getOrNull()
+        }
 
     fun deleteConfigs(context: Context, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
