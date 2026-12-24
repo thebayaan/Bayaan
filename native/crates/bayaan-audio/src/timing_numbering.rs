@@ -1600,6 +1600,61 @@ impl TimingNumbering {
         }
     }
 
+    /// Inclusive `(start_entry, end_entry)` span verse repeat plays as one unit around `entry_ayah`.
+    ///
+    /// Entries that are the `displayed` mushaf's own verses repeat one by one. Otherwise a Hafs
+    /// verse the reciter splits repeats whole (Warsh `2:255`), and an entry holding parts of
+    /// several Hafs verses belongs to the first of them only: each entry must be in exactly one
+    /// unit, or a repeat falls back into a unit whose passes are already played.
+    ///
+    /// `range_from` / `range_to` are the Hafs bounds of the selected range that lie in this surah.
+    /// One selected Hafs verse repeats all entries holding its words (`mushafPlayerStore.ts`
+    /// `verseLoopUnit`), and inside a longer range a unit never reaches beyond it.
+    pub(crate) fn verse_repeat_span(
+        &self,
+        displayed: CanonicalRewayah,
+        entry_ayah: u16,
+        range_from: Option<u16>,
+        range_to: Option<u16>,
+    ) -> (u16, u16) {
+        let single = (entry_ayah, entry_ayah);
+        if self.mode != TimingNumberingMode::Riwayah || self.numbers_verses_of(displayed) {
+            return single;
+        }
+        if let Some(from) = range_from
+            && range_from == range_to
+            && let Some(span) = self.entry_range_for_hafs_ayah(from)
+            && (span.start..=span.end).contains(&entry_ayah)
+        {
+            return (span.start, span.end);
+        }
+        let first_hafs_ayah = |entry: u16| {
+            self.hafs_keys_for_entry(entry)
+                .first()
+                .and_then(|key| parse_unbounded_verse_key(key))
+                .map(|(_, ayah)| ayah)
+        };
+        let Some(hafs_ayah) = first_hafs_ayah(entry_ayah) else {
+            return single;
+        };
+        let mut unit = self.entry_ayahs_for_hafs_ayah(hafs_ayah);
+        unit.retain(|&entry| first_hafs_ayah(entry) == Some(hafs_ayah));
+        let (Some(&start), Some(&end)) = (unit.first(), unit.last()) else {
+            return single;
+        };
+        let range_start = range_from
+            .and_then(|a| self.start_entry_for_hafs_ayah(a))
+            .map_or(0, |e| e.ayah_number);
+        let range_end = range_to
+            .and_then(|a| self.end_entry_ayah_for_hafs_ayah(a))
+            .unwrap_or(u16::MAX);
+        if (range_start..=range_end).contains(&entry_ayah) {
+            (start.max(range_start), end.min(range_end))
+        } else {
+            (start, end)
+        }
+    }
+
     // ── Rewayah Verse Unit Methods (Contract 4.2) ────────────────────────────
 
     /// True iff timing entries are exact 1:1 verses of `rewayah` (`mode == Riwayah` and same rewayah).

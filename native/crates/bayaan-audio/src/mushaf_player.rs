@@ -1498,30 +1498,23 @@ impl MushafPlaybackController {
         ayah_count_for_surah(self.current_surah)
     }
 
-    /// Inclusive `(start_entry, end_entry)` span repeated by single-verse repeat.
-    ///
-    /// When timing entries match the displayed Mushaf rewayah, each entry is its own verse;
-    /// otherwise (e.g. Hafs display with a Bazzi/Warsh reciter splitting a Hafs verse across
-    /// entries `3..=4` or `253..=254`) repeats the full Hafs verse span (`mushafPlayerStore.ts:581`).
+    /// Inclusive `(start_entry, end_entry)` span repeated by single-verse repeat
+    /// (see [`TimingNumbering::verse_repeat_span`]).
     fn verse_loop_unit(&self, entry_ayah: u16) -> (u16, u16) {
         let Some(ref n) = self.numbering else {
             return (entry_ayah, entry_ayah);
         };
-        if n.mode() != TimingNumberingMode::Riwayah {
-            return (entry_ayah, entry_ayah);
-        }
-        let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
-        if n.numbers_verses_of(displayed) {
-            return (entry_ayah, entry_ayah);
-        }
-        if let Some(first_key) = n.hafs_keys_for_entry(entry_ayah).first()
-            && let Some((_, hafs_ayah)) =
-                crate::timing_numbering::parse_unbounded_verse_key(first_key)
-            && let Some(range) = n.entry_range_for_hafs_ayah(hafs_ayah)
-        {
-            return (range.start, range.end);
-        }
-        (entry_ayah, entry_ayah)
+        let ayah_here = |endpoint: Option<MushafVerseEndpoint>| {
+            endpoint
+                .filter(|e| e.surah == self.current_surah)
+                .map(|e| e.ayah)
+        };
+        n.verse_repeat_span(
+            CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah),
+            entry_ayah,
+            ayah_here(self.range_start),
+            ayah_here(self.range_end),
+        )
     }
 
     fn verse_loop_start_entry(&self, entry_ayah: u16) -> u16 {
@@ -2924,6 +2917,62 @@ mod tests {
                 assert!(fx.contains(&MushafPlayerEffect::StopPlayer));
             }
         }
+    }
+
+    /// Entries played, in order, by a Warsh reciter (3 s per entry, from 0 ms) until the stop.
+    fn warsh_entries_played(range: ((u16, u16), (u16, u16)), entries: u16) -> Vec<u16> {
+        let ((surah, start_ayah), _) = range;
+        let mut config = session_config(surah, Some(range), "Warsh A'n Nafi'");
+        config.start_ayah = start_ayah;
+        config.verse_repeat = 2;
+        let timings = (1..=entries)
+            .map(|ayah| MushafAyahTiming {
+                ayah,
+                start_ms: u64::from(ayah - 1) * 3_000,
+                end_ms: u64::from(ayah) * 3_000,
+            })
+            .collect();
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.set_timing_set_class("rw", Some(TimingSetClass::Riwayah));
+        let fx = ctrl.start(config, Some(timings));
+        let (_, first, mut position) = loaded(&fx).expect("loaded");
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Riwayah);
+        let mut played = vec![first];
+        for _ in 0..2_000 {
+            position += 100;
+            for effect in ctrl.tick(position) {
+                match effect {
+                    MushafPlayerEffect::SeekToMs {
+                        position_ms, ayah, ..
+                    } => {
+                        position = position_ms;
+                        played.push(ayah);
+                    }
+                    MushafPlayerEffect::EmitAyah { ayah, .. } if played.last() != Some(&ayah) => {
+                        played.push(ayah);
+                    }
+                    MushafPlayerEffect::StopPlayer => return played,
+                    _ => {}
+                }
+            }
+        }
+        panic!("the repeat never ends: {played:?}");
+    }
+
+    #[test]
+    fn verses_a_rewayah_divides_unevenly_repeat_within_the_range_and_move_on() {
+        assert_eq!(
+            warsh_entries_played(((11, 83), (11, 84)), 121),
+            [82, 82, 83, 83]
+        );
+        assert_eq!(
+            warsh_entries_played(((56, 49), (56, 51)), 99),
+            [52, 52, 53, 53, 54, 54]
+        );
+        assert_eq!(
+            warsh_entries_played(((56, 50), (56, 50)), 99),
+            [52, 53, 52, 53]
+        );
     }
     // @ai-end
 }

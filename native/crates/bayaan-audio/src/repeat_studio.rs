@@ -18,9 +18,7 @@ use bayaan_models::{AudioSourceKind, RewayahId};
 use serde::{Deserialize, Serialize};
 
 use crate::mushaf_player::ayah_count_for_surah;
-use crate::timing_numbering::{
-    CanonicalRewayah, TimingNumbering, TimingNumberingMode, parse_unbounded_verse_key,
-};
+use crate::timing_numbering::{CanonicalRewayah, TimingNumbering, TimingNumberingMode};
 
 /// Seek-settle window in milliseconds matching `origin/develop` `MushafAudioService.ts`
 /// (`SEEK_SETTLE_TICKS = 10` at 200 ms = 2,000 ms).
@@ -666,26 +664,15 @@ impl RepeatStudioController {
         position_ms.abs_diff(target_ms) <= SEEK_LANDED_TOLERANCE_MS
     }
 
-    /// Inclusive `(start_entry, end_entry)` timing-entry span repeated by single-verse repeat.
-    ///
-    /// Exact parity with [`crate::MushafPlaybackController::verse_loop_unit`]: when timing entries
-    /// do not match the displayed Mushaf rewayah (e.g. Hafs display with Bazzi `112:3` [3..=4] or
-    /// Warsh `2:255` [253..=254]), repeats the full Hafs verse span via `entry_range_for_hafs_ayah`.
+    /// Inclusive `(start_entry, end_entry)` timing-entry span repeated by single-verse repeat
+    /// (see [`TimingNumbering::verse_repeat_span`]).
     fn verse_loop_unit(&self, numbering: &TimingNumbering, entry_ayah: u16) -> (u16, u16) {
-        if numbering.mode() != TimingNumberingMode::Riwayah {
-            return (entry_ayah, entry_ayah);
-        }
-        let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
-        if numbering.numbers_verses_of(displayed) {
-            return (entry_ayah, entry_ayah);
-        }
-        if let Some(first_key) = numbering.hafs_keys_for_entry(entry_ayah).first()
-            && let Some((_, hafs_ayah)) = parse_unbounded_verse_key(first_key)
-            && let Some(range) = numbering.entry_range_for_hafs_ayah(hafs_ayah)
-        {
-            return (range.start, range.end);
-        }
-        (entry_ayah, entry_ayah)
+        numbering.verse_repeat_span(
+            CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah),
+            entry_ayah,
+            Some(self.from_ayah),
+            Some(self.to_ayah),
+        )
     }
 
     fn resolved_range_start_entry(&self, numbering: &TimingNumbering) -> u16 {
@@ -1453,6 +1440,111 @@ mod tests {
         );
         assert_eq!(tick(5_950), RepeatStudioAction::None);
         assert_eq!(tick(7_950), RepeatStudioAction::CompleteAndPause);
+    }
+
+    fn config(
+        surah: u16,
+        (from_ayah, to_ayah): (u16, u16),
+        verse_repeat_count: u32,
+    ) -> RepeatStudioConfig {
+        RepeatStudioConfig {
+            source: AudioSourceKind::Main,
+            surah,
+            from_ayah,
+            to_ayah,
+            verse_repeat_count,
+            range_repeat_count: 1,
+            mushaf_rewayah: RewayahId::Hafs,
+        }
+    }
+
+    /// Entries played, in order, by a Warsh reciter (3 s per entry, from 0 ms) until completion.
+    fn warsh_entries_played(surah: u16, count: u16, config: RepeatStudioConfig) -> Vec<u16> {
+        let raw = make_raw_surah(surah, count, 3_000, 0);
+        let numbering = build_numbering(
+            surah,
+            Some(CanonicalRewayah::Warsh),
+            Some(TimingSetClass::Riwayah),
+            &raw,
+        );
+        assert_eq!(numbering.mode(), TimingNumberingMode::Riwayah);
+        let mut studio = RepeatStudioController::new();
+        let mut position = studio
+            .start(config, Some(numbering), true, Some(0))
+            .expect("start entry");
+        let entry_at = |position: u64| u16::try_from(position / 3_000 + 1).expect("entry");
+        let mut played = vec![entry_at(position)];
+        for now in (0..200_000u64).step_by(100) {
+            match studio.tick(AudioSourceKind::Main, position, Some(now), true) {
+                RepeatStudioAction::None => {
+                    position += 100;
+                    if position.is_multiple_of(3_000) {
+                        played.push(entry_at(position));
+                    }
+                }
+                RepeatStudioAction::SeekToMs { position_ms, .. } => {
+                    position = position_ms;
+                    played.push(entry_at(position));
+                }
+                RepeatStudioAction::CompleteAndPause => return played,
+            }
+        }
+        panic!("the repeat never completes: {played:?}");
+    }
+
+    #[test]
+    fn a_unit_never_starts_before_the_selected_range() {
+        // Warsh 11:82 holds Hafs 11:83 and the end of Hafs 11:82.
+        assert_eq!(
+            warsh_entries_played(11, 121, config(11, (83, 83), 2)),
+            [82, 82]
+        );
+        assert_eq!(
+            warsh_entries_played(11, 121, config(11, (83, 84), 2)),
+            [82, 82, 83, 83]
+        );
+    }
+
+    #[test]
+    fn unevenly_divided_verses_repeat_the_chosen_number_of_times() {
+        // Warsh 56:52 holds Hafs 56:49 and the start of 56:50, Warsh 56:53 the rest of 56:50.
+        assert_eq!(
+            warsh_entries_played(56, 99, config(56, (49, 51), 2)),
+            [52, 52, 53, 53, 54, 54]
+        );
+        // Selected alone, Hafs 56:50 repeats whole.
+        assert_eq!(
+            warsh_entries_played(56, 99, config(56, (50, 50), 2)),
+            [52, 53, 52, 53]
+        );
+    }
+
+    #[test]
+    fn every_entry_is_in_exactly_one_repeat_unit() {
+        let vm = RewayahVerseMapService::new();
+        for rewayah in [
+            CanonicalRewayah::Warsh,
+            CanonicalRewayah::AlBazzi,
+            CanonicalRewayah::AlDuriAbiAmr,
+        ] {
+            for surah in 1..=114u16 {
+                let count = vm.verse_count(rewayah, surah).expect("verse count");
+                let raw = make_raw_surah(surah, count, 3_000, 0);
+                let numbering =
+                    build_numbering(surah, Some(rewayah), Some(TimingSetClass::Riwayah), &raw);
+                for entry in 1..=count {
+                    let unit = |entry| {
+                        numbering.verse_repeat_span(CanonicalRewayah::Hafs, entry, None, None)
+                    };
+                    let (start, end) = unit(entry);
+                    assert!((start..=end).contains(&entry));
+                    assert!(
+                        (start..=end).all(|member| unit(member) == (start, end)),
+                        "{rewayah:?} {surah}:{entry}"
+                    );
+                }
+            }
+        }
     }
     // @ai-end
 }
