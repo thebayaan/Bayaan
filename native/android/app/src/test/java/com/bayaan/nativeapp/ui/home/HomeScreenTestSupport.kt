@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.ui.home
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import java.io.File
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,11 +141,36 @@ abstract class HomeScreenTestBase {
         bridge: PlayerBridge,
         repository: BayaanRepository = session.repository,
         seedOverride: Long? = 1_700_000_004L,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    ) = showThemed(session, repository) {
+        if (homeVisible) {
+            HomeScreen(
+                repository = repository,
+                playerBridge = bridge,
+                onOpenMushafPage = {},
+                onOpenVerse = {},
+                onOpenAdhkar = {},
+                onOpenSurahs = {},
+                homeEngine = engine,
+                clock = { LocalDateTime.of(2026, 4, 10, 10, 0) },
+                sessionSeedOverride = seedOverride,
+                animateHeroMosaic = false,
+                ioDispatcher = ioDispatcher,
+            )
+        }
+    }
+
+    /** Renders [content] with the app theme and the strings of the live Rust session. */
+    internal fun showThemed(
+        session: StagedRustSession,
+        repository: BayaanRepository = session.repository,
+        language: LanguageCode = LanguageCode.EN,
+        content: @Composable () -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val i18n = BayaanLocalizationController(
             rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
-            initialLanguage = LanguageCode.EN,
+            initialLanguage = language,
         )
         val fonts = LocaleFontProvider(
             fontsDir = File(context.filesDir, "bayaan_data/fonts"),
@@ -158,25 +185,10 @@ abstract class HomeScreenTestBase {
                 BayaanLocalizationProvider(controller = i18n, fontProvider = fonts) {
                     BayaanTheme(
                         readingTheme = catalog.defaultLight,
-                        language = LanguageCode.EN,
+                        language = language,
                         themeCatalog = catalog,
-                    ) {
-                        if (homeVisible) {
-                            HomeScreen(
-                                repository = repository,
-                                playerBridge = bridge,
-                                onOpenMushafPage = {},
-                                onOpenVerse = {},
-                                onOpenAdhkar = {},
-                                onOpenSurahs = {},
-                                homeEngine = engine,
-                                clock = { LocalDateTime.of(2026, 4, 10, 10, 0) },
-                                sessionSeedOverride = seedOverride,
-                                animateHeroMosaic = false,
-                                ioDispatcher = Dispatchers.Unconfined,
-                            )
-                        }
-                    }
+                        content = content,
+                    )
                 }
             }
         }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -385,10 +383,13 @@ fun HomeScreen(
         openCountLoaded = true
     }
 
-    // Refresh feed whenever Rust emits asset-hydration or user-data mutations.
+    // Refresh the feed when Rust loads assets or a downloaded catalogue, or user data changes.
     LaunchedEffect(repository) {
         repository.engineEvents.collect { event ->
-            if (event is FfiEngineEvent.AssetsHydrated || event is FfiEngineEvent.UserDataChanged) {
+            if (event is FfiEngineEvent.AssetsHydrated ||
+                event is FfiEngineEvent.CatalogUpdated ||
+                event is FfiEngineEvent.UserDataChanged
+            ) {
                 refreshRevision += 1
             }
         }
@@ -1113,82 +1114,120 @@ fun HomeScreen(
 
     val pendingPlaylistReq = addToPlaylistRequest
     if (pendingPlaylistReq != null && engine != null) {
+        var playlistWithoutTrack by remember(pendingPlaylistReq) { mutableStateOf<FfiUserPlaylist?>(null) }
+        var isLoved by remember(pendingPlaylistReq) { mutableStateOf(false) }
+        var isTogglingLoved by remember(pendingPlaylistReq) { mutableStateOf(false) }
+        LaunchedEffect(pendingPlaylistReq) {
+            isLoved = withContext(ioDispatcher) {
+                runCatching { isHomeRecitationLoved(engine, pendingPlaylistReq) }.getOrDefault(false)
+            }
+        }
+
+        /** Adds the surah of [request] to a playlist (call off-main). Returns the text to show on failure. */
+        fun addPendingTrack(playlistId: String, orderIndex: UInt, request: HomeAddToPlaylistRequest): String? {
+            val nowMs = System.currentTimeMillis()
+            return runCatching {
+                engine.addPlaylistTrackDedup(
+                    track = FfiPlaylistTrack(
+                        id = UUID.randomUUID().toString(),
+                        playlistId = playlistId,
+                        surahNumber = request.surahNumber.toUShort(),
+                        reciterId = request.reciterId,
+                        rewayatId = request.rewayatId,
+                        userRecitationId = request.userRecitationId,
+                        orderIndex = orderIndex,
+                        addedAtMs = nowMs,
+                    ),
+                    nowMs = nowMs,
+                )
+            }.fold(
+                onSuccess = { null },
+                onFailure = {
+                    strings.get(
+                        "sheets:selectPlaylist.addFailed",
+                        fallback = "Failed to add surah to playlist",
+                    )
+                },
+            )
+        }
+
         HomeAddToPlaylistSheet(
             request = pendingPlaylistReq,
             playlists = playlistPickerItems,
             isTablet = isTablet,
             onSelectPlaylist = { playlist ->
-                scope.launch {
+                // `finally`: the write completes and Home must reload also when the sheet is closed.
+                try {
                     withContext(ioDispatcher) {
-                        val existingCount = runCatching {
-                            engine.listPlaylistTracks(playlist.id).size
-                        }.getOrDefault(playlist.itemCount.toInt())
-                        val nowMs = System.currentTimeMillis()
-                        runCatching {
-                            engine.addPlaylistTrackDedup(
-                                track = FfiPlaylistTrack(
-                                    id = UUID.randomUUID().toString(),
-                                    playlistId = playlist.id,
-                                    surahNumber = pendingPlaylistReq.surahNumber.toUShort(),
-                                    reciterId = pendingPlaylistReq.reciterId,
-                                    rewayatId = pendingPlaylistReq.rewayatId,
-                                    userRecitationId = pendingPlaylistReq.userRecitationId,
-                                    orderIndex = existingCount.toUInt(),
-                                    addedAtMs = nowMs,
-                                ),
-                                nowMs = nowMs,
-                            )
-                        }
+                        addPendingTrack(playlist.id, playlist.itemCount, pendingPlaylistReq)
                     }
+                } finally {
                     refreshRevision += 1
                 }
             },
             onCreatePlaylist = { rawName ->
-                val result = withContext(ioDispatcher) {
-                    val validated = runCatching { engine.validatePlaylistName(rawName) }
-                    validated.fold(
-                        onSuccess = { cleanName ->
-                            val nowMs = System.currentTimeMillis()
-                            val color = engine.pickNextPlaylistColor(playlistPickerItems.map { it.color })
-                            val created = FfiUserPlaylist(
-                                id = UUID.randomUUID().toString(),
-                                name = cleanName,
-                                description = null,
-                                color = color,
-                                createdAtMs = nowMs,
-                                updatedAtMs = nowMs,
-                                itemCount = 0u,
-                            )
-                            runCatching { engine.createPlaylist(created) }
-                                .fold(
-                                    onSuccess = {
-                                        val refreshed = runCatching { engine.listPlaylists() }
-                                            .getOrDefault(playlistPickerItems + created)
-                                        refreshed to null
-                                    },
-                                    onFailure = {
-                                        null to strings.get(
-                                            "sheets:selectPlaylist.createFailed",
-                                            fallback = "Failed to create playlist",
-                                        )
-                                    },
-                                )
-                        },
-                        onFailure = {
-                            null to strings.get(
-                                "sheets:selectPlaylist.createFailed",
-                                fallback = "Failed to create playlist",
-                            )
-                        },
-                    )
-                }
-                result.first?.let { refreshedList ->
-                    playlistPickerItems = refreshedList
+                // Create and add run in one block that does not suspend, so closing the sheet
+                // cannot leave a playlist without the surah.
+                try {
+                    val (playlists, error) = withContext(ioDispatcher) {
+                        val created = runCatching {
+                            val cleanName = engine.validatePlaylistName(rawName)
+                            // A retry after a failed add uses the playlist of the first attempt.
+                            playlistWithoutTrack?.takeIf { it.name == cleanName } ?: run {
+                                val nowMs = System.currentTimeMillis()
+                                FfiUserPlaylist(
+                                    id = UUID.randomUUID().toString(),
+                                    name = cleanName,
+                                    description = null,
+                                    color = engine.pickNextPlaylistColor(playlistPickerItems.map { it.color }),
+                                    createdAtMs = nowMs,
+                                    updatedAtMs = nowMs,
+                                    itemCount = 0u,
+                                ).also(engine::createPlaylist)
+                            }
+                        }.getOrNull() ?: return@withContext null to strings.get(
+                            "sheets:selectPlaylist.createFailed",
+                            fallback = "Failed to create playlist",
+                        )
+                        val addError = addPendingTrack(created.id, 0u, pendingPlaylistReq)
+                        playlistWithoutTrack = created.takeIf { addError != null }
+                        val refreshed = runCatching { engine.listPlaylists() }.getOrElse {
+                            playlistPickerItems.filterNot { it.id == created.id } + created
+                        }
+                        refreshed to addError
+                    }
+                    if (playlists != null) playlistPickerItems = playlists
+                    error
+                } finally {
                     refreshRevision += 1
                 }
-                result.second
             },
             onDismiss = { addToPlaylistRequest = null },
+            isLoved = isLoved,
+            onToggleLoved = {
+                if (!isTogglingLoved) {
+                    isTogglingLoved = true
+                    scope.launch {
+                        try {
+                            // A failed write leaves the row showing what is saved.
+                            isLoved = withContext(ioDispatcher) {
+                                runCatching {
+                                    engine.toggleLovedRecitation(
+                                        surahNumber = pendingPlaylistReq.surahNumber.toUShort(),
+                                        reciterId = pendingPlaylistReq.reciterId,
+                                        rewayatId = pendingPlaylistReq.rewayatId,
+                                        userRecitationId = pendingPlaylistReq.userRecitationId,
+                                        nowMs = System.currentTimeMillis(),
+                                    )
+                                    isHomeRecitationLoved(engine, pendingPlaylistReq)
+                                }.getOrDefault(isLoved)
+                            }
+                        } finally {
+                            isTogglingLoved = false
+                        }
+                    }
+                }
+            },
         )
     }
 }
@@ -1247,10 +1286,11 @@ private fun HomeShelfRow(
 
         val rowState = rememberLazyListState()
         if (shelf.variant == FfiHomeShelfVariant.RECENT) {
-            KeepRowAtStart(
+            KeepScrollOffsetOnReorder(
                 state = rowState,
-                firstKey = activeAdhkarCard?.let { adhkarCardKey(it.listId) }
-                    ?: shelf.listeningHistory.firstOrNull()?.let(::recentCardKey),
+                keys = listOfNotNull(
+                    activeAdhkarCard?.takeIf { shelf.showAdhkarSessionTile }?.let { adhkarCardKey(it.listId) },
+                ) + shelf.listeningHistory.map(::recentCardKey),
             )
         }
         LazyRow(
@@ -1323,7 +1363,6 @@ private fun HomeShelfRow(
                 FfiHomeShelfVariant.FEATURED,
                 -> {
                     val isFeatured = shelf.variant == FfiHomeShelfVariant.FEATURED
-                    val showFollowAlong = shelf.kind == FfiHomeShelfKind.FOLLOW_ALONG
                     items(
                         items = shelf.reciters,
                         key = { "${shelf.id}_${it.id}" },
@@ -1334,7 +1373,6 @@ private fun HomeShelfRow(
                             tabletLayout = tabletLayout,
                             onPress = { onReciterPress(reciter) },
                             onLongPress = { onReciterLongPress(reciter) },
-                            showFollowAlong = showFollowAlong,
                         )
                     }
                 }
@@ -1400,23 +1438,6 @@ private fun HomeShelfRow(
 }
 
 private fun adhkarCardKey(listId: String): String = "adhkar_session_$listId"
-
-/**
- * Shows the card that takes the front of a row that is at its start. A lazy row stays on the card
- * that was first, so without this the new front card would be hidden before the start edge.
- */
-@Composable
-private fun KeepRowAtStart(state: LazyListState, firstKey: String?) {
-    val lastFirstKey = remember(state) { mutableStateOf(firstKey) }
-    SideEffect {
-        if (lastFirstKey.value != firstKey) {
-            lastFirstKey.value = firstKey
-            if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) {
-                state.requestScrollToItem(0)
-            }
-        }
-    }
-}
 
 /**
  * Isolates live ~250 ms `positionMs`/`durationMs` progress collection strictly to the single
@@ -1518,7 +1539,8 @@ private fun hydrateHomeStateFromRust(
             reciters[r.id] = r
         }
         for (hist in shelf.listeningHistory) {
-            if (!hist.isUserUpload && !reciters.containsKey(hist.reciterId)) {
+            // An upload tagged with a catalogue reciter shows that reciter's photo.
+            if (!reciters.containsKey(hist.reciterId)) {
                 runCatching { engine.getReciter(hist.reciterId) }.getOrNull()?.let { reciters[it.id] = it }
             }
             if (hist.isUserUpload) {

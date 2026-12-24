@@ -1,12 +1,16 @@
 package com.bayaan.nativeapp.ui.home
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,20 +20,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
-import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,13 +48,12 @@ internal val LocalHomeSyncImageLoad = staticCompositionLocalOf { false }
  * Thin Android local image resolver matching `develop-ref/utils/reciterImageKey.ts`,
  * `utils/reciterImageLookup.ts`, `components/ReciterImage.tsx`, and bundled `adhkar-images/`.
  *
- * Resolution priority matches `ReciterImage.tsx`:
- * 1. Bundled local portrait staged under `filesDir/bayaan_data/reciter-images/` or APK
- *    `assets/reciter-images/` (instant offline rendering, zero flicker).
- * 2. Remote `imageUrl` from catalog (loaded via Coil [AsyncImage]).
- * 3. Clean monochrome placeholder surface matching `ReciterImage.tsx:70-78`.
+ * Provides the bundled reciter portraits staged under `filesDir/bayaan_data/reciter-images/` or APK
+ * `assets/reciter-images/`. [HomeReciterPortrait] shows them until the catalogue photo has loaded.
  */
 internal object HomeImageAssets {
+
+    private const val BITMAP_CACHE_BYTES = 32 * 1024 * 1024
 
     private val NON_ALNUM_DASH = Regex("[^a-z0-9-]")
     private val MULTI_DASH = Regex("-+")
@@ -71,7 +73,22 @@ internal object HomeImageAssets {
     private var cachedRootKey: String? = null
     private val reciterIndex = ConcurrentHashMap<String, LocalImageSource>()
     private val adhkarIndex = ConcurrentHashMap<String, LocalImageSource>()
-    private val bitmapCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(BITMAP_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
+    private var memoryCallbacksRegistered = false
+
+    /** Frees the decoded photos when the app goes to the background or the system runs out of memory. */
+    internal val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) bitmapCache.evictAll()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = bitmapCache.evictAll()
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
 
     /** Exact `reciterImageKey.ts` normalization. */
     fun normalizeReciterImageKey(name: String): String {
@@ -94,6 +111,10 @@ internal object HomeImageAssets {
         synchronized(this) {
             if (cachedRootKey == rootKey && (reciterIndex.isNotEmpty() || adhkarIndex.isNotEmpty())) {
                 return
+            }
+            if (!memoryCallbacksRegistered) {
+                context.applicationContext.registerComponentCallbacks(memoryCallbacks)
+                memoryCallbacksRegistered = true
             }
             reciterIndex.clear()
             adhkarIndex.clear()
@@ -189,22 +210,28 @@ internal object HomeImageAssets {
         is LocalImageSource.AssetPath -> "asset:${source.assetPath}"
     }
 
+    /** Largest power of two that keeps the shorter side of a [width] x [height] photo at [target] px or more. */
+    internal fun sampleSizeFor(width: Int, height: Int, target: Int = 512): Int {
+        var sample = 1
+        while (minOf(width, height) / (sample * 2) >= target) sample *= 2
+        return sample
+    }
+
     private fun decodeSource(context: Context, source: LocalImageSource): ImageBitmap? {
         val cacheKey = sourceCacheKey(source)
         bitmapCache[cacheKey]?.let { return it }
         val decoded = runCatching {
-            val bmp = when (source) {
-                is LocalImageSource.DiskFile -> BitmapFactory.decodeFile(source.file.absolutePath)
-                is LocalImageSource.AssetPath -> context.assets.open(source.assetPath).use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
+            fun open(): InputStream = when (source) {
+                is LocalImageSource.DiskFile -> source.file.inputStream()
+                is LocalImageSource.AssetPath -> context.assets.open(source.assetPath)
             }
-            bmp?.asImageBitmap()
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open().use { BitmapFactory.decodeStream(it, null, options) }
+            options.inSampleSize = sampleSizeFor(options.outWidth, options.outHeight)
+            options.inJustDecodeBounds = false
+            open().use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
         }.getOrNull() ?: return null
-        if (bitmapCache.size > 160) {
-            bitmapCache.clear()
-        }
-        bitmapCache[cacheKey] = decoded
+        bitmapCache.put(cacheKey, decoded)
         return decoded
     }
 
@@ -214,7 +241,7 @@ internal object HomeImageAssets {
             cachedRootKey = null
             reciterIndex.clear()
             adhkarIndex.clear()
-            bitmapCache.clear()
+            bitmapCache.evictAll()
         }
     }
 }
@@ -315,9 +342,9 @@ internal fun rememberHomeAdhkarBitmap(illustrationKey: String?): ImageBitmap? {
 
 /**
  * Production reciter portrait composable matching `develop-ref/components/ReciterImage.tsx`:
- * renders local bundled portrait asynchronously off-main when available, falls back to Coil
- * [AsyncImage] for remote `imageUrl`, and displays a clean monochrome placeholder surface when
- * no photo exists.
+ * the catalogue photo at `imageUrl` (Coil [AsyncImage]) covers a base layer, so the base shows while
+ * the photo loads and when it cannot be loaded. The base is the bundled portrait, decoded off-main,
+ * or the outlined profile icon over `colors.card` when none is bundled.
  */
 @Composable
 internal fun HomeReciterPortrait(
@@ -334,53 +361,48 @@ internal fun HomeReciterPortrait(
         reciterName = reciterName,
         reciterSlug = reciterSlug,
     )
-    val placeholderBg = remember(colors.isDark, colors.text) {
-        Brush.verticalGradient(
-            listOf(
-                colors.text(if (colors.isDark) 0.12f else 0.08f),
-                colors.text(if (colors.isDark) 0.06f else 0.04f),
-            ),
-        )
+    val remoteUrl = remember(imageUrl) {
+        imageUrl?.trim()?.takeIf { url ->
+            url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+        }
     }
 
     Box(
-        modifier = modifier.background(placeholderBg),
+        modifier = modifier.background(colors.card),
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            localBitmap != null -> {
-                Image(
-                    bitmap = localBitmap,
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            !imageUrl.isNullOrBlank() -> {
-                BayaanIconImage(
-                    icon = BayaanIcon.Microphone,
-                    contentDescription = null,
-                    tint = colors.text(0.32f),
-                    modifier = Modifier.size(placeholderIconSize),
-                )
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(imageUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            else -> {
-                BayaanIconImage(
-                    icon = BayaanIcon.Microphone,
-                    contentDescription = contentDescription,
-                    tint = colors.text(0.32f),
-                    modifier = Modifier.size(placeholderIconSize),
-                )
-            }
+        if (localBitmap != null) {
+            Image(
+                bitmap = localBitmap,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("home_portrait_local"),
+            )
+        } else {
+            Icon(
+                imageVector = ProfileOutlineVector,
+                contentDescription = contentDescription,
+                tint = colors.light,
+                modifier = Modifier
+                    .size(placeholderIconSize)
+                    .testTag("home_portrait_placeholder"),
+            )
+        }
+        if (remoteUrl != null) {
+            // The base layer carries the description, so TalkBack does not read it twice.
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(remoteUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("home_portrait_remote"),
+            )
         }
     }
 }
