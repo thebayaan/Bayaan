@@ -44,10 +44,13 @@ internal data class PlayerQuranRow(
     val dividedParts: List<HafsVersePart> = emptyList(),
 )
 
-/** The rows of the projected [verses]; a verse that continues on the next page is one row. */
+/**
+ * The rows of the projected [verses], one for each verse. The engine gives a verse that crosses a page whole on
+ * both pages, so a word counts once however often it comes.
+ */
 internal fun buildPlayerRows(verses: List<FfiReadingVerse>): List<PlayerQuranRow> {
     val rows = verses.groupBy { it.rowKey }.map { (key, parts) ->
-        val words = parts.flatMap { it.words }
+        val words = parts.flatMap { it.words }.distinctBy { Triple(it.wordId, it.isAyahEnd, it.text) }
         val hafsKeys = words.map { it.verseKey.toAppModel() }.distinct()
         PlayerQuranRow(
             key = key,
