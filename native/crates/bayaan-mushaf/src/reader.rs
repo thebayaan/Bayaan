@@ -1995,7 +1995,7 @@ fn map_sqlite_err(err: rusqlite::Error) -> BayaanError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metadata::{hizb_for_verse, juz_for_verse, page_header_labels};
+    use crate::metadata::{hizb_for_verse, juz_for_verse, page_header_labels, rub_for_page};
 
     fn build_synthetic_reader() -> MushafReader {
         let layout_conn =
@@ -2309,6 +2309,11 @@ mod tests {
                 let at = format!("{script:?} page {page_number}");
                 assert_eq!(page.juz_number, Some(juz_for_verse(last)), "{at}");
                 assert_eq!(page.hizb_number, Some(hizb_for_verse(last)), "{at}");
+                assert_eq!(
+                    rub_for_page(page_number),
+                    bayaan_quran::rub_for_verse(last).ok(),
+                    "{at}"
+                );
                 assert_eq!(
                     page_header_labels(&page).primary_surah_number,
                     Some(last.surah),
