@@ -3617,26 +3617,16 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             nameAr: s.nameAr,
             nameEn: s.nameEn.isEmpty ? s.nameAr : s.nameEn,
             authorAr: s.authorAr,
-            authorEn: s.authorEn.isEmpty ? s.authorAr : s.authorEn
+            authorEn: s.authorEn.isEmpty ? s.authorAr : s.authorEn,
+            viaAr: s.viaAr,
+            viaEn: s.viaEn
         )
     }
 
-    /// The Digital Khatt slot of «ما» in the three verses where Digital Khatt writes «بعد ما» as two
-    /// slots and the word-by-word data as one word (`utils/quranWordPositions.ts`). The two number
-    /// their words alike everywhere else.
-    private static let splitWordSlots: [BayaanCoreModels.VerseKey: UInt16] = [
-        BayaanCoreModels.VerseKey(surah: 2, ayah: 181): 4,
-        BayaanCoreModels.VerseKey(surah: 8, ayah: 6): 5,
-        BayaanCoreModels.VerseKey(surah: 13, ayah: 37): 9,
-    ]
-
-    /// The readings are stored by Digital Khatt slot and shown by word-by-word position.
     private static func mapWordReadingSlot(_ s: BayaanFFI.FfiWordReadingSlot) -> WordReadingSlotModel {
-        let verseKey = BayaanCoreModels.VerseKey(surah: s.verseKey.surah, ayah: s.verseKey.ayah)
-        let isAfterSplit = splitWordSlots[verseKey].map { s.position >= $0 } ?? false
-        return WordReadingSlotModel(
-            verseKey: verseKey,
-            position: isAfterSplit ? s.position - 1 : s.position,
+        WordReadingSlotModel(
+            verseKey: BayaanCoreModels.VerseKey(surah: s.verseKey.surah, ayah: s.verseKey.ayah),
+            position: s.position,
             wordId: s.wordId,
             texts: s.texts,
             groups: s.groups.map { g in
@@ -3662,5 +3652,26 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             },
             unnumberedBasmalaMembers: s.unnumberedBasmalaMembers.map(fromFfiRewayah)
         )
+    }
+}
+
+extension LiveRustMushafStudyDataSource: VerseTextAllahNameSource {
+    public func allahNameSpans(inText text: String) -> [BayaanCoreModels.AllahNameSpanModel] {
+        rustEngine.allahNameSpans(in: text)
+    }
+}
+
+extension LiveRustMushafStudyDataSource: ReadableWordReadingsSource {
+    public func readableVerseReadings(verseKey: BayaanCoreModels.VerseKey) -> [WordReadingSlotModel]? {
+        let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
+        guard let slots = try? rustEngine.rawEngine.mushafVerseReadings(verseKey: ffiKey) else { return nil }
+        // An unopened mushaf database answers an empty list instead of an error.
+        if slots.isEmpty,
+           ((try? rustEngine.rawEngine.mushafVerseWords(script: .madani1421, rewayah: .hafs, verseKey: ffiKey)) ?? [])
+               .isEmpty
+        {
+            return nil
+        }
+        return slots.map(Self.mapWordReadingSlot)
     }
 }
