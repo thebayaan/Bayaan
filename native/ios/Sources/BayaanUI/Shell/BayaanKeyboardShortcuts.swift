@@ -224,7 +224,8 @@ public struct BayaanKeyLayerEntry: Sendable {
 /// from `develop-ref/services/keyboard/keyCommands.ts`:
 /// - Base layers (`isBase == true`) always sit beneath screen layers.
 /// - Higher screen layers override keys bound by lower layers.
-/// - `covers` suppresses screen-layer bindings beneath without suppressing `base` app-wide bindings.
+/// - `covers` takes a key from the screen beneath, which leaves it unbound; an app-wide binding that no
+///   screen overrides keeps working.
 @MainActor
 @Observable
 public final class BayaanKeyCommandRegistry {
@@ -346,7 +347,10 @@ public final class BayaanKeyCommandRegistry {
     public static func resolveEffectiveBindings(
         from entries: [BayaanKeyLayerEntry]
     ) -> [BayaanKeyId: BayaanKeyBinding] {
-        let sorted = entries.sorted { lhs, rhs in
+        // The reader has no keys while the full player is over it (`ReaderKeyCommands.tsx`).
+        let isPlayerOpen = entries.contains { $0.kind == .player }
+        let onScreen = entries.filter { !(isPlayerOpen && $0.kind == .reader) }
+        let sorted = onScreen.sorted { lhs, rhs in
             if lhs.isBase != rhs.isBase { return lhs.isBase }
             if lhs.kind.priorityRank != rhs.kind.priorityRank {
                 return lhs.kind.priorityRank < rhs.kind.priorityRank
@@ -354,25 +358,12 @@ public final class BayaanKeyCommandRegistry {
             return lhs.insertionOrder < rhs.insertionOrder
         }
 
-        let baseKeys: Set<BayaanKeyId> = Set(
-            sorted.filter(\.isBase).flatMap { $0.bindings.map(\.key) }
-        )
         var resolved: [BayaanKeyId: (binding: BayaanKeyBinding, fromBase: Bool)] = [:]
 
         for layer in sorted {
             for coveredKey in layer.covers {
                 if let current = resolved[coveredKey], !current.fromBase {
                     resolved.removeValue(forKey: coveredKey)
-                    // Restore base app-wide binding if a screen layer had previously overridden it
-                    // (e.g. VerseActionsSheet over FullPlayer keeps AppKeyCommands Space play/pause!).
-                    if baseKeys.contains(coveredKey),
-                       let baseBinding = sorted
-                        .filter(\.isBase)
-                        .flatMap(\.bindings)
-                        .last(where: { $0.key == coveredKey })
-                    {
-                        resolved[coveredKey] = (baseBinding, true)
-                    }
                 }
             }
             for binding in layer.bindings {
@@ -685,6 +676,7 @@ public final class BayaanKeyCommandCenter {
             propertyList: command.key.rawValue
         )
         key.wantsPriorityOverSystemBehavior = command.key.typesText
+        key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
         if #available(iOS 17.0, *) {
             key.allowsAutomaticLocalization = false
         }
