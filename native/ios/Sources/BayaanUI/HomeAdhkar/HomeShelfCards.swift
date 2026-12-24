@@ -241,7 +241,146 @@ public struct HomeReciterPortraitView: View {
     }
 }
 
+// MARK: - Recent Card Text
+
+enum HomeRecentCardText {
+    /// The player saves the names it showed for every track, in the language of that moment. They
+    /// are the real names of an upload, but only the last resort for a catalogue recitation.
+    static func reciterName(
+        for entry: ListeningHistoryRecord,
+        reciter: CatalogReciter?,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let saved = nonEmpty(entry.artistOverride)
+        let current = reciter.map { reciter in
+            engine.map { M5Formatting.reciterDisplayName(reciter, engine: $0, language: language) }
+                ?? M5Formatting.reciterDisplayName(reciter, language: language)
+        }
+        if isUpload(entry) {
+            return saved ?? current ?? BayaanLocalizedText.t(
+                engine,
+                "home:home.myRecitations",
+                language: language,
+                en: "My Recitations",
+                ar: "تلاواتي"
+            )
+        }
+        return current ?? saved ?? BayaanLocalizedText.t(
+            engine,
+            "common:terms.reciter",
+            language: language,
+            en: "Reciter",
+            ar: "القارئ"
+        )
+    }
+
+    /// `surahName` is in the current language. `uploadTitle` names an upload that has no saved title.
+    static func surahTitle(
+        for entry: ListeningHistoryRecord,
+        surahName: String,
+        uploadTitle: String? = nil
+    ) -> String {
+        let saved = nonEmpty(entry.titleOverride)
+        if isUpload(entry) {
+            return saved ?? uploadTitle ?? surahName
+        }
+        return entry.surahNumber == nil ? (saved ?? surahName) : surahName
+    }
+
+    /// The saved duration can be a guess, so it only stands in until the player knows the real one.
+    static func durationMs(live: UInt64?, saved: UInt64) -> UInt64 {
+        guard let live, live > 0 else { return saved }
+        return live
+    }
+
+    static func isUpload(_ entry: ListeningHistoryRecord) -> Bool {
+        entry.isUserUpload || nonEmpty(entry.userRecitationId) != nil
+    }
+
+    private static func nonEmpty(_ text: String?) -> String? {
+        text.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+// MARK: - Card Long Press
+
+/// Without an action there is no gesture, so that a context menu gets the press to itself.
+private struct HomeCardLongPressModifier: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            content.onLongPressGesture(minimumDuration: 0.42) {
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                action()
+            }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Recent Reciter Card (`components/cards/RecentReciterCard.tsx` + `recentCardStyles.ts`)
+
+/// One VoiceOver element for the card. Activating it plays or pauses; the photo's own tap and the
+/// options are named actions.
+private struct HomeRecentCardAccessibility: ViewModifier {
+    @Environment(\.bayaanLanguage) private var language
+
+    let label: String
+    let remaining: String
+    let isPlaying: Bool
+    let engine: (any BayaanEngineProtocol)?
+    let onPress: () -> Void
+    let onOpenReciter: (() -> Void)?
+    let onShowOptions: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityValue(Text(verbatim: remaining))
+            .accessibilityHint(Text(verbatim: playbackHint))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onPress() }
+            .accessibilityActions { namedActions }
+    }
+
+    @ViewBuilder
+    private var namedActions: some View {
+        if let onOpenReciter {
+            Button(action: onOpenReciter) {
+                Text(verbatim: BayaanLocalizedText.t(
+                    engine,
+                    "sheets:homeCardOptions.goToReciter",
+                    language: language,
+                    en: "Go to reciter",
+                    ar: "الانتقال إلى القارئ"
+                ))
+            }
+        }
+        if let onShowOptions {
+            Button(action: onShowOptions) {
+                Text(verbatim: BayaanLocalizedText.t(
+                    engine,
+                    "home:surahItem.moreOptions",
+                    language: language,
+                    en: "More options",
+                    ar: "خيارات إضافية"
+                ))
+            }
+        }
+    }
+
+    private var playbackHint: String {
+        isPlaying
+            ? BayaanLocalizedText.t(engine, "common:actions.pause", language: language, en: "Pause", ar: "إيقاف مؤقت")
+            : BayaanLocalizedText.t(engine, "common:actions.play", language: language, en: "Play", ar: "تشغيل")
+    }
+}
 
 public struct HomeRecentReciterCardView: View {
     @Environment(\.bayaanTheme) private var theme
@@ -262,7 +401,7 @@ public struct HomeRecentReciterCardView: View {
     public let timeClock: PlaybackTimeClock?
     public let onPress: () -> Void
     public let onArtworkPress: (() -> Void)?
-    public let onLongPress: () -> Void
+    public let onLongPress: (() -> Void)?
 
     @State private var livePositionMs: UInt64?
     @State private var liveDurationMs: UInt64?
@@ -283,7 +422,7 @@ public struct HomeRecentReciterCardView: View {
         timeClock: PlaybackTimeClock? = nil,
         onPress: @escaping () -> Void,
         onArtworkPress: (() -> Void)? = nil,
-        onLongPress: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil
     ) {
         self.entry = entry
         self.reciter = reciter
@@ -310,57 +449,33 @@ public struct HomeRecentReciterCardView: View {
     }
 
     private var displayReciterName: String {
-        if let override = entry.artistOverride, !override.isEmpty {
-            return override
-        }
-        if let reciter {
-            if language == .ar, let ar = reciter.nameArabic, !ar.isEmpty {
-                return ar
-            }
-            return reciter.name
-        }
-        return entry.isUserUpload
-            ? BayaanLocalizedText.t(
-                engine,
-                "sheets:uploads.uploadedAudio",
-                language: language,
-                en: "Uploaded Audio",
-                ar: "مقطع صوتي مرفوع"
-            )
-            : entry.reciterId
+        HomeRecentCardText.reciterName(for: entry, reciter: reciter, engine: engine, language: language)
     }
 
     private var displaySurahTitle: String {
-        if let override = entry.titleOverride, !override.isEmpty {
-            return override
-        }
-        return surahName
+        HomeRecentCardText.surahTitle(for: entry, surahName: surahName)
+    }
+
+    /// Position and duration of the playing track, or nil when the card shows the saved ones.
+    private var livePlayback: (positionMs: UInt64, durationMs: UInt64)? {
+        guard isCurrentTrack, let livePositionMs else { return nil }
+        let durationMs = HomeRecentCardText.durationMs(live: liveDurationMs, saved: entry.durationMs)
+        return durationMs > 0 ? (positionMs: livePositionMs, durationMs: durationMs) : nil
     }
 
     private var effectiveProgressFraction: Double {
-        if isCurrentTrack, let posMs = livePositionMs {
-            let durMs = max(liveDurationMs ?? 0, entry.durationMs)
-            if durMs > 0 {
-                return min(1.0, max(0.0, Double(posMs) / Double(durMs)))
-            }
-        }
-        return progressFraction
+        guard let live = livePlayback else { return progressFraction }
+        return min(1.0, Double(live.positionMs) / Double(live.durationMs))
     }
 
     private var effectiveRemainingLabel: String {
-        if isCurrentTrack, let posMs = livePositionMs, let engine {
-            let durMs = max(liveDurationMs ?? 0, entry.durationMs)
-            if durMs > 0 {
-                let durSec = Double(durMs) / 1000.0
-                let posSec = Double(posMs) / 1000.0
-                let remSec = max(0, durSec - posSec)
-                return engine.formatRemainingTime(
-                    remainingSeconds: remSec,
-                    effectiveDurationSeconds: durSec
-                )
-            }
-        }
-        return remainingLabel
+        guard let live = livePlayback, let engine else { return remainingLabel }
+        let durSec = Double(live.durationMs) / 1000.0
+        let posSec = Double(live.positionMs) / 1000.0
+        return engine.formatRemainingTime(
+            remainingSeconds: max(0, durSec - posSec),
+            effectiveDurationSeconds: durSec
+        )
     }
 
     public var body: some View {
@@ -470,10 +585,7 @@ public struct HomeRecentReciterCardView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .onLongPressGesture(minimumDuration: 0.42) {
-            triggerImpactLight()
-            onLongPress()
-        }
+        .modifier(HomeCardLongPressModifier(action: onLongPress))
         .onAppear {
             syncClockAttachment()
         }
@@ -494,9 +606,17 @@ public struct HomeRecentReciterCardView: View {
         .onDisappear {
             detachClock()
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(displayReciterName), \(displaySurahTitle)")
-        .accessibilityAddTraits(.isButton)
+        .modifier(
+            HomeRecentCardAccessibility(
+                label: "\(displayReciterName), \(displaySurahTitle)",
+                remaining: displayRemaining,
+                isPlaying: isCurrentTrack && isPlaying,
+                engine: engine,
+                onPress: onPress,
+                onOpenReciter: onArtworkPress,
+                onShowOptions: onLongPress
+            )
+        )
         .accessibilityIdentifier("home_recent_card_\(entry.id)")
     }
 
@@ -535,12 +655,6 @@ public struct HomeRecentReciterCardView: View {
             clockToken = nil
         }
     }
-
-    private func triggerImpactLight() {
-        #if os(iOS)
-        BayaanHaptics.impact(.light)
-        #endif
-    }
 }
 
 // MARK: - Adhkar Session Card in Continue Listening (`components/adhkar/AdhkarSessionCard.tsx` 1:1)
@@ -557,7 +671,7 @@ public struct AdhkarSessionCardView: View {
     public let zoomSourceID: String?
     public let onOpenSession: () -> Void
     public let onTogglePlayPause: () -> Void
-    public let onLongPress: () -> Void
+    public let onLongPress: (() -> Void)?
 
     @State private var artwork: BayaanPlatformImage?
 
@@ -569,7 +683,7 @@ public struct AdhkarSessionCardView: View {
         zoomSourceID: String? = nil,
         onOpenSession: @escaping () -> Void,
         onTogglePlayPause: @escaping () -> Void,
-        onLongPress: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil
     ) {
         self.session = session
         self.engine = engine
@@ -733,12 +847,7 @@ public struct AdhkarSessionCardView: View {
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace, cornerRadius: radius)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .onLongPressGesture(minimumDuration: 0.42) {
-            #if os(iOS)
-            BayaanHaptics.impact(.light)
-            #endif
-            onLongPress()
-        }
+        .modifier(HomeCardLongPressModifier(action: onLongPress))
         .task(id: imageStem ?? "none") {
             guard let stem = imageStem else {
                 artwork = nil
@@ -765,7 +874,7 @@ public struct HomeBrowseReciterCardView: View {
     public let engine: (any BayaanEngineProtocol)?
     public let zoomSourceID: String?
     public let onPress: () -> Void
-    public let onLongPress: () -> Void
+    public let onLongPress: (() -> Void)?
 
     @State private var lastLongPressUptimeNs: UInt64 = 0
 
@@ -776,7 +885,7 @@ public struct HomeBrowseReciterCardView: View {
         engine: (any BayaanEngineProtocol)? = nil,
         zoomSourceID: String? = nil,
         onPress: @escaping () -> Void,
-        onLongPress: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil
     ) {
         self.reciter = reciter
         self.isFeatured = isFeatured
@@ -900,8 +1009,9 @@ public struct HomeBrowseReciterCardView: View {
                 #if os(iOS)
                 BayaanHaptics.impact(.light)
                 #endif
-                onLongPress()
-            }
+                onLongPress?()
+            },
+            including: onLongPress == nil ? .subviews : .all
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
@@ -922,7 +1032,7 @@ public struct HomeCircularReciterCardView: View {
     public let engine: (any BayaanEngineProtocol)?
     public let zoomSourceID: String?
     public let onPress: () -> Void
-    public let onLongPress: () -> Void
+    public let onLongPress: (() -> Void)?
 
     @State private var lastLongPressUptimeNs: UInt64 = 0
 
@@ -932,7 +1042,7 @@ public struct HomeCircularReciterCardView: View {
         engine: (any BayaanEngineProtocol)? = nil,
         zoomSourceID: String? = nil,
         onPress: @escaping () -> Void,
-        onLongPress: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil
     ) {
         self.reciter = reciter
         self.tabletLayout = tabletLayout
@@ -1024,8 +1134,9 @@ public struct HomeCircularReciterCardView: View {
                 #if os(iOS)
                 BayaanHaptics.impact(.light)
                 #endif
-                onLongPress()
-            }
+                onLongPress?()
+            },
+            including: onLongPress == nil ? .subviews : .all
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
