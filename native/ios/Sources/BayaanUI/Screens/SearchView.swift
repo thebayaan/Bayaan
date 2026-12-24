@@ -23,6 +23,8 @@ public struct SearchView: View {
     public let isBottomGlassSearch: Bool
     /// A new value returns the tab to its first screen; the query stays.
     public let popToRootToken: Int
+    /// The window's width, sidebar included; iPad results pick one or two columns from it.
+    public let windowWidth: CGFloat?
     public let onOpenPage: (UInt16) -> Void
     public let onOpenVerse: (VerseKey) -> Void
     /// Opens an ayah found by its text, with the 1-based positions of its matched words.
@@ -50,6 +52,7 @@ public struct SearchView: View {
         isTabActive: Bool = true,
         isBottomGlassSearch: Bool = false,
         popToRootToken: Int = 0,
+        windowWidth: CGFloat? = nil,
         onOpenPage: @escaping (UInt16) -> Void,
         onOpenVerse: @escaping (VerseKey) -> Void,
         onOpenQuranHit: ((VerseKey, [UInt32]) -> Void)? = nil,
@@ -65,6 +68,7 @@ public struct SearchView: View {
         self.isTabActive = isTabActive
         self.isBottomGlassSearch = isBottomGlassSearch
         self.popToRootToken = popToRootToken
+        self.windowWidth = windowWidth
         self.onOpenPage = onOpenPage
         self.onOpenVerse = onOpenVerse
         self.onOpenQuranHit = onOpenQuranHit ?? { verseKey, _ in onOpenVerse(verseKey) }
@@ -95,6 +99,7 @@ public struct SearchView: View {
             isTabActive: isTabActive,
             isSearchBarMounted: effectiveSearchBarMounted,
             isBottomGlassSearch: isBottomGlassSearch,
+            windowWidth: windowWidth,
             onOpenWhichAyah: {
                 openWhichAyahSheet()
             },

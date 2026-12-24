@@ -10,7 +10,7 @@ import UIKit
 public struct ReciterDownloadsDetailView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
@@ -47,9 +47,7 @@ public struct ReciterDownloadsDetailView: View {
     }
 
     private var reciterDisplayName: String {
-        (try? engine.reciterDisplayName(reciterId: reciterId, arabic: language == .ar))
-            ?? reciter?.name
-            ?? reciterId
+        DownloadRowText.reciterName(id: reciterId, engine: engine, language: language)
     }
 
     /// Runs a query, so the body reads it once.
@@ -99,9 +97,13 @@ public struct ReciterDownloadsDetailView: View {
                     identityHeader(downloadCount: downloads.count)
                     actionButtons(downloadCount: downloads.count)
 
-                    LazyVStack(spacing: 0) {
-                        ForEach(downloads) { download in
-                            downloadRow(download)
+                    if downloads.isEmpty {
+                        emptyText
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(downloads) { download in
+                                downloadRow(download)
+                            }
                         }
                     }
                 }
@@ -168,47 +170,69 @@ public struct ReciterDownloadsDetailView: View {
         .padding(.horizontal, BayaanScale.ms(20))
     }
 
+    /// `ReciterDownloadsList.tsx` `ListEmptyComponent`.
+    private var emptyText: some View {
+        Text(CollectionCategoryKind.t(
+            engine,
+            "collection:reciterDownloads.empty",
+            fallback: "No downloads for this reciter",
+            arFallback: "لا توجد تنزيلات لهذا القارئ",
+            language: language
+        ))
+        .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .regular, language: language))
+        .foregroundStyle(theme.text)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, BayaanScale.ms(32))
+        .accessibilityIdentifier("reciter_downloads_empty")
+    }
+
+    private func optionsButton(downloadCount: Int) -> some View {
+        let menu = headerOptionsModel(downloadCount: downloadCount)
+        return OptionsMenuView(
+            model: menu,
+            trigger: .tap,
+            accessibilityLabel: CollectionCategoryKind.t(
+                engine,
+                "home:surahItem.moreOptions",
+                fallback: "More options",
+                arFallback: "خيارات إضافية",
+                language: language
+            ),
+            accessibilityIdentifier: "reciter_downloads_detail_options",
+            onPhoneFallback: phoneOptions(menu)
+        ) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: BayaanScale.ms(18), weight: .semibold))
+                .foregroundStyle(theme.text)
+                .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
+                .background(
+                    theme.textSecondary.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                )
+        }
+        .modifier(
+            DownloadRemovalDialog(
+                target: .reciter(id: reciterId),
+                prompt: removal,
+                engine: engine,
+                reciterName: reciterDisplayName
+            ) {
+                _ = collectionStore.deleteReciterDownloads(reciterId: reciterId)
+            }
+        )
+    }
+
     /// Options / Play / Shuffle.
     private func actionButtons(downloadCount: Int) -> some View {
-        let menu = headerOptionsModel(downloadCount: downloadCount)
-        return HStack(spacing: BayaanScale.ms(16)) {
-            OptionsMenuView(
-                model: menu,
-                trigger: .tap,
-                accessibilityLabel: CollectionCategoryKind.t(
-                    engine,
-                    "home:surahItem.moreOptions",
-                    fallback: "More options",
-                    arFallback: "خيارات إضافية",
-                    language: language
-                ),
-                accessibilityIdentifier: "reciter_downloads_detail_options",
-                onPhoneFallback: phoneOptions(menu)
-            ) {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: BayaanScale.ms(18), weight: .semibold))
-                    .foregroundStyle(theme.text)
-                    .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
-                    .background(
-                        theme.textSecondary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                    )
+        HStack(spacing: BayaanScale.ms(16)) {
+            if downloadCount > 0 {
+                optionsButton(downloadCount: downloadCount)
             }
-            .modifier(
-                DownloadRemovalDialog(
-                    target: .reciter(id: reciterId),
-                    prompt: removal,
-                    engine: engine,
-                    reciterName: reciterDisplayName
-                ) {
-                    _ = collectionStore.deleteReciterDownloads(reciterId: reciterId)
-                    dismiss()
-                }
-            )
 
             Button {
                 let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: reciterId)
-                let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+                let tracks = collectionStore.downloadTracks(queue, language: language)
                 if !tracks.isEmpty {
                     player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
                 }
@@ -234,11 +258,7 @@ public struct ReciterDownloadsDetailView: View {
             .accessibilityIdentifier("reciter_downloads_play_all")
 
             Button {
-                let queue = collectionStore.buildDownloadsShuffleQueue(reciterId: reciterId)
-                let tracks = queue.map { collectionStore.audioTrack(for: $0) }
-                if !tracks.isEmpty {
-                    player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
-                }
+                shuffleDownloads()
             } label: {
                 BayaanIconView(.shuffle, size: BayaanScale.ms(20), color: theme.text)
                     .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
@@ -262,6 +282,16 @@ public struct ReciterDownloadsDetailView: View {
         .environment(\.layoutDirection, .leftToRight)
         .padding(.top, BayaanScale.ms(4))
         .padding(.bottom, BayaanScale.ms(12))
+    }
+
+    /// Plays from a random surah with shuffle on, so turning shuffle off goes back to surah order.
+    private func shuffleDownloads() {
+        let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: reciterId)
+        let tracks = collectionStore.downloadTracks(queue, language: language)
+        guard !tracks.isEmpty else { return }
+        let start = UInt32.random(in: 0 ..< UInt32(tracks.count))
+        player.loadQueue(source: .main, tracks: tracks, startIndex: start, autoPlay: true, allowAutoResume: false)
+        player.shuffleQueue(source: .main)
     }
 
     private var headerIdentityBlock: some View {
@@ -314,121 +344,119 @@ public struct ReciterDownloadsDetailView: View {
                 surahNumber: download.surahNumber,
                 rewayatId: download.rewayatId
             )
-            let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+            let tracks = collectionStore.downloadTracks(queue, language: language)
             if !tracks.isEmpty {
                 player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
             }
         }
 
+        let options: [CollectionOptionItem] = [
+            CollectionOptionItem(
+                id: "play",
+                label: CollectionCategoryKind.t(engine, "sheets:options.playNow", fallback: "Play Now"),
+                systemImage: "play"
+            ) {
+                playFromHere()
+            },
+            CollectionOptionItem(
+                id: "love",
+                label: isLoved
+                    ? CollectionCategoryKind.t(engine, "sheets:options.removeFromLoved", fallback: "Remove from Loved")
+                    : CollectionCategoryKind.t(engine, "sheets:options.addToLoved", fallback: "Add to Loved"),
+                systemImage: isLoved ? "heart.fill" : "heart"
+            ) {
+                _ = collectionStore.toggleLovedRecitation(
+                    surahNumber: download.surahNumber,
+                    reciterId: download.reciterId,
+                    rewayatId: download.rewayatId.isEmpty ? nil : download.rewayatId
+                )
+            },
+            CollectionOptionItem(
+                id: "queue",
+                label: CollectionCategoryKind.t(engine, "sheets:options.addToQueue", fallback: "Add to Queue"),
+                systemImage: "text.badge.plus"
+            ) {
+                let t = AudioTrack(
+                    id: "dl-\(download.id)",
+                    source: .main,
+                    title: surahName,
+                    subtitle: reciterDisplayName,
+                    artist: reciterDisplayName,
+                    url: fileURL.absoluteString,
+                    surah: download.surahNumber,
+                    localPath: fileURL.path,
+                    reciterId: download.reciterId,
+                    rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
+                )
+                player.addToQueue([t], source: .main)
+            },
+            CollectionOptionItem(
+                id: "collection",
+                label: CollectionCategoryKind.t(engine, "sheets:options.addToCollection", fallback: "Add to Collection"),
+                systemImage: "plus.circle"
+            ) {
+                let item = PlaylistTrackItem(
+                    surahId: download.surahNumber,
+                    surahName: surahName,
+                    reciterId: download.reciterId,
+                    reciterName: reciterDisplayName,
+                    rewayahId: download.rewayatId,
+                    audioUrl: fileURL.absoluteString
+                )
+                if let sheetCoordinator {
+                    sheetCoordinator.present(.selectPlaylist(track: item), replaceActive: true)
+                } else {
+                    playlistPickerTrack = item
+                }
+            },
+            CollectionOptionItem(
+                id: "surah_info",
+                label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
+                systemImage: "info.circle"
+            ) {
+                if let meta = try? engine.surah(number: download.surahNumber) {
+                    if let sheetCoordinator {
+                        sheetCoordinator.present(
+                            .surahOptions(
+                                model: OptionsMenuModel(title: meta.name, entries: [], onSelect: { _ in }),
+                                surahInfo: meta,
+                                showInfoInitially: true
+                            ),
+                            replaceActive: true
+                        )
+                    } else {
+                        surahInfoTarget = meta
+                    }
+                }
+            },
+            CollectionOptionItem(
+                id: "remove",
+                label: CollectionCategoryKind.t(engine, "sheets:downloadOptions.removeTitle", fallback: "Remove Download"),
+                systemImage: "trash",
+                isDestructive: true
+            ) {
+                removal.request(.surah(downloadId: download.id))
+            },
+        ]
         let menu = CollectionOptionsPayload(
             title: surahName,
-            subtitle: reciterDisplayName,
-            options: [
-                CollectionOptionItem(
-                    id: "play",
-                    label: CollectionCategoryKind.t(engine, "sheets:options.playNow", fallback: "Play Now"),
-                    systemImage: "play"
-                ) {
-                    playFromHere()
-                },
-                CollectionOptionItem(
-                    id: "love",
-                    label: isLoved
-                        ? CollectionCategoryKind.t(engine, "sheets:options.removeFromLoved", fallback: "Remove from Loved")
-                        : CollectionCategoryKind.t(engine, "sheets:options.addToLoved", fallback: "Add to Loved"),
-                    systemImage: isLoved ? "heart.fill" : "heart"
-                ) {
-                    _ = collectionStore.toggleLovedRecitation(
-                        surahNumber: download.surahNumber,
-                        reciterId: download.reciterId,
-                        rewayatId: download.rewayatId.isEmpty ? nil : download.rewayatId
-                    )
-                },
-                CollectionOptionItem(
-                    id: "queue",
-                    label: CollectionCategoryKind.t(engine, "sheets:options.addToQueue", fallback: "Add to Queue"),
-                    systemImage: "text.badge.plus"
-                ) {
-                    let t = AudioTrack(
-                        id: "dl-\(download.id)",
-                        source: .main,
-                        title: surahName,
-                        subtitle: reciterDisplayName,
-                        artist: reciterDisplayName,
-                        url: fileURL.absoluteString,
-                        surah: download.surahNumber,
-                        localPath: fileURL.path,
-                        reciterId: download.reciterId,
-                        rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
-                    )
-                    player.addToQueue([t], source: .main)
-                },
-                CollectionOptionItem(
-                    id: "collection",
-                    label: CollectionCategoryKind.t(engine, "sheets:options.addToCollection", fallback: "Add to Collection"),
-                    systemImage: "plus.circle"
-                ) {
-                    let item = PlaylistTrackItem(
-                        surahId: download.surahNumber,
-                        surahName: surahName,
-                        reciterId: download.reciterId,
-                        reciterName: reciterDisplayName,
-                        rewayahId: download.rewayatId,
-                        audioUrl: fileURL.absoluteString
-                    )
-                    if let sheetCoordinator {
-                        sheetCoordinator.present(.selectPlaylist(track: item), replaceActive: true)
-                    } else {
-                        playlistPickerTrack = item
-                    }
-                },
-                CollectionOptionItem(
-                    id: "surah_info",
-                    label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
-                    systemImage: "info.circle"
-                ) {
-                    if let meta = try? engine.surah(number: download.surahNumber) {
-                        if let sheetCoordinator {
-                            sheetCoordinator.present(
-                                .surahOptions(
-                                    model: OptionsMenuModel(title: meta.name, entries: [], onSelect: { _ in }),
-                                    surahInfo: meta,
-                                    showInfoInitially: true
-                                ),
-                                replaceActive: true
-                            )
-                        } else {
-                            surahInfoTarget = meta
-                        }
-                    }
-                },
-                CollectionOptionItem(
-                    id: "remove",
-                    label: CollectionCategoryKind.t(engine, "sheets:downloadOptions.removeTitle", fallback: "Remove Download"),
-                    systemImage: "trash",
-                    isDestructive: true
-                ) {
-                    removal.request(.surah(downloadId: download.id))
-                },
-            ]
+            subtitle: DownloadRowText.optionsSubtitle(
+                surahNumber: download.surahNumber,
+                engine: engine,
+                language: language
+            ),
+            options: options
         ).buildMenuModel()
 
-        return CollectionTrackRow(
-            surahId: download.surahNumber,
-            surahName: surahName,
-            reciterId: download.reciterId,
-            reciterSlug: reciter?.slug,
-            reciterName: reciterDisplayName,
-            reciterImageUrl: reciter?.imageUrl,
-            rewayatLabel: rewayatLabel,
-            isDownloaded: true,
-            isCurrentTrack: isCurrent,
-            isPlaying: isCurrent && player.isActivelyPlaying,
-            optionsMenuModel: menu,
-            onPhoneOptionsFallback: phoneOptions(menu),
-            accessibilityId: "reciter_download_row_\(download.surahNumber)",
+        return surahRow(
+            surah,
+            isCurrent: isCurrent,
+            rewayatName: rewayatLabel,
+            options: options,
+            menu: menu,
             onPress: playFromHere
         )
+        .padding(.vertical, BayaanScale.ms(2))
         .modifier(
             DownloadRemovalDialog(
                 target: .surah(downloadId: download.id),
@@ -440,10 +468,52 @@ public struct ReciterDownloadsDetailView: View {
                     rewayatId: download.rewayatId,
                     surahNumber: download.surahNumber
                 )
-                if sortedDownloads.isEmpty {
-                    dismiss()
-                }
             }
         )
+    }
+
+    /// `SurahItem.tsx`: the surah's glyph, number and name, meaning and rewayah. The options are the
+    /// sheet on iPhone and a native menu on iPad.
+    @ViewBuilder
+    private func surahRow(
+        _ surah: SurahMeta?,
+        isCurrent: Bool,
+        rewayatName: String?,
+        options: [CollectionOptionItem],
+        menu: OptionsMenuModel,
+        onPress: @escaping () -> Void
+    ) -> some View {
+        if let surah {
+            let isPlaying = isCurrent && player.isActivelyPlaying
+            if !BayaanOptionsMenuPlatform.prefersNativeMenu(horizontalSizeClass: horizontalSizeClass),
+               let openOptions = phoneOptions(menu)
+            {
+                SurahItemRowView(
+                    surah: surah,
+                    engine: engine,
+                    isCurrentTrack: isCurrent,
+                    isPlaying: isPlaying,
+                    isDownloaded: true,
+                    rewayatName: rewayatName,
+                    accessibilityIdPrefix: "reciter_download_row",
+                    onPress: onPress,
+                    onOptionsPress: openOptions
+                )
+            } else {
+                SurahItemRowView(
+                    surah: surah,
+                    engine: engine,
+                    isCurrentTrack: isCurrent,
+                    isPlaying: isPlaying,
+                    isDownloaded: true,
+                    rewayatName: rewayatName,
+                    accessibilityIdPrefix: "reciter_download_row",
+                    onPress: onPress
+                ) {
+                    ReciterSurahMenuButtons(items: options)
+                }
+                .modifier(ReciterSurahRowLongPressModifier(items: { options }))
+            }
+        }
     }
 }

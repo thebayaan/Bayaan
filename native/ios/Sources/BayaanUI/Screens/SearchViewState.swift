@@ -31,6 +31,8 @@ final class SearchViewState {
     var lemmaFilteredHits: [SearchHit]? = nil
     var lemmaFilterTask: Task<Void, Never>?
     var recentItems: [RecentSearchItemModel] = []
+    /// Until the stored list is read, an empty one does not mean there are no recent searches.
+    var hasLoadedRecents: Bool = false
     var recitersById: [String: CatalogReciter] = [:]
     var surahsById: [UInt16: SurahMeta] = [:]
     var hasHydratedCatalog: Bool = false
@@ -151,6 +153,17 @@ struct ConditionalSearchableModifier: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// The centred 720pt column RN gives recents, root results and the loading and empty states on iPad.
+struct SearchReadingColumnModifier: ViewModifier {
+    let isTablet: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: isTablet ? 720 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }
 

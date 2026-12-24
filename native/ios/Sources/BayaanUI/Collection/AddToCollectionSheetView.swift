@@ -181,20 +181,98 @@ public struct CreatePlaylistSheetView: View {
         playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // The database limit counts Unicode scalars, so a letter and its vowel mark count as two.
     private var canSave: Bool {
-        !trimmedName.isEmpty && trimmedName.count <= 50
+        !trimmedName.isEmpty && trimmedName.unicodeScalars.count <= UserCollectionStore.maxPlaylistNameLength
+    }
+
+    private var charCountText: String {
+        let current = playlistName.unicodeScalars.count
+        let limit = UserCollectionStore.maxPlaylistNameLength
+        guard let engine else {
+            let raw = language == .ar ? "\(current)/\(limit) حرف" : "\(current)/\(limit) characters"
+            return ListeningFormatting.localizeDigits(raw, language: language)
+        }
+        return CollectionCategoryKind.tWith(
+            engine,
+            "home:input.characterCount",
+            params: [
+                TranslationParam(key: "current", value: "\(current)"),
+                TranslationParam(key: "max", value: "\(limit)"),
+            ],
+            fallback: "{{current}}/{{max}} characters",
+            arFallback: "{{current}}/{{max}} حرف",
+            language: language
+        )
+    }
+
+    private var charCountColor: Color {
+        playlistName.unicodeScalars.count > 45 ? Color(bayaanHex: "#EF4444") : theme.textTertiary
+    }
+
+    private static let colorNames: [String: (key: String, en: String, ar: String)] = [
+        "#6366F1": ("indigo", "Indigo", "نيلي"),
+        "#8B5CF6": ("purple", "Purple", "بنفسجي"),
+        "#EC4899": ("pink", "Pink", "وردي"),
+        "#EF4444": ("red", "Red", "أحمر"),
+        "#F97316": ("orange", "Orange", "برتقالي"),
+        "#EAB308": ("yellow", "Yellow", "أصفر"),
+        "#22C55E": ("green", "Green", "أخضر"),
+        "#06B6D4": ("cyan", "Cyan", "سماوي"),
+        "#3B82F6": ("blue", "Blue", "أزرق"),
+        "#84CC16": ("lime", "Lime", "ليموني"),
+        "#F59E0B": ("amber", "Amber", "كهرماني"),
+        "#10B981": ("emerald", "Emerald", "زمردي"),
+    ]
+
+    private func colorName(_ hex: String) -> String {
+        guard let name = Self.colorNames[hex] else { return hex }
+        return CollectionCategoryKind.tOpt(
+            engine,
+            "sheets:createPlaylist.colors.\(name.key)",
+            language: language,
+            en: name.en,
+            ar: name.ar
+        )
+    }
+
+    /// Exact 12 canonical playlist colors (`CreatePlaylistSheet.tsx:30-43`).
+    private var colorGrid: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6),
+            spacing: 10
+        ) {
+            ForEach(UserCollectionStore.playlistColorsHex, id: \.self) { hex in
+                colorSwatch(hex)
+            }
+        }
+    }
+
+    private func colorSwatch(_ hex: String) -> some View {
+        let isSelected = selectedColorHex.caseInsensitiveCompare(hex) == .orderedSame
+        return Button {
+            selectedColorHex = hex
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(Color(bayaanHex: hex))
+                    .frame(width: 32, height: 32)
+                if isSelected {
+                    Circle()
+                        .strokeBorder(theme.text, lineWidth: 2.5)
+                        .frame(width: 38, height: 38)
+                }
+            }
+            .frame(width: 40, height: 40)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(colorName(hex))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("playlist_color_\(hex)")
     }
 
     public var body: some View {
         let previewColor = Color(bayaanHex: selectedColorHex)
-        let charCountText: String = {
-            let raw = "\(playlistName.count)/50"
-            if let engine {
-                return engine.localizeDigits(language: language, text: raw)
-            }
-            return raw
-        }()
-
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,
@@ -338,7 +416,7 @@ public struct CreatePlaylistSheetView: View {
                                 Spacer()
                                 Text(charCountText)
                                     .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textTertiary)
+                                    .foregroundStyle(charCountColor)
                             }
 
                             HStack(spacing: BayaanScale.ms(10)) {
@@ -359,9 +437,13 @@ public struct CreatePlaylistSheetView: View {
                                     .foregroundStyle(theme.text)
                                     .focused($nameFieldFocused)
                                     .autocorrectionDisabled(true)
-                                    .onChange(of: playlistName) { _, newValue in
-                                        if newValue.count > 50 {
-                                            playlistName = String(newValue.prefix(50))
+                                    #if os(iOS)
+                                    .textInputAutocapitalization(.never)
+                                    #endif
+                                    .onChange(of: playlistName) { oldValue, newValue in
+                                        let clamped = UserCollectionStore.clampPlaylistName(newValue, after: oldValue)
+                                        if clamped.unicodeScalars.count != newValue.unicodeScalars.count {
+                                            playlistName = clamped
                                         }
                                     }
                                     .accessibilityIdentifier("create_playlist_name_field")
@@ -378,32 +460,7 @@ public struct CreatePlaylistSheetView: View {
                             )
                         }
 
-                        // Exact 12 canonical playlist colors (`CreatePlaylistSheet.tsx:30-43`)
-                        LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6),
-                            spacing: 10
-                        ) {
-                            ForEach(UserCollectionStore.playlistColorsHex, id: \.self) { hex in
-                                let isSelected = selectedColorHex.caseInsensitiveCompare(hex) == .orderedSame
-                                Button {
-                                    selectedColorHex = hex
-                                } label: {
-                                    ZStack {
-                                        Circle()
-                                            .fill(Color(bayaanHex: hex))
-                                            .frame(width: 32, height: 32)
-                                        if isSelected {
-                                            Circle()
-                                                .strokeBorder(theme.text, lineWidth: 2.5)
-                                                .frame(width: 38, height: 38)
-                                        }
-                                    }
-                                    .frame(width: 40, height: 40)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("playlist_color_\(hex)")
-                            }
-                        }
+                        colorGrid
                     }
                     .padding(.horizontal, BayaanScale.ms(20))
                     .padding(.top, BayaanScale.ms(16))

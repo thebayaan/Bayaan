@@ -23,6 +23,8 @@ struct SearchViewInnerContent: View {
     let isTabActive: Bool
     let isSearchBarMounted: Bool
     let isBottomGlassSearch: Bool
+    /// The window's width, sidebar included.
+    let windowWidth: CGFloat?
     let onOpenWhichAyah: () -> Void
 
     let engine: any BayaanEngineProtocol
@@ -79,6 +81,7 @@ struct SearchViewInnerContent: View {
                             .padding(.top, BayaanScale.ms(8))
                     } else if state.isInSearchMode {
                         searchIdleBody(viewportWidth: viewportWidth)
+                            .modifier(SearchReadingColumnModifier(isTablet: isTablet))
                             .transition(.opacity)
                     } else {
                         ExploreBentoView(
@@ -95,7 +98,8 @@ struct SearchViewInnerContent: View {
                 .padding(.bottom, bottomPadding)
                 .id(SearchScrollPreservationModifier.contentId)
             }
-            .scrollDismissesKeyboard(.interactively)
+            // With a query, a drag drops the keyboard at once; it would cover half the results.
+            .scrollDismissesKeyboard(trimmedQuery.isEmpty ? .interactively : .immediately)
             .modifier(
                 SearchScrollPreservationModifier(
                     isEnabled: isBottomGlassSearch,
@@ -149,7 +153,7 @@ struct SearchViewInnerContent: View {
 
         if !state.recentItems.isEmpty {
             recentSearchesSection
-        } else {
+        } else if state.hasLoadedRecents {
             VStack(spacing: BayaanScale.ms(5)) {
                 M5FeatherIconView(
                     .search,

@@ -77,6 +77,9 @@ public protocol BayaanHomeBridge: AnyObject, Sendable {
 
     func adhkarCardLabel(arabic: String, translation: String?) -> String
 
+    /// Where the names of Allah stand in `text`, for colouring them in a Quran passage.
+    func allahNameSpans(in text: String) -> [AllahNameSpanModel]
+
     func adhkarParseArabicSegments(
         arabic: String,
         quranRanges: [AdhkarTextRangeModel]
@@ -115,4 +118,8 @@ public protocol BayaanHomeBridge: AnyObject, Sendable {
         event: AdhkarSessionEventModel,
         nowMs: Int64
     ) -> AdhkarPlaybackSessionModel?
+}
+
+extension BayaanHomeBridge {
+    public func allahNameSpans(in _: String) -> [AllahNameSpanModel] { [] }
 }

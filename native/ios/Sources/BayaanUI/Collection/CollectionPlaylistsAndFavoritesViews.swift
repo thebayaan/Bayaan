@@ -12,6 +12,7 @@ public struct CollectionPlaylistsView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.collectionListBottomPadding) private var listBottomPadding
+    @Environment(\.collectionWindowWidth) private var windowWidth
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -22,6 +23,7 @@ public struct CollectionPlaylistsView: View {
     @State private var showCreateSheet: Bool = false
     @State private var editingPlaylist: UserPlaylist?
     @State private var deletingPlaylist: UserPlaylist?
+    @State private var openedPlaylistId: String?
     @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
@@ -147,6 +149,9 @@ public struct CollectionPlaylistsView: View {
             }
         }
         .background(theme.background.ignoresSafeArea())
+        .navigationDestination(item: $openedPlaylistId) { playlistId in
+            playlistPage(playlistId)
+        }
         .collectionScrollTitleBar(titleText, hasContent: !collectionStore.playlists.isEmpty, state: scrollTitle)
         .sheet(isPresented: sheetCoordinator == nil ? $showCreateSheet : Binding<Bool>.constant(false)) {
             CreatePlaylistSheetView(
@@ -188,9 +193,9 @@ public struct CollectionPlaylistsView: View {
             Button(
                 CollectionCategoryKind.t(
                     engine,
-                    "sheets:playlistContext.delete",
-                    fallback: "Delete Playlist",
-                    arFallback: "حذف قائمة التشغيل",
+                    "common:actions.delete",
+                    fallback: "Delete",
+                    arFallback: "حذف",
                     language: language
                 ),
                 role: .destructive
@@ -225,6 +230,19 @@ public struct CollectionPlaylistsView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_playlists_screen")
         .modifier(downloadResultAlert)
+    }
+
+    private func playlistPage(_ playlistId: String) -> some View {
+        CollectionPlaylistDetailView(
+            playlistId: playlistId,
+            engine: engine,
+            player: player,
+            collectionStore: collectionStore,
+            downloadExecutor: downloadExecutor,
+            onOpenVerse: onOpenVerse
+        )
+        .environment(\.collectionWindowWidth, windowWidth)
+        .environment(\.collectionListBottomPadding, listBottomPadding)
     }
 
     private var downloadResultAlert: SavedDownloadResultModifier {
@@ -296,17 +314,16 @@ public struct CollectionPlaylistsView: View {
             ]
         ).buildMenuModel()
 
+        let showOptionsSheet: (() -> Void)? = sheetCoordinator != nil
+            ? { sheetCoordinator?.present(.playlistContext(model: menu)) }
+            : nil
+
         return HStack(spacing: 0) {
-            NavigationLink {
-                CollectionPlaylistDetailView(
-                    playlistId: playlist.id,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    onOpenVerse: onOpenVerse
-                )
-            } label: {
+            CollectionRowPressZone(
+                menu: menu,
+                onPhoneFallback: showOptionsSheet,
+                onOpen: { openedPlaylistId = playlist.id }
+            ) {
                 HStack(spacing: BayaanScale.ms(12)) {
                     ZStack {
                         RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
@@ -324,7 +341,7 @@ public struct CollectionPlaylistsView: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
-                        Text(collectionSurahCountLabel(count: playlist.items.count, engine: engine))
+                        Text(playlistRowSubtitle(count: playlist.items.count, engine: engine, language: language))
                             .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
@@ -336,7 +353,6 @@ public struct CollectionPlaylistsView: View {
                 .padding(.leading, BayaanScale.ms(18))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
             OptionsMenuView(
                 model: menu,
@@ -349,9 +365,7 @@ public struct CollectionPlaylistsView: View {
                     language: language
                 ),
                 accessibilityIdentifier: "playlist_row_options_\(playlist.id)",
-                onPhoneFallback: sheetCoordinator != nil
-                    ? { sheetCoordinator?.present(.playlistContext(model: menu)) }
-                    : nil
+                onPhoneFallback: showOptionsSheet
             ) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: BayaanScale.ms(16), weight: .medium))
@@ -366,7 +380,71 @@ public struct CollectionPlaylistsView: View {
     }
 }
 
+/// The part of a playlist or favorite reciter row that opens it on a tap and shows its options on a
+/// long press, as `CollectionTrackRow` does.
+struct CollectionRowPressZone<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private let menu: OptionsMenuModel
+    private let onPhoneFallback: (() -> Void)?
+    private let onOpen: () -> Void
+    private let content: () -> Content
+
+    @State private var didLongPress = false
+
+    init(
+        menu: OptionsMenuModel,
+        onPhoneFallback: (() -> Void)?,
+        onOpen: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.menu = menu
+        self.onPhoneFallback = onPhoneFallback
+        self.onOpen = onOpen
+        self.content = content
+    }
+
+    var body: some View {
+        let usesNativeMenu = BayaanOptionsMenuPlatform.prefersNativeMenu(
+            horizontalSizeClass: horizontalSizeClass,
+            trigger: .longPress
+        )
+        OptionsMenuView(model: menu, trigger: .longPress, onPhoneFallback: onPhoneFallback) {
+            openButton
+        }
+        // A button still fires when a long press ends; a native context menu cancels it by itself.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.40).onEnded { _ in didLongPress = true },
+            including: usesNativeMenu ? .subviews : .all
+        )
+    }
+
+    private var openButton: some View {
+        Button {
+            guard !didLongPress else { return }
+            onOpen()
+        } label: {
+            content()
+        }
+        .buttonStyle(CollectionLongPressButtonStyle(didLongPress: $didLongPress))
+    }
+}
+
 // MARK: - Playlist and Loved row helpers
+
+/// The line under a playlist's name (`PlaylistItem.tsx`).
+@MainActor
+func playlistRowSubtitle(count: Int, engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+    let surahs = collectionSurahCountLabel(count: count, engine: engine)
+    return CollectionCategoryKind.tWith(
+        engine,
+        "collection:playlistItem.subtitle",
+        params: [TranslationParam(key: "surahs", value: surahs)],
+        fallback: "Playlist • \(surahs)",
+        arFallback: "قائمة تشغيل • \(surahs)",
+        language: language
+    )
+}
 
 @MainActor
 func savedRowDownloadLabel(

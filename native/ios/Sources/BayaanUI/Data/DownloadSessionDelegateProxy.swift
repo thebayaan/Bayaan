@@ -271,6 +271,15 @@ final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDelegate, 
         }
     }
 
+    func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+        let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
+        let sessionTaskId = task.taskIdentifier
+        let ownerRef = currentOwner()
+        Task { @MainActor [weak ownerRef] in
+            ownerRef?.handleSessionWaitingForConnectivity(lane: lane, sessionTaskId: sessionTaskId)
+        }
+    }
+
     func urlSession(_ session: URLSession, didBecomeInvalidWithError error: Error?) {
         guard let error, session.configuration.identifier != nil else { return }
         let nsError = error as NSError

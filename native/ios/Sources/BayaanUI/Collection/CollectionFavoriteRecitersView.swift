@@ -22,6 +22,7 @@ public struct CollectionFavoriteRecitersView: View {
     @State private var showSearchBar: Bool = false
     @State private var searchQuery: String = ""
     @State private var showAddPicker: Bool = false
+    @State private var openedReciter: CatalogReciter?
     @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
@@ -39,146 +40,73 @@ public struct CollectionFavoriteRecitersView: View {
     }
 
     private var titleText: String {
-        CollectionCategoryKind.t(engine, "common:terms.reciters", fallback: "Reciters")
+        CollectionCategoryKind.t(
+            engine,
+            "collection:favoriteRecitersScreen.title",
+            fallback: "Favorite Reciters",
+            arFallback: "القرّاء المفضلون",
+            language: language
+        )
     }
 
-    private var favoriteReciters: [CatalogReciter] {
-        let allFavs = collectionStore.favoriteRecitersOrdered
-            .compactMap { try? engine.reciter(id: $0) }
+    /// The favorites the catalogue still has, in the order they were added.
+    static func resolvedFavorites(ids: [String], engine: any BayaanEngineProtocol) -> [CatalogReciter] {
+        ids.compactMap { try? engine.reciter(id: $0) }
+    }
+
+    /// The line under the name in a row's options sheet: the first rewayah's name, never a count.
+    static func optionsSubtitle(
+        _ reciter: CatalogReciter,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String? {
+        guard let first = reciter.rewayat.first else { return nil }
+        return M5Formatting.localizedRewayahName(
+            slug: first.slug,
+            fallback: first.displayName.isEmpty ? first.rawName : first.displayName,
+            engine: engine,
+            language: language
+        )
+    }
+
+    private func matching(_ saved: [CatalogReciter]) -> [CatalogReciter] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return allFavs }
+        guard !q.isEmpty else { return saved }
         if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
-            let favMap = Dictionary(uniqueKeysWithValues: allFavs.map { ($0.id, $0) })
+            // Two saved ids can name one reciter after a merge in the catalogue.
+            let favMap = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             return ranked.compactMap { favMap[$0.reciterId] }
         }
-        return allFavs.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return saved.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
     public var body: some View {
-        Group {
-            if collectionStore.favoriteReciterIds.isEmpty {
-                CollectionMaxWidthContainer {
-                    CollectionEmptyStateView(
-                        title: CollectionCategoryKind.t(
-                            engine,
-                            "collection:favoriteRecitersScreen.emptyTitle",
-                            fallback: "No favorite reciters yet"
-                        ),
-                        subtitle: CollectionCategoryKind.t(
-                            engine,
-                            "collection:favoriteRecitersScreen.emptySubtitle",
-                            fallback: "Add reciters to see them here"
-                        ),
-                        actionTitle: CollectionCategoryKind.t(
-                            engine,
-                            "collection:favoriteRecitersScreen.addReciters",
-                            fallback: "Add Reciters"
-                        ),
-                        actionSystemImage: "plus"
-                    ) {
-                        if let sheetCoordinator {
-                            sheetCoordinator.present(.favoriteReciters)
-                        } else {
-                            showAddPicker = true
-                        }
-                    } glyph: {
-                        CollectionProfileIconView(size: BayaanScale.ms(48), color: theme.textSecondary, filled: true)
-                    }
-                    .accessibilityIdentifier("collection_favorite_reciters_empty")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea()
+        let saved = Self.resolvedFavorites(ids: collectionStore.favoriteRecitersOrdered, engine: engine)
+        // A stack, so `navigationDestination` survives the switch to the empty state: the pushed reciter
+        // screen stays open when it removes the last favorite.
+        return ZStack {
+            if saved.isEmpty {
+                emptyLibrary
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    CollectionMaxWidthContainer {
-                        VStack(spacing: 0) {
-                            CollectionHeroHeader(
-                                title: titleText,
-                                subtitle: CollectionCategoryKind.tPlural(
-                                    engine,
-                                    "home:browse.reciterCount",
-                                    count: collectionStore.favoriteReciterIds.count,
-                                    fallback: collectionStore.favoriteReciterIds.count == 1 ? "{{count}} reciter" : "{{count}} reciters",
-                                    arFallback: collectionStore.favoriteReciterIds.count == 1 ? "قارئ واحد" : (collectionStore.favoriteReciterIds.count == 2 ? "قارئان" : "{{count}} قرّاء"),
-                                    language: language
-                                )
-                            ) {
-                                CollectionProfileIconView(size: BayaanScale.ms(30), color: theme.text, filled: true)
-                            }
-
-                            CollectionActionBarButton(
-                                title: CollectionCategoryKind.t(
-                                    engine,
-                                    "collection:favoriteRecitersScreen.addReciters",
-                                    fallback: "Add Reciters"
-                                ),
-                                accessibilityId: "favorite_reciters_add_button"
-                            ) {
-                                if let sheetCoordinator {
-                                    sheetCoordinator.present(.favoriteReciters)
-                                } else {
-                                    showAddPicker = true
-                                }
-                            }
-                            .padding(.vertical, BayaanScale.ms(8))
-
-                            if showSearchBar {
-                                HStack(spacing: BayaanScale.ms(8)) {
-                                    Image(systemName: "magnifyingglass")
-                                        .foregroundStyle(theme.textSecondary)
-                                    TextField(
-                                        CollectionCategoryKind.t(
-                                            engine,
-                                            "collection:favoriteRecitersScreen.searchPlaceholder",
-                                            fallback: "Search favorite reciters"
-                                        ),
-                                        text: $searchQuery
-                                    )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
-                                    .foregroundStyle(theme.text)
-                                    if !searchQuery.isEmpty {
-                                        Button { searchQuery = "" } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundStyle(theme.textSecondary)
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, BayaanScale.ms(12))
-                                .padding(.vertical, BayaanScale.ms(10))
-                                .background(
-                                    theme.text.opacity(0.06),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                )
-                                .padding(.horizontal, BayaanScale.ms(16))
-                                .padding(.bottom, BayaanScale.ms(8))
-                            }
-
-                            if favoriteReciters.isEmpty {
-                                CollectionEmptyStateView(
-                                    title: CollectionCategoryKind.t(engine, "common:status.noResults", fallback: "No results found"),
-                                    subtitle: CollectionCategoryKind.t(engine, "collection:searchModal.tryDifferent", fallback: "Try different keywords"),
-                                    ignoresSafeArea: false
-                                ) {
-                                    CollectionProfileIconView(size: BayaanScale.ms(40), color: theme.textSecondary.opacity(0.65), filled: true)
-                                }
-                            } else {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(favoriteReciters) { reciter in
-                                        reciterRow(reciter)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.bottom, listBottomPadding)
-                        .collectionScrollTitleContent(scrollTitle)
-                    }
-                }
+                library(saved)
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.favoriteReciterIds.isEmpty, state: scrollTitle)
+        .collectionScrollTitleBar(titleText, hasContent: !saved.isEmpty, state: scrollTitle)
+        .navigationDestination(item: $openedReciter) { reciter in
+            ReciterDetailView(
+                reciter: reciter,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
+                onOpenSurahInMushaf: { surahId in
+                    onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
+                }
+            )
+        }
         .toolbar {
-            if !collectionStore.favoriteReciterIds.isEmpty {
+            if !saved.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showSearchBar.toggle()
@@ -208,9 +136,136 @@ public struct CollectionFavoriteRecitersView: View {
         .accessibilityIdentifier("collection_favorite_reciters_screen")
     }
 
+    private var emptyLibrary: some View {
+        CollectionMaxWidthContainer {
+            CollectionEmptyStateView(
+                title: CollectionCategoryKind.t(
+                    engine,
+                    "collection:favoriteRecitersScreen.emptyTitle",
+                    fallback: "No favorite reciters yet"
+                ),
+                subtitle: CollectionCategoryKind.t(
+                    engine,
+                    "collection:favoriteRecitersScreen.emptySubtitle",
+                    fallback: "Add reciters to see them here"
+                ),
+                actionTitle: CollectionCategoryKind.t(
+                    engine,
+                    "collection:favoriteRecitersScreen.addReciters",
+                    fallback: "Add Reciters"
+                ),
+                actionSystemImage: "plus"
+            ) {
+                if let sheetCoordinator {
+                    sheetCoordinator.present(.favoriteReciters)
+                } else {
+                    showAddPicker = true
+                }
+            } glyph: {
+                CollectionProfileIconView(size: BayaanScale.ms(48), color: theme.textSecondary, filled: true)
+            }
+            .accessibilityIdentifier("collection_favorite_reciters_empty")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+    }
+
+    private func library(_ saved: [CatalogReciter]) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            CollectionMaxWidthContainer {
+                VStack(spacing: 0) {
+                    CollectionHeroHeader(
+                        title: titleText,
+                        subtitle: CollectionCategoryKind.tPlural(
+                            engine,
+                            "home:browse.reciterCount",
+                            count: saved.count,
+                            fallback: saved.count == 1 ? "{{count}} reciter" : "{{count}} reciters",
+                            arFallback: saved.count == 1 ? "قارئ واحد" : (saved.count == 2 ? "قارئان" : "{{count}} قرّاء"),
+                            language: language
+                        )
+                    ) {
+                        CollectionProfileIconView(size: BayaanScale.ms(30), color: theme.text, filled: true)
+                    }
+
+                    CollectionActionBarButton(
+                        title: CollectionCategoryKind.t(
+                            engine,
+                            "collection:favoriteRecitersScreen.addReciters",
+                            fallback: "Add Reciters"
+                        ),
+                        accessibilityId: "favorite_reciters_add_button"
+                    ) {
+                        if let sheetCoordinator {
+                            sheetCoordinator.present(.favoriteReciters)
+                        } else {
+                            showAddPicker = true
+                        }
+                    }
+                    .padding(.vertical, BayaanScale.ms(8))
+
+                    if showSearchBar {
+                        HStack(spacing: BayaanScale.ms(8)) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(theme.textSecondary)
+                            TextField(
+                                CollectionCategoryKind.t(
+                                    engine,
+                                    "collection:favoriteRecitersScreen.searchPlaceholder",
+                                    fallback: "Search favorite reciters"
+                                ),
+                                text: $searchQuery
+                            )
+                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
+                            .foregroundStyle(theme.text)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
+                            if !searchQuery.isEmpty {
+                                Button { searchQuery = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(theme.textSecondary)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, BayaanScale.ms(12))
+                        .padding(.vertical, BayaanScale.ms(10))
+                        .background(
+                            theme.text.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        )
+                        .padding(.horizontal, BayaanScale.ms(16))
+                        .padding(.bottom, BayaanScale.ms(8))
+                    }
+
+                    let results = matching(saved)
+                    if results.isEmpty {
+                        CollectionEmptyStateView(
+                            title: CollectionCategoryKind.t(engine, "common:status.noResults", fallback: "No results found"),
+                            subtitle: CollectionCategoryKind.t(engine, "collection:searchModal.tryDifferent", fallback: "Try different keywords"),
+                            ignoresSafeArea: false
+                        ) {
+                            CollectionProfileIconView(size: BayaanScale.ms(40), color: theme.textSecondary.opacity(0.65), filled: true)
+                        }
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(results) { reciter in
+                                reciterRow(reciter)
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, listBottomPadding)
+                .collectionScrollTitleContent(scrollTitle)
+            }
+        }
+    }
+
     private func reciterRow(_ reciter: CatalogReciter) -> some View {
         let displayName = language == .ar ? (reciter.nameArabic ?? reciter.name) : reciter.name
-        let rewayatSummary = M5Formatting.reciterRewayatSubtitle(
+        let rewayatSummary = M5Formatting.browseReciterCardSubtitle(
             reciter,
             engine: engine,
             language: language
@@ -218,7 +273,7 @@ public struct CollectionFavoriteRecitersView: View {
 
         let optionsPayload = CollectionOptionsPayload(
             title: displayName,
-            subtitle: rewayatSummary,
+            subtitle: Self.optionsSubtitle(reciter, engine: engine, language: language),
             options: [
                 CollectionOptionItem(
                     id: "remove",
@@ -235,20 +290,16 @@ public struct CollectionFavoriteRecitersView: View {
             ]
         )
         let optionsModel = optionsPayload.buildMenuModel()
+        let onPhoneFallback: (() -> Void)? = sheetCoordinator != nil
+            ? { sheetCoordinator?.present(.collectionOptions(payload: optionsPayload)) }
+            : nil
 
         return HStack(spacing: 0) {
-            NavigationLink {
-                ReciterDetailView(
-                    reciter: reciter,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    onOpenSurahInMushaf: { surahId in
-                        onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
-                    }
-                )
-            } label: {
+            CollectionRowPressZone(
+                menu: optionsModel,
+                onPhoneFallback: onPhoneFallback,
+                onOpen: { openedReciter = reciter }
+            ) {
                 HStack(spacing: BayaanScale.ms(12)) {
                     ReciterAvatarView(name: reciter.name, imageUrl: reciter.imageUrl, size: BayaanScale.ms(50))
                     VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
@@ -267,7 +318,6 @@ public struct CollectionFavoriteRecitersView: View {
                 .padding(.leading, BayaanScale.ms(18))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
             OptionsMenuView(
                 model: optionsModel,
@@ -280,9 +330,7 @@ public struct CollectionFavoriteRecitersView: View {
                     language: language
                 ),
                 accessibilityIdentifier: "favorite_reciter_options_\(reciter.id)",
-                onPhoneFallback: sheetCoordinator != nil
-                    ? { sheetCoordinator?.present(.collectionOptions(payload: optionsPayload)) }
-                    : nil
+                onPhoneFallback: onPhoneFallback
             ) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: BayaanScale.ms(16), weight: .medium))
@@ -314,8 +362,7 @@ public struct FavoriteRecitersPickerSheet: View {
         self.collectionStore = collectionStore
     }
 
-    private var displayedReciters: [CatalogReciter] {
-        let all = (try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? []
+    private func matching(_ all: [CatalogReciter]) -> [CatalogReciter] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return all }
         if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
@@ -325,8 +372,22 @@ public struct FavoriteRecitersPickerSheet: View {
         return all.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
+    private func selectedCountLabel(_ count: Int) -> String {
+        CollectionCategoryKind.tPlural(
+            engine,
+            "sheets:favoriteReciters.selected",
+            count: count,
+            fallback: "{{count}} selected",
+            arFallback: "تم تحديد {{count}}",
+            language: language
+        )
+    }
+
     public var body: some View {
-        BayaanActionSheetContainer(
+        let all = (try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? []
+        let results = matching(all)
+        let selectedCount = all.filter { collectionStore.favoriteReciterIds.contains($0.id) }.count
+        return BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,
             showDragIndicator: true,
@@ -341,19 +402,25 @@ public struct FavoriteRecitersPickerSheet: View {
 
                     Spacer()
 
-                    Text(
-                        CollectionCategoryKind.t(
-                            engine,
-                            "sheets:favoriteReciters.title",
-                            fallback: "Favorite Reciters",
-                            arFallback: "القرّاء المفضّلون",
-                            language: language
+                    VStack(spacing: BayaanScale.ms(2)) {
+                        Text(
+                            CollectionCategoryKind.t(
+                                engine,
+                                "sheets:favoriteReciters.title",
+                                fallback: "Favorite Reciters",
+                                arFallback: "القرّاء المفضّلون",
+                                language: language
+                            )
                         )
-                    )
-                        .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
-                        .foregroundStyle(theme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
+                            .foregroundStyle(theme.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Text(selectedCountLabel(selectedCount))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
 
                     Spacer()
 
@@ -396,6 +463,11 @@ public struct FavoriteRecitersPickerSheet: View {
                         .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
                         .foregroundStyle(theme.text)
                         .accessibilityIdentifier("favorite_reciters_picker_search")
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                     if !searchQuery.isEmpty {
                         Button { searchQuery = "" } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -413,36 +485,68 @@ public struct FavoriteRecitersPickerSheet: View {
                 .padding(.vertical, BayaanScale.ms(10))
 
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(displayedReciters) { rec in
-                            let isSelected = collectionStore.favoriteReciterIds.contains(rec.id)
-                            let displayName = language == .ar ? (rec.nameArabic ?? rec.name) : rec.name
-                            Button {
-                                collectionStore.toggleFavoriteReciter(rec.id)
-                            } label: {
-                                HStack(spacing: BayaanScale.ms(12)) {
-                                    ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(46))
-                                    Text(displayName)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                                        .foregroundStyle(theme.text)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: BayaanScale.ms(20)))
-                                        .foregroundStyle(isSelected ? theme.readableAccent() : theme.textSecondary.opacity(0.4))
-                                }
-                                .padding(.horizontal, BayaanScale.ms(18))
-                                .padding(.vertical, BayaanScale.ms(8))
-                                .contentShape(Rectangle())
+                    if results.isEmpty {
+                        emptyResults
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(results) { rec in
+                                pickerRow(rec)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.bottom, BayaanScale.ms(28))
                     }
-                    .padding(.bottom, BayaanScale.ms(28))
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("favorite_reciters_picker_sheet")
+    }
+
+    private var emptyResults: some View {
+        Text(
+            CollectionCategoryKind.t(
+                engine,
+                "sheets:reciterPicker.empty",
+                fallback: "No reciters found",
+                arFallback: "لم يُعثر على قرّاء",
+                language: language
+            )
+        )
+        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
+        .foregroundStyle(theme.textSecondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BayaanScale.ms(32))
+    }
+
+    private func pickerRow(_ rec: CatalogReciter) -> some View {
+        let isSelected = collectionStore.favoriteReciterIds.contains(rec.id)
+        let displayName = language == .ar ? (rec.nameArabic ?? rec.name) : rec.name
+        let rewayat = M5Formatting.reciterRewayatSubtitle(rec, engine: engine, language: language)
+        return Button {
+            collectionStore.toggleFavoriteReciter(rec.id)
+        } label: {
+            HStack(spacing: BayaanScale.ms(12)) {
+                ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(46))
+                VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
+                    Text(displayName)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                        .lineLimit(1)
+                    Text(rewayat)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: BayaanScale.ms(20)))
+                    .foregroundStyle(isSelected ? theme.readableAccent() : theme.textSecondary.opacity(0.4))
+            }
+            .padding(.horizontal, BayaanScale.ms(18))
+            .padding(.vertical, BayaanScale.ms(8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

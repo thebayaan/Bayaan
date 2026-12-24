@@ -164,6 +164,8 @@ if [[ "${CLEAN}" -eq 1 ]]; then
 fi
 
 if [[ "${DRY_RUN}" -eq 0 ]]; then
+  # Earlier versions bundled this retired file. Its old timings would win over the corrected ones.
+  rm -f "${ASSETS_OUT}/databases/timestamps.db"
   mkdir -p \
     "${ASSETS_OUT}/databases/mushaf/digitalkhatt" \
     "${ASSETS_OUT}/databases/mushaf/legacy/indopak" \
@@ -192,18 +194,8 @@ file_size_bytes() {
 }
 
 stage_file() {
-  stage_file_impl 0 "$@"
-}
-
-# Stages a file when a source has it and stays silent about it otherwise.
-stage_optional_file() {
-  stage_file_impl 1 "$@"
-}
-
-stage_file_impl() {
-  local optional="$1"
-  local rel_dst="$2"
-  shift 2
+  local rel_dst="$1"
+  shift
   local dst="${ASSETS_OUT}/${rel_dst}"
   local src=""
 
@@ -244,11 +236,6 @@ stage_file_impl() {
       return 0
     fi
     rm -f "${tmp}"
-  fi
-
-  if [[ "${optional}" -eq 1 ]]; then
-    echo "  [optional, not staged] ${rel_dst}"
-    return 0
   fi
 
   echo "  [missing] ${rel_dst}"
@@ -354,13 +341,6 @@ if [[ "${PROFILE}" == "phone" || "${PROFILE}" == "full" ]]; then
     "${PRIMARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db" \
     "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db}" \
     "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/indopak-nastaleeq.db"
-
-  # Optional offline ayah timestamps DB. It is not in the repository: the app downloads
-  # the timings it needs on demand, as the RN app does.
-  stage_optional_file "databases/timestamps.db" \
-    "${PRIMARY_SRC}/assets/data/timestamps.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/assets/data/timestamps.db}" \
-    "${GDRIVE_OFFLOAD}/databases/timestamps.db"
 fi
 
 if [[ "${PROFILE}" == "full" ]]; then
