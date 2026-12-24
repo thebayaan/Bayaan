@@ -1,10 +1,17 @@
 package com.bayaan.nativeapp.ui.uploads
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
@@ -19,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -248,4 +256,155 @@ class RustUploadsUserDbTest {
             assertEquals(listOf(uri1, uri2), UploadImporter.extractAudioUrisFromIntent(multiIntent))
         }
     }
+
+    // @ai-start
+    private lateinit var engine: BayaanEngine
+
+    private fun withRepository(name: String, block: (File, RustUploadsRepository, UploadImporter) -> Unit) {
+        val root = tempFolder.newFolder(name)
+        val filesDir = File(root, "files").apply { mkdirs() }
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = File(root, "rust").apply { mkdirs() },
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val repo = RustUploadsRepository(session.nativeEngine.engine, filesDir)
+            val importer = UploadImporter(
+                context = ApplicationProvider.getApplicationContext(),
+                repository = repo,
+                durationProber = { 1_000L },
+            )
+            engine = session.nativeEngine.engine
+            block(root, repo, importer)
+        }
+    }
+
+    private fun untaggedUpload(id: String) = UserUpload(
+        id = id,
+        localPath = "$id.mp3",
+        originalFilename = "$id.mp3",
+        createdAtMs = 1_700_000_000_000L,
+        updatedAtMs = 1_700_000_000_000L,
+    )
+
+    @Test
+    fun organizeUploadCapsALongTitle() = withRepository("long_title") { _, repo, _ ->
+        repo.upsertUpload(untaggedUpload("long"))
+        val saved = repo.organizeUpload(
+            "long",
+            UploadOrganizeDraft(uploadType = UploadType.OTHER, title = "t".repeat(150)),
+        )
+        assertEquals("t".repeat(100), saved!!.title)
+    }
+
+    @Test
+    fun uploadWithoutSurahIsNeverStoredAsAlFatihah() = withRepository("no_surah") { _, repo, _ ->
+        val upload = untaggedUpload("untagged")
+        repo.upsertUpload(upload)
+        val playlist = repo.createPlaylist("Mix")!!
+
+        assertTrue(repo.toggleLovedUpload(upload))
+        assertTrue(repo.isLovedUpload(upload))
+        assertTrue(repo.addUploadToPlaylist(playlist.id, upload))
+        assertEquals(listOf(0), engine.listFavoriteSurahs().map { it.surahNumber.toInt() })
+        assertEquals(listOf(0), engine.listPlaylistTracks(playlist.id).map { it.surahNumber.toInt() })
+
+        assertFalse(repo.toggleLovedUpload(upload))
+        assertTrue(engine.listFavoriteSurahs().isEmpty())
+
+        // A row that an earlier version stored as surah 1 can still be removed.
+        engine.toggleLovedRecitation(1u.toUShort(), null, null, upload.id, 1L)
+        assertTrue(repo.isLovedUpload(upload))
+        assertFalse(repo.toggleLovedUpload(upload))
+        assertTrue(engine.listFavoriteSurahs().isEmpty())
+    }
+
+    @Test
+    fun addingAnUploadTwiceToAPlaylistSucceedsAndKeepsOneRow() = withRepository("dedup") { _, repo, _ ->
+        val upload = untaggedUpload("twice").copy(surahNumber = 2)
+        repo.upsertUpload(upload)
+        val playlist = repo.createPlaylist("Mix")!!
+        assertTrue(repo.addUploadToPlaylist(playlist.id, upload))
+        assertTrue(repo.addUploadToPlaylist(playlist.id, upload))
+        assertEquals(1, engine.listPlaylistTracks(playlist.id).size)
+        assertFalse("A failed call still reports false", repo.addUploadToPlaylist("missing-playlist", upload))
+    }
+
+    @Test
+    fun importsEveryFileOfALargeSelection() = withRepository("large_batch") { root, repo, importer ->
+        val uris = (1..12).map { n ->
+            Uri.fromFile(File(root, "file$n.mp3").apply { writeBytes(ByteArray(64) { 1 }) })
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "audio/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+        assertEquals(uris, UploadImporter.extractAudioUrisFromIntent(intent))
+
+        val batch = importer.importUris(uris)
+        assertEquals(12, batch.imported.size)
+        assertTrue(batch.failures.isEmpty())
+        assertEquals(12, repo.listUploads().size)
+        assertEquals(
+            FfiShareExtensionPostImportAction.NavigateToUploadsList(12u),
+            repo.postImportAction(batch.imported.map { it.upload.id }),
+        )
+    }
+
+    @Test
+    fun providerErrorsFailOnlyTheirOwnFileAndLeaveNoPartialCopy() =
+        withRepository("provider_errors") { root, repo, importer ->
+            FakeAudioProvider.audioFile = File(root, "source.bin").apply { writeBytes(ByteArray(64) { 1 }) }
+            Robolectric.buildContentProvider(FakeAudioProvider::class.java).create(FakeAudioProvider.AUTHORITY)
+            val badQuery = Uri.parse("content://${FakeAudioProvider.AUTHORITY}/bad-query")
+            val badOpen = Uri.parse("content://${FakeAudioProvider.AUTHORITY}/bad-open")
+            val good = Uri.parse("content://${FakeAudioProvider.AUTHORITY}/good")
+
+            val batch = importer.importUris(listOf(badQuery, badOpen, good))
+
+            assertEquals(2, batch.failures.size)
+            val upload = batch.imported.single().upload
+            assertEquals("001. Al-Fatiha.mp3", upload.originalFilename)
+            assertEquals("001. Al-Fatiha", upload.displayTitle())
+            assertTrue(upload.localPath.endsWith(".mp3"))
+            assertEquals(listOf(upload.localPath), userRecitationsDir(repo.filesDir).list()!!.toList())
+        }
+
+    /** Another app's provider: serves one dot-named audio file, and errors for the `bad-*` paths. */
+    class FakeAudioProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor {
+            require(uri.lastPathSegment != "bad-query") { "provider cannot answer" }
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any>("001. Al-Fatiha", audioFile.length()))
+            }
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            check(uri.lastPathSegment != "bad-open") { "provider cannot open" }
+            return ParcelFileDescriptor.open(audioFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun getType(uri: Uri): String = "audio/mpeg"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        companion object {
+            const val AUTHORITY = "com.bayaan.test.audio"
+            lateinit var audioFile: File
+        }
+    }
+    // @ai-end
 }

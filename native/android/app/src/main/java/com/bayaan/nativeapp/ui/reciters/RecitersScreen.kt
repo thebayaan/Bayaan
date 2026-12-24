@@ -56,6 +56,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAvailableRewayatChip
@@ -77,13 +79,26 @@ import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val RECITERS_TABLET_MIN_DP = 600
 private const val RECITERS_EXPANDED_MIN_DP = 900
 private const val TABLET_RECITER_MIN_CARD_DP = 160
-private const val PREF_RECITER_REWAYAH_PREFIX = "reciter_pref:"
+
+/**
+ * The stream that plays [surahId] when the user picks [reciter] for it (`BrowseReciters.tsx`):
+ * the one the active filter [matched], then the one saved for the reciter, then the first that
+ * has the surah. Null when the reciter has not recorded it.
+ */
+internal fun pickStreamForSurah(
+    reciter: FfiCatalogReciter,
+    matched: FfiCatalogRewayahStream?,
+    savedRewayatId: String?,
+    surahId: Int,
+): FfiCatalogRewayahStream? =
+    pickRewayatStream(reciter.rewayat, listOf(matched?.id, savedRewayatId), surahId)
 
 /**
  * Production Browse Reciters screen matching `develop-ref/components/browse/BrowseReciters.tsx`
@@ -121,6 +136,8 @@ fun RecitersScreen(
     val strings = LocalBayaanStrings.current
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var pickJob by remember { mutableStateOf<Job?>(null) }
 
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
 
@@ -289,7 +306,7 @@ fun RecitersScreen(
         requiredSurahId: Int? = null,
     ): FfiCatalogRewayahStream? {
         val candidates = if (requiredSurahId != null) {
-            reciter.rewayat.filter { s -> s.surahList.any { it.toInt() == requiredSurahId } }
+            reciter.rewayat.filter { streamHasSurah(it, requiredSurahId) }
         } else {
             reciter.rewayat
         }
@@ -329,15 +346,26 @@ fun RecitersScreen(
         val eng = resolvedEngine
 
         if (surahId != null && onPickReciterForSurah != null) {
-            scope.launch {
-                val matched = withContext(Dispatchers.IO) {
-                    findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys, surahId)
-                        ?: reciter.rewayat.firstOrNull { s -> s.surahList.any { it.toInt() == surahId } }
-                        ?: reciter.rewayat.firstOrNull()
+            // One pick only: ignore taps while a pick is being resolved, and after it has navigated.
+            if (pickJob?.isActive == true ||
+                !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                return
+            }
+            pickJob = scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    val matched = findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys, surahId)
+                    if (matched != null && eng != null) saveRewayatIdForReciter(eng, reciter.id, matched.id)
+                    pickStreamForSurah(
+                        reciter = reciter,
+                        matched = matched,
+                        savedRewayatId = eng?.let { savedRewayatIdForReciter(it, reciter.id) },
+                        surahId = surahId,
+                    )
                 }
                 withContext(Dispatchers.Main.immediate) {
-                    if (matched != null) {
-                        onPickReciterForSurah(reciter, matched)
+                    if (picked != null) {
+                        onPickReciterForSurah(reciter, picked)
                     } else {
                         onOpenReciter(reciter.id)
                     }
@@ -360,15 +388,7 @@ fun RecitersScreen(
         scope.launch {
             val matchedId = withContext(Dispatchers.IO) {
                 val matched = findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys)
-                if (matched != null && eng != null) {
-                    runCatching {
-                        eng.setPreference(
-                            key = "$PREF_RECITER_REWAYAH_PREFIX${reciter.id}",
-                            value = matched.id,
-                            updatedAtMs = System.currentTimeMillis(),
-                        )
-                    }
-                }
+                if (matched != null && eng != null) saveRewayatIdForReciter(eng, reciter.id, matched.id)
                 matched?.id
             }
             withContext(Dispatchers.Main.immediate) {

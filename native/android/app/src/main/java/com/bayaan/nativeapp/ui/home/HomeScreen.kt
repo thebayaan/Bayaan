@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.home
 
+import android.widget.Toast
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +71,9 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
@@ -77,23 +83,32 @@ import com.bayaan.nativeapp.ui.adhkar.stripAdhkarTrackPrefix
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.time.LocalDateTime
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-private const val PREF_RECITERS_VIEW_OPEN_COUNT = "home.reciters_view_open_count"
 private const val BAYAAN_APP_NAME = "Bayaan"
-private const val DEFAULT_RECENT_LIMIT = 20u
+
+/** History rows read per feed. A reciter has one row per surah, so this is far more than the cards shown. */
+private const val DEFAULT_RECENT_LIMIT = 300u
+
+/** How long to wait for the player to report the main channel after switching back to it. */
+private const val MAIN_CHANNEL_WAIT_MS = 2_000L
 
 @Immutable
 private data class HomePlaybackSlice(
     val activeSource: AudioSourceKind? = null,
+    val status: PlaybackStatus = PlaybackStatus.IDLE,
     val isActivelyPlaying: Boolean = false,
     val currentTrack: AudioTrack? = null,
     val adhkarSession: FfiAdhkarSessionState? = null,
@@ -101,6 +116,7 @@ private data class HomePlaybackSlice(
 
 private fun PlayerUiState.toHomePlaybackSlice(): HomePlaybackSlice = HomePlaybackSlice(
     activeSource = activeSource,
+    status = status,
     isActivelyPlaying = isActivelyPlaying,
     currentTrack = currentTrack,
     adhkarSession = adhkarSession,
@@ -112,15 +128,16 @@ private fun isHistoryEntryCurrentlyLoaded(
 ): Boolean {
     if (playback == null || playback.activeSource != AudioSourceKind.MAIN) return false
     val current = playback.currentTrack ?: return false
-    if (current.source != AudioSourceKind.MAIN) return false
-    if (entry.isUserUpload) {
-        return entry.userRecitationId != null && current.id == "upload:${entry.userRecitationId}"
-    }
-    val entrySurah = entry.surahNumber?.toInt() ?: return false
-    val sameReciter = current.reciterId == entry.reciterId
-    val sameSurah = current.surah == entrySurah
-    val sameRewayah = entry.rewayatId == null || current.rewayahId == null || current.rewayahId == entry.rewayatId
-    return sameReciter && sameSurah && sameRewayah
+    return historyEntryMatchesTrack(entry, current)
+}
+
+/** [runCatching] for suspending calls: cancellation is never turned into a failure. */
+private inline fun <T> runCatchingUnlessCancelled(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }
 
 @Immutable
@@ -149,7 +166,9 @@ private data class HomeHydratedState(
 /**
  * Production Android Home Screen (`origin/develop` `app/(tabs)/(a.home)/index.tsx` +
  * `components/RecitersView.tsx` + `config/branding.js`):
- * - Hydrated 100% from shared Rust `BayaanEngine.buildRichHomeFeed(FfiLocalTimeContext, FfiHomeFeedOptions)`.
+ * - Hydrated from shared Rust `BayaanEngine.buildRichHomeFeed(FfiLocalTimeContext, FfiHomeFeedOptions)`;
+ *   the per-surah history rows of Continue Listening are collapsed here to one card per reciter
+ *   or upload ([collapseRecents]).
  * - Top `HomeHeroSection` (`BrowseAllHero` 150dp animated mosaic + `RandomRecitationHero`
  *   75dp `fw-ribbon` Bezier card via Rust `pickRandomRecitations`; stacked on phone, **2:1 hero
  *   row** on tablets `min(w, h) >= 600dp`).
@@ -250,9 +269,7 @@ fun HomeScreen(
     val coordinatorSession by coordinatorSessionFlow.collectAsStateWithLifecycle()
     val coordinatorCategories by coordinatorCategoriesFlow.collectAsStateWithLifecycle()
 
-    val sessionSeed = remember(sessionSeedOverride) {
-        sessionSeedOverride ?: (System.currentTimeMillis() / 1_000L)
-    }
+    val sessionSeed = sessionSeedOverride ?: HomeSession.seed
 
     var openCountLoaded by remember(engine) { mutableStateOf(false) }
     var openCount by remember(engine) { mutableIntStateOf(0) }
@@ -279,6 +296,7 @@ fun HomeScreen(
         coordinatorSession,
         playbackSlice.adhkarSession,
         playbackSlice.activeSource,
+        playbackSlice.status,
         playbackSlice.isActivelyPlaying,
         allKnownAdhkarCategories,
         strings.isRtl,
@@ -310,7 +328,11 @@ fun HomeScreen(
                 fromCoordinator = true,
             )
         } else {
-            val playerAdhkar = playbackSlice.adhkarSession
+            val playerAdhkar = liveAdhkarSession(
+                session = playbackSlice.adhkarSession,
+                activeSource = playbackSlice.activeSource,
+                status = playbackSlice.status,
+            )
             playerAdhkar?.let { sess ->
                 val cleanDhikrId = stripAdhkarTrackPrefix(sess.currentTrack?.id)
                 val localizedTitle = localizedAdhkarListTitle(
@@ -333,6 +355,11 @@ fun HomeScreen(
         }
     }
 
+    // The options sheet belongs to the card: it must not reopen by itself for a later session.
+    LaunchedEffect(activeAdhkarCard == null) {
+        if (activeAdhkarCard == null) showAdhkarSessionOptions = false
+    }
+
     val activeAdhkarSummary = remember(activeAdhkarCard) {
         activeAdhkarCard?.let { card ->
             FfiActiveAdhkarSessionSummary(
@@ -346,30 +373,15 @@ fun HomeScreen(
         }
     }
 
-    // Increment and persist `home.reciters_view_open_count` in Rust UserDb once per session.
+    // Count this launch in Rust UserDb. The feed gets the count including this launch, as in RN.
     LaunchedEffect(engine) {
-        if (engine == null) {
-            openCountLoaded = true
-            return@LaunchedEffect
-        }
-        val current = withContext(ioDispatcher) {
-            val raw = runCatching { engine.getPreference(PREF_RECITERS_VIEW_OPEN_COUNT) }
-                .getOrNull()
-                ?.toIntOrNull()
-                ?.coerceAtLeast(0)
-                ?: 0
-            if (sessionSeedOverride == null) {
-                runCatching {
-                    engine.setPreference(
-                        key = PREF_RECITERS_VIEW_OPEN_COUNT,
-                        value = (raw + 1).toString(),
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                }
+        if (engine != null) {
+            openCount = if (sessionSeedOverride == null) {
+                HomeSession.countOpenOnce(engine, ioDispatcher)
+            } else {
+                HomeSession.storedOpenCount(engine, ioDispatcher)
             }
-            raw
         }
-        openCount = current
         openCountLoaded = true
     }
 
@@ -420,7 +432,13 @@ fun HomeScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = floatingChromeBottom + navBarBottom + 24.dp
 
-    fun buildTrackForSurah(
+    /** The downloaded file of a catalogue surah, whatever its remote URL looks like. */
+    suspend fun localSurahPath(reciterId: String, rewayahId: String?, surah: Int): String? =
+        runCatchingUnlessCancelled {
+            repository.resolveLocalSurahPath(reciterId, rewayahId, surah)
+        }.getOrNull()
+
+    suspend fun buildTrackForSurah(
         entry: FfiListeningHistoryEntry,
         reciter: FfiCatalogReciter?,
         surahNumber: Int,
@@ -434,7 +452,8 @@ fun HomeScreen(
             reciter != null -> localizedReciterName(reciter, strings.isRtl)
             else -> entry.artistOverride?.takeIf { it.isNotBlank() } ?: entry.reciterId
         }
-        val audioUrl = runCatching {
+        val localPath = localSurahPath(entry.reciterId, rewayahId, surahNumber)
+        val audioUrl = localPath ?: runCatching {
             engine.buildSurahAudioUrl(
                 reciterId = entry.reciterId,
                 rewayahId = rewayahId,
@@ -455,6 +474,7 @@ fun HomeScreen(
             subtitle = rewayahDisplay,
             artist = reciterDisplay,
             url = audioUrl,
+            localPath = localPath,
             artworkUrl = reciter?.imageUrl,
             durationMs = durationMs,
             surah = surahNumber,
@@ -464,7 +484,7 @@ fun HomeScreen(
         )
     }
 
-    fun buildTrackForRecent(
+    suspend fun buildTrackForRecent(
         entry: FfiListeningHistoryEntry,
         reciter: FfiCatalogReciter?,
     ): AudioTrack? {
@@ -479,22 +499,16 @@ fun HomeScreen(
 
         if (entry.isUserUpload) {
             val upload = entry.userRecitationId?.let { hydrated.uploadsById[it] } ?: return null
-            return AudioTrack(
-                id = "upload:${upload.id}",
-                source = AudioSourceKind.MAIN,
-                title = entry.titleOverride?.takeIf { it.isNotBlank() }
+            val track = UserUpload.fromFfi(upload).toAudioTrack(
+                filesDir = context.filesDir,
+                resolvedTitle = entry.titleOverride?.takeIf { it.isNotBlank() }
                     ?: upload.title?.takeIf { it.isNotBlank() }
                     ?: upload.originalFilename,
-                subtitle = reciterDisplay,
-                artist = reciterDisplay,
-                url = upload.localPath,
-                localPath = upload.localPath,
-                artworkUrl = null,
-                durationMs = upload.durationMs?.toLong() ?: entry.durationMs.toLong().takeIf { it > 0L },
-                surah = upload.surahNumber?.toInt() ?: surahNum,
-                ayah = null,
-                reciterId = upload.reciterId ?: entry.reciterId,
-                rewayahId = entry.rewayatId,
+                resolvedSubtitle = reciterDisplay,
+                resolvedArtist = reciterDisplay,
+            )
+            return track.copy(
+                durationMs = track.durationMs ?: entry.durationMs.toLong().takeIf { it > 0L },
             )
         }
 
@@ -510,6 +524,40 @@ fun HomeScreen(
     }
 
     /**
+     * Continues the main queue that adhkar or Mushaf audio paused, when its current track is the one
+     * of [entry]: loading the queue again would lose the playlist, queued items and shuffle order.
+     * Returns false when the main channel holds something else.
+     */
+    suspend fun resumePausedMainQueue(entry: FfiListeningHistoryEntry): Boolean {
+        val source = playerBridge.uiState.value.activeSource
+        if (source != AudioSourceKind.ADHKAR && source != AudioSourceKind.MUSHAF) return false
+        val snapshot = runCatchingUnlessCancelled {
+            repository.audioQueueSnapshot(AudioSourceKind.MAIN)
+        }.getOrNull() ?: return false
+        val current = snapshot.tracks.getOrNull(snapshot.currentIndex.toInt())?.toAppModel() ?: return false
+        if (!historyEntryMatchesTrack(entry, current)) return false
+
+        // The shelf does not follow position writes, so read the row again before playback moves it.
+        val saved = withContext(ioDispatcher) {
+            engine?.let { e -> runCatching { e.listListeningHistory(DEFAULT_RECENT_LIMIT) }.getOrNull() }
+                ?.firstOrNull { it.id == entry.id }
+        } ?: entry
+        playerBridge.dispatch(AudioCommand.ActivateSource(AudioSourceKind.MAIN))
+        playerBridge.dispatch(AudioCommand.Play)
+
+        // A paused channel keeps its position; one that was stopped before the other audio began
+        // is back at the start and needs the saved position.
+        val savedMs = resumeSeekPositionMs(saved.positionMs.toLong(), saved.durationMs.toLong()) ?: return true
+        val resumed = withTimeoutOrNull(MAIN_CHANNEL_WAIT_MS) {
+            playerBridge.uiState.first { it.activeSource == AudioSourceKind.MAIN }
+        }
+        if (resumed != null && resumed.positionMs < 1_000L && savedMs > resumed.positionMs) {
+            playerBridge.dispatch(AudioCommand.SeekTo(savedMs))
+        }
+        return true
+    }
+
+    /**
      * Resumes a recently played entry matching `develop-ref/services/player/utils/resumeRecent.ts`:
      * for non-upload Quran recitations, builds the reciter's full rewayah surah queue rotated
      * starting at `entry.surahNumber` off-main, then seeks to the saved position.
@@ -517,6 +565,7 @@ fun HomeScreen(
     fun resumeRecentEntry(entry: FfiListeningHistoryEntry, reciter: FfiCatalogReciter?) {
         if (engine == null) return
         scope.launch {
+            if (resumePausedMainQueue(entry)) return@launch
             val tracks = withContext(ioDispatcher) {
                 if (entry.isUserUpload) {
                     listOfNotNull(buildTrackForRecent(entry, reciter))
@@ -561,10 +610,18 @@ fun HomeScreen(
                     autoPlay = true,
                 ),
             )
-            val posMs = entry.positionMs.toLong()
-            val durMs = entry.durationMs.toLong()
-            if (posMs > 0L && (durMs <= 0L || posMs < durMs - 5_000L)) {
-                playerBridge.dispatch(AudioCommand.SeekTo(posMs))
+            resumeSeekPositionMs(entry.positionMs.toLong(), entry.durationMs.toLong())
+                ?.let { playerBridge.dispatch(AudioCommand.SeekTo(it)) }
+            if (entry.isUserUpload) {
+                // `resumeChain`: the upload's card moves to the front and keeps its saved position.
+                withContext(ioDispatcher) {
+                    runCatching {
+                        engine.recordListeningHistory(
+                            entry = entry.copy(updatedAtMs = System.currentTimeMillis()),
+                            incrementPlays = true,
+                        )
+                    }
+                }
             }
         }
     }
@@ -783,32 +840,37 @@ fun HomeScreen(
                 shareHomeItemViaAndroidIntent(context = context, message = message, url = url)
             }
             FfiHomeCardActionId.REMOVE -> {
-                val entryId = entry?.id ?: return
+                if (entry == null) return
                 scope.launch {
-                    withContext(ioDispatcher) {
-                        runCatching { engine.removeListeningHistoryEntry(entryId) }
-                    }
+                    withContext(ioDispatcher) { removeRecentCard(engine, entry) }
                     refreshRevision += 1
                 }
             }
         }
     }
 
+    fun showToast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
     fun triggerRandomRecitation(picksCount: UInt) {
         if (engine == null || isRandomLoading) return
+        val playFailedMessage = strings.get(
+            "home:randomHero.playFailed",
+            fallback = "Failed to play random recitation. Please try again.",
+        )
         scope.launch {
             isRandomLoading = true
             try {
-                val tracks = withContext(ioDispatcher) {
-                    val picks = runCatching {
-                        engine.pickRandomRecitations(
-                            count = picksCount.coerceAtLeast(15u),
-                            seed = System.currentTimeMillis(),
-                        )
-                    }.getOrDefault(emptyList())
+                val (picks, tracks) = withContext(ioDispatcher) {
+                    val picks = engine.pickRandomRecitations(
+                        count = picksCount.coerceAtLeast(15u),
+                        seed = System.currentTimeMillis(),
+                    )
 
-                    picks.mapNotNull { pick ->
-                        val url = runCatching {
+                    picks to picks.mapNotNull { pick ->
+                        val localPath = localSurahPath(pick.reciterId, pick.rewayatId, pick.surahId.toInt())
+                        val url = localPath ?: runCatching {
                             engine.buildSurahAudioUrl(
                                 reciterId = pick.reciterId,
                                 rewayahId = pick.rewayatId,
@@ -834,6 +896,7 @@ fun HomeScreen(
                             subtitle = rewayahDisplay,
                             artist = reciterDisplay,
                             url = url,
+                            localPath = localPath,
                             artworkUrl = reciter?.imageUrl,
                             surah = pick.surahId.toInt(),
                             reciterId = pick.reciterId,
@@ -842,16 +905,37 @@ fun HomeScreen(
                     }
                 }
 
-                if (tracks.isNotEmpty()) {
-                    playerBridge.dispatch(
-                        AudioCommand.LoadQueue(
-                            source = AudioSourceKind.MAIN,
-                            tracks = tracks,
-                            startIndex = 0,
-                            autoPlay = true,
+                when {
+                    picks.isEmpty() -> showToast(
+                        strings.get(
+                            "home:randomHero.findFailed",
+                            fallback = "Failed to find random recitations. Please try again.",
                         ),
                     )
+                    tracks.isEmpty() -> showToast(playFailedMessage)
+                    else -> {
+                        playerBridge.dispatch(
+                            AudioCommand.LoadQueue(
+                                source = AudioSourceKind.MAIN,
+                                tracks = tracks,
+                                startIndex = 0,
+                                autoPlay = true,
+                            ),
+                        )
+                        val first = tracks.first()
+                        showToast(
+                            strings.format(
+                                key = "home:randomHero.playing",
+                                params = mapOf("surah" to first.title, "reciter" to first.artist),
+                                fallback = "Playing ${first.title} by ${first.artist}",
+                            ),
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showToast(playFailedMessage)
             } finally {
                 isRandomLoading = false
             }
@@ -1161,15 +1245,24 @@ private fun HomeShelfRow(
             onActionClick = onActionClick,
         )
 
+        val rowState = rememberLazyListState()
+        if (shelf.variant == FfiHomeShelfVariant.RECENT) {
+            KeepRowAtStart(
+                state = rowState,
+                firstKey = activeAdhkarCard?.let { adhkarCardKey(it.listId) }
+                    ?: shelf.listeningHistory.firstOrNull()?.let(::recentCardKey),
+            )
+        }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
+            state = rowState,
             contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(itemGap),
         ) {
             when (shelf.variant) {
                 FfiHomeShelfVariant.RECENT -> {
                     if (shelf.showAdhkarSessionTile && activeAdhkarCard != null) {
-                        item(key = "adhkar_session_${activeAdhkarCard.listId}") {
+                        item(key = adhkarCardKey(activeAdhkarCard.listId)) {
                             HomeAdhkarSessionCard(
                                 listId = activeAdhkarCard.listId,
                                 displayTitle = activeAdhkarCard.displayTitle,
@@ -1189,7 +1282,7 @@ private fun HomeShelfRow(
 
                     items(
                         items = shelf.listeningHistory,
-                        key = { it.id },
+                        key = ::recentCardKey,
                     ) { entry ->
                         val reciter = hydrated.recitersById[entry.reciterId]
                         val surahMeta = entry.surahNumber?.toInt()?.let { hydrated.surahsById[it] }
@@ -1306,6 +1399,25 @@ private fun HomeShelfRow(
     }
 }
 
+private fun adhkarCardKey(listId: String): String = "adhkar_session_$listId"
+
+/**
+ * Shows the card that takes the front of a row that is at its start. A lazy row stays on the card
+ * that was first, so without this the new front card would be hidden before the start edge.
+ */
+@Composable
+private fun KeepRowAtStart(state: LazyListState, firstKey: String?) {
+    val lastFirstKey = remember(state) { mutableStateOf(firstKey) }
+    SideEffect {
+        if (lastFirstKey.value != firstKey) {
+            lastFirstKey.value = firstKey
+            if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) {
+                state.requestScrollToItem(0)
+            }
+        }
+    }
+}
+
 /**
  * Isolates live ~250 ms `positionMs`/`durationMs` progress collection strictly to the single
  * currently-playing Continue Listening card so neither `HomeScreen` nor any sibling shelf/card
@@ -1384,8 +1496,17 @@ private fun hydrateHomeStateFromRust(
     options: FfiHomeFeedOptions,
     activeAdhkarCategoryId: String?,
 ): HomeHydratedState {
-    val feed = runCatching { engine.buildRichHomeFeed(timeCtx, options) }.getOrNull()
+    val rustFeed = runCatching { engine.buildRichHomeFeed(timeCtx, options) }.getOrNull()
         ?: return HomeHydratedState()
+    val feed = rustFeed.copy(
+        shelves = rustFeed.shelves.map { shelf ->
+            if (shelf.variant == FfiHomeShelfVariant.RECENT) {
+                shelf.copy(listeningHistory = collapseRecents(shelf.listeningHistory))
+            } else {
+                shelf
+            }
+        },
+    )
 
     val reciters = HashMap<String, FfiCatalogReciter>()
     val illustrations = HashMap<String, FfiAdhkarIllustrationSet>()

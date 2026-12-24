@@ -1,4 +1,3 @@
-// @ai-generated
 import Foundation
 
 /// A run of text with one style in a surah article.

@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiDeepLinkRoute
@@ -73,6 +74,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.hifz.ReciteToSearchRow
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
@@ -91,6 +93,9 @@ import kotlinx.coroutines.withContext
 
 /** Debounce interval matching `develop-ref/components/search/SearchView.tsx:84`. */
 const val UNIVERSAL_SEARCH_DEBOUNCE_MS: Long = 300L
+
+/** Longest wait for the first-launch assets before an empty answer is shown as "No results". */
+private const val SEARCH_ASSET_WAIT_MS: Long = 10_000L
 
 private val TABLET_READING_COLUMN_MAX_WIDTH = 720.dp
 private val TABLET_BOTTOM_CONTENT_INSET = 40.dp
@@ -178,49 +183,41 @@ fun SearchScreen(
     var recentItems by remember { mutableStateOf<List<SearchRecentItem>>(emptyList()) }
     var recentsLoaded by remember { mutableStateOf(false) }
 
-    var searchPayload by remember { mutableStateOf<UniversalSearchPayload?>(null) }
-    var searchedQuery by remember { mutableStateOf("") }
-    var isSearchingInFlight by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf(false) }
-
-    var visibleQuranCount by remember { mutableIntStateOf(QURAN_SEARCH_PAGE_SIZE) }
-    var selectedLemmaId by remember { mutableStateOf<Int?>(null) }
-    var lemmaFilteredHits by remember { mutableStateOf<List<SearchVerseHit>?>(null) }
-    var hydratedSnippets by remember { mutableStateOf<Map<VerseKey, SearchHydratedVerseData>>(emptyMap()) }
+    val holder: SearchResultsHolder = viewModel()
+    val phoneListState = rememberLazyListState()
+    val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
 
     // Initial hydration from Rust (`surahs`, `listSystemPlaylistsLocalized`, `recentSearchItemsList`,
-    // and full 224+ reciters catalog for instant recent-row rendering).
-    LaunchedEffect(resolvedGateway) {
-        val loadedSurahs = runCatching { resolvedGateway.loadSurahs() }.getOrDefault(emptyList())
+    // and full 224+ reciters catalog for instant recent-row rendering), repeated once the bundled
+    // assets are unpacked. An empty answer never replaces a filled one.
+    LaunchedEffect(resolvedGateway, isHydrated) {
+        val loadedSurahs = loadOrDefault(emptyList()) { resolvedGateway.loadSurahs() }
         if (loadedSurahs.isNotEmpty()) {
             surahsById = loadedSurahs.associateBy { it.id }
         }
-        systemPlaylists = runCatching { resolvedGateway.loadSystemPlaylists() }.getOrDefault(emptyList())
-        val loadedReciters = runCatching { resolvedGateway.loadRecitersById() }.getOrDefault(emptyMap())
+        val loadedPlaylists = loadOrDefault(emptyList()) { resolvedGateway.loadSystemPlaylists() }
+        if (loadedPlaylists.isNotEmpty()) {
+            systemPlaylists = loadedPlaylists
+        }
+        val loadedReciters = loadOrDefault(emptyMap()) { resolvedGateway.loadRecitersById() }
         if (loadedReciters.isNotEmpty()) {
             recitersById = loadedReciters
         }
-        recentItems = runCatching { resolvedGateway.listRecentItems() }.getOrDefault(emptyList())
+        loadOrDefault(null) { resolvedGateway.listRecentItems() }?.let { recentItems = it }
         recentsLoaded = true
     }
 
     // Debounced Universal Search wired strictly to Rust `searchUniversal` + `FfiCancellationToken`.
     // Every keystroke cancels the previous coroutine and cooperatively cancels the in-flight Rust token.
-    LaunchedEffect(trimmedQuery, resolvedGateway, debounceMs) {
-        visibleQuranCount = QURAN_SEARCH_PAGE_SIZE
-        selectedLemmaId = null
-        lemmaFilteredHits = null
-        searchError = false
-
+    LaunchedEffect(trimmedQuery, resolvedGateway, debounceMs, isHydrated) {
         if (trimmedQuery.isEmpty()) {
-            searchPayload = null
-            hydratedSnippets = emptyMap()
-            searchedQuery = ""
-            isSearchingInFlight = false
+            holder.clear()
+            return@LaunchedEffect
+        }
+        if (holder.hasAnswerFor(trimmedQuery, isHydrated)) {
             return@LaunchedEffect
         }
 
-        isSearchingInFlight = true
         try {
             if (debounceMs > 0L) {
                 delay(debounceMs)
@@ -232,71 +229,75 @@ fun SearchScreen(
             if (newReciters.isNotEmpty()) {
                 recitersById = recitersById + newReciters
             }
-            searchPayload = result
-            hydratedSnippets = emptyMap()
-            searchedQuery = trimmedQuery
-            searchError = false
+            if (holder.searchedQuery == trimmedQuery && !phoneListState.canScrollBackward) {
+                // A repeated search can put better matches first; without this the list stays on its
+                // old first row and hides them above the top.
+                phoneListState.requestScrollToItem(0)
+            }
+            holder.store(result, trimmedQuery, isHydrated)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            searchPayload = UniversalSearchPayload(
+            holder.store(
+                result = UniversalSearchPayload(
+                    query = trimmedQuery,
+                    catalogHits = emptyList(),
+                    adhkarMatches = emptyList(),
+                    quranOutcome = SearchQuranOutcome.None,
+                    swappedQuranQuery = null,
+                    isQuranQuery = false,
+                ),
                 query = trimmedQuery,
-                catalogHits = emptyList(),
-                adhkarMatches = emptyList(),
-                quranOutcome = SearchQuranOutcome.None,
-                swappedQuranQuery = null,
-                isQuranQuery = false,
+                isHydrated = isHydrated,
+                failed = true,
             )
-            searchedQuery = trimmedQuery
-            searchError = true
-        } finally {
-            isSearchingInFlight = false
         }
     }
 
+    // While the first launch still unpacks the assets an empty answer means "not searchable yet",
+    // but a failed unpack must not leave the spinner on for ever.
+    var assetWaitOver by remember(isHydrated, trimmedQuery) { mutableStateOf(false) }
+    LaunchedEffect(isHydrated, trimmedQuery) {
+        if (!isHydrated && trimmedQuery.isNotEmpty()) {
+            delay(SEARCH_ASSET_WAIT_MS)
+            assetWaitOver = true
+        }
+    }
+    val awaitingAssets = !isHydrated && !assetWaitOver
+
     // Root lemma filter reload via Rust `searchRootById(rootId, lemmaId)`.
-    val activeRootResult = (searchPayload?.quranOutcome as? SearchQuranOutcome.Root)?.result
-    LaunchedEffect(activeRootResult?.root?.id, selectedLemmaId, resolvedGateway) {
-        visibleQuranCount = QURAN_SEARCH_PAGE_SIZE
-        val lemma = selectedLemmaId
+    val activeRootResult = (holder.payload?.quranOutcome as? SearchQuranOutcome.Root)?.result
+    val activeLemmaId = effectiveLemmaId(holder.selectedLemmaId, activeRootResult)
+    LaunchedEffect(activeRootResult?.root?.id, activeLemmaId, resolvedGateway) {
         val rootId = activeRootResult?.root?.id
-        if (lemma == null || rootId == null) {
-            lemmaFilteredHits = null
-            hydratedSnippets = emptyMap()
+        if (activeLemmaId == null || rootId == null) {
+            holder.lemmaFilteredHits = null
             return@LaunchedEffect
         }
         try {
-            val filtered = resolvedGateway.searchRootById(rootId = rootId, lemmaId = lemma)
-            lemmaFilteredHits = filtered?.hits
-            hydratedSnippets = emptyMap()
+            holder.lemmaFilteredHits = resolvedGateway.searchRootById(rootId = rootId, lemmaId = activeLemmaId)?.hits
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            lemmaFilteredHits = null
+            holder.lemmaFilteredHits = null
         }
     }
 
     // Compute currently visible verse hits so snippet hydration only touches displayed pages.
-    val visibleVerseHits = remember(searchPayload, lemmaFilteredHits, visibleQuranCount) {
-        val payload = searchPayload ?: return@remember emptyList<SearchVerseHit>()
-        when (val q = payload.quranOutcome) {
-            SearchQuranOutcome.None -> emptyList()
-            is SearchQuranOutcome.Text -> q.hits.take(visibleQuranCount)
-            is SearchQuranOutcome.Root -> {
-                val active = lemmaFilteredHits ?: q.result?.hits.orEmpty()
-                active.take(visibleQuranCount)
-            }
-        }
+    val visibleVerseHits = remember(holder.payload, holder.lemmaFilteredHits, holder.visibleQuranCount) {
+        val payload = holder.payload ?: return@remember emptyList<SearchVerseHit>()
+        val hits = holder.lemmaFilteredHits?.takeIf { payload.isRootOutcome } ?: payload.verseHits()
+        hits.take(holder.visibleQuranCount)
     }
 
-    LaunchedEffect(visibleVerseHits, resolvedGateway) {
-        if (visibleVerseHits.isEmpty()) return@LaunchedEffect
-        val missing = visibleVerseHits.filter { it.verseKey !in hydratedSnippets }
+    LaunchedEffect(visibleVerseHits, resolvedGateway, isHydrated) {
+        val missing = holder.hitsMissingSnippets(visibleVerseHits, isHydrated)
         if (missing.isEmpty()) return@LaunchedEffect
         try {
             val loaded = resolvedGateway.hydrateVerseSnippets(missing)
             if (loaded.isNotEmpty()) {
-                hydratedSnippets = hydratedSnippets + loaded
+                val byHit = missing.mapNotNull { hit -> loaded[hit.verseKey]?.let { hit.snippetKey() to it } }
+                holder.addSnippets(byHit.toMap(), isHydrated)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -433,7 +434,11 @@ fun SearchScreen(
     }
 
     val resultsPending = trimmedQuery.isNotEmpty() &&
-        (isSearchingInFlight || searchedQuery != trimmedQuery)
+        (holder.searchedQuery != trimmedQuery || holder.searchedWhileHydrated != isHydrated)
+
+    // The size class is the window's (`useResponsive.ts:37-46`), not the pane's beside the sidebar.
+    val configuration = LocalConfiguration.current
+    val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
 
     Column(
         modifier = modifier
@@ -459,8 +464,7 @@ fun SearchScreen(
             onSubmit = { dismissKeyboard() },
         )
 
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val isTablet = maxWidth >= 600.dp
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val bottomPadding = bottomChromePadding + if (isTablet) TABLET_BOTTOM_CONTENT_INSET else 24.dp
 
             AnimatedContent(
@@ -507,8 +511,11 @@ fun SearchScreen(
                         onClearAllRecents = ::clearAllRecents,
                     )
                 } else {
-                    val activePayload = searchPayload
-                    if (resultsPending && (activePayload == null || !activePayload.hasAnyResults)) {
+                    val activePayload = holder.payload
+                    val hasResults = activePayload != null && activePayload.hasAnyResults
+                    val showsLoading = !hasResults &&
+                        (resultsPending || (awaitingAssets && !holder.searchError))
+                    if (showsLoading) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter,
@@ -518,7 +525,7 @@ fun SearchScreen(
                                 modifier = Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH),
                             )
                         }
-                    } else if (searchError && (activePayload == null || !activePayload.hasAnyResults)) {
+                    } else if (!hasResults && (holder.searchError || activePayload?.quranFailed == true)) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter,
@@ -562,9 +569,9 @@ fun SearchScreen(
                     } else if (isTablet && !activePayload.isRootOutcome) {
                         TabletSearchResultsView(
                             payload = activePayload,
-                            hydratedSnippets = hydratedSnippets,
+                            hydratedSnippets = holder.snippets,
                             surahById = surahsById,
-                            visibleVerseCount = visibleQuranCount,
+                            visibleVerseCount = holder.visibleQuranCount,
                             showHafsNote = showHafsNote,
                             surahGlyphFont = surahGlyphFont,
                             quranFont = quranSnippetFont,
@@ -577,18 +584,27 @@ fun SearchScreen(
                             },
                             onSelectVerse = ::handleSelectVerse,
                             onSelectRoot = ::handleSelectRoot,
-                            onShowMoreVerses = { visibleQuranCount += QURAN_SEARCH_PAGE_SIZE },
+                            onShowMoreVerses = holder::showMoreVerses,
                             onPlaySurah = effectivePlaySurah,
                             onSurahOptions = effectiveSurahOptions,
+                            awaitingAssets = awaitingAssets,
                         )
                     } else {
+                        LaunchedEffect(activePayload.query) {
+                            if (holder.scrolledQuery != activePayload.query) {
+                                phoneListState.scrollToItem(0)
+                                holder.scrolledQuery = activePayload.query
+                            }
+                        }
                         PhoneUniversalResultsList(
                             payload = activePayload,
-                            hydratedSnippets = hydratedSnippets,
+                            listState = phoneListState,
+                            awaitingAssets = awaitingAssets,
+                            hydratedSnippets = holder.snippets,
                             surahById = surahsById,
-                            visibleQuranCount = visibleQuranCount,
-                            selectedLemmaId = selectedLemmaId,
-                            lemmaFilteredHits = lemmaFilteredHits,
+                            visibleQuranCount = holder.visibleQuranCount,
+                            selectedLemmaId = activeLemmaId,
+                            lemmaFilteredHits = holder.lemmaFilteredHits,
                             showHafsNote = showHafsNote,
                             isTablet = isTablet,
                             surahGlyphFont = surahGlyphFont,
@@ -604,8 +620,8 @@ fun SearchScreen(
                             },
                             onSelectVerse = ::handleSelectVerse,
                             onSelectRoot = ::handleSelectRoot,
-                            onSelectLemma = { selectedLemmaId = it },
-                            onShowMoreVerses = { visibleQuranCount += QURAN_SEARCH_PAGE_SIZE },
+                            onSelectLemma = holder::selectLemma,
+                            onShowMoreVerses = holder::showMoreVerses,
                         )
                     }
                 }
@@ -671,6 +687,15 @@ fun SearchScreen(
             },
         )
     }
+}
+
+/** [block]'s answer, or [default] when it fails. Cancellation is rethrown so a stale load stops. */
+private suspend fun <T> loadOrDefault(default: T, block: suspend () -> T): T = try {
+    block()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Throwable) {
+    default
 }
 
 private suspend fun buildDefaultSearchSurahTrack(
@@ -862,7 +887,7 @@ private fun SearchIdleContent(
         contentAlignment = Alignment.TopCenter,
     ) {
         val columnModifier = if (isTablet) {
-            Modifier.fillMaxWidth().widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH)
+            Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH).fillMaxWidth()
         } else {
             Modifier.fillMaxWidth()
         }
@@ -978,7 +1003,9 @@ private fun SearchIdleContent(
 @Composable
 private fun PhoneUniversalResultsList(
     payload: UniversalSearchPayload,
-    hydratedSnippets: Map<VerseKey, SearchHydratedVerseData>,
+    listState: LazyListState,
+    awaitingAssets: Boolean,
+    hydratedSnippets: Map<SnippetKey, SearchHydratedVerseData>,
     surahById: Map<Int, SurahMeta>,
     visibleQuranCount: Int,
     selectedLemmaId: Int?,
@@ -999,18 +1026,13 @@ private fun PhoneUniversalResultsList(
     onShowMoreVerses: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(payload.query) {
-        listState.scrollToItem(0)
-    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         val listModifier = if (isTablet) {
-            Modifier.fillMaxWidth().widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH)
+            Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH).fillMaxWidth()
         } else {
             Modifier.fillMaxWidth()
         }
@@ -1064,12 +1086,18 @@ private fun PhoneUniversalResultsList(
                 }
             }
 
+            if (payload.quranFailed) {
+                item(key = "quran_error") {
+                    QuranSearchFailureRow(awaitingAssets = awaitingAssets)
+                }
+            }
+
             // 3. Offline Quran Text / Root Outcome (`QuranResultRowView.tsx` 1:1)
             when (val outcome = payload.quranOutcome) {
                 SearchQuranOutcome.None -> Unit
 
                 is SearchQuranOutcome.Text -> {
-                    if (outcome.hits.isNotEmpty() || outcome.rootSuggestions.isNotEmpty()) {
+                    if (outcome.hits.isNotEmpty()) {
                         item(key = "quran_header") {
                             QuranSectionHeaderRow(
                                 ayahCount = outcome.ayahCount,
@@ -1078,36 +1106,36 @@ private fun PhoneUniversalResultsList(
                                 showHafsNote = showHafsNote,
                             )
                         }
-                        items(
-                            items = outcome.rootSuggestions,
-                            key = { "root_sugg_${it.id}" },
-                        ) { root ->
-                            QuranRootSuggestionRow(
-                                root = root,
-                                onClick = { onSelectRoot(root) },
+                    }
+                    items(
+                        items = outcome.rootSuggestions,
+                        key = { "root_sugg_${it.id}" },
+                    ) { root ->
+                        QuranRootSuggestionRow(
+                            root = root,
+                            onClick = { onSelectRoot(root) },
+                        )
+                    }
+                    val displayed = outcome.hits.take(visibleQuranCount)
+                    items(
+                        items = displayed,
+                        key = { "verse_${it.verseKey.asKeyString()}_${it.verseIndex}" },
+                    ) { hit ->
+                        VerseHitRow(
+                            hit = hit,
+                            hydrated = hydratedSnippets[hit.snippetKey()],
+                            surah = surahById[hit.verseKey.surah],
+                            quranFont = quranFont,
+                            onClick = { onSelectVerse(hit) },
+                        )
+                    }
+                    val remaining = (outcome.hits.size - displayed.size).coerceAtLeast(0)
+                    if (remaining > 0) {
+                        item(key = "quran_show_more") {
+                            QuranShowMoreRow(
+                                remainingCount = remaining,
+                                onClick = onShowMoreVerses,
                             )
-                        }
-                        val displayed = outcome.hits.take(visibleQuranCount)
-                        items(
-                            items = displayed,
-                            key = { "verse_${it.verseKey.asKeyString()}_${it.verseIndex}" },
-                        ) { hit ->
-                            VerseHitRow(
-                                hit = hit,
-                                hydrated = hydratedSnippets[hit.verseKey],
-                                surah = surahById[hit.verseKey.surah],
-                                quranFont = quranFont,
-                                onClick = { onSelectVerse(hit) },
-                            )
-                        }
-                        val remaining = (outcome.hits.size - displayed.size).coerceAtLeast(0)
-                        if (remaining > 0) {
-                            item(key = "quran_show_more") {
-                                QuranShowMoreRow(
-                                    remainingCount = remaining,
-                                    onClick = onShowMoreVerses,
-                                )
-                            }
                         }
                     }
                 }
@@ -1146,7 +1174,7 @@ private fun PhoneUniversalResultsList(
                         ) { hit ->
                             VerseHitRow(
                                 hit = hit,
-                                hydrated = hydratedSnippets[hit.verseKey],
+                                hydrated = hydratedSnippets[hit.snippetKey()],
                                 surah = surahById[hit.verseKey.surah],
                                 quranFont = quranFont,
                                 onClick = { onSelectVerse(hit) },

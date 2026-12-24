@@ -425,6 +425,59 @@ final class ParityReciterTests: XCTestCase {
     }
 
     @MainActor
+    func testReciterDownloadRefusedByTheExecutorCountsAsOffline() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = try makeExecutor(in: dir)
+        defer { executor.invalidate() }
+        let tracker = ReciterDownloadTracker(network: NetworkStatusMonitor(autoStart: false))
+        var reports: [Bool] = []
+
+        tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+            throw BayaanDownloadExecutor.ExecutorError.offline
+        }
+        tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+            throw BayaanDownloadExecutor.ExecutorError.httpStatus(404)
+        }
+        XCTAssertEqual(reports, [true, false])
+    }
+
+    @MainActor
+    func testReciterLovedFilterKeepsTheJuzHeaders() {
+        func shows(_ viewMode: SurahBrowseViewMode, isSearching: Bool) -> Bool {
+            ReciterDetailView.showsJuzHeaders(viewMode: viewMode, sort: .asc, isSearching: isSearching)
+        }
+        XCTAssertTrue(shows(.list, isSearching: false))
+        XCTAssertFalse(shows(.list, isSearching: true))
+        XCTAssertFalse(shows(.card, isSearching: false))
+    }
+
+    @MainActor
+    func testReciterTimingsUseTheCatalogueRewayahName() {
+        func stream(rawName: String) -> CatalogRewayatStream {
+            CatalogRewayatStream(
+                id: "rw1",
+                reciterId: "rec1",
+                rawName: rawName,
+                slug: "aldori-an-abi-amr",
+                displayName: "Al-Duri (Abu Amr)",
+                serverUrl: "https://example.invalid/afs"
+            )
+        }
+        XCTAssertEqual(
+            ReciterDetailView.timingRewayahName(for: stream(rawName: "Aldori A'n Abi Amr")),
+            "Aldori A'n Abi Amr"
+        )
+        XCTAssertEqual(ReciterDetailView.timingRewayahName(for: stream(rawName: "")), "Al-Duri (Abu Amr)")
+    }
+
+    @MainActor
+    func testReciterRemoveDownloadTakesTheRecordSavedWithoutARewayah() {
+        XCTAssertEqual(ReciterDetailView.downloadRecordRewayatIds("rw1", firstRewayatId: "rw1"), ["rw1", ""])
+        XCTAssertEqual(ReciterDetailView.downloadRecordRewayatIds("rw2", firstRewayatId: "rw1"), ["rw2"])
+    }
+
+    @MainActor
     func testReciterDownloadMessagesAreLocalized() throws {
         let engine = try UniFfiBayaanEngine.inMemory()
         func message(_ result: ReciterDownloadResult, _ language: LanguageCode) -> String {
@@ -440,5 +493,55 @@ final class ParityReciterTests: XCTestCase {
         )
         XCTAssertTrue(message(.finished(downloaded: 110, failed: 4), .ar).contains("١١٠"))
         XCTAssertEqual(message(.complete, .en), "All surahs for R are now available offline.")
+    }
+
+    private func swipeTarget(
+        from index: Int,
+        _ x: CGFloat,
+        _ y: CGFloat = 0,
+        predictedX: CGFloat? = nil,
+        startX: CGFloat = 200
+    ) -> Int? {
+        ReciterTabs.swipeTarget(
+            from: index,
+            rewayatCount: 3,
+            startX: startX,
+            translation: CGSize(width: x, height: y),
+            predictedTranslation: CGSize(width: predictedX ?? x, height: y),
+            pageX: 0 ... 400
+        )
+    }
+
+    func testReciterSwipeMovesOneTabAndStopsAtTheEnds() {
+        XCTAssertEqual(swipeTarget(from: 1, -80), 2)
+        XCTAssertEqual(swipeTarget(from: 1, 80), 0)
+        XCTAssertNil(swipeTarget(from: 0, 80))
+        XCTAssertNil(swipeTarget(from: 3, -80))
+        XCTAssertEqual(swipeTarget(from: 2, -30, predictedX: -300), 3, "a short flick counts")
+        XCTAssertNil(swipeTarget(from: 2, -30))
+        XCTAssertNil(swipeTarget(from: 2, -30, predictedX: 300))
+    }
+
+    func testReciterSwipeLeavesScrollingAndTheBackSwipeAlone() {
+        XCTAssertNil(swipeTarget(from: 1, -80, 80))
+        XCTAssertNil(swipeTarget(from: 1, 80, startX: 10))
+        XCTAssertNil(swipeTarget(from: 1, -80, startX: 390), "the back swipe starts on the right in Arabic")
+    }
+
+    func testReciterSearchLeavesMyUploadsForTheLastRewayah() {
+        XCTAssertEqual(ReciterTabs.searchTab(selected: 0, lastRewayat: 2, rewayatCount: 3), 2)
+        XCTAssertEqual(ReciterTabs.searchTab(selected: 0, lastRewayat: 5, rewayatCount: 3), 3)
+        XCTAssertEqual(ReciterTabs.searchTab(selected: 3, lastRewayat: 2, rewayatCount: 3), 3)
+        XCTAssertEqual(ReciterTabs.searchTab(selected: 0, lastRewayat: 1, rewayatCount: 0), 0)
+    }
+
+    func testReciterSwipeOnARowIsNotATap() {
+        let tapGuard = ReciterSwipeTapGuard()
+        XCTAssertTrue(tapGuard.allowsTap(now: 10))
+        tapGuard.setSwiping(true, now: 10)
+        XCTAssertFalse(tapGuard.allowsTap(now: 60))
+        tapGuard.setSwiping(false, now: 60)
+        XCTAssertFalse(tapGuard.allowsTap(now: 60.1))
+        XCTAssertTrue(tapGuard.allowsTap(now: 60.5))
     }
 }

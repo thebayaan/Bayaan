@@ -186,6 +186,25 @@ final class PagesRegressionTests: XCTestCase {
 
     /// The word ids of the verses are those the page draws, in the bundled data of every rewayah.
     func testEveryNumberedWordOfAPageBelongsToOneVerse() throws {
+        let engine = try openEngine()
+
+        for rewayah in RewayahId.allCases where rewayah != .hafs {
+            let page = try engine.loadPage(script: .madani1421, rewayah: rewayah, pageNumber: 2)
+            let units = try engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: 2)
+            let all = MushafVerseBand(units: units)
+            for word in page.lines.flatMap(\.words) {
+                XCTAssertTrue(all.contains(wordId: word.id, verseKey: word.verseKey), "\(rewayah) \(word.id)")
+            }
+        }
+
+        let units = try ([1, 2] as [UInt16]).flatMap { try engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: $0) }
+        let warsh = MushafShownVerses(rewayah: .warsh, units: units)
+        XCTAssertEqual(words(in: warsh.selected(unitKeys: ["1:6"], hafsKeys: [Self.hafs17])), Array(27...30))
+        XCTAssertEqual(words(in: warsh.bookmarked([bookmark("1:7:5", .warsh)])), Array(31...36))
+        XCTAssertEqual(words(in: warsh.bookmarked([bookmark("2:2", .hafs)])), Array(37...46))
+    }
+
+    private func openEngine() throws -> UniFfiBayaanEngine {
         let dataDir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -202,20 +221,116 @@ final class PagesRegressionTests: XCTestCase {
             memoryTier: .standard4Gb
         )
         _ = try engine.hydrateBackground(cancel: nil)
+        return engine
+    }
 
-        for rewayah in RewayahId.allCases where rewayah != .hafs {
-            let page = try engine.loadPage(script: .madani1421, rewayah: rewayah, pageNumber: 2)
-            let units = try engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: 2)
-            let all = MushafVerseBand(units: units)
-            for word in page.lines.flatMap(\.words) {
-                XCTAssertTrue(all.contains(wordId: word.id, verseKey: word.verseKey), "\(rewayah) \(word.id)")
+    // MARK: - Digital Khatt page size
+
+    func testPageGlyphSizeFollowsThePageWidthOnly() {
+        let phone = DigitalKhattPageMetrics(pageWidth: 390, paddingHorizontal: 8)
+        XCTAssertEqual(phone.lineWidth, 374 * 16200 / 17000, accuracy: 0.001)
+        XCTAssertEqual(phone.fontSize, 19.8, accuracy: 0.001)
+        let tablet = DigitalKhattPageMetrics(pageWidth: 720, paddingHorizontal: 24)
+        XCTAssertEqual(tablet.fontSize / tablet.lineWidth, phone.fontSize / phone.lineWidth, accuracy: 0.0001)
+    }
+
+    // MARK: - The page drawn before stays up
+
+    private func layout(_ page: UInt16, _ rewayah: RewayahId = .hafs) -> PageLayout {
+        PageLayout(pageNumber: page, script: .madani1421, rewayah: rewayah, juzNumber: 1, hizbNumber: 1, lines: [])
+    }
+
+    private func line(_ type: MushafLineType, surah: UInt16?, glyphs: [(x: Float, advance: Float)]) -> ShapedLineModel {
+        ShapedLineModel(
+            lineNumber: 2, lineType: type, alignment: .centeredRtl, surahNumber: surah, isShaped: true, text: "",
+            words: [],
+            glyphs: glyphs.map {
+                PositionedGlyphModel(
+                    glyphId: 1, cluster: 0, xAdvance: $0.advance, yAdvance: 0,
+                    xOffset: 0, yOffset: 0, x: $0.x, y: 0, wordId: nil
+                )
             }
-        }
+        )
+    }
 
-        let units = try ([1, 2] as [UInt16]).flatMap { try engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: $0) }
-        let warsh = MushafShownVerses(rewayah: .warsh, units: units)
-        XCTAssertEqual(words(in: warsh.selected(unitKeys: ["1:6"], hafsKeys: [Self.hafs17])), Array(27...30))
-        XCTAssertEqual(words(in: warsh.bookmarked([bookmark("1:7:5", .warsh)])), Array(31...36))
-        XCTAssertEqual(words(in: warsh.bookmarked([bookmark("2:2", .hafs)])), Array(37...46))
+    private func shaped(_ page: UInt16, _ rewayah: RewayahId = .hafs, width: Float = 356) -> ShapedPageModel {
+        ShapedPageModel(
+            pageNumber: page, script: .madani1421, rewayah: rewayah, isShaped: true, viewportWidth: width,
+            lines: [line(.ayah, surah: nil, glyphs: [(0, 10)])]
+        )
+    }
+
+    private func shown(
+        _ current: MushafShownPage, after drawn: MushafShownPage?, width: CGFloat = 356.4
+    ) -> MushafShownPage {
+        current.filled(from: drawn, pageNumber: 50, lineWidth: width)
+    }
+
+    func testDrawnPageStaysUpUntilTheNewGlyphsAreReady() {
+        let drawn = MushafShownPage(layout: layout(50), shapedPage: shaped(50), renderer: .dkV2, rewayah: .hafs)
+        XCTAssertTrue(drawn.isDrawnDigitalKhatt)
+
+        // Tajweed or a dark theme: only the glyphs are missing.
+        let reshaping = MushafShownPage(layout: layout(50), shapedPage: nil, renderer: .dkV2, rewayah: .hafs)
+        XCTAssertFalse(reshaping.isDrawnDigitalKhatt)
+        XCTAssertEqual(shown(reshaping, after: drawn), drawn)
+
+        // Another rewayah or font: the old glyphs keep their own font and text.
+        let switched = MushafShownPage(layout: nil, shapedPage: nil, renderer: .dkV1, rewayah: .warsh)
+        XCTAssertEqual(shown(switched, after: drawn), drawn)
+        // The new glyphs can land before the new layout.
+        let early = MushafShownPage(layout: nil, shapedPage: shaped(50, .warsh), renderer: .dkV1, rewayah: .warsh)
+        XCTAssertEqual(shown(early, after: drawn).layout, drawn.layout)
+        XCTAssertEqual(shown(early, after: drawn).shapedPage, early.shapedPage)
+        XCTAssertEqual(shown(early, after: drawn).renderer, .dkV1)
+
+        let ready = MushafShownPage(
+            layout: layout(50, .warsh), shapedPage: shaped(50, .warsh), renderer: .dkV1, rewayah: .warsh
+        )
+        XCTAssertEqual(shown(ready, after: drawn), ready)
+    }
+
+    func testDrawnPageIsNotReusedWhereItDoesNotFit() {
+        let drawn = MushafShownPage(layout: layout(50), shapedPage: shaped(50), renderer: .dkV2, rewayah: .hafs)
+        let waiting = MushafShownPage(layout: layout(50), shapedPage: nil, renderer: .dkV2, rewayah: .hafs)
+        XCTAssertEqual(shown(waiting, after: nil), waiting)
+        XCTAssertNil(shown(waiting, after: drawn, width: 700).shapedPage, "Glyphs of another line width")
+
+        let other = MushafShownPage(layout: layout(49), shapedPage: shaped(49), renderer: .dkV2, rewayah: .hafs)
+        XCTAssertEqual(shown(waiting, after: other), waiting, "A reused cell never shows the other page")
+
+        let qcf = MushafShownPage(layout: nil, shapedPage: nil, renderer: .qcfV2, rewayah: .hafs)
+        XCTAssertEqual(shown(qcf, after: drawn), qcf)
+
+        // Shaped without glyphs (no font): not a drawn page, and it is not hidden behind the old one.
+        let empty = ShapedPageModel(pageNumber: 50, script: .madani1421, rewayah: .hafs, isShaped: false, lines: [])
+        let failed = MushafShownPage(layout: layout(50), shapedPage: empty, renderer: .dkV2, rewayah: .hafs)
+        XCTAssertFalse(failed.isDrawnDigitalKhatt)
+        XCTAssertEqual(shown(failed, after: drawn), failed)
+    }
+
+    // MARK: - Recited basmala
+
+    func testOnlyTheRecitedBasmalaLineIsLit() {
+        // The V1 basmala has a glyph with a negative advance.
+        let basmala = line(.basmallah, surah: 67, glyphs: [(40, 60), (120, -30), (90, 100)])
+        XCTAssertEqual(basmala.recitedBasmalaExtent(surah: 67), 40...190)
+        XCTAssertNil(basmala.recitedBasmalaExtent(surah: 68))
+        XCTAssertNil(basmala.recitedBasmalaExtent(surah: nil))
+        XCTAssertNil(line(.basmallah, surah: nil, glyphs: [(0, 1)]).recitedBasmalaExtent(surah: nil))
+        XCTAssertNil(line(.ayah, surah: 67, glyphs: [(0, 1)]).recitedBasmalaExtent(surah: 67))
+        XCTAssertNil(line(.basmallah, surah: 67, glyphs: []).recitedBasmalaExtent(surah: 67))
+    }
+
+    /// The page finds the line by the surah the core names on it, also when the header is on the page before.
+    func testBasmalaLinesNameTheSurahTheyOpen() throws {
+        let engine = try openEngine()
+        for (page, surah) in [(77, 4), (208, 10), (562, 67)] as [(UInt16, UInt16)] {
+            let shaped = try engine.shapeMushafPage(
+                script: .madani1421, rewayah: .hafs, page: page,
+                widthPx: 356, fontSizePx: 19.8, darkMode: false, tajweedEnabled: false
+            )
+            XCTAssertEqual(shaped.lines.filter { $0.lineType == .basmallah }.map(\.surahNumber), [surah], "page \(page)")
+        }
     }
 }

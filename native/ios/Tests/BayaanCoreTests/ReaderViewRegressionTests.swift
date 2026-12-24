@@ -196,6 +196,83 @@ final class ReaderViewRegressionTests: XCTestCase {
         XCTAssertEqual(results(outcome(1, kind: .allWords))?.note, .allWords)
         XCTAssertEqual(results(outcome(1, kind: .allWords), rewayah: .warsh)?.note, .allWords)
     }
+
+    // MARK: - Search history
+
+    private func historyPage(_ page: Int) -> MushafSearchHistoryItem {
+        MushafSearchHistoryItem(type: .page, label: "Page \(page)", page: page, timestamp: Int64(page))
+    }
+
+    private func historyVerse(_ ayah: UInt16, time: Int64 = 1) throws -> MushafSearchHistoryItem {
+        let target = try XCTUnwrap(
+            MushafSearchVerses.queryTarget(surah: 2, ayah: Int(ayah), rewayah: .hafs, units: [])
+        )
+        return MushafSearchHistoryItem(target: target, label: "Al-Baqarah 2:\(ayah)", timestamp: time)
+    }
+
+    func testSearchHistoryKeepsTenResultsNewestFirst() throws {
+        var items: [MushafSearchHistoryItem] = []
+        for page in 1...11 { items = MushafSearchHistoryItem.adding(historyPage(page), to: items) }
+        XCTAssertEqual(items.map(\.page), (2...11).reversed().map { $0 })
+        items = MushafSearchHistoryItem.adding(historyPage(9), to: items)
+        XCTAssertEqual(items.map(\.page), [9, 11, 10, 8, 7, 6, 5, 4, 3, 2])
+
+        var verses = MushafSearchHistoryItem.adding(try historyVerse(255), to: [])
+        verses = MushafSearchHistoryItem.adding(try historyVerse(256), to: verses)
+        verses = MushafSearchHistoryItem.adding(try historyVerse(255, time: 9), to: verses)
+        XCTAssertEqual(verses.map(\.verse), [255, 256])
+        XCTAssertEqual(verses.first?.timestamp, 9)
+    }
+
+    func testSearchHistoryReadsTheListOfTheReactNativeApp() throws {
+        let json = """
+        [{"type":"verse","label":"Al-Baqarah 2:255","timestamp":1766500000000,"surahId":2,"verse":255,
+          "flash":{"verseKey":"2:255","positions":[1,3]}},
+         {"type":"verse","label":"Al-Baqarah 2:254 · Warsh","timestamp":4,"surahId":2,"anchor":"2:255:8","rewayah":"warsh"},
+         "broken",
+         {"type":"juz","label":"Juz 'Amma","timestamp":3,"juz":30,"page":582},
+         {"type":"page","label":"Page 42","timestamp":2,"page":42},
+         {"type":"surah","label":"Al-Baqarah","timestamp":1,"surahId":2}]
+        """
+        let items = MushafSearchHistoryItem.decode(json)
+        XCTAssertEqual(items.map(\.type), [.verse, .verse, .juz, .page, .surah])
+        XCTAssertEqual(items.first?.timestamp, 1_766_500_000_000)
+        XCTAssertEqual(items.first?.flash?.positions, [1, 3])
+        XCTAssertEqual(MushafSearchHistoryItem.decode(MushafSearchHistoryItem.encode(items)), items)
+
+        func opened(_ rewayah: RewayahId, _ units: [VerseUnitModel]) -> [MushafSearchHistoryItem.Destination?] {
+            items.map { $0.destination(rewayah: rewayah, units: units) }
+        }
+        let kursi = VerseKey(surah: 2, ayah: 255)
+        XCTAssertEqual(
+            opened(.warsh, Self.warshBaqarah),
+            [.verse(kursi), .verse(kursi), .page(582), .page(42), .surah(2)]
+        )
+        XCTAssertEqual(opened(.hafs, [])[1], .verse(kursi))
+        // While the verses load, the page opens and no verse is named.
+        XCTAssertEqual(opened(.warsh, [])[1], .pageOfVerse(kursi))
+        XCTAssertEqual(items.map { $0.needsHafsLabel(shown: .warsh) }, [true, false, false, false, false])
+        XCTAssertFalse(items[0].needsHafsLabel(shown: .hafs))
+
+        for broken in ["[broken", "{}", "", "[]"] {
+            XCTAssertTrue(MushafSearchHistoryItem.decode(broken).isEmpty, broken)
+        }
+        XCTAssertTrue(MushafSearchHistoryItem.decode(nil).isEmpty)
+        let outside = MushafSearchHistoryItem(type: .surah, label: "", surahId: 115, timestamp: 1)
+        XCTAssertNil(outside.destination(rewayah: .hafs, units: []))
+    }
+
+    func testVerseOfAnotherRewayahIsSavedByItsHafsLocation() throws {
+        let target = try XCTUnwrap(
+            MushafSearchVerses.queryTarget(surah: 2, ayah: 254, rewayah: .warsh, units: Self.warshBaqarah)
+        )
+        let item = MushafSearchHistoryItem(target: target, label: "x", timestamp: 1)
+        XCTAssertEqual(item.surahId, 2)
+        XCTAssertNil(item.verse)
+        XCTAssertEqual(item.anchor, "2:255:8")
+        XCTAssertEqual(item.rewayah, "warsh")
+        XCTAssertEqual(item.anchorSurah, 2)
+    }
 }
 
 /// The same decisions on the bundled mushaf data.
@@ -285,6 +362,48 @@ final class ReaderViewLiveDataTests: XCTestCase {
         XCTAssertEqual(found?.visibleHits.count, 30)
         XCTAssertEqual(found?.nextPageCount, 30)
         XCTAssertGreaterThan(found?.ayahCount ?? 0, 1000)
+    }
+
+    /// "ن و ر" also reads as Surah An-Nur; a root answer has no surah row, before or after it arrives.
+    func testRootQueryHidesTheSurahRow() throws {
+        let engine = try openEngine()
+        func rows(_ query: String) throws -> (pending: Bool, answered: Bool, outcome: QuranSearchOutcomeModel) {
+            let outcome = try engine.searchQuranOutcome(query: query, cancel: nil)
+            return (
+                QuickJumpSheetView.allowsNavigationResults(outcome: nil, mayBeRoot: engine.mayBeRootQuery(query)),
+                QuickJumpSheetView.allowsNavigationResults(outcome: outcome, mayBeRoot: false),
+                outcome
+            )
+        }
+        let root = try rows("ن و ر")
+        XCTAssertFalse(root.pending)
+        XCTAssertFalse(root.answered)
+        guard case let .root(_, _, result?) = root.outcome else { return XCTFail("no root answer") }
+        XCTAssertFalse(result.lemmas.isEmpty)
+
+        let word = try rows("نور")
+        XCTAssertTrue(word.pending)
+        XCTAssertTrue(word.answered)
+        guard case .text = word.outcome else { return XCTFail("no text answer") }
+
+        // The query a root suggestion writes finds that root.
+        let typed = engine.rootQueryString(root: result.root.root, keyword: "root")
+        guard case let .root(_, _, again?) = try rows(typed).outcome else { return XCTFail(typed) }
+        XCTAssertEqual(again.root.id, result.root.id)
+    }
+
+    func testSearchHistoryIsKeptUnderTheReactNativeKey() throws {
+        let engine = try openEngine()
+        XCTAssertTrue(MushafSearchHistoryItem.load(from: engine).isEmpty)
+        let json = #"[{"type":"page","label":"Page 42","timestamp":2,"page":42}]"#
+        try engine.setPreference(key: "mushaf-search-history", value: json, updatedAtMs: 2)
+        let saved = MushafSearchHistoryItem.load(from: engine)
+        XCTAssertEqual(saved.map(\.page), [42])
+        let surah = MushafSearchHistoryItem(type: .surah, label: "An-Nur", surahId: 24, timestamp: 3)
+        MushafSearchHistoryItem.save(MushafSearchHistoryItem.adding(surah, to: saved), to: engine, now: 3)
+        XCTAssertEqual(MushafSearchHistoryItem.load(from: engine).map(\.type), [.surah, .page])
+        MushafSearchHistoryItem.save([], to: engine, now: 4)
+        XCTAssertTrue(MushafSearchHistoryItem.load(from: engine).isEmpty)
     }
 }
 
