@@ -28,7 +28,7 @@ private enum BayaanHomeNavigationRoute: Hashable {
         zoomSourceID: String? = nil,
         navigationNonce: Int = 0
     )
-    case adhkar(categoryId: String?, dhikrId: String?, openSaved: Bool, zoomSourceID: String? = nil, navigationNonce: Int = 0)
+    case adhkar(categoryId: String?, dhikrId: String?, openSaved: Bool, zoomSourceID: String? = nil, navigationNonce: Int = 0, focusesDhikrInList: Bool = false)
     case userPlaylist(String, zoomSourceID: String? = nil)
     case systemPlaylist(SystemPlaylistLocalizedMetaModel, zoomSourceID: String? = nil)
     case browseAllSurahs(zoomSourceID: String? = nil)
@@ -37,7 +37,7 @@ private enum BayaanHomeNavigationRoute: Hashable {
         switch self {
         case let .browseAllReciters(_, id): return id
         case let .reciterDetail(_, _, _, _, _, id, _): return id
-        case let .adhkar(_, _, _, id, _): return id
+        case let .adhkar(_, _, _, id, _, _): return id
         case let .userPlaylist(_, id): return id
         case let .systemPlaylist(_, id): return id
         case let .browseAllSurahs(id): return id
@@ -482,8 +482,13 @@ public struct BayaanRootView: View {
     @State private var transientDeepLinkRevision: Int = 0
     @State private var isSidebarCollapsed: Bool = false
     @State private var selectedTabletCollectionCategory: CollectionCategoryKind?
+    @State private var shownTabletCollectionCategory: CollectionCategoryKind?
     @State private var collectionInitialCategory: CollectionCategoryKind?
     @State private var collectionResetToken: Int = 0
+    @State private var adhkarHubResetToken: Int = 0
+    @State private var settingsPopToRootToken: Int = 0
+    @State private var tabNavigators = BayaanTabNavigators()
+    @State private var visitedTabletTabs: Set<BayaanTab> = [.home]
     @Binding private var pendingDeepLink: BayaanDeepLinkDestination?
     @Binding private var pendingResolvedDeepLink: BayaanResolvedDeepLink?
 
@@ -664,7 +669,13 @@ public struct BayaanRootView: View {
         return withRootModals(theme: activeTheme) {
             ZStack(alignment: .topLeading) {
                 GeometryReader { proxy in
-                    let isTabletWide = BayaanTabletSidebarMetrics.isTabletShell(windowSize: proxy.size)
+                    // `proxy.size` leaves out the safe area, which includes the keyboard.
+                    let insets = proxy.safeAreaInsets
+                    let windowSize = CGSize(
+                        width: proxy.size.width + insets.leading + insets.trailing,
+                        height: proxy.size.height + insets.top + insets.bottom
+                    )
+                    let isTabletWide = BayaanTabletSidebarMetrics.isTabletShell(windowSize: windowSize)
 
                     ZStack(alignment: .bottom) {
                         if isTabletWide {
@@ -683,18 +694,21 @@ public struct BayaanRootView: View {
                         } else if #available(iOS 26.0, *),
                                   !isTabletWide,
                                   !showFullPlayer,
-                                  player.isMiniPlayerVisible,
+                                  player.mainPlayerTrack != nil,
                                   selectedTab != .mushaf
                         {
                             MiniPlayerView(
                                 player: player,
                                 useGlassContainer: true,
                                 hostedInBottomAccessory: false,
-                                onDismiss: {
-                                    player.dispatch(.stop)
+                                onExpandDragChanged: { translationY in
+                                    handleMiniPlayerExpandDragChanged(translationY: translationY)
+                                },
+                                onExpandDragEnded: { translationY, velocityY in
+                                    handleMiniPlayerExpandDragEnded(translationY: translationY, velocityY: velocityY)
                                 },
                                 onTapExpand: {
-                                    openFullPlayer(onQueue: false, animated: true)
+                                    openMainPlayer()
                                 }
                             )
                             .onGeometryChange(for: CGRect.self) { proxy in
@@ -716,6 +730,15 @@ public struct BayaanRootView: View {
                         #endif
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+                    .onChange(of: isTabletWide, initial: true) { wasTablet, isTablet in
+                        handleShellChange(wasTablet: wasTablet, isTablet: isTablet)
+                    }
+                    .onChange(of: selectedTab) { _, tab in
+                        // Cmd+4 also works with a keyboard on iPhone.
+                        if !isTabletWide && tab == .adhkar {
+                            openAdhkarInHome()
+                        }
+                    }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bayaan_root_shell")
                     .overlay(alignment: .top) {
@@ -748,6 +771,7 @@ public struct BayaanRootView: View {
                         player: player,
                         engine: engine,
                         mushafScript: script,
+                        studyService: studyService,
                         startWithQueue: openOnQueue,
                         onGoToReciter: { reciterId in
                             let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
@@ -923,8 +947,10 @@ public struct BayaanRootView: View {
                     engine: engine,
                     player: player,
                     collectionStore: collectionStore,
+                    settingsStore: settingsStore,
                     onNavigateToReciter: { reciterId in
                         let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
+                        if showFullPlayer { closeFullPlayer(immediate: true) }
                         selectedTab = .home
                         homeRoute = .reciterDetail(
                             resolved.reciter,
@@ -1027,6 +1053,7 @@ public struct BayaanRootView: View {
             }
         let withChromeSync = withSheets
             .onChange(of: selectedTab) { _, _ in
+                syncKeyboardShortcutLayers()
                 #if os(iOS)
                 if language.isRTL {
                     directionSyncRevision &+= 1
@@ -1303,8 +1330,10 @@ public struct BayaanRootView: View {
                     engine: engine,
                     player: player,
                     collectionStore: collectionStore,
+                    settingsStore: settingsStore,
                     onNavigateToReciter: { reciterId in
                         let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
+                        if showFullPlayer { closeFullPlayer(immediate: true) }
                         showMushafModal = false
                         selectedTab = .home
                         homeRoute = .reciterDetail(
@@ -1487,7 +1516,7 @@ public struct BayaanRootView: View {
         // Keep `.tabViewBottomAccessory` mounted while FullPlayer covers the screen (`zIndex(2000)`)
         // so opening/closing FullPlayer never triggers a synchronous iOS 27 `UITabBarController`
         // accessory teardown/re-insert layout hitch mid-morph.
-        let showPhoneMiniPlayer = player.isMiniPlayerVisible && selectedTab != .mushaf
+        let showPhoneMiniPlayer = player.mainPlayerTrack != nil && selectedTab != .mushaf
         if #available(iOS 26.1, *) {
             tabView
                 .tabViewBottomAccessory(isEnabled: showPhoneMiniPlayer) {
@@ -1495,11 +1524,14 @@ public struct BayaanRootView: View {
                         player: player,
                         useGlassContainer: true,
                         hostedInBottomAccessory: true,
-                        onDismiss: {
-                            player.dispatch(.stop)
+                        onExpandDragChanged: { translationY in
+                            handleMiniPlayerExpandDragChanged(translationY: translationY)
+                        },
+                        onExpandDragEnded: { translationY, velocityY in
+                            handleMiniPlayerExpandDragEnded(translationY: translationY, velocityY: velocityY)
                         },
                         onTapExpand: {
-                            openFullPlayer(onQueue: false, animated: true)
+                            openMainPlayer()
                         }
                     )
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -1576,6 +1608,7 @@ public struct BayaanRootView: View {
                 ForEach(activeTabs, id: \.self) { tab in
                     NavigationStack {
                         tabContent(for: tab, windowWidth: width)
+                            .bayaanTabNavigator(tab, in: tabNavigators)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .opacity(selectedTab == tab ? 1 : 0)
@@ -1586,15 +1619,18 @@ public struct BayaanRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: BayaanLayoutMetrics.miniPlayerGapAboveTabBar) {
-                if !showFullPlayer && player.isMiniPlayerVisible && selectedTab != .mushaf {
+                if !showFullPlayer && player.mainPlayerTrack != nil && selectedTab != .mushaf {
                     MiniPlayerView(
                         player: player,
                         useGlassContainer: false,
-                        onDismiss: {
-                            player.dispatch(.stop)
+                        onExpandDragChanged: { translationY in
+                            handleMiniPlayerExpandDragChanged(translationY: translationY)
+                        },
+                        onExpandDragEnded: { translationY, velocityY in
+                            handleMiniPlayerExpandDragEnded(translationY: translationY, velocityY: velocityY)
                         },
                         onTapExpand: {
-                            openFullPlayer(onQueue: false, animated: true)
+                            openMainPlayer()
                         }
                     )
                     .measureMiniPlayerAnchor()
@@ -1615,7 +1651,7 @@ public struct BayaanRootView: View {
             ForEach(activeTabs, id: \.self) { tab in
                 let isSelected = selectedTab == tab
                 Button {
-                    selectedTab = tab
+                    pressTab(tab, inTabletShell: false)
                 } label: {
                     VStack(spacing: 3) {
                         BayaanIconView(
@@ -1663,7 +1699,7 @@ public struct BayaanRootView: View {
                 windowWidth: width,
                 selectedTab: selectedTab,
                 isShowingAdhkarRoute: isShowingAdhkarRoute,
-                selectedCollectionCategory: selectedTabletCollectionCategory,
+                selectedCollectionCategory: shownTabletCollectionCategory ?? selectedTabletCollectionCategory,
                 isCollapsed: Binding(
                     get: { isSidebarCollapsed },
                     set: { next in
@@ -1671,20 +1707,14 @@ public struct BayaanRootView: View {
                         BayaanTabletSidebarMetrics.saveCollapsed(next, engine: engine)
                     }
                 ),
-                showDockedPlayer: player.isMiniPlayerVisible,
+                showDockedPlayer: player.mainPlayerTrack != nil,
                 onSelectTab: { tab in
-                    if tab == .home {
-                        homeRoute = nil
-                    }
-                    selectedTabletCollectionCategory = nil
-                    if tab == .collection {
-                        collectionInitialCategory = nil
-                        collectionResetToken &+= 1
-                    }
-                    selectedTab = tab
+                    pressTab(tab, inTabletShell: true)
                 },
                 onSelectCollectionSection: { section in
-                    selectedTab = .collection
+                    let isOnShow = selectedTab == .collection
+                    showTab(.collection)
+                    if !isOnShow && selectedTabletCollectionCategory == section { return }
                     selectedTabletCollectionCategory = section
                     collectionInitialCategory = nil
                     collectionResetToken &+= 1
@@ -1694,7 +1724,7 @@ public struct BayaanRootView: View {
                         player: player,
                         compact: compact,
                         onExpand: {
-                            openFullPlayer(onQueue: false, animated: true)
+                            openMainPlayer()
                         }
                     )
                     .measureMiniPlayerAnchor()
@@ -1703,36 +1733,108 @@ public struct BayaanRootView: View {
                 }
             )
 
-            switch selectedTab {
-            case .settings:
-                tabContent(for: .settings, windowWidth: width, isTabletShell: true)
-                    .id("tab-settings")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .search:
-                NavigationStack {
-                    tabContent(for: .search, windowWidth: width, isTabletShell: true)
+            ZStack {
+                ForEach([BayaanTab.home, .surahs, .search, .adhkar, .collection, .settings], id: \.self) { tab in
+                    if tab == selectedTab || visitedTabletTabs.contains(tab) {
+                        tabletTabStack(for: tab, width: width)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .opacity(selectedTab == tab ? 1 : 0)
+                            .allowsHitTesting(selectedTab == tab)
+                            .accessibilityHidden(selectedTab != tab)
+                    }
                 }
-                .id("tab-search")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .collection:
-                NavigationStack {
-                    tabContent(for: .collection, windowWidth: width, isTabletShell: true)
-                }
-                .id("collection-\(selectedTabletCollectionCategory?.rawValue ?? "home")-\(collectionResetToken)")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            default:
-                NavigationStack {
-                    tabContent(for: selectedTab, windowWidth: width, isTabletShell: true)
-                }
-                .id("tab-\(selectedTab)")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onChange(of: selectedTab, initial: true) { _, tab in
+            visitedTabletTabs.insert(tab)
+        }
+    }
+
+    @ViewBuilder
+    private func tabletTabStack(for tab: BayaanTab, width: CGFloat) -> some View {
+        switch tab {
+        case .settings:
+            tabContent(for: .settings, windowWidth: width, isTabletShell: true)
+                .id("tab-settings")
+        case .collection:
+            NavigationStack {
+                tabContent(for: .collection, windowWidth: width, isTabletShell: true)
+            }
+            .id("collection-\(selectedTabletCollectionCategory?.rawValue ?? "home")-\(collectionResetToken)")
+        case .adhkar:
+            NavigationStack {
+                tabContent(for: .adhkar, windowWidth: width, isTabletShell: true)
+                    .bayaanTabNavigator(.adhkar, in: tabNavigators)
+            }
+            .id("tab-adhkar-\(adhkarHubResetToken)")
+        default:
+            NavigationStack {
+                tabContent(for: tab, windowWidth: width, isTabletShell: true)
+                    .bayaanTabNavigator(tab, in: tabNavigators)
+            }
+            .id("tab-\(tab)")
+        }
+    }
+
+    private func pressTab(_ tab: BayaanTab, inTabletShell: Bool) {
+        let plan = BayaanTabPressPlan.make(
+            current: selectedTab,
+            pressed: tab,
+            homeShowsAdhkar: isShowingAdhkarRoute,
+            isTabletShell: inTabletShell
+        )
+        if plan.clearsHomeRoute {
+            homeRoute = nil
+        }
+        if plan.resetsAdhkarHub {
+            adhkarHubResetToken &+= 1
+        }
+        if plan.resetsCollectionToHome {
+            selectedTabletCollectionCategory = nil
+            collectionInitialCategory = nil
+            collectionResetToken &+= 1
+        }
+        showTab(plan.destination)
+        guard plan.popsToRoot else { return }
+        switch tab {
+        case .home:
+            break // Every page above Home hangs from `homeRoute`, cleared above.
+        case .settings:
+            settingsPopToRootToken &+= 1
+        default:
+            tabNavigators.popToRoot(tab)
+        }
+    }
+
+    private func showTab(_ tab: BayaanTab) {
+        guard selectedTab != tab else { return }
+        #if os(iOS)
+        // The tab being left stays mounted, so a text field in it would keep the keyboard.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        selectedTab = tab
     }
 
     private var isShowingAdhkarRoute: Bool {
         if case .adhkar = homeRoute { return true }
         return false
+    }
+
+    /// An iPhone Duo changes shell when it is folded or unfolded.
+    private func handleShellChange(wasTablet: Bool, isTablet: Bool) {
+        if !isTablet && selectedTab == .adhkar {
+            openAdhkarInHome()
+        }
+        if isTablet || wasTablet {
+            BayaanOrientationPolicy.shared.resyncOrientationAfterDismiss()
+        }
+    }
+
+    /// The phone shell has no Adhkar tab.
+    private func openAdhkarInHome() {
+        homeRoute = .adhkar(categoryId: nil, dhikrId: nil, openSaved: false)
+        selectedTab = .home
     }
 
     // MARK: - Tab & Slot Resolution
@@ -2031,7 +2133,7 @@ public struct BayaanRootView: View {
                 .id("\(reciter.id)|\(initialRewayatId ?? "")|\(initialSurahId.map(String.init) ?? "")|\(initialTimestampSec.map(String.init) ?? "")|\(nonce)")
             }
 
-        case let .adhkar(categoryId, dhikrId, openSaved, _, nonce):
+        case let .adhkar(categoryId, dhikrId, openSaved, _, nonce, _):
             if let custom = slots.adhkarView {
                 custom(categoryId)
             } else {
@@ -2348,14 +2450,14 @@ public struct BayaanRootView: View {
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
             selectedTab = .collection
-            selectedTabletCollectionCategory = BayaanScale.isTablet ? .downloads : nil
+            selectedTabletCollectionCategory = .downloads
             collectionInitialCategory = .downloads
             collectionResetToken &+= 1
         case .collectionPlaylists:
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
             selectedTab = .collection
-            selectedTabletCollectionCategory = BayaanScale.isTablet ? .playlists : nil
+            selectedTabletCollectionCategory = .playlists
             collectionInitialCategory = .playlists
             collectionResetToken &+= 1
         case .settings:
@@ -2439,7 +2541,8 @@ public struct BayaanRootView: View {
                     categoryId: category,
                     dhikrId: dhikrId,
                     openSaved: category == "saved",
-                    navigationNonce: deepLinkNavigationNonce
+                    navigationNonce: deepLinkNavigationNonce,
+                    focusesDhikrInList: resolved.focusesDhikrInList
                 )
             }
         case .adhkarPlaying:
@@ -2494,7 +2597,7 @@ public struct BayaanRootView: View {
             switch action {
             case let .openOrganizeSheet(uploadId):
                 selectedTab = .collection
-                selectedTabletCollectionCategory = BayaanScale.isTablet ? .uploads : nil
+                selectedTabletCollectionCategory = .uploads
                 collectionInitialCategory = .uploads
                 collectionResetToken &+= 1
                 if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
@@ -2524,7 +2627,7 @@ public struct BayaanRootView: View {
                 }
             case .navigateToUploadsList:
                 selectedTab = .collection
-                selectedTabletCollectionCategory = BayaanScale.isTablet ? .uploads : nil
+                selectedTabletCollectionCategory = .uploads
                 collectionInitialCategory = .uploads
                 collectionResetToken &+= 1
             case .none:
@@ -2560,7 +2663,7 @@ public struct BayaanRootView: View {
             || showMushafModal
             || showAdhkarModal
             || showRecitersModal
-            || homeRoute != nil
+            || (selectedTab == .home && homeRoute != nil)
 
         // Layer 1: AppKeyCommands (`base: true`) — `components/keyboard/AppKeyCommands.tsx:20-73`
         let appBaseCommands: [BayaanKeyBinding] = [
@@ -2633,7 +2736,7 @@ public struct BayaanRootView: View {
                     showAdhkarModal = false
                 } else if showRecitersModal {
                     showRecitersModal = false
-                } else if homeRoute != nil {
+                } else if selectedTab == .home && homeRoute != nil {
                     homeRoute = nil
                 }
             },
@@ -2646,31 +2749,24 @@ public struct BayaanRootView: View {
             let tabShortcuts: [BayaanKeyBinding] = [
                 BayaanKeyBinding(key: .cmd1, title: tabTitle(for: .home), menu: .go) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    homeRoute = nil
-                    selectedTabletCollectionCategory = nil
-                    selectedTab = .home
+                    pressTab(.home, inTabletShell: true)
                 },
                 BayaanKeyBinding(key: .cmd2, title: tabTitle(for: .surahs), menu: .go) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    selectedTabletCollectionCategory = nil
-                    selectedTab = .surahs
+                    pressTab(.surahs, inTabletShell: true)
                 },
                 BayaanKeyBinding(key: .cmd3, title: tabTitle(for: .search), menu: .go) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    selectedTabletCollectionCategory = nil
-                    selectedTab = .search
+                    pressTab(.search, inTabletShell: true)
                     BayaanSearchFocusCoordinator.requestSearchFocus()
                 },
                 BayaanKeyBinding(key: .cmd4, title: tabTitle(for: .adhkar), menu: .go) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    selectedTabletCollectionCategory = nil
-                    selectedTab = .adhkar
+                    pressTab(.adhkar, inTabletShell: true)
                 },
                 BayaanKeyBinding(key: .cmd5, title: tabTitle(for: .collection), menu: .go) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    selectedTabletCollectionCategory = nil
-                    collectionInitialCategory = nil
-                    selectedTab = .collection
+                    pressTab(.collection, inTabletShell: true)
                 },
                 BayaanKeyBinding(
                     key: .cmdF,
@@ -2684,8 +2780,7 @@ public struct BayaanRootView: View {
                     menu: .go
                 ) {
                     guard !sheetCoordinator.hasActiveSheet else { return }
-                    selectedTabletCollectionCategory = nil
-                    selectedTab = .search
+                    pressTab(.search, inTabletShell: true)
                     BayaanSearchFocusCoordinator.requestSearchFocus()
                 },
             ]
@@ -2753,12 +2848,7 @@ public struct BayaanRootView: View {
                     if player.isFollowAlongAvailable {
                         player.followAlongEnabled.toggle()
                     } else {
-                        sheetCoordinator.present(
-                            .followAlong(onJumpToVerse: { verseKey in
-                                closeFullPlayer(immediate: true)
-                                jumpToVerse(verseKey)
-                            })
-                        )
+                        sheetCoordinator.present(.followAlong())
                     }
                 },
             ]
@@ -2858,6 +2948,12 @@ public struct BayaanRootView: View {
         }
     }
 
+    /// The mini and docked players show Main even while a dhikr or a Mushaf verse has the audio.
+    private func openMainPlayer() {
+        player.activateMainPlayer()
+        openFullPlayer(onQueue: false, animated: true)
+    }
+
     private func closeFullPlayer(immediate: Bool = false) {
         playerDismissCleanupTask?.cancel()
         playerDismissCleanupTask = nil
@@ -2895,6 +2991,59 @@ public struct BayaanRootView: View {
             withAnimation(morphAnimation) {
                 playerMorphState.progress = 1.0
             }
+        } else {
+            closeFullPlayer()
+        }
+    }
+
+    private var miniPlayerOpenDistance: CGFloat {
+        max(miniPlayerAnchorBox.rect?.minY ?? 600, 200)
+    }
+
+    nonisolated static func miniPlayerSwipeProgress(translationY: CGFloat, openDistance: CGFloat) -> CGFloat {
+        min(1.0, max(0.0, -translationY / openDistance))
+    }
+
+    /// Whether the player opens when the swipe is released (`onDragEnd`, `PlayerSurface/index.tsx:193-207`).
+    nonisolated static func miniPlayerSwipeOpens(
+        translationY: CGFloat,
+        velocityY: CGFloat,
+        openDistance: CGFloat
+    ) -> Bool {
+        let progress = miniPlayerSwipeProgress(translationY: translationY, openDistance: openDistance)
+        return progress - velocityY / openDistance * 0.2 > 0.5
+    }
+
+    /// `showFullPlayer` stays false until release: it hides some mini players, which would end the swipe.
+    private func handleMiniPlayerExpandDragChanged(translationY: CGFloat) {
+        // The full player shows the source that has the audio, which only becomes Main on release.
+        guard !showFullPlayer, player.isMainPlayerActive else { return }
+        playerDismissCleanupTask?.cancel()
+        playerDismissCleanupTask = nil
+        if !playerMorphState.isSurfaceMounted {
+            playerMorphState.openOnQueue = false
+            playerMorphState.isSurfaceMounted = true
+        }
+        playerMorphState.progress = Self.miniPlayerSwipeProgress(
+            translationY: translationY,
+            openDistance: miniPlayerOpenDistance
+        )
+    }
+
+    private func handleMiniPlayerExpandDragEnded(translationY: CGFloat, velocityY: CGFloat) {
+        guard !showFullPlayer else { return }
+        let opens: Bool
+        if player.isMainPlayerActive {
+            opens = Self.miniPlayerSwipeOpens(
+                translationY: translationY,
+                velocityY: velocityY,
+                openDistance: miniPlayerOpenDistance
+            )
+        } else {
+            opens = translationY < -20
+        }
+        if opens {
+            openMainPlayer()
         } else {
             closeFullPlayer()
         }

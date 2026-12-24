@@ -13,6 +13,85 @@ private struct PlayerTranslationFontSizeKey: EnvironmentKey {
     static let defaultValue: CGFloat = 18
 }
 
+/// Moves and releases the player surface; both take the drag's distance, the end also its velocity in pt/s.
+@MainActor
+struct PlayerPullDownAction {
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+}
+
+private struct PlayerPullDownActionKey: EnvironmentKey {
+    static let defaultValue: PlayerPullDownAction? = nil
+}
+
+extension EnvironmentValues {
+    /// Set for the lists of the phone player, nil elsewhere.
+    var playerPullDownAction: PlayerPullDownAction? {
+        get { self[PlayerPullDownActionKey.self] }
+        set { self[PlayerPullDownActionKey.self] = newValue }
+    }
+}
+
+/// Pulled down from its top, a list closes the player instead of bouncing; any other drag scrolls
+/// it (`SurfaceScrollable.tsx`).
+struct PlayerPullDownToClose: ViewModifier {
+    private enum Phase {
+        case undecided, following, rejected
+    }
+
+    private let isAtTop: Bool
+    private let onScroll: (() -> Void)?
+
+    @Environment(\.playerPullDownAction) private var action
+    @State private var phase: Phase = .undecided
+    @GestureState private var isDragging = false
+
+    init(isAtTop: Bool, onScroll: (() -> Void)? = nil) {
+        self.isAtTop = isAtTop
+        self.onScroll = onScroll
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDisabled(phase == .following)
+            .simultaneousGesture(drag, including: action == nil && onScroll == nil ? .subviews : .all)
+            .onChange(of: isDragging) { _, dragging in
+                // A drag the system cancels never reaches `onEnded`.
+                if !dragging { end(translationY: 0, velocityY: 0) }
+            }
+    }
+
+    /// Global coordinates, because the player moves with the finger. The first movement decides.
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($isDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                var current = phase
+                if current == .undecided {
+                    let closes = action != nil && isAtTop && TabletPlayerLayout.isDismissDrag(value.translation)
+                    current = closes ? .following : .rejected
+                    phase = current
+                }
+                if current == .following {
+                    action?.onChanged(value.translation.height)
+                } else {
+                    onScroll?()
+                }
+            }
+            .onEnded { value in
+                end(translationY: value.translation.height, velocityY: value.velocity.height)
+            }
+    }
+
+    private func end(translationY: CGFloat, velocityY: CGFloat) {
+        let wasFollowing = phase == .following
+        phase = .undecided
+        if wasFollowing { action?.onEnded(translationY, velocityY) }
+    }
+}
+
 /// Set by `FullPlayerView` for the `PlayerQuranView` of both the phone and the tablet layout.
 private extension EnvironmentValues {
     var playerStudyService: (any MushafStudyDataSource)? {
@@ -204,6 +283,8 @@ public struct FullPlayerView: View {
     public let engine: any BayaanEngineProtocol
     public let mushafScript: MushafScript?
     public let studyService: (any MushafStudyDataSource)?
+    /// Counts the presses of the Follow Along key command; each runs the button's action.
+    public let followAlongKeyPresses: Int
     public let onJumpToVerse: (VerseKey) -> Void
     public let onOpenMushafLayout: (() -> Void)?
     public let onGoToReciter: ((String) -> Void)?
@@ -223,6 +304,7 @@ public struct FullPlayerView: View {
     @State private var translationFontSize: CGFloat
     @State private var isHydratingDisplayOptions: Bool = false
     @State private var followAlongUserScrolled: Bool = false
+    @State private var didLongPressRepeat = false
 
     @State private var activeSheet: ActivePlayerSheet?
     /// The verses the repeat options open on; nil starts at the verse being recited.
@@ -257,6 +339,7 @@ public struct FullPlayerView: View {
         mushafScript: MushafScript? = nil,
         studyService: (any MushafStudyDataSource)? = nil,
         startWithQueue: Bool = false,
+        followAlongKeyPresses: Int = 0,
         onOpenMushafLayout: (() -> Void)? = nil,
         onGoToReciter: ((String) -> Void)? = nil,
         onDownloadTrack: ((AudioTrack) -> Void)? = nil,
@@ -272,6 +355,7 @@ public struct FullPlayerView: View {
         self.engine = engine
         self.mushafScript = mushafScript
         self.studyService = studyService
+        self.followAlongKeyPresses = followAlongKeyPresses
         self._showQueueInline = State(initialValue: startWithQueue)
         self.onOpenMushafLayout = onOpenMushafLayout
         self.onGoToReciter = onGoToReciter
@@ -509,7 +593,8 @@ public struct FullPlayerView: View {
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let isDownloaded: Bool = {
             guard let track, !isUpload, track.source != .adhkar else { return false }
-            if let local = track.localPath, !local.isEmpty { return true }
+            // The queue keeps the path after the download is removed.
+            if let local = track.localPath, FileManager.default.fileExists(atPath: local) { return true }
             if let s = track.surah, let rid = track.reciterId, !rid.isEmpty {
                 if let executor = player.downloadExecutor,
                    executor.localSurahAudioURLIfDownloaded(reciterId: rid, rewayatId: track.rewayahId, surah: s) != nil {
@@ -690,30 +775,7 @@ public struct FullPlayerView: View {
             ? String(track.id.dropFirst("upload-".count))
             : track.id
         let record = (try? engine.listUserUploads())?.first(where: { $0.id == uploadId })
-        let localFilename = record?.localPath
-            ?? track.localPath.map { URL(fileURLWithPath: $0).lastPathComponent }
-            ?? "\(uploadId).mp3"
-        let upload = UserAudioUpload(
-            id: record?.id ?? uploadId,
-            title: record?.title ?? track.title,
-            reciterName: track.artist,
-            surahId: record?.surahNumber ?? track.surah,
-            startAyah: record?.startVerse ?? track.ayah,
-            endAyah: record?.endVerse,
-            rewayahId: record?.rewayah ?? track.rewayahId ?? "hafs",
-            localFilename: localFilename,
-            fileSizeBytes: 0,
-            createdAtMs: record?.createdAtMs ?? Int64(Date().timeIntervalSince1970 * 1000),
-            originalFilename: record?.originalFilename ?? localFilename,
-            reciterId: record?.reciterId ?? track.reciterId,
-            customReciterId: record?.customReciterId,
-            style: record?.style,
-            uploadType: record?.uploadType,
-            category: record?.category,
-            recordingType: record?.recordingType,
-            durationMs: record?.durationMs ?? track.durationMs,
-            isPersonal: record?.isPersonal ?? true
-        )
+        let upload = Self.uploadToOrganize(track: track, uploadId: uploadId, record: record)
         sheetCoordinator.present(
             .organizeRecitation(
                 upload: upload,
@@ -726,6 +788,52 @@ public struct FullPlayerView: View {
                 }
             ),
             replaceActive: true
+        )
+    }
+
+    /// The stored record as it is: the track shows a display title, a custom reciter as its reciter
+    /// and sometimes a catalogue stream id as its rewayah, which the sheet would save.
+    static func uploadToOrganize(
+        track: AudioTrack,
+        uploadId: String,
+        record: UserUploadRecord?
+    ) -> UserAudioUpload {
+        guard let record else {
+            let localFilename = track.localPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+                ?? "\(uploadId).mp3"
+            return UserAudioUpload(
+                id: uploadId,
+                title: track.title,
+                reciterName: track.artist,
+                surahId: track.surah,
+                startAyah: track.ayah,
+                localFilename: localFilename,
+                fileSizeBytes: 0,
+                originalFilename: localFilename,
+                reciterId: track.reciterId,
+                durationMs: track.durationMs
+            )
+        }
+        return UserAudioUpload(
+            id: record.id,
+            title: record.title ?? record.originalFilename,
+            reciterName: track.artist,
+            surahId: record.surahNumber,
+            startAyah: record.startVerse,
+            endAyah: record.endVerse,
+            rewayahId: record.rewayah ?? "hafs",
+            localFilename: record.localPath,
+            fileSizeBytes: 0,
+            createdAtMs: record.createdAtMs,
+            originalFilename: record.originalFilename,
+            reciterId: record.reciterId,
+            customReciterId: record.customReciterId,
+            style: record.style,
+            uploadType: record.uploadType,
+            category: record.category,
+            recordingType: record.recordingType,
+            durationMs: record.durationMs ?? track.durationMs,
+            isPersonal: record.isPersonal
         )
     }
 
@@ -957,6 +1065,9 @@ public struct FullPlayerView: View {
                     refreshPersistedDisplayOptions()
                 }
             }
+            .onChange(of: followAlongKeyPresses) { _, _ in
+                handleFollowAlongTap()
+            }
     }
 
     private var playerSurface: some View {
@@ -1087,6 +1198,8 @@ public struct FullPlayerView: View {
             if isNil {
                 sheetCoordinator?.clearInlineOverlay()
                 refreshCachedMushafScript()
+                // The sheet can take the touch from the Repeat button, so its action never ran.
+                didLongPressRepeat = false
             }
         }
         .onChange(of: trackedDownloadStates) { _, newStates in
@@ -1192,6 +1305,16 @@ public struct FullPlayerView: View {
                 guard isDismissDragEnabled else { return }
                 onInteractiveDragEnded?(value.translation.height, value.velocity.height)
             }
+        let pullDownAction: PlayerPullDownAction? = onInteractiveDragChanged == nil ? nil : PlayerPullDownAction(
+            onChanged: { translationY in
+                if isDismissDragEnabled { onInteractiveDragChanged?(translationY) }
+            },
+            onEnded: { translationY, velocityY in
+                onInteractiveDragEnded?(translationY, velocityY)
+            }
+        )
+        // These screens have no text to tap, so nothing would bring the controls back.
+        let cannotLeaveImmersive = isUntagged || currentTrack == nil
 
         return ZStack {
             theme.background
@@ -1299,7 +1422,7 @@ public struct FullPlayerView: View {
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 
-            // Floating Top Header + Notices + Floating Bottom Controls (300ms Immersive fade)
+            // Floating Top Header + Floating Bottom Controls (300ms Immersive fade)
             // Positioned identically to `PlayerContent/index.tsx:258, 361`:
             // header at `insets.top + @ms(4)`, bottom controls at absolute `bottom: @ms(20)`.
             // Constrained strictly to `containerWidth` so Header & Controls align symmetrically (`L=R=@ms(16)`).
@@ -1309,9 +1432,6 @@ public struct FullPlayerView: View {
                     isDismissDragEnabled: isDismissDragEnabled
                 )
                     .padding(.top, effectiveTopInset + BayaanScale.ms(4))
-                    .padding(.horizontal, cardMarginH)
-
-                PlayerNoticesOverlayHost(player: player, engine: engine)
                     .padding(.horizontal, cardMarginH)
 
                 Spacer()
@@ -1326,7 +1446,24 @@ public struct FullPlayerView: View {
             .opacity(isImmersive ? 0 : 1)
             .allowsHitTesting(!isImmersive && !(isPhoneIdiom && activeSheet != nil))
             .animation(.easeInOut(duration: 0.30), value: isImmersive)
+
+            // Notices stay visible in immersive mode, in the place under the header.
+            VStack(spacing: 0) {
+                PlayerNoticesOverlayHost(player: player, engine: engine)
+                    .padding(.top, effectiveTopInset + BayaanScale.ms(4) + BayaanScale.ms(61) + 8)
+                    .padding(.horizontal, cardMarginH)
+                Spacer(minLength: 0)
+            }
+            .frame(width: containerWidth)
+            .ignoresSafeArea(edges: usesExplicitSafeTop ? [.top, .bottom] : [.bottom])
         }
+        .environment(\.playerPullDownAction, pullDownAction)
+        .onChange(of: cannotLeaveImmersive) { _, cannotLeave in
+            if cannotLeave { isImmersive = false }
+        }
+        #if os(iOS)
+        .statusBarHidden(isImmersive)
+        #endif
     }
 
     // MARK: - Top Floating @ms(38) Liquid Glass Header (`Header.tsx` 1:1)
@@ -1450,9 +1587,7 @@ public struct FullPlayerView: View {
                 }
                 return tr("common:terms.adhkar", en: "Adhkar", ar: "الأذكار")
             }
-            if track.surah == nil {
-                return track.subtitle
-            }
+            guard PlayerTrackMetadataHelper.namesRewayah(resolvedRewayah) else { return "" }
             return PlayerTrackMetadataHelper.phoneRewayahLine(
                 shortLabel: resolvedRewayah.shortLabel,
                 track: track,
@@ -1461,6 +1596,21 @@ public struct FullPlayerView: View {
                 language: language
             )
         }()
+        let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.nowPlaying",
+            params: [
+                TranslationParam(key: "title", value: displayTitle),
+                TranslationParam(key: "artist", value: displayArtist),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{title}}, {{artist}}",
+            ar: "{{title}}، {{artist}}"
+        )
+        let opensReciter = canSwitchReciter && onGoToReciter != nil && track?.reciterId?.isEmpty == false
+        let openReciterHint = opensReciter
+            ? tr("player:a11y.openReciter", en: "Opens the reciter's profile", ar: "يفتح صفحة القارئ")
+            : ""
         let isLoading = player.currentPlaybackStatus == .loading
         let showSpinner = player.showBufferingSpinner
         let canNext = player.capabilities.canNext && !isLoading
@@ -1529,11 +1679,8 @@ public struct FullPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSwitchReciter)
-                .accessibilityLabel(
-                    canSwitchReciter
-                        ? tr("sheets:options.goToReciter", en: "Go to Reciter", ar: "الانتقال إلى القارئ")
-                        : displayTitle
-                )
+                .accessibilityLabel(nowPlayingLabel)
+                .accessibilityHint(openReciterHint)
                 .accessibilityIdentifier("player_reciter_switcher_button")
 
                 GlassPillButton(size: avatarSize, showBorder: false) {
@@ -1687,6 +1834,23 @@ public struct FullPlayerView: View {
         )
     }
 
+    /// What VoiceOver reads as the value of the Repeat button (`usePlayerA11y.ts:67`).
+    static func repeatModeValue(
+        _ mode: RepeatMode,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        func tr(_ key: String, en: String, ar: String) -> String {
+            BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
+        }
+        switch mode {
+        case .off: return tr("player:a11y.repeatOff", en: "Off", ar: "إيقاف")
+        case .all: return tr("player:a11y.repeatAll", en: "All", ar: "الكل")
+        case .one: return tr("player:a11y.repeatOne", en: "One", ar: "واحد")
+        case .ayahRange: return tr("sheets:repeat.range", en: "Play the range", ar: "تكرار النطاق")
+        }
+    }
+
     private func controlButtonsRow(containerWidth: CGFloat) -> some View {
         let activeBg = theme.text.opacity(0.08)
         let speedChanged = abs(player.currentPlaybackRate - 1.0) > 0.01
@@ -1746,6 +1910,11 @@ public struct FullPlayerView: View {
 
             // 3. Repeat (tap cycles `off -> all -> one -> off`; long-press opens Verse A-B Repeat Studio)
             Button {
+                // The button also fires when the finger lifts after a long press.
+                guard !didLongPressRepeat else {
+                    didLongPressRepeat = false
+                    return
+                }
                 player.cycleRepeatMode()
             } label: {
                 BayaanIconView(
@@ -1761,13 +1930,19 @@ public struct FullPlayerView: View {
                 .contentShape(Rectangle())
             }
             .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    guard surahControlsEnabled else { return }
-                    presentPlayerSheet(.repeatStudio)
-                }
+                LongPressGesture(minimumDuration: 0.45)
+                    .onChanged { _ in didLongPressRepeat = false }
+                    .onEnded { _ in
+                        guard surahControlsEnabled else { return }
+                        didLongPressRepeat = true
+                        presentPlayerSheet(.repeatStudio)
+                    }
             )
             .buttonStyle(BayaanPressScaleStyle())
             .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
+            .accessibilityValue(
+                Self.repeatModeValue(player.currentRepeatMode, engine: engine, language: language)
+            )
             .accessibilityHint(
                 surahControlsEnabled
                     ? tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار")
@@ -1808,6 +1983,7 @@ public struct FullPlayerView: View {
             }
             .buttonStyle(BayaanPressScaleStyle())
             .accessibilityLabel(tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"))
+            .accessibilityAddTraits(ambientActive ? .isSelected : [])
             .accessibilityIdentifier("player_ambient_button")
 
             Spacer(minLength: 0)
@@ -1829,6 +2005,7 @@ public struct FullPlayerView: View {
             .buttonStyle(BayaanPressScaleStyle())
             .disabled(!surahControlsEnabled)
             .accessibilityLabel(tr("player:a11y.followAlong", en: "Follow along", ar: "المتابعة مع التلاوة"))
+            .accessibilityAddTraits(followLocked ? .isSelected : [])
             .accessibilityIdentifier("player_follow_along_button")
 
             Spacer(minLength: 0)
@@ -1845,6 +2022,7 @@ public struct FullPlayerView: View {
                 BayaanIconView(.queue, size: iconSize, color: theme.text, filled: showQueueInline)
             }
             .accessibilityLabel(tr("player:a11y.queue", en: "Queue", ar: "قائمة التشغيل"))
+            .accessibilityAddTraits(showQueueInline ? .isSelected : [])
             .accessibilityIdentifier("player_queue_button")
 
             Spacer(minLength: 0)
@@ -2295,6 +2473,7 @@ public struct PlayerQuranView: View {
     @State private var marksByRow: [String: PlayerVerseMarks] = [:]
     @State private var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
     @State private var lastVerseLongPressUptimeNs: UInt64 = 0
+    @State private var isAtTop = true
 
     public init(
         surahNumber: UInt16,
@@ -2402,9 +2581,16 @@ public struct PlayerQuranView: View {
                 .padding(.horizontal, horizontalPadding ?? BayaanScale.ms(20))
                 .padding(.top, topInset)
                 .padding(.bottom, bottomInset)
+                .onGeometryChange(for: Bool.self) { geo in
+                    geo.frame(in: .scrollView).minY > -1
+                } action: { atTop in
+                    isAtTop = atTop
+                }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12).onChanged { _ in
+            // A new surah starts at its top, not at the offset of the one before.
+            .id(rowsKey)
+            .modifier(
+                PlayerPullDownToClose(isAtTop: isAtTop) {
                     // Nothing to unlock from until a verse is being followed (`index.tsx:723`).
                     guard isBasmalaActive || activeAyah != nil || !activeUnitKeys.isEmpty else { return }
                     onUserScrolledManually?()

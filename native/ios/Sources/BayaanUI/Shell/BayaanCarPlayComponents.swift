@@ -375,8 +375,7 @@ public final class BayaanCarSnapshotController {
             // Same reciter, rewayah and surah filter as the Rust snapshot, so `startIndex`
             // points at the row the car is showing.
             let topReciterId = snapshot?.topReciterId ?? BayaanAudioPlayer.defaultReciterId
-            let history = (try? engine.listListeningHistory(limit: 50)) ?? []
-            let recent = history.first(where: { !$0.isUserUpload })
+            let recent = listeningHistory().first(where: { !$0.isUserUpload })
             let recentRewayatId = recent?.reciterId == topReciterId ? recent?.rewayatId : nil
             guard let reciter = try? engine.reciter(id: topReciterId),
                   let rewayah = Self.rewayah(of: reciter, id: recentRewayatId)
@@ -428,57 +427,58 @@ public final class BayaanCarSnapshotController {
 
     private func playUploads(startIndex: UInt32, player: BayaanAudioPlayer) {
         let uploads = playableUploads()
-        guard !uploads.isEmpty else { return }
-        let idx = min(Int(startIndex), uploads.count - 1)
-        let target = uploads[idx]
-        let surahMeta = target.surahNumber.flatMap { try? engine.surah(number: $0) }
-        let reciterName = target.reciterId.flatMap { try? engine.reciter(id: $0)?.name }
-        _ = player.playUploadedRecitation(target, reciterName: reciterName, surahMeta: surahMeta)
+        guard let first = uploads.first else { return }
+        let target = Int(startIndex) < uploads.count ? uploads[Int(startIndex)] : first
+        let tracks = uploads.compactMap { uploadTrack($0) }
+        // An upload whose file is gone has a row but no track, so the row is found by its id.
+        guard let index = tracks.firstIndex(where: { $0.id == "upload-\(target.id)" }) else { return }
+        startQueue(tracks, startIndex: UInt32(index), player: player)
     }
 
     private func resumeListening(recitationId: String?, player: BayaanAudioPlayer) {
-        if recitationId == nil, player.playbackState.currentTrack != nil {
-            player.dispatch(.play)
-            return
-        }
-        let history = (try? engine.listListeningHistory(limit: 50)) ?? []
+        let history = listeningHistory()
         let uploads = playableUploads()
-        // Same rule as the Jump back in rows: catalogue entries, and uploads that still exist.
-        let matched = history.first { entry in
-            guard entry.isUserUpload else { return recitationId == nil }
-            guard let uploadId = entry.userRecitationId else { return false }
-            return uploads.contains { $0.id == uploadId } && (recitationId == nil || recitationId == uploadId)
-        }
-        guard let matched else {
-            if recitationId == nil {
-                playRandom(player: player)
-            }
+        if let recitationId {
+            guard let upload = uploads.first(where: { $0.id == recitationId }) else { return }
+            let entry = history.first { $0.isUserUpload && $0.userRecitationId == recitationId }
+            resumeUpload(upload, savedPositionMs: entry?.positionMs ?? 0, player: player)
             return
         }
-        if matched.isUserUpload {
-            guard let upload = uploads.first(where: { $0.id == matched.userRecitationId }) else { return }
-            let surahMeta = upload.surahNumber.flatMap { try? engine.surah(number: $0) }
-            let reciterName = upload.reciterId.flatMap { try? engine.reciter(id: $0)?.name }
-            let state = player.playbackState
-            let isCurrent = state.currentTrack?.id == "upload-\(upload.id)" && state.status != .ended
-            _ = player.playUploadedRecitation(
-                upload,
-                reciterName: reciterName,
-                surahMeta: surahMeta,
-                startPositionMs: isCurrent ? state.positionMs : matched.positionMs
+        // The first Jump back in row, whatever is loaded: adhkar and Mushaf audio have no row.
+        let uploadsById = Dictionary(uploads.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for entry in history {
+            if entry.isUserUpload {
+                guard let upload = entry.userRecitationId.flatMap({ uploadsById[$0] }) else { continue }
+                resumeUpload(upload, savedPositionMs: entry.positionMs, player: player)
+                return
+            }
+            guard let surahNumber = entry.surahNumber else { continue }
+            playSurah(
+                reciterId: entry.reciterId,
+                rewayatId: entry.rewayatId ?? "",
+                surahId: surahNumber,
+                startAt: Double(entry.positionMs) / 1_000,
+                player: player
             )
             return
         }
-        guard let surahNumber = matched.surahNumber else {
+        if player.mainPlayerTrack != nil {
+            player.playMainPlayer()
+        } else {
             playRandom(player: player)
-            return
         }
-        playSurah(
-            reciterId: matched.reciterId,
-            rewayatId: matched.rewayatId ?? "",
-            surahId: surahNumber,
-            startAt: Double(matched.positionMs) / 1_000,
-            player: player
+    }
+
+    private func resumeUpload(_ upload: UserUploadRecord, savedPositionMs: UInt64, player: BayaanAudioPlayer) {
+        let surahMeta = upload.surahNumber.flatMap { try? engine.surah(number: $0) }
+        let reciterName = upload.reciterId.flatMap { try? engine.reciter(id: $0)?.name }
+        let state = player.playbackState
+        let isCurrent = state.currentTrack?.id == "upload-\(upload.id)" && state.status != .ended
+        _ = player.playUploadedRecitation(
+            upload,
+            reciterName: reciterName,
+            surahMeta: surahMeta,
+            startPositionMs: isCurrent ? state.positionMs : savedPositionMs
         )
     }
 
@@ -529,14 +529,18 @@ public final class BayaanCarSnapshotController {
         {
             return state.status == .ended ? 0 : state.positionMs
         }
-        let history = (try? engine.listListeningHistory(limit: 50)) ?? []
-        let recent = history.first { entry in
+        let recent = listeningHistory().first { entry in
             !entry.isUserUpload
                 && entry.surahNumber == track.surah
                 && entry.reciterId == track.reciterId
                 && entry.rewayatId == track.rewayahId
         }
         return recent?.positionMs ?? plannedMs
+    }
+
+    /// As many rows as the Rust snapshot reads, so every card it shows is found here.
+    private func listeningHistory() -> [ListeningHistoryRecord] {
+        (try? engine.listListeningHistory(limit: 500)) ?? []
     }
 
     private func playableUploads() -> [UserUploadRecord] {
@@ -617,6 +621,56 @@ public final class BayaanCarSnapshotController {
             reciterId: reciter.id,
             rewayahId: rewayah.id
         )
+    }
+
+    /// Nil when the file is gone. The title is the one on the upload's row.
+    private func uploadTrack(_ upload: UserUploadRecord) -> AudioTrack? {
+        guard let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(localPath: upload.localPath) else {
+            return nil
+        }
+        let reciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
+        let artist = uploadArtist(upload, reciter: reciter)
+        return AudioTrack(
+            id: "upload-\(upload.id)",
+            source: .main,
+            title: uploadTitle(upload),
+            subtitle: artist,
+            artist: artist,
+            artworkUrl: reciter?.imageUrl,
+            url: fileURL.absoluteString,
+            durationMs: upload.durationMs,
+            surah: upload.surahNumber,
+            ayah: upload.startVerse,
+            localPath: fileURL.path,
+            reciterId: upload.reciterId ?? upload.customReciterId,
+            rewayahId: upload.rewayah
+        )
+    }
+
+    private func uploadTitle(_ upload: UserUploadRecord) -> String {
+        if upload.uploadType == .surah,
+           let surahNumber = upload.surahNumber,
+           let surah = try? engine.surah(number: surahNumber)
+        {
+            return M5Formatting.surahDisplayName(surah, language: engine.currentLanguage())
+        }
+        if upload.uploadType == .other, let title = upload.title, !title.isEmpty {
+            return title
+        }
+        return (upload.originalFilename as NSString).deletingPathExtension
+    }
+
+    private func uploadArtist(_ upload: UserUploadRecord, reciter: CatalogReciter?) -> String {
+        let language = engine.currentLanguage()
+        if let reciter {
+            return M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+        }
+        if let customId = upload.customReciterId,
+           let custom = ((try? engine.listCustomReciters()) ?? []).first(where: { $0.id == customId })
+        {
+            return custom.name
+        }
+        return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
     }
 
     private func startPeriodicRefreshTimer() {

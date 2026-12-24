@@ -329,6 +329,113 @@ struct AdhkarActivityPlanner {
     }
 }
 
+// MARK: - Widget Change Detection
+
+/// Which widgets show something new, as `widgetKinds.ts` and `contentKinds.ts` decide it. The
+/// widgets animate the playing position themselves, so neither it nor `generatedAt` counts as a
+/// change. A missing previous document changes every widget.
+enum WidgetChangeDetector {
+    /// Seconds a playing track's start may drift before it counts as a seek (`SEEK_TOLERANCE_SEC`).
+    static let seekToleranceSec: Double = 2
+    /// Rust rebuilds the end of the sleep timer from the time that is left, so it moves slightly.
+    static let sleepTimerToleranceMs: Int64 = 5_000
+
+    private static let everyKind = Set(WidgetKindModel.allCases)
+
+    private struct PlayingKey: Equatable {
+        let surahId: UInt16
+        let reciterId: String
+        let isPlaying: Bool
+
+        init(_ nowPlaying: WidgetNowPlayingModel) {
+            surahId = nowPlaying.track.surahId
+            reciterId = nowPlaying.track.reciterId
+            isPlaying = nowPlaying.isPlaying
+        }
+    }
+
+    static func changedKinds(
+        from previous: WidgetSnapshotDocumentModel?,
+        to next: WidgetSnapshotDocumentModel
+    ) -> Set<WidgetKindModel> {
+        guard let previous, previous.theme == next.theme else { return everyKind }
+        let playingChanged = previous.nowPlaying.map(PlayingKey.init) != next.nowPlaying.map(PlayingKey.init)
+        let reciterChanged = previous.defaultReciter != next.defaultReciter
+        let recentChanged = previous.recent != next.recent
+        let adhkarChanged = previous.adhkar != next.adhkar
+        let listeningChanged = recentChanged || reciterChanged
+            || previous.upNext != next.upNext
+            || nowPlayingChanged(from: previous, to: next)
+
+        var kinds: Set<WidgetKindModel> = []
+        if listeningChanged { kinds.formUnion([.continueListening, .bayaanNow]) }
+        if adhkarChanged { kinds.formUnion([.adhkar, .bayaanNow]) }
+        if playingChanged { kinds.formUnion([.ayahOfTheDay, .libraryShelf, .reciterSpotlight]) }
+        if playingChanged || reciterChanged { kinds.formUnion([.quickSurah, .pinnedReciter, .bedtime]) }
+        if playingChanged || reciterChanged || recentChanged { kinds.insert(.recentlyPlayed) }
+        if previous.reciterRecents != next.reciterRecents { kinds.insert(.pinnedReciter) }
+        if previous.lastRead != next.lastRead { kinds.insert(.continueReading) }
+        if previous.tasbeeh != next.tasbeeh { kinds.insert(.tasbeeh) }
+        return kinds
+    }
+
+    static func changedKinds(
+        from previous: WidgetContentDocumentModel?,
+        to next: WidgetContentDocumentModel
+    ) -> Set<WidgetKindModel> {
+        guard let previous else { return everyKind }
+        var kinds: Set<WidgetKindModel> = []
+        if previous.downloads != next.downloads
+            || previous.downloadCount != next.downloadCount
+            || previous.playlists != next.playlists
+        {
+            kinds.insert(.libraryShelf)
+        }
+        if previous.spotlight != next.spotlight { kinds.insert(.reciterSpotlight) }
+        if sleepTimerChanged(from: previous.sleepTimerEndsAt, to: next.sleepTimerEndsAt) {
+            kinds.formUnion([.bedtime, .bayaanNow])
+        }
+        return kinds
+    }
+
+    static func changedKinds(
+        from previous: WidgetCatalogDocumentModel?,
+        to next: WidgetCatalogDocumentModel
+    ) -> Set<WidgetKindModel> {
+        guard let previous else { return everyKind }
+        return previous == next ? [] : [.quickSurah, .pinnedReciter, .tasbeeh]
+    }
+
+    /// The previous document is the last written one, so small drifts add up.
+    private static func nowPlayingChanged(
+        from previous: WidgetSnapshotDocumentModel,
+        to next: WidgetSnapshotDocumentModel
+    ) -> Bool {
+        guard let old = previous.nowPlaying, let new = next.nowPlaying else {
+            return previous.nowPlaying != next.nowPlaying
+        }
+        guard old.track == new.track,
+              old.isPlaying == new.isPlaying,
+              old.rate == new.rate,
+              old.durationSec.rounded() == new.durationSec.rounded()
+        else { return true }
+        guard new.isPlaying else {
+            return old.positionSec.rounded() != new.positionSec.rounded()
+        }
+        let drift = trackStartSec(old, at: previous.generatedAt) - trackStartSec(new, at: next.generatedAt)
+        return abs(drift) > seekToleranceSec
+    }
+
+    private static func trackStartSec(_ nowPlaying: WidgetNowPlayingModel, at generatedAt: Int64) -> Double {
+        Double(generatedAt) / 1000.0 - nowPlaying.positionSec / nowPlaying.rate
+    }
+
+    private static func sleepTimerChanged(from previous: Int64?, to next: Int64?) -> Bool {
+        guard let previous, let next else { return previous != next }
+        return abs(previous - next) > sleepTimerToleranceMs
+    }
+}
+
 // MARK: - App Group Constants & Notifications
 
 public enum BayaanWidgetAppGroup {
@@ -595,23 +702,37 @@ public final class BayaanWidgetSyncBridge {
     private static let artworkRetryBackoffSeconds: TimeInterval = 600 // 10 minutes (`ARTWORK_RETRY_MS`)
     private nonisolated static let queueLockQueue = DispatchQueue(label: "com.bayaan.widgets.queueLock", qos: .utility)
 
-    private var lastWrittenSnapshotJson: String?
-    private var lastWrittenContentJson: String?
-    private var lastWrittenCatalogJson: String?
+    /// The documents that the files of this process hold.
+    @ObservationIgnored private var writtenDocuments = WrittenDocuments()
+    /// What the next build must reload, changed or not. Kept until a build has done it.
+    @ObservationIgnored private var pendingReload = ReloadRequest()
+    /// One chain for every off-main build, so an older build cannot write its files last.
+    @ObservationIgnored private var snapshotBuildChain: Task<WidgetSnapshotModel?, Never>?
     private var lastBuiltSnapshot: WidgetSnapshotModel?
     private var artworkFailures: [String: Date] = [:]
     private var artworkInFlight: Set<String> = []
     private var debounceTask: Task<Void, Never>?
     private var lifecycleTask: Task<Void, Never>?
     private var artworkPrefetchTask: Task<Void, Never>?
-    private var syncGeneration: UInt64 = 0
     private var isDrainingCommands: Bool = false
+
+    private struct WrittenDocuments: Sendable {
+        var snapshot: WidgetSnapshotDocumentModel?
+        var content: WidgetContentDocumentModel?
+        var catalog: WidgetCatalogDocumentModel?
+    }
+
+    private struct ReloadRequest: Sendable {
+        var kinds: Set<WidgetKindModel> = []
+        var all = false
+
+        var isEmpty: Bool { kinds.isEmpty && !all }
+    }
 
     private struct OffMainSnapshotSyncResult: Sendable {
         let snapshot: WidgetSnapshotModel
-        let writtenSnapshotJson: String?
-        let writtenContentJson: String?
-        let writtenCatalogJson: String?
+        let written: WrittenDocuments
+        let didWrite: Bool
     }
 
     private struct ArtworkPrefetchJob: Sendable {
@@ -699,9 +820,7 @@ public final class BayaanWidgetSyncBridge {
             guard !Task.isCancelled else { return }
             _ = await self.drainPendingEventsAsync()
             guard !Task.isCancelled else { return }
-            self.scheduleAsyncSync(changedKinds: nil, delayMilliseconds: 0, reloadAll: true) { [weak self] in
-                self?.prefetchPendingArtwork()
-            }
+            self.scheduleAsyncSync(changedKinds: nil, delayMilliseconds: 0, reloadAll: true)
         }
     }
 
@@ -719,19 +838,6 @@ public final class BayaanWidgetSyncBridge {
             await bridge.endPausedAdhkarActivity(session: AdhkarPlaybackCoordinator.shared.session)
         }
 
-        syncGeneration &+= 1
-        let targetGeneration = syncGeneration
-        let engineRef = self.engine
-        let suiteName = self.appGroupSuiteName
-        let overrideContainer = self.overrideContainerURL
-        let configuredControlId = self.configuredPlaySurahControlId
-        let adhkarEnabled = self.adhkarFeatureEnabled
-        let bedtimeEnabled = self.bedtimeFeatureEnabled
-        let prevSnapshotJson = self.lastWrittenSnapshotJson
-        let prevContentJson = self.lastWrittenContentJson
-        let prevCatalogJson = self.lastWrittenCatalogJson
-        let time = LocalTimeContext.now()
-
         #if os(iOS) && canImport(UIKit)
         let guardRef = WidgetBackgroundTaskGuard()
         let bgTaskId = UIApplication.shared.beginBackgroundTask(
@@ -744,33 +850,15 @@ public final class BayaanWidgetSyncBridge {
         let work = Task { @MainActor [weak self] in
             defer { guardRef.end(cancelWork: false) }
             await adhkarActivityWork.value
-            let result = await Task.detached(priority: .utility) {
-                Self.buildPersistAndReloadOffMain(
-                    engine: engineRef,
-                    suiteName: suiteName,
-                    overrideContainerURL: overrideContainer,
-                    configuredPlaySurahControlId: configuredControlId,
-                    adhkarFeatureEnabled: adhkarEnabled,
-                    bedtimeFeatureEnabled: bedtimeEnabled,
-                    prevSnapshotJson: prevSnapshotJson,
-                    prevContentJson: prevContentJson,
-                    prevCatalogJson: prevCatalogJson,
-                    changedKinds: nil,
-                    reloadAll: false,
-                    time: time
-                )
-            }.value
-            guard !Task.isCancelled, let self, self.syncGeneration == targetGeneration, let result else {
-                return
-            }
-            self.applyOffMainSnapshotResult(result)
+            guard let self else { return }
+            _ = await self.enqueueSnapshotBuild().value
         }
         guardRef.bind(workTask: work)
         #else
         Task { @MainActor [weak self] in
             await adhkarActivityWork.value
             guard let self else { return }
-            _ = await self.syncSnapshotsAsync(changedKinds: nil, reloadAll: false, time: time)
+            _ = await self.enqueueSnapshotBuild().value
         }
         #endif
     }
@@ -779,6 +867,8 @@ public final class BayaanWidgetSyncBridge {
     /// Runs artwork directory scan, Rust SQLite snapshot construction, atomic file writes, and
     /// WidgetKit/ControlCenter XPC reloads off the main thread (`Task.detached(priority: .utility)`),
     /// hopping back to `@MainActor` ONLY to update cached state and sync Live Activities.
+    ///
+    /// Widgets whose data changed always reload; `changedKinds` reload even if nothing changed.
     public func scheduleSync(
         changedKinds: [WidgetKindModel]? = nil,
         delayMilliseconds: UInt64 = 250
@@ -786,75 +876,89 @@ public final class BayaanWidgetSyncBridge {
         scheduleAsyncSync(
             changedKinds: changedKinds,
             delayMilliseconds: delayMilliseconds,
-            reloadAll: false,
-            onComplete: nil
+            reloadAll: false
         )
     }
 
     private func scheduleAsyncSync(
         changedKinds: [WidgetKindModel]?,
         delayMilliseconds: UInt64,
-        reloadAll: Bool,
-        onComplete: (@MainActor () -> Void)?
+        reloadAll: Bool
     ) {
+        requestReload(changedKinds, all: reloadAll)
         debounceTask?.cancel()
-        syncGeneration &+= 1
-        let targetGeneration = syncGeneration
         debounceTask = Task { @MainActor [weak self] in
             if delayMilliseconds > 0 {
                 try? await Task.sleep(for: .milliseconds(Int64(delayMilliseconds)))
             }
-            guard !Task.isCancelled, let self, self.syncGeneration == targetGeneration else { return }
-
-            let engineRef = self.engine
-            let suiteName = self.appGroupSuiteName
-            let overrideContainer = self.overrideContainerURL
-            let configuredControlId = self.configuredPlaySurahControlId
-            let adhkarEnabled = self.adhkarFeatureEnabled
-            let bedtimeEnabled = self.bedtimeFeatureEnabled
-            let prevSnapshotJson = self.lastWrittenSnapshotJson
-            let prevContentJson = self.lastWrittenContentJson
-            let prevCatalogJson = self.lastWrittenCatalogJson
-            let time = LocalTimeContext.now()
-
-            let result = await Task.detached(priority: .utility) {
-                Self.buildPersistAndReloadOffMain(
-                    engine: engineRef,
-                    suiteName: suiteName,
-                    overrideContainerURL: overrideContainer,
-                    configuredPlaySurahControlId: configuredControlId,
-                    adhkarFeatureEnabled: adhkarEnabled,
-                    bedtimeFeatureEnabled: bedtimeEnabled,
-                    prevSnapshotJson: prevSnapshotJson,
-                    prevContentJson: prevContentJson,
-                    prevCatalogJson: prevCatalogJson,
-                    changedKinds: changedKinds,
-                    reloadAll: reloadAll,
-                    time: time
-                )
-            }.value
-
-            guard !Task.isCancelled, self.syncGeneration == targetGeneration else { return }
-            if let result {
-                self.applyOffMainSnapshotResult(result)
-            }
-            onComplete?()
+            guard !Task.isCancelled else { return }
+            self?.enqueueSnapshotBuild()
         }
     }
 
-    private func applyOffMainSnapshotResult(_ result: OffMainSnapshotSyncResult) {
+    private func requestReload(_ kinds: [WidgetKindModel]?, all: Bool) {
+        pendingReload.kinds.formUnion(kinds ?? [])
+        pendingReload.all = pendingReload.all || all
+    }
+
+    private func takePendingReload() -> ReloadRequest {
+        defer { pendingReload = ReloadRequest() }
+        return pendingReload
+    }
+
+    @discardableResult
+    private func enqueueSnapshotBuild(time: LocalTimeContext? = nil) -> Task<WidgetSnapshotModel?, Never> {
+        let previous = snapshotBuildChain
+        let task = Task { @MainActor [weak self] () -> WidgetSnapshotModel? in
+            _ = await previous?.value
+            return await self?.buildSnapshotOffMain(time: time ?? .now())
+        }
+        snapshotBuildChain = task
+        return task
+    }
+
+    private func buildSnapshotOffMain(time: LocalTimeContext) async -> WidgetSnapshotModel? {
+        let engineRef = self.engine
+        let suiteName = self.appGroupSuiteName
+        let overrideContainer = self.overrideContainerURL
+        let configuredControlId = self.configuredPlaySurahControlId
+        let adhkarEnabled = self.adhkarFeatureEnabled
+        let bedtimeEnabled = self.bedtimeFeatureEnabled
+        let written = self.writtenDocuments
+        let reload = takePendingReload()
+
+        let result = await Task.detached(priority: .utility) {
+            Self.buildPersistAndReloadOffMain(
+                engine: engineRef,
+                suiteName: suiteName,
+                overrideContainerURL: overrideContainer,
+                configuredPlaySurahControlId: configuredControlId,
+                adhkarFeatureEnabled: adhkarEnabled,
+                bedtimeFeatureEnabled: bedtimeEnabled,
+                written: written,
+                reload: reload,
+                time: time
+            )
+        }.value
+        return finishSnapshotBuild(result, reload: reload)
+    }
+
+    private func finishSnapshotBuild(
+        _ result: OffMainSnapshotSyncResult?,
+        reload: ReloadRequest
+    ) -> WidgetSnapshotModel? {
+        guard let result else {
+            requestReload(Array(reload.kinds), all: reload.all)
+            return nil
+        }
         lastBuiltSnapshot = result.snapshot
         lastSnapshotGeneratedAtMs = result.snapshot.generatedAtMs
-        if let written = result.writtenSnapshotJson {
-            lastWrittenSnapshotJson = written
-        }
-        if let written = result.writtenContentJson {
-            lastWrittenContentJson = written
-        }
-        if let written = result.writtenCatalogJson {
-            lastWrittenCatalogJson = written
-        }
+        writtenDocuments = result.written
         syncLiveActivities(from: result.snapshot)
+        if result.didWrite {
+            prefetchPendingArtwork()
+        }
+        return result.snapshot
     }
 
     // MARK: - Rust Snapshot Sync (`buildWidgetSnapshot` + `widgetExpandReloadCascades`)
@@ -867,40 +971,10 @@ public final class BayaanWidgetSyncBridge {
         reloadAll: Bool = false,
         time: LocalTimeContext = .now()
     ) async -> WidgetSnapshotModel? {
-        syncGeneration &+= 1
-        let targetGeneration = syncGeneration
-        let engineRef = self.engine
-        let suiteName = self.appGroupSuiteName
-        let overrideContainer = self.overrideContainerURL
-        let configuredControlId = self.configuredPlaySurahControlId
-        let adhkarEnabled = self.adhkarFeatureEnabled
-        let bedtimeEnabled = self.bedtimeFeatureEnabled
-        let prevSnapshotJson = self.lastWrittenSnapshotJson
-        let prevContentJson = self.lastWrittenContentJson
-        let prevCatalogJson = self.lastWrittenCatalogJson
-
-        let result = await Task.detached(priority: .utility) {
-            Self.buildPersistAndReloadOffMain(
-                engine: engineRef,
-                suiteName: suiteName,
-                overrideContainerURL: overrideContainer,
-                configuredPlaySurahControlId: configuredControlId,
-                adhkarFeatureEnabled: adhkarEnabled,
-                bedtimeFeatureEnabled: bedtimeEnabled,
-                prevSnapshotJson: prevSnapshotJson,
-                prevContentJson: prevContentJson,
-                prevCatalogJson: prevCatalogJson,
-                changedKinds: changedKinds,
-                reloadAll: reloadAll,
-                time: time
-            )
-        }.value
-
-        guard !Task.isCancelled, self.syncGeneration == targetGeneration, let result else {
-            return nil
-        }
-        applyOffMainSnapshotResult(result)
-        return result.snapshot
+        requestReload(changedKinds, all: reloadAll)
+        debounceTask?.cancel()
+        debounceTask = nil
+        return await enqueueSnapshotBuild(time: time).value
     }
 
     @discardableResult
@@ -909,26 +983,22 @@ public final class BayaanWidgetSyncBridge {
         reloadAll: Bool = false,
         time: LocalTimeContext = .now()
     ) -> WidgetSnapshotModel? {
-        syncGeneration &+= 1
-        guard let result = Self.buildPersistAndReloadOffMain(
+        requestReload(changedKinds, all: reloadAll)
+        debounceTask?.cancel()
+        debounceTask = nil
+        let reload = takePendingReload()
+        let result = Self.buildPersistAndReloadOffMain(
             engine: engine,
             suiteName: appGroupSuiteName,
             overrideContainerURL: overrideContainerURL,
             configuredPlaySurahControlId: configuredPlaySurahControlId,
             adhkarFeatureEnabled: adhkarFeatureEnabled,
             bedtimeFeatureEnabled: bedtimeFeatureEnabled,
-            prevSnapshotJson: lastWrittenSnapshotJson,
-            prevContentJson: lastWrittenContentJson,
-            prevCatalogJson: lastWrittenCatalogJson,
-            changedKinds: changedKinds,
-            reloadAll: reloadAll,
+            written: writtenDocuments,
+            reload: reload,
             time: time
-        ) else {
-            return nil
-        }
-
-        applyOffMainSnapshotResult(result)
-        return result.snapshot
+        )
+        return finishSnapshotBuild(result, reload: reload)
     }
 
     private nonisolated static func buildPersistAndReloadOffMain(
@@ -938,11 +1008,8 @@ public final class BayaanWidgetSyncBridge {
         configuredPlaySurahControlId: UInt16?,
         adhkarFeatureEnabled: Bool,
         bedtimeFeatureEnabled: Bool,
-        prevSnapshotJson: String?,
-        prevContentJson: String?,
-        prevCatalogJson: String?,
-        changedKinds: [WidgetKindModel]?,
-        reloadAll: Bool,
+        written: WrittenDocuments,
+        reload: ReloadRequest,
         time: LocalTimeContext
     ) -> OffMainSnapshotSyncResult? {
         let dir = resolveWidgetsDirectory(
@@ -962,49 +1029,64 @@ public final class BayaanWidgetSyncBridge {
             return nil
         }
 
-        var anyFileChanged = false
-        var writtenSnapshotJson: String?
-        var writtenContentJson: String?
-        var writtenCatalogJson: String?
+        // An engine without the typed documents gives nothing to compare.
+        let bundle = snapshot.bundle
+        let everyKind = Set(snapshot.coveredIosWidgets)
+        let snapshotKinds = bundle.map {
+            WidgetChangeDetector.changedKinds(from: written.snapshot, to: $0.snapshot)
+        } ?? everyKind
+        let contentKinds = bundle.map {
+            WidgetChangeDetector.changedKinds(from: written.content, to: $0.content)
+        } ?? everyKind
+        let catalogKinds = bundle.map {
+            WidgetChangeDetector.changedKinds(from: written.catalog, to: $0.catalog)
+        } ?? everyKind
+
+        var nowWritten = written
+        var kinds = reload.kinds
+        var didWrite = false
 
         if let dir {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-            if snapshot.snapshotJson != prevSnapshotJson, !snapshot.snapshotJson.isEmpty {
-                if writeAtomicallyOffMain(snapshot.snapshotJson, to: dir.appendingPathComponent(BayaanWidgetAppGroup.snapshotFilename)) {
-                    writtenSnapshotJson = snapshot.snapshotJson
-                    anyFileChanged = true
-                }
+            // A requested reload also needs a fresh `generatedAt`: it replaces the play or pause that
+            // a tapped widget shows until the command is handled.
+            if !snapshotKinds.isEmpty || !reload.isEmpty,
+               writeDocument(snapshot.snapshotJson, to: BayaanWidgetAppGroup.snapshotFilename, in: dir)
+            {
+                nowWritten.snapshot = bundle?.snapshot
+                kinds.formUnion(snapshotKinds)
+                didWrite = true
             }
-            if snapshot.contentJson != prevContentJson, !snapshot.contentJson.isEmpty {
-                if writeAtomicallyOffMain(snapshot.contentJson, to: dir.appendingPathComponent(BayaanWidgetAppGroup.contentFilename)) {
-                    writtenContentJson = snapshot.contentJson
-                    anyFileChanged = true
-                }
+            if !contentKinds.isEmpty,
+               writeDocument(snapshot.contentJson, to: BayaanWidgetAppGroup.contentFilename, in: dir)
+            {
+                nowWritten.content = bundle?.content
+                kinds.formUnion(contentKinds)
+                didWrite = true
             }
-            if snapshot.catalogJson != prevCatalogJson, !snapshot.catalogJson.isEmpty {
-                if writeAtomicallyOffMain(snapshot.catalogJson, to: dir.appendingPathComponent(BayaanWidgetAppGroup.catalogFilename)) {
-                    writtenCatalogJson = snapshot.catalogJson
-                    anyFileChanged = true
-                }
+            if !catalogKinds.isEmpty,
+               writeDocument(snapshot.catalogJson, to: BayaanWidgetAppGroup.catalogFilename, in: dir)
+            {
+                nowWritten.catalog = bundle?.catalog
+                kinds.formUnion(catalogKinds)
+                didWrite = true
             }
         }
 
         // Trigger WidgetKit & ControlCenter reloads via Rust's exact cascade table.
-        if reloadAll {
+        if reload.all {
             reloadAllWidgetTimelinesOffMain()
-        } else if anyFileChanged || changedKinds != nil {
-            let kinds = changedKinds ?? snapshot.coveredIosWidgets
-            let plan = engine.widgetExpandReloadCascades(kinds: kinds)
+        } else if !kinds.isEmpty {
+            let plan = engine.widgetExpandReloadCascades(kinds: Array(kinds))
             reloadWidgetCascadeOffMain(plan)
         }
 
-        return OffMainSnapshotSyncResult(
-            snapshot: snapshot,
-            writtenSnapshotJson: writtenSnapshotJson,
-            writtenContentJson: writtenContentJson,
-            writtenCatalogJson: writtenCatalogJson
-        )
+        return OffMainSnapshotSyncResult(snapshot: snapshot, written: nowWritten, didWrite: didWrite)
+    }
+
+    private nonisolated static func writeDocument(_ json: String, to filename: String, in dir: URL) -> Bool {
+        !json.isEmpty && writeAtomicallyOffMain(json, to: dir.appendingPathComponent(filename))
     }
 
     // MARK: - Live Activities Bridge
@@ -1820,6 +1902,32 @@ public final class BayaanWidgetSyncBridge {
         return (surahIds.sorted(), reciterIds.sorted())
     }
 
+    /// Widgets that show artwork which the snapshot does not reference (`ARTWORK_KINDS` in
+    /// `syncWidgets.ts` and `syncContentWidgets.ts`). The others reload when their `artworkFile` appears.
+    private static let artworkKinds: [WidgetKindModel] = [
+        .quickSurah, .pinnedReciter, .continueReading, .libraryShelf, .reciterSpotlight, .bayaanNow,
+    ]
+
+    /// Cards and photos of everything the widgets list: `artworkJobs` in `syncWidgets.ts` and
+    /// `contentArtworkJobs` in `syncContentWidgets.ts`.
+    nonisolated static func artworkTargets(
+        in bundle: CompleteWidgetBundleModel
+    ) -> (surahIds: Set<UInt16>, reciterIds: Set<String>) {
+        let snapshot = bundle.snapshot
+        let nowPlaying = snapshot.nowPlaying.map { [$0.track] } ?? []
+        let tracks = (nowPlaying + snapshot.upNext + snapshot.recent).filter { !$0.isUserUpload }
+        let shelfItems = bundle.content.downloads + bundle.content.playlists.flatMap(\.items)
+
+        var surahIds = Set(tracks.map(\.surahId))
+        surahIds.formUnion(shelfItems.map(\.surahId))
+        var reciterIds = Set(tracks.map(\.reciterId))
+        reciterIds.formUnion(bundle.content.spotlight.map(\.id))
+        return (
+            surahIds.filter { (1...114).contains($0) },
+            reciterIds.filter { !$0.isEmpty }
+        )
+    }
+
     /// Reads `widgets.artworkRequests` JSON string via Rust `widgetParseArtworkRequests`, combines
     /// with default surahs (`[1, 18, 36, 56, 67]`) and active snapshot tracks, and caches missing
     /// 300×300 JPEG (0.85) artwork files into `<AppGroup>/widgets/artwork/` strictly off `@MainActor`.
@@ -1832,6 +1940,7 @@ public final class BayaanWidgetSyncBridge {
         let currentTrackSurah = self.player?.playbackState.currentTrack?.surah
         let lastListenedReciter = self.lastBuiltSnapshot?.lastListened?.reciterId
         let activeTrackReciter = self.player?.playbackState.currentTrack?.reciterId
+        let listed = self.lastBuiltSnapshot?.bundle.map { Self.artworkTargets(in: $0) }
 
         artworkPrefetchTask?.cancel()
         artworkPrefetchTask = Task { @MainActor [weak self] in
@@ -1858,6 +1967,7 @@ public final class BayaanWidgetSyncBridge {
 
                 var targetSurahs = Set(engineRef.widgetDefaultArtworkSurahIds())
                 targetSurahs.formUnion(parsedRequests.surahIds)
+                targetSurahs.formUnion(listed?.surahIds ?? [])
                 if let lastSurah = lastListenedSurah, (1...114).contains(lastSurah) {
                     targetSurahs.insert(lastSurah)
                 }
@@ -1866,6 +1976,7 @@ public final class BayaanWidgetSyncBridge {
                 }
 
                 var targetReciters = Set(parsedRequests.reciterIds)
+                targetReciters.formUnion(listed?.reciterIds ?? [])
                 if let lastReciter = lastListenedReciter, !lastReciter.isEmpty {
                     targetReciters.insert(lastReciter)
                 }
@@ -1933,7 +2044,7 @@ public final class BayaanWidgetSyncBridge {
 
             if plan.wroteLocalArtwork {
                 self.scheduleSync(
-                    changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
+                    changedKinds: Self.artworkKinds,
                     delayMilliseconds: 100
                 )
             }
@@ -1967,7 +2078,7 @@ public final class BayaanWidgetSyncBridge {
                     if succeeded {
                         self.artworkFailures.removeValue(forKey: urlKey)
                         self.scheduleSync(
-                            changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
+                            changedKinds: Self.artworkKinds,
                             delayMilliseconds: 150
                         )
                     } else {
