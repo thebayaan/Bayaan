@@ -23,7 +23,149 @@ private let defaultVerseModeBasmallah = "بِسْمِ ٱللَّهِ ٱلرَّ�
 ///   + expandable footnote panel, and sentence-case italic attribution (`@ms(11) @ 0.60`) BELOW translation.
 /// - Unnumbered Fatiha Basmala (`1:0` in Warsh/Qalun/Al-Duri/Al-Susi) contract preserved 1:1.
 public struct VerseByVerseView: View {
-    @Bindable public var store: MushafReaderStore
+    public let store: MushafReaderStore
+    @State private var loader = ReadingListRowLoader()
+
+    public init(store: MushafReaderStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        let key = contentKey
+        surface
+            .onAppear {
+                load(key)
+            }
+            .onChange(of: key) { _, next in
+                load(next)
+            }
+            .onChange(of: store.currentPage) { _, _ in
+                loadSurroundingPagesIfPaged()
+            }
+            .onChange(of: store.isVerticalScroll) { _, _ in
+                loadSurroundingPagesIfPaged()
+            }
+            .onDisappear {
+                loader.stop()
+            }
+    }
+
+    /// Sideways, one mushaf page at a time, or one continuous list, as Scroll Direction says.
+    @ViewBuilder
+    private var surface: some View {
+        if store.isVerticalScroll {
+            ReadingListSurfaceView(store: store, loader: loader, fixedPage: nil)
+        } else {
+            #if os(iOS)
+            ReadingListPager(
+                store: store,
+                loader: loader,
+                currentPage: store.currentPage,
+                totalPages: store.totalPages
+            )
+            .ignoresSafeArea()
+            #else
+            ReadingListSurfaceView(store: store, loader: loader, fixedPage: store.currentPage)
+                .id(store.currentPage)
+            #endif
+        }
+    }
+
+    private var contentKey: ReadingListContentKey {
+        // The app language is not observable. The store replaces these rows when it changes, and
+        // reading them here has the key worked out again then.
+        _ = store.verseByVerseItems
+        let isHafs = store.rewayah == .hafs
+        let selectedIds = store.selectedTranslationIds
+        return ReadingListContentKey(
+            script: store.script,
+            rewayah: store.rewayah,
+            totalPages: store.totalPages,
+            isDark: store.themeSpec.isDark,
+            tajweedEnabled: store.effectiveTajweedEnabled,
+            showThemes: store.showThemes,
+            translationIds: selectedIds.isEmpty ? ["saheeh"] : selectedIds,
+            language: store.language,
+            showTransliteration: isHafs && (store.wbwShowTransliteration || store.showTransliterationInVerseMode),
+            showInlineWords: store.wbwInlineEnabled
+        )
+    }
+
+    private func load(_ key: ReadingListContentKey) {
+        guard let dataSource = store.dataSource else { return }
+        let radius = store.isVerticalScroll ? ReadingListSurfaceView.continuousPageRadius : 1
+        let near = ReadingListPaging.wantedPages(
+            around: store.currentPage,
+            radius: radius,
+            totalPages: store.totalPages
+        )
+        loader.configure(key: key) { page, key, canceller in
+            ReadingListRowBuilder.content(page: page, key: key, dataSource: dataSource, canceller: canceller)
+        }
+        loader.focus(on: store.currentPage, radius: radius, totalPages: store.totalPages)
+        // Pages further off still have the rows of the earlier settings.
+        loader.prune { near.contains($0) }
+    }
+
+    private func loadSurroundingPagesIfPaged() {
+        guard !store.isVerticalScroll else { return }
+        let page = store.currentPage
+        loader.focus(on: page, radius: 1, totalPages: store.totalPages)
+        loader.prune { abs(Int($0) - Int(page)) <= 3 }
+    }
+
+    /// Non-breaking joiner gluing the ayah-end rosette (`U+06DD` + digits) to the final word so
+    /// CoreText / SwiftUI line breaking never strands the medallion alone on a blank trailing line.
+    nonisolated public static let ayahMedallionJoiner: String = "\u{00A0}\u{2060}"
+
+    /// Joins Arabic verse words with ordinary spaces and glues any ayah-end medallion to the final
+    /// word using `ayahMedallionJoiner` (`\u{00A0}\u{2060}`).
+    nonisolated public static func joinedArabicVerseText(
+        words: [String],
+        ayahMedallionText: String?
+    ) -> String {
+        let body = words.joined(separator: " ")
+        guard let medallion = ayahMedallionText, !medallion.isEmpty else { return body }
+        return body.isEmpty ? medallion : "\(body)\(ayahMedallionJoiner)\(medallion)"
+    }
+
+    /// Matches Mushaf typography (`shaper.rs:1727`, `decorations.rs:579`, `SkiaLine.tsx:138`):
+    /// Pages 1–2 (Al-Fatihah and Al-Baqarah) render a compact natural centered Basmalah rather
+    /// than the wide kashida-stretched `basm=1` calligraphic form used on Surahs 3–114.
+    nonisolated public static func shouldUseBasmOpentypeFeature(pageNumber: UInt16, surahId: UInt16) -> Bool {
+        pageNumber > 2 && surahId != 2
+    }
+
+    /// Resolves the Reading List row identifier holding the Hafs verse `verseKey` (including merged Rewayah
+    /// units whose `hafsKeys` contain it, while excluding the unnumbered Fatiha Basmala `1:0`). A row's id is
+    /// in the shown rewayah's numbering and must not be compared with it: Warsh row `2:2` is Hafs 2:3.
+    nonisolated public static func targetRowId(
+        for verseKey: VerseKey,
+        in rows: [VerseByVerseRowItem]
+    ) -> String? {
+        if let exact = rows.first(where: {
+            !$0.isUnnumberedBasmala && $0.verseKey == verseKey
+        }) {
+            return exact.id
+        }
+        if let merged = rows.first(where: {
+            !$0.isUnnumberedBasmala && $0.hafsKeys.contains(verseKey)
+        }) {
+            return merged.id
+        }
+        return nil
+    }
+}
+
+/// One mushaf page of the reading list, or the continuous list when `fixedPage` is `nil`.
+struct ReadingListSurfaceView: View {
+    /// Pages the continuous list keeps loaded on either side of the reader. On an iPad a page of short
+    /// verses fills less than the screen, so a few more are needed for a fast scroll not to run out.
+    nonisolated static let continuousPageRadius = 4
+
+    @Bindable var store: MushafReaderStore
+    let loader: ReadingListRowLoader
+    let fixedPage: UInt16?
     @State private var expandedFootnote: ExpandedFootnote?
 
     private struct ExpandedFootnote: Equatable {
@@ -34,12 +176,16 @@ public struct VerseByVerseView: View {
         let text: String
     }
 
-    public init(store: MushafReaderStore) {
+    init(store: MushafReaderStore, loader: ReadingListRowLoader, fixedPage: UInt16?) {
         self.store = store
+        self.loader = loader
+        self.fixedPage = fixedPage
     }
 
+    private var page: UInt16 { fixedPage ?? store.currentPage }
+    private var pageRows: [VerseByVerseRowItem] { loader.rows(on: page) }
     private var isBook: Bool { store.pageDesign == .book }
-    private var isRightPage: Bool { store.currentPage % 2 == 1 }
+    private var isRightPage: Bool { page % 2 == 1 }
 
     private var activeLanguage: LanguageCode {
         store.language
@@ -76,7 +222,7 @@ public struct VerseByVerseView: View {
 
     private var surahLabel: String {
         if isRTL {
-            if let layout = store.loadedPages[store.currentPage] {
+            if let layout = store.loadedPages[page] {
                 var seen: Set<UInt16> = []
                 var arabicNames: [String] = []
                 for line in layout.lines where line.lineType == .surahName {
@@ -91,31 +237,31 @@ public struct VerseByVerseView: View {
                 }
             }
             if let primary = MushafMetadata.primarySurahForPage(
-                store.currentPage,
+                page,
                 surahs: store.surahs,
                 script: store.script
             ), !primary.nameArabic.isEmpty {
                 return primary.nameArabic
             }
-            if let decAr = store.pageDecorations[store.currentPage]?.primarySurahNameAr, !decAr.isEmpty {
+            if let decAr = store.pageDecorations[page]?.primarySurahNameAr, !decAr.isEmpty {
                 return decAr
             }
             return t("common:terms.quran", fallbackEn: "Al-Quran", fallbackAr: "القرآن")
         }
         let resolved = MushafMetadata.surahLabelForPage(
-            store.currentPage,
-            layout: store.loadedPages[store.currentPage],
+            page,
+            layout: store.loadedPages[page],
             surahs: store.surahs,
             script: store.script
         )
         if !resolved.isEmpty { return resolved }
-        return store.pageDecorations[store.currentPage]?.primarySurahNameEn ?? "Al-Quran"
+        return store.pageDecorations[page]?.primarySurahNameEn ?? "Al-Quran"
     }
 
     private var juzLabel: String {
-        let juz = store.loadedPages[store.currentPage]?.juzNumber
-            ?? store.pageDecorations[store.currentPage]?.juzNumber
-            ?? MushafMetadata.juzForPage(store.currentPage, script: store.script)
+        let juz = store.loadedPages[page]?.juzNumber
+            ?? store.pageDecorations[page]?.juzNumber
+            ?? MushafMetadata.juzForPage(page, script: store.script)
         return t(
             "common:labels.juzNumber",
             params: [TranslationParam(key: "number", value: "\(juz)")],
@@ -151,7 +297,60 @@ public struct VerseByVerseView: View {
         #endif
     }
 
-    public var body: some View {
+    var body: some View {
+        if fixedPage == nil {
+            continuousBody
+        } else {
+            pageBody
+        }
+    }
+
+    /// RN `ContinuousListView.tsx`: the verses on the plain paper, without page cards or page numbers.
+    private var continuousBody: some View {
+        let theme = store.themeSpec
+        let pageColor = theme.pageSurface(isBookLayout: false)
+        return GeometryReader { geo in
+            let size = geo.size
+            let win = resolvedWindowMetrics(fallbackSize: size)
+            let globalFrame = geo.frame(in: .global)
+            let topPad = max(8, win.safeTop + BayaanScale.vs(60) - max(0, globalFrame.minY))
+            let bottomGap = max(0, win.size.height - globalFrame.maxY)
+            let bottomPad = max(24, win.safeBottom + BayaanScale.vs(80) - bottomGap)
+            let horizontalPad = max(BayaanScale.ms(8), (size.width - 680) * 0.5)
+            let contentWidth = max(120, size.width - horizontalPad * 2)
+            ZStack {
+                pageColor.ignoresSafeArea()
+                ReadingListContinuousScroll(
+                    store: store,
+                    loader: loader,
+                    topPad: topPad,
+                    bottomPad: bottomPad,
+                    horizontalPad: horizontalPad
+                ) { page, row in
+                    listRow(row, on: page, contentItemWidth: contentWidth)
+                }
+                edgeScrim(pageCardColor: pageColor, isDark: theme.isDark, topPad: topPad, bottomPad: bottomPad)
+            }
+            .frame(width: size.width, height: size.height)
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func edgeScrim(
+        pageCardColor: Color,
+        isDark: Bool,
+        topPad: CGFloat,
+        bottomPad: CGFloat
+    ) -> some View {
+        readingListEdgeScrim(pageCardColor: pageCardColor, isDark: isDark, topPad: topPad, bottomPad: bottomPad)
+            .opacity(store.isChromeVisible && !store.isSearchMode ? 1 : 0)
+            .animation(.easeInOut(duration: 0.30), value: store.isChromeVisible)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var pageBody: some View {
         let theme = store.themeSpec
         let outerBg = isBook ? theme.edgeBackground : theme.background
         let pageCardColor = theme.pageSurface(isBookLayout: isBook)
@@ -225,15 +424,12 @@ public struct VerseByVerseView: View {
                                 )
 
                                 // Reference frosted top & bottom scroll-edge gradient scrim behind floating chrome
-                                readingListEdgeScrim(
+                                edgeScrim(
                                     pageCardColor: pageCardColor,
                                     isDark: theme.isDark,
                                     topPad: scrollTopPadding,
                                     bottomPad: scrollBottomPadding
                                 )
-                                .opacity(store.isChromeVisible && !store.isSearchMode ? 1 : 0)
-                                .animation(.easeInOut(duration: 0.30), value: store.isChromeVisible)
-                                .allowsHitTesting(false)
                             }
                         }
                         .clipShape(
@@ -272,15 +468,12 @@ public struct VerseByVerseView: View {
                             bottomPad: scrollBottomPadding
                         )
 
-                        readingListEdgeScrim(
+                        edgeScrim(
                             pageCardColor: pageCardColor,
                             isDark: theme.isDark,
                             topPad: scrollTopPadding,
                             bottomPad: scrollBottomPadding
                         )
-                        .opacity(store.isChromeVisible && !store.isSearchMode ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.30), value: store.isChromeVisible)
-                        .allowsHitTesting(false)
                     }
                     .background(pageCardColor.ignoresSafeArea())
                 }
@@ -347,7 +540,7 @@ public struct VerseByVerseView: View {
                 // Use eager `VStack` instead of `LazyVStack` because each Mushaf page contains
                 // at most ~35 verses (median ~10): `LazyVStack` with `UIViewRepresentable` Arabic
                 // rows can under-estimate `contentSize` on live Classic -> List switch and clamp
-                // scrolling before reaching bottom verses & the bottom Next Page bar (`RE-12`).
+                // scrolling before reaching bottom verses & the page number (`RE-12`).
                 VStack(spacing: 0) {
                     Color.clear
                         .frame(height: 0)
@@ -373,35 +566,17 @@ public struct VerseByVerseView: View {
                     .animation(.easeInOut(duration: 0.22), value: isFloatingChromeShown)
                     .allowsHitTesting(false)
 
-                    // Top page-turn navigation bar so List / Verse-by-Verse readers can seamlessly
-                    // navigate backwards/forwards across all 604 pages without a single-page trap (`D3-04`).
-                    if store.currentPage > 1 {
-                        listPageNavigationBar(theme: theme, proxy: proxy, position: "top")
-                            .padding(.bottom, 8)
+                    ForEach(pageRows) { row in
+                        listRow(row, on: page, contentItemWidth: contentItemWidth)
+                            .id(row.id)
                     }
 
-                    ForEach(store.verseByVerseItems) { row in
-                        VStack(spacing: 0) {
-                            if row.isSurahStart {
-                                surahHeaderSection(
-                                    surahId: row.verseKey.surah,
-                                    width: contentItemWidth,
-                                    showBismillah: row.showBismillah,
-                                    basmalaText: row.basmalaText
-                                )
-                            }
-                            if row.isUnnumberedBasmala {
-                                unnumberedBasmalaRow(row: row, availableWidth: max(120, contentItemWidth - BayaanScale.ms(8) * 2))
-                            } else {
-                                verseRow(row: row, availableWidth: max(120, contentItemWidth - BayaanScale.ms(8) * 2))
-                            }
-                        }
-                        .id(row.id)
-                    }
-
-                    // Bottom Previous / Page N / Next navigation controls (`D3-04`)
-                    listPageNavigationBar(theme: theme, proxy: proxy, position: "bottom")
-                        .padding(.top, 14)
+                    // Bottom page number (`ReadingPageView.tsx` `styles.pageNumber`)
+                    Text(localizedDigits("\(page)"))
+                        .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.top, 12)
+                        .accessibilityIdentifier("reading_list_page_number")
                 }
                 .padding(.horizontal, horizontalPad)
             }
@@ -417,11 +592,6 @@ public struct VerseByVerseView: View {
             .onAppear {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
-            .onChange(of: store.currentPage) { _, _ in
-                if store.searchHighlightedVerse == nil && store.activePlayingVerse == nil {
-                    proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
-                }
-            }
             .onChange(of: store.activePlayingVerse) { _, nextKey in
                 scrollToTargetIfLoaded(nextKey, using: proxy)
             }
@@ -431,139 +601,44 @@ public struct VerseByVerseView: View {
             .onChange(of: store.searchHighlightNonce) { _, _ in
                 scrollToTargetIfLoaded(store.searchHighlightedVerse, using: proxy)
             }
-            .onChange(of: store.verseByVerseItems.map(\.id)) { _, _ in
+            .onChange(of: pageRows.map(\.id)) { _, _ in
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
         }
     }
 
-    @ViewBuilder
-    private func listPageNavigationBar(
-        theme: MushafReadingThemeSpec,
-        proxy: ScrollViewProxy,
-        position: String
+    private func listRow(
+        _ row: VerseByVerseRowItem,
+        on page: UInt16,
+        contentItemWidth: CGFloat
     ) -> some View {
-        let canGoPrev = store.currentPage > 1
-        let canGoNext = store.currentPage < store.totalPages
-        let prevLabel = t("common:keyboard.previousPage", fallbackEn: "Previous Page", fallbackAr: "الصفحة السابقة")
-        let nextLabel = t("common:keyboard.nextPage", fallbackEn: "Next Page", fallbackAr: "الصفحة التالية")
-        let pageDigits = localizedDigits("\(store.currentPage)")
-        let totalDigits = localizedDigits("\(store.totalPages)")
-
-        HStack(spacing: 12) {
-            Button {
-                guard canGoPrev else { return }
-                let target = max(1, store.currentPage - 1)
-                store.onPageSettled(target)
-                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: isRTL ? "chevron.right" : "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(prevLabel)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(canGoPrev ? theme.text : theme.textSecondary.opacity(0.35))
-                .padding(.horizontal, BayaanScale.ms(12))
-                .padding(.vertical, BayaanScale.vs(7))
-                .background(
-                    theme.text.opacity(canGoPrev ? 0.06 : 0.025),
-                    in: Capsule(style: .continuous)
+        let rowWidth = max(120, contentItemWidth - BayaanScale.ms(8) * 2)
+        return VStack(spacing: 0) {
+            if row.isSurahStart {
+                surahHeaderSection(
+                    surahId: row.verseKey.surah,
+                    pageNumber: page,
+                    width: contentItemWidth,
+                    showBismillah: row.showBismillah,
+                    basmalaText: row.basmalaText
                 )
             }
-            .buttonStyle(.plain)
-            .disabled(!canGoPrev)
-            .accessibilityIdentifier("reading_list_\(position)_prev_page")
-
-            Spacer(minLength: 4)
-
-            Text("\(pageDigits) / \(totalDigits)")
-                .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-                .accessibilityIdentifier("reading_list_\(position)_page_indicator")
-
-            Spacer(minLength: 4)
-
-            Button {
-                guard canGoNext else { return }
-                let target = min(store.totalPages, store.currentPage + 1)
-                store.onPageSettled(target)
-                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(nextLabel)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
-                        .lineLimit(1)
-                    Image(systemName: isRTL ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(canGoNext ? theme.text : theme.textSecondary.opacity(0.35))
-                .padding(.horizontal, BayaanScale.ms(12))
-                .padding(.vertical, BayaanScale.vs(7))
-                .background(
-                    theme.text.opacity(canGoNext ? 0.06 : 0.025),
-                    in: Capsule(style: .continuous)
-                )
+            if row.isUnnumberedBasmala {
+                unnumberedBasmalaRow(row: row, availableWidth: rowWidth)
+            } else {
+                verseRow(row: row, availableWidth: rowWidth)
             }
-            .buttonStyle(.plain)
-            .disabled(!canGoNext)
-            .accessibilityIdentifier("reading_list_\(position)_next_page")
         }
-        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-        .padding(.horizontal, 4)
-    }
-
-    /// Non-breaking joiner gluing the ayah-end rosette (`U+06DD` + digits) to the final word so
-    /// CoreText / SwiftUI line breaking never strands the medallion alone on a blank trailing line.
-    nonisolated public static let ayahMedallionJoiner: String = "\u{00A0}\u{2060}"
-
-    /// Joins Arabic verse words with ordinary spaces and glues any ayah-end medallion to the final
-    /// word using `ayahMedallionJoiner` (`\u{00A0}\u{2060}`).
-    nonisolated public static func joinedArabicVerseText(
-        words: [String],
-        ayahMedallionText: String?
-    ) -> String {
-        let body = words.joined(separator: " ")
-        guard let medallion = ayahMedallionText, !medallion.isEmpty else { return body }
-        return body.isEmpty ? medallion : "\(body)\(ayahMedallionJoiner)\(medallion)"
-    }
-
-    /// Matches Mushaf typography (`shaper.rs:1727`, `decorations.rs:579`, `SkiaLine.tsx:138`):
-    /// Pages 1–2 (Al-Fatihah and Al-Baqarah) render a compact natural centered Basmalah rather
-    /// than the wide kashida-stretched `basm=1` calligraphic form used on Surahs 3–114.
-    nonisolated public static func shouldUseBasmOpentypeFeature(pageNumber: UInt16, surahId: UInt16) -> Bool {
-        pageNumber > 2 && surahId != 2
-    }
-
-    /// Resolves the Reading List row identifier matching `verseKey` (including merged Rewayah units
-    /// whose `hafsKeys` contain `verseKey`, while excluding the unnumbered Fatiha Basmala `1:0`).
-    nonisolated public static func targetRowId(
-        for verseKey: VerseKey,
-        in rows: [VerseByVerseRowItem]
-    ) -> String? {
-        if let exact = rows.first(where: {
-            !$0.isUnnumberedBasmala && ($0.id == verseKey.keyString || $0.verseKey == verseKey)
-        }) {
-            return exact.id
-        }
-        if let merged = rows.first(where: {
-            !$0.isUnnumberedBasmala && $0.hafsKeys.contains(verseKey)
-        }) {
-            return merged.id
-        }
-        return nil
     }
 
     private func scrollToTargetIfLoaded(_ target: VerseKey?, using proxy: ScrollViewProxy) {
         guard let target,
-              let rowId = Self.targetRowId(for: target, in: store.verseByVerseItems)
+              let rowId = VerseByVerseView.targetRowId(for: target, in: pageRows)
         else { return }
         // When targeting the page's very first row (e.g. QuickJump `2:1` on Al-Baqarah), anchor cleanly
         // at the top of the page above the metadata row & Surah Header so the header is never clipped
         // behind the top floating nav bar (`[F-12]`).
-        if rowId == store.verseByVerseItems.first?.id {
+        if rowId == pageRows.first?.id {
             proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
             return
         }
@@ -577,6 +652,7 @@ public struct VerseByVerseView: View {
     @ViewBuilder
     private func surahHeaderSection(
         surahId: UInt16,
+        pageNumber: UInt16,
         width: CGFloat,
         showBismillah: Bool,
         basmalaText: String?
@@ -608,8 +684,8 @@ public struct VerseByVerseView: View {
                     width: width,
                     textColor: theme.text,
                     arabicTextWeight: store.arabicTextWeight,
-                    useBasmFeature: Self.shouldUseBasmOpentypeFeature(
-                        pageNumber: store.currentPage,
+                    useBasmFeature: VerseByVerseView.shouldUseBasmOpentypeFeature(
+                        pageNumber: pageNumber,
                         surahId: surahId
                     )
                 )
@@ -726,6 +802,19 @@ public struct VerseByVerseView: View {
         .accessibilityIdentifier("reading_list_unnumbered_basmala")
     }
 
+    /// Word study of a word in `row`, naming the row's own verse: Warsh 1:6 and 1:7 are both parts of Hafs 1:7.
+    private func openWordStudy(verseKey: VerseKey, wordPosition: UInt16, in row: VerseByVerseRowItem) {
+        store.selectedHit = SelectedVerseHit(
+            verseKey: verseKey,
+            wordPosition: wordPosition,
+            initialScreen: .words,
+            wordStudyOnly: false,
+            unitKeys: row.unitKey.map { [$0] } ?? [],
+            hafsKeys: row.hafsKeys,
+            rangeLabel: row.displayVerseLabel
+        )
+    }
+
     // MARK: - Flat Borderless Verse Row (`VerseItem.tsx` 1:1)
 
     @ViewBuilder
@@ -737,11 +826,12 @@ public struct VerseByVerseView: View {
         // Do not paint a transient 3.5s search-flash grey box over the opening ayah of a surah at the
         // very top of the page (eliminates `int_04` `t=1.3s` timer-expiry repaint pop-in while preserving
         // mid-page search result highlighting).
-        let isOpeningSurahStart = row.isSurahStart && row.id == store.verseByVerseItems.first?.id
+        let isOpeningSurahStart = fixedPage != nil && row.isSurahStart && row.id == pageRows.first?.id
         let isSearchFlash = row.verseKey == store.searchHighlightedVerse && !isOpeningSurahStart
         let isBookmarked = store.bookmarkedVerses.contains(row.verseKey)
-        let isThemeZebra = store.showThemes
-            && (store.pageThemeZebraVerseKeys[store.currentPage]?.contains(row.verseKey) ?? false)
+        // The continuous list shows no themes (RN `ContinuousListView.tsx`).
+        let isThemeZebra = store.showThemes && fixedPage != nil
+            && (loader.pages[page]?.shadedThemeVerses.contains(row.verseKey) ?? false)
         let hasNote = store.notedVerses.contains(row.verseKey)
         let highlight = store.highlightsByVerse[row.verseKey]
 
@@ -858,12 +948,7 @@ public struct VerseByVerseView: View {
                     #if os(iOS)
                     BayaanHaptics.impact(.medium)
                     #endif
-                    store.openWordStudyFromReadingList(
-                        verseKey: verseKey,
-                        wordPosition: position,
-                        isUnnumberedBasmala: false,
-                        rewayahUnitKeys: unitKeys
-                    )
+                    openWordStudy(verseKey: verseKey, wordPosition: position, in: row)
                 },
                 onLongPressRow: {
                     #if os(iOS)
@@ -916,12 +1001,7 @@ public struct VerseByVerseView: View {
                             store.toggleImmersive()
                         },
                         onWordPress: { tapped in
-                            store.openWordStudyFromReadingList(
-                                verseKey: tapped.verseKey,
-                                wordPosition: tapped.position,
-                                isUnnumberedBasmala: false,
-                                rewayahUnitKeys: unitKeys
-                            )
+                            openWordStudy(verseKey: tapped.verseKey, wordPosition: tapped.position, in: row)
                         }
                     )
                 }

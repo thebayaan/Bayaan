@@ -821,7 +821,7 @@ public struct QuickJumpSheetView: View {
             if !rootResult.lemmas.isEmpty {
                 QuranRootLemmaChipsView(
                     lemmas: rootResult.lemmas,
-                    totalAyahs: rootResult.root.ayahs,
+                    totalWords: rootResult.root.words,
                     selectedLemmaId: $selectedLemmaId,
                     engine: engine
                 )
