@@ -4,6 +4,9 @@
 //! - Bundled `wbw-en.db` (opened read-only) supplies canonical word rows (`id`, `text_uthmani`,
 //!   `text_indopak`, English `translation`, `transliteration`, and `audio_url`), including fixes
 //!   for the 3 known upstream `U+FFFD` transliteration glitches (`2:57:10`, `5:2:20`, `24:18:6`).
+//! - 55 of its `text_uthmani` words lost a letter to `U+FFFD`. RN never draws that column: it
+//!   draws the mushaf's own DigitalKhatt words. Here a damaged word is read from the same
+//!   place of `digital-khatt-v2.db`; without that database it is `None`, never damaged text.
 //! - Optional full language packs (`wbw-<lang>.db`, read-only) and per-surah on-demand cache
 //!   overlays (`wbw-cache-<lang>.db`, WAL read-write) override `translation` by `(verse_key, position)`
 //!   without altering Arabic text, transliteration, audio URLs, or word numbering.
@@ -58,6 +61,8 @@ pub struct WbwCachedTranslation {
 
 struct WbwInner {
     base_conn: Connection,
+    /// `digital-khatt-v2.db`, the source of words that `base_conn` holds damaged.
+    mushaf_conn: Option<Connection>,
     full_packs: HashMap<String, Connection>,
     cache_overlays: HashMap<String, Connection>,
     base_cache: LruCache<VerseKey, Vec<WbwWord>>,
@@ -75,17 +80,28 @@ const _: fn() = || {
 };
 
 impl WbwDb {
-    /// Opens bundled `wbw-en.db` in strict read-only mode.
-    pub fn open(base_wbw_path: impl AsRef<Path>) -> BayaanResult<Self> {
+    /// Opens bundled `wbw-en.db` in strict read-only mode, with `digital-khatt-v2.db` as the
+    /// source of the Arabic words that `wbw-en.db` holds damaged.
+    pub fn open(
+        base_wbw_path: impl AsRef<Path>,
+        mushaf_words_path: Option<&Path>,
+    ) -> BayaanResult<Self> {
         let conn = open_read_only(base_wbw_path)?;
-        Ok(Self::from_connection(conn))
+        let mushaf_conn = mushaf_words_path.map(open_read_only).transpose()?;
+        Ok(Self::from_connections(conn, mushaf_conn))
     }
 
     /// Wraps an already-open base `wbw-en.db` connection (for synthetic tests).
     pub fn from_connection(base_conn: Connection) -> Self {
+        Self::from_connections(base_conn, None)
+    }
+
+    /// Wraps already-open `wbw-en.db` and `digital-khatt-v2.db` connections.
+    pub fn from_connections(base_conn: Connection, mushaf_conn: Option<Connection>) -> Self {
         Self {
             inner: Mutex::new(WbwInner {
                 base_conn,
+                mushaf_conn,
                 full_packs: HashMap::new(),
                 cache_overlays: HashMap::new(),
                 base_cache: LruCache::new(nonzero_cap(WBW_CACHE_CAP)),
@@ -556,6 +572,13 @@ fn load_base_verse(inner: &mut WbwInner, verse_key: VerseKey) -> BayaanResult<Ve
             let clean_translit = readable_non_empty(transliteration.as_deref())
                 .or_else(|| transliteration_fix(verse_key, position).map(str::to_owned));
             let audio_url = word_audio_url(verse_key.surah, verse_key.ayah, position).ok();
+            let text_uthmani = match text_uthmani {
+                Some(text) if text.contains('\u{FFFD}') => {
+                    mushaf_word(inner.mushaf_conn.as_ref(), verse_key, position)?
+                }
+                other => other,
+            };
+            let text_indopak = text_indopak.filter(|text| !text.contains('\u{FFFD}'));
 
             words.push(WbwWord {
                 id: i64_to_u32(id_i, "words.id")?,
@@ -572,6 +595,37 @@ fn load_base_verse(inner: &mut WbwInner, verse_key: VerseKey) -> BayaanResult<Ve
 
     inner.base_cache.put(verse_key, words.clone());
     Ok(words)
+}
+
+/// The mushaf's own word at WBW `position` of `verse_key`, or `None` when there is no
+/// `digital-khatt-v2.db` or the word there is not usable.
+///
+/// The two sources number words alike except in 2:181, 8:6 and 13:37, where DigitalKhatt
+/// writes one WBW word as two slots; none of the damaged words is in those verses.
+fn mushaf_word(
+    mushaf_conn: Option<&Connection>,
+    verse_key: VerseKey,
+    position: u16,
+) -> BayaanResult<Option<String>> {
+    if matches!(
+        (verse_key.surah, verse_key.ayah),
+        (2, 181) | (8, 6) | (13, 37)
+    ) {
+        return Ok(None);
+    }
+    let Some(conn) = mushaf_conn else {
+        return Ok(None);
+    };
+    let text: Option<String> = conn
+        .query_row(
+            "SELECT text FROM words WHERE surah = ?1 AND ayah = ?2 AND word = ?3",
+            [verse_key.surah, verse_key.ayah, position].map(i64::from),
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite_err)?;
+    // U+06DD opens the verse-end marker slot, which is not a word.
+    Ok(readable_non_empty(text.as_deref()).filter(|word| !word.starts_with('\u{06DD}')))
 }
 
 fn is_chapter_cached_conn(conn: &Connection, surah: u16) -> BayaanResult<bool> {

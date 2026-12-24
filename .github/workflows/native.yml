@@ -21,10 +21,10 @@ on:
 permissions:
   contents: read
 
-# Pushes each get their own run, so a later push never hides an earlier failure.
+# A push waits for the run in progress, and only the newest waiting push is kept.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: never
@@ -36,6 +36,10 @@ jobs:
   changes:
     name: Changed parts
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       android: ${{ steps.scope.outputs.android }}
@@ -49,12 +53,20 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           files=
           if [ "$EVENT" = pull_request ]; then
             files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') || files=
-          elif [ "$EVENT" = push ] && [ "${BEFORE//0/}" != "" ]; then
-            files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq '.files[].filename') || files=
+          elif [ "$EVENT" = push ]; then
+            # Compare with the last commit this workflow finished on, not with the
+            # previous push: a waiting run may have been dropped for a newer one.
+            base=$(gh api "repos/$REPO/actions/workflows/native.yml/runs?branch=$BRANCH&per_page=50" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // empty') || base=
+            [ -n "$base" ] || base=${BEFORE//0000000000000000000000000000000000000000/}
+            if [ -n "$base" ]; then
+              files=$(gh api "repos/$REPO/compare/$base...$AFTER" --jq '.files[].filename') || files=
+            fi
           fi
           # Unknown or very long lists (the API stops at 300 files) run everything.
           count=$(printf '%s\n' "$files" | grep -c . || true)
@@ -161,6 +173,10 @@ jobs:
           ./scripts/sync-assets.sh
           cargo build -p bayaan-ffi
 
+      # The JNI and snapshot tests read the real databases, fonts and locales.
+      - name: Bundled assets
+        run: ./scripts/stage-android-assets.sh --profile phone
+
       - name: Unit tests
         working-directory: native/android
         run: ./gradlew testDebugUnitTest --no-daemon --continue -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
@@ -212,6 +228,10 @@ jobs:
           rustup default stable
           ./scripts/sync-assets.sh
           CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
+
+      # The live tests read the real databases, licenses and asset manifest.
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile phone
 
       - name: Swift tests
         working-directory: native/ios
@@ -265,10 +285,25 @@ jobs:
           rustup target add aarch64-apple-ios-sim
           CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
 
-      - name: ONNX Runtime and bundled assets
+      # Release builds use the pinned pod archive. Its download host sometimes
+      # serves a certificate for another domain; this job only compiles, so it
+      # falls back to the same ONNX Runtime version from Microsoft's NuGet
+      # package, pinned by its own hash.
+      - name: ONNX Runtime
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
         run: |
-          ./scripts/stage-ios-ort.sh
-          ./scripts/stage-ios-assets.sh --profile minimal
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile minimal
 
       - name: Generate the Xcode project
         working-directory: native/ios

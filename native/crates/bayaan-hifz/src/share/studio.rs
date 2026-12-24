@@ -861,6 +861,27 @@ pub fn format_quran_text_citation(
     }
 }
 
+/// Joins consecutive verse texts (`rewayahVerseText.ts` `joinVerseTexts`). A line break follows a
+/// verse that ends with its number. Without one, the rewayah reads on into the next Hafs verse, so
+/// the text continues on the same line.
+pub fn join_verse_texts(verse_texts: &[String]) -> String {
+    let mut out = String::new();
+    for text in verse_texts.iter().map(|t| t.trim()) {
+        if text.is_empty() {
+            continue;
+        }
+        if let Some(last) = out.chars().next_back() {
+            out.push(if is_arabic_indic_digit(last) {
+                '\n'
+            } else {
+                ' '
+            });
+        }
+        out.push_str(text);
+    }
+    out
+}
+
 /// Formats the complete Share-as-Text payload (`ShareContent.tsx:219-273`):
 /// `[joined_verses, translation?, "-- " + citation].join("\n\n")`.
 pub fn format_share_as_text_message(
@@ -871,12 +892,7 @@ pub fn format_share_as_text_message(
     rewayah_short_label: Option<&str>,
 ) -> String {
     let mut parts: Vec<String> = Vec::with_capacity(3);
-    let joined_verses = verse_texts
-        .iter()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let joined_verses = join_verse_texts(verse_texts);
     if !joined_verses.is_empty() {
         parts.push(joined_verses);
     }
@@ -1107,5 +1123,23 @@ mod tests {
             ),
             "ٱللَّهُ لَآ إِلَـٰهَ إِلَّا هُوَ\n\nAllah — there is no deity except Him.\n\n-- Quran 2:255"
         );
+        // @ai-start
+        // One numbered verse per line; a verse without its own end reads on into the next.
+        assert_eq!(
+            format_share_as_text_message(
+                &[
+                    "أ \u{06DD}١".into(),
+                    "ب".into(),
+                    String::new(),
+                    "ج \u{06DD}٢".into()
+                ],
+                None,
+                "4:1-3",
+                Some("warsh"),
+                Some("Warsh"),
+            ),
+            "أ \u{06DD}١\nب ج \u{06DD}٢\n\n-- Quran 4:1-3 \u{00B7} Warsh"
+        );
+        // @ai-end
     }
 }

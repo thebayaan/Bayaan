@@ -31,6 +31,8 @@ if [[ ! -d "${RN_DIR}" ]]; then
   echo "Set BAYAAN_RN_DIR to your local Bayaan origin/develop checkout." >&2
   exit 1
 fi
+# The links live in assets-linked/<sub>/, so a relative source would dangle there.
+RN_DIR="$(cd -- "${RN_DIR}" >/dev/null && pwd)"
 
 mkdir -p \
   "${OUT_DIR}/db" \
