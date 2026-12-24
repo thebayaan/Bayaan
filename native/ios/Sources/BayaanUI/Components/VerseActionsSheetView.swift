@@ -54,6 +54,8 @@ public struct VerseActionsSheetView: View {
     public let onOpenVerseWords: ((VerseKey, [UInt32]) -> Void)?
 
     @State var store: VerseStudyStore
+    /// Puts the cursor in the note, which raises the keyboard (`autoFocus`).
+    @FocusState var isNoteFocused: Bool
     /// The reader's mushaf font for the verse preview; read once, because it asks the engine.
     @State private var previewRenderer: MushafRenderer = .dkV1
     /// The reader's divine-name colour; `nil` when the highlight is off.

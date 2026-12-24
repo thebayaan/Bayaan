@@ -59,6 +59,7 @@ extension VerseActionsSheetView {
                         BayaanIconView(.play, size: BayaanScale.ms(18), color: themeSpec.text)
                     }
                 ) {
+                    lightTap()
                     let start = store.selectionStartVerse
                     let end: VerseKey? = store.isRange && store.selectionEndVerse != start
                         ? store.selectionEndVerse
@@ -78,6 +79,7 @@ extension VerseActionsSheetView {
                         BayaanIconView(.repeat, size: BayaanScale.ms(24), color: themeSpec.text)
                     }
                 ) {
+                    lightTap()
                     let start = store.selectionStartVerse
                     let end = store.selectionEndVerse
                     if let onRepeatRange {
@@ -108,33 +110,12 @@ extension VerseActionsSheetView {
                         )
                     }
                 ) {
+                    lightTap()
                     store.toggleBookmark(pageNumber: selectionPageNumber)
                     dismiss()
                 }
                 cardDivider
-                menuRow(
-                    label: tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
-                    identifier: "verse_action_highlight",
-                    iconView: {
-                        BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
-                    },
-                    trailingView: {
-                        if let active = store.activeHighlight {
-                            Circle()
-                                .fill(activeHighlightSwatchColor(for: active.colorHex))
-                                .frame(width: BayaanScale.ms(14), height: BayaanScale.ms(14))
-                                .overlay(
-                                    Circle().strokeBorder(
-                                        themeSpec.text.opacity(themeSpec.isDark ? 0.35 : 0.28),
-                                        lineWidth: 1.25
-                                    )
-                                )
-                                .accessibilityHidden(true)
-                        }
-                    }
-                ) {
-                    store.openScreen(.highlight)
-                }
+                highlightRow
                 cardDivider
                 menuRow(
                     label: tr("sheets:verseActions.addNote", en: "Add Note", ar: "إضافة ملاحظة"),
@@ -251,6 +232,7 @@ extension VerseActionsSheetView {
                         BayaanIconView(.share, size: BayaanScale.ms(18), color: themeSpec.text)
                     }
                 ) {
+                    lightTap()
                     store.openScreen(.share)
                 }
             }
@@ -273,37 +255,37 @@ extension VerseActionsSheetView {
         )
     }
 
-    private func activeHighlightSwatchColor(for colorHex: String) -> Color {
-        let cleaned = colorHex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let match = BayaanHighlightPalette.swatches.first(where: {
-            $0.hex.caseInsensitiveCompare(cleaned) == .orderedSame
-                || $0.key.caseInsensitiveCompare(cleaned) == .orderedSame
-        }) {
-            return match.swatchColor
+    private var highlightRow: some View {
+        let isHighlighted = store.activeHighlight != nil
+        return menuRow(
+            label: isHighlighted
+                ? tr("sheets:highlight.remove", en: "Remove Highlight", ar: "إزالة التظليل")
+                : tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
+            identifier: "verse_action_highlight",
+            iconView: { highlightRowIcon }
+        ) {
+            if isHighlighted {
+                lightTap()
+            }
+            if store.removeHighlightOrChooseColor() {
+                dismiss()
+            }
         }
-        return Color(hexString: cleaned) ?? BayaanHighlightPalette.swatches[0].swatchColor
+    }
+
+    @ViewBuilder
+    private var highlightRowIcon: some View {
+        if store.activeHighlight != nil {
+            BayaanSheetVectorIcon(.featherMinusCircle, size: BayaanScale.ms(18), color: themeSpec.text)
+        } else {
+            BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
+        }
     }
 
     private func menuRow<IconView: View>(
         label: String,
         identifier: String? = nil,
         @ViewBuilder iconView: () -> IconView,
-        action: @escaping () -> Void
-    ) -> some View {
-        menuRow(
-            label: label,
-            identifier: identifier,
-            iconView: iconView,
-            trailingView: { EmptyView() },
-            action: action
-        )
-    }
-
-    private func menuRow<IconView: View, TrailingView: View>(
-        label: String,
-        identifier: String? = nil,
-        @ViewBuilder iconView: () -> IconView,
-        @ViewBuilder trailingView: () -> TrailingView,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -314,7 +296,6 @@ extension VerseActionsSheetView {
                     .foregroundStyle(themeSpec.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                trailingView()
             }
             .padding(.horizontal, BayaanScale.ms(14))
             .padding(.vertical, BayaanScale.ms(11))
@@ -325,11 +306,16 @@ extension VerseActionsSheetView {
         .accessibilityIdentifier(identifier ?? label)
     }
 
-    /// Copy puts the verses, their translation and the reference on the clipboard and closes the sheet.
-    func copyAndClose() {
+    /// The tap of Play, Repeat, Bookmark, Remove Highlight, Copy and Share (`lightHaptics`).
+    private func lightTap() {
         #if os(iOS)
         BayaanHaptics.impact(.light)
         #endif
+    }
+
+    /// Copy puts the verses, their translation and the reference on the clipboard and closes the sheet.
+    func copyAndClose() {
+        lightTap()
         copyToClipboard(store.formatForClipboard(preset: .bothWithCitation, language: uiLanguage))
         dismiss()
     }
