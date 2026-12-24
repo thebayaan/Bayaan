@@ -23,6 +23,7 @@ use crate::decorations::{
     format_localized_number, is_sajdah_verse, sajdah_for_verse, surah_banner_for_surah,
 };
 use crate::justify::PageGeometry;
+use crate::metadata::{hizb_for_page, juz_for_page, rub_for_page};
 use crate::rewayah_overlays::{RewayahBasmalaOverlay, is_unnumbered_fatiha_basmala};
 use crate::shaper::BASMALLAH_TEXT;
 use crate::tajweed::{
@@ -353,16 +354,12 @@ pub fn project_page_verses_with_units(
     let mut row_order: Vec<String> = Vec::new();
     let mut row_specs: HashMap<String, VerseRowSpec> = HashMap::new();
     let mut words_by_row: HashMap<String, Vec<&MushafWord>> = HashMap::new();
-    let mut first_hafs_verse: Option<VerseKey> = None;
 
     for line in &layout.lines {
         if line.line_type != MushafLineType::Ayah {
             continue;
         }
         for word in &line.words {
-            if first_hafs_verse.is_none() {
-                first_hafs_verse = Some(word.verse_key);
-            }
             let spec = resolve_word_row_spec(layout.rewayah, word, units_index);
             let key = spec.row_key.clone();
             if !words_by_row.contains_key(&key) {
@@ -421,11 +418,11 @@ pub fn project_page_verses_with_units(
 
     let juz_number = layout
         .juz_number
-        .or_else(|| first_hafs_verse.and_then(|v| juz_for_verse(v).ok()));
+        .or_else(|| juz_for_page(layout.page_number));
     let hizb_number = layout
         .hizb_number
-        .or_else(|| first_hafs_verse.and_then(|v| hizb_for_verse(v).ok()));
-    let rub_number = first_hafs_verse.and_then(|v| rub_for_verse(v).ok());
+        .or_else(|| hizb_for_page(layout.page_number));
+    let rub_number = rub_for_page(layout.page_number);
 
     ReadingPageProjection {
         page_number: layout.page_number,

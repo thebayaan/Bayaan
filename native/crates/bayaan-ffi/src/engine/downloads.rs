@@ -163,6 +163,7 @@ impl BayaanEngine {
         docs_dir: String,
     ) -> Result<DownloadPlan, BayaanError> {
         self.ensure_reciters()?;
+        let rewayat_id = rewayat_id.filter(|id| !id.trim().is_empty());
         let (canonical_id, stream_id, server_url) = {
             let guard = read_lock(&self.reciters, "reciters")?;
             let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
@@ -182,11 +183,7 @@ impl BayaanEngine {
                     .find(|rw| rw.id == *rw_id || rw.slug == *rw_id)
                     .or_else(|| reciter.rewayat.first())
             } else {
-                reciter
-                    .rewayat
-                    .iter()
-                    .find(|rw| rw.has_surah(surah))
-                    .or_else(|| reciter.rewayat.first())
+                reciter.rewayah_for_surah(surah)
             }
             .ok_or_else(|| BayaanError::NotFound {
                 entity: "rewayah_stream".to_owned(),

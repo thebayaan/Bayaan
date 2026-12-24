@@ -106,7 +106,7 @@ fun QcfPageCanvas(
     allahNameHighlightEnabled: Boolean,
     allahNameColor: Color?,
     annotations: MushafPageAnnotations,
-    activePlayingVerse: VerseKey?,
+    activePlayingVerses: Set<VerseKey>,
     searchHighlightedVerse: VerseKey?,
     searchHighlightedWordPosition: Int?,
     arabicTextWeight: MushafTextWeight,
@@ -520,7 +520,7 @@ fun QcfPageCanvas(
                             }
 
                             // Layer 2: Active playback verse band (uniform monochrome — no per-word karaoke box)
-                            if (activePlayingVerse != null) {
+                            if (activePlayingVerses.isNotEmpty()) {
                                 drawMergedQcfBands(
                                     canvas = canvas,
                                     words = words,
@@ -532,7 +532,7 @@ fun QcfPageCanvas(
                                     fillPaint = fillPaint,
                                     scratchRectF = scratchRectF,
                                 ) { w ->
-                                    if (w.verseKey == activePlayingVerse) activeVerseArgb else 0
+                                    if (w.verseKey in activePlayingVerses) activeVerseArgb else 0
                                 }
                             }
 

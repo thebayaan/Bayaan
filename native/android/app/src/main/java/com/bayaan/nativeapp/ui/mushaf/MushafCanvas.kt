@@ -99,7 +99,7 @@ fun MushafCanvas(
     showRewayahDiffs: Boolean,
     rewayahDiffs: FfiPageRewayahDiffs?,
     annotations: MushafPageAnnotations,
-    activePlayingVerse: VerseKey?,
+    activePlayingVerses: Set<VerseKey>,
     searchHighlightedVerse: VerseKey?,
     searchHighlightedWordPosition: Int?,
     arabicTextWeight: MushafTextWeight,
@@ -411,7 +411,7 @@ fun MushafCanvas(
 
                     // Layer 2: Active playback verse band (uniform monochrome text @ 10/12%;
                     // exact develop-ref SkiaPage.tsx parity — NO per-word karaoke box on Mushaf)
-                    if (activePlayingVerse != null) {
+                    if (activePlayingVerses.isNotEmpty()) {
                         drawMergedDkBands(
                             canvas = canvas,
                             words = words,
@@ -423,7 +423,7 @@ fun MushafCanvas(
                             fillPaint = fillPaint,
                             scratchRectF = scratchRectF,
                         ) { w ->
-                            if (w.verseKey == activePlayingVerse) activeVerseArgb else 0
+                            if (w.verseKey in activePlayingVerses) activeVerseArgb else 0
                         }
                     }
 

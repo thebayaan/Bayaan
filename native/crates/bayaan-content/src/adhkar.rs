@@ -1750,9 +1750,9 @@ impl AdhkarEngine {
     }
 
     /// Re-hydrates a persisted Adhkar playback session against the live catalog/saved list,
-    /// discarding expired or empty sessions, validating the current dhikr index, preserving
-    /// `position_sec`/`duration_sec`, and strictly coercing `status` to `Paused`
-    /// (`home_adhkar_contract_reference.json:1082`).
+    /// discarding expired or empty sessions and those whose current dhikr is no longer in the list
+    /// (`sessionPersistence.ts` `restoreNow`), preserving `position_sec`/`duration_sec`, and
+    /// strictly coercing `status` to `Paused` (`home_adhkar_contract_reference.json:1082`).
     pub fn restore_session(
         &self,
         session: AdhkarSessionState,
@@ -1776,44 +1776,23 @@ impl AdhkarEngine {
         if fresh_queue.items.is_empty() || fresh_queue.playable_count == 0 {
             return None;
         }
-        let prev_dhikr_id = session
+        let dhikr_id = &session.items.get(session.index)?.dhikr_id;
+        let index = fresh_queue
             .items
-            .get(session.index)
-            .map(|i| i.dhikr_id.as_str());
-        let fallback_index = if session.index < fresh_queue.items.len() {
-            Some(session.index)
-        } else {
-            fresh_queue.first_playable_index
-        };
-        let resolved_index = prev_dhikr_id
-            .and_then(|id| fresh_queue.items.iter().position(|i| i.dhikr_id == id))
-            .or(fallback_index)?;
-        let keep_position = prev_dhikr_id.is_some_and(|id| {
-            fresh_queue
-                .items
-                .get(resolved_index)
-                .is_some_and(|i| i.dhikr_id == id && i.playable)
-        });
+            .iter()
+            .position(|i| i.dhikr_id == *dhikr_id)?;
         let restored = AdhkarSessionState {
             list_id: fresh_queue.list_id,
             list_title: fresh_queue.list_title,
             items: fresh_queue.items,
-            index: resolved_index,
+            index,
             mode: session.mode,
             loop_single: session.loop_single,
             status: AdhkarPlaybackStatus::Paused,
             error: false,
             track_token: session.track_token.max(1),
-            position_sec: if keep_position {
-                session.position_sec.max(0.0)
-            } else {
-                0.0
-            },
-            duration_sec: if keep_position {
-                session.duration_sec
-            } else {
-                None
-            },
+            position_sec: session.position_sec.max(0.0),
+            duration_sec: session.duration_sec,
             last_active_at_ms: session.last_active_at_ms,
         };
         reduce_adhkar_session(
@@ -4297,5 +4276,161 @@ const TITLE_SHORTENINGS: &[(&str, &str)] = &[
     (
         "Invocation to be recited on the Day of Arafat",
         "Day of Arafat",
+    ),
+    (
+        "How to reply to a disbeliever if he says Salam to you",
+        "Responding to Salam",
+    ),
+    (
+        "What to say to the disbeliever if he sneezes and praises Allah",
+        "Others Sneezing",
+    ),
+    (
+        "Invocation for someone who tells you I love you for the sake of Allah",
+        "Love for Allah",
+    ),
+    (
+        "Invocation for someone who tells you: May Allah bless you",
+        "Receiving Blessing",
+    ),
+    (
+        "Invocation for someone who says: May Allah forgive you",
+        "Receiving Forgiveness",
+    ),
+    (
+        "Invocation for someone you have spoken ill to",
+        "After Backbiting",
+    ),
+    (
+        "Invocation for someone who offers you a share of his wealth",
+        "Offered Wealth",
+    ),
+    (
+        "How a Muslim should praise another Muslim",
+        "Praising Others",
+    ),
+    (
+        "What a Muslim should say when he is praised",
+        "Being Praised",
+    ),
+    (
+        "What to say if you see someone afflicted by misfortune",
+        "Seeing Misfortune",
+    ),
+    (
+        "What to say when you fear you may afflict something with the evil eye",
+        "Avoiding Evil Eye",
+    ),
+    (
+        "Types of goodness and good etiquette for community life",
+        "Community Etiquette",
+    ),
+    (
+        "What to say if something happens to please you or to displease you",
+        "Good or Bad News",
+    ),
+    (
+        "Invocation for when something you dislike happens, or for when you fail to achieve what you attempt to do",
+        "Disappointment",
+    ),
+    (
+        "Invocation for when you find something becoming difficult for you",
+        "Difficulty",
+    ),
+    (
+        "What to say when you are fasting and someone is rude to you",
+        "Rudeness While Fasting",
+    ),
+    (
+        "What to say if you fear people may harm you",
+        "Fear of Harm",
+    ),
+    (
+        "Invocations for if you are stricken by in your faith",
+        "Doubt in Faith",
+    ),
+    (
+        "Invocation for Allah's protection from the False Messiah",
+        "Against Dajjal",
+    ),
+    ("Invocation against evil portent", "Against Bad Omens"),
+    ("Invocation against an enemy", "Against Enemy"),
+    (
+        "Invocations against the oppression of rulers",
+        "Against Oppression",
+    ),
+    (
+        "Invocations for when you meet an adversary or a powerful ruler.",
+        "Meeting Adversary",
+    ),
+    (
+        "Invocation upon hearing a dog barking in the night",
+        "Dog Barking",
+    ),
+    (
+        "Invocation upon hearing the cock's crow or the bray of a donkey",
+        "Animals Calling",
+    ),
+    (
+        "How to seek Allah's protection for children",
+        "Protecting Children",
+    ),
+    (
+        "Invocation (upon receipt of the loan) for someone who lends you money",
+        "Receiving Loan",
+    ),
+    (
+        "The groom's supplication on the wedding night or when buying an animal",
+        "Wedding Night",
+    ),
+    (
+        "Invocation to be recited before intercourse",
+        "Before Intimacy",
+    ),
+    ("The reward for visiting the sick", "Reward of Visiting"),
+    ("Invocations of the terminal ill", "Terminal Illness"),
+    (
+        "What to encourage the dying person to say",
+        "For Dying Person",
+    ),
+    (
+        "Invocation for closing the eyes of the dead",
+        "Closing Eyes",
+    ),
+    (
+        "Invocations for a child in the Funeral prayer",
+        "Child Janazah",
+    ),
+    (
+        "Invocation to be recited when placing the dead in his grave",
+        "Placing in Grave",
+    ),
+    (
+        "Invocation to be recited after burying the dead",
+        "After Burial",
+    ),
+    (
+        "Saying Allahu Akbar when passing the Black Stone",
+        "At Black Stone",
+    ),
+    (
+        "Invocation to be recited between the Yemenite Corner and the Black Stone",
+        "Between Corners",
+    ),
+    (
+        "Invocation to be recited while standing at Safa and Marwah",
+        "Safa & Marwah",
+    ),
+    (
+        "Supplication to be recited at the sacred area of Muzdalifah",
+        "At Muzdalifah",
+    ),
+    (
+        "Saying Allahu Akbar while stoning the three pillars at Mina",
+        "Stoning Jamarat",
+    ),
+    (
+        "What to say when slaughtering or sacrificing an animal",
+        "Slaughtering",
     ),
 ];

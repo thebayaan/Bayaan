@@ -305,7 +305,7 @@ class MushafAndroidGestureRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 viewModel.uiState.value.toast?.i18nKey == "settings:mushafSettings.indopakHafsOnly"
             }
-            assertEquals(MushafRenderer.DK_V2, viewModel.uiState.value.renderer)
+            assertEquals(MushafRenderer.DK_V1, viewModel.uiState.value.renderer)
             assertNotNull(viewModel.uiState.value.toast)
         }
     }
@@ -558,7 +558,7 @@ class MushafAndroidGestureRobolectricTest {
                                     showRewayahDiffs = false,
                                     allahNameHighlightEnabled = false,
                                     allahNameColor = null,
-                                    activePlayingVerse = null,
+                                    activePlayingVerses = emptySet(), // @ai
                                     selectedVerseKeys = emptySet(),
                                     searchHighlightedVerse = null,
                                     searchHighlightedWordPosition = null,

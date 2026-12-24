@@ -1469,6 +1469,23 @@ impl TimingNumbering {
         binary_search_ayah(&self.entries_sorted, position_ms).copied()
     }
 
+    /// Last of the consecutive entries with the ayah number of the one at `position_ms`: a verse
+    /// recited twice in a row has two entries with its number, and it ends with the second.
+    pub(crate) fn verse_end_entry_at_position_ms(
+        &self,
+        position_ms: u64,
+    ) -> Option<RawAyahTimestamp> {
+        let ayah = self.entry_at_position_ms(position_ms)?.ayah_number;
+        let idx = self
+            .entries_sorted
+            .partition_point(|e| e.timestamp_from_ms <= position_ms);
+        self.entries_sorted[idx.saturating_sub(1)..]
+            .iter()
+            .take_while(|e| e.ayah_number == ayah)
+            .last()
+            .copied()
+    }
+
     /// True while `position_ms` is in the surah's Basmala intro before verse 1.
     pub fn is_in_basmala_intro(&self, position_ms: u64) -> bool {
         is_in_basmala_intro(&self.entries_sorted, position_ms, self.surah)

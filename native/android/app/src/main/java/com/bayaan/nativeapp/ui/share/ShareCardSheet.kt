@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,7 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.share.RewayahVerseText
 import com.bayaan.nativeapp.share.RustShareCardBridge
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.share.ShareAspect
@@ -443,15 +445,23 @@ fun InlineShareCardStudio(
         )
         if (localizedName == content.surahName) content else content.copy(surahName = localizedName)
     }
+    // Until hydration names another rewayah's own verses, the Hafs numbers of [content] stay hidden.
     var hydratedPair by remember(initialLocalizedContent, rewayah, rewayahShortLabel, planner) {
         mutableStateOf(
-            initialLocalizedContent to StudioShareCardInput.fromContent(
-                content = initialLocalizedContent,
-                rewayah = rewayah,
-                rewayahShortLabel = rewayahShortLabel,
-                planner = planner,
-            ),
+            if (rewayah != RewayahId.HAFS && initialLocalizedContent.verses.isEmpty() && resolvedEngine != null) {
+                StudioShareCardInput.unnumbered(initialLocalizedContent, rewayah, rewayahShortLabel)
+            } else {
+                initialLocalizedContent to StudioShareCardInput.fromContent(
+                    content = initialLocalizedContent,
+                    rewayah = rewayah,
+                    rewayahShortLabel = rewayahShortLabel,
+                    planner = planner,
+                )
+            },
         )
+    }
+    var isHydrated by remember(initialLocalizedContent, rewayah, rewayahShortLabel, planner) {
+        mutableStateOf(false)
     }
     val effectiveContent = hydratedPair.first
     val studioInput = hydratedPair.second
@@ -461,15 +471,20 @@ fun InlineShareCardStudio(
         effectiveContent.surahNumber,
         effectiveContent.ayahStart,
         effectiveContent.ayahEnd,
+        studioInput.verses.isEmpty(),
         bayaanStrings,
     ) {
-        formatLocalizedShareRef(
-            strings = bayaanStrings,
-            surahName = effectiveContent.surahName,
-            surahNumber = effectiveContent.surahNumber,
-            ayahStart = effectiveContent.ayahStart,
-            ayahEnd = effectiveContent.ayahEnd,
-        )
+        if (studioInput.verses.isEmpty()) {
+            effectiveContent.surahName.trim()
+        } else {
+            formatLocalizedShareRef(
+                strings = bayaanStrings,
+                surahName = effectiveContent.surahName,
+                surahNumber = effectiveContent.surahNumber,
+                ayahStart = effectiveContent.ayahStart,
+                ayahEnd = effectiveContent.ayahEnd,
+            )
+        }
     }
 
     val aspectThemeRowState = rememberLazyListState()
@@ -617,6 +632,7 @@ fun InlineShareCardStudio(
         try {
             withContext(Dispatchers.Main.immediate) {
                 hydratedPair = nextHydrated
+                isHydrated = true
                 previewBitmap = rendered
                 assignedToUi = true
                 failed = rendered == null
@@ -947,12 +963,12 @@ fun InlineShareCardStudio(
                 label = resolvedStrings.shareAsText,
                 icon = FeatherTypeIcon,
                 isPrimary = false,
-                enabled = !busy,
+                enabled = !busy && isHydrated && studioInput.verses.any { it.text.isNotBlank() },
                 busy = false,
                 onClick = {
                     val rewayahSlug = if (rewayah == RewayahId.HAFS) null else rewayah.canonicalSlug
                     val formatted = planner.formatAsTextMessage(
-                        verseTexts = studioInput.verses.map { it.text },
+                        verseTexts = listOf(RewayahVerseText.joinVerseTexts(studioInput.verses.map { it.text })),
                         translation = studioInput.translation,
                         verseRef = studioInput.verseRefText,
                         rewayahSlug = rewayahSlug,
@@ -974,7 +990,7 @@ fun InlineShareCardStudio(
                 label = resolvedStrings.shareLink,
                 icon = FeatherLinkIcon,
                 isPrimary = false,
-                enabled = !busy,
+                enabled = !busy && isHydrated && studioInput.verses.isNotEmpty(),
                 busy = false,
                 onClick = {
                     val rewayahSlug = if (rewayah == RewayahId.HAFS) null else rewayah.canonicalSlug
@@ -1204,7 +1220,7 @@ private fun ThemeSwatchPill(
 }
 
 @Composable
-private fun ShareToggleRow(
+internal fun ShareToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -1214,7 +1230,8 @@ private fun ShareToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1227,7 +1244,7 @@ private fun ShareToggleRow(
         )
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             modifier = Modifier.scale(0.8f),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,

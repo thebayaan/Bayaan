@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -54,13 +53,13 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.core.model.GharibEntry
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RasmKind
 import com.bayaan.nativeapp.core.model.RasmNote
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchHit
 import com.bayaan.nativeapp.core.model.SimilarVerseMatch
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.i18n.BayaanStrings
@@ -69,6 +68,7 @@ import com.bayaan.nativeapp.ui.mushaf.rememberArabicUiFontFamily
 
 private const val LONG_GHARIB_GLOSS_LIMIT = 400
 private const val INITIAL_PHRASE_MATCHES_VISIBLE = 10
+private const val INITIAL_SIMILAR_VERSES_VISIBLE = 20
 private const val ROOT_SEARCH_PAGE_SIZE = 30
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1079,19 +1079,21 @@ fun SimilarVersesStudyTab(
     matches: List<SimilarVerseMatch>,
     verseArabicPreviews: Map<VerseKey, String>,
     rewayah: RewayahId,
-    tajweedEnabled: Boolean,
     palette: StudyPalette,
     isLoading: Boolean = false,
+    rewayahShortLabel: String = rewayah.displayName,
+    textFailed: Boolean = false,
+    script: MushafScript = MushafScript.MADANI_1421,
+    allahNameColor: Color? = null,
+    findAllahNames: (String) -> List<IntRange> = { emptyList() },
+    onRetry: () -> Unit = {},
     onJumpToVerse: (VerseKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
     val filteredMatches = remember(matches, sourceVerseKey) {
         matches.filter { it.matchedVerseKey != sourceVerseKey }
-    }
-    var expandedKeys by remember(sourceVerseKey) {
-        mutableStateOf(filteredMatches.firstOrNull()?.let { setOf(it.matchedVerseKey) } ?: emptySet())
     }
     var showAll by remember(sourceVerseKey) { mutableStateOf(false) }
 
@@ -1110,12 +1112,14 @@ fun SimilarVersesStudyTab(
         return
     }
 
-    val visibleMatches = if (showAll) filteredMatches else filteredMatches.take(INITIAL_PHRASE_MATCHES_VISIBLE)
+    val visibleMatches = if (showAll) filteredMatches else filteredMatches.take(INITIAL_SIMILAR_VERSES_VISIBLE)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (textFailed) RewayahTextFailedNotice(rewayahShortLabel, palette, onRetry)
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1136,7 +1140,6 @@ fun SimilarVersesStudyTab(
         }
 
         visibleMatches.forEach { match ->
-            val isExpanded = match.matchedVerseKey in expandedKeys
             val targetSurah = RustQuranMetadata.surahById(match.matchedVerseKey.surah)
             val surahDisplay = if (strings.isRtl) {
                 targetSurah?.nameArabic ?: "سورة ${match.matchedVerseKey.surah}"
@@ -1144,132 +1147,58 @@ fun SimilarVersesStudyTab(
                 targetSurah?.name ?: "Surah ${match.matchedVerseKey.surah}"
             }
             val targetArabic = verseArabicPreviews[match.matchedVerseKey].orEmpty()
-            val formattedArabic = remember(targetArabic, tajweedEnabled, rewayah, palette.isDark, palette.text) {
-                RustTajweedFormatter.formatText(
-                    text = targetArabic,
-                    defaultColor = palette.text,
-                    isDarkMode = palette.isDark,
-                    tajweedEnabled = tajweedEnabled,
-                    rewayah = rewayah,
-                )
+            val shownArabic = remember(targetArabic, allahNameColor, findAllahNames) {
+                withAllahNames(AnnotatedString(targetArabic), allahNameColor, findAllahNames)
             }
 
             StudyCard(palette = palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable(role = Role.Button) { onJumpToVerse(match.matchedVerseKey) }
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) {
-                                expandedKeys = if (isExpanded) {
-                                    expandedKeys - match.matchedVerseKey
-                                } else {
-                                    expandedKeys + match.matchedVerseKey
-                                }
-                            },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "$surahDisplay · ${hafsVerseRef(match.matchedVerseKey.asKeyString(), rewayah, strings)}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text,
+                    )
+                    if (targetArabic.isNotBlank()) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
-                                text = "$surahDisplay · ${match.matchedVerseKey.asKeyString()}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.text,
+                                text = shownArabic,
+                                fontFamily = arabicFontFamily,
+                                fontSize = 17.sp,
+                                lineHeight = 30.sp,
+                                letterSpacing = 0.sp,
+                                color = palette.textSecondary,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Text(
-                                text = "${strings.formatNumber(match.score)}% · ${strings.formatNumber(match.matchedWordsCount)} words",
-                                fontSize = 11.5.sp,
-                                color = palette.textTertiary,
-                            )
-                        }
-                        Icon(
-                            imageVector = if (isExpanded) {
-                                Icons.Filled.KeyboardArrowUp
-                            } else {
-                                Icons.Filled.KeyboardArrowDown
-                            },
-                            contentDescription = null,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    if (isExpanded) {
-                        if (targetArabic.isNotBlank()) {
-                            HorizontalDivider(color = palette.rowDivider)
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Text(
-                                    text = formattedArabic,
-                                    fontFamily = arabicFontFamily,
-                                    fontSize = 17.sp,
-                                    lineHeight = 30.sp,
-                                    letterSpacing = 0.sp,
-                                    color = palette.text,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = palette.accent.copy(alpha = 0.14f),
-                                modifier = Modifier.clickable(role = Role.Button) {
-                                    onJumpToVerse(match.matchedVerseKey)
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = strings.get("sheets:similar.goToVerse", "Go to verse"),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.accent,
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = null,
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
         }
 
-        if (!showAll && filteredMatches.size > INITIAL_PHRASE_MATCHES_VISIBLE) {
-            val remaining = filteredMatches.size - INITIAL_PHRASE_MATCHES_VISIBLE
+        if (filteredMatches.size > INITIAL_SIMILAR_VERSES_VISIBLE) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = palette.pillBackground,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button) { showAll = true },
+                    .clickable(role = Role.Button) { showAll = !showAll },
             ) {
                 Box(
                     modifier = Modifier.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = strings.plural(
-                            "sheets:similar.more",
-                            count = remaining.toLong(),
-                            params = mapOf("count" to strings.formatNumber(remaining)),
-                            fallback = "+$remaining more",
+                        text = moreOrLessLabel(
+                            expanded = showAll,
+                            remaining = filteredMatches.size - INITIAL_SIMILAR_VERSES_VISIBLE,
+                            strings = strings,
                         ),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1281,6 +1210,80 @@ fun SimilarVersesStudyTab(
     }
 }
 
+private fun moreOrLessLabel(expanded: Boolean, remaining: Int, strings: BayaanStrings): String =
+    if (expanded) {
+        strings.get("common:actions.showLess", "Show less")
+    } else {
+        strings.plural(
+            "sheets:similar.more",
+            count = remaining.toLong(),
+            params = mapOf("count" to strings.formatNumber(remaining)),
+            fallback = "+$remaining more",
+        )
+    }
+
+/** [text] with the divine names [findNames] finds (code point ranges) in [color]; unchanged when off. */
+internal fun withAllahNames(
+    text: AnnotatedString,
+    color: Color?,
+    findNames: (String) -> List<IntRange>,
+): AnnotatedString {
+    if (color == null || text.isEmpty()) return text
+    val names = findNames(text.text)
+    if (names.isEmpty()) return text
+    val length = text.text.codePointCount(0, text.length)
+    return buildAnnotatedString {
+        append(text)
+        for (name in names) {
+            val start = name.first.coerceIn(0, length)
+            val end = (name.last + 1).coerceIn(start, length)
+            addStyle(
+                SpanStyle(color = color),
+                text.text.offsetByCodePoints(0, start),
+                text.text.offsetByCodePoints(0, end),
+            )
+        }
+    }
+}
+
+/** Says that a rewayah's text could not be read; another rewayah's text is never shown instead. */
+@Composable
+private fun RewayahTextFailedNotice(
+    rewayahShortLabel: String,
+    palette: StudyPalette,
+    onRetry: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    StudyCard(palette = palette) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = strings.format(
+                    "sheets:verseActions.loadFailed",
+                    mapOf("rewayah" to rewayahShortLabel),
+                    fallback = "Couldn't load the $rewayahShortLabel text.",
+                ),
+                fontSize = 13.sp,
+                color = palette.textSecondary,
+            )
+            Text(
+                text = strings.get("common:actions.tryAgain", "Try again"),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onRetry)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // 5. SHARED PHRASES ('phrases' / Mutashabihat — NEVER merged with 'similar'!)
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1288,19 +1291,26 @@ fun SimilarVersesStudyTab(
 @Composable
 fun SharedPhrasesStudyTab(
     sourceVerseKey: VerseKey,
-    sourceArabicText: String,
-    sourceWbwWords: List<WbwWord>,
+    phraseTexts: Map<Long, String>,
     phraseGroups: List<SharedPhraseGroup>,
     verseArabicPreviews: Map<VerseKey, String>,
+    previewTajweed: Map<VerseKey, TajweedSpanSet>,
     rewayah: RewayahId,
     tajweedEnabled: Boolean,
     palette: StudyPalette,
     isLoading: Boolean = false,
+    rewayahShortLabel: String = rewayah.displayName,
+    textFailed: Boolean = false,
+    script: MushafScript = MushafScript.MADANI_1421,
+    allahNameColor: Color? = null,
+    findAllahNames: (String) -> List<IntRange> = { emptyList() },
+    onRetry: () -> Unit = {},
+    onRequestPreview: (VerseKey) -> Unit = {},
     onJumpToVerse: (VerseKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
     val nonEmptyGroups = remember(phraseGroups, sourceVerseKey) {
         phraseGroups.filter { g -> g.matches.any { it.matchedVerseKey != sourceVerseKey } }
     }
@@ -1326,6 +1336,8 @@ fun SharedPhrasesStudyTab(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (textFailed) RewayahTextFailedNotice(rewayahShortLabel, palette, onRetry)
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1349,13 +1361,9 @@ fun SharedPhrasesStudyTab(
             val otherMatches = remember(group, sourceVerseKey) {
                 group.matches.filter { it.matchedVerseKey != sourceVerseKey }
             }
-            val phraseExcerpt = remember(group, sourceWbwWords, sourceArabicText) {
-                extractSourcePhraseExcerpt(
-                    sourceWbwWords = sourceWbwWords,
-                    sourceArabicText = sourceArabicText,
-                    fromWord = group.sourceFrom,
-                    toWord = group.sourceTo,
-                )
+            val phraseText = phraseTexts[group.phraseId].orEmpty()
+            val shownPhrase = remember(phraseText, allahNameColor, findAllahNames) {
+                withAllahNames(AnnotatedString(phraseText), allahNameColor, findAllahNames)
             }
             val showAllMatches = group.phraseId in expandedPhrases
             val visibleMatches = if (showAllMatches) {
@@ -1371,10 +1379,10 @@ fun SharedPhrasesStudyTab(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (phraseExcerpt.isNotBlank()) {
+                    if (phraseText.isNotBlank()) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
-                                text = phraseExcerpt,
+                                text = shownPhrase,
                                 fontFamily = arabicFontFamily,
                                 fontSize = 19.sp,
                                 lineHeight = 32.sp,
@@ -1418,6 +1426,7 @@ fun SharedPhrasesStudyTab(
                                         expandedVerses = if (isOpen) {
                                             expandedVerses - expandKey
                                         } else {
+                                            if (previewArabic.isBlank()) onRequestPreview(match.matchedVerseKey)
                                             expandedVerses + expandKey
                                         }
                                     }
@@ -1441,7 +1450,11 @@ fun SharedPhrasesStudyTab(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = match.matchedVerseKey.asKeyString(),
+                                        text = hafsVerseRef(
+                                            strings.localizeDigits(match.matchedVerseKey.asKeyString()),
+                                            rewayah,
+                                            strings,
+                                        ),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.accent,
@@ -1457,13 +1470,28 @@ fun SharedPhrasesStudyTab(
 
                             if (isOpen) {
                                 if (previewArabic.isNotBlank()) {
-                                    val formatted = remember(previewArabic, tajweedEnabled, rewayah, palette.isDark) {
-                                        RustTajweedFormatter.formatText(
-                                            text = previewArabic,
-                                            defaultColor = palette.text,
-                                            isDarkMode = palette.isDark,
-                                            tajweedEnabled = tajweedEnabled,
-                                            rewayah = rewayah,
+                                    val spans = previewTajweed[match.matchedVerseKey]
+                                        ?.forTheme(palette.isDark)
+                                        .orEmpty()
+                                    val formatted = remember(
+                                        previewArabic,
+                                        spans,
+                                        tajweedEnabled,
+                                        rewayah,
+                                        palette.text,
+                                        allahNameColor,
+                                        findAllahNames,
+                                    ) {
+                                        withAllahNames(
+                                            RustTajweedFormatter.applySpans(
+                                                text = previewArabic,
+                                                spans = spans,
+                                                defaultColor = palette.text,
+                                                tajweedEnabled = tajweedEnabled,
+                                                rewayah = rewayah,
+                                            ),
+                                            allahNameColor,
+                                            findAllahNames,
                                         )
                                     }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -1513,20 +1541,24 @@ fun SharedPhrasesStudyTab(
                         }
                     }
 
-                    if (!showAllMatches && otherMatches.size > INITIAL_PHRASE_MATCHES_VISIBLE) {
-                        val remaining = otherMatches.size - INITIAL_PHRASE_MATCHES_VISIBLE
+                    if (otherMatches.size > INITIAL_PHRASE_MATCHES_VISIBLE) {
                         Text(
-                            text = strings.plural(
-                                "sheets:similar.more",
-                                count = remaining.toLong(),
-                                params = mapOf("count" to strings.formatNumber(remaining)),
-                                fallback = "+$remaining more",
+                            text = moreOrLessLabel(
+                                expanded = showAllMatches,
+                                remaining = otherMatches.size - INITIAL_PHRASE_MATCHES_VISIBLE,
+                                strings = strings,
                             ),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.accent,
                             modifier = Modifier
-                                .clickable { expandedPhrases = expandedPhrases + group.phraseId }
+                                .clickable(role = Role.Button) {
+                                    expandedPhrases = if (showAllMatches) {
+                                        expandedPhrases - group.phraseId
+                                    } else {
+                                        expandedPhrases + group.phraseId
+                                    }
+                                }
                                 .padding(vertical = 4.dp),
                         )
                     }
@@ -1536,29 +1568,10 @@ fun SharedPhrasesStudyTab(
     }
 }
 
-private fun extractSourcePhraseExcerpt(
-    sourceWbwWords: List<WbwWord>,
-    sourceArabicText: String,
-    fromWord: Int,
-    toWord: Int,
-): String {
-    if (fromWord <= 0 || toWord < fromWord) return ""
-    val fromWbw = sourceWbwWords
-        .filter { it.position in fromWord..toWord }
-        .sortedBy { it.position }
-        .mapNotNull { it.textUthmani ?: it.textIndoPak }
-    if (fromWbw.isNotEmpty()) return fromWbw.joinToString(" ")
-    val tokens = sourceArabicText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    val startIdx = (fromWord - 1).coerceIn(0, tokens.size)
-    val endIdx = toWord.coerceIn(startIdx, tokens.size)
-    return if (endIdx > startIdx) tokens.subList(startIdx, endIdx).joinToString(" ") else ""
-}
-
 // ═════════════════════════════════════════════════════════════════════════════
 // 6. AYAH THEMES (موضوعات الآيات) — Strictly from Rust `themesForVerse`
 // ═════════════════════════════════════════════════════════════════════════════
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AyahThemesStudyTab(
     themes: List<AyahThemePassage>,
@@ -1604,29 +1617,6 @@ fun AyahThemesStudyTab(
                     color = palette.text,
                 )
 
-                if (passage.keywords.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        passage.keywords.forEach { tag ->
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = palette.accent.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.30f)),
-                            ) {
-                                Text(
-                                    text = tag,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.accent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // Exact `ThemeContent.tsx` 3-row info card (Surah, Passage, Verses)
                 StudyCard(palette = palette, cornerRadiusDp = 14) {
                     ThemeInfoRow(
@@ -1640,7 +1630,7 @@ fun AyahThemesStudyTab(
                     )
                     ThemeInfoRow(
                         label = strings.get("sheets:themeContent.passage", "Passage"),
-                        value = passage.passageRangeLabel,
+                        value = strings.localizeDigits(passage.passageRangeLabel),
                         palette = palette,
                         onClick = { onJumpToVerse(passage.startVerseKey) },
                     )

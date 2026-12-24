@@ -37,26 +37,29 @@ public final class BayaanCarSnapshotController {
     /// seamlessly regardless of whether the phone UI scene is foregrounded.
     public static weak var shared: BayaanCarSnapshotController?
 
-    public static let maxSearchRecents = 6
     public static let snapshotDirectoryName = "bayaan-car"
     public static let snapshotFilename = "snapshot.json"
-    public static let searchRecentsFilename = "search-recents.json"
 
     public let engine: any BayaanEngineProtocol
     public weak var player: BayaanAudioPlayer?
 
     public private(set) var latestSnapshot: CarSnapshotModel?
-    public private(set) var searchRecents: [CarItemModel] = []
     public private(set) var isCarConnected: Bool = false
 
     private static let diskQueue = DispatchQueue(label: "com.bayaan.car.disk", qos: .utility)
 
     private let storageDirectoryURL: URL?
-    private var lastWrittenSnapshotJson: String?
-    private var lastSnapshotSearchRecentIds: [String] = []
-    private var hasMutatedSearchRecents: Bool = false
+    private var lastContentKey: String?
+    private var lastRecentlyPlayedKey: String?
     private var debounceTask: Task<Void, Never>?
     private var periodicRefreshTask: Task<Void, Never>?
+    private var donationTask: Task<Void, Never>?
+    /// Replaced in tests, because Siri's vocabulary cannot be read back.
+    @ObservationIgnored var donateVocabulary: @MainActor (CarSnapshotModel) -> Void = { snapshot in
+        #if os(iOS) && canImport(Intents)
+        BayaanCarSiriHandler.donateVocabulary(from: snapshot)
+        #endif
+    }
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -73,7 +76,6 @@ public final class BayaanCarSnapshotController {
                 .first?
                 .appendingPathComponent(Self.snapshotDirectoryName, isDirectory: true)
         }
-        loadPersistedSearchRecentsAsync()
     }
 
     // MARK: - Connection Lifecycle
@@ -89,6 +91,7 @@ public final class BayaanCarSnapshotController {
         )
 
         if connected {
+            lastRecentlyPlayedKey = nil
             _ = refreshSnapshot(forceNotify: true)
             startPeriodicRefreshTimer()
         } else {
@@ -138,15 +141,12 @@ public final class BayaanCarSnapshotController {
 
     private func applyBuiltSnapshot(_ snapshot: CarSnapshotModel, forceNotify: Bool) {
         latestSnapshot = snapshot
-        mergeSearchRecents(from: snapshot)
 
-        var wroteNewBytes = false
-        if let dir = storageDirectoryURL,
-           !snapshot.snapshotJson.isEmpty,
-           snapshot.snapshotJson != lastWrittenSnapshotJson
-        {
-            lastWrittenSnapshotJson = snapshot.snapshotJson
-            wroteNewBytes = true
+        // Most rebuilds change nothing the car shows; skip the disk write and the notification then.
+        let contentKey = "\(engine.currentLanguage().rawValue)#\(Self.contentKey(of: snapshot))"
+        let changed = contentKey != lastContentKey
+        lastContentKey = contentKey
+        if changed, let dir = storageDirectoryURL, !snapshot.snapshotJson.isEmpty {
             let json = snapshot.snapshotJson
             let filename = Self.snapshotFilename
             Self.diskQueue.async {
@@ -158,16 +158,23 @@ public final class BayaanCarSnapshotController {
             }
         }
 
-        #if os(iOS) && canImport(Intents)
-        BayaanCarSiriHandler.donateVocabulary(from: snapshot)
-        #endif
+        donateVocabulary(snapshot)
 
-        if forceNotify || wroteNewBytes {
+        if forceNotify || changed {
             NotificationCenter.default.post(
                 name: BayaanCarPlayNotifications.snapshotDidUpdate,
                 object: self
             )
         }
+    }
+
+    /// The snapshot without its build time, which differs on every build.
+    private static func contentKey(of snapshot: CarSnapshotModel) -> String {
+        var json = snapshot.snapshotJson
+        if let builtAt = json.range(of: "\"generatedAtMs\":\(snapshot.generatedAtMs)") {
+            json.removeSubrange(builtAt)
+        }
+        return json
     }
 
     /// 2-second debounced refresh matching `develop-ref/services/car/carSnapshot.ts`.
@@ -181,17 +188,62 @@ public final class BayaanCarSnapshotController {
                 try? await Task.sleep(for: .milliseconds(Int64(delayMilliseconds)))
             }
             guard !Task.isCancelled, let self, self.isCarConnected else { return }
-            _ = await self.refreshSnapshotAsync(forceNotify: true)
+            _ = await self.refreshSnapshotAsync()
         }
     }
 
+    /// Playback saves its position every few seconds. The snapshot is rebuilt only when the
+    /// car would show a difference.
+    public func recentlyPlayedDidChange() {
+        guard isCarConnected else { return }
+        let key = Self.recentlyPlayedKey((try? engine.listListeningHistory(limit: 50)) ?? [])
+        guard key != lastRecentlyPlayedKey else { return }
+        lastRecentlyPlayedKey = key
+        scheduleRefresh()
+    }
+
+    /// Identity, order and progress in tenths (`recentTracksKey`).
+    static func recentlyPlayedKey(_ history: [ListeningHistoryRecord]) -> String {
+        history.map { entry in
+            let progress = entry.durationMs > 0 ? Double(entry.positionMs) / Double(entry.durationMs) : 0
+            return "\(entry.id)|\(Int(min(1, progress) * 10))"
+        }.joined(separator: "\n")
+    }
+
+    /// Updates the Now Playing screen. The snapshot does not hold the player state, so it is
+    /// rebuilt by the listening history that playback writes, not here.
     public func notifyPlaybackChanged() {
         guard isCarConnected else { return }
         NotificationCenter.default.post(
             name: BayaanCarPlayNotifications.playbackStateDidUpdate,
             object: self
         )
-        scheduleRefresh(delayMilliseconds: 2_000)
+    }
+
+    // MARK: - Siri Vocabulary
+
+    /// Teaches Siri the reciter and playlist names on phones that never meet a car. While a car
+    /// is connected, every new snapshot does this.
+    public func scheduleVocabularyDonation(delayMilliseconds: UInt64 = 5_000) {
+        donationTask?.cancel()
+        donationTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int64(delayMilliseconds)))
+            guard !Task.isCancelled, let self, !self.isCarConnected else { return }
+            #if os(iOS) && canImport(Intents)
+            guard BayaanCarSiriHandler.isSiriEnabled else { return }
+            #endif
+            let engineRef = self.engine
+            let snapshot = await Task.detached(priority: .utility) {
+                try? engineRef.carBuildSnapshot(time: .now())
+            }.value
+            guard !Task.isCancelled, let snapshot else { return }
+            self.donateVocabulary(snapshot)
+        }
+    }
+
+    /// The names themselves, so that a rename is donated too.
+    static func vocabularyKey(_ voice: CarVoiceSearchMetadataModel) -> String {
+        (voice.reciterVocabulary + ["#"] + voice.playlistVocabulary).joined(separator: "|")
     }
 
     // MARK: - Rust Car Helpers (Zero Logic Duplication in Swift)
@@ -242,90 +294,6 @@ public final class BayaanCarSnapshotController {
             maxResults: maxResults,
             time: time
         )) ?? []
-    }
-
-    // MARK: - 6 CarPlay Search Recents Ring Buffer
-
-    public func recordSearchRecent(_ item: CarItemModel) {
-        hasMutatedSearchRecents = true
-        var next = searchRecents.filter { $0.id != item.id }
-        next.insert(item, at: 0)
-        if next.count > Self.maxSearchRecents {
-            next = Array(next.prefix(Self.maxSearchRecents))
-        }
-        searchRecents = next
-        persistSearchRecents(next)
-        NotificationCenter.default.post(
-            name: BayaanCarPlayNotifications.snapshotDidUpdate,
-            object: self
-        )
-    }
-
-    public func clearSearchRecents() {
-        hasMutatedSearchRecents = true
-        searchRecents = []
-        persistSearchRecents([])
-        NotificationCenter.default.post(
-            name: BayaanCarPlayNotifications.snapshotDidUpdate,
-            object: self
-        )
-    }
-
-    private func mergeSearchRecents(from snapshot: CarSnapshotModel) {
-        let incoming = Array(snapshot.searchRecents.prefix(Self.maxSearchRecents))
-        let incomingIds = incoming.map(\.id)
-        guard !incoming.isEmpty else { return }
-
-        // Refresh whenever snapshot search recents update (e.g. new phone or CarPlay playback)
-        // or when local search recents are still empty (`M9-M3`).
-        if searchRecents.isEmpty || incomingIds != lastSnapshotSearchRecentIds {
-            lastSnapshotSearchRecentIds = incomingIds
-            var merged: [CarItemModel] = []
-            merged.reserveCapacity(Self.maxSearchRecents)
-            var seen: Set<String> = []
-            for item in incoming where seen.insert(item.id).inserted {
-                merged.append(item)
-                if merged.count >= Self.maxSearchRecents { break }
-            }
-            if merged.count < Self.maxSearchRecents {
-                for existing in searchRecents where seen.insert(existing.id).inserted {
-                    merged.append(existing)
-                    if merged.count >= Self.maxSearchRecents { break }
-                }
-            }
-            searchRecents = merged
-            persistSearchRecents(merged)
-        }
-    }
-
-    private func loadPersistedSearchRecentsAsync() {
-        guard let dir = storageDirectoryURL else { return }
-        let filename = Self.searchRecentsFilename
-        let cap = Self.maxSearchRecents
-        Self.diskQueue.async { [weak self] in
-            let url = dir.appendingPathComponent(filename)
-            guard let data = try? Data(contentsOf: url),
-                  let decoded = try? JSONDecoder().decode([CarItemModel].self, from: data)
-            else { return }
-            let loaded = Array(decoded.prefix(cap))
-            guard !loaded.isEmpty else { return }
-            Task { @MainActor [weak self] in
-                guard let self, !self.hasMutatedSearchRecents, self.searchRecents.isEmpty else { return }
-                self.searchRecents = loaded
-            }
-        }
-    }
-
-    private func persistSearchRecents(_ items: [CarItemModel]) {
-        guard let dir = storageDirectoryURL else { return }
-        let filename = Self.searchRecentsFilename
-        Self.diskQueue.async {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let url = dir.appendingPathComponent(filename)
-            if let data = try? JSONEncoder().encode(items) {
-                try? data.write(to: url, options: .atomic)
-            }
-        }
     }
 
     // MARK: - Execute All 7 CarPlay Playback Requests
@@ -658,7 +626,7 @@ public final class BayaanCarSnapshotController {
                 // 15-minute situational refresh while connected (`develop-ref/services/car/carSnapshot.ts`)
                 try? await Task.sleep(for: .seconds(15 * 60))
                 guard !Task.isCancelled, let self, self.isCarConnected else { break }
-                _ = await self.refreshSnapshotAsync(forceNotify: true)
+                _ = await self.refreshSnapshotAsync()
             }
         }
     }
@@ -1094,7 +1062,7 @@ public final class BayaanCarSiriHandler: NSObject, INPlayMediaIntentHandling, @u
     @MainActor
     public static func donateVocabulary(from snapshot: CarSnapshotModel) {
         guard isSiriEnabled, let voice = snapshot.voiceSearch else { return }
-        let key = "\(voice.reciterVocabulary.count):\(voice.playlistVocabulary.count):\(snapshot.surahs.count)"
+        let key = BayaanCarSnapshotController.vocabularyKey(voice)
         guard key != lastDonatedKey else { return }
         lastDonatedKey = key
 

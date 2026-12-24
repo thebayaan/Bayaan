@@ -19,7 +19,7 @@ use bayaan_models::{
     RewayahId, VerseKey,
 };
 use bayaan_quran::normalize::catalog_to_search_key;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::catalog_data::{RECITER_EN_KEY_TO_AR, RECITER_NAMES_AR};
 
@@ -97,6 +97,10 @@ pub fn fold_merged_reciters(mut reciters: Vec<CatalogReciter>) -> Vec<CatalogRec
     }
     reciters
 }
+
+/// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
+pub const BUILT_IN_DEFAULT_RECITER_ID: &str =
+    crate::widget_car_planner::CAR_BUILT_IN_DEFAULT_RECITER_ID;
 
 /// Authoritative 22 featured reciter names used for search tie-breaking and
 /// playlist reciter resolution (`data/featuredReciters.ts` `FEATURED_RECITER_NAMES`).
@@ -1052,12 +1056,28 @@ pub struct CatalogReciter {
 }
 
 impl CatalogReciter {
-    /// Returns the preferred default stream (Hafs Murattal first, else first stream).
+    /// Returns the first Hafs stream of any style, else the first stream.
     pub fn default_rewayah(&self) -> Option<&CatalogRewayahStream> {
+        self.hafs_first_rewayat().first().copied()
+    }
+
+    /// The streams with the first Hafs one moved to the front and the rest in catalog order
+    /// (`store/reciterStore.ts` `withHafsFirst`). RN orders only its default reciter this way.
+    pub fn hafs_first_rewayat(&self) -> Vec<&CatalogRewayahStream> {
+        let mut streams: Vec<&CatalogRewayahStream> = self.rewayat.iter().collect();
+        if let Some(hafs) = streams.iter().position(|r| r.slug == "hafs") {
+            streams[..=hafs].rotate_right(1);
+        }
+        streams
+    }
+
+    /// The stream to play `surah` in when the caller has no rewayah, such as a loved surah saved
+    /// without one: the first that has the surah, else the first
+    /// (`utils/rewayatForSurah.ts` `defaultRewayatIdForSurah`).
+    pub fn rewayah_for_surah(&self, surah: u16) -> Option<&CatalogRewayahStream> {
         self.rewayat
             .iter()
-            .find(|r| r.slug == "hafs" && r.style == RecitationStyle::Murattal)
-            .or_else(|| self.rewayat.iter().find(|r| r.slug == "hafs"))
+            .find(|r| r.has_surah(surah))
             .or_else(|| self.rewayat.first())
     }
 
@@ -1249,11 +1269,35 @@ impl ReciterCatalog {
         }
 
         let mut merged: Vec<CatalogReciter> = by_id.into_values().collect();
-        merged.sort_by_key(|a| a.name.to_lowercase());
+        merged.sort_by_cached_key(|a| (a.name.to_lowercase(), a.id.clone()));
 
         let rebuilt = Self::from_converted(merged, self.rewayah_slug_map.clone());
         *self = rebuilt;
         Ok(count)
+    }
+
+    /// Replaces the whole catalog with the pages of one complete API download, in API order, so
+    /// reciters the backend removed disappear (`services/dataService.ts` `populateReciters`).
+    ///
+    /// Leaves the catalog unchanged when a page is malformed (`Err`) or there are no reciters
+    /// (`Ok(0)`). Timestamp marks are not carried over: call [`Self::mark_timestamp_rewayat_ids`]
+    /// again. Returns the number of reciters now listed.
+    pub fn replace_from_api_pages<S: AsRef<str>>(&mut self, pages: &[S]) -> BayaanResult<usize> {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut rows = Vec::new();
+        for page in pages {
+            for raw in parse_raw_reciter_list(page.as_ref())? {
+                // A row can repeat when the list shifts between two page requests.
+                if seen.insert(raw.id.clone()) {
+                    rows.push(raw);
+                }
+            }
+        }
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        *self = Self::build(rows, self.rewayah_slug_map.clone());
+        Ok(self.len())
     }
 
     /// Marks timestamp-supported rewayat IDs (e.g. from `TimestampsDb::list_reciters`).
@@ -1398,47 +1442,122 @@ impl ReciterCatalog {
         &self,
         surah_ids: &[u16],
     ) -> Option<(&CatalogReciter, &CatalogRewayahStream)> {
-        let mut checked_ids: HashSet<&str> = HashSet::new();
+        self.first_reciter_covering(&SEARCH_FEATURED_RECITER_NAMES, surah_ids)
+    }
 
-        for featured_name in SEARCH_FEATURED_RECITER_NAMES {
-            let norm = normalize_alnum(featured_name);
-            if let Some(rec) = self
-                .reciters
+    /// Like [`Self::resolve_reciter_for_playlist`], but scans the featured names in an order
+    /// shuffled by `seed`: RN offers another featured reciter each time a playlist is opened
+    /// (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen.
+    pub fn resolve_reciter_for_playlist_seeded(
+        &self,
+        surah_ids: &[u16],
+        seed: i64,
+    ) -> Option<(&CatalogReciter, &CatalogRewayahStream)> {
+        let names = crate::recommended::seeded_shuffle(&SEARCH_FEATURED_RECITER_NAMES, seed);
+        self.first_reciter_covering(&names, surah_ids)
+    }
+
+    fn first_reciter_covering(
+        &self,
+        featured_names: &[&str],
+        surah_ids: &[u16],
+    ) -> Option<(&CatalogReciter, &CatalogRewayahStream)> {
+        let featured = featured_names.iter().filter_map(|name| {
+            let norm = normalize_alnum(name);
+            self.reciters
                 .iter()
                 .find(|r| normalize_alnum(&r.name) == norm)
-                && checked_ids.insert(rec.id.as_str())
-                && let Some(rw) = rec
-                    .rewayat
+        });
+        featured
+            .chain(self.collection(ReciterCollectionKind::Featured, None))
+            .chain(&self.reciters)
+            .find_map(|rec| {
+                rec.rewayat
                     .iter()
                     .find(|rw| stream_covers_all_surahs(rw, surah_ids))
-            {
-                return Some((rec, rw));
-            }
-        }
+                    .map(|rw| (rec, rw))
+            })
+    }
 
-        for rec in self.collection(ReciterCollectionKind::Featured, None) {
-            if checked_ids.insert(rec.id.as_str())
-                && let Some(rw) = rec
-                    .rewayat
+    /// The default reciter: `picked_id` (the user's choice) when it is in the catalog, else
+    /// [`BUILT_IN_DEFAULT_RECITER_ID`], else the first reciter with a Hafs rewayah, else the
+    /// first (`store/reciterStore.ts` `resolveDefaultReciter`). `None` while the catalog is empty.
+    pub fn resolve_default_reciter(&self, picked_id: Option<&str>) -> Option<&CatalogReciter> {
+        picked_id
+            .and_then(|id| self.get(id))
+            .or_else(|| self.get(BUILT_IN_DEFAULT_RECITER_ID))
+            .or_else(|| {
+                self.reciters
                     .iter()
-                    .find(|rw| stream_covers_all_surahs(rw, surah_ids))
-            {
-                return Some((rec, rw));
-            }
-        }
+                    .find(|r| r.rewayat.iter().any(|rw| rw.slug == "hafs"))
+            })
+            .or_else(|| self.reciters.first())
+    }
 
-        for rec in &self.reciters {
-            if checked_ids.insert(rec.id.as_str())
-                && let Some(rw) = rec
-                    .rewayat
-                    .iter()
-                    .find(|rw| stream_covers_all_surahs(rw, surah_ids))
-            {
-                return Some((rec, rw));
-            }
-        }
+    /// What "Use default reciter" plays for `surah`: the default reciter in
+    /// `preferred_rewayat_id` (the rewayah the user last chose for this reciter) when that has the
+    /// surah, else in the first stream that has it, Hafs first (`hooks/useReciterSelection.ts`).
+    /// `None` when the default reciter has not recorded the surah: ask for another reciter.
+    pub fn default_playback(
+        &self,
+        picked_id: Option<&str>,
+        preferred_rewayat_id: Option<&str>,
+        surah: u16,
+    ) -> Option<(&CatalogReciter, &CatalogRewayahStream)> {
+        let reciter = self.resolve_default_reciter(picked_id)?;
+        let mut streams = reciter.hafs_first_rewayat();
+        streams.retain(|rw| rw.has_surah(surah));
+        let stream = streams
+            .iter()
+            .find(|rw| Some(rw.id.as_str()) == preferred_rewayat_id)
+            .or_else(|| streams.first())?;
+        Some((reciter, *stream))
+    }
 
-        None
+    /// What a widget command without a rewayah plays: the fullest stream that has `surah`, the
+    /// first on a tie. `has_ayah` prefers a Hafs stream, because a widget sends a Hafs ayah number
+    /// (`services/widgets/handleWidgetCommand.ts` `rewayatForSurah`). A blank `reciter_id` means
+    /// the default reciter, whose ties go to Hafs. `None` when the reciter is unknown or has not
+    /// recorded the surah.
+    pub fn widget_playback(
+        &self,
+        reciter_id: Option<&str>,
+        picked_default_id: Option<&str>,
+        surah: u16,
+        has_ayah: bool,
+    ) -> Option<(&CatalogReciter, &CatalogRewayahStream)> {
+        let (reciter, mut streams) = match reciter_id.filter(|id| !id.is_empty()) {
+            Some(id) => {
+                let reciter = self.get(id)?;
+                (reciter, reciter.rewayat.iter().collect())
+            }
+            None => {
+                let reciter = self.resolve_default_reciter(picked_default_id)?;
+                (reciter, reciter.hafs_first_rewayat())
+            }
+        };
+        streams.retain(|rw| rw.has_surah(surah));
+        if has_ayah && streams.iter().any(|rw| rw.slug == "hafs") {
+            streams.retain(|rw| rw.slug == "hafs");
+        }
+        // Reversed because `max_by_key` keeps the last of equals and RN keeps the first.
+        let stream = streams.into_iter().rev().max_by_key(|rw| rw.surah_total)?;
+        Some((reciter, stream))
+    }
+
+    /// The Reciter Spotlight widget's pool in rotation order: Featured, then Bayaan Originals,
+    /// then Trending, each reciter once (`services/widgets/syncContentWidgets.ts`).
+    pub fn spotlight_reciters(&self) -> Vec<&CatalogReciter> {
+        let mut seen: HashSet<&str> = HashSet::new();
+        [
+            ReciterCollectionKind::Featured,
+            ReciterCollectionKind::BayaanOriginals,
+            ReciterCollectionKind::Trending,
+        ]
+        .into_iter()
+        .flat_map(|kind| self.collection(kind, None))
+        .filter(|r| seen.insert(r.id.as_str()))
+        .collect()
     }
 
     /// Returns the total number of reciters in the catalog.
@@ -1695,7 +1814,7 @@ impl ReciterCatalog {
         matched
     }
 
-    /// Returns counts of reciters per canonical rewayah (sorted by reciter count desc).
+    /// Returns counts of reciters per canonical rewayah, in [`CANONICAL_REWAYAT_REGISTRY`] order.
     pub fn available_rewayat_summary(&self) -> Vec<RewayahCatalogSummary> {
         let mut counts: HashMap<&str, HashSet<&str>> = HashMap::new();
         for reciter in &self.reciters {
@@ -1729,11 +1848,6 @@ impl ReciterCatalog {
                 });
             }
         }
-        summaries.sort_by(|a, b| {
-            b.reciter_count
-                .cmp(&a.reciter_count)
-                .then_with(|| a.display_name.cmp(&b.display_name))
-        });
         summaries
     }
 
@@ -1970,7 +2084,8 @@ impl ReciterCatalog {
         reciter_id: &str,
         rewayat_id: Option<&str>,
     ) -> BayaanResult<Vec<u16>> {
-        let stream = self.resolve_stream(reciter_id, rewayat_id)?;
+        let stream =
+            self.resolve_stream_or(reciter_id, rewayat_id, CatalogReciter::default_rewayah)?;
         if stream.surah_list.is_empty() {
             Ok((1..=114).collect())
         } else {
@@ -1978,9 +2093,10 @@ impl ReciterCatalog {
         }
     }
 
-    /// Returns `true` if `surah` is available for `(reciter_id, rewayat_id)`.
+    /// Returns `true` if `surah` is available for `(reciter_id, rewayat_id)`, or in any of the
+    /// reciter's rewayat when `rewayat_id` is `None` or blank.
     pub fn has_surah(&self, reciter_id: &str, rewayat_id: Option<&str>, surah: u16) -> bool {
-        self.resolve_stream(reciter_id, rewayat_id)
+        self.resolve_stream_for_surah(reciter_id, rewayat_id, surah)
             .is_ok_and(|stream| stream.has_surah(surah))
     }
 
@@ -1988,14 +2104,15 @@ impl ReciterCatalog {
 
     /// Builds the authoritative MP3 streaming URL for `(reciter_id, surah, rewayat_id)`,
     /// checking surah availability and appending Bayaan's exact R2 `?v=` cache-buster.
+    /// Without a rewayah (`None` or blank) it uses [`CatalogReciter::rewayah_for_surah`].
     pub fn surah_audio_url(
         &self,
         reciter_id: &str,
         surah: u16,
         rewayat_id: Option<&str>,
     ) -> BayaanResult<String> {
-        let stream = self.resolve_stream(reciter_id, rewayat_id)?;
-        stream.audio_url(surah)
+        self.resolve_stream_for_surah(reciter_id, rewayat_id, surah)?
+            .audio_url(surah)
     }
 
     /// Builds the authoritative MP3 streaming URL directly from a `rewayat_id` (Mushaf player).
@@ -2032,32 +2149,35 @@ impl ReciterCatalog {
         })
     }
 
-    fn resolve_stream(
+    fn resolve_stream_for_surah(
         &self,
         reciter_id: &str,
         rewayat_id: Option<&str>,
+        surah: u16,
     ) -> BayaanResult<&CatalogRewayahStream> {
+        self.resolve_stream_or(reciter_id, rewayat_id, |r| r.rewayah_for_surah(surah))
+    }
+
+    /// Finds the stream, or takes `fallback` when `rewayat_id` is `None` or blank.
+    fn resolve_stream_or<'a>(
+        &'a self,
+        reciter_id: &str,
+        rewayat_id: Option<&str>,
+        fallback: impl FnOnce(&'a CatalogReciter) -> Option<&'a CatalogRewayahStream>,
+    ) -> BayaanResult<&'a CatalogRewayahStream> {
         let reciter = self.get(reciter_id).ok_or_else(|| BayaanError::NotFound {
             entity: "reciter".to_owned(),
             key: reciter_id.to_owned(),
         })?;
-        let stream = match rewayat_id {
-            Some(rid) => reciter
-                .rewayat
-                .iter()
-                .find(|r| r.id == rid)
-                .ok_or_else(|| BayaanError::NotFound {
-                    entity: "rewayat".to_owned(),
-                    key: rid.to_owned(),
-                })?,
-            None => reciter
-                .default_rewayah()
-                .ok_or_else(|| BayaanError::NotFound {
-                    entity: "rewayat".to_owned(),
-                    key: reciter_id.to_owned(),
-                })?,
-        };
-        Ok(stream)
+        let rewayat_id = rewayat_id.filter(|id| !id.trim().is_empty());
+        match rewayat_id {
+            Some(rid) => reciter.rewayat.iter().find(|r| r.id == rid),
+            None => fallback(reciter),
+        }
+        .ok_or_else(|| BayaanError::NotFound {
+            entity: "rewayat".to_owned(),
+            key: rewayat_id.unwrap_or(reciter_id).to_owned(),
+        })
     }
 }
 
@@ -2237,7 +2357,7 @@ pub fn audio_file_cache_version(rewayat_id: &str, surah: u16) -> Option<u32> {
         "b9fd0aef-7cbd-4ed6-af1e-d74264a1f1ad" if matches!(surah, 48 | 50) => Some(2),
         "accf6db5-b752-4790-8010-60d459c4568d" if matches!(surah, 106..=108) => Some(2),
         "cdd6d877-da42-4d6a-b930-8827ae488be3"
-            if matches!(surah, 12 | 18 | 19 | 31 | 36 | 55 | 56 | 66 | 67) =>
+            if matches!(surah, 12 | 18 | 19 | 31 | 36 | 55 | 56 | 67) =>
         {
             Some(2)
         }
@@ -2294,6 +2414,23 @@ enum RawReciterPayload {
     Envelope { data: Vec<RawReciter> },
 }
 
+/// Reads an explicit JSON null as the default, which `#[serde(default)]` alone does not.
+fn null_to_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn null_to_empty_list<'de, D, T>(deserializer: D) -> Result<Option<Vec<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    null_to_default(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize)]
 struct RawReciter {
     id: String,
@@ -2306,7 +2443,7 @@ struct RawReciter {
     date: Option<String>,
     #[serde(default)]
     image_url: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_to_default")]
     rewayat: Vec<RawRewayat>,
 }
 
@@ -2316,13 +2453,15 @@ struct RawRewayat {
     #[serde(default)]
     reciter_id: Option<String>,
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_to_default")]
     style: String,
     server: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_to_default")]
     surah_total: u16,
-    #[serde(default)]
-    surah_list: Vec<Option<u16>>,
+    /// `None` when the key is missing, which means all 114. An explicit null or empty list means
+    /// no surah is available (`services/dataService.ts` turns null into `[]`).
+    #[serde(default, deserialize_with = "null_to_empty_list")]
+    surah_list: Option<Vec<Option<u16>>>,
     #[serde(default)]
     source_type: Option<String>,
     #[serde(default)]
@@ -2363,7 +2502,23 @@ fn convert_raw_reciter(raw: RawReciter, slug_map: &HashMap<String, String>) -> C
     let rewayat: Vec<CatalogRewayahStream> = raw
         .rewayat
         .into_iter()
-        .map(|rw| {
+        .filter_map(|rw| {
+            let lists_surahs = rw.surah_list.is_some();
+            let mut surah_list: Vec<u16> = rw
+                .surah_list
+                .unwrap_or_default()
+                .into_iter()
+                .flatten()
+                .filter(|&s| (1..=114).contains(&s))
+                .collect();
+            if lists_surahs && surah_list.is_empty() {
+                // An empty `CatalogRewayahStream::surah_list` means all 114, so keeping this
+                // stream would offer files that do not exist.
+                return None;
+            }
+            surah_list.sort_unstable();
+            surah_list.dedup();
+
             let rw_slug = normalize_rewayah_slug(&rw.name, slug_map);
             let canonical_info = find_canonical_info(&rw_slug);
             let display_name = canonical_info
@@ -2372,15 +2527,6 @@ fn convert_raw_reciter(raw: RawReciter, slug_map: &HashMap<String, String>) -> C
             let mushaf_rewayah = canonical_info
                 .and_then(|c| c.mushaf_rewayah)
                 .or_else(|| map_slug_to_mushaf_rewayah(&rw_slug));
-
-            let mut surah_list: Vec<u16> = rw
-                .surah_list
-                .into_iter()
-                .flatten()
-                .filter(|&s| (1..=114).contains(&s))
-                .collect();
-            surah_list.sort_unstable();
-            surah_list.dedup();
 
             let surah_total = if rw.surah_total > 0 {
                 rw.surah_total
@@ -2393,7 +2539,7 @@ fn convert_raw_reciter(raw: RawReciter, slug_map: &HashMap<String, String>) -> C
                 .has_timestamps
                 .unwrap_or(!timestamps_surah_list.is_empty());
 
-            CatalogRewayahStream {
+            Some(CatalogRewayahStream {
                 id: rw.id,
                 reciter_id: rw.reciter_id.unwrap_or_else(|| reciter_id.clone()),
                 raw_name: rw.name,
@@ -2410,7 +2556,7 @@ fn convert_raw_reciter(raw: RawReciter, slug_map: &HashMap<String, String>) -> C
                 qdc_reciter_id: rw.qdc_reciter_id,
                 has_timestamps,
                 timestamps_surah_list,
-            }
+            })
         })
         .collect();
 

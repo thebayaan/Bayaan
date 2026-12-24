@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +40,7 @@ import com.bayaan.nativeapp.core.model.WbwWord
  * (`components/sheets/verse-actions/WordStudyContent.tsx` & `WBWContent.tsx`).
  *
  * - Always flows right-to-left (`LayoutDirection.Rtl`) regardless of UI locale.
+ * - [words] carry the mushaf's own text ([rememberMushafWords]), which the DigitalKhatt font is made for.
  * - Colors Arabic glyphs strictly via Rust Tajweed spans (`analyzeTextTajweedSpans` /
  *   `getWordTajweedSpans`, strictly Hafs-only — zero Kotlin regex rules).
  * - Never triggers word audio for non-word stop / verse-end markers.
@@ -59,6 +61,7 @@ fun HafsWordGrid(
     fontScale: Float = 1.0f,
     annotatedPositions: Set<Int> = emptySet(),
     tajweedSpansProvider: ((WbwWord) -> List<TajweedColorSpan>)? = null,
+    allahNameColor: Color? = null,
 ) {
     val arabicFontFamily = rememberStudyArabicFontFamily()
     val effectiveTajweed = tajweedEnabled && rewayah == RewayahId.HAFS
@@ -76,16 +79,20 @@ fun HafsWordGrid(
                 val arabicText = word.textUthmani ?: word.textIndoPak.orEmpty()
                 val isMarker = WbwAudioResolver.isVerseEndOrNonWordMarker(arabicText)
 
+                val providedSpans = tajweedSpansProvider?.invoke(word)
+
                 val formattedWord = remember(
                     arabicText,
+                    providedSpans,
                     effectiveTajweed,
                     palette.text,
                     palette.isDark,
                     word.verseKey,
                     word.position,
+                    allahNameColor,
                 ) {
                     val spans = if (effectiveTajweed && !isMarker) {
-                        tajweedSpansProvider?.invoke(word)
+                        providedSpans
                             ?: RustTajweedFormatter.analyzeText(
                                 text = arabicText,
                                 isDarkMode = palette.isDark,
@@ -95,13 +102,14 @@ fun HafsWordGrid(
                     } else {
                         emptyList()
                     }
-                    RustTajweedFormatter.applySpans(
+                    val formatted = RustTajweedFormatter.applySpans(
                         text = arabicText,
                         spans = spans,
                         defaultColor = palette.text,
                         tajweedEnabled = effectiveTajweed,
                         rewayah = rewayah,
                     )
+                    withAllahNameColor(formatted, allahNameColor)
                 }
 
                 Box(
@@ -110,7 +118,7 @@ fun HafsWordGrid(
                             color = if (isSelected) {
                                 palette.text.copy(alpha = 0.08f)
                             } else {
-                                androidx.compose.ui.graphics.Color.Transparent
+                                Color.Transparent
                             },
                             shape = RoundedCornerShape(6.dp),
                         )

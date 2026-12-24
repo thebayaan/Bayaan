@@ -322,6 +322,9 @@ pub const HOME_SHELF_COUNT: usize = 12;
 /// Number of RecitersView opens during which `"new-to-quran"` remains visible (`< 5`).
 pub const NEW_TO_QURAN_MAX_OPENS: u32 = 5;
 
+/// Maximum Continue Listening cards (`recentlyPlayedStore.ts`: `slice(0, 10)`).
+pub const MAX_CONTINUE_LISTENING_CARDS: u32 = 10;
+
 /// Default number of picks queued when tapping `RandomRecitationHero`.
 pub const RANDOM_RECITATION_DEFAULT_PICKS: usize = 15;
 
@@ -1239,6 +1242,7 @@ pub struct HomeFeedOptions {
     pub reading_progress_override: Option<ReadingProgress>,
     pub last_completed_recitation: Option<LastCompletedRecitation>,
     pub custom_pinned_items: Vec<HomePinnedItem>,
+    /// Continue Listening cards to show, at most [`MAX_CONTINUE_LISTENING_CARDS`].
     pub recent_limit: u32,
 }
 
@@ -1254,7 +1258,7 @@ impl Default for HomeFeedOptions {
             reading_progress_override: None,
             last_completed_recitation: None,
             custom_pinned_items: Vec::new(),
-            recent_limit: 20,
+            recent_limit: MAX_CONTINUE_LISTENING_CARDS,
         }
     }
 }
@@ -1646,6 +1650,7 @@ pub fn pick_random_recitations(
         let Some(primary_rw) = reciter
             .rewayat
             .iter()
+            .rev() // the first of equals, as RN; max_by_key keeps the last
             .max_by_key(|rw| rw.surah_total.max(rw.surah_list.len() as u16))
         else {
             continue;
@@ -1982,7 +1987,9 @@ pub fn build_home_feed(
 
     // ── UserDb reads (when provided) ────────────────────────────────────────
     let raw_recents: Vec<ListeningHistoryEntry> = match user_db {
-        Some(db) => db.list_listening_history(options.recent_limit.max(1))?,
+        Some(db) => db.list_recent_listening_cards(
+            options.recent_limit.clamp(1, MAX_CONTINUE_LISTENING_CARDS),
+        )?,
         None => Vec::new(),
     };
     let valid_recents: Vec<ListeningHistoryEntry> = raw_recents
@@ -2152,8 +2159,9 @@ pub fn build_home_feed(
         s
     };
 
-    // Home "rewayat" shelf: all REWAYAT_REGISTRY entries excluding Hafs with reciter_count > 0
-    let rewayat_cards: Vec<HomeRewayahCard> = match reciters {
+    // Home "rewayat" shelf: all REWAYAT_REGISTRY entries excluding Hafs with reciter_count > 0,
+    // in registry order (grouped by teacher), as RN `getAllRewayatTypes`.
+    let mut rewayat_cards: Vec<HomeRewayahCard> = match reciters {
         Some(cat) => cat
             .available_rewayat_summary()
             .into_iter()
@@ -2177,6 +2185,12 @@ pub fn build_home_feed(
             .collect(),
         None => Vec::new(),
     };
+    rewayat_cards.sort_by_key(|card| {
+        CANONICAL_REWAYAT_REGISTRY
+            .iter()
+            .position(|info| info.slug == card.slug)
+            .unwrap_or(usize::MAX)
+    });
 
     // Home "adhkar" shelf: all 13 main super-categories in interleaved left/right row-major order
     let main_adhkar_interleaved: Vec<AdhkarSuperCategory> = match adhkar {

@@ -66,13 +66,188 @@ private struct CollectionVersePill: View {
     }
 }
 
+/// Bookmark or note card. As in `BookmarkItem.tsx` and `NoteItem.tsx` the whole card opens on tap and
+/// shows its options on long press; only the ••• button acts for itself.
+private struct CollectionSavedVerseCard<Content: View>: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    let engine: any BayaanEngineProtocol
+    let surahNumber: UInt16
+    let surahName: String
+    let rewayahId: RewayahId
+    let verseLabel: String?
+    let options: CollectionOptionsPayload
+    let optionsIdentifier: String
+    let onOpen: () -> Void
+    let content: () -> Content
+
+    @State private var didLongPress = false
+
+    init(
+        engine: any BayaanEngineProtocol,
+        surahNumber: UInt16,
+        surahName: String,
+        rewayahId: RewayahId,
+        verseLabel: String?,
+        options: CollectionOptionsPayload,
+        optionsIdentifier: String,
+        onOpen: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.engine = engine
+        self.surahNumber = surahNumber
+        self.surahName = surahName
+        self.rewayahId = rewayahId
+        self.verseLabel = verseLabel
+        self.options = options
+        self.optionsIdentifier = optionsIdentifier
+        self.onOpen = onOpen
+        self.content = content
+    }
+
+    var body: some View {
+        let accentColor = theme.textSecondary
+        let menuModel = options.buildMenuModel()
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                pressZone(menuModel) { topBarLabel }
+                    .accessibilityLabel(topBarAccessibilityLabel)
+                optionsButton(menuModel)
+            }
+            .background(accentColor.opacity(0.05))
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(accentColor.opacity(0.10))
+                    .frame(height: 1)
+            }
+
+            pressZone(menuModel, label: content)
+        }
+        .background(theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
+                .strokeBorder(accentColor.opacity(0.15), lineWidth: 1)
+        )
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.vertical, BayaanScale.ms(6))
+    }
+
+    private var rewayahLabel: String? {
+        rewayahId == .hafs ? nil : collectionRewayahShortLabel(rewayahId, language: language, engine: engine)
+    }
+
+    private var topBarAccessibilityLabel: String {
+        [surahName, verseLabel, rewayahLabel].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var presentOptions: (() -> Void)? {
+        guard let sheetCoordinator else { return nil }
+        return { sheetCoordinator.present(.collectionOptions(payload: options)) }
+    }
+
+    /// Opens the card on tap and its options on long press.
+    private func pressZone<ZoneLabel: View>(
+        _ menuModel: OptionsMenuModel,
+        @ViewBuilder label: @escaping () -> ZoneLabel
+    ) -> some View {
+        let usesNativeMenu = BayaanOptionsMenuPlatform.prefersNativeMenu(
+            horizontalSizeClass: horizontalSizeClass,
+            trigger: .longPress
+        )
+        return OptionsMenuView(
+            model: menuModel,
+            trigger: .longPress,
+            onPhoneFallback: presentOptions
+        ) {
+            Button {
+                guard !didLongPress else { return }
+                onOpen()
+            } label: {
+                label()
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(CollectionLongPressButtonStyle(didLongPress: $didLongPress))
+        }
+        // A button still fires when a long press ends; a native context menu cancels it by itself.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.40).onEnded { _ in didLongPress = true },
+            including: usesNativeMenu ? .subviews : .all
+        )
+    }
+
+    /// Verse pill + optional non-Hafs rewayah pill + hairlines + SurahNames glyph.
+    private var topBarLabel: some View {
+        HStack(spacing: 0) {
+            CollectionVersePill(label: verseLabel)
+            if let rewayahLabel {
+                rewayahPill(rewayahLabel)
+            }
+            hairline
+            Text(BayaanSurahCalligraphy.glyph(for: surahNumber))
+                .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(22)))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+            hairline
+        }
+        .padding(.vertical, BayaanScale.ms(10))
+        .padding(.leading, BayaanScale.ms(14))
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(theme.textSecondary.opacity(0.20))
+            .frame(height: 1)
+            .padding(.horizontal, BayaanScale.ms(10))
+    }
+
+    private func rewayahPill(_ label: String) -> some View {
+        Text(label)
+            .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, BayaanScale.ms(6))
+            .padding(.vertical, BayaanScale.ms(3))
+            .background(
+                theme.textSecondary.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+            )
+            .padding(.leading, BayaanScale.ms(6))
+    }
+
+    private func optionsButton(_ menuModel: OptionsMenuModel) -> some View {
+        OptionsMenuView(
+            model: menuModel,
+            trigger: .tap,
+            accessibilityLabel: CollectionCategoryKind.t(
+                engine,
+                "home:surahItem.moreOptions",
+                fallback: "More options",
+                arFallback: "خيارات إضافية",
+                language: language
+            ),
+            accessibilityIdentifier: optionsIdentifier,
+            onPhoneFallback: presentOptions
+        ) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: BayaanScale.ms(16), weight: .medium))
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(14))
+                .contentShape(Rectangle())
+        }
+    }
+}
+
 // MARK: - 1. Flat Bookmarks Screen (`app/(tabs)/(c.collection)/collection/bookmarks.tsx`)
 
 /// Strictly flat chronological Bookmarks screen (ZERO bookmark folders, ZERO highlights section).
 public struct CollectionBookmarksView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
-    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
@@ -83,6 +258,7 @@ public struct CollectionBookmarksView: View {
     @State private var isOpeningVerse: Bool = false
     @State private var savedVerses = SavedVerseStore()
     @State private var previewRenderer: MushafRenderer = .dkV2
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -177,26 +353,36 @@ public struct CollectionBookmarksView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.flatBookmarks.isEmpty, state: scrollTitle)
         .onAppear {
             isOpeningVerse = false
             previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
-            collectionStore.refreshFromEngine()
+            collectionStore.refreshFromEngine(domains: [.bookmarks])
         }
         .task(id: neededSurahs) {
             await savedVerses.load(neededSurahs, engine: engine)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_bookmarks_screen")
+    }
+
+    private func openBookmark(_ ref: SavedVerseRef) {
+        guard !isOpeningVerse else { return }
+        isOpeningVerse = true
+        #if os(iOS)
+        BayaanHaptics.impact(.light)
+        #endif
+        openSavedVerse(ref)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            isOpeningVerse = false
+        }
     }
 
     private func bookmarkCard(_ bookmark: FlatBookmarkModel) -> some View {
@@ -217,7 +403,6 @@ public struct CollectionBookmarksView: View {
             engine: engine,
             language: language
         )
-        let accentColor = theme.textSecondary
 
         let optionsPayload = CollectionOptionsPayload(
             title: surahName,
@@ -242,106 +427,27 @@ public struct CollectionBookmarksView: View {
                 },
             ]
         )
-        let optionsModel = optionsPayload.buildMenuModel()
 
-        return VStack(spacing: 0) {
-            // Top bar: verse pill + optional non-Hafs rewayah pill + hairlines + SurahNames glyph + •••
-            HStack(spacing: 0) {
-                CollectionVersePill(label: verseLabel)
-
-                if bookmark.rewayahId != .hafs {
-                    Text(collectionRewayahShortLabel(bookmark.rewayahId, language: language, engine: engine))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, BayaanScale.ms(6))
-                        .padding(.vertical, BayaanScale.ms(3))
-                        .background(
-                            accentColor.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
-                        )
-                        .padding(.leading, BayaanScale.ms(6))
-                }
-
-                Rectangle()
-                    .fill(accentColor.opacity(0.20))
-                    .frame(height: 1)
-                    .padding(.horizontal, BayaanScale.ms(10))
-
-                Text(BayaanSurahCalligraphy.glyph(for: bookmark.surahNumber))
-                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(22)))
-                    .foregroundStyle(accentColor)
-                    .lineLimit(1)
-
-                Rectangle()
-                    .fill(accentColor.opacity(0.20))
-                    .frame(height: 1)
-                    .padding(.horizontal, BayaanScale.ms(10))
-
-                OptionsMenuView(
-                    model: optionsModel,
-                    trigger: .tap,
-                    accessibilityLabel: CollectionCategoryKind.t(
-                        engine,
-                        "home:surahItem.moreOptions",
-                        fallback: "More options",
-                        arFallback: "خيارات إضافية",
-                        language: language
-                    ),
-                    accessibilityIdentifier: "bookmark_options_\(bookmark.verseKey)",
-                    onPhoneFallback: sheetCoordinator != nil
-                        ? { sheetCoordinator?.present(.collectionOptions(payload: optionsPayload)) }
-                        : nil
-                ) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: BayaanScale.ms(16), weight: .medium))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, BayaanScale.ms(12))
-                        .padding(.vertical, BayaanScale.ms(4))
-                        .contentShape(Rectangle())
-                }
-            }
-            .padding(.vertical, BayaanScale.ms(10))
-            .padding(.leading, BayaanScale.ms(14))
-            .background(accentColor.opacity(0.05))
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(accentColor.opacity(0.10))
-                    .frame(height: 1)
-            }
-
-            // Arabic verse preview body (tap opens Mushaf)
-            Button {
-                guard !isOpeningVerse else { return }
-                isOpeningVerse = true
-                #if os(iOS)
-                BayaanHaptics.impact(.light)
-                #endif
-                openSavedVerse(ref)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    isOpeningVerse = false
-                }
-            } label: {
-                CollectionVerseTextPreview(
-                    text: savedVerses.previewText(for: ref, description: description, engine: engine),
-                    fallbackLabel: verseLabel,
-                    renderer: previewRenderer,
-                    rewayahId: bookmark.rewayahId
-                )
-                .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.top, BayaanScale.ms(16))
-                .padding(.bottom, BayaanScale.ms(18))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+        return CollectionSavedVerseCard(
+            engine: engine,
+            surahNumber: bookmark.surahNumber,
+            surahName: surahName,
+            rewayahId: bookmark.rewayahId,
+            verseLabel: verseLabel,
+            options: optionsPayload,
+            optionsIdentifier: "bookmark_options_\(bookmark.verseKey)",
+            onOpen: { openBookmark(ref) }
+        ) {
+            CollectionVerseTextPreview(
+                text: savedVerses.previewText(for: ref, description: description, engine: engine),
+                fallbackLabel: verseLabel,
+                renderer: previewRenderer,
+                rewayahId: bookmark.rewayahId
+            )
+            .padding(.horizontal, BayaanScale.ms(16))
+            .padding(.top, BayaanScale.ms(16))
+            .padding(.bottom, BayaanScale.ms(18))
         }
-        .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-                .strokeBorder(accentColor.opacity(0.15), lineWidth: 1)
-        )
-        .padding(.horizontal, BayaanScale.ms(16))
-        .padding(.vertical, BayaanScale.ms(6))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_bookmark_card_\(bookmark.verseKey)")
     }
@@ -353,6 +459,7 @@ public struct CollectionNotesView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
@@ -363,6 +470,7 @@ public struct CollectionNotesView: View {
     @State private var editingNote: MultiVerseNoteModel?
     @State private var savedVerses = SavedVerseStore()
     @State private var previewRenderer: MushafRenderer = .dkV2
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -457,16 +565,14 @@ public struct CollectionNotesView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.notes.isEmpty, state: scrollTitle)
         .onAppear {
             previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
             collectionStore.reloadNotesFromEngine()
@@ -583,116 +689,46 @@ public struct CollectionNotesView: View {
                 },
             ]
         )
-        let optionsModel = optionsPayload.buildMenuModel()
 
-        return VStack(spacing: 0) {
-            // Top bar
-            HStack(spacing: 0) {
-                CollectionVersePill(label: verseLabel)
+        return CollectionSavedVerseCard(
+            engine: engine,
+            surahNumber: note.surahNumber,
+            surahName: surahName,
+            rewayahId: note.rewayahId,
+            verseLabel: verseLabel,
+            options: optionsPayload,
+            optionsIdentifier: "note_options_\(note.id)",
+            onOpen: { presentNoteEditor(for: note) }
+        ) {
+            // Verse preview + hairline + 2-line italic note preview
+            VStack(spacing: 0) {
+                CollectionVerseTextPreview(
+                    text: savedVerses.previewText(for: ref, description: description, engine: engine),
+                    fallbackLabel: verseLabel,
+                    renderer: previewRenderer,
+                    rewayahId: note.rewayahId
+                )
+                .padding(.horizontal, BayaanScale.ms(16))
+                .padding(.top, BayaanScale.ms(16))
+                .padding(.bottom, BayaanScale.ms(14))
 
-                if note.rewayahId != .hafs {
-                    Text(collectionRewayahShortLabel(note.rewayahId, language: language, engine: engine))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, BayaanScale.ms(6))
-                        .padding(.vertical, BayaanScale.ms(3))
-                        .background(
-                            accentColor.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
-                        )
-                        .padding(.leading, BayaanScale.ms(6))
-                }
-
-                Rectangle()
-                    .fill(accentColor.opacity(0.20))
-                    .frame(height: 1)
-                    .padding(.horizontal, BayaanScale.ms(10))
-
-                Text(BayaanSurahCalligraphy.glyph(for: note.surahNumber))
-                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(22)))
-                    .foregroundStyle(accentColor)
-                    .lineLimit(1)
-
-                Rectangle()
-                    .fill(accentColor.opacity(0.20))
-                    .frame(height: 1)
-                    .padding(.horizontal, BayaanScale.ms(10))
-
-                OptionsMenuView(
-                    model: optionsModel,
-                    trigger: .tap,
-                    accessibilityLabel: CollectionCategoryKind.t(
-                        engine,
-                        "home:surahItem.moreOptions",
-                        fallback: "More options",
-                        arFallback: "خيارات إضافية",
-                        language: language
-                    ),
-                    accessibilityIdentifier: "note_options_\(note.id)",
-                    onPhoneFallback: sheetCoordinator != nil
-                        ? { sheetCoordinator?.present(.collectionOptions(payload: optionsPayload)) }
-                        : nil
-                ) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: BayaanScale.ms(16), weight: .medium))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, BayaanScale.ms(12))
-                        .padding(.vertical, BayaanScale.ms(4))
-                        .contentShape(Rectangle())
-                }
-            }
-            .padding(.vertical, BayaanScale.ms(10))
-            .padding(.leading, BayaanScale.ms(14))
-            .background(accentColor.opacity(0.05))
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(accentColor.opacity(0.10))
-                    .frame(height: 1)
-            }
-
-            // Body: verse preview + hairline + 2-line italic note preview (tap opens editor)
-            Button {
-                presentNoteEditor(for: note)
-            } label: {
                 VStack(spacing: 0) {
-                    CollectionVerseTextPreview(
-                        text: savedVerses.previewText(for: ref, description: description, engine: engine),
-                        fallbackLabel: verseLabel,
-                        renderer: previewRenderer,
-                        rewayahId: note.rewayahId
-                    )
-                    .padding(.horizontal, BayaanScale.ms(16))
-                    .padding(.top, BayaanScale.ms(16))
-                    .padding(.bottom, BayaanScale.ms(14))
+                    Rectangle()
+                        .fill(accentColor.opacity(0.10))
+                        .frame(height: 1)
+                        .padding(.bottom, BayaanScale.ms(10))
 
-                    VStack(spacing: 0) {
-                        Rectangle()
-                            .fill(accentColor.opacity(0.10))
-                            .frame(height: 1)
-                            .padding(.bottom, BayaanScale.ms(10))
-
-                        Text(note.content)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language).italic())
-                            .foregroundStyle(accentColor)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .lineSpacing(4)
-                    }
-                    .padding(.horizontal, BayaanScale.ms(16))
-                    .padding(.bottom, BayaanScale.ms(16))
+                    Text(note.content)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language).italic())
+                        .foregroundStyle(accentColor)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .lineSpacing(4)
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, BayaanScale.ms(16))
+                .padding(.bottom, BayaanScale.ms(16))
             }
-            .buttonStyle(.plain)
         }
-        .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-                .strokeBorder(accentColor.opacity(0.15), lineWidth: 1)
-        )
-        .padding(.horizontal, BayaanScale.ms(16))
-        .padding(.vertical, BayaanScale.ms(6))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_note_card_\(note.id)")
     }
@@ -730,6 +766,7 @@ public struct VerseNoteEditorSheet: View {
 
     @State private var draftText: String
     @State private var isSaving: Bool = false
+    @FocusState private var isEditorFocused: Bool
     @State private var savedVerses = SavedVerseStore()
     @State private var previewRenderer: MushafRenderer = .dkV2
 
@@ -815,28 +852,9 @@ public struct VerseNoteEditorSheet: View {
 
                     Spacer()
 
-                    Button {
-                        guard canSave else { return }
-                        isSaving = true
-                        onSave(draftText.trimmingCharacters(in: .whitespacesAndNewlines))
-                        dismiss()
-                    } label: {
-                        Text(
-                            CollectionCategoryKind.t(
-                                engine,
-                                "common:actions.save",
-                                fallback: "Save",
-                                arFallback: "حفظ",
-                                language: language
-                            )
-                        )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                            .foregroundStyle(theme.text)
-                            .opacity(canSave ? 1.0 : 0.4)
-                    }
-                    .disabled(!canSave)
-                    .frame(minWidth: BayaanScale.ms(60), alignment: .trailing)
-                    .accessibilityIdentifier("verse_note_save_button")
+                    // Keeps the title centered opposite Cancel.
+                    Color.clear
+                        .frame(width: BayaanScale.ms(60), height: 1)
                 }
                 .padding(.horizontal, BayaanScale.ms(20))
                 .padding(.vertical, BayaanScale.ms(14))
@@ -863,22 +881,8 @@ public struct VerseNoteEditorSheet: View {
                                 .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
                         )
 
-                        // Multiline editor
-                        TextEditor(text: $draftText)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
-                            .foregroundStyle(theme.text)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: BayaanScale.ms(140))
-                            .padding(BayaanScale.ms(12))
-                            .background(
-                                theme.text.opacity(0.04),
-                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                    .strokeBorder(theme.text.opacity(0.08), lineWidth: 1)
-                            )
-                            .accessibilityIdentifier("verse_note_editor_field")
+                        noteEditor
+                        saveButton
 
                         if let onDelete {
                             Button {
@@ -918,11 +922,106 @@ public struct VerseNoteEditorSheet: View {
         .onAppear {
             previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
         }
+        .task {
+            // The keyboard can come up only once the sheet is on screen.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            isEditorFocused = true
+        }
         .task(id: note.id) {
             await savedVerses.load(SavedVerseStore.neededSurahs(for: [SavedVerseRef(note: note)]), engine: engine)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("verse_note_editor_sheet")
+    }
+
+    private var noteEditor: some View {
+        TextEditor(text: $draftText)
+            .focused($isEditorFocused)
+            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
+            .foregroundStyle(theme.text)
+            .scrollContentBackground(.hidden)
+            .frame(minHeight: BayaanScale.ms(140))
+            .overlay(alignment: .topLeading) {
+                if draftText.isEmpty {
+                    // Lines up with the text container inset of `TextEditor`.
+                    Text(
+                        CollectionCategoryKind.t(
+                            engine,
+                            "sheets:note.placeholder",
+                            fallback: "Write your note here...",
+                            arFallback: "اكتب ملاحظتك هنا…",
+                            language: language
+                        )
+                    )
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(BayaanScale.ms(12))
+            .background(
+                theme.text.opacity(0.04),
+                in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    .strokeBorder(theme.text.opacity(0.08), lineWidth: 1)
+            )
+            .accessibilityIdentifier("verse_note_editor_field")
+    }
+
+    private var saveButton: some View {
+        let ink = canSave ? theme.text : theme.textSecondary
+        return Button {
+            save()
+        } label: {
+            HStack(spacing: BayaanScale.ms(8)) {
+                BayaanSheetVectorIcon(.featherSave, size: BayaanScale.ms(18), color: ink)
+                Text(
+                    CollectionCategoryKind.t(
+                        engine,
+                        "sheets:note.update",
+                        fallback: "Update Note",
+                        arFallback: "تحديث الملاحظة",
+                        language: language
+                    )
+                )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: language))
+                    .foregroundStyle(ink)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, BayaanScale.vs(12))
+            .background(
+                canSave ? theme.text.opacity(0.10) : theme.textSecondary.opacity(0.20),
+                in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSave)
+        .accessibilityIdentifier("verse_note_save_button")
+    }
+
+    /// Stays open with the text when the note could not be written, so that saving can be tried again.
+    private func save() {
+        guard canSave else { return }
+        isSaving = true
+        let content = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        onSave(content)
+        if Self.isSaved(content, noteId: note.id, engine: engine) {
+            dismiss()
+        } else {
+            isSaving = false
+        }
+    }
+
+    /// `onSave` reports no result, so the stored note is read back.
+    nonisolated static func isSaved(_ content: String, noteId: String, engine: any BayaanEngineProtocol) -> Bool {
+        guard let stored = try? engine.getMultiVerseNote(id: noteId) else { return false }
+        return stored.content == content
     }
 }
 

@@ -247,28 +247,41 @@ public struct ReadingThemeContentView: View {
     private func selectAppearanceMode(_ newMode: BayaanAppearanceSegment) {
         triggerSelectionHaptic()
         appearanceMode = newMode
-        let targetIsDark: Bool
-        switch newMode {
-        case .system:
-            targetIsDark = BayaanAppearanceController.shared.currentSystemIsDark()
-        case .light:
-            targetIsDark = false
-        case .dark:
-            targetIsDark = true
+        let next = Self.theme(
+            for: newMode,
+            from: selectedTheme,
+            systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark(),
+            engine: engine
+        )
+        if next != selectedTheme {
+            selectedTheme = next
+            onThemeSelected?(next)
         }
-        if selectedTheme.isDark != targetIsDark {
-            let paired: BayaanReadingThemeID
-            if let engine {
-                paired = selectedTheme.switchedMode(
-                    to: targetIsDark ? .dark : .light,
-                    using: engine
-                )
-            } else {
-                paired = selectedTheme.pairedCounterpart
+    }
+
+    /// Light and Dark pair by position (`autoPairAndSwitchMode`, `ReadingThemeContent.tsx`). System never
+    /// pairs: it shows the theme saved for the device's mode, so that choice is not overwritten.
+    static func theme(
+        for mode: BayaanAppearanceSegment,
+        from current: BayaanReadingThemeID,
+        systemIsDark: Bool,
+        engine: (any BayaanEngineProtocol)?
+    ) -> BayaanReadingThemeID {
+        let isDark: Bool
+        switch mode {
+        case .system: isDark = systemIsDark
+        case .light: isDark = false
+        case .dark: isDark = true
+        }
+        guard current.isDark != isDark else { return current }
+        guard let engine else { return current.pairedCounterpart }
+        if mode == .system, let settings = try? engine.getAppSettings() {
+            let savedId = isDark ? settings.darkReadingThemeId : settings.readingThemeId
+            if let saved = BayaanReadingThemeID(rawValue: savedId), saved.isDark == isDark {
+                return saved
             }
-            selectedTheme = paired
-            onThemeSelected?(paired)
         }
+        return current.switchedMode(to: isDark ? .dark : .light, using: engine)
     }
 
     private var appearanceSegmentedControl: some View {
