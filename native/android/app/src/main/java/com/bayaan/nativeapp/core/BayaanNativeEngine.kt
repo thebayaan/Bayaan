@@ -413,6 +413,7 @@ interface BayaanNativeEngine : NativeUserDataStore {
     fun mushafPlayerOnSurahEnded(): FfiUnifiedAudioTransition
     fun mushafPlayerOnLoadFailed(errorMessage: String): FfiUnifiedAudioTransition
     fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition
+    fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition
     fun mushafPlayerSetRepeatCounts(verseRepeat: Int, rangeRepeat: Int): FfiUnifiedAudioTransition
     fun mushafPlayerSetRange(
         rangeStartSurah: Int?,

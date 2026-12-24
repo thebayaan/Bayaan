@@ -1449,6 +1449,9 @@ class UniFfiBayaanNativeEngine(
     override fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition =
         engine.mushafPlayerSetRate(rate.coerceIn(0.5f, 2.0f))
 
+    override fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition =
+        engine.mushafPlayerSetDisplayedRewayah(rewayah.toFfi())
+
     override fun mushafPlayerSetRepeatCounts(
         verseRepeat: Int,
         rangeRepeat: Int,
