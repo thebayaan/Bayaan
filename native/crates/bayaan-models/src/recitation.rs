@@ -163,10 +163,9 @@ pub struct RecitationWordResult {
 }
 
 /// Complete persisted recitation take (`TakeRecord`, events only — never audio).
-///
-/// Serializes with the field names below; also deserializes the React Native
-/// `TakeRecord` JSON that the `recitation-log.db` import stores unchanged.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+// Serializes with the field names below; also deserializes the React Native
+// `TakeRecord` JSON that the `recitation-log.db` import stores unchanged.
 #[serde(from = "RecitationTakePayload")]
 pub struct RecitationTakeRecord {
     pub id: String,
