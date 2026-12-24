@@ -407,4 +407,29 @@ final class ParityHomeTests: XCTestCase {
         store.deleteDownloadedSurah(reciterId: "rec", rewayatId: "rw", surahNumber: 1)
         XCTAssertEqual(HomeCollectionReactivityToken(store: store), before)
     }
+
+    // MARK: - Cards
+
+    @MainActor
+    func testHomeClockAttachmentStopsUpdatesFromItsOwnClock() {
+        let clock = PlaybackTimeClock()
+        var positions: [UInt64] = []
+        let attachment = HomeClockAttachment(to: clock) { position, _ in positions.append(position) }
+        clock.update(positionMs: 1_000, durationMs: 5_000)
+        XCTAssertEqual(positions, [0, 1_000])
+
+        attachment.detach()
+        clock.update(positionMs: 2_000, durationMs: 5_000)
+        XCTAssertEqual(positions, [0, 1_000])
+    }
+
+    @MainActor
+    func testHomePortraitUsesTheCataloguePhotoWhenThereIsOne() {
+        XCTAssertEqual(
+            HomeReciterPortraitView.catalogPhotoURL("https://example.com/a.jpg")?.absoluteString,
+            "https://example.com/a.jpg"
+        )
+        XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(""))
+        XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(nil))
+    }
 }
