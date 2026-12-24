@@ -1,5 +1,5 @@
 // @ai-generated
-//! Verse-list rows of the non-Hafs rewayat, over the bundled data.
+//! Verse-list rows and word tokens of the non-Hafs rewayat, over the bundled data.
 
 use std::path::PathBuf;
 
@@ -116,4 +116,45 @@ fn page_rows_equal_the_rows_of_the_whole_surah() {
         };
         assert_eq!(crossing, expected_crossing * 2, "{rewayah:?}");
     }
+}
+
+#[test]
+fn word_with_an_inline_marker_is_not_a_marker_token() {
+    let Some(engine) = open_engine() else {
+        return;
+    };
+    for script in [MushafScript::Madani1421, MushafScript::Madani1441] {
+        for (rewayah, inline_count) in [(RewayahId::Warsh, 59), (RewayahId::Bazzi, 67)] {
+            let mut inline = 0;
+            for page in 1..=604 {
+                let layout = engine.get_page(script, rewayah, page).expect("page");
+                for word in layout.lines.iter().flat_map(|l| &l.words) {
+                    let bare_marker = word.text.trim().starts_with('\u{06DD}');
+                    assert_eq!(
+                        word.is_ayah_end, bare_marker,
+                        "{rewayah:?} {}",
+                        word.location
+                    );
+                    if !bare_marker && word.text.contains('\u{06DD}') {
+                        inline += 1;
+                    }
+                }
+            }
+            assert_eq!(inline, inline_count, "{script:?} {rewayah:?}");
+        }
+    }
+
+    // The verse list and the page chrome still find the marker of a split verse.
+    let page = page_rows(&engine, RewayahId::Warsh, 1);
+    let split = page.row("1:6").expect("Warsh 1:6");
+    assert_eq!(
+        split.ayah_medallion.as_ref().map(|m| m.ayah_number),
+        Some(6)
+    );
+    assert!(!split.arabic_text.contains('\u{06DD}'));
+    let layout = engine
+        .get_page(SCRIPT, RewayahId::Warsh, 1)
+        .expect("Warsh page 1");
+    let decorations = bayaan_mushaf::extract_page_decorations(&layout, None, NumberingSystem::Arab);
+    assert_eq!(decorations.ayah_medallions.len(), 7);
 }

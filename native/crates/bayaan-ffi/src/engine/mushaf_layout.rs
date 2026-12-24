@@ -12,7 +12,8 @@ use bayaan_db::{
 use bayaan_models::{BayaanError, MushafScript, NumberingSystem, PageLayout, RewayahId, VerseKey};
 use bayaan_mushaf::{
     AutoScrollConfig, MushafEngine, MushafEvictionReport, PageMetrics, TajweedConfig,
-    digital_khatt_metrics, find_allah_name_spans, prefetch_pages, project_surah_verses_with_units,
+    digital_khatt_metrics, find_allah_name_spans, has_ayah_marker, prefetch_pages,
+    project_surah_verses_with_units,
 };
 use bayaan_quran::is_tajweed_allowed_for_rewayah;
 
@@ -602,7 +603,7 @@ impl BayaanEngine {
             p.lines.iter().any(|l| {
                 l.words
                     .iter()
-                    .any(|w| w.verse_key == last_verse_key && w.is_ayah_end)
+                    .any(|w| w.verse_key == last_verse_key && has_ayah_marker(w))
             })
         });
         if !has_final_medallion && end_page < script.total_pages() {

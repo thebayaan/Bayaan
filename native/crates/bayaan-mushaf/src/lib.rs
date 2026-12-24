@@ -56,9 +56,10 @@ pub use decorations::{
     RUB_EL_HIZB_CHAR, RubQuarter, SAJDAH_SYMBOL_CHAR, SAJDAH_VERSES, SURAH_DIVIDER_CHAR,
     SURAH_ICON_LIGATURE, SajdahInfo, SajdahMarker, SajdahObligation, SurahBannerDescriptor,
     all_spreads_for_script, extract_page_decorations, extract_page_decorations_with_basmala,
-    format_localized_number, get_spread_by_index, get_spread_for_page, is_sajdah_verse,
-    qcf_surah_name_char, sajdah_for_verse, sajdahs_on_madani_page, spread_index_for_page,
-    surah_banner_for_surah, total_spreads_for_script, v4_surah_name_ligature,
+    format_localized_number, get_spread_by_index, get_spread_for_page, has_ayah_marker,
+    is_sajdah_verse, qcf_surah_name_char, sajdah_for_verse, sajdahs_on_madani_page,
+    spread_index_for_page, surah_banner_for_surah, total_spreads_for_script,
+    v4_surah_name_ligature,
 };
 pub use justify::{
     LineAlignment, LineGeometry, PageGeometry, PageMetrics, Rect, VerseGeometry,
@@ -939,7 +940,7 @@ impl MushafEngine {
             p.lines.iter().any(|l| {
                 l.words
                     .iter()
-                    .any(|w| w.verse_key == last_verse_key && w.is_ayah_end)
+                    .any(|w| w.verse_key == last_verse_key && has_ayah_marker(w))
             })
         });
         if !has_final_medallion && end_page < script.total_pages() {

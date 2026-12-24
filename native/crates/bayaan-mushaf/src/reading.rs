@@ -21,7 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::decorations::{
     ARABIC_END_OF_AYAH_CHAR, AyahMedallionToken, BasmalaMarker, SajdahInfo, SurahBannerDescriptor,
-    format_localized_number, is_sajdah_verse, sajdah_for_verse, surah_banner_for_surah,
+    format_localized_number, has_ayah_marker, is_sajdah_verse, sajdah_for_verse,
+    surah_banner_for_surah,
 };
 use crate::justify::PageGeometry;
 use crate::metadata::{hizb_for_page, juz_for_page, rub_for_page};
@@ -737,7 +738,7 @@ fn build_reading_verse(
         let word_vk = word.verse_key;
         let qul_position = dk_to_qul_position(word_vk, word.position);
 
-        if word.is_ayah_end && !spec.is_unnumbered_basmala {
+        if has_ayah_marker(word) && !spec.is_unnumbered_basmala {
             // Non-Hafs split verses (e.g. Warsh 1:7:4 `'عَلَي۟هِم۟ ۝٦'`) embed the inline
             // ayah medallion at the end of a real content word. Preserve the content word
             // in `arabic_text` and `words` while also emitting the medallion token.
