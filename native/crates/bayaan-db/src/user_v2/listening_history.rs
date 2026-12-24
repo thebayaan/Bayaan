@@ -3,7 +3,7 @@
 use crate::sqlite::{i64_to_u16, i64_to_u32, i64_to_u64_clamped, lock_mutex, map_sqlite_err};
 use crate::user::UserDb;
 use crate::user_migrate::{RECITER_MERGES, canonical_reciter_id};
-use bayaan_models::{BayaanResult, VerseKey};
+use bayaan_models::{BayaanError, BayaanResult, VerseKey};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
