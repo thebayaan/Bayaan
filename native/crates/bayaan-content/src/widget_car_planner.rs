@@ -6972,9 +6972,21 @@ pub fn car_voice_list_score(
     0
 }
 
+/// Which voice assistant asked. The RN app answers two cases differently per platform
+/// (`CarVoiceSearch.swift` and `CarSearch.kt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarVoiceSurface {
+    /// A reciter that is not in the catalog falls back to the user's usual reciter.
+    Siri,
+    /// Results are shown as a list: a reciter that is not in the catalog finds nothing, and a
+    /// surah alone is also offered by each favorite reciter who has it.
+    AndroidAuto,
+}
+
 /// Unified Siri / Android Auto voice search against [`CarSnapshotDocument`].
 pub fn car_voice_search(
     snapshot: &CarSnapshotDocument,
+    surface: CarVoiceSurface,
     media_name: Option<&str>,
     artist_name: Option<&str>,
     wants_playlist: bool,
@@ -6998,6 +7010,9 @@ pub fn car_voice_search(
     let reciter = artist
         .as_deref()
         .and_then(|a| best_voice_reciter(a, snapshot));
+    if surface == CarVoiceSurface::AndroidAuto && artist.is_some() && reciter.is_none() {
+        return Vec::new();
+    }
 
     if name.is_empty() {
         if let Some(r) = reciter
@@ -7043,7 +7058,22 @@ pub fn car_voice_search(
     let surah_results: Vec<CarVoiceMatch> = surah_hits
         .iter()
         .take(3)
-        .filter_map(|(surah, score)| voice_surah_match(surah, reciter, snapshot, *score))
+        .flat_map(|(surah, score)| {
+            let mut matches: Vec<CarVoiceMatch> =
+                voice_surah_match(surah, reciter, snapshot, *score)
+                    .into_iter()
+                    .collect();
+            if surface == CarVoiceSurface::AndroidAuto && reciter.is_none() {
+                for favorite in snapshot.reciters.iter().filter(|r| r.is_favorite) {
+                    if let Some(m) = voice_surah_match_by(surah, favorite, *score)
+                        && matches.iter().all(|seen| seen.request != m.request)
+                    {
+                        matches.push(m);
+                    }
+                }
+            }
+            matches
+        })
         .collect();
 
     let mut results = Vec::new();
@@ -7100,6 +7130,28 @@ fn fullest_rewayah_for_surah(reciter: &CarReciter, surah_id: u16) -> Option<&Car
     )
 }
 
+fn voice_surah_match_by(
+    surah: &CarSurah,
+    reciter: &CarReciter,
+    score: u32,
+) -> Option<CarVoiceMatch> {
+    let rw = fullest_rewayah_for_surah(reciter, surah.id)?;
+    Some(CarVoiceMatch {
+        request: CarPlayRequest::Surah {
+            reciter_id: reciter.id.clone(),
+            rewayat_id: rw.id.clone(),
+            surah_id: surah.id,
+            start_at: None,
+        },
+        identifier: format!("surah:{}:{}:{}", reciter.id, rw.id, surah.id),
+        title: surah.name.clone(),
+        artist: Some(reciter.name.clone()),
+        artwork: CarArtwork::Surah { surah_id: surah.id },
+        kind: CarVoiceMatchKind::Item,
+        score,
+    })
+}
+
 fn voice_surah_match(
     surah: &CarSurah,
     preferred: Option<&CarReciter>,
@@ -7118,26 +7170,9 @@ fn voice_surah_match(
     candidates.extend(snapshot.reciters.iter().filter(|r| r.is_favorite));
     candidates.extend(snapshot.reciters.iter());
 
-    for r in candidates {
-        let Some(rw) = fullest_rewayah_for_surah(r, surah.id) else {
-            continue;
-        };
-        return Some(CarVoiceMatch {
-            request: CarPlayRequest::Surah {
-                reciter_id: r.id.clone(),
-                rewayat_id: rw.id.clone(),
-                surah_id: surah.id,
-                start_at: None,
-            },
-            identifier: format!("surah:{}:{}:{}", r.id, rw.id, surah.id),
-            title: surah.name.clone(),
-            artist: Some(r.name.clone()),
-            artwork: CarArtwork::Surah { surah_id: surah.id },
-            kind: CarVoiceMatchKind::Item,
-            score,
-        });
-    }
-    None
+    candidates
+        .into_iter()
+        .find_map(|r| voice_surah_match_by(surah, r, score))
 }
 
 fn voice_list_match(list: &CarList, shuffle: bool, score: u32) -> Option<CarVoiceMatch> {

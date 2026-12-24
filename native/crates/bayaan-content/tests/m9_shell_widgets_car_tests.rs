@@ -25,35 +25,35 @@ use widget_car_planner::{
     CAR_ROOT_TAB_COUNT, CAR_ROOT_TABS, CAR_SEARCH_RECENTS_LIMIT, CAR_SURAH_ARTWORK_BASE,
     CONTROL_WIDGET_FALLBACK_SURAH_ID, CarArtwork, CarCompletionStatus, CarIconName, CarItem,
     CarItemAction, CarPlayRequest, CarSearchRecentsBuffer, CarSnapshotInput, CarTabKind,
-    CarVoiceMatchKind, ControlWidgetKind, DEEP_LINK_PATTERN_COUNT, DEFAULT_TASBEEH_DHIKR_ID,
-    DEV_URL_SCHEME, DeepLinkPatternKind, DeepLinkRoute, DeepLinkSource, DeepLinkThemeHint,
-    HIFZ_TAB_ENABLED, IOS_CONTROL_WIDGET_COUNT, IOS_LIVE_ACTIVITY_COUNT, IOS_WIDGET_COUNT,
-    LibraryShelfWidgetState, LiveActivityKind, NowPlayingActivityAyah, PRIMARY_TAB_COUNT,
-    PRIMARY_TABS, PendingTasbeehEntry, PinnedReciterWidgetState, PlannerDhikrCatalogInput,
-    PlannerDownloadInput, PlannerLovedTrackInput, PlannerPlaylistItemInput, PlannerReciterInput,
-    PlannerRewayahInput, PlannerSystemPlaylistInput, PlannerTrackInput, PlannerUploadInput,
-    PlannerUserPlaylistInput, PrimaryTabId, QueuedWidgetCommand, REGISTERED_SHEET_COUNT,
-    REGISTERED_SHEETS, SHARE_BASE_URL, SHARE_EXTENSION_DEFAULTS_KEY, SheetClassification,
-    StaticAyahEntry, TRUSTED_UNIVERSAL_LINK_HOSTS, UNIVERSAL_LINK_PATH_PREFIXES,
-    WIDGET_ALWAYS_CACHED_SURAHS, WIDGET_BEDTIME_DEFAULT_SLEEP_MINUTES,
-    WIDGET_BEDTIME_DEFAULT_SURAH_ID, WIDGET_COMMAND_MAX_AGE_MS, WIDGET_MAX_REQUESTED_RECITERS,
-    WIDGET_QUICK_SURAH_DEFAULTS, WidgetAdhkarPeriodKind, WidgetAdhkarPlayback,
-    WidgetAdhkarSessionAction, WidgetAmbientSound, WidgetArtworkRequests, WidgetBayaanNowMode,
-    WidgetBundleInput, WidgetCommand, WidgetKind, WidgetTasbeehEntry, WidgetThemeMode,
-    activity_wall_end_ms, activity_wall_start_ms, adhkar_session_day, append_pending_tasbeeh,
-    ayah_of_the_day_index, build_adhkar_session_activity_state, build_car_all_30_juz_groups,
-    build_car_juz_groups, build_car_snapshot, build_car_surah_artwork_url,
-    build_car_surah_artwork_url_for_style, build_complete_widget_bundle, build_deep_link_url,
-    build_universal_link_url, car_completion_for_progress, car_download_key,
-    car_next_playback_rate, car_search_recents, car_slice_page, car_voice_distance,
-    car_voice_is_near, car_voice_list_aliases, car_voice_normalize, car_voice_phonetic,
-    car_voice_search, car_voice_split_reciter, car_voice_tokens, classify_sheet_id,
-    expand_widget_reload_cascades, fresh_widget_adhkar_session, is_forbidden_shell_route,
-    next_widget_context_boundary_minutes, normalize_surah_artwork_base, parse_deep_link,
-    parse_deep_link_with_context, parse_pending_tasbeeh, parse_queued_widget_commands,
-    parse_widget_artwork_requests, parse_widget_command, parse_widget_pending_events,
-    plan_tasbeeh_ops, plan_widget_command_drain, primary_tab_by_route,
-    reconcile_pending_widget_tasbeeh_into_db, reduce_widget_adhkar_session,
+    CarVoiceMatchKind, CarVoiceSurface, ControlWidgetKind, DEEP_LINK_PATTERN_COUNT,
+    DEFAULT_TASBEEH_DHIKR_ID, DEV_URL_SCHEME, DeepLinkPatternKind, DeepLinkRoute, DeepLinkSource,
+    DeepLinkThemeHint, HIFZ_TAB_ENABLED, IOS_CONTROL_WIDGET_COUNT, IOS_LIVE_ACTIVITY_COUNT,
+    IOS_WIDGET_COUNT, LibraryShelfWidgetState, LiveActivityKind, NowPlayingActivityAyah,
+    PRIMARY_TAB_COUNT, PRIMARY_TABS, PendingTasbeehEntry, PinnedReciterWidgetState,
+    PlannerDhikrCatalogInput, PlannerDownloadInput, PlannerLovedTrackInput,
+    PlannerPlaylistItemInput, PlannerReciterInput, PlannerRewayahInput, PlannerSystemPlaylistInput,
+    PlannerTrackInput, PlannerUploadInput, PlannerUserPlaylistInput, PrimaryTabId,
+    QueuedWidgetCommand, REGISTERED_SHEET_COUNT, REGISTERED_SHEETS, SHARE_BASE_URL,
+    SHARE_EXTENSION_DEFAULTS_KEY, SheetClassification, StaticAyahEntry,
+    TRUSTED_UNIVERSAL_LINK_HOSTS, UNIVERSAL_LINK_PATH_PREFIXES, WIDGET_ALWAYS_CACHED_SURAHS,
+    WIDGET_BEDTIME_DEFAULT_SLEEP_MINUTES, WIDGET_BEDTIME_DEFAULT_SURAH_ID,
+    WIDGET_COMMAND_MAX_AGE_MS, WIDGET_MAX_REQUESTED_RECITERS, WIDGET_QUICK_SURAH_DEFAULTS,
+    WidgetAdhkarPeriodKind, WidgetAdhkarPlayback, WidgetAdhkarSessionAction, WidgetAmbientSound,
+    WidgetArtworkRequests, WidgetBayaanNowMode, WidgetBundleInput, WidgetCommand, WidgetKind,
+    WidgetTasbeehEntry, WidgetThemeMode, activity_wall_end_ms, activity_wall_start_ms,
+    adhkar_session_day, append_pending_tasbeeh, ayah_of_the_day_index,
+    build_adhkar_session_activity_state, build_car_all_30_juz_groups, build_car_juz_groups,
+    build_car_snapshot, build_car_surah_artwork_url, build_car_surah_artwork_url_for_style,
+    build_complete_widget_bundle, build_deep_link_url, build_universal_link_url,
+    car_completion_for_progress, car_download_key, car_next_playback_rate, car_search_recents,
+    car_slice_page, car_voice_distance, car_voice_is_near, car_voice_list_aliases,
+    car_voice_normalize, car_voice_phonetic, car_voice_search, car_voice_split_reciter,
+    car_voice_tokens, classify_sheet_id, expand_widget_reload_cascades,
+    fresh_widget_adhkar_session, is_forbidden_shell_route, next_widget_context_boundary_minutes,
+    normalize_surah_artwork_base, parse_deep_link, parse_deep_link_with_context,
+    parse_pending_tasbeeh, parse_queued_widget_commands, parse_widget_artwork_requests,
+    parse_widget_command, parse_widget_pending_events, plan_tasbeeh_ops, plan_widget_command_drain,
+    primary_tab_by_route, reconcile_pending_widget_tasbeeh_into_db, reduce_widget_adhkar_session,
     resolve_carplay_tab_bar, resolve_library_shelf, resolve_pinned_reciter,
     resolve_recently_played_shelf, resolve_widget_adhkar_session, rewrite_warm_native_intent,
     rotate_playlist_items, select_fresh_widget_commands, select_widget_bayaan_now_mode,
@@ -1875,6 +1875,7 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
     // 1. "Al-Kahf by Sudais" resolves Surah 18 with Sudais.
     let kahf_sudais = car_voice_search(
         &snap,
+        CarVoiceSurface::Siri,
         Some("Surah Al-Kahf by Sudais"),
         None,
         false,
@@ -1897,7 +1898,15 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
     ));
 
     // 2. Phonetic spelling "Yaseen" resolves Surah 36.
-    let yaseen = car_voice_search(&snap, Some("Yaseen"), None, false, false, 5);
+    let yaseen = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some("Yaseen"),
+        None,
+        false,
+        false,
+        5,
+    );
     assert!(!yaseen.is_empty());
     assert!(matches!(
         yaseen[0].request,
@@ -1910,7 +1919,15 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
     assert!(aliases["downloads"].contains(&"offline".to_owned()));
     assert!(aliases["uploads"].contains(&"recordings".to_owned()));
 
-    let liked = car_voice_search(&snap, Some("my liked"), None, false, true, 5);
+    let liked = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some("my liked"),
+        None,
+        false,
+        true,
+        5,
+    );
     assert!(!liked.is_empty());
     assert_eq!(liked[0].kind, CarVoiceMatchKind::Playlist);
     assert_eq!(
@@ -1921,7 +1938,15 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
         }
     );
 
-    let offline = car_voice_search(&snap, Some("offline"), None, false, false, 5);
+    let offline = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some("offline"),
+        None,
+        false,
+        false,
+        5,
+    );
     assert!(!offline.is_empty());
     assert_eq!(
         offline[0].request,
@@ -1930,7 +1955,15 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
         }
     );
 
-    let recordings = car_voice_search(&snap, Some("recordings"), None, true, false, 5);
+    let recordings = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some("recordings"),
+        None,
+        true,
+        false,
+        5,
+    );
     assert!(!recordings.is_empty());
     assert_eq!(
         recordings[0].request,
@@ -1940,12 +1973,28 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
     );
 
     // 4. Reciter-only spoken query "Play Mishary" resumes their latest Jump Back In track.
-    let mishary = car_voice_search(&snap, Some("Mishary"), None, false, false, 5);
+    let mishary = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some("Mishary"),
+        None,
+        false,
+        false,
+        5,
+    );
     assert!(!mishary.is_empty());
     assert_eq!(mishary[0].artist.as_deref(), Some("Mishary Alafasi"));
 
     // 5. Empty query resumes top Jump Back In entry.
-    let resume = car_voice_search(&snap, Some(""), None, false, false, 5);
+    let resume = car_voice_search(
+        &snap,
+        CarVoiceSurface::Siri,
+        Some(""),
+        None,
+        false,
+        false,
+        5,
+    );
     assert_eq!(resume.len(), 1);
     assert_eq!(
         resume[0].request,
