@@ -98,6 +98,20 @@ pub enum RepeatStudioAction {
     CompleteAndPause,
 }
 
+/// What a pending seek was armed for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PendingSeekOrigin {
+    /// Going to the start of the range.
+    Start,
+    /// The user's own seek, to any position.
+    User,
+    /// Repeat requested by [`RepeatStudioController::tick`] shortly before the entry's end: the
+    /// audio can still end before the seek is applied.
+    EntryEnd,
+    /// Repeat requested once the audio had ended.
+    TrackEnd,
+}
+
 /// Pure-Rust deterministic A-B Verse Repeat Studio controller for `Main` / queue playback.
 #[derive(Debug, Clone)]
 pub struct RepeatStudioController {
@@ -117,6 +131,9 @@ pub struct RepeatStudioController {
     pending_seek_trigger_ms: Option<u64>,
     pending_seek_started_at_ms: Option<u64>,
     pending_seek_ticks_remaining: u16,
+    pending_seek_origin: PendingSeekOrigin,
+    /// Target of a seek that landed slightly early, until a position at or past it is seen.
+    landed_short_of_ms: Option<u64>,
     pending_initial_seek: bool,
 }
 
@@ -146,6 +163,8 @@ impl RepeatStudioController {
             pending_seek_trigger_ms: None,
             pending_seek_started_at_ms: None,
             pending_seek_ticks_remaining: 0,
+            pending_seek_origin: PendingSeekOrigin::Start,
+            landed_short_of_ms: None,
             pending_initial_seek: false,
         }
     }
@@ -234,6 +253,7 @@ impl RepeatStudioController {
         self.mushaf_rewayah = config.mushaf_rewayah;
         self.numbering = numbering.filter(|n| n.surah() == surah);
         self.clear_pending_seek();
+        self.landed_short_of_ms = None;
         self.pending_initial_seek = false;
 
         let start_entry = self.numbering.as_ref().and_then(|n| {
@@ -247,20 +267,24 @@ impl RepeatStudioController {
 
         if arm_initial_seek {
             if let Some(entry) = start_entry {
-                self.arm_pending_seek(entry.timestamp_from_ms, None, now_ms);
+                self.arm_pending_seek(
+                    entry.timestamp_from_ms,
+                    None,
+                    now_ms,
+                    PendingSeekOrigin::Start,
+                );
                 return Some(entry.timestamp_from_ms);
             }
-            // Uncached surah or pending timing vote with `from_ayah > 1` (`MAJOR-4`):
-            // retain a deferred initial-seek flag so once timestamps arrive we immediately
-            // seek to `from_ayah` instead of playing linearly from ayah 1.
-            self.pending_initial_seek = from_ayah > 1;
+            // Uncached surah or pending timing vote (`MAJOR-4`): retain a deferred initial-seek
+            // flag so the range starts at `from_ayah` once timestamps arrive.
+            self.pending_initial_seek = true;
         }
         None
     }
 
     /// Attaches or refreshes the resolved [`TimingNumbering`] table for the active surah.
     ///
-    /// Leaves any pending deferred initial seek (`from_ayah > 1` on an uncached surah) intact
+    /// Leaves any pending deferred initial seek (started on an uncached surah) intact
     /// so the next [`Self::tick`] emits [`RepeatStudioAction::SeekToMs`] automatically, or use
     /// [`Self::attach_numbering_with_seek`] to emit that seek immediately on timestamp arrival.
     pub fn attach_numbering(&mut self, numbering: Arc<TimingNumbering>) {
@@ -277,9 +301,10 @@ impl RepeatStudioController {
     }
 
     /// Attaches or refreshes the resolved [`TimingNumbering`] table for the active surah and,
-    /// when a deferred initial seek (`from_ayah > 1`, `MAJOR-4`) is pending, consumes it
+    /// when a deferred initial seek (`MAJOR-4`) with `from_ayah > 1` is pending, consumes it
     /// immediately by arming the 2,000 ms seek-settle window and returning
-    /// [`RepeatStudioAction::SeekToMs`].
+    /// [`RepeatStudioAction::SeekToMs`]. With `from_ayah == 1` the seek depends on the position,
+    /// so it is left to the next [`Self::tick`].
     pub fn attach_numbering_with_seek(
         &mut self,
         numbering: Arc<TimingNumbering>,
@@ -293,12 +318,12 @@ impl RepeatStudioController {
                 if self.current_entry_ayah == 0 || self.pending_initial_seek {
                     self.current_entry_ayah = start.ayah_number;
                 }
-                if self.pending_initial_seek {
+                if self.pending_initial_seek && self.from_ayah > 1 {
                     self.pending_initial_seek = false;
                     let target_ms = start.timestamp_from_ms;
                     let entry_ayah = start.ayah_number;
                     self.numbering = Some(numbering);
-                    self.arm_pending_seek(target_ms, None, now_ms);
+                    self.arm_pending_seek(target_ms, None, now_ms, PendingSeekOrigin::Start);
                     return RepeatStudioAction::SeekToMs {
                         position_ms: target_ms,
                         entry_ayah,
@@ -320,22 +345,31 @@ impl RepeatStudioController {
         self.current_entry_ayah = 0;
         self.numbering = None;
         self.pending_initial_seek = false;
+        self.landed_short_of_ms = None;
         self.clear_pending_seek();
     }
 
-    /// Clears pending seek guard and updates tracked verse on an explicit manual user seek.
+    /// Updates the tracked verse on an explicit user seek and guards it like the controller's own
+    /// seeks: a position from before it must not count as leaving the verse sought.
     pub fn on_manual_seek(&mut self, position_ms: u64) {
         if !self.active {
             return;
         }
         self.pending_initial_seek = false;
+        self.landed_short_of_ms = None;
         self.clear_pending_seek();
-        if let Some(ref n) = self.numbering
-            && n.mode() != TimingNumberingMode::Disabled
-            && let Some(entry) = n.entry_at_position_ms(position_ms)
+        let Some(numbering) = self
+            .numbering
+            .clone()
+            .filter(|n| n.mode() != TimingNumberingMode::Disabled)
+        else {
+            return;
+        };
+        self.arm_pending_seek(position_ms, None, None, PendingSeekOrigin::User);
+        if let Some(entry) = numbering.entry_at_position_ms(position_ms)
             && entry.ayah_number > 0
         {
-            let (prev_start, prev_end) = self.verse_loop_unit(n, self.current_entry_ayah);
+            let (prev_start, prev_end) = self.verse_loop_unit(&numbering, self.current_entry_ayah);
             if entry.ayah_number < prev_start || entry.ayah_number > prev_end {
                 self.verse_play_count = 1;
             }
@@ -366,14 +400,17 @@ impl RepeatStudioController {
             return RepeatStudioAction::None;
         }
 
-        // 0. Deferred initial seek for `from_ayah > 1` started before timestamps arrived (`MAJOR-4`).
+        // 0. Deferred initial seek started before timestamps arrived (`MAJOR-4`). Before ayah 1
+        //    there is only the Basmala intro, which plays on into the range.
         if self.pending_initial_seek {
             self.pending_initial_seek = false;
             if let Some(start_entry) = numbering.start_entry_for_hafs_ayah(self.from_ayah) {
                 let target_ms = start_entry.timestamp_from_ms;
                 self.current_entry_ayah = start_entry.ayah_number;
-                if position_ms < target_ms || position_ms >= start_entry.timestamp_to_ms {
-                    self.arm_pending_seek(target_ms, None, now_ms);
+                if (position_ms < target_ms && self.from_ayah > 1)
+                    || position_ms >= start_entry.timestamp_to_ms
+                {
+                    self.arm_pending_seek(target_ms, None, now_ms, PendingSeekOrigin::Start);
                     return RepeatStudioAction::SeekToMs {
                         position_ms: target_ms,
                         entry_ayah: start_entry.ayah_number,
@@ -387,22 +424,30 @@ impl RepeatStudioController {
         //    ayahs <= 620 ms and on seek-settle timeout ticks, `MAJOR-2`).
         if enforce_seek_settle {
             if let Some(target_ms) = self.pending_seek_target_ms {
-                let landed = Self::is_seek_landed(
-                    &numbering,
-                    position_ms,
-                    target_ms,
-                    self.pending_seek_trigger_ms,
-                );
-                let timed_out = match (now_ms, self.pending_seek_started_at_ms) {
-                    (Some(now), Some(started)) => {
-                        now.saturating_sub(started) >= REPEAT_SEEK_SETTLE_WINDOW_MS
-                    }
-                    _ => {
-                        self.pending_seek_ticks_remaining =
-                            self.pending_seek_ticks_remaining.saturating_sub(1);
-                        self.pending_seek_ticks_remaining == 0
-                    }
+                let landed = if self.pending_seek_origin == PendingSeekOrigin::User {
+                    Self::is_user_seek_landed(position_ms, target_ms)
+                } else {
+                    Self::is_seek_landed(
+                        &numbering,
+                        position_ms,
+                        target_ms,
+                        self.pending_seek_trigger_ms,
+                    )
                 };
+                // A user seek carries no clock: its window starts with the first tick after it.
+                if self.pending_seek_origin == PendingSeekOrigin::User
+                    && self.pending_seek_started_at_ms.is_none()
+                {
+                    self.pending_seek_started_at_ms = now_ms;
+                }
+                let timed_out = self.is_seek_window_over(now_ms).unwrap_or_else(|| {
+                    self.pending_seek_ticks_remaining =
+                        self.pending_seek_ticks_remaining.saturating_sub(1);
+                    self.pending_seek_ticks_remaining == 0
+                });
+                if landed && position_ms < target_ms {
+                    self.landed_short_of_ms = Some(target_ms);
+                }
                 if landed || timed_out {
                     self.clear_pending_seek();
                 }
@@ -411,6 +456,16 @@ impl RepeatStudioController {
         } else {
             self.clear_pending_seek();
         }
+
+        // A seek may land a little before its target and report that position more than once:
+        // it is already the target's verse, not a return to the previous one.
+        let position_ms = match self.landed_short_of_ms {
+            Some(target_ms) if Self::is_just_before_target(position_ms, target_ms) => target_ms,
+            _ => {
+                self.landed_short_of_ms = None;
+                position_ms
+            }
+        };
 
         // 2. Basmala intro guard (`ayah == 0` pre-roll or silence before verse 1).
         if numbering.is_in_basmala_intro(position_ms) {
@@ -449,6 +504,7 @@ impl RepeatStudioController {
                     prev_loop_start,
                     Some(position_ms),
                     now_ms,
+                    PendingSeekOrigin::EntryEnd,
                 );
             }
             self.current_entry_ayah = found.ayah_number;
@@ -469,6 +525,7 @@ impl RepeatStudioController {
                 range_start_entry,
                 Some(position_ms),
                 now_ms,
+                PendingSeekOrigin::EntryEnd,
             );
         }
 
@@ -492,6 +549,7 @@ impl RepeatStudioController {
                     loop_start,
                     Some(position_ms),
                     now_ms,
+                    PendingSeekOrigin::EntryEnd,
                 );
             }
 
@@ -501,6 +559,7 @@ impl RepeatStudioController {
                     range_start_entry,
                     Some(position_ms),
                     now_ms,
+                    PendingSeekOrigin::EntryEnd,
                 );
             }
         }
@@ -524,6 +583,24 @@ impl RepeatStudioController {
             return RepeatStudioAction::None;
         }
 
+        // The audio ended before the repeat requested at the entry's end was applied: this pass is
+        // already counted, so only ask for the same seek again.
+        if self.pending_seek_origin == PendingSeekOrigin::EntryEnd
+            && self.is_seek_window_over(now_ms) != Some(true)
+            && let Some(target_ms) = self.pending_seek_target_ms
+        {
+            self.arm_pending_seek(
+                target_ms,
+                self.pending_seek_trigger_ms,
+                now_ms,
+                PendingSeekOrigin::TrackEnd,
+            );
+            return RepeatStudioAction::SeekToMs {
+                position_ms: target_ms,
+                entry_ayah: self.current_entry_ayah,
+            };
+        }
+
         let range_start_entry = self.resolved_range_start_entry(&numbering);
         let active_entry = if self.current_entry_ayah > 0 {
             self.current_entry_ayah
@@ -537,10 +614,22 @@ impl RepeatStudioController {
         let (loop_start, _loop_end) = self.verse_loop_unit(&numbering, active_entry);
 
         if self.verse_repeat_count == 0 || self.verse_play_count < self.verse_repeat_count {
-            return self.trigger_verse_repeat(&numbering, loop_start, eof_trigger_ms, now_ms);
+            return self.trigger_verse_repeat(
+                &numbering,
+                loop_start,
+                eof_trigger_ms,
+                now_ms,
+                PendingSeekOrigin::TrackEnd,
+            );
         }
 
-        self.trigger_range_boundary(&numbering, range_start_entry, eof_trigger_ms, now_ms)
+        self.trigger_range_boundary(
+            &numbering,
+            range_start_entry,
+            eof_trigger_ms,
+            now_ms,
+            PendingSeekOrigin::TrackEnd,
+        )
     }
 
     fn trigger_verse_repeat(
@@ -549,6 +638,7 @@ impl RepeatStudioController {
         loop_start_entry: u16,
         trigger_ms: Option<u64>,
         now_ms: Option<u64>,
+        origin: PendingSeekOrigin,
     ) -> RepeatStudioAction {
         if self.verse_repeat_count != 0 {
             self.verse_play_count = self.verse_play_count.saturating_add(1);
@@ -558,7 +648,7 @@ impl RepeatStudioController {
             .map(|e| e.timestamp_from_ms)
             .unwrap_or(0);
         self.current_entry_ayah = loop_start_entry;
-        self.arm_pending_seek(target_ms, trigger_ms, now_ms);
+        self.arm_pending_seek(target_ms, trigger_ms, now_ms, origin);
         RepeatStudioAction::SeekToMs {
             position_ms: target_ms,
             entry_ayah: loop_start_entry,
@@ -571,6 +661,7 @@ impl RepeatStudioController {
         range_start_entry: u16,
         trigger_ms: Option<u64>,
         now_ms: Option<u64>,
+        origin: PendingSeekOrigin,
     ) -> RepeatStudioAction {
         if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
             if self.range_repeat_count != 0 {
@@ -582,7 +673,7 @@ impl RepeatStudioController {
                 .map(|e| e.timestamp_from_ms)
                 .unwrap_or(0);
             self.current_entry_ayah = range_start_entry;
-            self.arm_pending_seek(target_ms, trigger_ms, now_ms);
+            self.arm_pending_seek(target_ms, trigger_ms, now_ms, origin);
             RepeatStudioAction::SeekToMs {
                 position_ms: target_ms,
                 entry_ayah: range_start_entry,
@@ -593,7 +684,15 @@ impl RepeatStudioController {
         }
     }
 
-    fn arm_pending_seek(&mut self, target_ms: u64, trigger_ms: Option<u64>, now_ms: Option<u64>) {
+    fn arm_pending_seek(
+        &mut self,
+        target_ms: u64,
+        trigger_ms: Option<u64>,
+        now_ms: Option<u64>,
+        origin: PendingSeekOrigin,
+    ) {
+        self.pending_seek_origin = origin;
+        self.landed_short_of_ms = None;
         self.pending_seek_target_ms = Some(target_ms);
         self.pending_seek_trigger_ms = trigger_ms;
         self.pending_seek_started_at_ms = now_ms;
@@ -605,6 +704,24 @@ impl RepeatStudioController {
         self.pending_seek_trigger_ms = None;
         self.pending_seek_started_at_ms = None;
         self.pending_seek_ticks_remaining = 0;
+    }
+
+    /// Whether the settle window of the pending seek has passed; `None` without a clock.
+    fn is_seek_window_over(&self, now_ms: Option<u64>) -> Option<bool> {
+        let elapsed = now_ms?.saturating_sub(self.pending_seek_started_at_ms?);
+        Some(elapsed >= REPEAT_SEEK_SETTLE_WINDOW_MS)
+    }
+
+    fn is_just_before_target(position_ms: u64, target_ms: u64) -> bool {
+        let back_tol = SEEK_LANDED_BACK_TOLERANCE_MS.min(target_ms / 2);
+        (target_ms.saturating_sub(back_tol)..target_ms).contains(&position_ms)
+    }
+
+    /// Unlike a repeat's target, the user's may be anywhere in an entry, its end margin included.
+    fn is_user_seek_landed(position_ms: u64, target_ms: u64) -> bool {
+        Self::is_just_before_target(position_ms, target_ms)
+            || (target_ms..=target_ms.saturating_add(SEEK_LANDED_TOLERANCE_MS))
+                .contains(&position_ms)
     }
 
     /// Preserves `MAIN_REPEAT_END_MARGIN_MS` (120 ms) on all entries >= 480 ms while scaling
@@ -633,8 +750,7 @@ impl RepeatStudioController {
         }
 
         // 2. Reject positions strictly before `target_ms` beyond small CMTime rounding jitter.
-        let back_tol = SEEK_LANDED_BACK_TOLERANCE_MS.min(target_ms / 2);
-        if position_ms < target_ms.saturating_sub(back_tol) {
+        if position_ms < target_ms && !Self::is_just_before_target(position_ms, target_ms) {
             return false;
         }
 
@@ -1373,7 +1489,7 @@ mod tests {
         );
         assert!(!studio_b.snapshot().pending_initial_seek);
 
-        // Control: `from_ayah == 1` on an uncached surah does NOT arm `pending_initial_seek`
+        // Control: `from_ayah == 1` on an uncached surah does not seek on arrival
         // (avoids jumping past Basmala intro when surah playback naturally starts at 0 ms).
         let mut studio_c = RepeatStudioController::new();
         let _ = studio_c.start(
@@ -1390,11 +1506,18 @@ mod tests {
             true,
             Some(3_000),
         );
-        assert!(!studio_c.snapshot().pending_initial_seek);
+        // @ai-start
+        assert!(studio_c.snapshot().pending_initial_seek);
         assert_eq!(
             studio_c.attach_numbering_with_seek(numbering_s2, Some(3_300)),
             RepeatStudioAction::None
         );
+        assert_eq!(
+            studio_c.tick(AudioSourceKind::Main, 200, Some(3_350), true),
+            RepeatStudioAction::None
+        );
+        assert!(!studio_c.snapshot().pending_initial_seek);
+        // @ai-end
     }
 
     // @ai-start
@@ -1545,6 +1668,125 @@ mod tests {
                 }
             }
         }
+    }
+
+    const MAIN: AudioSourceKind = AudioSourceKind::Main;
+
+    fn seek(position_ms: u64, entry_ayah: u16) -> RepeatStudioAction {
+        RepeatStudioAction::SeekToMs {
+            position_ms,
+            entry_ayah,
+        }
+    }
+
+    /// Verse `n` of a Hafs surah starts at `n * 3_000 - 2_000` ms.
+    fn hafs_numbering(surah: u16) -> Arc<TimingNumbering> {
+        let raw = make_raw_surah(surah, ayah_count_for_surah(surah), 3_000, 1_000);
+        build_numbering(surah, Some(CanonicalRewayah::Hafs), None, &raw)
+    }
+
+    #[test]
+    fn a_position_from_before_a_user_seek_does_not_undo_it() {
+        let started = || {
+            let mut studio = RepeatStudioController::new();
+            studio.start(
+                config(2, (1, 10), 2),
+                Some(hafs_numbering(2)),
+                false,
+                Some(0),
+            );
+            studio.on_manual_seek(7_500);
+            assert_eq!(
+                studio.tick(MAIN, 7_500, Some(100), true),
+                RepeatStudioAction::None
+            );
+            studio
+        };
+        let mut studio = started();
+        studio.on_manual_seek(16_500);
+        for (position, now) in [(7_600, 200), (16_550, 250), (16_600, 300)] {
+            assert_eq!(
+                studio.tick(MAIN, position, Some(now), true),
+                RepeatStudioAction::None
+            );
+        }
+        assert_eq!(studio.snapshot().current_entry_ayah, 6);
+
+        // A seek into the last moments of a verse lands too, and the verse then repeats.
+        let mut studio = started();
+        studio.on_manual_seek(18_950);
+        assert_eq!(
+            studio.tick(MAIN, 18_950, Some(200), true),
+            RepeatStudioAction::None
+        );
+        assert_eq!(studio.snapshot().pending_seek_target_ms, None);
+        assert_eq!(studio.tick(MAIN, 18_980, Some(230), true), seek(16_000, 6));
+
+        // A seek that never lands stops being waited for.
+        let mut studio = started();
+        studio.on_manual_seek(16_500);
+        studio.tick(MAIN, 7_600, Some(200), true);
+        studio.tick(MAIN, 7_700, Some(2_200), true);
+        assert_eq!(studio.snapshot().pending_seek_target_ms, None);
+    }
+
+    #[test]
+    fn audio_ending_before_the_repeat_seek_is_applied_does_not_use_up_a_pass() {
+        let mut studio = RepeatStudioController::new();
+        studio.start(
+            config(112, (4, 4), 2),
+            Some(hafs_numbering(112)),
+            true,
+            Some(0),
+        );
+        studio.tick(MAIN, 10_050, Some(50), true);
+        assert_eq!(
+            studio.tick(MAIN, 12_950, Some(2_950), true),
+            seek(10_000, 4)
+        );
+        assert_eq!(studio.on_track_ended(MAIN, Some(2_960)), seek(10_000, 4));
+        assert_eq!(studio.snapshot().verse_play_count, 2);
+
+        // The next end is the second pass's own, even without a tick in between.
+        assert_eq!(
+            studio.on_track_ended(MAIN, Some(4_000)),
+            RepeatStudioAction::CompleteAndPause
+        );
+    }
+
+    #[test]
+    fn a_range_from_verse_1_starts_there_when_timings_arrive_late() {
+        let mut studio = RepeatStudioController::new();
+        assert_eq!(
+            studio.start(config(2, (1, 3), 1), None, true, Some(0)),
+            None
+        );
+        assert_eq!(
+            studio.attach_numbering_with_seek(hafs_numbering(2), Some(300)),
+            RepeatStudioAction::None
+        );
+        assert_eq!(studio.tick(MAIN, 58_500, Some(350), true), seek(1_000, 1));
+        assert!(studio.is_active());
+        assert_eq!(studio.snapshot().range_play_count, 1);
+    }
+
+    #[test]
+    fn a_seek_reported_slightly_early_twice_keeps_the_pass_count() {
+        let mut studio = RepeatStudioController::new();
+        studio.start(config(2, (5, 5), 3), Some(hafs_numbering(2)), true, Some(0));
+        studio.tick(MAIN, 13_050, Some(50), true);
+        assert_eq!(
+            studio.tick(MAIN, 15_950, Some(2_950), true),
+            seek(13_000, 5)
+        );
+        for (position, now) in [(12_999, 3_000), (12_999, 3_010), (13_040, 3_050)] {
+            assert_eq!(
+                studio.tick(MAIN, position, Some(now), true),
+                RepeatStudioAction::None
+            );
+        }
+        assert_eq!(studio.snapshot().verse_play_count, 2);
+        assert_eq!(studio.snapshot().current_entry_ayah, 5);
     }
     // @ai-end
 }
