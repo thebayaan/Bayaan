@@ -81,7 +81,7 @@ public struct HomePlaylistItem: Hashable, Sendable, Identifiable {
 ///   `favorites`, `featured`, `adhkar`, `follow-along`, `playlists`, `exclusives`, `tajweed`,
 ///   `memorization`, `rewayat`, `collection`) — **ZERO** Khatmah / Reminders / Onboarding banners.
 /// - Exact horizontal shelf peek formula via Rust `computeIpadShelfLayout(paneWidth:)` (`peek = 0.3`)
-///   and responsive iPad margins (`24/32/40pt`).
+///   and the same `ms(16)` margin for heroes, titles and cards.
 /// - Long-press `HomeCardOptionsSheetView` (Rust `resolveHomeCardOptions`) + `AdhkarSessionOptionsSheetView`
 ///   + iPad `.contextMenu` + `HomeAddToPlaylistSheetView`.
 public struct HomeView: View {
@@ -101,6 +101,8 @@ public struct HomeView: View {
     public let hydrationRevision: Int
     public let showAllSurahsHero: Bool
     public let showFloatingSettingsButton: Bool
+    /// False while Home stays mounted behind another tab, which stops its animations.
+    public let isTabActive: Bool
     public let onOpenMushafPage: (UInt16) -> Void
     public let onOpenSurahInMushaf: (UInt16) -> Void
     public let onOpenSurahsBrowse: (() -> Void)?
@@ -144,6 +146,7 @@ public struct HomeView: View {
         hydrationRevision: Int = 0,
         showAllSurahsHero: Bool = false,
         showFloatingSettingsButton: Bool = false,
+        isTabActive: Bool = true,
         onOpenMushafPage: @escaping (UInt16) -> Void = { _ in },
         onOpenSurahInMushaf: @escaping (UInt16) -> Void = { _ in },
         onOpenSurahsBrowse: (() -> Void)? = nil,
@@ -168,6 +171,7 @@ public struct HomeView: View {
         self.hydrationRevision = hydrationRevision
         self.showAllSurahsHero = showAllSurahsHero
         self.showFloatingSettingsButton = showFloatingSettingsButton
+        self.isTabActive = isTabActive
         self.onOpenMushafPage = onOpenMushafPage
         self.onOpenSurahInMushaf = onOpenSurahInMushaf
         self.onOpenSurahsBrowse = onOpenSurahsBrowse
@@ -182,12 +186,15 @@ public struct HomeView: View {
         self.onWillZoomFromSource = onWillZoomFromSource
     }
 
+    private var isOnScreen: Bool {
+        isScreenActive && isTabActive
+    }
+
     public var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let isTablet = HomeShelfSizing.usesTabletLayout(paneWidth: width, isPad: BayaanScale.isTablet)
-            let pageSpacing = HomePageSpacing.forWindowWidth(width)
-            let horizontalInset: CGFloat = isTablet ? pageSpacing.margin : BayaanScale.ms(16)
+            let horizontalInset = BayaanScale.ms(16)
             let tabletShelfLayout: IpadShelfLayoutModel? = isTablet
                 ? scaledTabletShelfLayout(
                     from: engine.computeIpadShelfLayout(paneWidth: Double(width)),
@@ -204,7 +211,7 @@ public struct HomeView: View {
                                 heroBundle: feed.heroCards,
                                 isTablet: isTablet,
                                 paneWidth: width,
-                                isScreenActive: isScreenActive,
+                                isScreenActive: isOnScreen,
                                 engine: engine,
                                 browseZoomSourceID: "home-browse-all-hero",
                                 onBrowseAllReciters: {
@@ -555,7 +562,7 @@ public struct HomeView: View {
                 AdhkarSessionCardView(
                     session: activeSession,
                     engine: engine,
-                    isScreenActive: isScreenActive,
+                    isScreenActive: isOnScreen,
                     tabletLayout: tabletLayout,
                     zoomSourceID: sessionZoomID,
                     onOpenSession: {
@@ -609,7 +616,7 @@ public struct HomeView: View {
                     progressFraction: progress,
                     isCurrentTrack: isCurrent,
                     isPlaying: isPlaying,
-                    isScreenActive: isScreenActive,
+                    isScreenActive: isOnScreen,
                     tabletLayout: tabletLayout,
                     engine: engine,
                     zoomSourceID: recentZoomID,
