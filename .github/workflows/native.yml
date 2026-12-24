@@ -303,7 +303,7 @@ jobs:
           BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
 
       - name: Bundled assets
-        run: ./scripts/stage-ios-assets.sh --profile minimal
+        run: ./scripts/stage-ios-assets.sh --profile phone
 
       - name: Generate the Xcode project
         working-directory: native/ios
