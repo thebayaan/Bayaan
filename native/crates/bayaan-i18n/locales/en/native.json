@@ -27,5 +27,8 @@
     "lime": "Lime",
     "amber": "Amber",
     "emerald": "Emerald"
+  },
+  "car": {
+    "playWith": "Play with {{name}}"
   }
 }
