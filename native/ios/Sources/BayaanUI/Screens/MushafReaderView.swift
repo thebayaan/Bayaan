@@ -13,6 +13,10 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
     public let anchor: String?
     public let focusWord: UInt16?
     public let rewayahHint: RewayahId?
+    /// Words of `verseKey` a search matched (1-based Hafs positions); they flash with the verse.
+    public let flashWords: [UInt16]
+    /// The surah asked for by name, when the target flashes no verse of it.
+    public let surahId: UInt16?
 
     public init(
         id: UUID = UUID(),
@@ -20,7 +24,9 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         verseKey: VerseKey? = nil,
         anchor: String? = nil,
         focusWord: UInt16? = nil,
-        rewayahHint: RewayahId? = nil
+        rewayahHint: RewayahId? = nil,
+        flashWords: [UInt16] = [],
+        surahId: UInt16? = nil
     ) {
         self.id = id
         self.page = page
@@ -28,6 +34,8 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         self.anchor = anchor
         self.focusWord = focusWord
         self.rewayahHint = rewayahHint
+        self.flashWords = flashWords
+        self.surahId = surahId
     }
 }
 
@@ -51,6 +59,7 @@ public struct MushafReaderView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -79,6 +88,8 @@ public struct MushafReaderView: View {
     @State private var recitationAnnouncer = RecitationMarkAnnouncer()
     @State private var keyboardLayerOwner = UUID()
     @State private var showQuickJump: Bool = false
+    /// Opens tall: the places to return to leave the browse lists no room at half height.
+    @State private var quickJumpDetent: PresentationDetent = .large
     @State private var showSettings: Bool = false
     @State private var showAudioOptions: Bool = false
     @State private var showAmbientSheet: Bool = false
@@ -86,7 +97,7 @@ public struct MushafReaderView: View {
     @State private var pendingStartAfterDownload: Bool = false
     @State private var pendingJumpVerseTarget: VerseKey? = nil
     /// The root result to show once the verse sheet has closed.
-    @State private var pendingWordTarget: (verseKey: VerseKey, position: UInt16?)? = nil
+    @State private var pendingWordTarget: (verseKey: VerseKey, words: [UInt16])? = nil
     @State private var isDualSpreadVisible: Bool = false
     @State private var micOffMessage: String?
     @Environment(\.openURL) private var openURL
@@ -457,8 +468,9 @@ public struct MushafReaderView: View {
 
         let withPageSync = base
             .onChange(of: currentPage) { _, externalPage in
+                // A page set from outside is a jump: the place being read stays in Recent reads.
                 if store.currentPage != externalPage {
-                    store.onPageSettled(externalPage)
+                    store.jumpToPage(externalPage)
                 }
             }
             .onChange(of: store.currentPage) { _, internalPage in
@@ -609,6 +621,9 @@ public struct MushafReaderView: View {
             .onChange(of: store.currentPage) { _, _ in
                 reportShownSurah()
             }
+            .onChange(of: catalogRevision) { _, _ in
+                store.reloadReciterCatalogIfLoaded()
+            }
             .modifier(micOffAlert)
     }
 
@@ -673,7 +688,7 @@ public struct MushafReaderView: View {
                     .environment(\.bayaanLanguage, resolvedLang)
                     .environment(\.layoutDirection, resolvedLayoutDirection)
                     .preferredColorScheme(store.themeSpec.isDark ? .dark : .light)
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.medium, .large], selection: $quickJumpDetent)
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showSettings : Binding<Bool>.constant(false)) {
                 MushafSettingsSheetView(
@@ -849,7 +864,8 @@ public struct MushafReaderView: View {
         if let target = pendingWordTarget {
             pendingWordTarget = nil
             Task { @MainActor in
-                store.highlightSearchResult(verseKey: target.verseKey, wordPosition: target.position)
+                // As a link does: in another rewayah, the verse holding the first of the words.
+                store.openLink(MushafDeepLinkTarget(verseKey: target.verseKey, flashWords: target.words))
             }
         }
     }
@@ -904,7 +920,7 @@ public struct MushafReaderView: View {
                 store.applySavedTranslationIds(ids)
             },
             onOpenVerseWords: { target, positions in
-                pendingWordTarget = (target, positions.first.flatMap { UInt16(exactly: $0) })
+                pendingWordTarget = (target, positions.compactMap { UInt16(exactly: $0) })
                 store.selectedHit = nil
             }
         )
@@ -1564,7 +1580,7 @@ public struct MushafReaderView: View {
     }
 
     private func wireRecitationAutoPageTurn() {
-        hifzController?.onAutoPageTurn = { [store] turn in
+        hifzController?.onAutoPageTurn = { [store, weak controller = hifzController] turn in
             guard store.currentPage != turn.toPage else { return }
             // Match RN `useMushafAutoPageTurn.ts:82-112`: live recitation always follows the
             // reader across pages, unless the recited ayah is already visible on the open page.
@@ -1572,6 +1588,9 @@ public struct MushafReaderView: View {
                layout.lines.contains(where: { line in
                    line.words.contains { $0.verseKey.surah == turn.surah && $0.verseKey.ayah == turn.ayah }
                }) {
+                // The engine takes a turn it reports as done: name the page still open, so that it
+                // reports the turn again once the recited ayah changes (`lastNavigatedPage`).
+                controller?.setCurrentMushafPage(store.currentPage)
                 return
             }
             store.onPageSettled(turn.toPage)
@@ -2053,6 +2072,8 @@ public struct MushafReaderView: View {
             selectedVerseKeys: store.selectedVerseKeysOnCanvas,
             searchHighlightedVerse: store.searchHighlightedVerse,
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
+            searchHighlightedWords: store.searchHighlightedWords,
+            searchHighlightedWordIds: store.searchHighlightedWordIds,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
             verseBands: store.verseBands.reciting(recitedVerse),
@@ -2262,6 +2283,8 @@ private struct MushafPagedCellContentView: View {
             selectedVerseKeys: store.selectedVerseKeysOnCanvas,
             searchHighlightedVerse: store.searchHighlightedVerse,
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
+            searchHighlightedWords: store.searchHighlightedWords,
+            searchHighlightedWordIds: store.searchHighlightedWordIds,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
             verseBands: store.verseBands.reciting(renderState.recitedVerse),

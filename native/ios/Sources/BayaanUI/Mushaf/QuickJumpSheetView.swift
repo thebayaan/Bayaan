@@ -40,7 +40,8 @@ public struct QuickJumpSheetView: View {
     @State private var lemmaHits: [SearchHit]?
     @State private var visibleQuranCount: Int = M5SearchLayoutConstants.quranPageSize
     @State private var verseUnits = SearchVerseUnits()
-    @State private var isSearchingQuranText: Bool = false
+    /// The search of `searchedQuery` failed.
+    @State private var quranSearchFailed: Bool = false
     @State private var selectedTab: QuickJumpTab = .surahs
     /// The order chosen here or in the Surahs tab (`browseSortOption`).
     @State private var sortOption: SurahBrowseSortOption = .asc
@@ -422,18 +423,16 @@ public struct QuickJumpSheetView: View {
         let engine = store.engine
         guard engine.isQuranQuery(currentQuery) else {
             showQuranOutcome(.none, for: currentQuery)
-            isSearchingQuranText = false
             return
         }
-        isSearchingQuranText = true
         try? await Task.sleep(nanoseconds: 250_000_000)
         guard !Task.isCancelled else { return }
         let token = engine.createCancellationToken()
-        let search = Task.detached(priority: .userInitiated) { () -> QuranSearchOutcomeModel in
+        let search = Task.detached(priority: .userInitiated) { () -> QuranSearchOutcomeModel? in
             do {
                 return try engine.searchQuranOutcome(query: currentQuery, cancel: token)
             } catch {
-                return QuranSearchOutcomeModel.none
+                return nil
             }
         }
         let outcome = await withTaskCancellationHandler {
@@ -442,15 +441,19 @@ public struct QuickJumpSheetView: View {
             token.cancel()
         }
         guard !Task.isCancelled else { return }
-        showQuranOutcome(outcome, for: currentQuery)
-        isSearchingQuranText = false
+        if let outcome {
+            showQuranOutcome(outcome, for: currentQuery)
+        } else {
+            showQuranOutcome(.none, for: currentQuery, failed: true)
+        }
     }
 
-    private func showQuranOutcome(_ outcome: QuranSearchOutcomeModel, for searched: String) {
+    private func showQuranOutcome(_ outcome: QuranSearchOutcomeModel, for searched: String, failed: Bool = false) {
         visibleQuranCount = M5SearchLayoutConstants.quranPageSize
         selectedLemmaId = nil
         lemmaHits = nil
         quranOutcome = outcome
+        quranSearchFailed = failed
         searchedQuery = searched
     }
 
@@ -579,7 +582,7 @@ public struct QuickJumpSheetView: View {
             if norm.hasPrefix(prefix) {
                 let rest = String(norm.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
                 if let r = Int(rest), (1...240).contains(r) {
-                    let targetPage = Self.startPageForRub(r, script: store.script)
+                    let targetPage = MushafMetadata.startPageForRub(r, script: store.script)
                     let hizb = UInt8(((r - 1) / 4) + 1)
                     let quarter = (r - 1) % 4
                     let qLabel = localizedQuarterLabel(quarter)
@@ -664,17 +667,8 @@ public struct QuickJumpSheetView: View {
                 )
                 .padding(.horizontal, 16)
 
-                // Bookmark quick-jump chips
-                if !store.bookmarks.isEmpty && trimmedQuery.isEmpty {
-                    QuickJumpBookmarkChips(
-                        store: store,
-                        surahName: { localizedSurahName(forId: $0) },
-                        onOpen: { dismiss() }
-                    )
-                }
-
-                if !searchHistory.isEmpty && trimmedQuery.isEmpty {
-                    recentSearches(theme: theme)
+                if trimmedQuery.isEmpty {
+                    placesToReturnTo(theme: theme)
                 }
 
                 if !trimmedQuery.isEmpty {
@@ -760,72 +754,142 @@ public struct QuickJumpSheetView: View {
         .accessibilityIdentifier("quick_jump_sheet")
     }
 
+    /// Recent reads, bookmarks and the results opened last, in the order of the React Native app.
+    @ViewBuilder
+    private func placesToReturnTo(theme: MushafReadingThemeSpec) -> some View {
+        if !store.recentReads.isEmpty {
+            QuickJumpRecentReadChips(
+                store: store,
+                surahName: { localizedSurahName($0) },
+                pageLabel: { localizedPageLabel($0) },
+                onOpen: { dismiss() }
+            )
+        }
+        if !store.bookmarks.isEmpty {
+            QuickJumpBookmarkChips(
+                store: store,
+                surahName: { localizedSurahName(forId: $0) },
+                onOpen: { dismiss() }
+            )
+        }
+        if !searchHistory.isEmpty {
+            recentSearches(theme: theme)
+        }
+    }
+
     // MARK: - Search Results (Navigation Commands + Live Rust Verse Search)
+
+    private var quranStatus: MushafQuranStatus {
+        MushafQuranStatus(
+            hasRows: quranResults != nil || !suggestedRoots.isEmpty,
+            isQuranQuery: store.engine.isQuranQuery(trimmedQuery),
+            answered: searchedQuery == trimmedQuery,
+            failed: quranSearchFailed
+        )
+    }
 
     @ViewBuilder
     private func searchResultsList(theme: MushafReadingThemeSpec) -> some View {
         let nav = showsNavigationResults ? searchResults : []
         let quran = quranResults
-        if nav.isEmpty && quran == nil && suggestedRoots.isEmpty {
-            Spacer()
-            Text(
-                isSearchingQuranText
-                    ? t("reader:quranSearch.searching", fallbackEn: "Searching the Quran…", fallbackAr: "جارٍ البحث في القرآن…")
-                    : t(
-                        "reader:quranSearch.noAyahs",
-                        params: [TranslationParam(key: "query", value: trimmedQuery)],
-                        fallbackEn: "No ayah contains “\(trimmedQuery)”",
-                        fallbackAr: "لا توجد آية فيها «\(trimmedQuery)»"
-                    )
-            )
-                .font(BayaanFont.ui(size: 13.5, weight: .regular, language: activeLanguage))
-                .foregroundStyle(theme.textSecondary.opacity(0.65))
-                .multilineTextAlignment(.center)
-                .padding()
-            Spacer()
+        let hasQuranRows = quran != nil || !suggestedRoots.isEmpty
+        let status = quranStatus
+        if nav.isEmpty && !hasQuranRows && status == .idle {
+            noSearchResults(theme: theme)
         } else {
             List {
                 if !nav.isEmpty {
-                    Section {
-                        ForEach(nav) { result in
-                            let labels = localizedResultLabels(for: result)
-                            Button {
-                                applyResult(result)
-                                dismiss()
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(labels.primary)
-                                            .font(BayaanFont.ui(size: 15, weight: .semibold, language: activeLanguage))
-                                            .foregroundStyle(theme.text)
-                                        Text(labels.secondary)
-                                            .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
-                                            .foregroundStyle(theme.textSecondary.opacity(0.75))
-                                    }
-                                    Spacer()
-                                    Image(systemName: "arrow.forward")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(theme.accent)
-                                }
-                            }
-                            .listRowBackground(theme.background)
-                            .accessibilityIdentifier("quick_jump_result_\(result.id)")
-                        }
-                    } header: {
-                        Text(isRTL ? "انتقال إلى" : "JUMP TO")
-                            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
-                            .tracking(headerTracking)
-                            .foregroundStyle(theme.sectionLabelColor)
-                    }
+                    navigationSection(nav, theme: theme)
                 }
 
-                if quran != nil || !suggestedRoots.isEmpty {
+                if hasQuranRows {
                     quranSection(quran, theme: theme)
+                }
+
+                if status != .idle {
+                    quranStatusRow(status, theme: theme)
+                        .listRowBackground(theme.background)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         }
+    }
+
+    /// `common:status.noResults`, with the ayah hint under a Quran query (`MushafSearchView.tsx`).
+    private func noSearchResults(theme: MushafReadingThemeSpec) -> some View {
+        VStack(spacing: 6) {
+            Spacer()
+            Text(t("common:status.noResults", fallbackEn: "No results found", fallbackAr: "لا توجد نتائج"))
+                .font(BayaanFont.ui(size: 15, weight: .semibold, language: activeLanguage))
+                .foregroundStyle(theme.textSecondary.opacity(0.65))
+            if store.engine.isQuranQuery(trimmedQuery) {
+                Text(QuranResultCopy.noResultsHint(isQuranQuery: true, engine: store.engine, language: activeLanguage))
+                    .font(BayaanFont.ui(size: 13.5, weight: .regular, language: activeLanguage))
+                    .foregroundStyle(theme.textSecondary.opacity(0.65))
+            }
+            Spacer()
+        }
+        .multilineTextAlignment(.center)
+        .padding()
+        .accessibilityIdentifier("quick_jump_no_results")
+    }
+
+    @ViewBuilder
+    private func quranStatusRow(_ status: MushafQuranStatus, theme: MushafReadingThemeSpec) -> some View {
+        switch status {
+        case .idle:
+            EmptyView()
+        case .searching:
+            Text(QuranResultCopy.searching(engine: store.engine, language: activeLanguage))
+                .font(BayaanFont.ui(size: 13, weight: .medium, language: activeLanguage))
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .accessibilityIdentifier("quick_jump_quran_searching")
+        case .failed:
+            QuranSearchFailedRowView(engine: store.engine)
+        }
+    }
+
+    private func navigationSection(_ nav: [QuickJumpResult], theme: MushafReadingThemeSpec) -> some View {
+        Section {
+            ForEach(nav) { result in
+                navigationRow(result, theme: theme)
+            }
+        } header: {
+            Text(isRTL ? "انتقال إلى" : "JUMP TO")
+                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                .tracking(headerTracking)
+                .foregroundStyle(theme.sectionLabelColor)
+        }
+    }
+
+    private func navigationRow(_ result: QuickJumpResult, theme: MushafReadingThemeSpec) -> some View {
+        let labels = localizedResultLabels(for: result)
+        return Button {
+            applyResult(result)
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(labels.primary)
+                        .font(BayaanFont.ui(size: 15, weight: .semibold, language: activeLanguage))
+                        .foregroundStyle(theme.text)
+                    Text(labels.secondary)
+                        .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
+                        .foregroundStyle(theme.textSecondary.opacity(0.75))
+                }
+                Spacer()
+                Image(systemName: "arrow.forward")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+            }
+        }
+        .listRowBackground(theme.background)
+        .accessibilityIdentifier("quick_jump_result_\(result.id)")
     }
 
     /// The rows read `\.bayaanTheme`, which the reader sets on this sheet to its reading theme.
@@ -1002,7 +1066,7 @@ public struct QuickJumpSheetView: View {
         let anchorUnits = item.anchorSurah.map { self.units(forSurah: $0) } ?? []
         switch item.destination(rewayah: store.rewayah, units: anchorUnits) {
         case .verse(let verseKey):
-            store.highlightSearchResult(verseKey: verseKey)
+            openFoundVerse(verseKey, words: item.flashWords(of: verseKey))
         case .pageOfVerse(let verseKey):
             store.jumpToVerse(verseKey)
         case .page(let page):
@@ -1012,6 +1076,15 @@ public struct QuickJumpSheetView: View {
         case nil:
             break
         }
+    }
+
+    /// Flashes a verse with the words a search matched in it, as when it was found.
+    private func openFoundVerse(_ verseKey: VerseKey, words: [UInt16]) {
+        guard let first = words.first else {
+            store.highlightSearchResult(verseKey: verseKey)
+            return
+        }
+        store.flashVerse(verseKey, word: first, flashWords: words, units: units(forSurah: verseKey.surah))
     }
 
     private static func nowMs() -> Int64 {
@@ -1078,7 +1151,7 @@ public struct QuickJumpSheetView: View {
                 timestamp: Self.nowMs()
             ))
         }
-        store.highlightSearchResult(verseKey: hit.verseKey)
+        openFoundVerse(hit.verseKey, words: hit.matchedPositions.compactMap { UInt16(exactly: $0) })
     }
 
     // MARK: - Tab 1: Surah (1–114)
@@ -1412,7 +1485,7 @@ public struct QuickJumpSheetView: View {
                     HStack(spacing: 6) {
                         ForEach(0..<4, id: \.self) { q in
                             let rubNumber = (h - 1) * 4 + q + 1
-                            let rubPage = Self.startPageForRub(rubNumber, script: store.script)
+                            let rubPage = MushafMetadata.startPageForRub(rubNumber, script: store.script)
                             Button {
                                 store.jumpToPage(rubPage)
                                 dismiss()
@@ -1569,19 +1642,6 @@ public struct QuickJumpSheetView: View {
         case .hizb(let h, _, _, _):
             store.jumpToHizb(h)
         }
-    }
-
-    private static func startPageForRub(_ rub: Int, script: MushafScript) -> UInt16 {
-        let clampedRub = min(max(1, rub), 240)
-        let hizb = UInt8(((clampedRub - 1) / 4) + 1)
-        let quarter = (clampedRub - 1) % 4
-        let hizbStart = Int(MushafMetadata.startPageForHizb(hizb, script: script))
-        let hizbEnd = hizb < 60
-            ? Int(MushafMetadata.startPageForHizb(hizb + 1, script: script))
-            : Int(MushafRenderer.totalPagesAllRenderers) + 1
-        let span = max(1, hizbEnd - hizbStart)
-        let offset = (span * quarter) / 4
-        return UInt16(min(Int(MushafRenderer.totalPagesAllRenderers), hizbStart + offset))
     }
 
     private static func quarterLabel(_ quarter: Int) -> String {
