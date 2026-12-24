@@ -370,6 +370,8 @@ public struct PlayerSurahNameQCFView: View {
 /// 3-bar animated equalizer matching `develop-ref/components/NowPlayingIndicator.tsx` &
 /// `VISUAL_SPEC_M2_M3_M4.json:1463-1479` (`barWidth: 3, gap: 2, minH: 3, maxH: 16, r: 2, 1200ms`).
 public struct PlayerNowPlayingIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     public let isPlaying: Bool
     public let surahId: Int?
 
@@ -392,7 +394,7 @@ public struct PlayerNowPlayingIndicator: View {
 
     public var body: some View {
         let colors = gradientColors
-        TimelineView(.animation(paused: !isPlaying)) { timeline in
+        TimelineView(.animation(paused: !isPlaying || reduceMotion)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<3, id: \.self) { index in
@@ -422,7 +424,8 @@ public struct PlayerNowPlayingIndicator: View {
 
         let duration = 1.2
         let delay = Double((index * 150) % 600) / 1000.0
-        let phase = (time + delay).truncatingRemainder(dividingBy: duration) / duration
+        // Reduce Motion holds each bar where its loop ends, as Reanimated does.
+        let phase = reduceMotion ? 0 : (time + delay).truncatingRemainder(dividingBy: duration) / duration
 
         let val: Double
         switch index {
@@ -464,34 +467,40 @@ public struct PlayerNowPlayingIndicator: View {
 // MARK: - Recitation Style Helper (`Hafs • Murattal` / `Hafs · Murattal`)
 
 public enum PlayerTrackMetadataHelper {
-    /// Resolves the track's recitation style label (`"Murattal"`, `"Mojawwad"`, `"Molim"` / localized)
-    /// from the engine's catalog reciter stream, defaulting to `"Murattal"` for reciter tracks.
+    /// Recitation style (`"Murattal"`, `"Mojawwad"`, `"Molim"` / localized) of the track's catalogue recitation,
+    /// `nil` when the track is not one (`TrackInfo.tsx`).
     public static func recitationStyleLabel(
         for track: AudioTrack?,
         engine: any BayaanEngineProtocol,
         language: LanguageCode? = nil
     ) -> String? {
-        guard let track,
-              let reciterId = track.reciterId,
-              !reciterId.isEmpty
-        else {
-            return nil
+        guard let track, let stream = catalogStream(for: track, engine: engine) else { return nil }
+        return BayaanPlayerStudyL10n.recitationStyle(
+            stream.style,
+            engine: engine,
+            language: language ?? engine.currentLanguage()
+        )
+    }
+
+    private static func catalogStream(
+        for track: AudioTrack,
+        engine: any BayaanEngineProtocol
+    ) -> CatalogRewayatStream? {
+        guard let reciterId = track.reciterId, !reciterId.isEmpty,
+              let rewayah = track.rewayahId, !rewayah.isEmpty,
+              let reciter = try? engine.reciter(id: reciterId)
+        else { return nil }
+        if let stream = reciter.rewayat.first(where: { $0.id == rewayah }) { return stream }
+        guard track.id.hasPrefix("upload-") else { return nil }
+        // An upload whose recitation is not resolved yet has the name of its rewayah, and its own style
+        // (`utils/track.ts`).
+        let uploadId = track.id.dropFirst("upload-".count)
+        let upload = (try? engine.listUserUploads())?.first { $0.id == uploadId }
+        return reciter.rewayat.first { stream in
+            guard stream.rawName == rewayah else { return false }
+            guard let style = upload?.style, !style.isEmpty else { return true }
+            return stream.rawStyle.caseInsensitiveCompare(style) == .orderedSame
         }
-        let resolvedLanguage = language ?? engine.currentLanguage()
-        let styleKind: RecitationStyleKind
-        if let reciter = try? engine.reciter(id: reciterId) {
-            if let rewayahId = track.rewayahId,
-               let stream = reciter.rewayat.first(where: { $0.id == rewayahId }) {
-                styleKind = stream.style
-            } else if let first = reciter.rewayat.first {
-                styleKind = first.style
-            } else {
-                styleKind = .murattal
-            }
-        } else {
-            styleKind = .murattal
-        }
-        return BayaanPlayerStudyL10n.recitationStyle(styleKind, engine: engine, language: resolvedLanguage)
     }
 
     /// Formats phone TrackInfo rewayah line (`TrackInfo.tsx:151-156`): `"Hafs • Murattal"` / `"حفص • مرتل"`.

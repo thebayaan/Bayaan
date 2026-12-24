@@ -14,8 +14,8 @@ import UIKit
 /// - Title `Manrope-SemiBold 13pt` at full `theme.text` (`opacity: 1.0`); subtitle `Manrope-Medium 11pt`
 ///   at `theme.text.opacity(0.50)` (`spacing: 2pt`) showing reciter name ONLY (never verse key).
 /// - Single trailing `36×36pt` Play/Pause button (`22pt` icon on iOS 26 glass / `20pt` on floating).
-/// - Separate VoiceOver hit targets for expand body vs Play/Pause; swipe up expands Full Player,
-///   swipe down / VoiceOver custom action dismisses when `onDismiss` is provided.
+/// - Separate VoiceOver hit targets for expand body vs Play/Pause; swipe up expands Full Player.
+///   As in RN, a swipe down does nothing.
 public struct MiniPlayerView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -23,7 +23,6 @@ public struct MiniPlayerView: View {
     public let player: BayaanAudioPlayer
     public let useGlassContainer: Bool
     public let hostedInBottomAccessory: Bool
-    public let onDismiss: (() -> Void)?
     /// Vertical translation of a swipe up that opens the player under the finger. Without it, the
     /// player opens on release.
     public let onExpandDragChanged: ((CGFloat) -> Void)?
@@ -34,6 +33,7 @@ public struct MiniPlayerView: View {
     @State private var isExpandDragActive = false
     @GestureState private var isDragging = false
 
+    /// `onDismiss` is ignored: closing the mini player would drop the saved queue and position.
     public init(
         player: BayaanAudioPlayer,
         useGlassContainer: Bool = true,
@@ -46,7 +46,6 @@ public struct MiniPlayerView: View {
         self.player = player
         self.useGlassContainer = useGlassContainer
         self.hostedInBottomAccessory = hostedInBottomAccessory
-        self.onDismiss = onDismiss
         self.onExpandDragChanged = onExpandDragChanged
         self.onExpandDragEnded = onExpandDragEnded
         self.onTapExpand = onTapExpand
@@ -69,11 +68,12 @@ public struct MiniPlayerView: View {
     }
 
     public var body: some View {
-        if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
-            let status = player.currentPlaybackStatus
-            let isLoading = status == .loading
-            let showSpinner = player.showBufferingSpinner
-            let isPlaying = player.isActivelyPlaying || isLoading
+        // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
+        if let track = player.mainPlayerTrack {
+            let isMainActive = player.isMainPlayerActive
+            let isLoading = isMainActive && player.currentPlaybackStatus == .loading
+            let showSpinner = isMainActive && player.showBufferingSpinner
+            let isPlaying = isMainActive && (player.isActivelyPlaying || isLoading)
             let subtitle = subtitleText(for: track)
 
             swiftUIMiniPlayerBody(
@@ -106,7 +106,6 @@ public struct MiniPlayerView: View {
             ar: "{{title}}، {{artist}}"
         )
         let openPlayerHint = tr("player:a11y.openPlayer", en: "Opens the full player", ar: "يفتح المشغّل الكامل")
-        let dismissActionLabel = tr("player:a11y.closePlayer", en: "Close player", ar: "إغلاق المشغّل")
         let playPauseLabel = isPlaying
             ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
             : tr("common:actions.play", en: "Play", ar: "تشغيل")
@@ -143,9 +142,6 @@ public struct MiniPlayerView: View {
                 .accessibilityLabel(nowPlayingLabel)
                 .accessibilityHint(openPlayerHint)
                 .accessibilityIdentifier("mini_player_expand_button")
-                .accessibilityAction(named: Text(dismissActionLabel)) {
-                    onDismiss?()
-                }
 
                 // Single Play/Pause button (`MiniPlayer/index.tsx:112-129`)
                 Button {
@@ -153,7 +149,7 @@ public struct MiniPlayerView: View {
                     if isPlaying {
                         player.dispatch(.pause)
                     } else {
-                        player.dispatch(.play)
+                        player.playMainPlayer()
                     }
                 } label: {
                     Group {
@@ -230,8 +226,6 @@ public struct MiniPlayerView: View {
                     onExpandDragEnded?(translationY, value.velocity.height)
                 } else if translationY < -20 {
                     onTapExpand()
-                } else if translationY > 28, let onDismiss {
-                    onDismiss()
                 }
             }
     }
@@ -312,12 +306,21 @@ public struct BayaanTabletDockedPlayer: View {
         BayaanPlayerStudyL10n.t(key, engine: localizationEngine, language: language, en: en, ar: ar)
     }
 
+    private func togglePlayback(isPlaying: Bool) {
+        if isPlaying {
+            player.dispatch(.pause)
+        } else {
+            player.playMainPlayer()
+        }
+    }
+
     public var body: some View {
-        if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
-            let status = player.currentPlaybackStatus
-            let isLoading = status == .loading
-            let showSpinner = player.showBufferingSpinner
-            let isPlaying = player.isActivelyPlaying || isLoading
+        // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
+        if let track = player.mainPlayerTrack {
+            let isMainActive = player.isMainPlayerActive
+            let isLoading = isMainActive && player.currentPlaybackStatus == .loading
+            let showSpinner = isMainActive && player.showBufferingSpinner
+            let isPlaying = isMainActive && (player.isActivelyPlaying || isLoading)
             let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
             let artistName = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
             let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(
@@ -350,7 +353,7 @@ public struct BayaanTabletDockedPlayer: View {
 
                         Button {
                             guard !isLoading else { return }
-                            player.dispatch(isPlaying ? .pause : .play)
+                            togglePlayback(isPlaying: isPlaying)
                         } label: {
                             Group {
                                 if showSpinner {
@@ -405,7 +408,7 @@ public struct BayaanTabletDockedPlayer: View {
 
                         Button {
                             guard !isLoading else { return }
-                            player.dispatch(isPlaying ? .pause : .play)
+                            togglePlayback(isPlaying: isPlaying)
                         } label: {
                             Group {
                                 if showSpinner {
@@ -445,7 +448,7 @@ public struct BayaanTabletDockedPlayer: View {
             .bayaanPointerHover(cornerRadius: 14)
             .accessibilityAction(named: Text(togglePlaybackLabel)) {
                 guard !isLoading else { return }
-                player.dispatch(isPlaying ? .pause : .play)
+                togglePlayback(isPlaying: isPlaying)
             }
         }
     }

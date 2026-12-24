@@ -889,6 +889,7 @@ pub(crate) fn build_car_snapshot(
         surahs_count: bayaan_models::TOTAL_SURAHS,
         surah_artwork_base: doc.surah_artwork_base,
         top_reciter_id: doc.top_reciter_id,
+        top_rewayat_id: doc.top_rewayat_id,
         home_sections: doc.home.sections.into_iter().map(Into::into).collect(),
         library_items: doc.library.into_iter().map(Into::into).collect(),
         lists: doc.lists.into_values().map(Into::into).collect(),

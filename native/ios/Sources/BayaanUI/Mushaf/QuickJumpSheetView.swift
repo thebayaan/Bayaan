@@ -31,7 +31,8 @@ private enum SurahSortOrder: String, CaseIterable, Identifiable {
 /// Production Bayaan Quick Jump Sheet:
 /// - Arabic & English smart search filtering (`2:255`, `page 42` / `صفحة ٤٢`, `juz 30` / `amma`,
 ///   `hizb 15`, `rub 10`, `kursi`, Surah Arabic/English names via Rust `parseNavigationCommand`,
-///   plus live Rust `searchQuran` verse hits with 3.5s highlight flash)
+///   plus live Rust `searchQuranOutcome` verse hits with 3.5s highlight flash)
+/// - Verse numbers are those of the rewayah on screen
 /// - Bookmark quick-jump chips
 /// - Full browse tabs for Surah (1–114), Page (1–604), Juz (1–30), Hizb (1–60) & Rub' (1–240), and Ayah jump.
 public struct QuickJumpSheetView: View {
@@ -39,7 +40,13 @@ public struct QuickJumpSheetView: View {
     @Bindable public var store: MushafReaderStore
 
     @State private var query: String = ""
-    @State private var quranTextHits: [SearchHit] = []
+    @State private var quranOutcome: QuranSearchOutcomeModel = .none
+    /// The query `quranOutcome` answers.
+    @State private var searchedQuery: String = ""
+    @State private var selectedLemmaId: UInt32?
+    @State private var lemmaHits: [SearchHit]?
+    @State private var visibleQuranCount: Int = M5SearchLayoutConstants.quranPageSize
+    @State private var verseUnits = SearchVerseUnits()
     @State private var isSearchingQuranText: Bool = false
     @State private var selectedTab: QuickJumpTab = .surahs
     @State private var sortOrder: SurahSortOrder = .ascending
@@ -222,7 +229,11 @@ public struct QuickJumpSheetView: View {
             let secondary = "\(rev) · \(localizedAyahCount(Int(surah.versesCount))) · \(localizedPageLabel(startPage))"
             return (primary, secondary)
 
-        case .verse(let vk, _, _, _):
+        case .verse(let vk, _, let rawPrimary, let rawSecondary):
+            // Localized by `shownVerseResult`; `vk` is the Hafs verse, not the number to show.
+            if store.rewayah != .hafs {
+                return (rawPrimary, rawSecondary)
+            }
             let primary = "\(localizedSurahName(forId: vk.surah)) \(localizedDigits(vk.keyString))"
             let secondary = t(
                 "reader:search.verse",
@@ -257,14 +268,286 @@ public struct QuickJumpSheetView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var searchResults: [QuickJumpResult] {
-        guard !trimmedQuery.isEmpty else { return [] }
-        var results = QuickJumpParser.parse(
+    // MARK: - Verses in the numbering of the rewayah on screen
+
+    private func units(forSurah surah: UInt16) -> [VerseUnitModel] {
+        verseUnits.units(forSurah: surah, rewayah: store.rewayah)
+    }
+
+    /// The verse number typed in the search; `nil` for Hafs, where the navigation parser reads it.
+    private var typedVerse: (surah: UInt16, ayah: Int)? {
+        guard store.rewayah != .hafs, !trimmedQuery.isEmpty else { return nil }
+        let engine = store.engine
+        let script = store.script
+        return MushafSearchVerses.typedVerse(in: trimmedQuery) {
+            engine.parseNavigationCommand(input: $0, script: script)
+        }
+    }
+
+    private var navigationResults: [QuickJumpResult] {
+        if let typed = typedVerse {
+            let target = MushafSearchVerses.queryTarget(
+                surah: typed.surah,
+                ayah: typed.ayah,
+                rewayah: store.rewayah,
+                units: units(forSurah: typed.surah)
+            )
+            return target.map { [shownVerseResult($0)] } ?? []
+        }
+        let parsed = QuickJumpParser.parse(
             rawQuery: trimmedQuery,
             script: store.script,
             surahs: store.surahs,
             engine: store.engine
         )
+        guard store.rewayah != .hafs else { return parsed }
+        return parsed.map { result in
+            // A named verse (Ayat al-Kursi) is a Hafs key.
+            guard case .verse(let vk, _, _, _) = result else { return result }
+            return namedVerseResult(vk)
+        }
+    }
+
+    private func namedVerseResult(_ verseKey: VerseKey) -> QuickJumpResult {
+        let target = MushafSearchVerses.hitTarget(
+            verseKey: verseKey,
+            position: 1,
+            rewayah: store.rewayah,
+            units: units(forSurah: verseKey.surah)
+        )
+        if let target { return shownVerseResult(target) }
+        return verseResult(verseKey, displayKey: verseKey.keyString, ayah: verseKey.ayah, rewayah: .hafs)
+    }
+
+    private func shownVerseResult(_ target: MushafVerseTarget) -> QuickJumpResult {
+        verseResult(
+            target.pageVerseKey,
+            displayKey: target.displayKey,
+            ayah: target.ayah,
+            rewayah: target.rewayah
+        )
+    }
+
+    private func verseResult(
+        _ pageVerseKey: VerseKey,
+        displayKey: String,
+        ayah: UInt16,
+        rewayah: RewayahId
+    ) -> QuickJumpResult {
+        let surahName = localizedSurahName(forId: pageVerseKey.surah)
+        let verse = t(
+            "reader:search.verse",
+            params: [TranslationParam(key: "number", value: "\(ayah)")],
+            fallbackEn: "Verse \(ayah)",
+            fallbackAr: "آية \(localizedDigits(Int(ayah)))"
+        )
+        return .verse(
+            verseKey: pageVerseKey,
+            surahName: surahName,
+            primaryLabel: "\(surahName) \(localizedDigits(displayKey))",
+            secondaryLabel: "\(verse) · \(store.localizedShortRewayahLabel(rewayah))"
+        )
+    }
+
+    private func hitLabel(_ hit: SearchHit) -> String {
+        let reference = MushafSearchVerses.hitReference(
+            verseKey: hit.verseKey,
+            position: hit.matchedPositions.first ?? 1,
+            rewayah: store.rewayah,
+            units: units(forSurah: hit.verseKey.surah)
+        )
+        let verse = "\(localizedSurahName(forId: hit.verseKey.surah)) \(localizedDigits(reference.key))"
+        guard let rewayah = reference.rewayah else { return verse }
+        return "\(verse) · \(store.localizedShortRewayahLabel(rewayah))"
+    }
+
+    /// Surahs whose verses the sheet names now.
+    private var unitsRequest: SearchVerseUnits.Request {
+        guard store.rewayah != .hafs else { return .init(rewayah: .hafs, surahs: []) }
+        var surahs = [selectedAyahSurah]
+        if let typed = typedVerse {
+            surahs.append(typed.surah)
+        } else if !trimmedQuery.isEmpty {
+            for case .verse(let vk, _, _, _) in navigationResults { surahs.append(vk.surah) }
+        }
+        surahs += quranResults?.visibleHits.map(\.verseKey.surah) ?? []
+        return .init(rewayah: store.rewayah, surahs: surahs)
+    }
+
+    private func loadVerseUnits(_ request: SearchVerseUnits.Request) async {
+        let missing = verseUnits.missing(from: request)
+        guard !missing.isEmpty else { return }
+        let engine = store.engine
+        let rewayah = request.rewayah
+        let loaded = await Task.detached(priority: .userInitiated) { () -> [UInt16: [VerseUnitModel]] in
+            var bySurah: [UInt16: [VerseUnitModel]] = [:]
+            for surah in missing {
+                bySurah[surah] = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+            }
+            return bySurah
+        }.value
+        guard !Task.isCancelled else { return }
+        verseUnits.add(loaded, rewayah: rewayah)
+    }
+
+    // MARK: - Quran text results
+
+    private var quranResults: MushafQuranResults? {
+        MushafQuranResults(
+            outcome: quranOutcome,
+            lemmaHits: selectedLemmaId == nil ? nil : lemmaHits,
+            shown: visibleQuranCount,
+            pageSize: M5SearchLayoutConstants.quranPageSize,
+            rewayah: store.rewayah
+        )
+    }
+
+    private func runQuranSearch(_ currentQuery: String) async {
+        let engine = store.engine
+        guard engine.isQuranQuery(currentQuery) else {
+            showQuranOutcome(.none, for: currentQuery)
+            isSearchingQuranText = false
+            return
+        }
+        isSearchingQuranText = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard !Task.isCancelled else { return }
+        let token = engine.createCancellationToken()
+        let search = Task.detached(priority: .userInitiated) { () -> QuranSearchOutcomeModel in
+            do {
+                return try engine.searchQuranOutcome(query: currentQuery, cancel: token)
+            } catch {
+                return QuranSearchOutcomeModel.none
+            }
+        }
+        let outcome = await withTaskCancellationHandler {
+            await search.value
+        } onCancel: {
+            token.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        showQuranOutcome(outcome, for: currentQuery)
+        isSearchingQuranText = false
+    }
+
+    private func showQuranOutcome(_ outcome: QuranSearchOutcomeModel, for searched: String) {
+        visibleQuranCount = M5SearchLayoutConstants.quranPageSize
+        selectedLemmaId = nil
+        lemmaHits = nil
+        quranOutcome = outcome
+        searchedQuery = searched
+    }
+
+    private func loadLemmaHits(_ lemmaId: UInt32?) async {
+        guard let lemmaId, let root = rootResult?.root else {
+            lemmaHits = nil
+            return
+        }
+        let engine = store.engine
+        let hits = await Task.detached(priority: .userInitiated) {
+            (try? engine.searchRootById(rootId: root.id, lemmaId: lemmaId))?.hits
+        }.value
+        guard !Task.isCancelled else { return }
+        visibleQuranCount = M5SearchLayoutConstants.quranPageSize
+        lemmaHits = hits
+    }
+
+    private var rootResult: QuranRootSearchHitsModel? {
+        guard case let .root(_, _, result) = quranOutcome else { return nil }
+        return result
+    }
+
+    /// Roots offered beside the results; the root on screen is not one of them.
+    private var suggestedRoots: [QuranRootModel] {
+        switch quranOutcome {
+        case .none:
+            return []
+        case let .text(_, roots):
+            return roots
+        case let .root(_, candidates, result):
+            return candidates.filter { $0.id != result?.root.id }
+        }
+    }
+
+    private func searchRoot(_ root: QuranRootModel) {
+        let keyword = t("reader:quranSearch.rootKeyword", fallbackEn: "root", fallbackAr: "جذر")
+        query = store.engine.rootQueryString(root: root.root, keyword: keyword)
+    }
+
+    /// A root answer lists its words only. A query that may be a root waits for its answer, so the
+    /// navigation rows never show only to go (`showsOwnRows`).
+    private var showsNavigationResults: Bool {
+        guard searchedQuery == trimmedQuery else { return !store.engine.mayBeRootQuery(trimmedQuery) }
+        if case .root = quranOutcome { return false }
+        return true
+    }
+
+    private func quranSummary(_ results: MushafQuranResults) -> String {
+        let ayahs = BayaanPlayerStudyL10n.tPlural(
+            "reader:quranSearch.ayahCount",
+            count: results.ayahCount,
+            engine: store.engine,
+            language: activeLanguage,
+            enOne: "{{count}} ayah",
+            enOther: "{{count}} ayahs",
+            arOne: "آية واحدة",
+            arTwo: "آيتان",
+            arFew: "{{count}} آيات",
+            arOther: "{{count}} آية"
+        )
+        let matches = BayaanPlayerStudyL10n.tPlural(
+            "reader:quranSearch.matchCount",
+            count: results.matchCount,
+            engine: store.engine,
+            language: activeLanguage,
+            enOne: "{{count}} match",
+            enOther: "{{count}} matches",
+            arOne: "موضع واحد",
+            arTwo: "موضعان",
+            arFew: "{{count}} مواضع",
+            arMany: "{{count}} موضعًا",
+            arOther: "{{count}} موضع"
+        )
+        return "\(ayahs) · \(matches)"
+    }
+
+    private func quranNote(_ note: MushafQuranResults.Note) -> String? {
+        switch note {
+        case .none:
+            return nil
+        case .hafsText:
+            return t(
+                "reader:quranSearch.hafsNote",
+                fallbackEn: "Searched in the Hafs text",
+                fallbackAr: "البحث في نص رواية حفص"
+            )
+        case .allWords:
+            return t(
+                "reader:quranSearch.allWordsNote",
+                fallbackEn: "No ayah has these words in this order. These ayahs have all of them:",
+                fallbackAr: "لا توجد آية فيها هذه الكلمات بهذا الترتيب، وهذه آيات فيها كلها:"
+            )
+        }
+    }
+
+    private func showMoreLabel(_ count: Int) -> String {
+        BayaanPlayerStudyL10n.tPlural(
+            "reader:quranSearch.showMore",
+            count: count,
+            engine: store.engine,
+            language: activeLanguage,
+            enOne: "Show {{count}} more",
+            enOther: "Show {{count}} more",
+            arOne: "عرض آية أخرى",
+            arTwo: "عرض آيتين أخريين",
+            arFew: "عرض {{count}} آيات أخرى",
+            arOther: "عرض {{count}} آية أخرى"
+        )
+    }
+
+    private var searchResults: [QuickJumpResult] {
+        guard !trimmedQuery.isEmpty else { return [] }
+        var results = navigationResults
         // Also support explicit `rub N` / `ربع N` (1–240)
         let norm = QuickJumpParser.normalizeDigits(trimmedQuery).lowercased()
         for prefix in ["rub ", "rub' ", "quarter ", "ربع "] {
@@ -294,22 +577,17 @@ public struct QuickJumpSheetView: View {
         return results
     }
 
-    /// Determines whether `rawQuery` should trigger an asynchronous full-text FTS5 ayah search
-    /// (requires at least 2 characters and at least one non-digit/non-separator character).
-    nonisolated public static func shouldRunFullTextSearch(for rawQuery: String) -> Bool {
-        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else { return false }
-        return trimmed.contains(where: { !$0.isNumber && $0 != ":" && $0 != "-" })
-    }
-
     private var sortedSurahs: [SurahMeta] {
         sortOrder == .ascending ? store.surahs : store.surahs.reversed()
     }
 
-    private var maxAyahForSelectedSurah: UInt16 {
-        let count = store.surahs.first { $0.id == selectedAyahSurah }?.versesCount
-            ?? QuranCatalog.verseCount(forSurah: selectedAyahSurah)
-        return max(1, count)
+    /// `nil` while the verses of the rewayah on screen load.
+    private var maxAyahForSelectedSurah: UInt16? {
+        MushafSearchVerses.lastAyah(
+            ofSurah: selectedAyahSurah,
+            rewayah: store.rewayah,
+            units: units(forSurah: selectedAyahSurah)
+        )
     }
 
     public var body: some View {
@@ -355,35 +633,11 @@ public struct QuickJumpSheetView: View {
 
                 // Bookmark quick-jump chips
                 if !store.bookmarks.isEmpty && trimmedQuery.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(store.bookmarks.prefix(10)) { bm in
-                                Button {
-                                    store.highlightSearchResult(verseKey: bm.verseKey)
-                                    dismiss()
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "bookmark.fill")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(theme.bookmarkRibbon)
-                                        let surahName = localizedSurahName(forId: bm.verseKey.surah)
-                                        let chipTitle = (bm.label?.isEmpty == false && !isRTL)
-                                            ? bm.label!
-                                            : surahName
-                                        Text("\(chipTitle) \(localizedDigits(bm.verseKey.keyString))")
-                                            .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
-                                            .foregroundStyle(theme.text)
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(theme.sheetCardBackground, in: Capsule())
-                                    .overlay(Capsule().stroke(theme.sheetCardBorder, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
+                    QuickJumpBookmarkChips(
+                        store: store,
+                        surahName: { localizedSurahName(forId: $0) },
+                        onOpen: { dismiss() }
+                    )
                 }
 
                 if !trimmedQuery.isEmpty {
@@ -454,22 +708,13 @@ public struct QuickJumpSheetView: View {
                 }
             }
             .task(id: trimmedQuery) {
-                let currentQuery = trimmedQuery
-                guard Self.shouldRunFullTextSearch(for: currentQuery) else {
-                    quranTextHits = []
-                    isSearchingQuranText = false
-                    return
-                }
-                isSearchingQuranText = true
-                try? await Task.sleep(nanoseconds: 160_000_000)
-                guard !Task.isCancelled else { return }
-                let eng = store.engine
-                let hits = await Task.detached(priority: .userInitiated) {
-                    eng.searchQuran(query: currentQuery, limit: 15, offset: 0)
-                }.value
-                guard !Task.isCancelled else { return }
-                quranTextHits = hits
-                isSearchingQuranText = false
+                await runQuranSearch(trimmedQuery)
+            }
+            .task(id: selectedLemmaId) {
+                await loadLemmaHits(selectedLemmaId)
+            }
+            .task(id: unitsRequest) {
+                await loadVerseUnits(unitsRequest)
             }
         }
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
@@ -480,9 +725,9 @@ public struct QuickJumpSheetView: View {
 
     @ViewBuilder
     private func searchResultsList(theme: MushafReadingThemeSpec) -> some View {
-        let nav = searchResults
-        let textHits = quranTextHits
-        if nav.isEmpty && textHits.isEmpty {
+        let nav = showsNavigationResults ? searchResults : []
+        let quran = quranResults
+        if nav.isEmpty && quran == nil && suggestedRoots.isEmpty {
             Spacer()
             Text(
                 isSearchingQuranText
@@ -535,53 +780,118 @@ public struct QuickJumpSheetView: View {
                     }
                 }
 
-                if !textHits.isEmpty {
-                    Section {
-                        ForEach(textHits) { hit in
-                            let surahName = localizedSurahName(forId: hit.verseKey.surah)
-                            Button {
-                                store.highlightSearchResult(verseKey: hit.verseKey)
-                                dismiss()
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text("\(surahName) \(localizedDigits(hit.verseKey.keyString))")
-                                            .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: activeLanguage))
-                                            .foregroundStyle(theme.accent)
-                                        Spacer()
-                                        Image(systemName: "arrow.forward")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(theme.textSecondary)
-                                    }
-                                    if !hit.arabicSnippet.isEmpty {
-                                        Text(hit.arabicSnippet)
-                                            .font(MushafFontLoader.shared.arabicReadingFont(size: 17))
-                                            .foregroundStyle(theme.text)
-                                            .frame(maxWidth: .infinity, alignment: .trailing)
-                                            .lineLimit(2)
-                                            .environment(\.layoutDirection, .rightToLeft)
-                                    }
-                                    if !hit.translationSnippet.isEmpty {
-                                        Text(hit.translationSnippet)
-                                            .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
-                                            .foregroundStyle(theme.textSecondary)
-                                            .lineLimit(2)
-                                    }
-                                }
-                            }
-                            .listRowBackground(theme.background)
-                        }
-                    } header: {
-                        Text(t("common:terms.ayahs", fallbackEn: "Ayahs", fallbackAr: "آيات"))
-                            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
-                            .textCase(isRTL ? nil : .uppercase)
-                            .tracking(headerTracking)
-                            .foregroundStyle(theme.sectionLabelColor)
-                    }
+                if quran != nil || !suggestedRoots.isEmpty {
+                    quranSection(quran, theme: theme)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+        }
+    }
+
+    /// The rows read `\.bayaanTheme`, which the reader sets on this sheet to its reading theme.
+    private func quranSection(_ results: MushafQuranResults?, theme: MushafReadingThemeSpec) -> some View {
+        Section {
+            quranRows(results, theme: theme)
+                .listRowBackground(theme.background)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+        } header: {
+            if let results, rootResult == nil {
+                quranSectionHeader(results, theme: theme)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func quranRows(_ results: MushafQuranResults?, theme: MushafReadingThemeSpec) -> some View {
+        let engine = store.engine
+        if let rootResult {
+            QuranRootHeaderView(root: rootResult.root, engine: engine)
+        }
+        if let note = results.flatMap({ quranNote($0.note) }) {
+            Text(note)
+                .font(BayaanFont.ui(size: 12.5, weight: .medium, language: activeLanguage))
+                .foregroundStyle(theme.text)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("quick_jump_quran_note")
+        }
+        if let rootResult {
+            if !rootResult.lemmas.isEmpty {
+                QuranRootLemmaChipsView(
+                    lemmas: rootResult.lemmas,
+                    totalAyahs: rootResult.root.ayahs,
+                    selectedLemmaId: $selectedLemmaId,
+                    engine: engine
+                )
+            }
+        } else {
+            rootSuggestionRow
+        }
+        if let results {
+            quranHitRows(results)
+        }
+        if rootResult != nil {
+            rootSuggestionRow
+        }
+    }
+
+    @ViewBuilder
+    private var rootSuggestionRow: some View {
+        if !suggestedRoots.isEmpty {
+            QuranRootSuggestionsView(roots: suggestedRoots, engine: store.engine, onSelectRoot: searchRoot)
+        }
+    }
+
+    @ViewBuilder
+    private func quranHitRows(_ results: MushafQuranResults) -> some View {
+        ForEach(results.visibleHits) { hit in
+            QuranVerseHitRowView(
+                hit: hit,
+                engine: store.engine,
+                renderer: store.renderer,
+                label: hitLabel(hit)
+            ) {
+                store.highlightSearchResult(verseKey: hit.verseKey)
+                dismiss()
+            }
+        }
+        if results.nextPageCount > 0 {
+            showMoreRow(results.nextPageCount)
+        }
+    }
+
+    private func showMoreRow(_ count: Int) -> some View {
+        Button {
+            visibleQuranCount += M5SearchLayoutConstants.quranPageSize
+        } label: {
+            Text(showMoreLabel(count))
+                .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: activeLanguage))
+                .foregroundStyle(store.themeSpec.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("quick_jump_quran_show_more")
+    }
+
+    private func quranSectionHeader(
+        _ results: MushafQuranResults,
+        theme: MushafReadingThemeSpec
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(t("common:terms.ayahs", fallbackEn: "Ayahs", fallbackAr: "آيات"))
+                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                .textCase(isRTL ? nil : .uppercase)
+                .tracking(headerTracking)
+                .foregroundStyle(theme.sectionLabelColor)
+            Spacer()
+            Text(quranSummary(results))
+                .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
+                .textCase(nil)
+                .foregroundStyle(theme.textSecondary)
+                .accessibilityIdentifier("quick_jump_quran_summary")
         }
     }
 
@@ -910,8 +1220,8 @@ public struct QuickJumpSheetView: View {
     @ViewBuilder
     private func ayahBrowseTab(theme: MushafReadingThemeSpec) -> some View {
         let parsedAyah = UInt16(QuickJumpParser.normalizeDigits(ayahNumberInput))
-        let isValidAyah = parsedAyah.map { (1...maxAyahForSelectedSurah).contains($0) } ?? false
-        let ayahRangeStr = "\(localizedDigits(1))–\(localizedDigits(Int(maxAyahForSelectedSurah)))"
+        let target = ayahTabTarget(parsedAyah)
+        let ayahRangeStr = maxAyahForSelectedSurah.map { "\(localizedDigits(1))–\(localizedDigits(Int($0)))" } ?? ""
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -938,7 +1248,7 @@ public struct QuickJumpSheetView: View {
                     .tint(theme.accent)
 
                     HStack(spacing: 10) {
-                        Text("\(t("common:terms.ayah", fallbackEn: "Ayah", fallbackAr: "آية")) (\(ayahRangeStr))")
+                        Text(ayahFieldLabel(range: ayahRangeStr))
                             .font(BayaanFont.ui(size: 13.5, weight: .medium, language: activeLanguage))
                             .foregroundStyle(theme.textSecondary)
                         HStack(spacing: 6) {
@@ -970,15 +1280,14 @@ public struct QuickJumpSheetView: View {
                                 .stroke(theme.sheetCardBorder, lineWidth: 1)
                         )
                         Button(isRTL ? "فتح" : "Open") {
-                            if let ayah = parsedAyah, isValidAyah {
-                                let vk = VerseKey(surah: selectedAyahSurah, ayah: ayah)
-                                store.highlightSearchResult(verseKey: vk)
+                            if let target {
+                                store.highlightSearchResult(verseKey: target.pageVerseKey)
                                 dismiss()
                             }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(theme.accent)
-                        .disabled(!isValidAyah)
+                        .disabled(target == nil)
                         .accessibilityIdentifier("quick_jump_ayah_open")
                     }
                 }
@@ -988,15 +1297,33 @@ public struct QuickJumpSheetView: View {
             }
             .padding(.horizontal, 16)
         }
-        .onChange(of: selectedAyahSurah) { _, _ in
-            if let current = UInt16(QuickJumpParser.normalizeDigits(ayahNumberInput)),
-               current > maxAyahForSelectedSurah {
+        .onChange(of: maxAyahForSelectedSurah) { _, lastAyah in
+            if let lastAyah,
+               let current = UInt16(QuickJumpParser.normalizeDigits(ayahNumberInput)),
+               current > lastAyah {
                 ayahNumberInput = "1"
             }
         }
     }
 
     // MARK: - Helpers
+
+    private func ayahTabTarget(_ ayah: UInt16?) -> MushafVerseTarget? {
+        guard let ayah else { return nil }
+        return MushafSearchVerses.queryTarget(
+            surah: selectedAyahSurah,
+            ayah: Int(ayah),
+            rewayah: store.rewayah,
+            units: units(forSurah: selectedAyahSurah)
+        )
+    }
+
+    private func ayahFieldLabel(range: String) -> String {
+        var label = t("common:terms.ayah", fallbackEn: "Ayah", fallbackAr: "آية")
+        if !range.isEmpty { label += " (\(range))" }
+        guard store.rewayah != .hafs else { return label }
+        return "\(label) · \(store.localizedShortRewayahLabel(store.rewayah))"
+    }
 
     private func applyResult(_ result: QuickJumpResult) {
         switch result {

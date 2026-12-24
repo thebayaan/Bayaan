@@ -116,7 +116,9 @@ public struct VerseSelectionPayload: Identifiable, Hashable, Codable, Sendable {
         self.verseKey = verseKey
         self.wordPosition = wordPosition
         self.rewayah = rewayah
-        self.unitKeys = unitKeys.isEmpty && !wordStudyOnly ? [verseKey.keyString] : unitKeys
+        // A Hafs key is not a verse of another rewayah, so only Hafs falls back to it.
+        let usesHafsKey = unitKeys.isEmpty && !wordStudyOnly && rewayah == .hafs
+        self.unitKeys = usesHafsKey ? [verseKey.keyString] : unitKeys
         self.hafsKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
         self.rangeLabel = rangeLabel ?? verseKey.keyString
         self.initialScreen = initialScreen
