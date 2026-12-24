@@ -24,7 +24,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::metadata::{hizb_for_verse, juz_for_verse};
+use crate::metadata::{hizb_for_page, juz_for_page};
 use crate::rewayah_overlays::{
     RendererResolution, RewayahBasmalaOverlay, RewayahDiffOverlay, resolve_renderer_for_rewayah,
 };
@@ -1465,7 +1465,6 @@ fn assemble_page_layout(
 
     let mut lines = Vec::with_capacity(raw_lines.len());
     let mut pending_surah_for_basmala: Option<u16> = None;
-    let mut first_verse: Option<VerseKey> = None;
 
     for raw in raw_lines {
         let mut line_words = Vec::new();
@@ -1480,9 +1479,6 @@ fn assemble_page_layout(
                         continue;
                     }
                     let verse_key = VerseKey::new(w.surah, w.ayah)?;
-                    if first_verse.is_none() {
-                        first_verse = Some(verse_key);
-                    }
                     let is_hafs_verse_end = last_in_verse.get(&id).copied().unwrap_or(false);
                     let has_ornament = w.text.contains(ARABIC_END_OF_AYAH);
                     let is_ayah_end = if is_digital_khatt_script && rewayah != RewayahId::Hafs {
@@ -1540,15 +1536,12 @@ fn assemble_page_layout(
         }
     }
 
-    let juz_number = first_verse.map(juz_for_verse);
-    let hizb_number = first_verse.map(hizb_for_verse);
-
     Ok(PageLayout {
         page_number,
         script,
         rewayah,
-        juz_number,
-        hizb_number,
+        juz_number: juz_for_page(page_number),
+        hizb_number: hizb_for_page(page_number),
         lines,
     })
 }
@@ -1600,7 +1593,6 @@ fn build_page_from_qcf_json(
 
     let mut lines = Vec::with_capacity(page_entry.l.len());
     let mut pending_surah_for_basmala: Option<u16> = None;
-    let mut first_verse: Option<VerseKey> = None;
 
     for raw in &page_entry.l {
         let line_type = match raw.k.as_str() {
@@ -1632,9 +1624,6 @@ fn build_page_from_qcf_json(
                         continue;
                     }
                     let verse_key = VerseKey::new(db_word.surah, db_word.ayah)?;
-                    if first_verse.is_none() {
-                        first_verse = Some(verse_key);
-                    }
                     let is_hafs_end = last_in_verse.get(wid).copied().unwrap_or(false);
                     let has_ornament = db_word.text.contains(ARABIC_END_OF_AYAH);
                     let is_ayah_end = if rewayah != RewayahId::Hafs {
@@ -1654,9 +1643,6 @@ fn build_page_from_qcf_json(
                     });
                 } else {
                     let (verse_key, position) = parse_word_location(loc)?;
-                    if first_verse.is_none() {
-                        first_verse = Some(verse_key);
-                    }
                     let is_ayah_end = raw_words
                         .get(idx + 1)
                         .and_then(|(_, next_loc, _)| parse_word_location(next_loc).ok())
@@ -1708,15 +1694,12 @@ fn build_page_from_qcf_json(
         }
     }
 
-    let juz_number = first_verse.map(juz_for_verse);
-    let hizb_number = first_verse.map(hizb_for_verse);
-
     Ok(PageLayout {
         page_number,
         script,
         rewayah,
-        juz_number,
-        hizb_number,
+        juz_number: juz_for_page(page_number),
+        hizb_number: hizb_for_page(page_number),
         lines,
     })
 }
@@ -2012,7 +1995,7 @@ fn map_sqlite_err(err: rusqlite::Error) -> BayaanError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metadata::page_header_labels;
+    use crate::metadata::{hizb_for_verse, juz_for_verse, page_header_labels};
 
     fn build_synthetic_reader() -> MushafReader {
         let layout_conn =
@@ -2136,7 +2119,7 @@ mod tests {
         let labels = page_header_labels(&p2);
         assert_eq!(labels.primary_surah_number, Some(2));
         assert_eq!(labels.primary_surah_name_en.as_deref(), Some("Al-Baqarah"));
-        assert_eq!(labels.primary_surah_name_ar.as_deref(), Some("سورة البقرة"));
+        assert_eq!(labels.primary_surah_name_ar.as_deref(), Some("البقرة"));
         assert_eq!(labels.juz_label_en.as_deref(), Some("Juz 1"));
         assert_eq!(labels.juz_label_ar.as_deref(), Some("الجزء ١"));
 
@@ -2301,6 +2284,38 @@ mod tests {
             .expect("QcfV2 p.77");
         assert_eq!(qcf_p77.lines[0].line_type, MushafLineType::SurahName);
         assert_eq!(qcf_p77.lines[0].surah_number, Some(4));
+        // @ai-end
+
+        // @ai-start
+        // The page tables hold for every script's layout, and the labels follow them.
+        for script in [
+            MushafScript::Madani1405,
+            MushafScript::Madani1421,
+            MushafScript::Madani1441,
+            MushafScript::QcfV2,
+            MushafScript::IndoPak,
+        ] {
+            for page_number in 1..=604 {
+                let page = reader
+                    .load_page(script, RewayahId::Hafs, page_number)
+                    .expect("page");
+                let last = page
+                    .lines
+                    .iter()
+                    .flat_map(|l| &l.words)
+                    .next_back()
+                    .expect("page has words")
+                    .verse_key;
+                let at = format!("{script:?} page {page_number}");
+                assert_eq!(page.juz_number, Some(juz_for_verse(last)), "{at}");
+                assert_eq!(page.hizb_number, Some(hizb_for_verse(last)), "{at}");
+                assert_eq!(
+                    page_header_labels(&page).primary_surah_number,
+                    Some(last.surah),
+                    "{at}"
+                );
+            }
+        }
         // @ai-end
 
         // 6. All 8 Digital Khatt Rewayat load cleanly on page 1

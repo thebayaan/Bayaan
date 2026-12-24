@@ -18,6 +18,7 @@ use bayaan_quran::{
 use serde::{Deserialize, Serialize};
 
 use crate::justify::{PageGeometry, Rect};
+use crate::metadata::{hizb_for_page, juz_for_page, rub_for_page, surah_for_page};
 use crate::rewayah_overlays::RewayahBasmalaOverlay;
 use crate::shaper::BASMALLAH_TEXT;
 
@@ -536,8 +537,6 @@ pub fn extract_page_decorations_with_basmala(
     let mut seen_division_verses: Vec<VerseKey> = Vec::new();
     let mut seen_sajdah_verses: Vec<VerseKey> = Vec::new();
 
-    let mut first_verse: Option<VerseKey> = None;
-    let mut primary_surah_number: Option<u16> = None;
     let mut last_banner_surah: Option<u16> = None;
 
     for (line_idx, line) in layout.lines.iter().enumerate() {
@@ -552,9 +551,6 @@ pub fn extract_page_decorations_with_basmala(
             MushafLineType::SurahName => {
                 if let Some(surah_num) = line.surah_number {
                     last_banner_surah = Some(surah_num);
-                    if primary_surah_number.is_none() {
-                        primary_surah_number = Some(surah_num);
-                    }
                     if let Ok(banner) =
                         surah_banner_for_surah(surah_num, line.line_number, numbering, line_rect)
                     {
@@ -584,13 +580,6 @@ pub fn extract_page_decorations_with_basmala(
             MushafLineType::Ayah => {
                 last_banner_surah = None;
                 for word in &line.words {
-                    if first_verse.is_none() {
-                        first_verse = Some(word.verse_key);
-                    }
-                    if primary_surah_number.is_none() {
-                        primary_surah_number = Some(word.verse_key.surah);
-                    }
-
                     let word_rect = geometry.and_then(|g| g.word_box(word.id)).map(|wb| wb.rect);
 
                     // 1. Ayah-end medallions
@@ -651,11 +640,12 @@ pub fn extract_page_decorations_with_basmala(
 
     let juz_number = layout
         .juz_number
-        .or_else(|| first_verse.and_then(|v| juz_for_verse(v).ok()));
+        .or_else(|| juz_for_page(layout.page_number));
     let hizb_number = layout
         .hizb_number
-        .or_else(|| first_verse.and_then(|v| hizb_for_verse(v).ok()));
-    let rub_number = first_verse.and_then(|v| rub_for_verse(v).ok());
+        .or_else(|| hizb_for_page(layout.page_number));
+    let rub_number = rub_for_page(layout.page_number);
+    let primary_surah_number = surah_for_page(layout.page_number);
 
     let juz_label_ar = juz_number.map(|j| {
         format!(
@@ -674,12 +664,7 @@ pub fn extract_page_decorations_with_basmala(
 
     let (primary_surah_name_ar, primary_surah_name_en) = primary_surah_number
         .and_then(|s| surah_entry(s).ok())
-        .map(|e| {
-            (
-                Some(format!("سورة {}", e.name_arabic)),
-                Some(e.name.to_owned()),
-            )
-        })
+        .map(|e| (Some(e.name_arabic.to_owned()), Some(e.name.to_owned())))
         .unwrap_or((None, None));
 
     PageDecorations {
@@ -1069,5 +1054,37 @@ mod tests {
         );
         assert_eq!(dec604.ayah_medallions.len(), 15);
         assert!(!dec604.edge_chrome.is_right_page);
+
+        // @ai-start
+        // The page is named after the last surah and divisions that start on it. An-Nisa's title
+        // closes page 76, but its first ayah is on page 77.
+        for (page, juz, surah, name_ar) in [
+            (62, 4, 3, "آل عمران"),
+            (76, 4, 3, "آل عمران"),
+            (106, 6, 5, "المائدة"),
+            (121, 7, 5, "المائدة"),
+            (440, 22, 36, "يس"),
+            (604, 30, 114, "الناس"),
+        ] {
+            let layout = reader
+                .load_page(MushafScript::Madani1421, RewayahId::Hafs, page)
+                .expect("load page");
+            let dec = extract_page_decorations(&layout, None, NumberingSystem::Latn);
+            assert_eq!(dec.juz_label_en, Some(format!("Juz {juz}")), "page {page}");
+            assert_eq!(dec.primary_surah_number, Some(surah), "page {page}");
+            assert_eq!(dec.primary_surah_name_ar.as_deref(), Some(name_ar));
+        }
+        for sajdah in SAJDAH_VERSES {
+            let layout = reader
+                .load_page(
+                    MushafScript::Madani1421,
+                    RewayahId::Hafs,
+                    sajdah.madani_page,
+                )
+                .expect("load page");
+            let dec = extract_page_decorations(&layout, None, NumberingSystem::Latn);
+            assert!(dec.sajdah_markers.iter().any(|m| m.info == sajdah));
+        }
+        // @ai-end
     }
 }
