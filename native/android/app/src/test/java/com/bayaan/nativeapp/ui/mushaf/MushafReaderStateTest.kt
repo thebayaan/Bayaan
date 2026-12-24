@@ -7,6 +7,7 @@ import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
+import com.bayaan.core.ffi.FfiReadingAidsPatch
 import com.bayaan.core.ffi.FfiRendererShapedPageBundle
 import com.bayaan.core.ffi.FfiRewayahSilahSpan
 import com.bayaan.core.ffi.FfiTimingNumberingMode
@@ -22,6 +23,7 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafLine
 import com.bayaan.nativeapp.core.model.MushafLineType
 import com.bayaan.nativeapp.core.model.MushafRenderer
@@ -29,6 +31,7 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.MushafWord
 import com.bayaan.nativeapp.core.model.PageLayout
 import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -115,6 +118,7 @@ class MushafReaderStateTest {
                             repository = repository,
                             playerBridge = player,
                             readingAidsStore = EngineReadingAidsStore(testDispatcher) { session.nativeEngine.engine },
+                            unitMarksSource = EngineUnitMarksSource(testDispatcher) { session.nativeEngine.engine },
                         ),
                     )[MushafViewModel::class.java]
                 }
@@ -125,6 +129,37 @@ class MushafReaderStateTest {
                 }
             }
         }
+
+    // ── Marks on divided verses ──────────────────────────────────────────────
+
+    @Test
+    fun aMarkOnOnePartOfADividedVerseColoursOnlyItsWords() = withReader("unit_marks") { reader ->
+        val repository = reader.session.repository
+        repository.updateAppSettings(appSettingsPatch(rewayah = com.bayaan.core.models.RewayahId.WARSH))
+        val viewModel = reader.open(page = 1)
+        advanceUntilIdle()
+        assertEquals(MushafUnitMarks(RewayahId.WARSH), viewModel.uiState.value.unitMarks)
+
+        // Warsh 1:7 is the second part of Hafs 1:7, from its fifth word.
+        val part = VerseKey(1, 7)
+        repository.toggleBookmark(part, pageNumber = 1, rewayah = RewayahId.WARSH, anchor = "1:7:5")
+        repository.setHighlight(part, "#FFF3B0", rewayah = RewayahId.WARSH, anchor = "1:7:5")
+        advanceUntilIdle()
+        val marks = viewModel.uiState.value.unitMarks!!
+        assertEquals(setOf("1:7"), marks.bookmarkedUnitKeys)
+        assertEquals(setOf("1:7"), marks.highlightByUnitKey.keys)
+        val units = repository.rewayahVerseUnitsForSurah(RewayahId.WARSH, 1).associateBy { it.key }
+        val own = units.getValue("1:7").let { it.firstWordId.toLong()..it.lastWordId.toLong() }
+        assertEquals(own.toSet(), marks.bookmarkedWordIds)
+        assertEquals(own.toSet(), marks.highlightByWordId.keys)
+
+        // Hafs has no verse that is this part, so its page shows no mark.
+        viewModel.setRewayah(RewayahId.HAFS)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.unitMarks)
+        assertTrue(viewModel.uiState.value.bookmarkedVerses.isEmpty())
+        assertTrue(viewModel.uiState.value.highlightsByVerse.isEmpty())
+    }
 
     // ── Place ────────────────────────────────────────────────────────────────
 
@@ -302,6 +337,25 @@ class MushafReaderStateTest {
         assertFalse(english.wbwShowTranslation)
         assertFalse(engine.getReadingAidsForLanguage(FfiLanguageCode.AR).showTransliteration)
     }
+
+    // @ai-start
+    @Test
+    fun readingAidsChangedOverTheOpenReaderShowAtOnce() = withReader("aids_live") { reader ->
+        val viewModel = reader.open()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showTranslationsInVerseMode)
+        assertFalse(viewModel.uiState.value.showTransliteration)
+
+        // As the player's display options do: the reader is not resumed afterwards.
+        reader.session.nativeEngine.engine.updateReadingAidsForLanguage(
+            FfiLanguageCode.EN,
+            FfiReadingAidsPatch(showTranslation = false, showTransliteration = true),
+        )
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.showTranslationsInVerseMode)
+        assertTrue(viewModel.uiState.value.showTransliteration)
+    }
+    // @ai-end
 
     @Test
     fun turningPagesInTheReaderLeavesThePlayersFollowAlongAlone() = withReader("auto_turn") { reader ->
@@ -656,4 +710,113 @@ class MushafReaderStateTest {
         assertTrue(word.wordId.toLong() in viewModel.uiState.value.playingWordIds)
         assertFalse(parts.first().readingVerse.words.first().wordId.toLong() in viewModel.uiState.value.playingWordIds)
     }
+
+    // @ai-start
+    // ── What changes while the reader is open ────────────────────────────────
+
+    @Test
+    fun aCatalogueDownloadBringsItsRecitersToTheReader() = withReader("catalog") { reader ->
+        val events = MutableSharedFlow<FfiEngineEvent>()
+        var downloaded = emptyList<Reciter>()
+        val repository = object : BayaanRepository by reader.session.repository {
+            override val engineEvents: SharedFlow<FfiEngineEvent> = events
+            override suspend fun getReciters(): List<Reciter> = reader.session.repository.getReciters() + downloaded
+        }
+        val viewModel = reader.open(repository = repository)
+        advanceUntilIdle()
+        val added = Reciter("downloaded", "Downloaded", null, null, emptyList())
+        downloaded = listOf(added)
+
+        events.emit(FfiEngineEvent.CatalogUpdated("api"))
+        advanceUntilIdle()
+
+        assertTrue(added in viewModel.uiState.value.availableReciters)
+    }
+
+    @Test
+    fun aTranslationDownloadedElsewhereIsListedWhenTheReaderIsBack() = withReader("new_edition") { reader ->
+        val viewModel = reader.open()
+        advanceUntilIdle()
+        fun isListed() = viewModel.uiState.value.availableTranslations.any { it.identifier == "en.arberry" }
+        assertFalse(isListed())
+
+        val download = """{"code": 200, "status": "OK", "data": {
+            "edition": {"identifier": "en.arberry", "language": "en", "name": "Arberry", "englishName": "Arberry"},
+            "surahs": [{"number": 1, "ayahs": [{"numberInSurah": 1, "text": "In the Name of God"}]}]
+        }}"""
+        reader.session.nativeEngine.engine.importTranslationJson("en.arberry", download)
+        viewModel.refreshDownloadedEditions()
+        advanceUntilIdle()
+
+        assertTrue(isListed())
+    }
+
+    @Test
+    fun aVerseWhoseChosenTranslationIsNotOnThePhoneShowsSaheeh() = withReader("no_edition") { reader ->
+        StagedRustTestHarness.ensureSampleTranslationsAndTafseerImported(reader.session.nativeEngine.engine)
+        reader.session.repository.updateAppSettings(appSettingsPatch(activeTranslationIds = listOf("en.arberry")))
+        val viewModel = reader.open()
+        viewModel.setReadingMode(MushafReadingMode.VERSE_BY_VERSE)
+        advanceUntilIdle()
+
+        val first = viewModel.uiState.value.verseByVerseEntries
+            .filterIsInstance<VerseByVerseDisplayEntry.VerseRow>().first()
+
+        assertEquals(listOf("saheeh"), first.translations.map { it.editionId })
+    }
+
+    @Test
+    fun wordsFoundByASearchOutsideTheReaderFlashOnTheVerseItOpens() = withReader("search_flash") { reader ->
+        val verse = VerseKey(2, 282)
+        MushafSearchFlash.offer(verse, listOf(65, 74))
+
+        val viewModel = reader.open(page = 48, verse = verse)
+        assertEquals(verse, viewModel.uiState.value.searchHighlightedVerse)
+        assertEquals(setOf(65, 74), viewModel.uiState.value.searchHighlightedWordPositions)
+
+        val again = reader.open(page = 48, verse = verse)
+        assertTrue("Offered once", again.uiState.value.searchHighlightedWordPositions.isEmpty())
+
+        MushafSearchFlash.offer(VerseKey(2, 1), listOf(1))
+        val other = reader.open(page = 48, verse = verse)
+        assertTrue("Another verse's words", other.uiState.value.searchHighlightedWordPositions.isEmpty())
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aMarkOnOnePartOfADividedVerseLightsOnlyThatPart() = withReader("saved_part") { reader ->
+        reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.WARSH) }
+        val verse = VerseKey(1, 7)
+        // Warsh 1:7 is the second part of Hafs 1:7.
+        val unit = reader.session.repository.rewayahVerseUnitsForSurah(RewayahId.WARSH, 1).first { it.key == "1:7" }
+        MushafSearchFlash.offer(verse, emptyList(), anchor = unit.anchorKey)
+
+        val viewModel = reader.open(page = 1, verse = verse)
+        assertNull("Not the whole Hafs verse", viewModel.uiState.value.searchHighlightedVerse)
+        runCurrent()
+
+        val found = viewModel.uiState.value
+        assertEquals(verse, found.searchHighlightedVerse)
+        assertEquals("1:7", found.searchHighlightedUnitKey)
+        assertEquals((unit.firstWordId.toLong()..unit.lastWordId.toLong()).toSet(), found.searchHighlightedWordIds)
+
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.searchHighlightedVerse)
+    }
+
+    @Test
+    fun theFontNamedInANoticeIsInTheAppsLanguage() = withReader("font_name") { reader ->
+        reader.session.repository.updatePreferences {
+            it.copy(language = LanguageCode.AR, rewayah = RewayahId.WARSH)
+        }
+        val viewModel = reader.open()
+        advanceUntilIdle()
+
+        viewModel.setRenderer(MushafRenderer.DK_INDOPAK)
+        advanceUntilIdle()
+
+        assertEquals("المدني 1421", viewModel.uiState.value.toast?.params?.get("font"))
+    }
+    // @ai-end
 }

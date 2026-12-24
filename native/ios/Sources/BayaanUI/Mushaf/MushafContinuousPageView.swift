@@ -60,6 +60,11 @@ struct MushafContinuousPageView: View {
         store.renderer.usesQcfGlyphs(for: store.rewayah)
     }
 
+    /// In the vertical scroll only mushaf 1440 has the theme bands (`MushafPageContent.tsx`).
+    nonisolated static func showsThemeZebra(showThemes: Bool, drawsQcf: Bool) -> Bool {
+        showThemes && drawsQcf
+    }
+
     /// While the text, font or size changes, the page drawn before stays up.
     private var shownPage: MushafShownPage {
         let metrics = DigitalKhattPageMetrics(
@@ -117,7 +122,9 @@ struct MushafContinuousPageView: View {
             rewayahDiffs: store.pageRewayahDiffs[pageNum],
             allahNameSpans: store.pageAllahNameSpans[pageNum] ?? [],
             allahNameWordKeys: store.allahNameHighlightEnabled ? (store.pageAllahNameWordKeys[pageNum] ?? []) : [],
-            themeZebraVerses: store.showThemes ? (store.pageThemeZebraVerseKeys[pageNum] ?? []) : [],
+            themeZebraVerses: Self.showsThemeZebra(showThemes: store.showThemes, drawsQcf: drawsQcf)
+                ? (store.pageThemeZebraVerseKeys[pageNum] ?? [])
+                : [],
             basmalaText: store.pageBasmalaTexts[pageNum],
             surahs: store.surahs,
             renderer: shown.renderer,

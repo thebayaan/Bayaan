@@ -301,7 +301,8 @@ public struct MushafPageFrameView: View {
         let clampedLeft = max(0, safeLeft)
         let clampedRight = max(0, safeRight)
         let safeHorizontalWidth = max(1, viewportSize.width - clampedLeft - clampedRight)
-        let pageWidth = min(safeHorizontalWidth, Self.iPadMaxPageWidthSingle)
+        // `constants.ts`: a phone fills the width between the cutouts. The 720pt cap is for tablets.
+        let pageWidth = safeHorizontalWidth
         let paddingHorizontal: CGFloat = viewportSize.height < 700 ? 4 : 8
         let paddingTop = max(safeTop + 56, 56)
         let paddingBottom = max(safeBottom + 56, 56)
@@ -345,6 +346,19 @@ public struct MushafPageFrameView: View {
             shortTopOffset: -shortTopSlack,
             baseLineHeight: baseLineHeight
         )
+    }
+
+    /// Whether the book edge goes on both sides (`symmetricEdges` in `constants.ts`): a tablet page
+    /// narrower than its item. Phone landscape keeps the one-sided edge, though cutouts inset it.
+    nonisolated static func usesSymmetricEdges(
+        isBook: Bool,
+        requested: Bool,
+        isPhoneLandscape: Bool,
+        isTablet: Bool,
+        pageWidth: CGFloat,
+        viewWidth: CGFloat
+    ) -> Bool {
+        isBook && !isPhoneLandscape && (requested || (isTablet && pageWidth < viewWidth - 0.5))
     }
 
     private struct WindowMetrics {
@@ -435,9 +449,14 @@ public struct MushafPageFrameView: View {
             let canvasHeight: CGFloat = landscapeMetrics?.canvasHeight ?? size.height
             let shortTopOffset: CGFloat = landscapeMetrics?.shortTopOffset ?? 0
             let contentWidth = max(1, pageWidth - paddingHorizontal * 2)
-            let isCenteredSingleTablet = win.isTablet && pageWidth < size.width - 0.5
-            let isInsetLandscapeCard = isPhoneLandscape && pageWidth < size.width - 0.5
-            let useSymmetric = isBook && (symmetricEdges || isCenteredSingleTablet || isInsetLandscapeCard)
+            let useSymmetric = Self.usesSymmetricEdges(
+                isBook: isBook,
+                requested: symmetricEdges,
+                isPhoneLandscape: isPhoneLandscape,
+                isTablet: win.isTablet,
+                pageWidth: pageWidth,
+                viewWidth: size.width
+            )
             let contentLeft: CGFloat = (isBook && !useSymmetric)
                 ? (isRightPage ? 2 : 14)
                 : paddingHorizontal

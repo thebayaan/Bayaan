@@ -537,6 +537,23 @@ class HifzPackedLeAdapterTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun aSilentPracticeTakeIsToldToStopWithTheAudio() {
+        UniFfiHifzEngineAdapter().use { adapter ->
+            assertTrue(adapter.loadReferenceBytes(refMiniJson.toByteArray(Charsets.UTF_8)))
+            adapter.startPracticeSession(
+                target = PracticeTarget(fromSurah = 1, fromAyah = 1, toSurah = 1, toAyah = 1, timeoutMs = 2_000L),
+                passageWords = fatiha1And2Words.take(4),
+            )
+            assertNull(adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000)).shouldStopReason)
+            adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000))
+            val late = adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000))
+            assertEquals(PracticeStopReason.NOT_FOUND, late.shouldStopReason)
+        }
+    }
+    // @ai-end
+
     @Test
     fun rustTilawaAssetManifestProjectsCleanlyIntoTilawaAssetPathsWithoutHardcodedUrls() {
         val tempRoot = tempFolder.newFolder("manifest_proj")

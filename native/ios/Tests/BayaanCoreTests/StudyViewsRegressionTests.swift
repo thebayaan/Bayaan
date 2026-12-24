@@ -1085,4 +1085,60 @@ final class StudyViewsRegressionTests: XCTestCase {
         }
         XCTAssertEqual(joined.map(\.text), ["verse 1\nverse 2"])
     }
+
+    // MARK: - Tafsir picker
+
+    func testTafsirEditionsOfTheReadersLanguageComeFirstThenByName() {
+        let editions = [
+            (id: "160", name: "Ibn Kathir", language: "Urdu"),
+            (id: "91", name: "Saadi", language: "Arabic"),
+            (id: "14", name: "Ibn Kathir", language: "Arabic"),
+        ]
+        let ordered = TafseerEditionLabels.ordered(
+            editions, language: .ar, editionLanguage: { $0.language }, name: { $0.name }
+        )
+        XCTAssertEqual(ordered.map(\.id), ["14", "91", "160"])
+    }
+
+    func testTwoTafsirChipsOfOneNameSayTheirLanguage() {
+        let titles = TafseerEditionLabels.chipTitles([
+            (id: "14", name: "Ibn Kathir", language: "Arabic"),
+            (id: "160", name: "Ibn Kathir", language: "Urdu"),
+            (id: "91", name: "Saadi", language: "Arabic"),
+        ])
+        XCTAssertEqual(titles, ["14": "Ibn Kathir · Arabic", "160": "Ibn Kathir · Urdu", "91": "Saadi"])
+        XCTAssertEqual(TafseerEditionLabels.languageCode("Bengali"), "bn")
+        XCTAssertEqual(TafseerEditionLabels.languageCode("Kurdish"), "ku")
+    }
+
+    func testTheOnlyTafsirThatIsShownOffersNoChoice() {
+        XCTAssertFalse(TafseerEditionLabels.offersChoice(ids: ["169"], selected: "169"))
+        XCTAssertFalse(TafseerEditionLabels.offersChoice(ids: [], selected: "169"))
+        XCTAssertTrue(TafseerEditionLabels.offersChoice(ids: ["14", "169"], selected: "169"))
+        // The chosen one is not on the device, so the only other one can still be picked.
+        XCTAssertTrue(TafseerEditionLabels.offersChoice(ids: ["14"], selected: "169"))
+    }
+
+    // MARK: - Word chips and buttons
+
+    func testAChildWiderThanTheLineIsOfferedTheLinesWidth() {
+        let wrap = { (width: CGFloat) in CGSize(width: width, height: 60) }
+        let wide = CGSize(width: 420, height: 20)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 300, measure: wrap), CGSize(width: 300, height: 60))
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 500, measure: wrap), wide)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: .infinity, measure: wrap), wide)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 0, measure: wrap), wide)
+    }
+
+    @MainActor
+    func testTheRootButtonSaysThatItSearchesTheRoot() {
+        XCTAssertEqual(
+            WordStudyTextFormatter.searchRootLabel("م ل ك", engine: nil, language: .en),
+            "Search the root م ل ك"
+        )
+        XCTAssertEqual(
+            WordStudyTextFormatter.searchRootLabel("م ل ك", engine: nil, language: .ar),
+            "ابحث بالجذر م ل ك"
+        )
+    }
 }

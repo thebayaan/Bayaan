@@ -146,6 +146,10 @@ fun MushafScreen(
         EngineReadingAidsStore { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
     }
 
+    val unitMarksSource = remember(context) {
+        EngineUnitMarksSource { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
+    }
+
     val viewModel: MushafViewModel = viewModel(
         key = "mushaf_${initialPage}_${initialHighlightedVerse?.asKeyString() ?: "none"}",
         factory = MushafViewModel.factory(
@@ -156,6 +160,7 @@ fun MushafScreen(
             initialSystemDark = effectiveInitialSystemDark,
             initialAppearanceMode = appearanceMode,
             readingAidsStore = readingAidsStore,
+            unitMarksSource = unitMarksSource,
         ),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -184,13 +189,21 @@ fun MushafScreen(
         isResumed = true
     }
 
-    // Settings may have changed them while the reader was behind it.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshReadingAids() }
+    // Settings and the translations page may have changed these while the reader was behind them.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshReadingAids()
+        viewModel.refreshDownloadedEditions()
+    }
 
     var showQuickJump by rememberSaveable { mutableStateOf(false) }
     var quickJumpAutoFocusSearch by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAudioOptions by rememberSaveable { mutableStateOf(false) }
+
+    // A download may have finished with the reader on screen.
+    LaunchedEffect(showSettings) {
+        if (showSettings) viewModel.refreshDownloadedEditions()
+    }
 
     LaunchedEffect(showAudioOptions) {
         if (showAudioOptions) viewModel.onAudioOptionsOpened()
@@ -336,6 +349,8 @@ fun MushafScreen(
     val userAnnotations = remember(
         uiState.bookmarkedVerses,
         uiState.highlightsByVerse,
+        uiState.unitMarks,
+        uiState.rewayah,
         uiState.selectedVerseKeys,
         uiState.selectedWordIds,
         uiState.joinedHafsVerses,
@@ -345,6 +360,7 @@ fun MushafScreen(
         MushafUserAnnotations(
             bookmarkedVerses = uiState.bookmarkedVerses.expandedBy(uiState.joinedHafsVerses),
             highlightsByVerse = uiState.highlightsByVerse.expandedBy(uiState.joinedHafsVerses),
+            unitMarks = uiState.unitMarks?.takeIf { it.rewayah == uiState.rewayah },
             selectedVerseKeys = uiState.selectedVerseKeys,
             selectedWordIds = uiState.selectedWordIds,
             playingWordIds = uiState.playingWordIds,
@@ -406,9 +422,12 @@ fun MushafScreen(
                     }
                 }
             }
-        val versePage: @Composable (Int) -> Unit = { pageNumber ->
+        val versePage: @Composable (pageNumber: Int, startsAtEnd: Boolean) -> Unit = { pageNumber, startsAtEnd ->
             VerseListPage(
                 pageNumber = pageNumber,
+                // Only a page of the sideways pager names its surahs and juz and has the page design.
+                pageDesign = uiState.pageDesign.takeIf { surface == ReaderSurface.VERSE_PAGES },
+                startsAtEnd = startsAtEnd,
                 uiState = uiState,
                 themeSpec = themeSpec,
                 viewModel = viewModel,
@@ -437,7 +456,7 @@ fun MushafScreen(
                                 if (surface == ReaderSurface.PAGES) {
                                     pageFrame(pageIndex + 1, uiState.pageDesign, true, Modifier.fillMaxSize())
                                 } else {
-                                    versePage(pageIndex + 1)
+                                    versePage(pageIndex + 1, false)
                                 }
                             }
                         }
@@ -475,7 +494,8 @@ fun MushafScreen(
                         key = { pageIndex -> pageIndex + 1 },
                         modifier = Modifier.fillMaxSize(),
                     ) { pageIndex ->
-                        versePage(pageIndex + 1)
+                        // Scrolling back goes on from the end of the page before.
+                        versePage(pageIndex + 1, pageIndex + 1 < uiState.currentPage)
                     }
 
                 ReaderSurface.SPREAD -> {
@@ -754,11 +774,18 @@ fun MushafScreen(
                     onShareVerseCard(VerseKey(request.surahNumber, request.ayahStart))
                 }
         }
+        val selectedMarks = uiState.unitMarks
+            ?.takeIf { it.rewayah == uiState.rewayah && uiState.selectedUnitKeys.isNotEmpty() }
         VerseActionsSheet(
             verseKey = selectedVerse,
             pageNumber = uiState.currentPage,
-            isBookmarked = selectedVerse in uiState.bookmarkedVerses,
-            activeHighlight = uiState.highlightsByVerse[selectedVerse],
+            isBookmarked = selectedMarks?.bookmarkedUnitKeys?.containsAll(uiState.selectedUnitKeys)
+                ?: (selectedVerse in uiState.bookmarkedVerses),
+            activeHighlight = if (selectedMarks != null) {
+                selectedMarks.highlightByUnitKey[uiState.selectedUnitKeys.first()]
+            } else {
+                uiState.highlightsByVerse[selectedVerse]
+            },
             repository = repository,
             onPlayVerse = { viewModel.playMushafFromVerse(selectedVerse) },
             onJumpToVerse = { targetVerse ->
@@ -882,6 +909,8 @@ private fun PageLoadFailed(themeSpec: ReadingThemeSpec, onRetry: () -> Unit, mod
 @Composable
 private fun VerseListPage(
     pageNumber: Int,
+    pageDesign: MushafPageDesign?,
+    startsAtEnd: Boolean,
     uiState: MushafUiState,
     themeSpec: ReadingThemeSpec,
     viewModel: MushafViewModel,
@@ -920,6 +949,7 @@ private fun VerseListPage(
         bookmarkedVerses = uiState.bookmarkedVerses,
         notedVerses = uiState.notedVerses,
         highlightsByVerse = uiState.highlightsByVerse,
+        unitMarks = uiState.unitMarks?.takeIf { it.rewayah == uiState.rewayah },
         selectedVerseKeys = uiState.selectedVerseKeys,
         searchHighlightedVerse = uiState.searchHighlightedVerse,
         // The same with the bars hidden, so the text does not jump when they go.
@@ -941,6 +971,8 @@ private fun VerseListPage(
         jumpCount = uiState.jumpCount,
         isJumpTarget = uiState.jumpPage == pageNumber,
         askedSurah = uiState.askedSurah?.takeIf { it.page == pageNumber }?.surah,
+        pageDesign = pageDesign,
+        startsAtEnd = startsAtEnd,
         modifier = Modifier.fillMaxSize(),
     )
 }

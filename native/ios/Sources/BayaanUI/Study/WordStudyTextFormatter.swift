@@ -37,6 +37,18 @@ public enum WordStudyTextFormatter {
         return cleaned
     }
 
+    /// What the Root button does, for a screen reader (`WordCard.tsx`).
+    static func searchRootLabel(_ root: String, engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            "sheets:wordView.morphology.searchRoot",
+            params: [TranslationParam(key: "root", value: root)],
+            engine: engine,
+            language: language,
+            en: "Search the root {{root}}",
+            ar: "ابحث بالجذر {{root}}"
+        )
+    }
+
     /// A run of an i'rab or morphology line: plain text, or a quoted word with the word it quotes.
     struct RefPiece {
         let text: String

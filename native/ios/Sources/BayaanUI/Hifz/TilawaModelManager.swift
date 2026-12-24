@@ -385,14 +385,11 @@ public final class TilawaModelManager {
         return result
     }
 
-    /// Removes all downloaded Tilawa `v1` and `secondLook` files + `.part` files from disk.
+    /// Removes the whole recitation folder, with the older follower's files that the React Native app
+    /// left in it (`recitationAssets.ts::deleteRecitationAssets`).
     public func deleteDownloadedModels() {
         cancelDownload()
-        let fm = FileManager.default
-        for artifact in HifzModelArtifact.allCases {
-            try? fm.removeItem(at: fileURL(for: artifact))
-            try? fm.removeItem(at: partFileURL(for: artifact))
-        }
+        try? FileManager.default.removeItem(at: modelsDirectory)
         _ = refresh()
     }
 

@@ -112,6 +112,12 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
 
     public var isDark: Bool { id.isDark }
 
+    /// The colours of sheets over the reader: the app's own light or dark, never the tint of the reading
+    /// paper (RN sheets use `theme.colors.background`).
+    public var chrome: MushafReadingThemeSpec {
+        .spec(for: isDark ? .darkNavy : .cream)
+    }
+
     /// Bayaan sheet grouped-card surface (`MushafSettingsContent.tsx:1882`: `Color(text).alpha(0.04)` light & dark).
     public var sheetCardBackground: Color {
         text.opacity(0.04)

@@ -246,12 +246,13 @@ fun PlayerTrackInfo(
             rawRewayahId = rawId,
             hadExplicitRewayah = true,
         )
-        if (resolved != null) {
-            val slug = resolved.canonicalSlug?.takeIf { it.isNotBlank() }
-                ?: ffiRewayahCanonicalSlug(resolved.rewayah)
-            strings.get("content:rewayah.short.$slug", fallback = resolved.shortLabel)
-        } else {
-            ""
+        val slug = resolved?.canonicalSlug?.takeIf { it.isNotBlank() }
+        when {
+            resolved == null -> ""
+            slug != null -> strings.get("content:rewayah.short.$slug", fallback = resolved.shortLabel)
+            // An unknown name is shown as the upload has it, not as Hafs.
+            uploadIdOf(track.id) != null -> rawId
+            else -> ""
         }
     }
     val isUploadWithoutArtwork = track != null &&
@@ -763,15 +764,4 @@ private fun Seek15TransportButton(
             )
         }
     }
-}
-
-internal fun ffiRewayahCanonicalSlug(rewayah: com.bayaan.core.models.RewayahId): String = when (rewayah) {
-    com.bayaan.core.models.RewayahId.HAFS -> "hafs"
-    com.bayaan.core.models.RewayahId.WARSH -> "warsh"
-    com.bayaan.core.models.RewayahId.QALUN -> "qalun"
-    com.bayaan.core.models.RewayahId.DURI -> "al-duri-abi-amr"
-    com.bayaan.core.models.RewayahId.SUSI -> "al-susi"
-    com.bayaan.core.models.RewayahId.SHUBAH -> "shubah"
-    com.bayaan.core.models.RewayahId.QUNBUL -> "qunbul"
-    com.bayaan.core.models.RewayahId.BAZZI -> "al-bazzi"
 }

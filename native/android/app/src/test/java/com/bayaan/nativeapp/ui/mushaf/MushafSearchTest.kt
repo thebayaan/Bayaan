@@ -473,6 +473,19 @@ class MushafSearchTest {
         composeRule.onNode(hasText("JUZ 'AMMA")).assertIsDisplayed()
     }
 
+    // @ai-start
+    @Test
+    fun aTextHitIsNamedInTheAppsLanguage() = withSession("arabic_hit") { session ->
+        showSearch(session, language = LanguageCode.AR)
+        type("الحي القيوم")
+        waitForTag("search_quran_section_header")
+        val row = hasTestTag("mushaf_search_hit_2:255")
+        composeRule.onNodeWithTag("mushaf_search_results").performScrollToNode(row)
+        composeRule.onNode(row and hasText("البقرة ٢:٢٥٥")).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Al-Baqarah", substring = true).assertCountEquals(0)
+    }
+    // @ai-end
+
     @Test
     fun recentReadsAndBookmarksAreChipsInTheAppsLanguage() = withSession("chips") { session ->
         runBlocking { session.repository.toggleBookmark(VerseKey(2, 255), pageNumber = 42, label = null) }
