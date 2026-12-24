@@ -265,10 +265,25 @@ jobs:
           rustup target add aarch64-apple-ios-sim
           CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
 
-      - name: ONNX Runtime and bundled assets
+      # Release builds use the pinned pod archive. Its download host sometimes
+      # serves a certificate for another domain; this job only compiles, so it
+      # falls back to the same ONNX Runtime version from Microsoft's NuGet
+      # package, pinned by its own hash.
+      - name: ONNX Runtime
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
         run: |
-          ./scripts/stage-ios-ort.sh
-          ./scripts/stage-ios-assets.sh --profile minimal
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile minimal
 
       - name: Generate the Xcode project
         working-directory: native/ios
