@@ -608,6 +608,9 @@ data class ReciterRewayah(
     val serverUrl: String,
     val surahTotal: Int,
     val surahList: List<Int>,
+    /** Whether the recitation has verse timings, which playing single verses needs. */
+    val hasTimestamps: Boolean = false,
+    val timestampsSurahList: List<Int> = emptyList(),
 )
 
 @Immutable

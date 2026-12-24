@@ -33,9 +33,9 @@ class BayaanCoreTest {
         assertEquals(7, RustQuranMetadata.maxAyahForSurah(1))
         assertEquals(286, RustQuranMetadata.maxAyahForSurah(2))
         assertEquals(6, RustQuranMetadata.maxAyahForSurah(114))
-        assertEquals(1, RustQuranMetadata.startPageForJuz(1, MushafScript.MADANI_1421))
-        assertEquals(582, RustQuranMetadata.startPageForJuz(30, MushafScript.MADANI_1421))
-        assertEquals(30, RustQuranMetadata.juzForPage(TOTAL_MUSHAF_PAGES, MushafScript.MADANI_1421))
+        assertEquals(1, RustQuranMetadata.startPageForJuz(1))
+        assertEquals(582, RustQuranMetadata.startPageForJuz(30))
+        assertEquals(30, RustQuranMetadata.juzForPage(TOTAL_MUSHAF_PAGES))
         assertEquals(TOTAL_MUSHAF_PAGES, MushafScript.INDO_PAK.totalPages)
     }
 

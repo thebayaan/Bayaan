@@ -37,6 +37,8 @@ import com.bayaan.core.ffi.FfiQcfTypefaceInsertResult
 import com.bayaan.core.ffi.FfiQcfWordHit
 import com.bayaan.core.ffi.FfiQuranRoot
 import com.bayaan.core.ffi.FfiRawAyahTiming
+import com.bayaan.core.ffi.FfiReadingAidsPatch
+import com.bayaan.core.ffi.FfiReadingAidsSettings
 import com.bayaan.core.ffi.FfiReadingPageProjection
 import com.bayaan.core.ffi.FfiRendererResolution
 import com.bayaan.core.ffi.FfiRendererShapedPageBundle
@@ -65,7 +67,6 @@ import com.bayaan.core.ffi.FfiWordStudyBooksTab
 import com.bayaan.core.ffi.FfiWordStudyWordsTab
 import com.bayaan.core.ffi.FfiWordTimingSegment
 import com.bayaan.core.models.AllahNameHighlightColor
-import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.DownloadPlan
 import com.bayaan.core.models.ReadingThemeDef
 import com.bayaan.nativeapp.core.model.AdhkarCategory
@@ -106,11 +107,11 @@ import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
+import com.bayaan.nativeapp.ui.search.withCancellableFfi
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import java.io.Closeable
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -124,6 +125,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * Low-level synchronous adapter boundary matching the generated Rust UniFFI
@@ -312,7 +317,9 @@ interface BayaanNativeEngine {
     fun findTextAllahNameSpans(text: String): List<FfiAllahNameSpan>
     fun audioPlayWord(verseKey: VerseKey, wordPosition: Int, urlOverride: String?): FfiUnifiedAudioTransition
 
+    /** Bundled and downloaded editions only; the full catalogue is read from the engine directly. */
     fun getAvailableTranslations(): List<TranslationEdition>
+    /** Bundled and downloaded editions only; the full catalogue is read from the engine directly. */
     fun getAvailableTafaseer(): List<TafseerEdition>
     fun listInstalledEditionIds(): Set<String>
     fun isTafseerEditionId(identifier: String): Boolean
@@ -328,7 +335,6 @@ interface BayaanNativeEngine {
     fun getReciters(): List<Reciter>
     fun getReciter(reciterId: String): Reciter?
     fun buildSurahAudioUrl(reciterId: String, rewayahId: String?, surahId: Int): String?
-    fun buildSurahAudioUrlFromServer(serverUrl: String, rewayatId: String, surahId: Int): String?
     fun resolveLocalSurahPath(
         reciterId: String,
         rewayatId: String?,
@@ -537,6 +543,7 @@ interface BayaanNativeEngine {
         durationMs: Long,
         updatedAtMs: Long,
     )
+    fun updateUploadListeningPosition(uploadId: String, positionMs: Long, durationMs: Long)
     fun listFavoriteSurahs(): List<FfiFavoriteSurah>
     fun toggleFavoriteSurah(
         surahNumber: Int,
@@ -547,22 +554,43 @@ interface BayaanNativeEngine {
     ): Boolean
 
     fun listBookmarks(): List<Bookmark>
-    fun addBookmark(bookmark: Bookmark): Boolean
-    fun removeBookmark(verseKey: VerseKey): Boolean
+    fun hasBookmark(anchor: String): Boolean
+    fun addBookmark(bookmark: Bookmark, rewayah: RewayahId, anchor: String? = null): Boolean
+    /** Removes every bookmark on the verse, those on a part of it (`S:A:W`) included, or only [anchor]'s. */
+    fun removeBookmark(verseKey: VerseKey, anchor: String? = null): Boolean
     fun listNotes(): List<VerseNote>
-    fun upsertNote(note: VerseNote): Boolean
+    /** [verseKeys] are all the verses the note covers, its own verse first. */
+    fun addNote(
+        note: VerseNote,
+        verseKeys: List<VerseKey>,
+        rewayah: RewayahId,
+        anchors: List<String>? = null,
+    ): Boolean
+    /** Changes the text only; the note keeps its verses, tags and rewayah. */
+    fun updateNote(id: String, body: String, updatedAtMs: Long): Boolean
     fun getNote(id: String): VerseNote?
     fun notesForVerse(verseKey: VerseKey): List<VerseNote>
     fun deleteNote(id: String): Boolean
     fun listAllHighlights(): List<VerseHighlight>
-    fun upsertHighlight(highlight: VerseHighlight, pageNumber: Int? = null): Boolean
+    /** Recolours the verse's highlight or adds one. Returns the saved row, null when the write failed. */
+    fun upsertHighlight(
+        highlight: VerseHighlight,
+        rewayah: RewayahId,
+        anchor: String? = null,
+    ): VerseHighlight?
     fun highlightsForSurah(surah: Int): List<VerseHighlight>
     fun deleteHighlight(id: String): Boolean
-    fun saveLastReadPage(pageNumber: Int, rewayah: RewayahId): Boolean
+    /**
+     * [surahId] is the surah the reader opened; a page can start several. Null keeps the surah
+     * already saved for this page, and forgets one saved for another page.
+     */
+    fun saveLastReadPage(pageNumber: Int, rewayah: RewayahId, surahId: Int? = null): Boolean
     fun getLastReadPage(): Int
 
     fun getPreference(key: String): String? = null
     fun setPreference(key: String, value: String, updatedAtMs: Long) {}
+    fun getReadingAids(language: LanguageCode): FfiReadingAidsSettings
+    fun updateReadingAids(language: LanguageCode, patch: FfiReadingAidsPatch): FfiReadingAidsSettings
 
     fun getSupportedLanguages(): List<LanguageCode>
     fun languageConfigs(): List<FfiLanguageConfig>
@@ -605,13 +633,12 @@ class RustBayaanRepository(
         ReadingThemeCatalog.fromFfi(cachedReadingThemes)
 
     private val _appSettings = MutableStateFlow(nativeEngine.getAppSettings())
-    private val _preferences = MutableStateFlow(
-        _appSettings.value.toUserPreferences(
-            appearanceModePref = runCatching { nativeEngine.getPreference(KEY_APPEARANCE_MODE) }.getOrNull(),
-        ),
+    private val _readingAids = MutableStateFlow(
+        nativeEngine.getReadingAids(_appSettings.value.language.toAppModel()),
     )
     @Volatile
     private var explicitMushafTheme: MushafThemeMode? = null
+    private val _preferences = MutableStateFlow(preferencesFrom(_appSettings.value))
 
     private val nativeBookmarks = MutableStateFlow(nativeEngine.listBookmarks())
     private val nativeNotes = MutableStateFlow(nativeEngine.listNotes())
@@ -647,13 +674,21 @@ class RustBayaanRepository(
 
     private fun refreshSettingsFromRust() {
         val snapshot = nativeEngine.getAppSettings()
-        val appearanceModePref = runCatching { nativeEngine.getPreference(KEY_APPEARANCE_MODE) }.getOrNull()
         _appSettings.value = snapshot
-        _preferences.value = snapshot.toUserPreferences(
-            followAlongEnabled = _preferences.value.followAlongEnabled,
+        _preferences.value = preferencesFrom(snapshot)
+        refreshReadingAids()
+    }
+
+    /** [snapshot] with the choices that are saved outside the app settings. */
+    private fun preferencesFrom(snapshot: FfiAppSettingsSnapshot): UserPreferences =
+        snapshot.toUserPreferences(
+            followAlongEnabled = parseFollowAlongPreference(getPreferenceSync(KEY_FOLLOW_ALONG)) ?: true,
             mushafThemeOverride = explicitMushafTheme,
-            appearanceModePref = appearanceModePref,
+            appearanceModePref = getPreferenceSync(KEY_APPEARANCE_MODE),
         )
+
+    private fun refreshReadingAids() {
+        _readingAids.value = nativeEngine.getReadingAids(_appSettings.value.language.toAppModel())
     }
 
     // ── Engine Lifecycle, Themes & Canonical Settings ─────────────────────────
@@ -670,13 +705,9 @@ class RustBayaanRepository(
                 explicitMushafTheme = null
             }
             val updated = nativeEngine.updateAppSettings(patch)
-            val appearanceModePref = runCatching { nativeEngine.getPreference(KEY_APPEARANCE_MODE) }.getOrNull()
-            _preferences.value = updated.toUserPreferences(
-                followAlongEnabled = _preferences.value.followAlongEnabled,
-                mushafThemeOverride = explicitMushafTheme,
-                appearanceModePref = appearanceModePref,
-            )
+            _preferences.value = preferencesFrom(updated)
             _appSettings.value = updated
+            refreshReadingAids()
             updated
         }
 
@@ -715,31 +746,6 @@ class RustBayaanRepository(
 
     // ── Mushaf Layout, Rust Shaping, QCF V4, Overlays & Hit-Testing ───────────
 
-    private suspend inline fun <T> withCancellableFfi(
-        externalToken: FfiCancellationToken?,
-        crossinline block: (FfiCancellationToken) -> T,
-    ): T = withContext(ioDispatcher) {
-        val owned = externalToken == null
-        val token = externalToken ?: FfiCancellationToken()
-        val finished = AtomicBoolean(false)
-        val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-            if (cause != null && !finished.get()) {
-                runCatching { token.cancel() }
-            }
-        }
-        try {
-            block(token)
-        } catch (cancelled: BayaanException.Cancelled) {
-            throw CancellationException(cancelled.message ?: "Rust FFI operation cancelled")
-        } finally {
-            finished.set(true)
-            handle?.dispose()
-            if (owned) {
-                runCatching { token.close() }
-            }
-        }
-    }
-
     override suspend fun getMushafPage(
         pageNumber: Int,
         script: MushafScript,
@@ -766,7 +772,7 @@ class RustBayaanRepository(
         tajweedEnabled: Boolean,
         fontSizePx: Float?,
         cancel: FfiCancellationToken?,
-    ): FfiRendererShapedPageBundle? = withCancellableFfi(cancel) { token ->
+    ): FfiRendererShapedPageBundle? = withCancellableFfi(ioDispatcher, cancel) { token ->
         nativeEngine.shapeMushafPageForRenderer(
             renderer = renderer,
             rewayah = rewayah,
@@ -1078,7 +1084,7 @@ class RustBayaanRepository(
         limit: Int,
         offset: Int,
         cancel: FfiCancellationToken?,
-    ): List<SearchHit> = withCancellableFfi(cancel) { token ->
+    ): List<SearchHit> = withCancellableFfi(ioDispatcher, cancel) { token ->
         nativeEngine.searchQuran(query, limit, offset, token).orEmpty()
     }
 
@@ -1309,15 +1315,22 @@ class RustBayaanRepository(
         verseKey: VerseKey,
         pageNumber: Int?,
         label: String?,
+        rewayah: RewayahId?,
+        anchor: String?,
     ): Boolean = withContext(ioDispatcher) {
-        val existing = nativeEngine.listBookmarks().any { it.verseKey == verseKey }
+        fun isBookmarked(): Boolean = if (anchor != null) {
+            nativeEngine.hasBookmark(anchor)
+        } else {
+            nativeEngine.listBookmarks().any { it.verseKey == verseKey }
+        }
+        val existing = isBookmarked()
         val persisted = if (existing) {
-            nativeEngine.removeBookmark(verseKey)
+            nativeEngine.removeBookmark(verseKey, anchor)
         } else {
             val now = clockMs()
             nativeEngine.addBookmark(
                 Bookmark(
-                    id = "bm_${verseKey.surah}_${verseKey.ayah}",
+                    id = "bm_" + (anchor ?: verseKey.asKeyString()).replace(':', '_'),
                     verseKey = verseKey,
                     pageNumber = pageNumber?.coerceIn(1, TOTAL_MUSHAF_PAGES),
                     folderId = null,
@@ -1325,14 +1338,15 @@ class RustBayaanRepository(
                     createdAtMs = now,
                     updatedAtMs = now,
                 ),
+                rewayah = rewayah ?: _preferences.value.rewayah,
+                anchor = anchor,
             )
         }
-        val updatedBookmarks = nativeEngine.listBookmarks()
-        nativeBookmarks.value = updatedBookmarks
+        nativeBookmarks.value = nativeEngine.listBookmarks()
         if (!persisted) {
             Log.w(TAG, "toggleBookmark write returned false for $verseKey (wasBookmarked=$existing)")
         }
-        updatedBookmarks.any { it.verseKey == verseKey }
+        isBookmarked()
     }
 
     override fun observeNotes(): Flow<List<VerseNote>> = nativeNotes.asStateFlow()
@@ -1346,22 +1360,49 @@ class RustBayaanRepository(
         verseKey: VerseKey,
         body: String,
         tags: List<String>,
+        rewayah: RewayahId?,
     ): VerseNote = withContext(ioDispatcher) {
-        val now = clockMs()
         val existing = nativeEngine.notesForVerse(verseKey).firstOrNull()
-        val note = VerseNote(
-            id = existing?.id ?: "note_${verseKey.surah}_${verseKey.ayah}",
+        val saved = if (existing != null) {
+            updateNote(existing.id, body)
+        } else {
+            addNote(listOf(verseKey), body, tags, rewayah)
+        }
+        saved ?: existing?.copy(body = body) ?: newNote(verseKey, body, tags)
+    }
+
+    override suspend fun addNote(
+        verseKeys: List<VerseKey>,
+        body: String,
+        tags: List<String>,
+        rewayah: RewayahId?,
+        anchors: List<String>?,
+    ): VerseNote? = withContext(ioDispatcher) {
+        val keys = verseKeys.distinct()
+        val first = keys.firstOrNull() ?: return@withContext null
+        val note = newNote(first, body, tags)
+        val persisted = nativeEngine.addNote(note, keys, rewayah ?: _preferences.value.rewayah, anchors)
+        nativeNotes.value = nativeEngine.listNotes()
+        note.takeIf { persisted }
+    }
+
+    override suspend fun updateNote(noteId: String, body: String): VerseNote? =
+        withContext(ioDispatcher) {
+            val persisted = nativeEngine.updateNote(noteId, body, clockMs())
+            nativeNotes.value = nativeEngine.listNotes()
+            if (persisted) nativeEngine.getNote(noteId) else null
+        }
+
+    private fun newNote(verseKey: VerseKey, body: String, tags: List<String>): VerseNote {
+        val now = clockMs()
+        return VerseNote(
+            id = "note_${UUID.randomUUID()}",
             verseKey = verseKey,
             body = body,
             tags = tags,
-            createdAtMs = existing?.createdAtMs ?: now,
+            createdAtMs = now,
             updatedAtMs = now,
         )
-        if (!nativeEngine.upsertNote(note)) {
-            Log.w(TAG, "saveNote failed to persist note ${note.id} for $verseKey")
-        }
-        nativeNotes.value = nativeEngine.listNotes()
-        note
     }
 
     override suspend fun deleteNote(noteId: String) = withContext(ioDispatcher) {
@@ -1378,10 +1419,12 @@ class RustBayaanRepository(
         colorHex: String,
         wordFrom: Int?,
         wordTo: Int?,
-    ): VerseHighlight = withContext(ioDispatcher) {
+        rewayah: RewayahId?,
+        anchor: String?,
+    ): VerseHighlight? = withContext(ioDispatcher) {
         val now = clockMs()
         val highlight = VerseHighlight(
-            id = "hl_${verseKey.surah}_${verseKey.ayah}",
+            id = "hl_" + (anchor ?: verseKey.asKeyString()).replace(':', '_'),
             verseKey = verseKey,
             wordFrom = wordFrom,
             wordTo = wordTo,
@@ -1389,11 +1432,12 @@ class RustBayaanRepository(
             createdAtMs = now,
             updatedAtMs = now,
         )
-        if (!nativeEngine.upsertHighlight(highlight)) {
+        val saved = nativeEngine.upsertHighlight(highlight, rewayah ?: _preferences.value.rewayah, anchor)
+        if (saved == null) {
             Log.w(TAG, "setHighlight failed to persist highlight ${highlight.id} for $verseKey")
         }
         nativeHighlights.value = nativeEngine.listAllHighlights()
-        highlight
+        saved
     }
 
     override suspend fun removeHighlight(highlightId: String) = withContext(ioDispatcher) {
@@ -1407,11 +1451,11 @@ class RustBayaanRepository(
         nativeEngine.getLastReadPage()
     }
 
-    override suspend fun setLastReadPage(pageNumber: Int) {
+    override suspend fun setLastReadPage(pageNumber: Int, surahId: Int?) {
         withContext(ioDispatcher) {
             val clamped = pageNumber.coerceIn(1, TOTAL_MUSHAF_PAGES)
             val prefs = _preferences.value
-            if (!nativeEngine.saveLastReadPage(clamped, prefs.rewayah)) {
+            if (!nativeEngine.saveLastReadPage(clamped, prefs.rewayah, surahId)) {
                 Log.w(TAG, "setLastReadPage failed to persist page=$clamped")
             }
             onLastReadPageChanged?.invoke(
@@ -1447,7 +1491,7 @@ class RustBayaanRepository(
     override suspend fun setPreference(key: String, value: String) {
         withContext(ioDispatcher) {
             runCatching { nativeEngine.setPreference(key, value, clockMs()) }
-            if (key == KEY_APPEARANCE_MODE) {
+            if (key == KEY_APPEARANCE_MODE || key == KEY_FOLLOW_ALONG) {
                 refreshSettingsFromRust()
             }
         }
@@ -1505,14 +1549,27 @@ class RustBayaanRepository(
             } else if (next.readingThemeId != current.readingThemeId) {
                 explicitMushafTheme = null
             }
+            // Before updateAppSettings: its change event makes the preferences read this again.
+            if (next.followAlongEnabled != current.followAlongEnabled) {
+                nativeEngine.setPreference(
+                    KEY_FOLLOW_ALONG,
+                    """{"state":{"followAlongEnabled":${next.followAlongEnabled}},"version":0}""",
+                    clockMs(),
+                )
+            }
             val updated = nativeEngine.updateAppSettings(patch)
-            val appearanceModePref = runCatching { nativeEngine.getPreference(KEY_APPEARANCE_MODE) }.getOrNull()
             _appSettings.value = updated
-            _preferences.value = updated.toUserPreferences(
-                followAlongEnabled = next.followAlongEnabled,
-                mushafThemeOverride = explicitMushafTheme,
-                appearanceModePref = appearanceModePref,
-            )
+            _preferences.value = preferencesFrom(updated)
+            refreshReadingAids()
+        }
+    }
+
+    override fun observeReadingAids(): StateFlow<FfiReadingAidsSettings> = _readingAids.asStateFlow()
+
+    override suspend fun updateReadingAids(patch: FfiReadingAidsPatch) {
+        withContext(ioDispatcher) {
+            nativeEngine.updateReadingAids(_appSettings.value.language.toAppModel(), patch)
+            refreshReadingAids()
         }
     }
 
@@ -1545,14 +1602,16 @@ class RustBayaanRepository(
         rewayahId: String?,
     ): AudioTrack = withContext(ioDispatcher) {
         val surah = nativeEngine.getSurah(surahId) ?: nativeEngine.getSurahs().first()
-        val reciter = nativeEngine.getReciter(reciterId)
-        val rewayah = reciter?.rewayat?.firstOrNull { it.id == rewayahId }
-            ?: reciter?.rewayat?.firstOrNull()
-        val resolvedRewayahId = rewayah?.id ?: rewayahId
-        val url = nativeEngine.buildSurahAudioUrl(reciterId, resolvedRewayahId, surah.id)
-            ?: rewayah?.let {
-                nativeEngine.buildSurahAudioUrlFromServer(it.serverUrl, it.id, surah.id)
-            }.orEmpty()
+        val reciter = nativeEngine.getReciter(reciterId) ?: replacementForMissingDefault(reciterId)
+        val stream = reciter?.let {
+            it.streamForSurah(surah.id, requestedId = rewayahId, savedId = savedRewayahFor(it))
+        }
+        val resolvedRewayahId = stream?.id ?: rewayahId
+        val url = if (reciter != null && stream == null) {
+            ""
+        } else {
+            nativeEngine.buildSurahAudioUrl(reciter?.id ?: reciterId, resolvedRewayahId, surah.id).orEmpty()
+        }
         val localPath = documentsDir?.let { docs ->
             nativeEngine.resolveLocalSurahPath(
                 reciterId = reciter?.id ?: reciterId,
@@ -1573,11 +1632,30 @@ class RustBayaanRepository(
             artworkUrl = reciter?.imageUrl,
             durationMs = null,
             surah = surah.id,
-            ayah = 1,
             reciterId = reciter?.id ?: reciterId,
             rewayahId = resolvedRewayahId,
         )
     }
+
+    /**
+     * The default reciter for a blank id, or for a default who left the catalogue. Any other unknown
+     * id stays unknown.
+     */
+    private fun replacementForMissingDefault(reciterId: String): Reciter? {
+        val pickedId = _preferences.value.reciterId
+        if (reciterId.isNotBlank() && reciterId != pickedId) return null
+        return chooseDefaultReciter(
+            pickedId = pickedId,
+            byId = nativeEngine::getReciter,
+            all = nativeEngine::getReciters,
+            hasHafs = { reciter -> reciter.rewayat.any { it.rewayahId == RewayahId.HAFS } },
+        )
+    }
+
+    private fun savedRewayahFor(reciter: Reciter): String? =
+        reciterRewayahPreferenceKeys(reciter.id).firstNotNullOfOrNull { key ->
+            nativeEngine.getPreference(key)?.takeIf { it.isNotBlank() }
+        }
 
     override suspend fun resolveLocalSurahPath(
         reciterId: String,
@@ -2129,6 +2207,14 @@ class RustBayaanRepository(
         )
     }
 
+    override suspend fun updateUploadListeningPosition(
+        uploadId: String,
+        positionMs: Long,
+        durationMs: Long,
+    ) = withContext(ioDispatcher) {
+        nativeEngine.updateUploadListeningPosition(uploadId, positionMs, durationMs)
+    }
+
     override suspend fun listFavoriteSurahs(): List<FfiFavoriteSurah> = withContext(ioDispatcher) {
         nativeEngine.listFavoriteSurahs()
     }
@@ -2146,13 +2232,23 @@ class RustBayaanRepository(
     private companion object {
         const val TAG = "RustBayaanRepository"
         const val KEY_APPEARANCE_MODE = "android.ui.appearance_mode"
+
+        /** The key and JSON shape of the earlier app version, whose value is migrated as it is. */
+        const val KEY_FOLLOW_ALONG = "follow-along-store"
     }
 }
 
+/** Null when nothing usable is saved. */
+internal fun parseFollowAlongPreference(raw: String?): Boolean? {
+    val root = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+    val state = root?.get("state") as? JsonObject
+    return (state?.get("followAlongEnabled") as? JsonPrimitive)?.booleanOrNull
+}
+
 private fun FfiAppSettingsSnapshot.toUserPreferences(
-    followAlongEnabled: Boolean = true,
-    mushafThemeOverride: MushafThemeMode? = null,
-    appearanceModePref: String? = null,
+    followAlongEnabled: Boolean,
+    mushafThemeOverride: MushafThemeMode?,
+    appearanceModePref: String?,
 ): UserPreferences = UserPreferences(
     language = language.toAppModel(),
     mushafScript = mushafScript.toAppModel(),
@@ -2169,7 +2265,7 @@ private fun FfiAppSettingsSnapshot.toUserPreferences(
     translationEditionId = activeTranslationIds.firstOrNull() ?: "saheeh",
     activeTranslationIds = activeTranslationIds,
     tafseerEditionId = activeTafseerId ?: "169",
-    reciterId = defaultReciterId.orEmpty(),
+    reciterId = defaultReciterId?.takeIf { it.isNotBlank() } ?: BUILT_IN_DEFAULT_RECITER_ID,
     defaultRewayatId = defaultRewayatId,
     followAlongEnabled = followAlongEnabled,
     tajweedEnabled = tajweedEnabled,

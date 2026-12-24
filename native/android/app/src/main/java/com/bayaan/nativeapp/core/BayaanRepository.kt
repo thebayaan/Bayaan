@@ -35,6 +35,8 @@ import com.bayaan.core.ffi.FfiQcfTypefaceInsertResult
 import com.bayaan.core.ffi.FfiQcfWordHit
 import com.bayaan.core.ffi.FfiQuranRoot
 import com.bayaan.core.ffi.FfiRawAyahTiming
+import com.bayaan.core.ffi.FfiReadingAidsPatch
+import com.bayaan.core.ffi.FfiReadingAidsSettings
 import com.bayaan.core.ffi.FfiReadingPageProjection
 import com.bayaan.core.ffi.FfiRendererResolution
 import com.bayaan.core.ffi.FfiRendererShapedPageBundle
@@ -103,6 +105,7 @@ import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -417,7 +420,10 @@ interface BayaanRepository {
 
     // ── All 11 Verse Study APIs (Zero Kotlin Catalogs / Fallbacks) ────────────
 
+    /** Bundled and downloaded translations only: an edition without text on the device cannot be shown. */
     suspend fun getAvailableTranslations(): List<TranslationEdition>
+
+    /** Bundled and downloaded tafaseer only: an edition without text on the device cannot be shown. */
     suspend fun getAvailableTafaseer(): List<TafseerEdition>
     suspend fun getVerseTranslation(verseKey: VerseKey, editionId: String): VerseTranslation
     suspend fun getVerseTafseer(verseKey: VerseKey, editionId: String): VerseTafseer
@@ -505,11 +511,19 @@ interface BayaanRepository {
 
     // ── User Collection (Bookmarks, Notes, Highlights, Reading Progress) ──────
 
+    // New rows are saved with [rewayah], the one being read; null means the saved Mushaf rewayah.
+
     fun observeBookmarks(): Flow<List<Bookmark>>
+    /**
+     * [anchor] is `S:A`, or `S:A:W` for a verse unit that starts inside a Hafs verse; it defaults to
+     * [verseKey]. Each anchor has its own bookmark and highlight. Returns whether it is bookmarked now.
+     */
     suspend fun toggleBookmark(
         verseKey: VerseKey,
         pageNumber: Int?,
         label: String? = null,
+        rewayah: RewayahId? = null,
+        anchor: String? = null,
     ): Boolean
 
     fun observeNotes(): Flow<List<VerseNote>>
@@ -518,20 +532,45 @@ interface BayaanRepository {
         verseKey: VerseKey,
         body: String,
         tags: List<String> = emptyList(),
+        rewayah: RewayahId? = null,
     ): VerseNote
+
+    /**
+     * Adds a note that covers [verseKeys], next to any notes already there. Returns null when it
+     * was not saved. [anchors] replaces the stored keys when verse units start inside a Hafs verse.
+     */
+    suspend fun addNote(
+        verseKeys: List<VerseKey>,
+        body: String,
+        tags: List<String> = emptyList(),
+        rewayah: RewayahId? = null,
+        anchors: List<String>? = null,
+    ): VerseNote? = null
+
+    /** Changes a note's text only. Returns null when it was not saved. */
+    suspend fun updateNote(noteId: String, body: String): VerseNote? = null
     suspend fun deleteNote(noteId: String)
 
     fun observeHighlights(): Flow<List<VerseHighlight>>
+
+    /** Returns null when the highlight was not saved. */
     suspend fun setHighlight(
         verseKey: VerseKey,
         colorHex: String,
         wordFrom: Int? = null,
         wordTo: Int? = null,
-    ): VerseHighlight
+        rewayah: RewayahId? = null,
+        anchor: String? = null,
+    ): VerseHighlight?
     suspend fun removeHighlight(highlightId: String)
 
     suspend fun getLastReadPage(): Int
-    suspend fun setLastReadPage(pageNumber: Int)
+
+    /**
+     * [surahId] is the surah the reader opened; a page can start several. Null keeps the surah
+     * already saved for this page, and forgets one saved for another page.
+     */
+    suspend fun setLastReadPage(pageNumber: Int, surahId: Int? = null)
 
     // ── Hisnul Muslim Adhkar ──────────────────────────────────────────────────
 
@@ -545,6 +584,13 @@ interface BayaanRepository {
     fun getPreferenceSync(key: String): String? = null
     suspend fun getPreference(key: String): String? = getPreferenceSync(key)
     suspend fun setPreference(key: String, value: String) {}
+
+    /** Translation and transliteration switches of the current interface language. */
+    fun observeReadingAids(): StateFlow<FfiReadingAidsSettings> = defaultReadingAids
+
+    /** Changes the switches of the current interface language only. */
+    suspend fun updateReadingAids(patch: FfiReadingAidsPatch) {}
+
     suspend fun getSupportedLanguages(): List<LanguageCode>
     fun localizedString(namespace: String, key: String, fallback: String): String
     fun formatNumber(value: Long): String
@@ -555,6 +601,11 @@ interface BayaanRepository {
     suspend fun getReciter(reciterId: String): Reciter?
     suspend fun getDownloadedTracks(): List<AudioTrack>
 
+    /**
+     * Builds the track that plays [surahId] by [reciterId], in the recitation [streamForSurah] picks.
+     * A blank [reciterId] means the default reciter. The track's url is blank when the reciter has no
+     * recording of the surah.
+     */
     suspend fun buildSurahTrack(
         surahId: Int,
         reciterId: String,
@@ -571,7 +622,7 @@ interface BayaanRepository {
         positionMs: Long,
     ): VerseTimestampHit?
 
-    /** Resolves an offline downloaded surah MP3 path via Rust `downloadPlanSurah` when present on disk. */
+    /** Path of the downloaded surah to play for this recitation, see [findDownloadedSurahFile]. */
     suspend fun resolveLocalSurahPath(
         reciterId: String,
         rewayatId: String?,
@@ -855,6 +906,16 @@ interface BayaanRepository {
         durationMs: Long,
         updatedAtMs: Long,
     )
+
+    /**
+     * Saves the place in an uploaded recitation on its existing history entry, without moving the
+     * entry in the list. Writes nothing when the upload has no entry.
+     */
+    suspend fun updateUploadListeningPosition(
+        uploadId: String,
+        positionMs: Long,
+        durationMs: Long,
+    ) {}
     suspend fun listFavoriteSurahs(): List<FfiFavoriteSurah>
     suspend fun toggleFavoriteSurah(
         surahNumber: Int,
@@ -864,3 +925,12 @@ interface BayaanRepository {
         nowMs: Long,
     ): Boolean
 }
+
+private val defaultReadingAids: StateFlow<FfiReadingAidsSettings> = MutableStateFlow(
+    FfiReadingAidsSettings(
+        showTranslation = true,
+        showTransliteration = false,
+        wbwShowTranslation = true,
+        wbwShowTransliteration = false,
+    ),
+)

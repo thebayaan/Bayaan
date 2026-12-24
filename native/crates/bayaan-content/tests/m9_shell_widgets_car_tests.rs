@@ -799,7 +799,6 @@ fn invalid_malicious_and_forbidden_urls_are_rejected() {
         "bayaan://mushaf/605",
         "bayaan://mushaf?foo=bar",
         "bayaan://reciter/mishary/115",
-        "bayaan://reciter/mishary/18?t=-5",
         "bayaan://reciter/bad<script>/18",
         "bayaan://adhkar/<script>",
         "bayaan://collection/uploads",

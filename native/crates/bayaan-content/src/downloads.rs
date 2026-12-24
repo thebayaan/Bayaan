@@ -813,7 +813,8 @@ fn is_retryable_failure(http_status: Option<u16>, error_code: &str) -> bool {
     ) {
         return false;
     }
-    if let Some(status) = http_status {
+    // A 2xx answer means the transfer failed after the server replied, like any network failure.
+    if let Some(status) = http_status.filter(|status| !(200..300).contains(status)) {
         return status == 408 || status == 429 || status >= 500;
     }
     true
@@ -2056,12 +2057,14 @@ pub fn downloads_for_reciter_sorted(
     filtered
 }
 
+/// Orders by surah; recordings of the same surah keep the order they were downloaded in, as RN's
+/// stable sort does.
 fn sort_reciter_downloads(items: &mut [DownloadedSurah]) {
     items.sort_by(|a, b| {
         a.surah_number
             .cmp(&b.surah_number)
-            .then_with(|| a.rewayat_id.cmp(&b.rewayat_id))
             .then_with(|| a.downloaded_at_ms.cmp(&b.downloaded_at_ms))
+            .then_with(|| a.rewayat_id.cmp(&b.rewayat_id))
     });
 }
 
@@ -2313,6 +2316,19 @@ pub fn execute_download_delete_plan(plan: &DownloadDeletePlan) -> DownloadDelete
         }
     }
     report
+}
+
+/// The records whose file is no longer on disk. After a delete plan that reported errors, only these
+/// may lose their row: a file that could not be deleted must stay listed, or nothing can remove it.
+pub fn records_with_files_gone(
+    records: &[DownloadedSurah],
+    documents_dir: &Path,
+) -> Vec<DownloadedSurah> {
+    records
+        .iter()
+        .filter(|rec| !resolve_documents_relative_path(documents_dir, &rec.local_path).is_file())
+        .cloned()
+        .collect()
 }
 
 /// Sums total bytes occupied by downloaded surahs (`storageService.ts::getDownloadsStorage`),

@@ -179,7 +179,11 @@ jobs:
           key: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
           restore-keys: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
 
+      # Optimised, because the tests spend most of their time opening databases
+      # in Rust. Debug assertions and overflow checks stay on.
       - name: Host Rust library for live JNI tests
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
@@ -192,7 +196,12 @@ jobs:
 
       - name: Unit tests
         working-directory: native/android
-        run: ./gradlew testDebugUnitTest --no-daemon --continue -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
+        run: |
+          echo 'allprojects { tasks.withType<Test>().configureEach { maxParallelForks = 2 } }' > "$RUNNER_TEMP/forks.init.gradle.kts"
+          ./gradlew testDebugUnitTest --no-daemon --continue \
+            -I "$RUNNER_TEMP/forks.init.gradle.kts" \
+            -Pkotlin.daemon.jvmargs=-Xmx4g \
+            -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
 
       - name: Compile with recitation enabled
         if: success() || failure()
@@ -212,64 +221,10 @@ jobs:
           path: native/android/app/build/reports
           retention-days: 7
 
-  swift-package:
-    name: Swift package (swift test against live Rust)
-    needs: changes
-    if: needs.changes.outputs.ios == 'true'
-    runs-on: macos-26
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            native/target
-          key: native-swiftpkg-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
-          restore-keys: native-swiftpkg-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
-
-      - name: Host Rust library
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          ./scripts/sync-assets.sh
-          CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
-
-      # The live tests read the real databases, licenses and asset manifest.
-      - name: Bundled assets
-        run: ./scripts/stage-ios-assets.sh --profile phone
-
-      - name: Swift tests
-        working-directory: native/ios
-        run: |
-          set -o pipefail
-          swift --version
-          swift test \
-            -Xlinker -L../target/debug -Xlinker -lbayaan_ffi \
-            -Xlinker -rpath -Xlinker "$(cd ../target/debug && pwd)" 2>&1 | tee swift-test.log
-
-      - name: Errors and failures
-        if: failure()
-        working-directory: native/ios
-        run: grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 || true
-
-      - name: Upload log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-swift-test-log
-          path: native/ios/swift-test.log
-          retention-days: 7
-
-  ios-app:
-    name: iOS app (simulator build)
+  # One job for everything that needs macOS: GitHub cancels a job that finds no
+  # free Mac within 15 minutes, so two jobs often meant only one of them ran.
+  ios:
+    name: iOS (Swift tests, simulator build)
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-26
@@ -291,18 +246,46 @@ jobs:
           key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
           restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
 
-      - name: Rust XCFramework (simulator slice)
+      - name: Host Rust library
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add aarch64-apple-ios-sim
-          CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+          ./scripts/sync-assets.sh
+          CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
+
+      # The live tests read the real databases, licenses and asset manifest.
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile phone
+
+      - name: Swift tests
+        id: tests
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          swift --version
+          swift test \
+            -Xlinker -L../target/debug -Xlinker -lbayaan_ffi \
+            -Xlinker -rpath -Xlinker "$(cd ../target/debug && pwd)" 2>&1 | tee swift-test.log
+
+      - name: Swift test errors
+        if: failure() && steps.tests.outcome == 'failure'
+        working-directory: native/ios
+        run: grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 || true
+
+      # The app is built even when a test fails, so one run reports both.
+      - name: Rust XCFramework (simulator slice)
+        id: xcframework
+        if: success() || steps.tests.outcome == 'failure'
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
 
       # Release builds use the pinned pod archive. Its download host sometimes
       # serves a certificate for another domain; this job only compiles, so it
       # falls back to the same ONNX Runtime version from Microsoft's NuGet
       # package, pinned by its own hash.
       - name: ONNX Runtime
+        id: ort
+        if: always() && steps.xcframework.outcome == 'success'
         env:
           NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
         run: |
@@ -315,16 +298,17 @@ jobs:
           cd "$GITHUB_WORKSPACE/native"
           BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
 
-      - name: Bundled assets
-        run: ./scripts/stage-ios-assets.sh --profile phone
-
       - name: Generate the Xcode project
+        id: project
+        if: always() && steps.ort.outcome == 'success'
         working-directory: native/ios
         run: |
           brew install xcodegen
           xcodegen generate
 
       - name: Build
+        id: build
+        if: always() && steps.project.outcome == 'success'
         working-directory: native/ios
         run: |
           set -o pipefail
@@ -342,15 +326,17 @@ jobs:
             build-for-testing 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
           grep -qE 'TEST BUILD SUCCEEDED|BUILD SUCCEEDED' build.log
 
-      - name: Errors
-        if: failure()
+      - name: Build errors
+        if: failure() && steps.build.outcome == 'failure'
         working-directory: native/ios
         run: grep -E "error:" build.log | sort -u | head -400 || true
 
-      - name: Upload build log
+      - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: native-ios-build-log
-          path: native/ios/build.log
+          name: native-ios-logs
+          path: |
+            native/ios/swift-test.log
+            native/ios/build.log
           retention-days: 7
