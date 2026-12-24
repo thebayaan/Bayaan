@@ -425,10 +425,13 @@ public enum QuickJumpParser {
         "آية الكرسي": VerseKey(surah: 2, ayah: 255),
     ]
 
+    /// - Parameter rewayah: the text on screen. A typed surah and ayah name its own verse; the result
+    ///   carries that verse's Hafs key, for the page and the highlight, and is labelled with its own number.
     public static func parse(
         rawQuery: String,
         script: MushafScript = .madani1421,
         surahs: [SurahMeta] = [],
+        rewayah: RewayahId = .hafs,
         engine: (any BayaanEngineProtocol)? = nil
     ) -> [QuickJumpResult] {
         let surahs = surahs.isEmpty ? (engine?.surahs() ?? []) : surahs
@@ -439,28 +442,23 @@ public enum QuickJumpParser {
 
         // 1. Named verse shortcuts
         if let vk = specialVerseAliases[lower] {
-            let surah = surahs.first { $0.id == vk.surah }
-            let surahName = surah?.name ?? "Surah \(vk.surah)"
-            results.append(.verse(
-                verseKey: vk,
-                surahName: surahName,
-                primaryLabel: "\(surahName) \(vk.keyString)",
-                secondaryLabel: "Ayat al-Kursi · Verse \(vk.ayah)"
-            ))
+            // Every alias names Ayat al-Kursi; Rust says which verse of the rewayah holds it.
+            let shown = rewayah == .hafs
+                ? RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah)
+                : engine?.parseNavigationCommandForRewayah(
+                    input: "ayatul kursi",
+                    script: script,
+                    rewayah: rewayah
+                )?.rewayahVerse
+            results.append(buildVerseResult(vk, shown: shown, detail: "Ayat al-Kursi", surahs: surahs))
             return results
         }
 
         // 2. Ask Rust / Engine parseNavigationCommand first when available
-        if let cmd = engine?.parseNavigationCommand(input: rawQuery, script: script) {
-            switch cmd {
+        if let found = navigation(rawQuery, script: script, rewayah: rewayah, engine: engine) {
+            switch found.command {
             case .verse(let vk):
-                let surahName = surahs.first { $0.id == vk.surah }?.name ?? "Surah \(vk.surah)"
-                results.append(.verse(
-                    verseKey: vk,
-                    surahName: surahName,
-                    primaryLabel: "\(surahName) \(vk.keyString)",
-                    secondaryLabel: "Verse \(vk.ayah)"
-                ))
+                results.append(buildVerseResult(vk, shown: found.shown, detail: nil, surahs: surahs))
                 return results
             case .page(let p):
                 let surah = MushafMetadata.surahOnPageFallback(p, surahs: surahs, script: script)
@@ -540,17 +538,12 @@ public enum QuickJumpParser {
             }
         }
 
-        // 7. Verse key N:M or N-M
+        // 7. Verse key N:M or N-M. Only Hafs: another rewayah counts its own verses (step 2).
         let normalizedSeparator = q.replacingOccurrences(of: "-", with: ":")
-        if let vk = try? VerseKey.parse(normalizedSeparator) {
-            let surahName = surahs.first { $0.id == vk.surah }?.name ?? "Surah \(vk.surah)"
+        if rewayah == .hafs, let vk = try? VerseKey.parse(normalizedSeparator) {
             let arName = surahs.first { $0.id == vk.surah }?.nameArabic ?? ""
-            results.append(.verse(
-                verseKey: vk,
-                surahName: surahName,
-                primaryLabel: "\(surahName) \(vk.keyString)",
-                secondaryLabel: "\(arName) · Verse \(vk.ayah)"
-            ))
+            let shown = RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah)
+            results.append(buildVerseResult(vk, shown: shown, detail: arName, surahs: surahs))
             return results
         }
 
@@ -581,6 +574,56 @@ public enum QuickJumpParser {
         let matches = rankedSurahs(q, surahs: surahs, engine: engine) ?? surahsContaining(q, in: surahs)
         results += matches.map { buildSurahResult($0, script: script) }
         return results
+    }
+
+    /// The command a query names for the text on screen, and the verse number to show for a verse.
+    private static func navigation(
+        _ rawQuery: String,
+        script: MushafScript,
+        rewayah: RewayahId,
+        engine: (any BayaanEngineProtocol)?
+    ) -> (command: NavigationCommand, shown: RewayahVerseNumber?)? {
+        guard rewayah != .hafs else {
+            guard let command = engine?.parseNavigationCommand(input: rawQuery, script: script) else { return nil }
+            var shown: RewayahVerseNumber?
+            if case .verse(let vk) = command { shown = RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah) }
+            return (command, shown)
+        }
+        guard let parsed = engine?.parseNavigationCommandForRewayah(
+            input: coordinateSpelling(rawQuery),
+            script: script,
+            rewayah: rewayah
+        ), case .navigate(let command) = parsed.command else { return nil }
+        return (command, parsed.rewayahVerse)
+    }
+
+    /// "2-254" as "2:254", the spelling Rust reads as a verse; other queries unchanged.
+    static func coordinateSpelling(_ query: String) -> String {
+        let parts = query.split(separator: "-", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+            return query
+        }
+        return parts.joined(separator: ":")
+    }
+
+    /// `verseKey` is the Hafs key that the page and the highlight take; `shown` is the number to name
+    /// the verse by, `nil` for none.
+    private static func buildVerseResult(
+        _ verseKey: VerseKey,
+        shown: RewayahVerseNumber?,
+        detail: String?,
+        surahs: [SurahMeta]
+    ) -> QuickJumpResult {
+        let surahName = surahs.first { $0.id == verseKey.surah }?.name ?? "Surah \(verseKey.surah)"
+        let number = shown.map { " \($0.surah):\($0.ayah)" } ?? ""
+        let secondary = [detail, shown.map { "Verse \($0.ayah)" }].compactMap { $0 }
+        return .verse(
+            verseKey: verseKey,
+            surahName: surahName,
+            primaryLabel: surahName + number,
+            secondaryLabel: secondary.joined(separator: " · ")
+        )
     }
 
     /// The ranked name search (RN `rankSurahs`): parts of names, typos and other names.
