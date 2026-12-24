@@ -246,7 +246,7 @@ pub const SAJDAH_VERSES: [SajdahInfo; 15] = [
             surah: 96,
             ayah: 19,
         },
-        madani_page: 597,
+        madani_page: 598,
         obligation: SajdahObligation::Obligatory,
     },
 ];
@@ -942,6 +942,10 @@ mod tests {
             SajdahObligation::Obligatory
         );
         assert_eq!(sajdahs_on_madani_page(416).len(), 1);
+        // @ai-start
+        assert!(sajdahs_on_madani_page(597).is_empty());
+        assert_eq!(sajdahs_on_madani_page(598).len(), 1);
+        // @ai-end
     }
 
     #[test]
