@@ -299,7 +299,7 @@ jobs:
 
       - name: Open the app in the emulator
         id: smoke
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: >-
           ./scripts/smoke-android.sh
           android/app/build/outputs/apk/benchmark/app-benchmark.apk
@@ -433,14 +433,16 @@ jobs:
 
       # Nothing before this starts the app. A crash on one of its screens fails the
       # job, and the screenshots show what a person would see.
-      - name: Open the app in a simulator
+      - name: Open the app in simulators
         id: smoke
         if: always() && steps.build.outcome == 'success'
-        timeout-minutes: 15
-        run: >-
-          ./scripts/smoke-ios.sh
-          ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
-          "$RUNNER_TEMP/screens"
+        timeout-minutes: 25
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone" iPhone || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" iPad || result=1
+          exit "$result"
 
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'

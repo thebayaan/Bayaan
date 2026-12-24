@@ -64,6 +64,7 @@ impl UnifiedAudioState {
                     return self.mushaf_previous_verse_with_lookup(local_lookup);
                 }
                 PlayerCommand::SetRate { rate } => return self.mushaf_set_rate(rate),
+                PlayerCommand::SeekTo { position_ms } => return self.mushaf_seek_to(position_ms),
                 _ => {}
             }
         }

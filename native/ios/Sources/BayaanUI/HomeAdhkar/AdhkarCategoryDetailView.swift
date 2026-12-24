@@ -214,6 +214,7 @@ public struct AdhkarCategoryDetailView: View {
             ToolbarItem(placement: .adhkarTrailing) {
                 Button {
                     let url = engine.shareAdhkarUrl(superId: superCategory.id)
+                    BayaanAnalytics.track(.shareCreated(url: url))
                     BayaanSystemSharePresenter.present(items: [URL(string: url) ?? url])
                 } label: {
                     BayaanExtendedIconView(.featherShare, size: BayaanScale.ms(20), color: theme.text)

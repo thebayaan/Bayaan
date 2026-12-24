@@ -315,6 +315,19 @@ public final class TilawaModelManager {
         _ = refresh()
     }
 
+    private func trackDownload(_ result: Result<Void, Error>, startedAt: Date) {
+        var failure: String?
+        if case let .failure(error) = result, !refresh().isCoreReady {
+            guard !TilawaDownloadError.isCancellation(error) else { return }
+            failure = RecitationAnalytics.errorText(error.localizedDescription)
+        }
+        BayaanAnalytics.track(.recitationModelDownloaded(
+            succeeded: failure == nil,
+            durationMs: Int(Date().timeIntervalSince(startedAt) * 1_000),
+            errorMessage: failure
+        ))
+    }
+
     /// Downloads, verifies SHA-256 + byte length, and atomically installs required Tilawa `v1`
     /// (+ `secondLook` judge) models. Routes through M1's Rust `downloads.rs` + `BayaanDownloadExecutor`
     /// whenever available. Concurrent callers deduplicate onto any in-flight download task (`D3-18`).
@@ -365,6 +378,9 @@ public final class TilawaModelManager {
         activeDownloadGeneration &+= 1
         let myGen = activeDownloadGeneration
         activeDownloadIncludesJudge = includeJudge
+        // RN times the follower's files only; the second look's model alone sends nothing.
+        let fetchesFollower = !disk.isCoreReady
+        let startedAt = Date()
 
         let task = Task<Result<Void, Error>, Never> { @MainActor [weak self] in
             guard let self else { return .failure(CancellationError()) }
@@ -381,6 +397,9 @@ public final class TilawaModelManager {
             activeDownloadIncludesJudge = false
             state.isDownloading = false
             state.activeArtifact = nil
+        }
+        if fetchesFollower {
+            trackDownload(result, startedAt: startedAt)
         }
         return result
     }

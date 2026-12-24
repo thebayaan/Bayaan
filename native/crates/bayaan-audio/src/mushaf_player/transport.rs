@@ -62,9 +62,7 @@ impl MushafPlaybackController {
             // The host still holds the previous surah's item, which must not sound again. It may
             // also have dropped the timings while another channel played, so ask for them again
             // (hosts replace a fetch still in flight).
-            if let Some((_, _, target_last_entry, _)) = self.pending_vote_timings.take() {
-                self.pending_target_last_entry = target_last_entry;
-            }
+            self.pending_vote_timings = None;
             return vec![
                 MushafPlayerEffect::EmitState {
                     playback_state: "loading".to_owned(),
@@ -91,7 +89,6 @@ impl MushafPlaybackController {
         self.paused = false;
         self.buffering = false;
         self.audio_loaded = false;
-        self.pending_target_last_entry = false;
         self.starting = false;
         self.range_start = None;
         self.range_end = None;

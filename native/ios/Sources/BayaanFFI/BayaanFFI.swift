@@ -13972,6 +13972,15 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func setMode(mode: FfiHifzMode) throws  -> [FfiHifzWordState]
     
     /**
+     * Call during a free take when the open page changes, with what
+     * [`start_free_follow_session_v1`](Self::start_free_follow_session_v1) takes for that page.
+     * The next search for the reader's place, and a peek made while it goes on with nothing
+     * revealed yet, start there. A locked passage and revealed words stay, and a fixed passage is
+     * not affected. [`set_current_mushaf_page`](Self::set_current_mushaf_page) is still needed.
+     */
+    func setPageHint(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef]) throws 
+    
+    /**
      * Returns the full snapshot of all words in the active session.
      */
     func snapshot() throws  -> [FfiHifzWordState]
@@ -13980,6 +13989,16 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
      * Returns the live summary for the active session.
      */
     func summary() throws  -> FfiHifzSessionSummary
+    
+    /**
+     * The outcome of every word of the take, passages left behind included: one row a word, in
+     * Quran order, to save once the take is finished. Only words read or marked have a row, and
+     * none has while mistake checking is off. A dismissed mistake, or one read again right, is
+     * `Revealed`: `dismissed_mistakes` and `active_marks` say which, and hold the added sounds.
+     * `visibility` is always `Visible`; whether the text was hidden when a word was judged is not
+     * kept. `index` counts in the current passage, and is `u32::MAX` for a word outside it.
+     */
+    func takeWordStates() throws  -> [FfiHifzWordState]
     
     /**
      * Drains any trailing padded Tilawa fbank windows at end-of-take (`FFI_SPEC.md` §3.4)
@@ -14515,6 +14534,24 @@ open func setMode(mode: FfiHifzMode)throws  -> [FfiHifzWordState]  {
 }
     
     /**
+     * Call during a free take when the open page changes, with what
+     * [`start_free_follow_session_v1`](Self::start_free_follow_session_v1) takes for that page.
+     * The next search for the reader's place, and a peek made while it goes on with nothing
+     * revealed yet, start there. A locked passage and revealed words stay, and a fixed passage is
+     * not affected. [`set_current_mushaf_page`](Self::set_current_mushaf_page) is still needed.
+     */
+open func setPageHint(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef])throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_page_hint(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionUInt16.lower(hintSurah),
+        FfiConverterOptionUInt16.lower(hintAyah),
+        FfiConverterSequenceTypeFfiHifzVerseRef.lower(pageAyat),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Returns the full snapshot of all words in the active session.
      */
 open func snapshot()throws  -> [FfiHifzWordState]  {
@@ -14533,6 +14570,23 @@ open func summary()throws  -> FfiHifzSessionSummary  {
     return try  FfiConverterTypeFfiHifzSessionSummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The outcome of every word of the take, passages left behind included: one row a word, in
+     * Quran order, to save once the take is finished. Only words read or marked have a row, and
+     * none has while mistake checking is off. A dismissed mistake, or one read again right, is
+     * `Revealed`: `dismissed_mistakes` and `active_marks` say which, and hold the added sounds.
+     * `visibility` is always `Visible`; whether the text was hidden when a word was judged is not
+     * kept. `index` counts in the current passage, and is `u32::MAX` for a word outside it.
+     */
+open func takeWordStates()throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_take_word_states(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -66637,10 +66691,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() != 43314) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_page_hint() != 47334) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() != 28044) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() != 15991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_take_word_states() != 15102) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() != 19197) {

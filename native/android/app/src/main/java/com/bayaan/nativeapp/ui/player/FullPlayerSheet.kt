@@ -5,37 +5,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,16 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,10 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -78,11 +47,8 @@ import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
-import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
-import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
@@ -93,19 +59,10 @@ import com.bayaan.nativeapp.ui.components.BayaanMenuItem
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
 import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
-import com.bayaan.nativeapp.ui.player.sheets.AmbientMixerSheet
-import com.bayaan.nativeapp.ui.player.sheets.FollowAlongInfoSheet
-import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
-import com.bayaan.nativeapp.ui.player.sheets.SleepTimerOptions
-import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
-import com.bayaan.nativeapp.ui.player.sheets.SpeedPickerSheet
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
-import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
-import com.bayaan.nativeapp.ui.surahs.surahMeaningOrNull
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
-import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -116,8 +73,6 @@ private val TwoColumnMinWidth = 900.dp
 
 /** Widest the verses, the queue and the cards get (`READING_COLUMN_MAX`). */
 internal val ReadingColumnMaxWidth = 680.dp
-
-private val PaneSwitcherHeight = 40.dp
 
 /**
  * The full-screen player (`components/player/v2/PlayerContent/`, `tablet/TabletPlayerLayout.tsx`):
@@ -184,12 +139,15 @@ fun FullPlayerSheet(
 
     val coroutineScope = rememberCoroutineScope()
     // Not keyed on startWithQueue: the caller may set it from onQueueShownChange.
-    var overlay by remember {
+    val overlayState = remember {
         mutableStateOf(PlayerOverlayState(pane = if (startWithQueue) PlayerPane.QUEUE else PlayerPane.TEXT))
     }
+    var overlay by overlayState
     // A verse of the surah before must not be played or repeated in the next one.
-    var verseSelection by remember(track.surah) { mutableStateOf<PlayerVerseSelection?>(null) }
-    var repeatSeedAyah by remember(track.surah) { mutableStateOf<Int?>(null) }
+    val verseSelectionState = remember(track.surah) { mutableStateOf<PlayerVerseSelection?>(null) }
+    var verseSelection by verseSelectionState
+    val repeatSeedAyahState = remember(track.surah) { mutableStateOf<Int?>(null) }
+    var repeatSeedAyah by repeatSeedAyahState
     var isPickingPlaylist by remember(track.id) { mutableStateOf(false) }
     var isEditingUpload by remember(track.id) { mutableStateOf(false) }
     var detailsRevision by remember { mutableIntStateOf(0) }
@@ -458,7 +416,8 @@ fun FullPlayerSheet(
     val density = LocalDensity.current
     val topInset = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    var controlsCardHeightDp by remember { mutableStateOf(256.dp) }
+    val controlsCardHeightState = remember { mutableStateOf(256.dp) }
+    val controlsCardHeightDp by controlsCardHeightState
     val topScrimTotalHeight =
         topInset + BayaanDimens.PlayerHeaderTopInset + BayaanDimens.PlayerHeaderMinHeight + 20.dp
     val bottomFadeHeight = 28.dp
@@ -467,82 +426,25 @@ fun FullPlayerSheet(
     val dismissDrag = rememberPlayerDismissDrag(onDismiss)
 
     val controlsCardContent: @Composable () -> Unit = {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(BayaanDimens.PlayerOverlayRadius),
-            color = colors.card,
-            contentColor = colors.text,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = BorderStroke(1.dp, colors.text(0.10f)),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = BayaanDimens.PlayerControlsPaddingHorizontal,
-                            end = BayaanDimens.PlayerControlsPaddingHorizontal,
-                            top = BayaanDimens.PlayerControlsPaddingTop,
-                        ),
-                ) {
-                    PlayerTrackInfo(
-                        state = state,
-                        isLoved = isLoved,
-                        onToggleLove = handleToggleLove.takeIf { canLove },
-                        onReciterPress = openReciter,
-                    )
-                }
-
-                PlayerScrubber(
-                    positionMs = state.positionMs,
-                    durationMs = state.durationMs,
-                    onSeekTo = actions.onSeekTo,
-                    numbering = numbering,
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                PlayerTransportControls(
-                    state = state,
-                    actions = actions,
-                    numbering = numbering,
-                )
-
-                PlayerControlButtonsRow(
-                    playbackRate = state.playbackRate,
-                    repeatMode = state.repeatMode,
-                    sleepTimerActive = state.sleepTimer.isActive,
-                    ambientActive = ambientActive,
-                    followAlongAvailable = followAlongSupported,
-                    followAlongActive = prefs.followAlongEnabled && overlay.followAlongLocked,
-                    showQueue = pane == PlayerPane.QUEUE,
-                    language = language,
-                    sleepTimerState = state.sleepTimer,
-                    repeatStudioActive = repeatStudioActive,
-                    onMushafLayoutPress = {
-                        if (repository != null) {
-                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.DISPLAY_OPTIONS))
-                        }
-                    },
-                    onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
-                    onSelectPlaybackRate = actions.onSetPlaybackRate,
-                    onRepeatTap = actions.onCycleRepeatMode,
-                    onRepeatStudioPress = {
-                        repeatSeedAyah = null
-                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                    },
-                    onSleepTimerPress = {
-                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
-                    },
-                    onSleepTimerChoice = { choice -> SleepTimerOptions.dispatch(actions, choice) },
-                    onAmbientPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.AMBIENT)) },
-                    onFollowAlongPress = handleFollowAlongPress,
-                    onQueuePress = { overlay = overlay.reduce(PlayerOverlayEvent.ToggleQueue) },
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
-        }
+        PlayerControlsCard(
+            state = state,
+            actions = actions,
+            isLoved = isLoved,
+            handleToggleLove = handleToggleLove,
+            canLove = canLove,
+            openReciter = openReciter,
+            numbering = numbering,
+            ambientActive = ambientActive,
+            followAlongSupported = followAlongSupported,
+            prefs = prefs,
+            overlayState = overlayState,
+            pane = pane,
+            language = language,
+            repeatStudioActive = repeatStudioActive,
+            repository = repository,
+            repeatSeedAyahState = repeatSeedAyahState,
+            handleFollowAlongPress = handleFollowAlongPress,
+        )
     }
 
     val paneSwitcher: @Composable (Modifier) -> Unit = { switcherModifier ->
@@ -711,286 +613,60 @@ fun FullPlayerSheet(
         }
 
         if (isTwoColumn) {
-            val leadingWidth = (maxWidth * 0.4f).coerceIn(380.dp, 520.dp)
-            val paneWidth = maxWidth - leadingWidth - 60.dp
-            val paneMargin = ((paneWidth - ReadingColumnMaxWidth) / 2).coerceAtLeast(0.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(leadingWidth)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    headerCard(Modifier)
-                    noticePill(Modifier.fillMaxWidth())
-                    Box(modifier = Modifier.playerDismissHandle(dismissDrag)) { controlsCardContent() }
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (isTablet) paneSwitcher(Modifier.playerDismissHandle(dismissDrag))
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        movablePane(PaddingValues(horizontal = 12.dp + paneMargin, vertical = 12.dp), false)
-                    }
-                }
-            }
+            PlayerTwoColumnLayout(
+                dismissDrag = dismissDrag,
+                isTablet = isTablet,
+                headerCard = headerCard,
+                noticePill = noticePill,
+                controlsCardContent = controlsCardContent,
+                paneSwitcher = paneSwitcher,
+                movablePane = movablePane,
+            )
         } else {
-            val cardMargin = if (isTablet) {
-                ((maxWidth - ReadingColumnMaxWidth) / 2).coerceAtLeast(BayaanDimens.PlayerOverlayMargin)
-            } else {
-                BayaanDimens.PlayerOverlayMargin
-            }
-            val paneMargin = if (isTablet) ((maxWidth - ReadingColumnMaxWidth) / 2).coerceAtLeast(0.dp) else 0.dp
-            val switcherSpace = if (isTablet) PaneSwitcherHeight + 10.dp else 0.dp
-
-            // 1. Edge-to-edge pane under the cards
-            movablePane(
-                PaddingValues(
-                    top = topScrimTotalHeight + switcherSpace,
-                    bottom = bottomSolidHeight + 24.dp,
-                    start = 12.dp + paneMargin,
-                    end = 12.dp + paneMargin,
-                ),
-                allowImmersive,
+            PlayerStackedLayout(
+                isTablet = isTablet,
+                movablePane = movablePane,
+                topScrimTotalHeight = topScrimTotalHeight,
+                bottomSolidHeight = bottomSolidHeight,
+                allowImmersive = allowImmersive,
+                effectiveImmersive = effectiveImmersive,
+                bottomFadeHeight = bottomFadeHeight,
+                bottomScrimTotalHeight = bottomScrimTotalHeight,
+                headerCard = headerCard,
+                paneSwitcher = paneSwitcher,
+                dismissDrag = dismissDrag,
+                noticePill = noticePill,
+                density = density,
+                controlsCardHeightState = controlsCardHeightState,
+                controlsCardContent = controlsCardContent,
             )
-
-            // 1b. Top & bottom background fade scrims (`PlayerContent/index.tsx:218-228`, A4-V02):
-            //     100% opaque across top/bottom gutters and ALL rounded overlay card corners, fading
-            //     smoothly into transparent outside the cards so scrolled verses NEVER bleed sliced
-            //     lines above Header or behind/below Controls card corners.
-            AnimatedVisibility(
-                visible = !effectiveImmersive,
-                enter = fadeIn(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                exit = fadeOut(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth(),
-            ) {
-                val topSolidStop = (
-                    (topScrimTotalHeight + switcherSpace - 20.dp).value /
-                        (topScrimTotalHeight + switcherSpace).value.coerceAtLeast(1f)
-                    ).coerceIn(0.45f, 0.90f)
-                val topScrimBrush = remember(colors.background, topSolidStop) {
-                    Brush.verticalGradient(
-                        0.0f to colors.background,
-                        topSolidStop to colors.background,
-                        1.0f to colors.background.copy(alpha = 0f),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(topScrimTotalHeight + switcherSpace)
-                        .background(topScrimBrush),
-                )
-            }
-            AnimatedVisibility(
-                visible = !effectiveImmersive,
-                enter = fadeIn(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                exit = fadeOut(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-            ) {
-                val bottomFadeStop = (
-                    bottomFadeHeight.value / bottomScrimTotalHeight.value.coerceAtLeast(1f)
-                    ).coerceIn(0.05f, 0.35f)
-                val bottomScrimBrush = remember(colors.background, bottomFadeStop) {
-                    Brush.verticalGradient(
-                        0.0f to colors.background.copy(alpha = 0f),
-                        bottomFadeStop to colors.background,
-                        1.0f to colors.background,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(bottomScrimTotalHeight)
-                        .background(bottomScrimBrush),
-                )
-            }
-
-            // 2. Top Floating Material 3 Header Card (`38dp` corners, `colors.card`, 300ms fade)
-            AnimatedVisibility(
-                visible = !effectiveImmersive,
-                enter = fadeIn(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                exit = fadeOut(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(
-                        top = BayaanDimens.PlayerHeaderTopInset,
-                        start = cardMargin,
-                        end = cardMargin,
-                    ),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    headerCard(Modifier)
-                    if (isTablet) paneSwitcher(Modifier.padding(top = 10.dp).playerDismissHandle(dismissDrag))
-                }
-            }
-
-            // 3. Playback failure and rewayah notices (below the header)
-            noticePill(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(
-                        top = BayaanDimens.PlayerHeaderTopInset + BayaanDimens.PlayerHeaderMinHeight +
-                            switcherSpace + 10.dp,
-                        start = 16.dp,
-                        end = 16.dp,
-                    ),
-            )
-
-            // 4. Bottom Floating Material 3 Controls Card (`38dp` corners, `colors.card`, NO fake blur)
-            AnimatedVisibility(
-                visible = !effectiveImmersive,
-                enter = fadeIn(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                exit = fadeOut(animationSpec = tween(IMMERSIVE_FADE_MS)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(
-                        start = cardMargin,
-                        end = cardMargin,
-                        bottom = BayaanDimens.PlayerControlsBottom,
-                    ),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .playerDismissHandle(dismissDrag)
-                        .onSizeChanged { measured ->
-                            if (measured.height > 0) {
-                                controlsCardHeightDp = with(density) { measured.height.toDp() }
-                            }
-                        },
-                ) {
-                    controlsCardContent()
-                }
-            }
         }
     }
 
     // 5. Audio Control Sheets (all 32dp Material 3 corners, 100% delegated to Rust via PlayerContract)
-    when (overlay.sheet) {
-        PlayerSheet.SPEED -> {
-            SpeedPickerSheet(
-                currentSpeed = state.playbackRate,
-                onSpeedChange = actions.onSetPlaybackRate,
-                onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                language = language,
-            )
-        }
-        PlayerSheet.SLEEP_TIMER -> {
-            SleepTimerSheet(
-                timer = state.sleepTimer,
-                onChoice = { choice -> SleepTimerOptions.dispatch(actions, choice) },
-                onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                language = language,
-            )
-        }
-        PlayerSheet.REPEAT_STUDIO -> {
-            val currentAyah = state.activeVerseKey?.takeIf { it.surah == surahId }?.ayah ?: 1
-            val effectiveRepeatState = if (state.activeChannel == FfiAudioChannel.MUSHAF && state.mushafState?.active == true) {
-                val ms = state.mushafState
-                RepeatStudioUiState(
-                    isActive = ms.verseRepeatCount.toInt() != 1 || ms.rangeRepeatCount.toInt() != 1 || ms.rangeStartAyah != null,
-                    source = AudioSourceKind.MUSHAF,
-                    surah = ms.currentSurah.toInt(),
-                    fromAyah = ms.rangeStartAyah?.toInt() ?: ms.currentAyah.toInt(),
-                    toAyah = ms.rangeEndAyah?.toInt() ?: ms.currentAyah.toInt(),
-                    verseRepeatCount = ms.verseRepeatCount.toInt(),
-                    rangeRepeatCount = ms.rangeRepeatCount.toInt(),
-                )
-            } else {
-                state.repeatStudio
-            }
-            RepeatStudioSheet(
-                surahId = surahId ?: 1,
-                currentAyah = currentAyah,
-                seedAyah = repeatSeedAyah,
-                currentRate = state.playbackRate,
-                repeatStudio = effectiveRepeatState,
-                activeSource = state.activeSource,
-                rewayatId = track.rewayahId,
-                mushafRewayah = prefs.rewayah,
-                onStart = { request, rate -> actions.onStartRepeatStudio(request, rate) },
-                onStop = actions.onStopRepeatStudio,
-                onDismiss = {
-                    repeatSeedAyah = null
-                    overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
-                },
-                language = language,
-            )
-        }
-        PlayerSheet.AMBIENT -> {
-            AmbientMixerSheet(
-                ambient = state.ambient,
-                isPrimaryActive = PlayerFormat.isPrimaryPlaybackActive(state.status),
-                actions = actions,
-                onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                language = language,
-            )
-        }
-        PlayerSheet.OPTIONS -> {
-            if (!useTabletOptionsDropdown) {
-                PlayerOptionsSheet(
-                    title = if (surahId == null && uploadId != null) track.title else trackText.title,
-                    subtitle = when {
-                        uploadId == null -> trackText.artist
-                        surahMeta != null -> surahMeaningOrNull(surahMeta, strings.isRtl).orEmpty()
-                        else -> strings.get("sheets:uploads.upload", fallback = "Upload")
-                    },
-                    options = options,
-                    download = download,
-                    isLoved = isLoved,
-                    onSelect = handleSelectOption,
-                    onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                )
-            }
-        }
-        PlayerSheet.DISPLAY_OPTIONS -> {
-            if (repository != null) {
-                PlayerDisplayOptionsSheet(
-                    repository = repository,
-                    isTablet = isTablet,
-                    onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                )
-            }
-        }
-        PlayerSheet.FOLLOW_ALONG_INFO -> {
-            FollowAlongInfoSheet(
-                onOpenReciter = shell.openReciter?.let { open ->
-                    { id: String ->
-                        onDismiss()
-                        open(id)
-                    }
-                },
-                onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-            )
-        }
-        PlayerSheet.ABOUT_SURAH -> {
-            if (surahMeta != null) {
-                AboutSurahSheet(
-                    surah = surahMeta,
-                    onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
-                )
-            }
-        }
-        null -> Unit
-    }
+    PlayerControlSheets(
+        overlayState = overlayState,
+        state = state,
+        actions = actions,
+        language = language,
+        surahId = surahId,
+        repeatSeedAyahState = repeatSeedAyahState,
+        track = track,
+        prefs = prefs,
+        useTabletOptionsDropdown = useTabletOptionsDropdown,
+        uploadId = uploadId,
+        trackText = trackText,
+        surahMeta = surahMeta,
+        strings = strings,
+        options = options,
+        download = download,
+        isLoved = isLoved,
+        handleSelectOption = handleSelectOption,
+        repository = repository,
+        isTablet = isTablet,
+        shell = shell,
+        onDismiss = onDismiss,
+    )
 
     val playingUpload = details?.upload
     if (isPickingPlaylist && surahId != null && reciterId != null) {
@@ -1023,118 +699,22 @@ fun FullPlayerSheet(
     }
 
     // 6. Word Study / Verse Actions of the chosen row
-    val selected = verseSelection
-    if (selected != null && repository != null) {
-        val sheetVerse = selected.wordVerseKey ?: selected.verseKey
-        val sheetRewayah = trackRewayah ?: RewayahId.HAFS
-        val pageNumber by produceState(
-            initialValue = surahMeta?.startPage ?: 1,
-            sheetVerse,
-            prefs.mushafScript,
-            repository,
-        ) {
-            value = runCatching {
-                repository.getPageForVerse(sheetVerse, prefs.mushafScript)
-            }.getOrDefault(surahMeta?.startPage ?: 1)
-        }
-        VerseActionsSheet(
-            verseKey = sheetVerse,
-            pageNumber = pageNumber,
-            isBookmarked = sheetVerse in bookmarkedVerseKeys,
-            activeHighlight = highlightedByVerse[sheetVerse],
-            repository = repository,
-            onPlayVerse = {
-                verseSelection = null
-                playFromVerse(selected)
-            },
-            onJumpToVerse = { destination ->
-                verseSelection = null
-                actions.onJumpToMushaf(destination.surah, destination.ayah)
-            },
-            onDismiss = { verseSelection = null },
-            initialWordPosition = selected.wordPosition,
-            initialScreen = if (selected.wordPosition != null) VerseSheetScreen.WORD_STUDY else VerseSheetScreen.MENU,
-            wordStudyOnly = selected.isWordStudyOnly,
-            selectionVerseKeys = selected.hafsKeys,
-            selectionUnitKeys = selected.unitKeys,
-            rewayah = sheetRewayah,
-            selectedTranslationIds = prefs.activeTranslationIds,
-            tajweedEnabled = prefs.tajweedEnabled && sheetRewayah == RewayahId.HAFS,
-            onRepeatVerse = { repeatKey ->
-                verseSelection = null
-                if (followAlongSupported) {
-                    repeatSeedAyah = repeatKey.ayah
-                    overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                } else {
-                    overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.FOLLOW_ALONG_INFO))
-                }
-            },
-            onOpenContentSettings = shell.openContentSettings?.let { open ->
-                {
-                    verseSelection = null
-                    onDismiss()
-                    open()
-                }
-            },
-            onPlayWordAudio = { wordVerseKey, wordPos, url ->
-                actions.onDispatch(
-                    AudioCommand.PlayWord(
-                        verseKey = wordVerseKey,
-                        wordPosition = wordPos,
-                        urlOverride = url.takeIf { it.isNotBlank() },
-                    ),
-                )
-            },
-        )
-    }
-}
-
-/** Picks what the pane shows on tablets (`PaneSwitcher`). */
-@Composable
-private fun PlayerPaneSwitcher(
-    selected: PlayerPane,
-    showReciters: Boolean,
-    onSelect: (PlayerPane) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Bayaan.colors
-    val strings = LocalBayaanStrings.current
-    Row(
-        modifier = modifier
-            .height(PaneSwitcherHeight)
-            .clip(CircleShape)
-            .background(colors.card)
-            .border(1.dp, colors.text(0.10f), CircleShape)
-            .padding(3.dp)
-            .testTag("player_pane_switcher"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        PlayerPane.entries.filter { it != PlayerPane.RECITERS || showReciters }.forEach { pane ->
-            val isSelected = pane == selected
-            val label = when (pane) {
-                PlayerPane.TEXT -> strings.get("player:panes.text", fallback = "Text")
-                PlayerPane.QUEUE -> strings.get("player:panes.queue", fallback = "Queue")
-                PlayerPane.RECITERS -> strings.get("player:panes.reciters", fallback = "Reciters")
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(if (isSelected) colors.text(0.10f) else Color.Transparent)
-                    .selectable(selected = isSelected, role = Role.Tab) { onSelect(pane) }
-                    .testTag("player_pane_${pane.name.lowercase()}")
-                    .padding(horizontal = 18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = Bayaan.type.style(13f, FontWeight.SemiBold),
-                    color = if (isSelected) colors.text else colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    PlayerVerseSheet(
+        verseSelectionState = verseSelectionState,
+        overlayState = overlayState,
+        repeatSeedAyahState = repeatSeedAyahState,
+        repository = repository,
+        trackRewayah = trackRewayah,
+        surahMeta = surahMeta,
+        prefs = prefs,
+        bookmarkedVerseKeys = bookmarkedVerseKeys,
+        highlightedByVerse = highlightedByVerse,
+        playFromVerse = playFromVerse,
+        actions = actions,
+        followAlongSupported = followAlongSupported,
+        shell = shell,
+        onDismiss = onDismiss,
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

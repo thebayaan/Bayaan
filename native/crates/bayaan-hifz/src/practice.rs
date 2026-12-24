@@ -13,10 +13,13 @@ use crate::aligner::{AlignEvent, Aligner, AlignerConfig, MistakeKind, WordStatus
 use crate::ctc::{CtcDecoder, DecodedToken};
 use crate::engine::{AudioFrontend, PcmStep};
 use crate::identify::{
-    AyahIdentifyEngine, IdentifyConfig, IdentifyIndex, IdentifyWordProgress, TilawaEngineVersion,
+    AyahIdentifyEngine, IdentifyCandidate, IdentifyConfig, IdentifyIndex, IdentifySummary,
+    IdentifyWordProgress, PHRASE_MAX_COST, TilawaEngineVersion, align_prefix_phrase,
+    istiadha_forms, opens_phrase,
 };
 use crate::reference::ReferenceIndex;
 use crate::session::{HifzMode, HifzSession, WordState};
+use crate::tokens::WORD_BOUNDARY;
 
 /// Listening this long without placing anything ends the practice take (`PracticeService.ts`).
 pub const PRACTICE_TIMEOUT_MS: u64 = 25_000;
@@ -24,6 +27,8 @@ pub const PRACTICE_TIMEOUT_MS: u64 = 25_000;
 pub const PRACTICE_MAX_MS: u64 = 3 * 60 * 1_000;
 /// Grace period after completing the final expected ayah before stopping (`PracticeService.ts`).
 pub const COMPLETE_GRACE_MS: u64 = 1_200;
+/// Passage phonemes compared with the take's first sounds to tell them from an opening phrase.
+const OPENING_PASSAGE_PHONEMES: usize = 64;
 
 /// Practice target mode (`practice/types.ts::PracticeTarget['mode']`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -256,6 +261,121 @@ pub fn judge_practice(
     (outcome, shown)
 }
 
+/// What moved the passage forward.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Speech,
+    Pause,
+    End,
+}
+
+/// The isti'adha and basmala are said before a passage but are not part of it: the take's first
+/// sounds are held back until they have grown past both (`engine.js::expectedStart`).
+#[derive(Debug)]
+struct Opening {
+    /// Spellings of each phrase not heard yet.
+    phrases: Vec<Vec<Vec<u8>>>,
+    passage: Vec<u8>,
+    held: Vec<DecodedToken>,
+    over: bool,
+}
+
+impl Opening {
+    fn new(reference: &ReferenceIndex, from: (u16, u16), first: u32, end: u32) -> Self {
+        let mut phrases = vec![istiadha_forms().to_vec()];
+        // A passage that opens with the Basmala keeps it.
+        if from != (1, 1)
+            && let Some((b0, b1)) = reference.ayah_word_range(1, 1)
+        {
+            let basmala = (b0..b1).flat_map(|g| reference.primary_form(g).iter().copied());
+            phrases.push(vec![basmala.collect()]);
+        }
+        Self {
+            phrases,
+            passage: (first..end)
+                .flat_map(|g| reference.primary_form(g).iter().copied())
+                .take(OPENING_PASSAGE_PHONEMES)
+                .collect(),
+            held: Vec::new(),
+            over: false,
+        }
+    }
+
+    /// Takes newly decoded tokens and returns those that can belong to the passage.
+    fn pass(&mut self, tokens: &[DecodedToken], step: Step) -> Vec<DecodedToken> {
+        if self.over {
+            return tokens.to_vec();
+        }
+        for &t in tokens {
+            if t.id == WORD_BOUNDARY {
+                continue;
+            }
+            if let Some(last) = self.held.last_mut()
+                && last.id == t.id
+                && t.start_frame.saturating_sub(last.end_frame) <= 3
+            {
+                last.end_frame = t.end_frame;
+                last.conf = last.conf.max(t.conf);
+                continue;
+            }
+            self.held.push(t);
+        }
+        while !self.held.is_empty() {
+            let ids: Vec<u8> = self.held.iter().map(|t| t.id).collect();
+            // Too few sounds to tell, and the first of a phrase are often clipped.
+            if ids.len() < 4 && step == Step::Speech {
+                return Vec::new();
+            }
+            let fit = |text: &[u8]| {
+                align_prefix_phrase(&ids, text, PHRASE_MAX_COST).map_or(f32::INFINITY, |f| f.0)
+            };
+            let growing = self.phrases.iter().flatten().any(|phrase| {
+                if ids.len() < 4 {
+                    phrase.starts_with(&ids)
+                } else {
+                    opens_phrase(phrase, &ids, PHRASE_MAX_COST) && fit(phrase) <= fit(&self.passage)
+                }
+            });
+            if growing && step == Step::Speech {
+                return Vec::new();
+            }
+            let as_passage = fit(&self.passage);
+            let said = self
+                .phrases
+                .iter()
+                .enumerate()
+                .flat_map(|(i, forms)| forms.iter().map(move |phrase| (i, phrase)))
+                .filter_map(|(i, phrase)| {
+                    align_prefix_phrase(phrase, &ids, PHRASE_MAX_COST).map(|f| (i, f))
+                })
+                .filter(|&(_, (cost, _))| cost <= as_passage)
+                .min_by(|a, b| a.1.0.total_cmp(&b.1.0));
+            if let Some((i, (_, end))) = said {
+                self.phrases.remove(i);
+                // A passage that opens with the phrase's last sound (م after الرحيم) shares one
+                // decoded token with it: leave that token to the passage.
+                let shared = end > 0
+                    && self.passage.first() == Some(&ids[end - 1])
+                    && ids
+                        .get(end)
+                        .is_some_and(|id| self.passage.first() != Some(id));
+                self.held.drain(..end - usize::from(shared));
+                continue;
+            }
+            // Part of a phrase: a pause may not end it, and the end of the take drops it.
+            if growing {
+                if step == Step::End {
+                    self.held.clear();
+                }
+                return Vec::new();
+            }
+            self.over = true;
+            return std::mem::take(&mut self.held);
+        }
+        Vec::new()
+    }
+}
+
 /// Stateful streaming Ayah Practice engine (`PracticeService.ts` parity).
 #[derive(Debug)]
 pub struct PracticeEngine {
@@ -277,6 +397,15 @@ pub struct PracticeEngine {
     current: Option<(u16, u16)>,
     recited: Vec<(u16, u16, f32)>,
     flags: Vec<PracticeCorrectionFlag>,
+    /// Set in `Correction` mode.
+    opening: Option<Opening>,
+    /// Ayahs the aligner has followed to their end.
+    followed: HashSet<(u16, u16)>,
+    /// Words the identifier has heard of each ayah it placed.
+    heard_words: HashMap<(u16, u16), HashSet<u16>>,
+    /// Flags and matches raised by a pause, delivered with the next update.
+    pending_flags: Vec<PracticeCorrectionFlag>,
+    pending_matches: Vec<(u16, u16, f32)>,
     target_completed_at_ms: Option<u64>,
     should_stop_reason: Option<PracticeStopReason>,
 }
@@ -292,6 +421,7 @@ impl PracticeEngine {
         target: PracticeTarget,
     ) -> Option<Self> {
         let mut wanted_ayat = Vec::new();
+        let mut opening = None;
         let (aligner, session) = if let Some(from) = target.from {
             let to = target.to.unwrap_or(from);
             let (first_global, end_global) = reference.passage_range(from, to)?;
@@ -311,6 +441,7 @@ impl PracticeEngine {
                 );
                 let session =
                     HifzSession::new(&reference, first_global, end_global, HifzMode::HideAll);
+                opening = Some(Opening::new(&reference, from, first_global, end_global));
                 (Some(aligner), Some(session))
             } else {
                 (None, None)
@@ -350,6 +481,11 @@ impl PracticeEngine {
             current: None,
             recited: Vec::new(),
             flags: Vec::new(),
+            opening,
+            followed: HashSet::new(),
+            heard_words: HashMap::new(),
+            pending_flags: Vec::new(),
+            pending_matches: Vec::new(),
             target_completed_at_ms: None,
             should_stop_reason: None,
         })
@@ -438,6 +574,10 @@ impl PracticeEngine {
         self.current = None;
         self.recited.clear();
         self.flags.clear();
+        self.followed.clear();
+        self.heard_words.clear();
+        self.pending_flags.clear();
+        self.pending_matches.clear();
         self.target_completed_at_ms = None;
         self.should_stop_reason = None;
 
@@ -458,6 +598,12 @@ impl PracticeEngine {
                     end_global,
                     HifzMode::HideAll,
                 ));
+                self.opening = Some(Opening::new(
+                    &self.reference,
+                    from,
+                    first_global,
+                    end_global,
+                ));
             }
         }
         self.snapshot()
@@ -471,50 +617,19 @@ impl PracticeEngine {
         let fe = self.frontend.push_pcm(pcm);
         let now_ms = self.frontend.audio_clock_ms();
         let mut word_updates = Vec::new();
-        if fe.triggered_pause
-            && let (Some(aligner), Some(session)) = (self.aligner.as_mut(), self.session.as_mut())
-        {
-            self.ev_scratch.clear();
-            aligner.on_pause(&mut self.ev_scratch);
-            session.apply(&self.ev_scratch, now_ms, &mut word_updates);
-            if !word_updates.is_empty() {
-                let snap = session.snapshot();
-                let mut per_ayah: Vec<(u16, u16, usize, usize, Vec<u16>)> = Vec::new();
-                for w in &snap {
-                    let entry = match per_ayah.last_mut() {
-                        Some(e) if e.0 == w.surah && e.1 == w.ayah => e,
-                        _ => {
-                            per_ayah.push((w.surah, w.ayah, 0, 0, Vec::new()));
-                            let last = per_ayah.len() - 1;
-                            &mut per_ayah[last]
-                        }
-                    };
-                    entry.2 += 1;
-                    if w.status == WordStatus::Revealed {
-                        entry.3 += 1;
-                        entry.4.push(w.word_in_ayah);
-                    }
-                }
-                for &(s, a, total, revealed, ref indices) in &per_ayah {
-                    if !indices.is_empty() {
-                        self.placed = true;
-                        self.current = Some((s, a));
-                    }
-                    let complete = total > 0
-                        && (revealed == total
-                            || (revealed * 4 >= total * 3
-                                && indices.last().copied().unwrap_or(0) as usize + 1 == total));
-                    if complete {
-                        let conf = revealed as f32 / total as f32;
-                        if self.record_recited_ayah(s, a, conf)
-                            && self.ends_target(s, a)
-                            && self.target_completed_at_ms.is_none()
-                        {
-                            self.target_completed_at_ms = Some(now_ms);
-                        }
-                    }
-                }
-            }
+        if fe.triggered_pause && self.aligner.is_some() {
+            let mut new_flags = Vec::new();
+            let mut verse_matches = Vec::new();
+            self.follow_passage(
+                &[],
+                Step::Pause,
+                now_ms,
+                &mut word_updates,
+                &mut new_flags,
+                &mut verse_matches,
+            );
+            self.pending_flags.append(&mut new_flags);
+            self.pending_matches.append(&mut verse_matches);
         }
         if self.should_stop_reason.is_none() {
             self.should_stop_reason = self.compute_stop_reason(now_ms);
@@ -558,7 +673,11 @@ impl PracticeEngine {
                 self.record_recited_ayah(s, a, conf);
             }
         } else {
-            self.evaluate_structural_corrections(&id_summary.recited_ayat, true);
+            self.record_identified(id_summary.candidates.first());
+            // The verdict carries the flags themselves.
+            let mut emitted = Vec::new();
+            self.flag_skipped_ayahs(&mut emitted);
+            self.judge_outside_ayat(&id_summary, &mut emitted);
         }
 
         let accept_any = !self.target.accept.is_empty();
@@ -569,6 +688,13 @@ impl PracticeEngine {
             &self.flags,
             &self.dismissed,
         );
+
+        // Some of the passage was heard, though not enough of any ayah to count as recited.
+        let outcome = if outcome == PracticeOutcome::Nothing && self.passage_was_heard() {
+            PracticeOutcome::Partial
+        } else {
+            outcome
+        };
 
         let (total_words, correct_words, accuracy_percent) = match &self.session {
             Some(s) => {
@@ -639,140 +765,23 @@ impl PracticeEngine {
     fn step_tokens(&mut self, tokens: &[DecodedToken], finishing: bool) -> PracticeUpdate {
         let now_ms = self.audio_clock_ms();
         let mut word_updates = Vec::new();
-        let mut new_flags = Vec::new();
-        let mut verse_matches = Vec::new();
-        let mut word_progress = None;
-
-        // Always feed the whole-Quran identifier (powers Tracking mode AND similar-verse structural checks).
-        let id_update = self.identifier.push_decoded_tokens(tokens);
+        let mut new_flags = std::mem::take(&mut self.pending_flags);
+        let mut verse_matches = std::mem::take(&mut self.pending_matches);
+        let word_progress;
 
         if self.target.mode == PracticeMode::Correction {
-            let mut mistake_flags_to_add = Vec::new();
-            let mut resolved_coords = Vec::new();
-            let mut snap = Vec::new();
-
-            if let (Some(aligner), Some(session)) = (self.aligner.as_mut(), self.session.as_mut()) {
-                self.ev_scratch.clear();
-                if !tokens.is_empty() {
-                    aligner.push_tokens(tokens, &mut self.ev_scratch);
-                }
-                if finishing {
-                    aligner.finish(&mut self.ev_scratch);
-                }
-                session.apply(&self.ev_scratch, now_ms, &mut word_updates);
-
-                let first_global = aligner.first_global();
-                for ev in &self.ev_scratch {
-                    match *ev {
-                        AlignEvent::Resolved { index } => {
-                            if let Some(wref) = self.reference.word_ref(first_global + index) {
-                                resolved_coords.push((wref.surah, wref.ayah, wref.word_in_ayah));
-                            }
-                        }
-                        AlignEvent::Mistake(m) => {
-                            if let Some(wref) = self.reference.word_ref(first_global + m.index) {
-                                let total_words = self
-                                    .reference
-                                    .words_in_ayah(wref.surah, wref.ayah)
-                                    .unwrap_or(1);
-                                let corr_kind = match m.kind {
-                                    MistakeKind::Omitted => {
-                                        PracticeCorrectionKind::PossibleOmission
-                                    }
-                                    MistakeKind::Wrong | MistakeKind::Added => {
-                                        PracticeCorrectionKind::PossibleSubstitution
-                                    }
-                                };
-                                mistake_flags_to_add.push(PracticeCorrectionFlag::build(
-                                    corr_kind,
-                                    PracticeCorrectionSource::Word,
-                                    wref.surah,
-                                    wref.ayah,
-                                    wref.word_in_ayah,
-                                    total_words,
-                                ));
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                snap = session.snapshot();
-            }
-
-            // Remove flags for self-corrected words.
-            for (s, a, w) in resolved_coords {
-                self.flags.retain(|f| {
-                    !(f.source == PracticeCorrectionSource::Word
-                        && f.surah == s
-                        && f.ayah == a
-                        && f.word == w)
-                });
-            }
-            for flag in mistake_flags_to_add {
-                self.push_flag(flag, &mut new_flags);
-            }
-
-            if !snap.is_empty() {
-                // Derive active cursor & completed ayahs from passage word states.
-                let mut per_ayah: Vec<(u16, u16, usize, usize, Vec<u16>)> = Vec::new();
-                for w in &snap {
-                    let entry = match per_ayah.last_mut() {
-                        Some(e) if e.0 == w.surah && e.1 == w.ayah => e,
-                        _ => {
-                            per_ayah.push((w.surah, w.ayah, 0, 0, Vec::new()));
-                            let last = per_ayah.len() - 1;
-                            &mut per_ayah[last]
-                        }
-                    };
-                    entry.2 += 1;
-                    if w.status == WordStatus::Revealed {
-                        entry.3 += 1;
-                        entry.4.push(w.word_in_ayah);
-                    }
-                }
-
-                for &(s, a, total, revealed, ref indices) in &per_ayah {
-                    if !indices.is_empty() {
-                        self.placed = true;
-                        self.current = Some((s, a));
-                        let last_w = indices.last().copied().unwrap_or(0);
-                        word_progress = Some(IdentifyWordProgress {
-                            surah: s,
-                            ayah: a,
-                            word_index: last_w,
-                            total_words: total as u16,
-                            matched_indices: indices.clone(),
-                        });
-                    }
-                    // Ayah counts as recited once all words (or >= 75% including last word / on finish) matched.
-                    let complete = total > 0
-                        && (revealed == total
-                            || (finishing && revealed * 4 >= total * 3)
-                            || (revealed * 4 >= total * 3
-                                && indices.last().copied().unwrap_or(0) as usize + 1 == total));
-                    if complete {
-                        let conf = revealed as f32 / total as f32;
-                        if self.record_recited_ayah(s, a, conf) {
-                            verse_matches.push((s, a, conf));
-                            if self.ends_target(s, a) && self.target_completed_at_ms.is_none() {
-                                self.target_completed_at_ms = Some(now_ms);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Detect live structural issues (skipped ayah / look-alike similar verse).
-            let outside_cand: Vec<(u16, u16, f32)> = id_update
-                .verse_candidates
-                .first()
-                .filter(|c| c.confidence >= 0.72)
-                .map(|c| vec![(c.surah, c.ayah, c.confidence)])
-                .unwrap_or_default();
-            let extra_flags = self.evaluate_structural_corrections(&outside_cand, finishing);
-            new_flags.extend(extra_flags);
+            let step = if finishing { Step::End } else { Step::Speech };
+            word_progress = self.follow_passage(
+                tokens,
+                step,
+                now_ms,
+                &mut word_updates,
+                &mut new_flags,
+                &mut verse_matches,
+            );
         } else {
             // Tracking mode (`structural: false`): driven by whole-Quran identifier.
+            let id_update = self.identifier.push_decoded_tokens(tokens);
             word_progress = id_update.word_progress.clone();
             if let Some(cur) = id_update.current {
                 self.placed = true;
@@ -787,10 +796,7 @@ impl PracticeEngine {
                 && self.record_recited_ayah(best.surah, best.ayah, best.confidence)
             {
                 verse_matches.push((best.surah, best.ayah, best.confidence));
-                if self.ends_target(best.surah, best.ayah) && self.target_completed_at_ms.is_none()
-                {
-                    self.target_completed_at_ms = Some(now_ms);
-                }
+                self.start_grace_after(best.surah, best.ayah, now_ms);
             }
         }
 
@@ -812,92 +818,301 @@ impl PracticeEngine {
         }
     }
 
-    /// Structural correction rules (`structural: true` in `PracticeService.ts` / `flags.ts`):
-    /// 1. `possible_skipped_ayah` (`source: ayah_order`): an expected ayah earlier in the passage
-    ///    was skipped while a later expected ayah was recited.
-    /// 2. `possible_substitution` (`source: similar_verse`): the reader recited an ayah outside
-    ///    the expected passage instead of the expected ayah.
-    fn evaluate_structural_corrections(
+    fn start_grace_after(&mut self, surah: u16, ayah: u16, now_ms: u64) {
+        if self.ends_target(surah, ayah) && self.target_completed_at_ms.is_none() {
+            self.target_completed_at_ms = Some(now_ms);
+        }
+    }
+
+    /// Moves the `Correction` passage forward and collects what it raises. Returns the word
+    /// cursor.
+    fn follow_passage(
         &mut self,
-        identified_ayat: &[(u16, u16, f32)],
-        finishing: bool,
-    ) -> Vec<PracticeCorrectionFlag> {
-        let mut emitted = Vec::new();
-        if self.target.mode != PracticeMode::Correction || self.wanted_ayat.is_empty() {
-            return emitted;
+        tokens: &[DecodedToken],
+        step: Step,
+        now_ms: u64,
+        word_updates: &mut Vec<WordState>,
+        new_flags: &mut Vec<PracticeCorrectionFlag>,
+        verse_matches: &mut Vec<(u16, u16, f32)>,
+    ) -> Option<IdentifyWordProgress> {
+        let heard = self
+            .opening
+            .as_mut()
+            .map(|opening| opening.pass(tokens, step))
+            .unwrap_or_default();
+        // The whole-Quran identifier powers the skipped-ayah and similar-verse checks.
+        let id_update = self.identifier.push_decoded_tokens(&heard);
+        if let Some(wp) = &id_update.word_progress {
+            self.heard_words
+                .entry((wp.surah, wp.ayah))
+                .or_default()
+                .extend(wp.matched_indices.iter().copied());
         }
 
-        let wanted_set: HashSet<(u16, u16)> = self.wanted_ayat.iter().copied().collect();
-        // If the whole-Quran identifier locked onto a later expected ayah inside `wanted_ayat`
-        // (for instance when the reader skipped an ayah longer than the local word-aligner
-        // lookahead), include it in `self.recited` so skipped-ayah order analysis catches it.
-        for &(s, a, conf) in identified_ayat {
-            if conf >= 0.72 && wanted_set.contains(&(s, a)) {
-                let _ = self.record_recited_ayah(s, a, conf);
+        self.ev_scratch.clear();
+        if let (Some(aligner), Some(session)) = (self.aligner.as_mut(), self.session.as_mut()) {
+            if !heard.is_empty() {
+                aligner.push_tokens(&heard, &mut self.ev_scratch);
+            }
+            match step {
+                Step::Speech => {}
+                Step::Pause => aligner.on_pause(&mut self.ev_scratch),
+                Step::End => aligner.finish(&mut self.ev_scratch),
+            }
+            session.apply(&self.ev_scratch, now_ms, word_updates);
+        }
+        self.flag_mistakes(new_flags);
+        let word_progress = self.record_followed(step == Step::End, now_ms, verse_matches);
+        self.record_identified(id_update.verse_candidates.first());
+        self.flag_skipped_ayahs(new_flags);
+        word_progress
+    }
+
+    /// Turns the aligner's events into word flags.
+    fn flag_mistakes(&mut self, new_flags: &mut Vec<PracticeCorrectionFlag>) {
+        let Some(first_global) = self.aligner.as_ref().map(Aligner::first_global) else {
+            return;
+        };
+        let events = std::mem::take(&mut self.ev_scratch);
+        for ev in &events {
+            match *ev {
+                // Remove flags for self-corrected words.
+                AlignEvent::Resolved { index } => {
+                    if let Some(wref) = self.reference.word_ref(first_global + index) {
+                        let stays = |f: &PracticeCorrectionFlag| {
+                            !(f.source == PracticeCorrectionSource::Word
+                                && f.surah == wref.surah
+                                && f.ayah == wref.ayah
+                                && f.word == wref.word_in_ayah)
+                        };
+                        self.flags.retain(stays);
+                        new_flags.retain(stays);
+                    }
+                }
+                AlignEvent::Mistake(m) => {
+                    let corr_kind = match m.kind {
+                        MistakeKind::Omitted => PracticeCorrectionKind::PossibleOmission,
+                        MistakeKind::Wrong => PracticeCorrectionKind::PossibleSubstitution,
+                        // Repeating a word is normal from memory and is never shown (`flags.ts`).
+                        MistakeKind::Added => continue,
+                    };
+                    if let Some(wref) = self.reference.word_ref(first_global + m.index) {
+                        let total_words = self
+                            .reference
+                            .words_in_ayah(wref.surah, wref.ayah)
+                            .unwrap_or(1);
+                        let flag = PracticeCorrectionFlag::build(
+                            corr_kind,
+                            PracticeCorrectionSource::Word,
+                            wref.surah,
+                            wref.ayah,
+                            wref.word_in_ayah,
+                            total_words,
+                        );
+                        self.push_flag(flag, new_flags);
+                    }
+                }
+                _ => {}
             }
         }
+        self.ev_scratch = events;
+    }
 
+    /// Derives the cursor and the ayahs followed to their end from the passage word states.
+    fn record_followed(
+        &mut self,
+        finishing: bool,
+        now_ms: u64,
+        verse_matches: &mut Vec<(u16, u16, f32)>,
+    ) -> Option<IdentifyWordProgress> {
+        let snap = self.snapshot();
+        let mut word_progress = None;
+        for words in snap.chunk_by(|a, b| (a.surah, a.ayah) == (b.surah, b.ayah)) {
+            let (s, a) = (words[0].surah, words[0].ayah);
+            let total = words.len();
+            let indices: Vec<u16> = words
+                .iter()
+                .filter(|w| w.status == WordStatus::Revealed)
+                .map(|w| w.word_in_ayah)
+                .collect();
+            let revealed = indices.len();
+            if let Some(&last) = indices.last() {
+                self.placed = true;
+                self.current = Some((s, a));
+                word_progress = Some(IdentifyWordProgress {
+                    surah: s,
+                    ayah: a,
+                    word_index: last,
+                    total_words: total as u16,
+                    matched_indices: indices,
+                });
+            }
+            // Complete with every word, with 3/4 once the last is in (or at the end), or with
+            // half once the last word is settled as wrong or left out (`verse_match`'s gate).
+            let last = words[total - 1].status;
+            let most = revealed * 4 >= total * 3;
+            let complete = revealed == total
+                || (most && (finishing || last == WordStatus::Revealed))
+                || (revealed * 2 >= total
+                    && matches!(last, WordStatus::Mistake | WordStatus::Skipped));
+            if complete && self.followed.insert((s, a)) {
+                let conf = revealed as f32 / total as f32;
+                self.record_recited_ayah(s, a, conf);
+                verse_matches.push((s, a, conf));
+                self.start_grace_after(s, a, now_ms);
+            }
+        }
+        word_progress
+    }
+
+    /// Counts an expected ayah the identifier heard most of, which catches an ayah skipped by
+    /// more than the aligner looks ahead.
+    fn record_identified(&mut self, best: Option<&IdentifyCandidate>) {
+        if let Some(c) = best
+            && c.confidence >= 0.72
+            && usize::from(c.matched_words) * 4 >= usize::from(c.total_words) * 3
+            && self.wanted_ayat.contains(&(c.surah, c.ayah))
+        {
+            self.record_recited_ayah(c.surah, c.ayah, c.confidence);
+        }
+    }
+
+    /// `(revealed, total)` words of `ayah` in the passage, or of the whole passage.
+    fn revealed_words(&self, ayah: Option<(u16, u16)>) -> (usize, usize) {
+        let snap = self.snapshot();
+        let words = snap
+            .iter()
+            .filter(|w| ayah.is_none_or(|key| key == (w.surah, w.ayah)));
+        words.fold((0, 0), |(revealed, total), w| {
+            (
+                revealed + usize::from(w.status == WordStatus::Revealed),
+                total + 1,
+            )
+        })
+    }
+
+    /// Whether more than a chance word of the passage was heard.
+    fn passage_was_heard(&self) -> bool {
+        let (revealed, total) = self.revealed_words(None);
+        total > 0 && revealed >= total.min(2)
+    }
+
+    /// `possible_skipped_ayah` (`source: ayah_order`): an expected ayah earlier in the passage
+    /// was skipped while a later expected ayah was recited.
+    fn flag_skipped_ayahs(&mut self, new_flags: &mut Vec<PracticeCorrectionFlag>) {
         let recited_set: HashSet<(u16, u16)> =
             self.recited.iter().map(|&(s, a, _)| (s, a)).collect();
-
-        // 1. Skipped ayah rule: if expected ayah index `k` was recited, any earlier expected ayah
-        //    `i < k` that was not recited was skipped.
-        let max_recited_pos = self
+        // The reader may go back for an ayah flagged earlier in the take.
+        let read_since = |f: &PracticeCorrectionFlag| {
+            f.source == PracticeCorrectionSource::AyahOrder
+                && recited_set.contains(&(f.surah, f.ayah))
+        };
+        self.flags.retain(|f| !read_since(f));
+        new_flags.retain(|f| !read_since(f));
+        let Some(max_pos) = self
             .wanted_ayat
             .iter()
-            .enumerate()
-            .filter(|&(_, key)| recited_set.contains(key))
-            .map(|(i, _)| i)
-            .max();
-        if let Some(max_pos) = max_recited_pos {
-            let skipped_candidates: Vec<(u16, u16)> = self.wanted_ayat[..max_pos]
-                .iter()
-                .copied()
-                .filter(|key| !recited_set.contains(key))
-                .collect();
-            for (s, a) in skipped_candidates {
-                // Ayah-level `skippedAyah` supersedes per-word flags on that skipped ayah.
-                self.flags.retain(|f| {
-                    !(f.source == PracticeCorrectionSource::Word && f.surah == s && f.ayah == a)
-                });
-                let total_words = self.reference.words_in_ayah(s, a).unwrap_or(1);
-                let flag = PracticeCorrectionFlag::build(
-                    PracticeCorrectionKind::PossibleSkippedAyah,
-                    PracticeCorrectionSource::AyahOrder,
-                    s,
-                    a,
-                    0,
-                    total_words,
-                );
-                self.push_flag(flag, &mut emitted);
-            }
-        }
-
-        // 2. Similar-verse substitution rule: reader clearly recited an ayah outside `wanted_ayat`
-        //    instead of an expected ayah.
-        let has_outside = identified_ayat
+            .rposition(|key| recited_set.contains(key))
+        else {
+            return;
+        };
+        let skipped: Vec<(u16, u16)> = self.wanted_ayat[..max_pos]
             .iter()
-            .any(|&(s, a, conf)| conf >= 0.72 && !wanted_set.contains(&(s, a)));
-        if has_outside && (finishing || self.recited.is_empty()) {
-            // Find the first unrecited expected ayah as the target of the similar-verse flag.
-            if let Some(&(exp_s, exp_a)) = self
-                .wanted_ayat
-                .iter()
-                .find(|key| !recited_set.contains(key))
-            {
-                let total_words = self.reference.words_in_ayah(exp_s, exp_a).unwrap_or(1);
-                let flag = PracticeCorrectionFlag::build(
-                    PracticeCorrectionKind::PossibleSubstitution,
-                    PracticeCorrectionSource::SimilarVerse,
-                    exp_s,
-                    exp_a,
-                    0,
-                    total_words,
-                );
-                self.push_flag(flag, &mut emitted);
-            }
+            .copied()
+            .filter(|key| !recited_set.contains(key))
+            // One the reader got through half of was not skipped.
+            .filter(|&key| {
+                let (revealed, total) = self.revealed_words(Some(key));
+                revealed * 2 < total
+            })
+            .collect();
+        for (s, a) in skipped {
+            // Ayah-level `skippedAyah` supersedes per-word flags on that skipped ayah.
+            self.flags.retain(|f| {
+                !(f.source == PracticeCorrectionSource::Word && f.surah == s && f.ayah == a)
+            });
+            let total_words = self.reference.words_in_ayah(s, a).unwrap_or(1);
+            let flag = PracticeCorrectionFlag::build(
+                PracticeCorrectionKind::PossibleSkippedAyah,
+                PracticeCorrectionSource::AyahOrder,
+                s,
+                a,
+                0,
+                total_words,
+            );
+            self.push_flag(flag, new_flags);
         }
+    }
 
-        emitted
+    /// Whether `(surah, ayah)` is expected, or reads the same as an expected ayah.
+    fn is_wanted_wording(&self, surah: u16, ayah: u16) -> bool {
+        self.wanted_ayat.contains(&(surah, ayah))
+            || self
+                .reference
+                .identical_ayat_of(surah, ayah)
+                .iter()
+                .any(|key| self.wanted_ayat.contains(key))
+    }
+
+    /// An ayah outside the passage, heard by the end of the take. Turning from the passage into
+    /// it is a `similar_verse` slip; instead of the passage it is simply another ayah, and the
+    /// word flags from comparing the two mean nothing (`judge.ts`: `'other'`).
+    fn judge_outside_ayat(
+        &mut self,
+        summary: &IdentifySummary,
+        new_flags: &mut Vec<PracticeCorrectionFlag>,
+    ) {
+        let outside: Vec<(u16, u16, f32)> = summary
+            .recited_ayat
+            .iter()
+            .copied()
+            .filter(|&(s, a, conf)| {
+                let total = usize::from(self.reference.words_in_ayah(s, a).unwrap_or(1));
+                let heard = self.heard_words.get(&(s, a)).map_or(0, HashSet::len);
+                let last_heard = summary
+                    .candidates
+                    .first()
+                    .filter(|c| (c.surah, c.ayah) == (s, a))
+                    .map_or(0, |c| usize::from(c.matched_words));
+                conf >= 0.72 && heard.max(last_heard) * 2 >= total && !self.is_wanted_wording(s, a)
+            })
+            .collect();
+        if outside.is_empty() {
+            return;
+        }
+        let unrecited = self
+            .wanted_ayat
+            .iter()
+            .copied()
+            .find(|&(s, a)| !self.recited.iter().any(|r| (r.0, r.1) == (s, a)));
+        let (revealed, total) = self.revealed_words(None);
+        let followed_passage = self
+            .recited
+            .iter()
+            .any(|&(s, a, _)| self.wanted_ayat.contains(&(s, a)))
+            || (self.passage_was_heard() && revealed * 4 >= total);
+        if !followed_passage {
+            self.flags
+                .retain(|f| f.source != PracticeCorrectionSource::Word);
+            for (s, a, conf) in outside {
+                self.record_recited_ayah(s, a, conf);
+            }
+        } else if let Some((s, a)) = unrecited
+            // One heard before the passage is a lead-in, not a slip.
+            && summary
+                .current
+                .is_some_and(|(s, a)| !self.is_wanted_wording(s, a))
+        {
+            let total_words = self.reference.words_in_ayah(s, a).unwrap_or(1);
+            let flag = PracticeCorrectionFlag::build(
+                PracticeCorrectionKind::PossibleSubstitution,
+                PracticeCorrectionSource::SimilarVerse,
+                s,
+                a,
+                0,
+                total_words,
+            );
+            self.push_flag(flag, new_flags);
+        }
     }
 }

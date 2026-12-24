@@ -221,31 +221,22 @@ fn ffi_offline_cross_surah_mushaf_checks_timestamps_v5_and_bundled_db_before_cdn
         }
     )));
 
-    // 4. `mushaf_player_previous_verse` crosses back 113:1 -> 112:4 via `timestamps_v5.db` with ZERO CDN!
+    // @ai-start
+    // 4. `mushaf_player_previous_verse` stays on 113:1: Previous does not leave the surah.
     let t_prev = engine
         .mushaf_player_previous_verse()
-        .expect("prev 113:1->112:4");
-    assert_eq!(t_prev.mushaf_state.current_surah, 112);
-    assert_eq!(t_prev.mushaf_state.current_ayah, 4);
-    assert!(t_prev.mushaf_state.has_timestamps);
-    assert!(!t_prev.effects.iter().any(|e| matches!(
-        e,
-        FfiUnifiedAudioEffect::MushafPlayer {
-            effect: FfiMushafPlayerEffect::FetchTimestamps { .. }
-        }
-    )));
+        .expect("previous on 113:1");
+    assert_eq!(t_prev.mushaf_state.current_surah, 113);
+    assert_eq!(t_prev.mushaf_state.current_ayah, 1);
+    assert!(
+        !t_prev
+            .effects
+            .iter()
+            .any(|e| matches!(e, FfiUnifiedAudioEffect::MushafPlayer { .. }))
+    );
+    // @ai-end
 
-    // 5. `mushaf_player_on_surah_ended` crosses 112 -> 113 -> 114 completely offline with ZERO CDN!
-    let t_end_112 = engine
-        .mushaf_player_on_surah_ended()
-        .expect("surah ended 112->113");
-    assert_eq!(t_end_112.mushaf_state.current_surah, 113);
-    assert!(!t_end_112.effects.iter().any(|e| matches!(
-        e,
-        FfiUnifiedAudioEffect::MushafPlayer {
-            effect: FfiMushafPlayerEffect::FetchTimestamps { .. }
-        }
-    )));
+    // 5. `mushaf_player_on_surah_ended` crosses 113 -> 114 completely offline with ZERO CDN!
     let t_end_113 = engine
         .mushaf_player_on_surah_ended()
         .expect("surah ended 113->114");
@@ -644,18 +635,14 @@ fn ffi_503_handover_queue_shuffle_repeat_sleep_carplay_and_multithreaded_mic_str
         } if metadata.title == "Al-Fatihah"
     )));
 
-    // Mushaf load failure restores Adhkar paused cleanly and emits PlaybackFailure notice!
+    // Mushaf load failure restores Adhkar paused cleanly!
     let t_failed = engine
         .mushaf_player_on_load_failed("offline".to_owned())
         .expect("mushaf load failed");
     assert_eq!(t_failed.active_channel, FfiAudioChannel::Adhkar);
     assert_eq!(t_failed.playback_state.status, PlaybackStatus::Paused);
-    assert!(
-        t_failed
-            .notices
-            .iter()
-            .any(|n| n.kind == FfiAudioNoticeKind::PlaybackFailure)
-    );
+    // The reader shows the exact reason itself.
+    assert!(t_failed.notices.is_empty());
 
     // Track rewayah resolution & saved-rewayah fallback notice
     let resolved = engine.audio_resolve_track_rewayah(Some("Al-Kisa'i".to_owned()), None, true);
