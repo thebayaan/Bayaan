@@ -764,6 +764,8 @@ fun ReciterDownloadsScreen(
                         )
                         if (downloads.isNotEmpty()) {
                             Spacer(Modifier.height(14.dp))
+                            // The row keeps its order in Arabic; the menu opened from it does not.
+                            val pageDirection = LocalLayoutDirection.current
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -776,13 +778,15 @@ fun ReciterDownloadsScreen(
                                             .background(colors.textSecondary(0.08f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        CollectionOptionsTrigger(
-                                            title = reciterName,
-                                            subtitle = subtitle,
-                                            actions = headerActions,
-                                            iconTint = colors.text,
-                                            iconSize = 20.dp,
-                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides pageDirection) {
+                                            CollectionOptionsTrigger(
+                                                title = reciterName,
+                                                subtitle = subtitle,
+                                                actions = headerActions,
+                                                iconTint = colors.text,
+                                                iconSize = 20.dp,
+                                            )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier

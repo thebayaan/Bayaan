@@ -1,6 +1,13 @@
 package com.bayaan.nativeapp.ui.collection
 
 import android.app.Application
+// @ai-start
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
+// @ai-end
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -102,6 +109,7 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionDestinationObserver
+import com.bayaan.nativeapp.ui.navigation.LocalCollectionSinglePane
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import java.io.File
@@ -1963,6 +1971,181 @@ class CollectionUiInteractionRobolectricTest {
             plus.performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("From 7").assertExists()
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun theHeroOptionsMenuFollowsThePageDirection() {
+        withHarness("ui_hero_rtl") { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        CollectionHeroHeader(
+                            title = "Set",
+                            subtitle = "",
+                            icon = {},
+                            showPlaybackActions = true,
+                            onPlayAll = {},
+                            optionsActions = listOf(
+                                CollectionOptionAction(label = "Alpha", icon = BayaanIcon.Trash, onClick = {}),
+                            ),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("More options for Set").performClick()
+            composeRule.waitForIdle()
+
+            val row = composeRule.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot
+            val label = composeRule.onNodeWithText("Alpha", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            // Right to left, the icon sits to the right of the label.
+            assertTrue("$label in $row", label.left - row.left < row.right - label.right)
+        }
+    }
+
+    @Test
+    fun aBundledPortraitIsDecodedOffTheMainThread() {
+        withHarness("ui_portrait") { session, _, i18n, fontProvider ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dir = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+            File(dir, "zz-test-reciter.png").outputStream().use {
+                Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            ReciterPortraitAssets.clearCache()
+            fun shown() = composeRule
+                .onAllNodesWithTag("collection_local_portrait", useUnmergedTree = true)
+                .fetchSemanticsNodes().size
+
+            // Indexing takes this lock: a load during composition (this thread) would get it, one off main waits.
+            synchronized(ReciterPortraitAssets) {
+                composeRule.setContent {
+                    TestShell(session, i18n, fontProvider) {
+                        CollectionReciterImage(imageUrl = null, contentDescription = "Zz Test Reciter", size = 40.dp)
+                    }
+                }
+                composeRule.waitForIdle()
+                assertEquals(0, shown())
+            }
+
+            composeRule.waitUntil(5_000) {
+                composeRule.waitForIdle()
+                shown() == 1
+            }
+        }
+    }
+
+    @Test
+    fun aRowDraggedPastTheTopOfAScrolledPlaylistIsMovedThereAndSaved() {
+        withHarness("ui_drag_up") { session, controller, i18n, fontProvider ->
+            val (playlistId, _) = controller.playlistOf("Long", 1..20)
+            fun saved() = runBlocking { controller.loadPlaylistTracks(playlistId) }
+            val before = saved()
+            val dragged = before[13]
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            // Two rows above the items: the hero and the Add bar.
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(2 + 10)
+            composeRule.waitForIdle()
+            val handle = composeRule.onNodeWithTag("playlist_drag_handle_${dragged.id}", useUnmergedTree = true)
+            val start = handle.fetchSemanticsNode().boundsInRoot.center.y
+
+            handle.performTouchInput {
+                down(center)
+                moveBy(Offset(0f, -40f))
+                // Up to the top bar.
+                moveBy(Offset(0f, 40f - start + 100f))
+            }
+            composeRule.waitForIdle()
+            handle.performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            val expected = listOf(dragged.id) + before.map { it.id }.filter { it != dragged.id }
+            composeRule.waitUntil(5_000) {
+                composeRule.waitForIdle()
+                saved().map { it.id } == expected
+            }
+        }
+    }
+
+    @Test
+    fun surahSearchInTheAddSurahSheetUnderstandsCommonSpellings() {
+        withHarness("ui_add_surah_search") { session, controller, i18n, fontProvider ->
+            val surahs = controller.uiState.value.surahs
+            mapOf(
+                "al mulk" to 67, "al baqarah" to 2, "yasin" to 36, "jumuah" to 62,
+                "\u0627\u0644\u0627\u062e\u0644\u0627\u0635" to 112, "\u0666\u0667" to 67,
+            ).forEach { (query, surah) ->
+                val first = runBlocking { controller.rankSurahs(query, surahs) }.firstOrNull()
+                assertEquals(query, surah, first?.id?.toInt())
+            }
+
+            val (playlistId, _) = controller.playlistOf("Search", 1..1)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Add Surah").performClick()
+            composeRule.waitForIdle()
+            // The sheet starts on the first reciter, who may not have recorded every surah.
+            val wanted = surahsRecordedBy(surahs, controller.uiState.value.catalogReciters.first())
+                .last { '-' in it.name }
+            val typed = wanted.name.lowercase().replace('-', ' ')
+            composeRule.onNodeWithText("Search surahs...").performTextInput(typed)
+            composeRule.waitUntil(5_000) { countOf(wanted.name) == 1 }
+            composeRule.onNode(hasText(typed) and hasSetTextAction()).performTextReplacement("qqqqzz")
+            composeRule.waitUntil(5_000) { countOf("No results found") == 1 }
+        }
+    }
+
+    @Test
+    fun searchingFavouritesFromDownTheListShowsTheFocusedField() {
+        withHarness("ui_fav_search") { session, controller, i18n, fontProvider ->
+            runBlocking {
+                controller.uiState.value.catalogReciters.take(15).forEach { controller.toggleFavoriteReciter(it.id) }
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.FavoriteReciters)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(10)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithContentDescription("Search").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNode(hasSetTextAction()).assertIsDisplayed().assertIsFocused()
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xxhdpi")
+    fun aPushedPlaylistShowsNoSectionListOnAWideTablet() {
+        withHarness("ui_single_pane") { session, controller, i18n, fontProvider ->
+            val playlist = runBlocking { controller.createPlaylist("Pushed", "#6366F1")!! }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CompositionLocalProvider(LocalCollectionSinglePane provides true) {
+                        Screen(session, controller, CollectionDestination.PlaylistDetail(playlist.id))
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(countOf("Pushed") > 0)
+            assertEquals(0, countOf("Bookmarks"))
         }
     }
     // @ai-end
