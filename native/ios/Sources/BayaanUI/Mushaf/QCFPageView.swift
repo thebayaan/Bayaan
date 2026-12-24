@@ -2,6 +2,7 @@ import BayaanCoreModels
 import CoreGraphics
 import CoreText
 import Foundation
+import os
 import SwiftUI
 
 #if os(iOS)
@@ -535,6 +536,27 @@ public enum QCFPreparedLayoutBuilder {
     }
 }
 
+// MARK: - Touches
+
+extension QCFPreparedPageSnapshot {
+    /// The ayah line whose slot holds `y`.
+    func textLine(atY y: CGFloat) -> QCFPreparedLine? {
+        let bounds = lines.map {
+            MushafPageGeometry.LineBounds(yTop: $0.yTop, height: $0.height, isText: $0.lineType == .ayah)
+        }
+        return MushafPageGeometry.textLine(atY: y, in: bounds).map { lines[$0] }
+    }
+
+    /// The word under a touch (`qcfWordAt`, `QCFPageLayout.ts`): the nearest one on the line `point` is on,
+    /// or nil off the text.
+    func word(at point: CGPoint) -> QCFPreparedWord? {
+        guard let line = textLine(atY: point.y) else { return nil }
+        let boxes = line.words.map { $0.x...($0.x + max(0, $0.width)) }
+        let slack = MushafPageGeometry.qcfWordSlack(words: boxes, fontSize: line.fontSize)
+        return MushafPageGeometry.nearestWord(toX: point.x, in: boxes, slack: slack).map { line.words[$0] }
+    }
+}
+
 // MARK: - SwiftUI Wrapper (Loading / Exact Offline Retry Placeholder / 120 Hz QCF Canvas)
 
 /// Native SwiftUI QCF 1440 (`qcf_v2`) page host matching `origin/develop` `QCFPage.tsx` 1:1:
@@ -556,8 +578,10 @@ public struct QCFPageView: View {
     public let onDragSelectCancel: () -> Void
     public let engine: (any BayaanEngineProtocol)?
 
+    private nonisolated static let logger = Logger(subsystem: "com.bayaan.app", category: "QCFPage")
+
     @State private var snapshot: QCFPreparedPageSnapshot?
-    @State private var loadErrorMessage: String?
+    @State private var loadFailed: Bool = false
     @State private var isLoading: Bool = true
     @State private var retryNonce: Int = 0
     @State private var lastMeasuredSize: CGSize = .zero
@@ -661,8 +685,8 @@ public struct QCFPageView: View {
                     )
                     .frame(width: size.width, height: size.height)
                     .accessibilityIdentifier("qcf_page_canvas_\(model.pageNumber)")
-                } else if let errorMsg = loadErrorMessage {
-                    offlineRetryPlaceholder(errorDetail: errorMsg)
+                } else if loadFailed {
+                    offlineRetryPlaceholder()
                         .accessibilityIdentifier("qcf_page_offline_\(model.pageNumber)")
                 } else {
                     let pageDigits = MushafMetadata.localizedDigits(Int(model.pageNumber), language: activeLanguage)
@@ -688,11 +712,7 @@ public struct QCFPageView: View {
                     .accessibilityIdentifier("qcf_page_loading_\(model.pageNumber)")
                 }
                 #else
-                offlineRetryPlaceholder(
-                    errorDetail: isRTL
-                        ? "تتطلب لوحة مصحف ١٤٤٠ نظام iOS."
-                        : "QCF canvas requires iOS CoreGraphics"
-                )
+                offlineRetryPlaceholder()
                 #endif
             }
             .task(id: trigger) {
@@ -703,17 +723,12 @@ public struct QCFPageView: View {
     }
 
     @ViewBuilder
-    private func offlineRetryPlaceholder(errorDetail: String) -> some View {
+    private func offlineRetryPlaceholder() -> some View {
         let theme = model.themeSpec
         let failedTitle = t(
             "reader:mushaf.pageLoadFailed",
             fallbackEn: "Unable to load this page.",
             fallbackAr: "تعذّر تحميل هذه الصفحة."
-        )
-        let defaultDetail = t(
-            "reader:mushaf.loadFailedBody",
-            fallbackEn: "Check that your device has some free storage, then try again.",
-            fallbackAr: "تأكّد من توفّر مساحة تخزين كافية على جهازك، ثم حاول مجددًا."
         )
         let tryAgainLabel = t(
             "common:actions.tryAgain",
@@ -725,19 +740,14 @@ public struct QCFPageView: View {
                 .font(.system(size: 28, weight: .regular))
                 .foregroundStyle(theme.textSecondary.opacity(0.75))
 
-            VStack(spacing: 4) {
-                Text(failedTitle)
-                    .font(BayaanFont.ui(size: 16, weight: .semibold, language: activeLanguage))
-                    .foregroundStyle(theme.text)
-                Text(errorDetail.isEmpty ? defaultDetail : errorDetail)
-                    .font(BayaanFont.ui(size: 12.5, weight: .regular, language: activeLanguage))
-                    .foregroundStyle(theme.textSecondary.opacity(0.8))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-            }
+            Text(failedTitle)
+                .font(BayaanFont.ui(size: 16, weight: .semibold, language: activeLanguage))
+                .foregroundStyle(theme.text)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
 
             Button {
-                loadErrorMessage = nil
+                loadFailed = false
                 isLoading = true
                 retryNonce &+= 1
             } label: {
@@ -774,13 +784,13 @@ public struct QCFPageView: View {
         )
         if let fastHit = QCFPreparedLayoutCache.shared.get(key) {
             snapshot = fastHit
-            loadErrorMessage = nil
+            loadFailed = false
             isLoading = false
             return
         }
 
         isLoading = true
-        loadErrorMessage = nil
+        loadFailed = false
         do {
             let built = try await QCFPreparedLayoutBuilder.prepareOffMain(
                 pageNumber: model.pageNumber,
@@ -797,12 +807,14 @@ public struct QCFPageView: View {
             )
             guard !Task.isCancelled else { return }
             snapshot = built
-            loadErrorMessage = nil
+            loadFailed = false
             isLoading = false
         } catch {
             guard !Task.isCancelled else { return }
             snapshot = nil
-            loadErrorMessage = error.localizedDescription
+            // The errors are English developer text: they are logged, not shown.
+            Self.logger.error("QCF page \(model.pageNumber) did not load: \(error.localizedDescription)")
+            loadFailed = true
             isLoading = false
         }
     }
@@ -959,7 +971,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let pt = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
-            if let hit = hitTestWord(at: pt, allowNearestFallback: true) {
+            if let hit = snapshot?.word(at: pt) {
                 isDraggingSelection = onDragSelectStart?(hit.word.id, hit.word.verseKey) ?? false
             } else {
                 isDraggingSelection = false
@@ -967,7 +979,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
         case .changed:
             guard isDraggingSelection else { return }
-            if let hit = hitTestWord(at: pt, allowNearestFallback: true) {
+            if let hit = snapshot?.word(at: pt) {
                 onDragSelectUpdate?(hit.word.id, hit.word.verseKey)
             }
 
@@ -988,70 +1000,41 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func hitTestWord(at point: CGPoint, allowNearestFallback: Bool) -> QCFPreparedWord? {
-        guard let snapshot else { return nil }
-        for line in snapshot.lines where line.lineType == .ayah {
-            guard point.y >= line.yTop - 4, point.y <= line.yTop + line.height + 4 else {
-                continue
-            }
-            let pad = max(3, line.fontSize * 0.20)
-            for pw in line.words {
-                if point.x >= pw.x - pad && point.x <= pw.x + pw.width + pad {
-                    return pw
-                }
-            }
-            if allowNearestFallback,
-               let nearest = line.words.min(by: { a, b in
-                   abs((a.x + a.width * 0.5) - point.x) < abs((b.x + b.width * 0.5) - point.x)
-               }),
-               abs((nearest.x + nearest.width * 0.5) - point.x) <= 44
-            {
-                return nearest
-            }
-        }
-        return nil
-    }
-
     /// Mirrors `markAtChar()` (`recitationTap.ts:31-52` & Rust `marks.rs:237-244`):
     /// tapping anywhere on a word checks non-added marks first ("Red letters come first"), then
     /// falls back to `.added` marks on that same word; tapping the `±10pt` boundary gap also hits `.added`.
     private func markAtPoint(_ point: CGPoint) -> RecitationMistakeSelection? {
-        guard let snapshot, let marks = model?.recitationMarks, !marks.isEmpty else { return nil }
-        for line in snapshot.lines where line.lineType == .ayah {
-            guard point.y >= line.yTop - 4, point.y <= line.yTop + line.height + 4 else {
-                continue
+        guard let snapshot, let marks = model?.recitationMarks, !marks.isEmpty,
+              let line = snapshot.textLine(atY: point.y)
+        else { return nil }
+        // 1. Direct tap on word body: non-added marks first, then `.added` on the same word
+        if let pw = snapshot.word(at: point), !pw.word.isAyahEnd {
+            if let hit = marks.first(where: {
+                $0.kind != .added
+                    && $0.verseKey == pw.word.verseKey
+                    && $0.wordPosition == pw.word.position
+            }) {
+                return hit
             }
-            // 1. Direct tap on word body: non-added marks first, then `.added` on the same word
-            for pw in line.words where !pw.word.isAyahEnd {
-                if point.x >= pw.x - 3 && point.x <= pw.x + pw.width + 3 {
-                    if let hit = marks.first(where: {
-                        $0.kind != .added
-                            && $0.verseKey == pw.word.verseKey
-                            && $0.wordPosition == pw.word.position
-                    }) {
-                        return hit
-                    }
-                    if let added = marks.first(where: {
-                        $0.kind == .added
-                            && $0.verseKey == pw.word.verseKey
-                            && $0.wordPosition == pw.word.position
-                    }) {
-                        return added
-                    }
-                }
+            if let added = marks.first(where: {
+                $0.kind == .added
+                    && $0.verseKey == pw.word.verseKey
+                    && $0.wordPosition == pw.word.position
+            }) {
+                return added
             }
-            // 2. Added-word gap caret marks within ±10pt of the RTL leading gap midpoint
-            let gapHalfWidth: CGFloat = 10
-            for pw in line.words where !pw.word.isAyahEnd {
-                let caretX = addedCaretX(for: pw, in: line)
-                if abs(point.x - caretX) <= gapHalfWidth {
-                    if let added = marks.first(where: {
-                        $0.kind == .added
-                            && $0.verseKey == pw.word.verseKey
-                            && $0.wordPosition == pw.word.position
-                    }) {
-                        return added
-                    }
+        }
+        // 2. Added-word gap caret marks within ±10pt of the RTL leading gap midpoint
+        let gapHalfWidth: CGFloat = 10
+        for pw in line.words where !pw.word.isAyahEnd {
+            let caretX = addedCaretX(for: pw, in: line)
+            if abs(point.x - caretX) <= gapHalfWidth {
+                if let added = marks.first(where: {
+                    $0.kind == .added
+                        && $0.verseKey == pw.word.verseKey
+                        && $0.wordPosition == pw.word.position
+                }) {
+                    return added
                 }
             }
         }
@@ -1139,6 +1122,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
                     centerX: snapshot.lineLeft + snapshot.lineWidth * 0.5,
                     contentWidth: snapshot.contentWidth,
                     textColor: UIColor(theme.basmalaColor),
+                    model: model,
                     resolver: resolver
                 )
 
@@ -1338,13 +1322,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         guard let primaryFont = line.primaryDrawFont, !line.words.isEmpty else { return }
         let monoFont = line.monoDrawFont ?? primaryFont
         let size = line.fontSize
-        let simulatedWeightOffset: CGFloat = {
-            switch model.arabicTextWeight {
-            case .bold: return max(0.45, size * 0.028) * 0.55
-            case .medium: return max(0.25, size * 0.015) * 0.55
-            case .normal: return 0
-            }
-        }()
+        let simulatedWeightOffset = model.arabicTextWeight.strokeWidth(fontSize: size) * 0.55
 
         ctx.saveGState()
         // CoreGraphics `saveGState()` does NOT save/restore `textMatrix`: reset to `.identity` so
@@ -1530,7 +1508,15 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         if let nameFont = banner.nameFont, banner.nameGlyph != 0 {
-            let layerRect = CGRect(x: xOrigin, y: yTop, width: width, height: lineHeight)
+            let layerRect = MushafPageGeometry.surahNameLayerRect(
+                xOrigin: xOrigin,
+                yTop: yTop,
+                lineWidth: width,
+                lineHeight: lineHeight,
+                centerY: centerY,
+                ascent: CTFontGetAscent(nameFont),
+                descent: CTFontGetDescent(nameFont)
+            )
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
             ctx.saveGState()
@@ -1557,6 +1543,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         centerX: CGFloat,
         contentWidth: CGFloat,
         textColor: UIColor,
+        model: QCFPageRenderModel,
         resolver: BayaanAssetResolver
     ) {
         let basmSize = max(12, (contentWidth / 17000.0) * 1000.0 * 0.9)
@@ -1569,6 +1556,29 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             ct = created
         } else {
             return
+        }
+        // The calligraphic basmala of the print (`basm` = 1), with the name of Allah and the text weight
+        // of the ayah lines (`QCFPage.tsx`).
+        if DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text) {
+            let ascent = CTFontGetAscent(ct)
+            let height = ascent + CTFontGetDescent(ct)
+            var highlight: (glyphs: Range<Int>, color: CGColor)?
+            if model.allahNameHighlightEnabled,
+               let glyphs = DigitalKhattBasmalaGlyphs.allahNameGlyphs(for: "DigitalKhattFont.otf") {
+                highlight = (glyphs, UIColor(model.allahNameColor).cgColor)
+            }
+            let drawn = DigitalKhattBasmalaGlyphs.draw(
+                ctx: ctx,
+                fontFilename: "DigitalKhattFont.otf",
+                fontSize: basmSize,
+                centerX: centerX,
+                baselineY: yTop + max(0, (lineHeight - height) * 0.5) + ascent,
+                color: textColor.cgColor,
+                strokeWidth: model.arabicTextWeight.strokeWidth(fontSize: basmSize),
+                highlight: highlight,
+                resolver: resolver
+            )
+            if drawn { return }
         }
         let para = NSMutableParagraphStyle()
         para.alignment = .center

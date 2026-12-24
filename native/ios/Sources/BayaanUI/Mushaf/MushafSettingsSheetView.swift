@@ -32,6 +32,7 @@ public struct MushafSettingsSheetView: View {
     @State private var rewayahAccordionExpanded: Bool = false
     @State private var showDiffLegend: Bool = false
     @State private var showClearHistoryAlert: Bool = false
+    @State private var showRemoveModelAlert: Bool = false
     @State private var qcfStats: QcfCacheStatsModel?
     @State private var qcfActionMessage: String?
 
@@ -742,7 +743,7 @@ public struct MushafSettingsSheetView: View {
                                 .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                 .foregroundStyle(theme.text.opacity(0.85))
                             Spacer()
-                            Toggle("", isOn: Binding(
+                            Toggle(t("settings:mushafSettings.wordByWord", fallback: "Word by Word"), isOn: Binding(
                                 get: { store.wbwInlineEnabled },
                                 set: { store.setWbwInlineEnabled($0) }
                             ))
@@ -835,7 +836,7 @@ public struct MushafSettingsSheetView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                     .foregroundStyle(theme.text.opacity(isHafs ? 0.85 : 0.35))
                                 Spacer()
-                                Toggle("", isOn: transliterationBinding)
+                                Toggle(t("settings:mushafSettings.transliteration", fallback: "Transliteration"), isOn: transliterationBinding)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
@@ -877,7 +878,7 @@ public struct MushafSettingsSheetView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                     .foregroundStyle(theme.text.opacity(0.85))
                                 Spacer()
-                                Toggle("", isOn: $store.showTranslationsInVerseMode)
+                                Toggle(t("settings:mushafSettings.translation", fallback: "Translation"), isOn: $store.showTranslationsInVerseMode)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
@@ -966,7 +967,7 @@ public struct MushafSettingsSheetView: View {
                                 .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                 .foregroundStyle(theme.text.opacity(0.85))
                             Spacer()
-                            Toggle("", isOn: allahEnabledBinding)
+                            Toggle(t("settings:mushafSettings.highlightAllah", fallback: "Highlight Allah / Rabb"), isOn: allahEnabledBinding)
                                 .labelsHidden()
                                 .tint(theme.text.opacity(0.65))
                                 .scaleEffect(0.80)
@@ -1017,6 +1018,7 @@ public struct MushafSettingsSheetView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(localizedAllahPaletteName(option))
+                                    .accessibilityAddTraits(active ? [.isSelected] : [])
                                     .accessibilityIdentifier("settings_allah_color_\(option.rawValue)")
                                 }
                                 Spacer()
@@ -1036,7 +1038,7 @@ public struct MushafSettingsSheetView: View {
                                 .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                 .foregroundStyle(theme.text.opacity(0.85))
                             Spacer()
-                            Toggle("", isOn: Binding(
+                            Toggle(t("settings:mushafSettings.thematicHighlighting", fallback: "Thematic Highlighting"), isOn: Binding(
                                 get: { store.showThemes },
                                 set: { store.setShowThemes($0) }
                             ))
@@ -1069,7 +1071,7 @@ public struct MushafSettingsSheetView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                     .foregroundStyle(theme.text.opacity(0.85))
                                 Spacer()
-                                Toggle("", isOn: $store.recitationCheckMistakes)
+                                Toggle(t("settings:mushafSettings.recitation.checkLabel", fallback: "Check my recitation"), isOn: $store.recitationCheckMistakes)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
@@ -1091,7 +1093,7 @@ public struct MushafSettingsSheetView: View {
                                         .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                         .foregroundStyle(theme.text.opacity(0.85))
                                     Spacer()
-                                    Toggle("", isOn: $store.recitationMistakeHaptics)
+                                    Toggle(t("settings:mushafSettings.recitation.hapticsLabel", fallback: "Vibrate on mistakes"), isOn: $store.recitationMistakeHaptics)
                                         .labelsHidden()
                                         .tint(theme.text.opacity(0.65))
                                         .scaleEffect(0.80)
@@ -1106,47 +1108,8 @@ public struct MushafSettingsSheetView: View {
 
                     // Separate Recognition model + Recitation history card (`MushafSettingsContent.tsx:618-696`)
                     BayaanSheetGroupedCard(textColor: theme.text) {
-                        let isBundleReady = activeRecitationController?.modelManager.state.isV1BundleReady ?? false
-                        let sizeParam = [TranslationParam(key: "size", value: "\(HifzModelArtifact.v1TotalDownloadMB)")]
                         VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
-                            Button {
-                                onOpenRecitationModels?()
-                            } label: {
-                                HStack(spacing: BayaanScale.ms(8)) {
-                                    Text(t("settings:mushafSettings.recitation.modelLabel", fallback: "Recognition model"))
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                        .foregroundStyle(theme.text.opacity(0.85))
-                                    Spacer()
-                                    Text(
-                                        isBundleReady
-                                            ? t(
-                                                "settings:mushafSettings.recitation.modelDownloaded",
-                                                params: sizeParam,
-                                                fallback: "Downloaded, \(HifzModelArtifact.v1TotalDownloadMB) MB"
-                                            )
-                                            : t(
-                                                "settings:mushafSettings.recitation.modelNotDownloaded",
-                                                params: sizeParam,
-                                                fallback: "Not downloaded, \(HifzModelArtifact.v1TotalDownloadMB) MB"
-                                            )
-                                    )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
-                                    .foregroundStyle(theme.textSecondary)
-                                    if isBundleReady || onOpenRecitationModels != nil {
-                                        BayaanExtendedIconView(
-                                            isBundleReady
-                                                ? .featherMinusCircle
-                                                : (isRTL ? .featherChevronLeft : .featherChevronRight),
-                                            size: BayaanScale.ms(18),
-                                            color: theme.text.opacity(0.60)
-                                        )
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(onOpenRecitationModels == nil)
-                            .accessibilityIdentifier("settings_recitation_model_row")
+                            recognitionModelRow(theme: theme)
 
                             Text(
                                 t(
@@ -1359,6 +1322,130 @@ public struct MushafSettingsSheetView: View {
         .contentShape(Rectangle())
     }
 
+    private var recognitionModelRowState: RecitationModelRowState {
+        let state = activeRecitationController?.modelManager.state
+        return RecitationModelRowState(
+            isDownloading: state?.isDownloading ?? false,
+            fraction: state?.overallFraction ?? 0,
+            isReady: state?.isV1BundleReady ?? false
+        )
+    }
+
+    private func recognitionModelStatus(_ state: RecitationModelRowState) -> String {
+        let size = HifzModelArtifact.v1TotalDownloadMB
+        let sizeParam = [TranslationParam(key: "size", value: "\(size)")]
+        switch state {
+        case let .downloading(percent):
+            return t(
+                "settings:mushafSettings.recitation.modelDownloading",
+                params: [TranslationParam(key: "percent", value: "\(percent)")],
+                fallback: "Downloading \(percent)%"
+            )
+        case .downloaded:
+            return t(
+                "settings:mushafSettings.recitation.modelDownloaded",
+                params: sizeParam,
+                fallback: "Downloaded, \(size) MB"
+            )
+        case .notDownloaded:
+            return t(
+                "settings:mushafSettings.recitation.modelNotDownloaded",
+                params: sizeParam,
+                fallback: "Not downloaded, \(size) MB"
+            )
+        }
+    }
+
+    /// Only a model that is not on the phone opens the download sheet; a downloaded one is removed from here,
+    /// after a confirmation (`RecitationModelControl`, `MushafSettingsContent.tsx`).
+    private func recognitionModelRow(theme: MushafReadingThemeSpec) -> some View {
+        let state = recognitionModelRowState
+        return Group {
+            if state == .notDownloaded {
+                Button {
+                    onOpenRecitationModels?()
+                } label: {
+                    recognitionModelRowContent(state, theme: theme)
+                }
+                .buttonStyle(.plain)
+                .disabled(onOpenRecitationModels == nil)
+            } else {
+                recognitionModelRowContent(state, theme: theme)
+                    .accessibilityElement(children: .contain)
+            }
+        }
+        .accessibilityIdentifier("settings_recitation_model_row")
+        .alert(
+            t("settings:mushafSettings.recitation.removeTitle", fallback: "Remove recognition model?"),
+            isPresented: $showRemoveModelAlert
+        ) {
+            Button(t("common:actions.cancel", fallback: "Cancel"), role: .cancel) {}
+            Button(t("common:actions.remove", fallback: "Remove"), role: .destructive) {
+                activeRecitationController?.deleteDownloadedModels()
+            }
+        } message: {
+            Text(removeModelMessage)
+        }
+    }
+
+    private var removeModelMessage: String {
+        let size = HifzModelArtifact.v1TotalDownloadMB
+        return t(
+            "settings:mushafSettings.recitation.removeMessage",
+            params: [TranslationParam(key: "size", value: "\(size)")],
+            fallback: "Frees \(size) MB. It downloads again the next time you tap the mic."
+        )
+    }
+
+    private func recognitionModelRowContent(
+        _ state: RecitationModelRowState,
+        theme: MushafReadingThemeSpec
+    ) -> some View {
+        HStack(spacing: BayaanScale.ms(8)) {
+            Text(t("settings:mushafSettings.recitation.modelLabel", fallback: "Recognition model"))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                .foregroundStyle(theme.text.opacity(0.85))
+            Spacer()
+            if case .downloading = state {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(theme.text)
+            }
+            Text(recognitionModelStatus(state))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
+                .foregroundStyle(theme.textSecondary)
+            recognitionModelAccessory(state, theme: theme)
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func recognitionModelAccessory(
+        _ state: RecitationModelRowState,
+        theme: MushafReadingThemeSpec
+    ) -> some View {
+        if state == .downloaded {
+            Button {
+                showRemoveModelAlert = true
+            } label: {
+                BayaanExtendedIconView(
+                    .featherMinusCircle,
+                    size: BayaanScale.ms(18),
+                    color: theme.text.opacity(0.60)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("settings:mushafSettings.recitation.removeModel", fallback: "Remove recognition model"))
+            .accessibilityIdentifier("settings_recitation_model_remove")
+        } else if state == .notDownloaded && onOpenRecitationModels != nil {
+            BayaanExtendedIconView(
+                isRTL ? .featherChevronLeft : .featherChevronRight,
+                size: BayaanScale.ms(18),
+                color: theme.text.opacity(0.60)
+            )
+        }
+    }
+
     private nonisolated static func stepperIconCanvas(isPlus: Bool, color: Color) -> Canvas<EmptyView> {
         let renderer: @Sendable (inout GraphicsContext, CGSize) -> Void = { ctx, size in
             let s = min(size.width, size.height) / 24.0
@@ -1403,7 +1490,7 @@ public struct MushafSettingsSheetView: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(level <= 1 ? 0.40 : 1.0)
-                .allowsHitTesting(level > 1)
+                .disabled(level <= 1)
 
                 Text(localizedDigits(level))
                     .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: activeLanguage))
@@ -1422,9 +1509,21 @@ public struct MushafSettingsSheetView: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(level >= 10 ? 0.40 : 1.0)
-                .allowsHitTesting(level < 10)
+                .disabled(level >= 10)
             }
-            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(localizedDigits(level))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    if level < 10 { onIncrement() }
+                case .decrement:
+                    if level > 1 { onDecrement() }
+                @unknown default:
+                    break
+                }
+            }
         }
         .padding(.vertical, BayaanScale.vs(8))
     }
@@ -1461,6 +1560,7 @@ public struct MushafSettingsSheetView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(identifier)
     }
 
@@ -1492,6 +1592,7 @@ public struct MushafSettingsSheetView: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(identifier)
     }
 
@@ -1645,7 +1746,7 @@ public struct MushafSettingsSheetView: View {
                         .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: activeLanguage))
                         .foregroundStyle(theme.text)
                     Spacer()
-                    Toggle("", isOn: binding)
+                    Toggle(t("settings:mushafSettings.showDifferences", fallback: "Show Differences"), isOn: binding)
                         .labelsHidden()
                         .tint(theme.text.opacity(0.65))
                         .scaleEffect(0.80)
@@ -1753,6 +1854,7 @@ public struct MushafSettingsSheetView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(rewayahAccordionAccessibilityLabel)
             .accessibilityIdentifier("settings_rewayah_accordion")
 
             if rewayahAccordionExpanded {
@@ -1783,6 +1885,7 @@ public struct MushafSettingsSheetView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
                         .accessibilityIdentifier("settings_rewayah_\(bundledId.rawValue)")
                     }
                 }
@@ -1817,10 +1920,31 @@ public struct MushafSettingsSheetView: View {
                         }
                         .padding(.horizontal, BayaanScale.ms(14))
                         .padding(.vertical, BayaanScale.vs(8))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(previewUnavailableAccessibilityLabel(entry))
                     }
                 }
             }
         }
+    }
+
+    private var rewayahAccordionAccessibilityLabel: String {
+        let key = rewayahAccordionExpanded ? "rewayahCollapseLabel" : "rewayahExpandLabel"
+        let action = rewayahAccordionExpanded ? "Collapse" : "Expand"
+        return t(
+            "settings:mushafSettings.\(key)",
+            params: [TranslationParam(key: "name", value: currentRewayahLongLabel)],
+            fallback: "Rewayah: \(currentRewayahLongLabel). \(action) to change."
+        )
+    }
+
+    private func previewUnavailableAccessibilityLabel(_ entry: RewayahTaxonomyEntryModel) -> String {
+        let name = isRTL ? entry.longNameArabic : entry.longNameEn
+        return t(
+            "settings:mushafSettings.previewUnavailableLabel",
+            params: [TranslationParam(key: "name", value: name)],
+            fallback: "\(name), text preview not yet available"
+        )
     }
 
     private func tajweedRainbowPill(theme: MushafReadingThemeSpec) -> some View {
@@ -1856,7 +1980,13 @@ public struct MushafSettingsSheetView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isHafs)
-        .accessibilityAddTraits(effectiveOn ? [.isSelected] : [])
+        .accessibilityLabel(t("settings:mushafSettings.tajweedColoring", fallback: "Tajweed Coloring"))
+        .accessibilityValue(
+            effectiveOn
+                ? t("settings:mushafSettings.on", fallback: "ON")
+                : t("settings:mushafSettings.off", fallback: "OFF")
+        )
+        .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier("settings_tajweed_toggle")
     }
 
