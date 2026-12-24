@@ -63,10 +63,10 @@ pub use search::{
     UnifiedCatalogSearch, decode_postings, encode_postings, fold_arabic_letters,
     fold_hamza_carriers, fold_quran_query_word, is_folded_form, is_quran_query, is_verse_marker,
     matched_positions, may_be_root_query, pack_posting, parse_quran_query_with,
-    proclitic_of_irab_label, quran_word_forms, quran_word_spellings, rewayah_display_label,
-    root_candidates, root_query_string, seated_hamzas, strip_article, strip_proclitics,
-    surah_aliases, surah_name_spellings, swapped_quran_query, unpack_posting, verse_index_of,
-    verse_key_at,
+    proclitic_of_irab_label, quran_word_forms, quran_word_spellings, rank_names,
+    rewayah_display_label, root_candidates, root_query_string, seated_hamzas, strip_article,
+    strip_proclitics, surah_aliases, surah_name_spellings, swapped_quran_query, unpack_posting,
+    verse_index_of, verse_key_at,
 };
 pub use timestamps::{
     AyahTiming, CachedSurahTimings, LocalTimestampCacheDb, RawAyahTiming, TIMESTAMP_DATA_VERSION,

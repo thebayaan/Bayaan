@@ -1916,6 +1916,34 @@ pub fn rewayah_display_label(raw_name: &str) -> &str {
     }
 }
 
+/// Arabic counterpart of [`rewayah_display_label`] (`content:rewayah.short` in the `ar` locale),
+/// or `None` for combined and unknown rewayat, whose raw name is their only label.
+fn rewayah_display_label_ar(raw_name: &str) -> Option<&'static str> {
+    Some(match rewayah_display_label(raw_name) {
+        "Hafs" => "حفص",
+        "Shu'bah" => "شعبة",
+        "Al-Bazzi" => "البزي",
+        "Qunbul" => "قنبل",
+        "Warsh" => "ورش",
+        "Qalun" => "قالون",
+        "Al-Duri (Abu Amr)" => "الدوري (أبو عمرو)",
+        "Al-Susi" => "السوسي",
+        "Hisham" => "هشام",
+        "Ibn Dhakwan" => "ابن ذكوان",
+        "Khalaf (Hamzah)" => "خلف (حمزة)",
+        "Khallad" => "خلاد",
+        "Al-Duri (al-Kisa'i)" => "الدوري (الكسائي)",
+        "Abu al-Harith" => "أبو الحارث",
+        "Ibn Jammaz" => "ابن جماز",
+        "Ibn Wardan" => "ابن وردان",
+        "Rawh" => "روح",
+        "Ruwais" => "رويس",
+        "Idris" => "إدريس",
+        "Ishaq" => "إسحاق",
+        _ => return None,
+    })
+}
+
 /// Weighted field input for building a [`CatalogSearchIndex`].
 #[derive(Debug, Clone)]
 pub struct CatalogFieldSpec {
@@ -2681,6 +2709,14 @@ impl ReciterSearchIndex {
                     .iter()
                     .map(|r| rewayah_display_label(&r.raw_name).to_owned())
                     .collect();
+                // RN indexes the label in the app language. Both are indexed here, so the index
+                // needs no language and an Arabic screen finds the label it shows.
+                let display_labels_ar: Vec<String> = doc
+                    .rewayat
+                    .iter()
+                    .filter_map(|r| rewayah_display_label_ar(&r.raw_name))
+                    .map(str::to_owned)
+                    .collect();
                 let styles: Vec<String> = doc.rewayat.iter().map(|r| r.style.clone()).collect();
                 vec![
                     CatalogFieldSpec {
@@ -2700,6 +2736,11 @@ impl ReciterSearchIndex {
                     },
                     CatalogFieldSpec {
                         texts: display_labels,
+                        weight: 0.6,
+                        article_spellings: false,
+                    },
+                    CatalogFieldSpec {
+                        texts: display_labels_ar,
                         weight: 0.6,
                         article_spellings: false,
                     },
@@ -2756,6 +2797,32 @@ impl ReciterSearchIndex {
             cancel,
         )
     }
+}
+
+/// Ranks plain `names` for `query` with the catalog matcher (Arabic folding, accents, typos,
+/// wrong keyboard layout) and returns the indices of the matching names, best first. Same as the
+/// custom-reciter index in `components/sheets/OrganizeRecitationSheet.tsx`.
+pub fn rank_names(
+    names: &[String],
+    query: &str,
+    limit: Option<usize>,
+    cancel: Option<&AtomicBool>,
+) -> BayaanResult<Vec<usize>> {
+    let index = CatalogSearchIndex::new(
+        (0..names.len()).collect(),
+        |&i: &usize| {
+            vec![CatalogFieldSpec {
+                texts: names.get(i).cloned().into_iter().collect(),
+                weight: 1.0,
+                article_spellings: true,
+            }]
+        },
+        |_| 0.0,
+        true,
+        &[],
+    );
+    let hits = index.search(query, limit, CatalogSearchOptions::default(), cancel)?;
+    Ok(hits.into_iter().map(|hit| hit.item).collect())
 }
 
 /// Merged Home / Universal Search catalog hit (`utils/search/catalog.ts` `CatalogSearchResult`).
