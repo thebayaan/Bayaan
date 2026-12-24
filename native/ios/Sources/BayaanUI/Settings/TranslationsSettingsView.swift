@@ -31,9 +31,7 @@ public struct TranslationsSettingsView: View {
     /// Catalogues and per-tab downloads (`TranslationsContent.tsx:252-267`); outlives this view.
     private let downloads: EditionDownloadStore
 
-    // Confirmation & alert state
-    @State private var pendingDeleteTranslation: TranslationCatalogEntryModel?
-    @State private var pendingDeleteTafseer: TafseerCatalogEntryModel?
+    // Alert state
     @State private var alertTitle: String = ""
     @State private var alertMessage: String = ""
     @State private var showAlert: Bool = false
@@ -143,76 +141,6 @@ public struct TranslationsSettingsView: View {
 
     public var body: some View {
         page
-        .settingsConfirmDestructive(
-            isPresented: Binding(
-                get: { pendingDeleteTranslation != nil },
-                set: { if !$0 { pendingDeleteTranslation = nil } }
-            ),
-            title: settingsStore.translateLocalized(
-                "home:translations.deleteTranslationTitle",
-                fallback: settingsStore.language == .ar ? "حذف الترجمة" : "Delete Translation"
-            ),
-            message: {
-                let targetName = pendingDeleteTranslation.map {
-                    translationDisplayName(for: $0.identifier, englishName: $0.englishName)
-                } ?? ""
-                return settingsStore.translateWithLocalized(
-                    "home:translations.deleteMessage",
-                    params: [TranslationParam(key: "name", value: targetName)],
-                    fallback: settingsStore.language == .ar
-                        ? "هل تريد إزالة «\(targetName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
-                        : "Remove \"\(targetName)\"? You can download it again later."
-                )
-            }(),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.delete",
-                fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                if let entry = pendingDeleteTranslation {
-                    pendingDeleteTranslation = nil
-                    performDeleteTranslation(entry)
-                }
-            }
-        )
-        .settingsConfirmDestructive(
-            isPresented: Binding(
-                get: { pendingDeleteTafseer != nil },
-                set: { if !$0 { pendingDeleteTafseer = nil } }
-            ),
-            title: settingsStore.translateLocalized(
-                "home:translations.deleteTafseerTitle",
-                fallback: settingsStore.language == .ar ? "حذف التفسير" : "Delete Tafseer"
-            ),
-            message: {
-                let targetName = pendingDeleteTafseer.map(tafseerDisplayName) ?? ""
-                return settingsStore.translateWithLocalized(
-                    "home:translations.deleteMessage",
-                    params: [TranslationParam(key: "name", value: targetName)],
-                    fallback: settingsStore.language == .ar
-                        ? "هل تريد إزالة «\(targetName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
-                        : "Remove \"\(targetName)\"? You can download it again later."
-                )
-            }(),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.delete",
-                fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                if let entry = pendingDeleteTafseer {
-                    pendingDeleteTafseer = nil
-                    performDeleteTafseer(entry)
-                }
-            }
-        )
         .alert(alertTitle, isPresented: $showAlert) {
             Button(
                 settingsStore.translateLocalized(
@@ -389,22 +317,15 @@ public struct TranslationsSettingsView: View {
                             .allowsHitTesting(false)
                     }
                     if isDeletable {
-                        Button {
-                            pendingDeleteTranslation = entry
-                        } label: {
-                            SettingsVectorIconView(
-                                .featherMinusCircle,
-                                size: BayaanScale.ms(14),
-                                color: theme.text.opacity(0.25)
-                            )
-                            .padding(BayaanScale.ms(6))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(settingsStore.translateLocalized(
-                            "common:actions.delete",
-                            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-                        ))
+                        EditionDeleteButton(
+                            settingsStore: settingsStore,
+                            title: settingsStore.translateLocalized(
+                                "home:translations.deleteTranslationTitle",
+                                fallback: settingsStore.language == .ar ? "حذف الترجمة" : "Delete Translation"
+                            ),
+                            editionName: displayTitle,
+                            onConfirm: { performDeleteTranslation(entry) }
+                        )
                         .accessibilityIdentifier("translation_delete_\(entry.identifier)")
                     }
                 }
@@ -599,22 +520,15 @@ public struct TranslationsSettingsView: View {
                             .allowsHitTesting(false)
                     }
                     if isDeletable {
-                        Button {
-                            pendingDeleteTafseer = entry
-                        } label: {
-                            SettingsVectorIconView(
-                                .featherMinusCircle,
-                                size: BayaanScale.ms(14),
-                                color: theme.text.opacity(0.25)
-                            )
-                            .padding(BayaanScale.ms(6))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(settingsStore.translateLocalized(
-                            "common:actions.delete",
-                            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-                        ))
+                        EditionDeleteButton(
+                            settingsStore: settingsStore,
+                            title: settingsStore.translateLocalized(
+                                "home:translations.deleteTafseerTitle",
+                                fallback: settingsStore.language == .ar ? "حذف التفسير" : "Delete Tafseer"
+                            ),
+                            editionName: displayTitle,
+                            onConfirm: { performDeleteTafseer(entry) }
+                        )
                         .accessibilityIdentifier("tafseer_delete_\(entry.identifier)")
                     }
                 }
@@ -916,5 +830,64 @@ public struct TranslationsSettingsView: View {
     private func tafseerDisplayName(_ entry: TafseerCatalogEntryModel) -> String {
         let key = "home:tafseerNames.\(entry.identifier)"
         return settingsStore.translateLocalized(key, fallback: entry.englishName)
+    }
+}
+
+// MARK: - Delete Button
+
+/// The minus button of a downloaded edition. It owns its confirmation so that the iPad popover points
+/// at the tapped row.
+private struct EditionDeleteButton: View {
+    @Environment(\.bayaanTheme) private var theme
+
+    let settingsStore: AppSettingsStore
+    let title: String
+    let editionName: String
+    let onConfirm: () -> Void
+
+    @State private var isConfirming = false
+
+    private var deleteLabel: String {
+        settingsStore.translateLocalized(
+            "common:actions.delete",
+            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
+        )
+    }
+
+    private var message: String {
+        settingsStore.translateWithLocalized(
+            "home:translations.deleteMessage",
+            params: [TranslationParam(key: "name", value: editionName)],
+            fallback: settingsStore.language == .ar
+                ? "هل تريد إزالة «\(editionName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
+                : "Remove \"\(editionName)\"? You can download it again later."
+        )
+    }
+
+    var body: some View {
+        Button {
+            isConfirming = true
+        } label: {
+            SettingsVectorIconView(
+                .featherMinusCircle,
+                size: BayaanScale.ms(14),
+                color: theme.text.opacity(0.25)
+            )
+            .padding(BayaanScale.ms(6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(deleteLabel)
+        .settingsConfirmDestructive(
+            isPresented: $isConfirming,
+            title: title,
+            message: message,
+            confirmLabel: deleteLabel,
+            cancelLabel: settingsStore.translateLocalized(
+                "common:actions.cancel",
+                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
+            ),
+            onConfirm: onConfirm
+        )
     }
 }
