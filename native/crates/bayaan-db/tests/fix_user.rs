@@ -409,7 +409,7 @@ fn recolouring_a_verse_updates_its_one_highlight() {
 
 // c24-6
 #[test]
-fn a_highlight_on_a_part_of_a_verse_is_listed_and_removed_with_the_verse() {
+fn a_highlight_on_a_part_of_a_verse_is_listed_but_not_removed_with_the_verse() {
     let db = memory();
     for anchor in ["1:7:5", "2:7", "2:70", "2:70:3"] {
         db.upsert_annotated_highlight(&anchored(anchor, anchor, HighlightColor::Blue, 1))
@@ -418,7 +418,7 @@ fn a_highlight_on_a_part_of_a_verse_is_listed_and_removed_with_the_verse() {
     assert_eq!(db.highlights_for_verse(key("1:7")).expect("list").len(), 1);
     assert_eq!(
         db.delete_highlights_for_verse(key("1:7")).expect("delete"),
-        1
+        0
     );
     assert_eq!(
         db.delete_highlights_for_verse(key("2:7")).expect("delete"),

@@ -578,14 +578,16 @@ impl UserDb {
         Ok(deleted > 0)
     }
 
-    /// Deletes all highlights on `verse_key` or on a part of it (`"S:A:W"`), which are the rows
-    /// that [`Self::highlights_for_verse`] lists. Returns count deleted.
+    /// Deletes the whole-verse highlights of `verse_key`. Returns count deleted.
+    ///
+    /// A highlight on a part of the verse (`"S:A:W"`) stays: in another rewayah it belongs to a
+    /// different verse. Remove those by their anchor.
     pub fn delete_highlights_for_verse(&self, verse_key: VerseKey) -> BayaanResult<usize> {
         verse_key.validate()?;
         let conn = lock_mutex(&self.conn, "user")?;
         conn.execute(
-            "DELETE FROM verse_highlights WHERE surah_number = ?1 AND ayah_number = ?2",
-            (verse_key.surah, verse_key.ayah),
+            "DELETE FROM verse_highlights WHERE verse_key = ?1",
+            [verse_key.as_key_string()],
         )
         .map_err(map_sqlite_err)
     }
