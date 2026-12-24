@@ -1,5 +1,10 @@
 package com.bayaan.nativeapp.ui.reciters
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -89,6 +94,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
@@ -111,20 +117,23 @@ import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.OrganizeRecitationSheet
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
+import com.bayaan.nativeapp.ui.uploads.UploadImporter
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val PREF_RECITER_VIEW_MODE = "reciterProfileViewMode"
 private const val PREF_RECITER_SORT_OPTION = "reciterProfileSortOption"
-private const val PREF_RECITER_REWAYAH_PREFIX = "reciter_pref:"
+private const val UNEXPECTED_ERROR_KEY = "content:errors.unexpected"
 private const val PROFILE_TABLET_MIN_DP = 600
 private const val PROFILE_TABLE_MIN_DP = 720
 private const val PROFILE_PINNED_HERO_WIDTH_DP = 448
@@ -246,7 +255,10 @@ fun ReciterDetailScreen(
     var uploadOptionsTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
     var organizeUploadTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
     var playlistPickerTarget by remember { mutableStateOf<SurahMeta?>(null) }
-    var deepLinkHandledKey by remember(reciterId, initialSurahId, initialStartSeconds, initialRewayatId) {
+    var deleteUploadTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
+    var isImportingUpload by remember { mutableStateOf(false) }
+    // Saved with the back-stack entry: returning to this page must not start the linked surah again.
+    var deepLinkHandledKey by rememberSaveable(reciterId, initialSurahId, initialStartSeconds, initialRewayatId) {
         mutableStateOf(false)
     }
     var downloadsRevision by remember(reciterId) { mutableIntStateOf(0) }
@@ -329,12 +341,11 @@ fun ReciterDetailScreen(
                     eng.listUserUploadsByReciter(resolved.id)
                 }.getOrDefault(emptyList())
 
-                val savedRewayahPref = runCatching {
-                    eng.getPreference("$PREF_RECITER_REWAYAH_PREFIX${resolved.id}")
-                }.getOrNull()
+                val savedRewayahPref = readReciterRewayahPreference(eng, resolved.id)
 
                 val initialTab = computeInitialTabIndex(
                     streams = streams,
+                    catalogRewayat = resolved.rewayat,
                     initialRewayatId = initialRewayatId,
                     initialSurahId = initialSurahId,
                     savedRewayahPref = savedRewayahPref,
@@ -490,20 +501,16 @@ fun ReciterDetailScreen(
         val targetReciter = currentReciter ?: return@LaunchedEffect
         if (!loaded || deepLinkHandledKey || sortedRewayat.isEmpty() || surahsById.isEmpty()) return@LaunchedEffect
 
-        val stream = activeRewayah?.takeIf { s -> s.surahList.any { it.toInt() == targetSurahId } }
-            ?: sortedRewayat.firstOrNull { s -> s.surahList.any { it.toInt() == targetSurahId } }
-            ?: sortedRewayat.first()
-
-        val surahIds = stream.surahList.map { it.toInt() }
-        val tracks = buildTracksForRewayah(targetReciter, stream, surahIds)
-        val startIndex = tracks.indexOfFirst { it.surah == targetSurahId }.coerceAtLeast(0)
+        val stream = resolveLinkedStream(targetReciter.rewayat, initialRewayatId, targetSurahId)
+        val tracks = stream?.let { buildTracksForRewayah(targetReciter, it, listOf(targetSurahId)) }.orEmpty()
+        deepLinkHandledKey = true
+        // Nothing playable behind the link: leave the player alone and just show the reciter.
         if (tracks.isNotEmpty()) {
-            deepLinkHandledKey = true
             playerBridge.dispatch(
                 AudioCommand.LoadQueue(
                     source = AudioSourceKind.MAIN,
                     tracks = tracks,
-                    startIndex = startIndex,
+                    startIndex = 0,
                     autoPlay = true,
                 ),
             )
@@ -724,28 +731,25 @@ fun ReciterDetailScreen(
         }
     }
 
+    fun uploadDisplayTitle(upload: FfiUserUpload): String =
+        uploadDisplayTitle(upload, upload.surahNumber?.toInt()?.let { surahsById[it] }, strings.isRtl)
+
     fun buildUploadTrack(upload: FfiUserUpload, targetReciter: FfiCatalogReciter): AudioTrack {
-        val artist = reciterLocalizedName(targetReciter, strings.isRtl)
-        val surahMeta = upload.surahNumber?.toInt()?.let { surahsById[it] }
-        val title = upload.title?.takeIf { it.isNotBlank() }
-            ?: surahMeta?.let { surahDisplayName(it, strings.isRtl) }
-            ?: File(upload.originalFilename).nameWithoutExtension
         val rewayahSubtitle = upload.rewayah?.takeIf { it.isNotBlank() }?.let { raw ->
             localizedRewayahShortName(raw, null, raw, resolvedEngine, strings)
         } ?: strings.get("player:reciterProfile.myUploads")
-        return AudioTrack(
-            id = "upload:${upload.id}",
-            source = AudioSourceKind.MAIN,
-            title = title,
-            subtitle = rewayahSubtitle,
-            artist = artist,
-            url = upload.localPath,
-            localPath = upload.localPath,
-            artworkUrl = targetReciter.imageUrl,
-            durationMs = upload.durationMs?.toLong(),
-            surah = upload.surahNumber?.toInt(),
-            reciterId = targetReciter.id,
-        )
+        return UserUpload.fromFfi(upload)
+            .toAudioTrack(
+                filesDir = context.filesDir,
+                resolvedTitle = uploadDisplayTitle(upload),
+                resolvedSubtitle = rewayahSubtitle,
+                resolvedArtist = reciterLocalizedName(targetReciter, strings.isRtl),
+                artworkUrl = targetReciter.imageUrl,
+            )
+            .copy(
+                reciterId = targetReciter.id,
+                rewayahId = resolveUploadRewayahId(upload, targetReciter.rewayat),
+            )
     }
 
     fun playUpload(upload: FfiUserUpload, allUploads: List<FfiUserUpload>) {
@@ -761,23 +765,86 @@ fun ReciterDetailScreen(
                     autoPlay = true,
                 ),
             )
+            val eng = resolvedEngine ?: return
+            val startedTrack = tracks[idx]
+            scope.launch(Dispatchers.IO) {
+                RustUploadsRepository(engine = eng, filesDir = context.filesDir).recordUploadPlayback(
+                    upload = UserUpload.fromFfi(upload),
+                    resolvedTitle = startedTrack.title,
+                    resolvedArtist = startedTrack.artist,
+                )
+            }
         }
+    }
+
+    fun showErrorToast(reasonKey: String = UNEXPECTED_ERROR_KEY) {
+        val message = strings.get(reasonKey, strings.get(UNEXPECTED_ERROR_KEY))
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     fun deleteUpload(upload: FfiUserUpload) {
         val eng = resolvedEngine ?: return
         val targetReciter = currentReciter ?: return
-        val fallbackUploads = uploads.filterNot { it.id == upload.id }
         scope.launch {
-            val refreshed = withContext(Dispatchers.IO) {
-                runCatching {
-                    eng.deleteUserUploadsCascade(listOf(upload.id))
-                    eng.listUserUploadsByReciter(targetReciter.id)
-                }.getOrDefault(fallbackUploads)
+            // Confirmed by the user: leaving the page must not stop it between the queue and the file.
+            val refreshed = withContext(NonCancellable) {
+                removeUploadFromQueue(playerBridge, upload.id)
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        RustUploadsRepository(engine = eng, filesDir = context.filesDir)
+                            .deleteUploadsCascade(listOf(upload.id))
+                        eng.listUserUploadsByReciter(targetReciter.id)
+                    }.getOrNull()
+                }
             }
             withContext(Dispatchers.Main.immediate) {
-                uploads = refreshed
+                if (refreshed != null) uploads = refreshed else showErrorToast()
             }
+        }
+    }
+
+    val uploadPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        val eng = resolvedEngine
+        if (uri == null || eng == null || isImportingUpload) return@rememberLauncherForActivityResult
+        isImportingUpload = true
+        scope.launch {
+            try {
+                val (result, refreshed) = withContext(NonCancellable + Dispatchers.IO) {
+                    // The result can arrive before this page has reloaded (process death behind the picker).
+                    val targetReciterId = reciter?.id
+                        ?: runCatching { eng.getReciter(reciterId) ?: eng.getReciterBySlug(reciterId) }
+                            .getOrNull()?.id
+                        ?: reciterId
+                    val imported = runCatching {
+                        UploadImporter(context, RustUploadsRepository(engine = eng, filesDir = context.filesDir))
+                            .importUri(uri, reciterId = targetReciterId)
+                    }.getOrElse { ImportResult.Failure(it.message.orEmpty()) }
+                    imported to runCatching { eng.listUserUploadsByReciter(targetReciterId) }.getOrNull()
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    when (result) {
+                        is ImportResult.Success -> {
+                            refreshed?.let { uploads = it }
+                            organizeUploadTarget = refreshed?.firstOrNull { it.id == result.upload.id }
+                                ?: result.upload.toFfi()
+                        }
+                        is ImportResult.Failure -> showErrorToast(result.reasonKey)
+                    }
+                }
+            } finally {
+                isImportingUpload = false
+            }
+        }
+    }
+
+    fun pickUploadForReciter() {
+        if (isImportingUpload) return
+        try {
+            uploadPicker.launch(arrayOf("audio/*"))
+        } catch (_: ActivityNotFoundException) {
+            showErrorToast()
         }
     }
 
@@ -1003,13 +1070,7 @@ fun ReciterDetailScreen(
                         val chosenStream = if (idx > 0) sortedRewayat.getOrNull(idx - 1) else null
                         if (chosenStream != null && resolvedEngine != null) {
                             scope.launch(Dispatchers.IO) {
-                                runCatching {
-                                    resolvedEngine.setPreference(
-                                        "$PREF_RECITER_REWAYAH_PREFIX${currentReciter.id}",
-                                        chosenStream.id,
-                                        System.currentTimeMillis(),
-                                    )
-                                }
+                                saveReciterRewayahPreference(resolvedEngine, currentReciter.id, chosenStream.id)
                             }
                         }
                     },
@@ -1047,8 +1108,10 @@ fun ReciterDetailScreen(
                             onRequestImportUploadForReciter != null -> {
                                 { onRequestImportUploadForReciter(currentReciter.id) }
                             }
+                            resolvedEngine != null -> ::pickUploadForReciter
                             else -> onRequestImportUpload
                         },
+                        isImportingUpload = isImportingUpload,
                     )
                 }
             } else {
@@ -1515,13 +1578,9 @@ fun ReciterDetailScreen(
     // Upload Options Sheet (m-01)
     val optUpload = uploadOptionsTarget
     if (optUpload != null) {
-        val uploadSurah = optUpload.surahNumber?.toInt()?.let { surahsById[it] }
-        val uploadTitle = optUpload.title?.takeIf { it.isNotBlank() }
-            ?: uploadSurah?.let { surahDisplayName(it, strings.isRtl) }
-            ?: File(optUpload.originalFilename).nameWithoutExtension
         AdaptiveActionSheet(
             onDismiss = { uploadOptionsTarget = null },
-            title = uploadTitle,
+            title = uploadDisplayTitle(optUpload),
             tabletPresentation = TabletSheetPresentation.MENU,
         ) {
             UploadOptionActionRow(
@@ -1561,10 +1620,25 @@ fun ReciterDetailScreen(
                 destructive = true,
                 onClick = {
                     uploadOptionsTarget = null
-                    deleteUpload(optUpload)
+                    deleteUploadTarget = optUpload
                 },
             )
         }
+    }
+
+    val uploadToDelete = deleteUploadTarget
+    if (uploadToDelete != null) {
+        CollectionDestructiveDialog(
+            title = bayaanString("sheets:uploads.deleteTitle"),
+            message = bayaanString(
+                "sheets:uploads.deleteMessage",
+                mapOf("title" to uploadDisplayTitle(uploadToDelete)),
+            ),
+            confirmLabel = bayaanString("common:actions.delete"),
+            cancelLabel = bayaanString("common:actions.cancel"),
+            onDismiss = { deleteUploadTarget = null },
+            onConfirm = { deleteUpload(uploadToDelete) },
+        )
     }
 
     // Organize / Edit Recitation Sheet for Reciter Profile uploads (R2-m1)
@@ -1595,9 +1669,8 @@ fun ReciterDetailScreen(
                 }
             },
             onDelete = {
-                val target = editUpload
                 organizeUploadTarget = null
-                deleteUpload(target)
+                deleteUploadTarget = editUpload
             },
         )
     }
@@ -2119,6 +2192,7 @@ private fun UploadsTabSection(
     onPlayUpload: (FfiUserUpload) -> Unit,
     onShowUploadOptions: (FfiUserUpload) -> Unit,
     onRequestImportUpload: (() -> Unit)?,
+    isImportingUpload: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -2190,6 +2264,7 @@ private fun UploadsTabSection(
         if (onRequestImportUpload != null) {
             Surface(
                 onClick = onRequestImportUpload,
+                enabled = !isImportingUpload,
                 shape = RoundedCornerShape(12.dp),
                 color = colors.text(0.06f),
                 modifier = Modifier.fillMaxWidth(),
@@ -2199,12 +2274,20 @@ private fun UploadsTabSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Plus,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    if (isImportingUpload) {
+                        CircularProgressIndicator(
+                            color = colors.textSecondary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        BayaanIconImage(
+                            icon = BayaanIcon.Plus,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = bayaanString("player:uploads.addRecitation"),
@@ -2253,12 +2336,10 @@ private fun UploadsTabSection(
                         val upload = rowUploads.getOrNull(c)
                         if (upload != null) {
                             val surah = upload.surahNumber?.toInt()?.let { surahsById[it] }
-                            val primaryTitle = upload.title?.takeIf { it.isNotBlank() }
-                                ?: surah?.let { surahDisplayName(it, strings.isRtl) }
-                                ?: File(upload.originalFilename).nameWithoutExtension
+                            val primaryTitle = uploadDisplayTitle(upload, surah, strings.isRtl)
                             val subtitle = formatUploadSubtitle(upload)
                             val tags = buildUploadTags(upload)
-                            val isCurrent = currentTrackId == "upload:${upload.id}"
+                            val isCurrent = UserUpload.isTrackFor(currentTrackId, upload.id)
                             val cardShape = RoundedCornerShape(12.dp)
                             val gradient = Brush.linearGradient(
                                 listOf(
@@ -2373,7 +2454,7 @@ private fun UploadsTabSection(
                 }
                 val subtitle = formatUploadSubtitle(upload)
                 val tags = buildUploadTags(upload)
-                val isCurrent = currentTrackId == "upload:${upload.id}"
+                val isCurrent = UserUpload.isTrackFor(currentTrackId, upload.id)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2495,27 +2576,3 @@ private data class ReciterHydrationPayload(
     val uploads: List<FfiUserUpload>,
     val initialTab: Int,
 )
-
-private fun computeInitialTabIndex(
-    streams: List<FfiCatalogRewayahStream>,
-    initialRewayatId: String?,
-    initialSurahId: Int?,
-    savedRewayahPref: String?,
-): Int {
-    if (streams.isEmpty()) return 0
-    if (!initialRewayatId.isNullOrBlank()) {
-        val exact = streams.indexOfFirst {
-            it.id == initialRewayatId || it.slug.equals(initialRewayatId, ignoreCase = true)
-        }
-        if (exact >= 0) return exact + 1
-    }
-    if (initialSurahId != null) {
-        val withSurah = streams.indexOfFirst { s -> s.surahList.any { it.toInt() == initialSurahId } }
-        if (withSurah >= 0) return withSurah + 1
-    }
-    if (!savedRewayahPref.isNullOrBlank()) {
-        val savedIdx = streams.indexOfFirst { it.id == savedRewayahPref }
-        if (savedIdx >= 0) return savedIdx + 1
-    }
-    return 1
-}

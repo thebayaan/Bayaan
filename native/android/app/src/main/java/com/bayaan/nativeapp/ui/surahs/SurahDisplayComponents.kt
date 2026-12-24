@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -38,9 +40,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -52,12 +58,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +104,7 @@ import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /**
  * Exact `surah_names.ttf` Private Use Area codepoint table matching
@@ -513,38 +523,47 @@ fun NowPlayingBars(
         val c1 = paletteHexColors.getOrNull(1)?.let { parseHexColor(it) } ?: Color(0xFF818CF8)
         listOf(c0, c1)
     }
-    val infinite = rememberInfiniteTransition(label = "nowPlayingBars")
-    val anim1 by infinite.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bar1",
-    )
-    val anim2 by infinite.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 440, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bar2",
-    )
-    val anim3 by infinite.animateFloat(
-        initialValue = 0.48f,
-        targetValue = 0.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 580, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bar3",
-    )
-
-    val h1 = if (isPlaying) anim1 else 0.22f
-    val h2 = if (isPlaying) anim2 else 0.22f
-    val h3 = if (isPlaying) anim3 else 0.22f
+    val h1: Float
+    val h2: Float
+    val h3: Float
+    // The transition exists only while playing, so a paused row requests no frames.
+    if (isPlaying) {
+        val infinite = rememberInfiniteTransition(label = "nowPlayingBars")
+        val a1 by infinite.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "bar1",
+        )
+        val a2 by infinite.animateFloat(
+            initialValue = 0.95f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 440, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "bar2",
+        )
+        val a3 by infinite.animateFloat(
+            initialValue = 0.48f,
+            targetValue = 0.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 580, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "bar3",
+        )
+        h1 = a1
+        h2 = a2
+        h3 = a3
+    } else {
+        h1 = 0.22f
+        h2 = 0.22f
+        h3 = 0.22f
+    }
     val brush = remember(barColors) { Brush.verticalGradient(barColors) }
 
     Row(
@@ -594,6 +613,7 @@ fun SurahControlsBar(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val haptics = LocalHapticFeedback.current
+    val strings = LocalBayaanStrings.current
 
     val activeFillAlpha = if (useReciterSortLabels || browseSurahsStyle) 0.08f else 0.10f
     val pillHorizontalPadding = if (useReciterSortLabels || browseSurahsStyle) 6.dp else 8.dp
@@ -725,7 +745,10 @@ fun SurahControlsBar(
             ) {
                 Icon(
                     imageVector = if (isListView) A5FeatherIcons.Grid else A5FeatherIcons.ListIcon,
-                    contentDescription = null,
+                    contentDescription = when {
+                        isListView -> if (strings.isRtl) "التبديل إلى عرض البطاقات" else "Switch to card grid"
+                        else -> if (strings.isRtl) "التبديل إلى عرض القائمة" else "Switch to list view"
+                    },
                     tint = colors.text,
                     modifier = Modifier.size(16.dp),
                 )
@@ -866,6 +889,60 @@ private val SURAH_GRADIENT_COLORS: List<Color> = listOf(
     Color(0xFF047857),
 )
 
+/** The two title gradient colors of [surahId] (`GradientText.tsx`), fixed per surah instead of random per launch. */
+internal fun activeSurahTitleColors(surahId: Int): List<Color> = listOf(
+    SURAH_GRADIENT_COLORS[surahId.mod(SURAH_GRADIENT_COLORS.size)],
+    SURAH_GRADIENT_COLORS[(surahId + 4).mod(SURAH_GRADIENT_COLORS.size)],
+)
+
+/** [base] painted with the surah's own gradient. Pass `Color.Unspecified` as the text color with it. */
+fun activeSurahTitleStyle(base: TextStyle, surahId: Int): TextStyle =
+    base.copy(brush = Brush.horizontalGradient(activeSurahTitleColors(surahId)))
+
+/** What tapping a surah row does on the screen that shows it (`utils/surahRowA11y.ts`). */
+enum class SurahRowPressAction { READ, PLAY }
+
+private val SurahRowPressAction.hintKey: String
+    get() = when (this) {
+        SurahRowPressAction.READ -> "home:surahItem.a11yReadHint"
+        SurahRowPressAction.PLAY -> "home:surahItem.a11yPlayHint"
+    }
+
+/** One spoken label for a surah row or card (`SurahItem.tsx:219-227`); null parts are left out. */
+internal fun surahRowA11yLabel(
+    name: String,
+    meaning: String?,
+    verses: String,
+    playing: String?,
+    downloaded: String?,
+    separator: String,
+): String = listOfNotNull(name, meaning, verses, playing, downloaded).joinToString(separator)
+
+@Composable
+private fun rememberSurahA11yLabel(
+    surah: SurahMeta,
+    isCurrentlyPlaying: Boolean,
+    isDownloaded: Boolean,
+): String {
+    val strings = LocalBayaanStrings.current
+    return remember(strings, surah, isCurrentlyPlaying, isDownloaded) {
+        surahRowA11yLabel(
+            name = strings.format(
+                "home:surahItem.a11yName",
+                mapOf("name" to surahDisplayName(surah, strings.isRtl)),
+            ),
+            meaning = surahMeaningOrNull(surah, strings.isRtl),
+            verses = strings.plural("home:surahItem.verses", surah.versesCount.toLong()),
+            playing = if (isCurrentlyPlaying) strings.get("home:surahItem.a11yPlaying") else null,
+            downloaded = if (isDownloaded) strings.get("common:status.downloaded") else null,
+            separator = strings.get("home:surahItem.a11ySeparator"),
+        )
+    }
+}
+
+/** Keeps visuals already covered by the row label out of TalkBack. */
+private fun Modifier.coveredByRowLabel(): Modifier = semantics { hideFromAccessibility() }
+
 /**
  * Authoritative Surah card matching `develop-ref/components/cards/SurahCard.tsx` (`A5A-V07`, `A5A-V11`, `A5A-R2-V02`):
  * - Transparent `20dp`-clipped container with `SurahGradientMesh` directly over `colors.background`
@@ -889,6 +966,7 @@ fun SurahCard(
     isLoved: Boolean = false,
     isDownloaded: Boolean = false,
     cardHeight: Dp = 120.dp,
+    pressAction: SurahRowPressAction = SurahRowPressAction.PLAY,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -904,20 +982,27 @@ fun SurahCard(
     }
 
     val shape = RoundedCornerShape(20.dp)
-    val a11yName = bayaanString("home:surahItem.a11yName", mapOf("name" to displayName))
+    val a11yDescription = rememberSurahA11yLabel(surah, isCurrentlyPlaying, isDownloaded)
+    val titleStyle = type.style(12f, FontWeight.Bold, letterSpacing = 0.2.sp)
+    val activeTitleStyle = remember(titleStyle, surah.id) { activeSurahTitleStyle(titleStyle, surah.id) }
 
     Box(
         modifier = modifier
             .height(cardHeight)
             .clip(shape)
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    (onLongClick ?: onOptionsClick)?.invoke()
+                role = Role.Button,
+                onClickLabel = bayaanString(pressAction.hintKey),
+                onLongClickLabel = bayaanString("home:surahItem.a11yMoreAction"),
+                onLongClick = (onLongClick ?: onOptionsClick)?.let { openOptions ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        openOptions()
+                    }
                 },
+                onClick = onClick,
             )
-            .semantics { contentDescription = a11yName },
+            .semantics { contentDescription = a11yDescription },
     ) {
         SurahGradientMesh(
             paletteHexColors = paletteHexColors,
@@ -929,6 +1014,7 @@ fun SurahCard(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .coveredByRowLabel()
                 .padding(start = 4.dp, top = 4.dp)
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp),
             contentAlignment = Alignment.Center,
@@ -944,6 +1030,7 @@ fun SurahCard(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .coveredByRowLabel()
                 .padding(end = 4.dp, top = 4.dp)
                 .padding(3.dp),
             contentAlignment = Alignment.Center,
@@ -952,13 +1039,13 @@ fun SurahCard(
                 MakkahPlaceIcon(
                     color = colors.text(0.80f),
                     secondaryColor = colors.background,
-                    contentDescription = bayaanString("home:surahItem.makkah"),
+                    contentDescription = null,
                     modifier = Modifier.size(15.dp),
                 )
             } else {
                 BayaanIconImage(
                     icon = BayaanIcon.Madinah,
-                    contentDescription = bayaanString("home:surahItem.madinah"),
+                    contentDescription = null,
                     tint = colors.text(0.80f),
                     modifier = Modifier.size(15.dp),
                 )
@@ -969,6 +1056,7 @@ fun SurahCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .coveredByRowLabel()
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -997,8 +1085,8 @@ fun SurahCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = displayName,
-                style = type.style(12f, FontWeight.Bold, letterSpacing = 0.2.sp),
-                color = if (isCurrentTrack) colors.readablePrimary else colors.text,
+                style = if (isCurrentTrack) activeTitleStyle else titleStyle,
+                color = if (isCurrentTrack) Color.Unspecified else colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -1018,6 +1106,7 @@ fun SurahCard(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .coveredByRowLabel()
                     .padding(bottom = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1034,7 +1123,7 @@ fun SurahCard(
                 if (isDownloaded) {
                     Icon(
                         imageVector = A5FeatherIcons.ArrowDownCircle,
-                        contentDescription = bayaanString("common:status.downloaded"),
+                        contentDescription = null,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(12.dp),
                     )
@@ -1043,13 +1132,26 @@ fun SurahCard(
         }
 
         // Bottom-end NowPlayingBars or optional MoreHorizontal button
+        val moreOptionsLabel = bayaanString("home:surahItem.moreOptions")
         if (isCurrentTrack) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp)
                     .size(24.dp)
-                    .let { m -> if (onOptionsClick != null) m.clickable(onClick = onOptionsClick) else m },
+                    .let { m ->
+                        if (onOptionsClick != null) {
+                            m
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = moreOptionsLabel,
+                                    onClick = onOptionsClick,
+                                )
+                                .semantics { contentDescription = moreOptionsLabel }
+                        } else {
+                            m
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 NowPlayingBars(
@@ -1066,15 +1168,16 @@ fun SurahCard(
                     .background(colors.textSecondary(0.10f))
                     .clickable(
                         role = Role.Button,
-                        onClickLabel = bayaanString("home:surahItem.moreOptions"),
+                        onClickLabel = moreOptionsLabel,
                         onClick = onOptionsClick,
                     )
+                    .semantics { contentDescription = moreOptionsLabel }
                     .padding(horizontal = 5.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = A5FeatherIcons.MoreHorizontal,
-                    contentDescription = bayaanString("home:surahItem.moreOptions"),
+                    contentDescription = null,
                     tint = colors.textSecondary,
                     modifier = Modifier.size(15.dp),
                 )
@@ -1116,6 +1219,7 @@ fun SurahListRow(
     downloadProgress: Float? = null,
     tableColumns: Boolean = false,
     optionsDropdownContent: (@Composable () -> Unit)? = null,
+    pressAction: SurahRowPressAction = SurahRowPressAction.PLAY,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -1136,13 +1240,15 @@ fun SurahListRow(
         },
     )
 
-    val a11yDescription = buildString {
-        append(bayaanString("home:surahItem.a11yName", mapOf("name" to displayName)))
-        if (isCurrentlyPlaying) {
-            append(bayaanString("home:surahItem.a11ySeparator"))
-            append(bayaanString("home:surahItem.a11yPlaying"))
-        }
-    }
+    val a11yDescription = rememberSurahA11yLabel(
+        surah = surah,
+        isCurrentlyPlaying = isCurrentlyPlaying,
+        isDownloaded = isDownloaded && downloadProgress == null,
+    )
+    val titleStyle = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold)
+    val activeTitleStyle = remember(titleStyle, surah.id) { activeSurahTitleStyle(titleStyle, surah.id) }
+    // Sized in dp: the glyph has a fixed box and cannot wrap, so it must not follow the font scale.
+    val glyphSize = with(LocalDensity.current) { (if (tableColumns) 22.dp else 20.dp).toSp() }
 
     val chipBg = colors.card.copy(alpha = 0.80f)
 
@@ -1150,11 +1256,16 @@ fun SurahListRow(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    (onLongClick ?: onOptionsClick)?.invoke()
+                role = Role.Button,
+                onClickLabel = bayaanString(pressAction.hintKey),
+                onLongClickLabel = bayaanString("home:surahItem.a11yMoreAction"),
+                onLongClick = (onLongClick ?: onOptionsClick)?.let { openOptions ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        openOptions()
+                    }
                 },
+                onClick = onClick,
             )
             .padding(horizontal = 12.dp, vertical = if (tableColumns) 10.dp else 8.dp)
             .semantics { contentDescription = a11yDescription },
@@ -1162,14 +1273,16 @@ fun SurahListRow(
     ) {
         // Calligraphic surah_names.ttf glyph (60dp x 45dp)
         Box(
-            modifier = Modifier.size(width = 60.dp, height = 45.dp),
+            modifier = Modifier
+                .size(width = 60.dp, height = 45.dp)
+                .coveredByRowLabel(),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = SurahGlyphMap.glyphFor(surah.id),
                 fontFamily = glyphFont,
-                fontSize = if (tableColumns) 22.sp else 20.sp,
-                color = if (isCurrentTrack) colors.readablePrimary else colors.text,
+                fontSize = glyphSize,
+                color = colors.text,
                 maxLines = 1,
             )
         }
@@ -1178,7 +1291,9 @@ fun SurahListRow(
 
         // Info column: title + subtitle + (phone/multi-col) compact revelation chip below
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .coveredByRowLabel(),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1186,8 +1301,8 @@ fun SurahListRow(
             ) {
                 Text(
                     text = titleText,
-                    style = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold),
-                    color = if (isCurrentTrack) colors.readablePrimary else colors.text,
+                    style = if (isCurrentTrack) activeTitleStyle else titleStyle,
+                    color = if (isCurrentTrack) Color.Unspecified else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1221,7 +1336,7 @@ fun SurahListRow(
                     isDownloaded -> {
                         Icon(
                             imageVector = A5FeatherIcons.ArrowDownCircle,
-                            contentDescription = bayaanString("common:status.downloaded"),
+                            contentDescription = null,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(12.dp),
                         )
@@ -1277,7 +1392,9 @@ fun SurahListRow(
                 style = type.style(14f, FontWeight.Medium),
                 color = colors.text,
                 maxLines = 1,
-                modifier = Modifier.width(130.dp),
+                modifier = Modifier
+                    .width(130.dp)
+                    .coveredByRowLabel(),
             )
             // Tablet table Verses column (80dp): start-aligned
             Text(
@@ -1285,23 +1402,29 @@ fun SurahListRow(
                 style = type.style(14f, FontWeight.Medium),
                 color = colors.text,
                 maxLines = 1,
-                modifier = Modifier.width(80.dp),
+                modifier = Modifier
+                    .width(80.dp)
+                    .coveredByRowLabel(),
             )
         }
 
         // Trailing options zone (Reciter Profile / explicit options callers ONLY)
         if (isCurrentTrack || onOptionsClick != null) {
+            val moreOptionsLabel = bayaanString("home:surahItem.moreOptions")
             Box(
                 modifier = Modifier
                     .width(50.dp)
                     .height(40.dp)
                     .let { m ->
                         if (onOptionsClick != null) {
-                            m.clip(CircleShape).clickable(
-                                role = Role.Button,
-                                onClickLabel = bayaanString("home:surahItem.moreOptions"),
-                                onClick = onOptionsClick,
-                            )
+                            m
+                                .clip(CircleShape)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = moreOptionsLabel,
+                                    onClick = onOptionsClick,
+                                )
+                                .semantics { contentDescription = moreOptionsLabel }
                         } else {
                             m
                         }
@@ -1316,7 +1439,7 @@ fun SurahListRow(
                 } else {
                     Icon(
                         imageVector = A5FeatherIcons.MoreHorizontal,
-                        contentDescription = bayaanString("home:surahItem.moreOptions"),
+                        contentDescription = null,
                         tint = colors.text,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1736,6 +1859,22 @@ private fun ListeningHeroCard(
     }
 }
 
+/** Download row label: a finished download can be removed, a running one shows its percentage. */
+internal fun surahDownloadOptionLabel(
+    strings: BayaanStrings,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    downloadProgress: Float?,
+): String = when {
+    isDownloaded -> strings.get("sheets:downloadOptions.removeTitle")
+    isDownloading && downloadProgress != null -> strings.format(
+        "sheets:options.downloading",
+        mapOf("percent" to strings.formatNumber((downloadProgress.coerceIn(0f, 1f) * 100).roundToInt())),
+    )
+    isDownloading -> strings.get("common:status.downloading")
+    else -> strings.get("common:actions.download")
+}
+
 /**
  * Builds canonical Material 3 [BayaanMenuEntry] list for Surah options (used by anchored tablet
  * [BayaanDropdownMenu] on `•••` tap, matching `m-03` & `OptionsMenu.tsx`).
@@ -1753,6 +1892,8 @@ fun buildSurahDropdownEntries(
     isDownloading: Boolean,
     hasShare: Boolean,
     hasSwitchReciter: Boolean = false,
+    hasLearnAbout: Boolean = false,
+    downloadProgress: Float? = null,
 ): List<BayaanMenuEntry> {
     val primary = mutableListOf<BayaanMenuItem>()
     primary += BayaanMenuItem(id = "play", title = strings.get("sheets:options.playNow"))
@@ -1780,15 +1921,11 @@ fun buildSurahDropdownEntries(
         library += BayaanMenuItem(id = "playlist", title = strings.get("sheets:options.addToCollection"))
     }
     if (hasDownloadOrRemove) {
-        val label = when {
-            isDownloaded -> strings.get("sheets:downloadOptions.removeTitle")
-            isDownloading -> strings.get("common:status.downloading")
-            else -> strings.get("common:actions.download")
-        }
         library += BayaanMenuItem(
             id = "download",
-            title = label,
+            title = surahDownloadOptionLabel(strings, isDownloaded, isDownloading, downloadProgress),
             destructive = isDownloaded,
+            enabled = isDownloaded || !isDownloading,
         )
     }
     if (hasSwitchReciter) {
@@ -1796,6 +1933,9 @@ fun buildSurahDropdownEntries(
     }
     if (hasShare) {
         library += BayaanMenuItem(id = "share", title = strings.get("common:actions.share"))
+    }
+    if (hasLearnAbout) {
+        library += BayaanMenuItem(id = "info", title = strings.get("sheets:options.learnAboutSurah"))
     }
 
     return buildList {
@@ -1823,6 +1963,8 @@ fun SurahOptionsDropdownMenu(
     onDownloadOrRemove: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onSwitchReciter: (() -> Unit)? = null,
+    downloadProgress: Float? = null,
+    onLearnAboutSurah: (() -> Unit)? = null,
 ) {
     val strings = LocalBayaanStrings.current
     val entries = remember(
@@ -1838,6 +1980,8 @@ fun SurahOptionsDropdownMenu(
         isDownloading,
         onShare != null,
         onSwitchReciter != null,
+        downloadProgress,
+        onLearnAboutSurah != null,
     ) {
         buildSurahDropdownEntries(
             strings = strings,
@@ -1852,6 +1996,8 @@ fun SurahOptionsDropdownMenu(
             isDownloading = isDownloading,
             hasShare = onShare != null,
             hasSwitchReciter = onSwitchReciter != null,
+            hasLearnAbout = onLearnAboutSurah != null,
+            downloadProgress = downloadProgress,
         )
     }
 
@@ -1871,6 +2017,7 @@ fun SurahOptionsDropdownMenu(
                 "download" -> onDownloadOrRemove?.invoke()
                 "switch_reciter" -> onSwitchReciter?.invoke()
                 "share" -> onShare?.invoke()
+                "info" -> onLearnAboutSurah?.invoke()
             }
         },
     )
@@ -1898,7 +2045,14 @@ fun SurahOptionsModalSheet(
     onDownloadOrRemove: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onSwitchReciter: (() -> Unit)? = null,
+    downloadProgress: Float? = null,
 ) {
+    var showInfo by rememberSaveable(surah.id) { mutableStateOf(false) }
+    if (showInfo) {
+        SurahInfoSheet(surah = surah, onDismiss = onDismiss)
+        return
+    }
+
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
@@ -1927,7 +2081,7 @@ fun SurahOptionsModalSheet(
                 Text(
                     text = SurahGlyphMap.glyphFor(surah.id),
                     fontFamily = glyphFont,
-                    fontSize = 20.sp,
+                    fontSize = with(LocalDensity.current) { 20.dp.toSp() },
                     color = colors.text,
                 )
             }
@@ -1950,100 +2104,110 @@ fun SurahOptionsModalSheet(
         HorizontalDivider(color = colors.hairline)
         Spacer(modifier = Modifier.height(6.dp))
 
-        SurahOptionRow(
-            icon = BayaanIcon.Play,
-            label = bayaanString("sheets:options.playNow"),
-            onClick = {
-                onDismiss()
-                onPlayNow()
-            },
-        )
-        if (onOpenInMushaf != null) {
+        // Scrolls so the last options stay reachable in landscape and at large font sizes.
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
             SurahOptionRow(
-                icon = BayaanIcon.Quran,
-                label = bayaanString("sheets:whichAyah.openMushaf"),
+                icon = BayaanIcon.Play,
+                label = bayaanString("sheets:options.playNow"),
                 onClick = {
                     onDismiss()
-                    onOpenInMushaf()
+                    onPlayNow()
                 },
             )
-        }
-        if (onPlayNext != null) {
+            if (onOpenInMushaf != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Quran,
+                    label = bayaanString("sheets:whichAyah.openMushaf"),
+                    onClick = {
+                        onDismiss()
+                        onOpenInMushaf()
+                    },
+                )
+            }
+            if (onPlayNext != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Next,
+                    label = bayaanString("player:queue.playNext"),
+                    onClick = {
+                        onDismiss()
+                        onPlayNext()
+                    },
+                )
+            }
+            if (onAddToQueue != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Queue,
+                    label = bayaanString("sheets:options.addToQueue"),
+                    onClick = {
+                        onDismiss()
+                        onAddToQueue()
+                    },
+                )
+            }
+            if (onToggleLove != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Heart,
+                    filled = isLoved,
+                    label = bayaanString(
+                        if (isLoved) "sheets:options.removeFromLoved" else "sheets:options.addToLoved",
+                    ),
+                    onClick = {
+                        onDismiss()
+                        onToggleLove()
+                    },
+                )
+            }
+            if (onAddToPlaylist != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Playlist,
+                    label = bayaanString("sheets:options.addToCollection"),
+                    onClick = {
+                        onDismiss()
+                        onAddToPlaylist()
+                    },
+                )
+            }
+            if (onDownloadOrRemove != null) {
+                SurahOptionRow(
+                    icon = if (isDownloaded) BayaanIcon.Trash else BayaanIcon.Download,
+                    label = surahDownloadOptionLabel(strings, isDownloaded, isDownloading, downloadProgress),
+                    enabled = isDownloaded || !isDownloading,
+                    onClick = {
+                        onDismiss()
+                        onDownloadOrRemove()
+                    },
+                    modifier = Modifier.testTag("surah_option_download_or_remove"),
+                )
+            }
+            if (onSwitchReciter != null) {
+                SurahOptionRow(
+                    imageVector = A5FeatherIcons.ProfileOutline,
+                    label = bayaanString("home:reciterBrowse.title"),
+                    onClick = {
+                        onDismiss()
+                        onSwitchReciter()
+                    },
+                )
+            }
+            if (onShare != null) {
+                SurahOptionRow(
+                    icon = BayaanIcon.Share,
+                    label = bayaanString("common:actions.share"),
+                    onClick = {
+                        onDismiss()
+                        onShare()
+                    },
+                )
+            }
             SurahOptionRow(
-                icon = BayaanIcon.Next,
-                label = bayaanString("player:queue.playNext"),
-                onClick = {
-                    onDismiss()
-                    onPlayNext()
-                },
-            )
-        }
-        if (onAddToQueue != null) {
-            SurahOptionRow(
-                icon = BayaanIcon.Queue,
-                label = bayaanString("sheets:options.addToQueue"),
-                onClick = {
-                    onDismiss()
-                    onAddToQueue()
-                },
-            )
-        }
-        if (onToggleLove != null) {
-            SurahOptionRow(
-                icon = BayaanIcon.Heart,
-                filled = isLoved,
-                label = bayaanString(
-                    if (isLoved) "sheets:options.removeFromLoved" else "sheets:options.addToLoved",
-                ),
-                onClick = {
-                    onDismiss()
-                    onToggleLove()
-                },
-            )
-        }
-        if (onAddToPlaylist != null) {
-            SurahOptionRow(
-                icon = BayaanIcon.Playlist,
-                label = bayaanString("sheets:options.addToCollection"),
-                onClick = {
-                    onDismiss()
-                    onAddToPlaylist()
-                },
-            )
-        }
-        if (onDownloadOrRemove != null) {
-            SurahOptionRow(
-                icon = if (isDownloaded) BayaanIcon.Trash else BayaanIcon.Download,
-                label = when {
-                    isDownloaded -> bayaanString("sheets:downloadOptions.removeTitle")
-                    isDownloading -> bayaanString("common:status.downloading")
-                    else -> bayaanString("common:actions.download")
-                },
-                onClick = {
-                    onDismiss()
-                    onDownloadOrRemove()
-                },
-                modifier = Modifier.testTag("surah_option_download_or_remove"),
-            )
-        }
-        if (onSwitchReciter != null) {
-            SurahOptionRow(
-                imageVector = A5FeatherIcons.ProfileOutline,
-                label = bayaanString("home:reciterBrowse.title"),
-                onClick = {
-                    onDismiss()
-                    onSwitchReciter()
-                },
-            )
-        }
-        if (onShare != null) {
-            SurahOptionRow(
-                icon = BayaanIcon.Share,
-                label = bayaanString("common:actions.share"),
-                onClick = {
-                    onDismiss()
-                    onShare()
-                },
+                imageVector = A5FeatherIcons.LearnAbout,
+                label = bayaanString("sheets:options.learnAboutSurah"),
+                onClick = { showInfo = true },
+                modifier = Modifier.testTag("surah_option_learn_about"),
             )
         }
     }
@@ -2057,6 +2221,7 @@ private fun SurahOptionRow(
     icon: BayaanIcon? = null,
     imageVector: ImageVector? = null,
     filled: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -2064,7 +2229,8 @@ private fun SurahOptionRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.4f)
             .padding(horizontal = 8.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

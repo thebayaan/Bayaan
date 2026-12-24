@@ -1417,6 +1417,12 @@ fn query_raw_page_lines(conn: &Connection, page_number: u16) -> BayaanResult<Vec
     Ok(result)
 }
 
+/// True for a bare verse-end marker token. A non-Hafs slot can hold a word followed by the marker
+/// of a split verse; that slot is still a word.
+fn is_ayah_marker_text(text: &str) -> bool {
+    text.trim_start().starts_with(ARABIC_END_OF_AYAH)
+}
+
 fn assemble_page_layout(
     raw_lines: Vec<RawPageLine>,
     words_conn: &Connection,
@@ -1480,11 +1486,11 @@ fn assemble_page_layout(
                     }
                     let verse_key = VerseKey::new(w.surah, w.ayah)?;
                     let is_hafs_verse_end = last_in_verse.get(&id).copied().unwrap_or(false);
-                    let has_ornament = w.text.contains(ARABIC_END_OF_AYAH);
+                    let is_marker = is_ayah_marker_text(&w.text);
                     let is_ayah_end = if is_digital_khatt_script && rewayah != RewayahId::Hafs {
-                        has_ornament
+                        is_marker
                     } else {
-                        has_ornament || is_hafs_verse_end
+                        is_marker || is_hafs_verse_end
                     };
 
                     line_words.push(MushafWord {
@@ -1625,11 +1631,11 @@ fn build_page_from_qcf_json(
                     }
                     let verse_key = VerseKey::new(db_word.surah, db_word.ayah)?;
                     let is_hafs_end = last_in_verse.get(wid).copied().unwrap_or(false);
-                    let has_ornament = db_word.text.contains(ARABIC_END_OF_AYAH);
+                    let is_marker = is_ayah_marker_text(&db_word.text);
                     let is_ayah_end = if rewayah != RewayahId::Hafs {
-                        has_ornament
+                        is_marker
                     } else {
-                        has_ornament || is_hafs_end
+                        is_marker || is_hafs_end
                     };
                     words.push(MushafWord {
                         id: *wid,

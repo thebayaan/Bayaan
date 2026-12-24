@@ -398,4 +398,38 @@ class RecitersRustJniTest {
             ReciterPortraitAssets.normalizeReciterImageKey("Sa'ud Al-Shuraim"),
         )
     }
+
+    // @ai-start
+    @Test
+    fun pickingAReciterForASurahUsesTheSavedRewayah() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("reciters_pick_for_surah"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val abdulbasit = engine.getReciter("2821b3d7-ef99-49b2-9f45-bac57f8c3235")!!
+            val hafs = abdulbasit.rewayat.first { it.rawName.contains("Hafs") && it.rawStyle == "murattal" }
+
+            assertEquals(
+                abdulbasit.rewayat.first { streamHasSurah(it, 1) }.id,
+                pickStreamForSurah(abdulbasit, null, savedRewayatIdForReciter(engine, abdulbasit.id), 1)?.id,
+            )
+            saveRewayatIdForReciter(engine, abdulbasit.id, hafs.id)
+            assertEquals(
+                hafs.id,
+                pickStreamForSurah(abdulbasit, null, savedRewayatIdForReciter(engine, abdulbasit.id), 1)?.id,
+            )
+
+            // Mishary's first stream has no Al-Baqarah, so saving it cannot make it play.
+            val mishary = engine.getReciter(BUILT_IN_DEFAULT_RECITER_ID)!!
+            val partial = mishary.rewayat.first { !streamHasSurah(it, 2) }
+            assertEquals(
+                mishary.rewayat.first { streamHasSurah(it, 2) }.id,
+                pickStreamForSurah(mishary, null, partial.id, 2)?.id,
+            )
+            assertEquals(null, pickStreamForSurah(mishary.copy(rewayat = listOf(partial)), null, partial.id, 2))
+        }
+    }
+    // @ai-end
 }

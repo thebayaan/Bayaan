@@ -37,6 +37,14 @@ enum HomeRecents {
         return reciter.rewayat.first(where: { $0.id == rewayatId })
     }
 
+    /// Where a card starts. A recitation heard to its end starts again; cards imported from the
+    /// React Native app keep that position. A position beyond the duration is not the end: the
+    /// saved duration was then a guess that is too short.
+    static func resumePositionMs(positionMs: UInt64, durationMs: UInt64) -> UInt64 {
+        let isAtEnd = durationMs > 0 && positionMs <= durationMs && durationMs - positionMs <= 3_000
+        return isAtEnd ? 0 : positionMs
+    }
+
     /// The whole rewayah from `surahId` onwards, then the surahs before it.
     /// Only the surah itself when the rewayah does not list it.
     static func resumeOrder(

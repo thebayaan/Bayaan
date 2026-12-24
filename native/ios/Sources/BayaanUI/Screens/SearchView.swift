@@ -143,6 +143,8 @@ public struct SearchView: View {
     public let onOpenVerse: (VerseKey) -> Void
     /// Opens an ayah found by its text, with the 1-based positions of its matched words.
     public let onOpenQuranHit: (VerseKey, [UInt32]) -> Void
+    /// Opens a surah at its start, without selecting its first ayah.
+    public let onOpenSurah: (UInt16) -> Void
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
 
@@ -166,7 +168,8 @@ public struct SearchView: View {
         popToRootToken: Int = 0,
         onOpenPage: @escaping (UInt16) -> Void,
         onOpenVerse: @escaping (VerseKey) -> Void,
-        onOpenQuranHit: ((VerseKey, [UInt32]) -> Void)? = nil
+        onOpenQuranHit: ((VerseKey, [UInt32]) -> Void)? = nil,
+        onOpenSurah: ((UInt16) -> Void)? = nil
     ) {
         self.engine = engine
         self.player = player
@@ -181,6 +184,7 @@ public struct SearchView: View {
         self.onOpenPage = onOpenPage
         self.onOpenVerse = onOpenVerse
         self.onOpenQuranHit = onOpenQuranHit ?? { verseKey, _ in onOpenVerse(verseKey) }
+        self.onOpenSurah = onOpenSurah ?? { onOpenVerse(VerseKey(surah: $0, ayah: 1)) }
     }
 
     private var resolvedRecitationController: IosRecitationController? {
@@ -219,7 +223,8 @@ public struct SearchView: View {
             downloadExecutor: downloadExecutor,
             onOpenPage: onOpenPage,
             onOpenVerse: onOpenVerse,
-            onOpenQuranHit: onOpenQuranHit
+            onOpenQuranHit: onOpenQuranHit,
+            onOpenSurah: onOpenSurah
         )
         .modifier(ConditionalTopSafeAreaIgnoreModifier(ignoreTop: isBottomGlassSearch))
         .background(theme.background.ignoresSafeArea())
@@ -678,6 +683,7 @@ private struct SearchViewInnerContent: View {
     let onOpenPage: (UInt16) -> Void
     let onOpenVerse: (VerseKey) -> Void
     let onOpenQuranHit: (VerseKey, [UInt32]) -> Void
+    let onOpenSurah: (UInt16) -> Void
 
     private var trimmedQuery: String {
         queryText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -728,9 +734,7 @@ private struct SearchViewInnerContent: View {
                             player: player,
                             collectionStore: collectionStore,
                             downloadExecutor: downloadExecutor,
-                            onOpenSurahInMushaf: { surahId in
-                                onOpenVerse(VerseKey(surah: surahId, ayah: 1))
-                            }
+                            onOpenSurahInMushaf: onOpenSurah
                         )
                         .transition(.opacity)
                     }
@@ -989,9 +993,10 @@ private struct SearchViewInnerContent: View {
             RecentVerseRowView(
                 item: item,
                 engine: engine,
+                rewayah: rewayah,
                 onPress: {
                     if let key = try? VerseKey.parse(item.targetId) {
-                        recordRecentVerse(verseKey: key, label: item.displayLabel, positions: item.positions)
+                        recordRecentVerse(verseKey: key, positions: item.positions)
                         onOpenQuranHit(key, item.positions)
                     }
                 },
@@ -1074,7 +1079,7 @@ private struct SearchViewInnerContent: View {
                         onSelectVerse: { openVerseFromSearch($0) },
                         onSelectRoot: { selectRootCandidate($0) },
                         onShowMoreVerses: { state.visibleQuranCount += M5SearchLayoutConstants.quranPageSize },
-                        onOpenSurahInMushaf: { onOpenVerse(VerseKey(surah: $0, ayah: 1)) },
+                        onOpenSurahInMushaf: onOpenSurah,
                         onPlaySurah: { surah in
                             recordRecentSurah(surah)
                             player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
@@ -1317,9 +1322,7 @@ private struct SearchViewInnerContent: View {
                     player: player,
                     collectionStore: collectionStore,
                     downloadExecutor: downloadExecutor,
-                    onOpenSurahInMushaf: { surahId in
-                        onOpenVerse(VerseKey(surah: surahId, ayah: 1))
-                    }
+                    onOpenSurahInMushaf: onOpenSurah
                 )
             } label: {
                 ReciterItemRowView(
@@ -1477,12 +1480,11 @@ private struct SearchViewInnerContent: View {
 
     private func openSurahFromSearch(_ surah: SurahMeta) {
         recordRecentSurah(surah)
-        onOpenVerse(VerseKey(surah: surah.id, ayah: 1))
+        onOpenSurah(surah.id)
     }
 
     private func openVerseFromSearch(_ hit: SearchHit) {
-        let label = hit.arabicSnippet.isEmpty ? hit.verseKey.keyString : String(hit.arabicSnippet.prefix(64))
-        recordRecentVerse(verseKey: hit.verseKey, label: label, positions: hit.matchedPositions)
+        recordRecentVerse(verseKey: hit.verseKey, positions: hit.matchedPositions)
         onOpenQuranHit(hit.verseKey, hit.matchedPositions)
     }
 
@@ -1510,12 +1512,12 @@ private struct SearchViewInnerContent: View {
         }
     }
 
-    private func recordRecentVerse(verseKey: VerseKey, label: String?, positions: [UInt32]) {
+    private func recordRecentVerse(verseKey: VerseKey, positions: [UInt32]) {
         let item = RecentSearchItemModel(
             kind: .verse,
             targetId: verseKey.keyString,
             positions: positions,
-            displayLabel: label,
+            displayLabel: verseKey.keyString,
             timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         if let updated = try? engine.recentSearchItemsPush(item) {

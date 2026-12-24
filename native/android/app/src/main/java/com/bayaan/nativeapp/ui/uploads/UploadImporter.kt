@@ -10,6 +10,7 @@ import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface ImportResult {
     data class Success(
@@ -28,6 +29,24 @@ data class BatchImportResult(
     val failures: List<ImportResult.Failure>,
 ) {
     val hasLargeFileWarning: Boolean get() = imported.any { it.largeFileWarning }
+}
+
+/**
+ * Returns [name] with an audio extension the app accepts. When [name] has none (for example
+ * `"001. Al-Fatiha"`) but [mimeType] says the file is audio, [mimeExtension] or else `mp3` is appended;
+ * the player detects the real container itself. The suffix is appended, never replaced, because the
+ * display title drops only the last one.
+ */
+internal fun uploadNameWithAudioExtension(name: String, mimeType: String?, mimeExtension: String?): String {
+    val extension = UploadValidator.extensionOf(name)
+    if (extension in UploadValidator.ALLOWED_EXTENSIONS) return name
+    val mime = mimeType?.trim()?.lowercase().orEmpty()
+    val knownExtension = mimeExtension?.lowercase()?.takeIf { it in UploadValidator.ALLOWED_EXTENSIONS }
+    return when {
+        mime.startsWith("audio/") || mime == "application/ogg" -> "$name.${knownExtension ?: "mp3"}"
+        extension.isEmpty() && knownExtension != null -> "$name.$knownExtension"
+        else -> name
+    }
 }
 
 /**
@@ -82,7 +101,10 @@ class UploadImporter(
                             if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) reportedSize = cursor.getLong(sizeIdx)
                         }
                     }
-                } catch (_: SecurityException) {
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: RuntimeException) {
+                    // SecurityException, or any error thrown by the other app's provider.
                     return ImportResult.Failure("Cannot read the selected file")
                 }
             }
@@ -90,14 +112,14 @@ class UploadImporter(
             if (displayName.isBlank()) {
                 displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "audio"
             }
-            // If SAF returned a display name without extension, derive extension from MIME type.
-            if (UploadValidator.extensionOf(displayName).isEmpty()) {
-                val mime = runCatching { resolver.getType(uri) }.getOrNull()
-                val mimeExt = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-                    ?.lowercase()
-                if (!mimeExt.isNullOrBlank()) {
-                    displayName = "$displayName.$mimeExt"
-                }
+            // If the display name has no known audio extension, derive one from the MIME type.
+            if (UploadValidator.extensionOf(displayName) !in UploadValidator.ALLOWED_EXTENSIONS) {
+                val mime = runCatching { resolver.getType(uri) }.getOrNull()?.lowercase()
+                displayName = uploadNameWithAudioExtension(
+                    name = displayName,
+                    mimeType = mime,
+                    mimeExtension = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) },
+                )
             }
 
             val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
@@ -111,12 +133,6 @@ class UploadImporter(
             if (early is UploadValidation.Invalid) {
                 return ImportResult.Failure(reason = early.reason, reasonKey = early.reasonKey)
             }
-            if (reportedSize > UploadValidator.MAX_SIZE_BYTES) {
-                return ImportResult.Failure(
-                    reason = "File is larger than 500 MB",
-                    reasonKey = "content:errors.unexpected",
-                )
-            }
 
             val id = UUID.randomUUID().toString()
             val ext = UploadValidator.extensionOf(displayName)
@@ -129,14 +145,15 @@ class UploadImporter(
                 val input = openStreamForUri(uri)
                     ?: return ImportResult.Failure("Cannot open the selected file")
                 input.use { source ->
-                    partFile.outputStream().use { sink ->
-                        copyBounded(source, sink, UploadValidator.MAX_SIZE_BYTES + 1L)
-                    }
+                    partFile.outputStream().use { sink -> source.copyTo(sink) }
                 }
             } catch (e: IOException) {
                 partFile.delete()
                 return ImportResult.Failure("Failed to copy file: ${e.message ?: "I/O error"}")
-            } catch (_: SecurityException) {
+            } catch (cancel: CancellationException) {
+                partFile.delete()
+                throw cancel
+            } catch (_: RuntimeException) {
                 partFile.delete()
                 return ImportResult.Failure("Cannot read the selected file")
             }
@@ -199,12 +216,19 @@ class UploadImporter(
         }
     }
 
-    /** Imports up to [MAX_BATCH_IMPORT_COUNT] audio URIs (matching Rust ShareExtension handoff cap). */
+    /** Imports every URI. A file that fails is reported in the result and never stops the others. */
     fun importUris(uris: List<Uri>): BatchImportResult {
         val imported = mutableListOf<ImportResult.Success>()
         val failures = mutableListOf<ImportResult.Failure>()
-        for (uri in uris.take(MAX_BATCH_IMPORT_COUNT)) {
-            when (val result = importUri(uri)) {
+        for (uri in uris) {
+            val result = try {
+                importUri(uri)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (err: Exception) {
+                ImportResult.Failure(err.message ?: "Could not import file")
+            }
+            when (result) {
                 is ImportResult.Success -> imported.add(result)
                 is ImportResult.Failure -> failures.add(result)
             }
@@ -246,28 +270,7 @@ class UploadImporter(
         canonicalTarget != cacheRoot && canonicalTarget.path.startsWith(cacheRoot.path + File.separator)
     }.getOrDefault(false)
 
-    private fun copyBounded(
-        source: java.io.InputStream,
-        sink: java.io.OutputStream,
-        maxBytes: Long,
-    ): Long {
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0L
-        while (true) {
-            val read = source.read(buffer)
-            if (read <= 0) break
-            total += read
-            if (total > maxBytes) {
-                return total
-            }
-            sink.write(buffer, 0, read)
-        }
-        return total
-    }
-
     companion object {
-        const val MAX_BATCH_IMPORT_COUNT: Int = 10
-
         /** Extracts audio [Uri]s from Android `ACTION_SEND` / `ACTION_SEND_MULTIPLE` Share-In intents. */
         @Suppress("DEPRECATION")
         fun extractAudioUrisFromIntent(intent: Intent?): List<Uri> {
@@ -287,7 +290,7 @@ class UploadImporter(
                     } else {
                         intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                     }
-                    list.orEmpty().take(MAX_BATCH_IMPORT_COUNT)
+                    list.orEmpty()
                 }
                 else -> emptyList()
             }

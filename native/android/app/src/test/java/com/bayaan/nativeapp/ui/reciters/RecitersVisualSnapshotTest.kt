@@ -47,6 +47,7 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -417,7 +418,10 @@ class RecitersVisualSnapshotTest {
 
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
             val seekCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.SeekTo>().first()
-            assertTrue(loadCmd.tracks.isNotEmpty())
+            // @ai-start
+            assertEquals("A recitation link queues only the linked surah", 1, loadCmd.tracks.size)
+            assertEquals(0, loadCmd.startIndex)
+            // @ai-end
             assertEquals(1, loadCmd.tracks[loadCmd.startIndex].surah)
             assertEquals(42_000L, seekCmd.positionMs)
         }
@@ -709,7 +713,7 @@ class RecitersVisualSnapshotTest {
 
                 composeRule.waitUntil(timeoutMillis = 10_000L) {
                     composeRule.onAllNodesWithText("1. Al-Fatihah").fetchSemanticsNodes().isNotEmpty() &&
-                        composeRule.onAllNodesWithContentDescription(downloadedBadge)
+                        composeRule.onAllNodesWithContentDescription(downloadedBadge, substring = true)
                             .fetchSemanticsNodes().isNotEmpty()
                 }
 
@@ -728,7 +732,7 @@ class RecitersVisualSnapshotTest {
                     } &&
                         composeRule.onAllNodesWithTag("surah_option_download_or_remove")
                             .fetchSemanticsNodes().isEmpty() &&
-                        composeRule.onAllNodesWithContentDescription(downloadedBadge)
+                        composeRule.onAllNodesWithContentDescription(downloadedBadge, substring = true)
                             .fetchSemanticsNodes().isEmpty()
                 }
                 assertEquals(DownloadState.COMPLETED, executor.tasks.value[spec.taskId]?.state)
@@ -868,9 +872,9 @@ class RecitersVisualSnapshotTest {
 
             composeRule.onNodeWithText(secondTabLabel).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                engine.getPreference("reciter_pref:${reciter.id}") == streams[1].id
+                engine.getPreference("reciterPreferences:${reciter.id}") == streams[1].id
             }
-            assertEquals(streams[1].id, engine.getPreference("reciter_pref:${reciter.id}"))
+            assertEquals(streams[1].id, engine.getPreference("reciterPreferences:${reciter.id}"))
 
             // Verify Play All now builds tracks from streams[1]
             val playAllLabel = enStrings.get("player:reciterProfile.playAll")
@@ -965,13 +969,13 @@ class RecitersVisualSnapshotTest {
             }
             assertEquals("card", engine.getPreference("reciterProfileViewMode"))
 
-            // Tap upload card -> dispatches LoadQueue with upload:<id>
+            // Tap upload card -> dispatches LoadQueue with upload-<id>
             composeRule.onNodeWithText("My Custom Tilawah").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.LoadQueue }
             }
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
-            assertEquals("upload:${seededUpload.id}", loadCmd.tracks.first().id)
+            assertEquals(UserUpload.trackIdFor(seededUpload.id), loadCmd.tracks.first().id)
 
             // Long-press upload -> "Edit Details" opens OrganizeRecitationSheet (R2-m1)
             val editDetailsLabel = enStrings.get("player:uploadPlaceholder.editDetails")

@@ -14,6 +14,7 @@ import com.bayaan.core.ffi.FfiRecentSearchItemKind
 import com.bayaan.core.ffi.FfiRootSearchHits
 import com.bayaan.core.ffi.FfiSystemPlaylistLocalizedMeta
 import com.bayaan.core.ffi.FfiUnifiedCatalogHit
+import com.bayaan.core.ffi.FfiUniversalSearchResult
 import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.MushafScript as FfiMushafScript
 import com.bayaan.core.models.MushafWord as FfiMushafWord
@@ -164,6 +165,15 @@ data class SearchVerseHit(
     }
 }
 
+/** Identity of a hydrated snippet: one ayah is cut and tinted differently for different matches. */
+@Immutable
+internal data class SnippetKey(
+    val verseKey: VerseKey,
+    val matches: List<SearchMatchSpan>,
+)
+
+internal fun SearchVerseHit.snippetKey(): SnippetKey = SnippetKey(verseKey, matches)
+
 @Immutable
 data class SearchHydratedVerseData(
     val snippet: SearchVerseSnippet,
@@ -229,6 +239,8 @@ data class UniversalSearchPayload(
     val quranOutcome: SearchQuranOutcome,
     val swappedQuranQuery: String?,
     val isQuranQuery: Boolean,
+    /** The Quran text could not be searched; [quranOutcome] is then `None` without meaning "no ayahs". */
+    val quranFailed: Boolean = false,
 ) {
     val isRootOutcome: Boolean
         get() = quranOutcome is SearchQuranOutcome.Root
@@ -244,6 +256,12 @@ data class UniversalSearchPayload(
                 is SearchQuranOutcome.Root -> (q.result != null && q.result.hits.isNotEmpty()) || q.candidates.isNotEmpty()
             }
         }
+
+    internal fun verseHits(): List<SearchVerseHit> = when (val q = quranOutcome) {
+        SearchQuranOutcome.None -> emptyList()
+        is SearchQuranOutcome.Text -> q.hits
+        is SearchQuranOutcome.Root -> q.result?.hits.orEmpty()
+    }
 }
 
 @Immutable
@@ -364,12 +382,46 @@ class RustUniversalSearchGateway(
         return withCancellableFfi(cancelToken) { token ->
             val eng = engine
             val surahMap = ensureSurahsCached(eng)
-            val ffiResult = eng.searchUniversal(query = trimmed, cancel = token)
+            var quranFailed = false
+            val ffiResult = try {
+                eng.searchUniversal(query = trimmed, cancel = token)
+            } catch (error: Exception) {
+                if (error is BayaanException.Cancelled || token.isCancelled()) throw error
+                // A failed Quran search must not hide the surahs and reciters.
+                val catalogOnly = eng.searchUniversalCatalog(query = trimmed, cancel = token)
+                quranFailed = true
+                FfiUniversalSearchResult(
+                    catalogHits = catalogOnly,
+                    quranOutcome = FfiQuranSearchOutcome.None,
+                    swappedQuranQuery = null,
+                    isQuranQuery = eng.isQuranQuery(trimmed),
+                )
+            }
             if (token.isCancelled()) {
                 throw CancellationException("Universal search cancelled")
             }
 
-            val quranOutcome = ffiResult.quranOutcome.toSearchOutcome()
+            // `searchUniversal` also answers `None` when the search database is not open;
+            // `searchQuranOutcome` reports that as an error.
+            val quranQuery = if (ffiResult.isQuranQuery) {
+                trimmed
+            } else {
+                ffiResult.swappedQuranQuery?.takeIf { it.isNotBlank() }
+            }
+            val ffiOutcome = if (
+                !quranFailed && quranQuery != null && ffiResult.quranOutcome is FfiQuranSearchOutcome.None
+            ) {
+                try {
+                    eng.searchQuranOutcome(query = quranQuery, cancel = token)
+                } catch (error: Exception) {
+                    if (error is BayaanException.Cancelled || token.isCancelled()) throw error
+                    quranFailed = true
+                    ffiResult.quranOutcome
+                }
+            } else {
+                ffiResult.quranOutcome
+            }
+            val quranOutcome = ffiOutcome.toSearchOutcome()
             val isRoot = quranOutcome is SearchQuranOutcome.Root
 
             val catalogHits = if (isRoot) {
@@ -438,6 +490,7 @@ class RustUniversalSearchGateway(
                 quranOutcome = quranOutcome,
                 swappedQuranQuery = ffiResult.swappedQuranQuery?.takeIf { it.isNotBlank() },
                 isQuranQuery = ffiResult.isQuranQuery,
+                quranFailed = quranFailed,
             )
         }
     }

@@ -2,9 +2,6 @@ import BayaanCoreModels
 import Network
 import Observation
 import SwiftUI
-#if os(iOS)
-import UIKit
-#endif
 
 // MARK: - Provider-Free AppErrorScreen (`components/AppErrorScreen.tsx` + `constants/rootColors.ts`)
 
@@ -314,9 +311,14 @@ private final class NetworkPathMonitorBox: @unchecked Sendable {
     }
 }
 
+/// Answers whether the internet can be reached over the current connection.
+public typealias NetworkReachabilityProbe = @Sendable () async -> Bool
+
 /// Exact 1:1 native Swift port of `origin/develop/components/NetworkStatusMonitor.tsx` +
 /// `hooks/useNetworkMonitor.ts`:
 /// - Driven by Apple's `Network.NWPathMonitor` on a background `.utility` queue
+/// - `isOnline` also needs the internet check to get through, as on Wi-Fi without internet;
+///   `isConnected` is the path alone
 /// - Transition-only transient toast emitter (ZERO persistent always-on offline pill banner!):
 ///   * Cold start online -> silent
 ///   * Cold start offline -> error toast (`home:network.offline`)
@@ -350,12 +352,34 @@ public final class NetworkStatusMonitor {
     private var prevDisrupted: Bool = false
     private var toastDismissTask: Task<Void, Never>?
 
+    @ObservationIgnored private let reachabilityProbe: NetworkReachabilityProbe?
+    @ObservationIgnored private var reachabilityTask: Task<Void, Never>?
+    @ObservationIgnored private var isPathSatisfied = false
+    /// Stays true until a check fails, so nothing is announced before the first answer.
+    @ObservationIgnored private var isInternetReachable = true
+    /// NetInfo's defaults (`reachabilityLongTimeout` and `reachabilityShortTimeout`).
+    @ObservationIgnored var reachableCheckInterval: Duration = .seconds(60)
+    @ObservationIgnored var unreachableCheckInterval: Duration = .seconds(5)
+
+    /// NetInfo's default check, which React Native uses.
+    private static let internetProbe: NetworkReachabilityProbe = {
+        guard let url = URL(string: "https://clients3.google.com/generate_204") else { return true }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "HEAD"
+        guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 204
+    }
+
+    /// Without an engine or a probe, the monitor follows the path alone, which is enough for an owner
+    /// that shows no messages and only reads `isConnected`.
     public init(
         engine: (any BayaanEngineProtocol)? = nil,
         autoStart: Bool = true,
+        reachabilityProbe: NetworkReachabilityProbe? = nil,
         onReconnectRetry: (@MainActor () -> Void)? = nil
     ) {
         self.engine = engine
+        self.reachabilityProbe = reachabilityProbe ?? (engine == nil ? nil : Self.internetProbe)
         self.onReconnectRetry = onReconnectRetry
         if autoStart {
             start()
@@ -374,10 +398,10 @@ public final class NetworkStatusMonitor {
     public func start() {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
-            let online = (path.status == .satisfied)
+            let satisfied = (path.status == .satisfied)
             let connected = (path.status != .unsatisfied)
             Task { @MainActor [weak self] in
-                self?.applyPathStatus(isOnline: online, isConnected: connected)
+                self?.pathDidChange(isSatisfied: satisfied, isConnected: connected)
             }
         }
         monitorBox.replace(with: monitor)
@@ -386,8 +410,44 @@ public final class NetworkStatusMonitor {
 
     public func stop() {
         monitorBox.cancel()
-        toastDismissTask?.cancel()
-        toastDismissTask = nil
+        reachabilityTask?.cancel()
+        reachabilityTask = nil
+        dismissToast()
+    }
+
+    func pathDidChange(isSatisfied: Bool, isConnected nextConnected: Bool) {
+        reachabilityTask?.cancel()
+        reachabilityTask = nil
+        // A path that only changed keeps the last answer until the new check ends, so Wi-Fi without
+        // internet does not announce "Connection restored" at every update.
+        if !isSatisfied || !isPathSatisfied {
+            isInternetReachable = true
+        }
+        isPathSatisfied = isSatisfied
+        applyPathStatus(isOnline: isSatisfied && isInternetReachable, isConnected: nextConnected)
+        if isSatisfied {
+            startReachabilityChecks()
+        }
+    }
+
+    private func startReachabilityChecks() {
+        guard let reachabilityProbe else { return }
+        reachabilityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let isReachable = await reachabilityProbe()
+                guard !Task.isCancelled, let delay = self?.applyReachability(isReachable) else { return }
+                try? await Task.sleep(for: delay)
+            }
+        }
+    }
+
+    /// Returns the time until the next check.
+    private func applyReachability(_ isReachable: Bool) -> Duration {
+        isInternetReachable = isReachable
+        if isOnline != isReachable {
+            applyPathStatus(isOnline: isReachable, isConnected: isConnected)
+        }
+        return isReachable ? reachableCheckInterval : unreachableCheckInterval
     }
 
     public func applyPathStatus(isOnline nextOnline: Bool, isConnected nextConnected: Bool) {
@@ -576,15 +636,65 @@ public extension View {
 
 public typealias TelemetryHTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
+/// One value of an event's properties (`Record<string, string | number | boolean | null>`).
+public enum AnalyticsPropertyValue: Equatable, Sendable {
+    case string(String)
+    case int(Int)
+    case double(Double)
+    case bool(Bool)
+    case null
+
+    fileprivate var jsonObject: Any {
+        switch self {
+        case let .string(value): return value
+        case let .int(value): return value
+        // JSONSerialization raises an exception for NaN and infinity.
+        case let .double(value): return value.isFinite ? value as Any : NSNull()
+        case let .bool(value): return value
+        case .null: return NSNull()
+        }
+    }
+}
+
+extension AnalyticsPropertyValue: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self = .string(value)
+    }
+}
+
+extension AnalyticsPropertyValue: Decodable {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Int.self) {
+            self = .int(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .double(value)
+        } else {
+            self = .string(try container.decode(String.self))
+        }
+    }
+}
+
+/// Whether a failed request can succeed later. Other statuses, such as a wrong key, never will.
+private func isRetryableTelemetryStatus(_ statusCode: Int) -> Bool {
+    statusCode == 408 || statusCode == 429 || statusCode >= 500
+}
+
 /// Native Swift PostHog HTTP `/batch/` client obeying Rust `TelemetryConfigModel`
 /// (`host: https://us.i.posthog.com`, `flushAt: 20`, `flushIntervalMs: 30_000`, `platform: "mobile"`,
 /// fail-closed `optOut` default, anonymous device ID persisted in Rust `UserDb` — zero `UserDefaults`).
 @MainActor
 public final class BayaanPostHogClient {
     public struct QueuedEvent: Equatable, Sendable {
+        /// Lets PostHog drop an event that is sent again after an answer got lost.
+        public let uuid: String
         public let event: String
         public let distinctId: String
-        public let properties: [String: String]
+        public let properties: [String: AnalyticsPropertyValue]
         public let timestampISO8601: String
     }
 
@@ -601,6 +711,13 @@ public final class BayaanPostHogClient {
 
     private let transport: TelemetryHTTPTransport
     private var flushTimerTask: Task<Void, Never>?
+    /// After a failed flush only the timer sends again, not every new event.
+    private var isWaitingToRetry = false
+    /// Goes up at each opt-out, so a request that fails afterwards does not bring its events back.
+    private var optOutCount = 0
+
+    /// Limit of the React Native SDK (`maxQueueSize`). The oldest events go first.
+    static let maxQueueSize = 1_000
 
     private static let deviceIdPrefKey = "analytics.device_id"
 
@@ -637,6 +754,8 @@ public final class BayaanPostHogClient {
 
     public func optOut() {
         isOptedIn = false
+        optOutCount += 1
+        isWaitingToRetry = false
         queuedEvents.removeAll()
         flushTimerTask?.cancel()
         flushTimerTask = nil
@@ -652,19 +771,33 @@ public final class BayaanPostHogClient {
 
     @discardableResult
     public func capture(event: String, properties: [String: String] = [:]) -> Bool {
+        capture(event: event, properties: properties.mapValues { AnalyticsPropertyValue.string($0) }, timestamp: nil)
+    }
+
+    /// `timestamp` dates an event that happened earlier, such as one queued by a widget.
+    @discardableResult
+    public func capture(
+        event: String,
+        properties: [String: AnalyticsPropertyValue],
+        timestamp: Date? = nil
+    ) -> Bool {
         guard isOptedIn else { return false }
         var merged = properties
-        merged["platform"] = platform
-        merged["$lib"] = "bayaan-ios-native"
-        merged["app_version"] = SettingsAppVersion.semanticVersion
+        merged["platform"] = .string(platform)
+        merged["$lib"] = .string("bayaan-ios-native")
+        merged["app_version"] = .string(SettingsAppVersion.semanticVersion)
         let item = QueuedEvent(
+            uuid: UUID().uuidString.lowercased(),
             event: event,
             distinctId: distinctId,
             properties: merged,
-            timestampISO8601: Self.iso8601String(Date())
+            timestampISO8601: Self.iso8601String(timestamp ?? Date())
         )
         queuedEvents.append(item)
-        if queuedEvents.count >= flushAt {
+        trimQueue()
+        // A build without a key can never send.
+        guard !apiKey.isEmpty else { return true }
+        if queuedEvents.count >= flushAt, !isWaitingToRetry {
             Task { @MainActor [weak self] in
                 await self?.flush()
             }
@@ -674,13 +807,16 @@ public final class BayaanPostHogClient {
         return true
     }
 
-    public func captureLifecycleEvent(_ event: AnalyticsLifecycleEventKind) {
+    public func captureLifecycleEvent(
+        _ event: AnalyticsLifecycleEventKind,
+        properties: [String: AnalyticsPropertyValue] = [:]
+    ) {
         let name: String
         switch event {
         case .appOpened: name = "app_opened"
         case .appBackgrounded: name = "app_backgrounded"
         }
-        let enqueued = capture(event: name)
+        let enqueued = capture(event: name, properties: properties, timestamp: nil)
         if enqueued && event == .appBackgrounded {
             Task { @MainActor [weak self] in
                 await self?.flush()
@@ -700,13 +836,15 @@ public final class BayaanPostHogClient {
             return false
         }
         let batch = queuedEvents
+        let optOutCountAtStart = optOutCount
         queuedEvents.removeAll()
 
         let serializedBatch: [[String: Any]] = batch.map { item in
             [
+                "uuid": item.uuid,
                 "event": item.event,
                 "distinct_id": item.distinctId,
-                "properties": item.properties,
+                "properties": item.properties.mapValues { $0.jsonObject },
                 "timestamp": item.timestampISO8601,
             ]
         }
@@ -727,12 +865,32 @@ public final class BayaanPostHogClient {
         do {
             let (_, response) = try await transport(request)
             if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
+                if isRetryableTelemetryStatus(http.statusCode), optOutCount == optOutCountAtStart {
+                    requeue(batch)
+                }
                 return false
             }
+            isWaitingToRetry = false
             sentBatchCount += 1
             return true
         } catch {
+            if optOutCount == optOutCountAtStart {
+                requeue(batch)
+            }
             return false
+        }
+    }
+
+    private func requeue(_ batch: [QueuedEvent]) {
+        queuedEvents.insert(contentsOf: batch, at: 0)
+        trimQueue()
+        isWaitingToRetry = true
+        scheduleIntervalFlushIfNeeded()
+    }
+
+    private func trimQueue() {
+        if queuedEvents.count > Self.maxQueueSize {
+            queuedEvents.removeFirst(queuedEvents.count - Self.maxQueueSize)
         }
     }
 
@@ -805,6 +963,13 @@ public final class BayaanSentryClient {
     public private(set) var droppedBeforeSendCount: Int = 0
 
     private let transport: TelemetryHTTPTransport
+    private var retryTask: Task<Void, Never>?
+    /// Goes up at each opt-out, so a request that fails afterwards does not bring its errors back.
+    private var discardCount = 0
+
+    /// Default of the Sentry SDK (`maxCacheItems`). The oldest errors go first.
+    static let maxPendingEnvelopes = 30
+    private static let retryDelay: Duration = .seconds(30)
 
     public init(
         config: TelemetryConfigModel,
@@ -845,14 +1010,25 @@ public final class BayaanSentryClient {
             context: context
         )
         pendingEnvelopes.append(envelope)
+        trimPending()
         return true
+    }
+
+    /// Drops the errors that wait to be sent, when the user opts out.
+    public func discardPending() {
+        discardCount += 1
+        droppedBeforeSendCount += pendingEnvelopes.count
+        pendingEnvelopes.removeAll()
+        retryTask?.cancel()
+        retryTask = nil
     }
 
     @discardableResult
     public func flush() async -> Bool {
+        retryTask?.cancel()
+        retryTask = nil
         guard isEnabledProvider() else {
-            droppedBeforeSendCount += pendingEnvelopes.count
-            pendingEnvelopes.removeAll()
+            discardPending()
             return false
         }
         guard !pendingEnvelopes.isEmpty,
@@ -861,10 +1037,11 @@ public final class BayaanSentryClient {
             return false
         }
         let toSend = pendingEnvelopes
+        let discardCountAtStart = discardCount
         pendingEnvelopes.removeAll()
 
         var allSucceeded = true
-        for item in toSend {
+        for (index, item) in toSend.enumerated() {
             guard let body = Self.encodeEnvelopeBody(item, dsn: dsn) else {
                 allSucceeded = false
                 continue
@@ -881,15 +1058,40 @@ public final class BayaanSentryClient {
             do {
                 let (_, response) = try await transport(request)
                 if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
+                    if isRetryableTelemetryStatus(http.statusCode) {
+                        requeue(toSend[index...], unlessDiscardedSince: discardCountAtStart)
+                        return false
+                    }
                     allSucceeded = false
                 } else {
                     sentEnvelopeCount += 1
                 }
             } catch {
-                allSucceeded = false
+                requeue(toSend[index...], unlessDiscardedSince: discardCountAtStart)
+                return false
             }
+            guard discardCount == discardCountAtStart else { return false }
         }
         return allSucceeded
+    }
+
+    private func requeue(_ envelopes: ArraySlice<CapturedEnvelope>, unlessDiscardedSince start: Int) {
+        guard discardCount == start, isEnabledProvider() else { return }
+        pendingEnvelopes.insert(contentsOf: envelopes, at: 0)
+        trimPending()
+        guard retryTask == nil else { return }
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.retryDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.retryTask = nil
+            await self.flush()
+        }
+    }
+
+    private func trimPending() {
+        if pendingEnvelopes.count > Self.maxPendingEnvelopes {
+            pendingEnvelopes.removeFirst(pendingEnvelopes.count - Self.maxPendingEnvelopes)
+        }
     }
 
     private struct ParsedDSN {
@@ -954,8 +1156,8 @@ public final class BayaanSentryClient {
 /// `settingsAnalyticsLifecycleTransition`, and `settingsSentryReleaseTag` (`M8-B2`).
 ///
 /// Guarantees fail-closed behavior before `AppSettingsStore.hasHydratedAnalyticsConsent` flips `true`,
-/// automatically wires native `BayaanPostHogClient` + fail-closed `BayaanSentryClient`, and detects
-/// headless CarPlay background launches via `UIApplication.shared.applicationState`.
+/// automatically wires native `BayaanPostHogClient` + fail-closed `BayaanSentryClient`, and sends
+/// `app_opened` only once a window is active, not at a CarPlay or other background launch.
 @MainActor
 @Observable
 public final class BayaanAnalyticsPolicyCoordinator {
@@ -971,15 +1173,26 @@ public final class BayaanAnalyticsPolicyCoordinator {
     public var onApplyPostHogOptIn: ((Bool) -> Void)?
     public var onCaptureLifecycleEvent: ((AnalyticsLifecycleEventKind) -> Void)?
 
+    /// Milliseconds listened since the process started. `total_listen_ms` is left out until the
+    /// player supplies it.
+    public var listenedMsSinceLaunch: (() -> Int)?
+
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private var sessionStartedAt: Date
+    @ObservationIgnored private var listenedMsAtSessionStart = 0
+
+    /// The app creates this in `App.init`, before UIKit knows the application state, so a launch
+    /// counts as a background one until `handleLifecycleState(.active)`.
     public init(
         settingsStore: AppSettingsStore,
         buildAnalyticsEnabled: Bool? = nil,
-        initialLifecycleState: AppLifecycleStateKind? = nil,
+        initialLifecycleState: AppLifecycleStateKind = .background,
         postHogApiKey: String? = nil,
         sentryDsn: String? = nil,
         postHogTransport: TelemetryHTTPTransport? = nil,
         sentryTransport: TelemetryHTTPTransport? = nil,
-        autoAttachDefaultClients: Bool = true
+        autoAttachDefaultClients: Bool = true,
+        now: @escaping () -> Date = { Date() }
     ) {
         let infoEnabled = (Bundle.main.object(forInfoDictionaryKey: "BAYAAN_ANALYTICS_ENABLED") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -994,6 +1207,8 @@ public final class BayaanAnalyticsPolicyCoordinator {
             buildNumber: SettingsAppVersion.buildNumber
         )
 
+        self.now = now
+        self.sessionStartedAt = now()
         self.settingsStore = settingsStore
         self.buildAnalyticsEnabled = resolvedBuildEnabled
         self.telemetryConfig = config
@@ -1011,10 +1226,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
             transport: sentryTransport
         )
 
-        // Inspect real initial app state so headless CarPlay background launches suppress `app_opened`
-        // until first foreground `.active` (`M8-B2`).
-        let detectedInitialState: AppLifecycleStateKind = initialLifecycleState ?? Self.currentAppLifecycleState()
-        let mountStep = settingsStore.engine.settingsAnalyticsLifecycleOnMount(initialState: detectedInitialState)
+        let mountStep = settingsStore.engine.settingsAnalyticsLifecycleOnMount(initialState: initialLifecycleState)
         self.wasBackgrounded = mountStep.nowBackgrounded
 
         self.sentryClient.isEnabledProvider = { [weak self] in
@@ -1025,8 +1237,9 @@ public final class BayaanAnalyticsPolicyCoordinator {
             self.onApplyPostHogOptIn = { [weak postHogClient] granted in
                 postHogClient?.applyOptIn(granted)
             }
-            self.onCaptureLifecycleEvent = { [weak postHogClient] event in
-                postHogClient?.captureLifecycleEvent(event)
+            self.onCaptureLifecycleEvent = { [weak self] event in
+                guard let self else { return }
+                self.postHogClient.captureLifecycleEvent(event, properties: self.sessionProperties(for: event))
             }
             attachPostHog()
             if let mountEvent = mountStep.emittedEvent, policyStatus.canCapturePosthog {
@@ -1054,12 +1267,26 @@ public final class BayaanAnalyticsPolicyCoordinator {
     /// Pushes current consent straight to PostHog ONLY once `hasHydratedAnalyticsConsent` is true.
     public func syncConsentToSDK() {
         guard settingsStore.hasHydratedAnalyticsConsent else { return }
-        onApplyPostHogOptIn?(policyStatus.isConsentGranted)
+        let isGranted = policyStatus.isConsentGranted
+        onApplyPostHogOptIn?(isGranted)
+        if !isGranted {
+            sentryClient.discardPending()
+        }
     }
 
     public func captureEvent(_ event: String, properties: [String: String] = [:]) {
         guard policyStatus.canCapturePosthog else { return }
         _ = postHogClient.capture(event: event, properties: properties)
+    }
+
+    /// `timestamp` dates an event that happened earlier, such as one queued by a widget.
+    public func captureEvent(
+        _ event: String,
+        properties: [String: AnalyticsPropertyValue],
+        timestamp: Date? = nil
+    ) {
+        guard policyStatus.canCapturePosthog else { return }
+        _ = postHogClient.capture(event: event, properties: properties, timestamp: timestamp)
     }
 
     /// Captures and flushes an ErrorBoundary or startup error through Sentry strictly if post-hydration consent allows.
@@ -1080,6 +1307,10 @@ public final class BayaanAnalyticsPolicyCoordinator {
             nextState: nextState
         )
         wasBackgrounded = step.nowBackgrounded
+        if step.emittedEvent == .appOpened {
+            sessionStartedAt = now()
+            listenedMsAtSessionStart = listenedMsSinceLaunch?() ?? 0
+        }
         if let event = step.emittedEvent, policyStatus.canCapturePosthog {
             onCaptureLifecycleEvent?(event)
         }
@@ -1096,16 +1327,15 @@ public final class BayaanAnalyticsPolicyCoordinator {
         handleLifecycleState(nextState)
     }
 
-    private static func currentAppLifecycleState() -> AppLifecycleStateKind {
-        #if os(iOS)
-        switch UIApplication.shared.applicationState {
-        case .background: return .background
-        case .inactive: return .inactive
-        case .active: return .active
-        @unknown default: return .active
+    private func sessionProperties(for event: AnalyticsLifecycleEventKind) -> [String: AnalyticsPropertyValue] {
+        guard event == .appBackgrounded else { return [:] }
+        let durationMs = now().timeIntervalSince(sessionStartedAt) * 1_000
+        var properties: [String: AnalyticsPropertyValue] = [
+            "session_duration_ms": .int(max(0, Int(durationMs))),
+        ]
+        if let listenedMsSinceLaunch {
+            properties["total_listen_ms"] = .int(max(0, listenedMsSinceLaunch() - listenedMsAtSessionStart))
         }
-        #else
-        return .active
-        #endif
+        return properties
     }
 }

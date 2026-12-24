@@ -192,6 +192,38 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertNil(player.currentTrackSummary)
     }
 
+    @MainActor
+    func testListeningHeroRestartsAFinishedRecitation() throws {
+        let engine = try makeEngine()
+        let backend = BrowseRecordingBackend()
+        let suiteName = "com.bayaan.tests.parity_browse.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)),
+            sessionPersistenceKey: "test.parity_browse.session"
+        )
+        let catalogue = try engine.listRecitersSortedByName(arabic: false)
+        let subject = try XCTUnwrap(catalogue.first { $0.rewayat.first?.surahList.contains(67) == true })
+
+        // A card imported from the old app at 100% holds its duration as the position.
+        let finished = ListeningHistoryRecord(
+            id: "finished",
+            reciterId: subject.id,
+            rewayatId: subject.rewayat.first?.id,
+            surahNumber: 67,
+            positionMs: 100_000,
+            durationMs: 100_000,
+            updatedAtMs: 1
+        )
+        SurahsListeningHero.resume(finished, engine: engine, player: player, language: .en)
+        XCTAssertEqual(backend.loads.last?.surah, 67)
+        XCTAssertEqual(backend.loads.last?.startPositionMs, 0)
+    }
+
     func testPortraitOfAnotherReciterIsNotShown() {
         let image = BayaanPlatformImage()
         let portrait = LoadedReciterPortrait(key: "Al-Husary", image: image)
@@ -352,5 +384,30 @@ final class ParityBrowseTests: XCTestCase {
         )
         engine.setLanguage(.ar)
         XCTAssertEqual(SurahRowAccessibility.optionsLabel(engine: engine, language: .ar), "خيارات إضافية")
+    }
+
+    @MainActor
+    func testExploreGridNeverHasFewerThanThreeColumns() {
+        for width: CGFloat in [0, 375, 500, 656] {
+            XCTAssertEqual(ExploreBentoView.tabletColumnCount(paneWidth: width), 3, "\(width)")
+        }
+        XCTAssertEqual(ExploreBentoView.tabletColumnCount(paneWidth: 944), 4)
+    }
+
+    func testSystemPlaylistTextsMatchRn() throws {
+        let engine = try makeEngine()
+        engine.setLanguage(.en)
+        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .en), "Bayaan Curated")
+        XCTAssertEqual(
+            SystemPlaylistText.withReciter("Mishary Alafasi", engine: engine, language: .en),
+            "with Mishary Alafasi"
+        )
+        // The engine still speaks English, so these come from the fallbacks.
+        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .ar), "مختارات Bayaan")
+        XCTAssertEqual(SystemPlaylistText.withReciter("مشاري", engine: engine, language: .ar), "بصوت مشاري")
+
+        engine.setLanguage(.ar)
+        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .ar), "مختارات Bayaan")
+        XCTAssertEqual(SystemPlaylistText.withReciter("مشاري", engine: engine, language: .ar), "بصوت مشاري")
     }
 }

@@ -1,4 +1,3 @@
-// @ai-generated
 import BayaanCoreModels
 import Foundation
 

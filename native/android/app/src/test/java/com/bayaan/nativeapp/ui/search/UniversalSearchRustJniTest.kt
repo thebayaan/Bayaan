@@ -7,6 +7,7 @@ import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.VerseKey
 import java.io.File
+import java.nio.file.Files
 import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -575,4 +576,47 @@ class UniversalSearchRustJniTest {
             )
         }
     }
+
+    // @ai-start
+    @Test
+    fun missingQuranSearchDatabaseIsReportedAndKeepsTheCatalog() = runBlocking {
+        val staged = StagedRustTestHarness.resolveStagedAssetsDir().absoluteFile
+        val assets = tempFolder.newFolder("assets_without_quran_search")
+        val databases = File(assets, "databases").apply { mkdirs() }
+        fun link(source: File, dir: File) {
+            Files.createSymbolicLink(File(dir, source.name).toPath(), source.toPath())
+        }
+        staged.listFiles().orEmpty().filter { it.name != "databases" }.forEach { link(it, assets) }
+        File(staged, "databases").listFiles().orEmpty()
+            .filter { it.name != "quran-search-v1.db" }
+            .forEach { link(it, databases) }
+
+        BayaanEngine.openFast(
+            assetsDir = assets.absolutePath,
+            userDbPath = File(tempFolder.newFolder("no_quran_search_docs"), "bayaan_user.db").absolutePath,
+            initialLanguage = FfiLanguageCode.EN,
+            memoryTier = FfiMemoryTier.STANDARD4_GB,
+        ).use { engine ->
+            val gateway = RustUniversalSearchGateway(engine, Dispatchers.Unconfined)
+            assertTrue(gateway.searchUniversal("الرحمن الرحيم").quranFailed)
+            val baqarah = gateway.searchUniversal("البقرة")
+            assertTrue(baqarah.quranFailed)
+            assertTrue(
+                baqarah.catalogHits.any { it is UniversalCatalogHitItem.Surah && it.surah.id == 2 },
+            )
+            assertFalse("A Latin query searches no Quran text", gateway.searchUniversal("sudais").quranFailed)
+        }
+
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("full_quran_search"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val gateway = RustUniversalSearchGateway(session.nativeEngine.engine, Dispatchers.Unconfined)
+            val nonsense = gateway.searchUniversal("ضظغثخذ")
+            assertFalse(nonsense.quranFailed)
+            assertFalse(nonsense.hasAnyResults)
+        }
+    }
+    // @ai-end
 }

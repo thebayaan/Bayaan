@@ -101,17 +101,23 @@ public struct RecentVerseRowView: View {
 
     public let item: RecentSearchItemModel
     public let engine: any BayaanEngineProtocol
+    /// The rewayah in the mushaf, whose verse the row names.
+    public let rewayah: RewayahId
     public let onPress: () -> Void
     public let onRemove: (() -> Void)?
+
+    @State private var units: [VerseUnitModel] = []
 
     public init(
         item: RecentSearchItemModel,
         engine: any BayaanEngineProtocol,
+        rewayah: RewayahId = .hafs,
         onPress: @escaping () -> Void,
         onRemove: (() -> Void)? = nil
     ) {
         self.item = item
         self.engine = engine
+        self.rewayah = rewayah
         self.onPress = onPress
         self.onRemove = onRemove
     }
@@ -119,12 +125,26 @@ public struct RecentVerseRowView: View {
     private var formattedTitle: String {
         if let key = try? VerseKey.parse(item.targetId),
            let surah = try? engine.surah(number: key.surah) {
-            let name = M5Formatting.surahDisplayName(surah, language: language)
-            let sNum = M5Formatting.formatInt(Int(key.surah), engine: engine)
-            let aNum = M5Formatting.formatInt(Int(key.ayah), engine: engine)
-            return "\(name) \(sNum):\(aNum)"
+            return M5Formatting.verseLabel(
+                surahName: M5Formatting.surahDisplayName(surah, language: language),
+                hafsKey: key,
+                positions: item.positions,
+                rewayah: rewayah,
+                // Units of the rewayah shown before must not name a verse of this one.
+                units: units.first?.rewayah == rewayah ? units : [],
+                engine: engine,
+                language: language
+            )
         }
-        return item.displayLabel ?? item.targetId
+        // Rows saved earlier hold the ayah's text as their label, which is no title.
+        return item.targetId
+    }
+
+    private func loadUnits() async {
+        guard let surah = (try? VerseKey.parse(item.targetId))?.surah else { return }
+        let loaded = await M5Formatting.loadVerseUnits(rewayah: rewayah, surahs: [surah], engine: engine)
+        guard !Task.isCancelled else { return }
+        units = loaded[surah] ?? []
     }
 
     private var openZone: some View {
@@ -135,20 +155,11 @@ public struct RecentVerseRowView: View {
             .frame(width: BayaanScale.ms(60), height: BayaanScale.ms(45))
             .padding(.trailing, BayaanScale.ms(4))
 
-            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                Text(formattedTitle)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-
-                if let label = item.displayLabel, !label.isEmpty, label != formattedTitle {
-                    Text(label)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(formattedTitle)
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(formattedTitle)
@@ -179,6 +190,7 @@ public struct RecentVerseRowView: View {
         .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
         .contentShape(Rectangle())
         .onTapGesture(perform: onPress)
+        .task(id: "\(rewayah.rawValue)|\(item.targetId)") { await loadUnits() }
     }
 }
 
@@ -284,7 +296,7 @@ public struct QuranVerseHitRowView: View {
 
     // Inside the right-to-left environment `.leading` is the right edge.
     private var arabicText: some View {
-        Text(highlightedArabicAttributed(hit.arabicSnippet))
+        Text(snippetText(hit.verseSnippet))
             .font(
                 MushafFontLoader.shared.digitalKhattReadingFont(
                     for: renderer,
@@ -338,11 +350,24 @@ public struct QuranVerseHitRowView: View {
                 .padding(.horizontal, BayaanScale.ms(18))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(formattedRef), \(hit.arabicSnippet)")
+        .accessibilityLabel("\(formattedRef), \(hit.verseSnippet.text)")
         .accessibilityIdentifier("search_verse_hit_\(hit.verseKey.keyString)")
     }
 
-    private func highlightedArabicAttributed(_ raw: String) -> AttributedString {
+    /// The words around the first match, with "…" where the ayah was cut.
+    private func snippetText(_ snippet: SearchVerseSnippetModel) -> AttributedString {
+        var ellipsis = AttributedString("…")
+        ellipsis.font = BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language)
+        ellipsis.foregroundColor = theme.textSecondary.opacity(0.8)
+        let space = AttributedString(" ")
+        var line = tintedWords(snippet)
+        if snippet.cutStart { line = ellipsis + space + line }
+        if snippet.cutEnd { line = line + space + ellipsis }
+        return line
+    }
+
+    private func tintedWords(_ snippet: SearchVerseSnippetModel) -> AttributedString {
+        let raw = snippet.text
         var result = AttributedString(raw)
         result.foregroundColor = theme.text
 
@@ -350,7 +375,7 @@ public struct QuranVerseHitRowView: View {
         let ranges = QuranSnippetWords.highlightRanges(
             in: raw,
             verseKey: hit.verseKey,
-            positions: hit.matchedPositions
+            positions: snippet.matchedPositions
         )
         for range in ranges {
             if let attrStart = AttributedString.Index(range.lowerBound, within: result),
@@ -798,6 +823,30 @@ public enum TabletSearchScope: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// What the All scope lists beside and under the top result, which is not listed again
+/// (RN `topSurahs` and `shelfReciters`).
+struct TabletAllScopeRows {
+    let surahs: [SurahMeta]
+    let reciters: [CatalogReciter]
+    /// Whether "See all" holds more than is listed here.
+    let hasMoreSurahs: Bool
+    let hasMoreReciters: Bool
+
+    init(top: UnifiedCatalogHitModel?, surahHits: [SurahMeta], reciterHits: [CatalogReciter]) {
+        var topSurahId: UInt16?
+        var topReciterId: String?
+        switch top {
+        case let .surah(surahId, _): topSurahId = surahId
+        case let .reciter(reciterId, _): topReciterId = reciterId
+        case nil: break
+        }
+        surahs = Array(surahHits.filter { $0.id != topSurahId }.prefix(4))
+        reciters = Array(reciterHits.filter { $0.id != topReciterId }.prefix(12))
+        hasMoreSurahs = surahHits.count > surahs.count
+        hasMoreReciters = reciterHits.count > reciters.count
+    }
+}
+
 /// Exact 1:1 port of `TabletSearchResults.tsx` for iPad layouts (bypassed when rendering root outcomes).
 public struct TabletSearchResultsView: View {
     @Environment(\.bayaanTheme) private var theme
@@ -831,6 +880,7 @@ public struct TabletSearchResultsView: View {
     public let onScopeChange: () -> Void
 
     @State private var scope: TabletSearchScope = .all
+    @State private var reciterToOpen: CatalogReciter?
 
     public init(
         viewportWidth: CGFloat,
@@ -957,22 +1007,27 @@ public struct TabletSearchResultsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tablet_search_results")
+        .navigationDestination(item: $reciterToOpen) { reciter in
+            reciterPage(reciter)
+        }
     }
 
     @ViewBuilder
     private func allScopeBody(twoColumn: Bool) -> some View {
-        // Top Result + Top 4 Surahs
+        let rows = TabletAllScopeRows(top: catalogHits.first, surahHits: surahHits, reciterHits: reciterHits)
+
+        // Top Result + the next 4 Surahs
         if let firstHit = catalogHits.first {
-            if twoColumn && !surahHits.isEmpty {
+            if twoColumn && !rows.surahs.isEmpty {
                 HStack(alignment: .top, spacing: BayaanScale.ms(20)) {
                     topResultCard(for: firstHit)
                         .frame(maxWidth: 340)
                     VStack(alignment: .leading, spacing: 0) {
                         sectionHeaderRow(
                             language == .ar ? "السور" : "Surahs",
-                            moreScope: surahHits.count > 4 ? .surahs : nil
+                            moreScope: rows.hasMoreSurahs ? .surahs : nil
                         )
-                        ForEach(Array(surahHits.prefix(4))) { surah in
+                        ForEach(rows.surahs) { surah in
                             tabletSurahRow(surah)
                         }
                     }
@@ -983,13 +1038,13 @@ public struct TabletSearchResultsView: View {
                 VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
                     topResultCard(for: firstHit)
                         .padding(.horizontal, BayaanScale.ms(24))
-                    if !surahHits.isEmpty {
+                    if !rows.surahs.isEmpty {
                         sectionHeaderRow(
                             language == .ar ? "السور" : "Surahs",
-                            moreScope: surahHits.count > 4 ? .surahs : nil
+                            moreScope: rows.hasMoreSurahs ? .surahs : nil
                         )
                         .padding(.horizontal, BayaanScale.ms(24))
-                        ForEach(Array(surahHits.prefix(4))) { surah in
+                        ForEach(rows.surahs) { surah in
                             tabletSurahRow(surah)
                         }
                     }
@@ -997,28 +1052,28 @@ public struct TabletSearchResultsView: View {
             }
         }
 
+        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` switches to `.ayahs` scope)
+        if hasAyahs {
+            ayahsListBody(maxItems: 4, isAllScopePreview: true)
+        }
+
         // Reciters horizontal shelf (up to 12 tiles @ms(104))
-        if !reciterHits.isEmpty {
+        if !rows.reciters.isEmpty {
             VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                 sectionHeaderRow(
                     language == .ar ? "القراء" : "Reciters",
-                    moreScope: reciterHits.count > 12 ? .reciters : nil
+                    moreScope: rows.hasMoreReciters ? .reciters : nil
                 )
                 .padding(.horizontal, BayaanScale.ms(24))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: BayaanScale.ms(14)) {
-                        ForEach(Array(reciterHits.prefix(12))) { reciter in
+                        ForEach(rows.reciters) { reciter in
                             tabletReciterTile(reciter)
                         }
                     }
                     .padding(.horizontal, BayaanScale.ms(24))
                 }
             }
-        }
-
-        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` switches to `.ayahs` scope)
-        if hasAyahs {
-            ayahsListBody(maxItems: 4, isAllScopePreview: true)
         }
     }
 
@@ -1053,34 +1108,49 @@ public struct TabletSearchResultsView: View {
                 }
             case let .surah(surahId, _):
                 if let surah = surahHits.first(where: { $0.id == surahId }) {
-                    Button { onSelectSurah(surah) } label: {
-                        HStack(spacing: BayaanScale.ms(14)) {
-                            Text(BayaanSurahCalligraphy.glyph(for: surah.id))
-                                .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(28)))
-                                .foregroundStyle(theme.text)
-                                .frame(width: BayaanScale.ms(64), height: BayaanScale.ms(52))
-                            VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
-                                Text("\(M5Formatting.formatInt(Int(surah.id), engine: engine)). \(M5Formatting.surahDisplayName(surah, language: language))")
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
-                                    .foregroundStyle(theme.text)
-                                Text(M5Formatting.surahMeaning(surah, language: language)
-                                    ?? M5Formatting.versesCountLabel(surah.versesCount, engine: engine, language: language))
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(BayaanScale.ms(16))
-                        .background(
-                            theme.text.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
-                        )
-                        .bayaanPointerHover(cornerRadius: BayaanScale.ms(16))
-                    }
-                    .buttonStyle(.plain)
+                    topSurahCard(surah)
                 }
             }
         }
+    }
+
+    private func topSurahCard(_ surah: SurahMeta) -> some View {
+        HStack(spacing: BayaanScale.ms(8)) {
+            Button { onSelectSurah(surah) } label: {
+                topSurahCardLabel(surah)
+            }
+            .buttonStyle(.plain)
+
+            surahActions(surah, playSize: BayaanScale.ms(42), identifierPrefix: "tablet_search_top")
+        }
+        .padding(.trailing, BayaanScale.ms(10))
+        .background(
+            theme.text.opacity(0.05),
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
+        )
+        .bayaanPointerHover(cornerRadius: BayaanScale.ms(16))
+    }
+
+    private func topSurahCardLabel(_ surah: SurahMeta) -> some View {
+        HStack(spacing: BayaanScale.ms(14)) {
+            Text(BayaanSurahCalligraphy.glyph(for: surah.id))
+                .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(28)))
+                .foregroundStyle(theme.text)
+                .frame(width: BayaanScale.ms(64), height: BayaanScale.ms(52))
+            VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
+                Text("\(M5Formatting.formatInt(Int(surah.id), engine: engine)). \(M5Formatting.surahDisplayName(surah, language: language))")
+                    .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                Text(M5Formatting.surahMeaning(surah, language: language)
+                    ?? M5Formatting.versesCountLabel(surah.versesCount, engine: engine, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
+                    .foregroundStyle(theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, BayaanScale.ms(16))
+        .padding(.leading, BayaanScale.ms(16))
+        .contentShape(Rectangle())
     }
 
     private func tabletReciterTile(_ reciter: CatalogReciter) -> some View {
@@ -1119,71 +1189,55 @@ public struct TabletSearchResultsView: View {
         .padding(.horizontal, BayaanScale.ms(18))
     }
 
+    private var canPlaySurahs: Bool {
+        onPlaySurah != nil || player != nil
+    }
+
+    private func playSurah(_ surah: SurahMeta) {
+        if let onPlaySurah {
+            onPlaySurah(surah)
+        } else {
+            player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
+        }
+    }
+
     private func tabletSurahRow(_ surah: SurahMeta) -> some View {
         let isCurrent = player?.playbackState.currentTrack?.surah == surah.id
         let isPlaying = (player?.isActivelyPlaying ?? false) && isCurrent
-        return SurahItemRowView(
+        let longPress: (() -> Void)? = canPlaySurahs ? { playSurah(surah) } : nil
+        return HStack(spacing: BayaanScale.ms(4)) {
+            SurahItemRowView(
+                surah: surah,
+                engine: engine,
+                isCurrentTrack: isCurrent,
+                isPlaying: isPlaying,
+                showOptionsButton: false,
+                accessibilityIdPrefix: "tablet_search_surah",
+                pressAction: .read,
+                onPress: { onSelectSurah(surah) },
+                onLongPress: longPress
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            surahActions(surah, playSize: BayaanScale.ms(38), identifierPrefix: "tablet_search")
+        }
+        .padding(.trailing, BayaanScale.ms(6))
+    }
+
+    private func surahActions(_ surah: SurahMeta, playSize: CGFloat, identifierPrefix: String) -> some View {
+        let play: (() -> Void)? = canPlaySurahs ? { playSurah(surah) } : nil
+        return TabletSurahResultActions(
             surah: surah,
             engine: engine,
-            isCurrentTrack: isCurrent,
-            isPlaying: isPlaying,
-            showOptionsButton: true,
-            accessibilityIdPrefix: "tablet_search_surah",
-            pressAction: .read,
-            onPress: { onSelectSurah(surah) }
-        ) {
-            Button {
-                onSelectSurah(surah)
-            } label: {
-                Label(
-                    BayaanLocalizedText.t(
-                        engine,
-                        "sheets:whichAyah.openMushaf",
-                        language: language,
-                        en: "Open in mushaf",
-                        ar: "افتح في المصحف"
-                    ),
-                    systemImage: "book.pages"
-                )
-            }
-
-            if let player {
-                Button {
-                    if let onPlaySurah {
-                        onPlaySurah(surah)
-                    } else {
-                        player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                    }
-                } label: {
-                    Label(
-                        BayaanLocalizedText.t(
-                            engine,
-                            "sheets:options.playNow",
-                            language: language,
-                            en: "Play Now",
-                            ar: "تشغيل الآن"
-                        ),
-                        systemImage: "play.fill"
-                    )
-                }
-            }
-
-            Button {
-                let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
-                M5ShareSheetPresenter.present(items: [url])
-            } label: {
-                Label(
-                    BayaanLocalizedText.t(
-                        engine,
-                        "common:actions.share",
-                        language: language,
-                        en: "Share",
-                        ar: "مشاركة"
-                    ),
-                    systemImage: "square.and.arrow.up"
-                )
-            }
-        }
+            player: player,
+            collectionStore: collectionStore,
+            downloadExecutor: downloadExecutor,
+            playSize: playSize,
+            identifierPrefix: identifierPrefix,
+            onPlay: play,
+            onOpenInMushaf: { onSelectSurah(surah) },
+            onGoToReciter: { reciterToOpen = $0 }
+        )
     }
 
     private func ayahsListBody(maxItems: Int, isAllScopePreview: Bool) -> some View {
@@ -1267,20 +1321,27 @@ public struct TabletSearchResultsView: View {
     }
 
     @ViewBuilder
+    private func reciterPage(_ reciter: CatalogReciter) -> some View {
+        if let player {
+            ReciterDetailView(
+                reciter: reciter,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
+                onOpenSurahInMushaf: onOpenSurahInMushaf
+            )
+        }
+    }
+
+    @ViewBuilder
     private func reciterNavigationWrapper<Content: View>(
         reciter: CatalogReciter,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        if let player {
+        if player != nil {
             NavigationLink {
-                ReciterDetailView(
-                    reciter: reciter,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    onOpenSurahInMushaf: onOpenSurahInMushaf
-                )
+                reciterPage(reciter)
             } label: {
                 content()
             }

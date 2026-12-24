@@ -23,9 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +56,12 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.navigation.LocalCollectionDestinationObserver
 import com.bayaan.nativeapp.ui.settings.DownloadsController
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -94,25 +100,27 @@ fun CollectionScreen(
     val context = LocalContext.current
     val app = context.applicationContext as? BayaanApplication
     val strings = LocalBayaanStrings.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberCollectionScope()
+
+    val resolvedEngineProvider: (() -> BayaanEngine)? = remember(engineProvider, app) {
+        engineProvider ?: app?.let { application -> { application.nativeEngine.engine } }
+    }
+    val resolvedDocumentsDir = documentsDir ?: app?.filesDir ?: context.filesDir
 
     val ownedController = remember(
         collectionController,
-        engineProvider,
-        app,
-        documentsDir,
+        resolvedEngineProvider,
+        resolvedDocumentsDir,
         downloadExecutor,
         downloadsController,
     ) {
         if (collectionController != null) {
             null
         } else {
-            val provider: (() -> BayaanEngine)? = engineProvider
-                ?: app?.let { application -> { application.nativeEngine.engine } }
-            provider?.let { p ->
+            resolvedEngineProvider?.let { p ->
                 RustCollectionController(
                     engineProvider = p,
-                    documentsDir = documentsDir ?: app?.filesDir ?: context.filesDir,
+                    documentsDir = resolvedDocumentsDir,
                     downloadExecutor = downloadExecutor ?: app?.downloadExecutor,
                     downloadsController = downloadsController ?: app?.downloadsController,
                     engineEvents = app?.nativeEngine?.engineEvents,
@@ -129,10 +137,11 @@ fun CollectionScreen(
 
     LaunchedEffect(controller, strings.isRtl) {
         controller?.setArabicLocale(strings.isRtl)
-        controller?.refreshAll()
+        controller?.refreshAllOrStopLoading()
     }
 
-    var navStack by remember(initialDestination) {
+    // Not keyed by initialDestination: the hosts wrap the screen in key(collectionNavNonce) for a new deep link.
+    var navStack by rememberSaveable(stateSaver = collectionNavStackSaver) {
         mutableStateOf(
             if (initialDestination == CollectionDestination.Hub) {
                 listOf<CollectionDestination>(CollectionDestination.Hub)
@@ -143,23 +152,39 @@ fun CollectionScreen(
     }
     val currentDestination = navStack.lastOrNull() ?: CollectionDestination.Hub
 
+    // Without it the nav host takes a playlist opened from Home as still open, and drops the saved stack.
+    val destinationObserver = LocalCollectionDestinationObserver.current
+    LaunchedEffect(currentDestination, destinationObserver) { destinationObserver?.invoke(currentDestination) }
+
+    // Keeps scroll and other saved state of the destinations on the stack, and of the hub.
+    val stateHolder = rememberSaveableStateHolder()
+
+    /** Destinations that leave the stack lose their saved state, so they start at the top next time. */
+    fun updateNavStack(next: List<CollectionDestination>) {
+        val removed = navStack.toSet() - next.toSet() - CollectionDestination.Hub
+        navStack = next
+        removed.forEach { stateHolder.removeState(it.encode()) }
+    }
+
     fun pushDestination(dest: CollectionDestination) {
-        if (currentDestination != dest) {
-            navStack = navStack + dest
+        if (navStack.lastOrNull() != dest) {
+            updateNavStack(navStack + dest)
         }
     }
 
     fun replaceTopDestination(dest: CollectionDestination) {
-        navStack = if (dest == CollectionDestination.Hub) {
-            listOf(CollectionDestination.Hub)
-        } else {
-            listOf(CollectionDestination.Hub, dest)
-        }
+        updateNavStack(
+            if (dest == CollectionDestination.Hub) {
+                listOf(CollectionDestination.Hub)
+            } else {
+                listOf(CollectionDestination.Hub, dest)
+            },
+        )
     }
 
     fun popDestination() {
         if (navStack.size > 1) {
-            navStack = navStack.dropLast(1)
+            updateNavStack(navStack.dropLast(1))
         }
     }
 
@@ -171,7 +196,14 @@ fun CollectionScreen(
     var showQuickCreatePlaylist by remember { mutableStateOf(false) }
     var showQuickFavoriteReciters by remember { mutableStateOf(false) }
 
-    val categories = remember(state.counts, strings) {
+    val launchUploadPicker = rememberCollectionUploadPicker(
+        engineProvider = resolvedEngineProvider,
+        documentsDir = resolvedDocumentsDir,
+        onUnavailable = onOpenUploads,
+        onImported = { controller?.requestRefresh() },
+    )
+
+    val categories = remember(state.counts, state.isLoading, strings) {
         buildCollectionCategories(state, strings)
     }
 
@@ -222,40 +254,66 @@ fun CollectionScreen(
     }
 
     val renderDetail: @Composable (CollectionDestination, Boolean) -> Unit = { destination, showBack ->
-        CollectionDestinationHost(
-            destination = destination,
-            state = state,
-            controller = controller,
-            playerBridge = playerBridge,
-            showBack = showBack,
-            onBack = ::popDestination,
-            onNavigate = ::pushDestination,
-            onOpenVerse = onOpenVerse,
-            onOpenPage = onOpenPage,
-            onOpenSavedVerse = handleOpenSavedVerse,
-            onOpenReciter = onOpenReciter,
-        )
+        if (state.isLoading) {
+            // Outside the state provider: an empty list must not overwrite the saved scroll position.
+            CollectionLoadingScaffold(
+                title = destinationTitle(strings, destination),
+                showBack = showBack,
+                onBack = ::popDestination,
+            )
+        } else {
+            stateHolder.SaveableStateProvider(destination.encode()) {
+                CollectionDestinationHost(
+                    destination = destination,
+                    state = state,
+                    scope = scope,
+                    controller = controller,
+                    playerBridge = playerBridge,
+                    showBack = showBack,
+                    onBack = ::popDestination,
+                    onNavigate = ::pushDestination,
+                    onOpenVerse = onOpenVerse,
+                    onOpenPage = onOpenPage,
+                    onOpenSavedVerse = handleOpenSavedVerse,
+                    onOpenReciter = onOpenReciter,
+                )
+            }
+        }
+    }
+    // One movable instance, so open sheets and drafts survive a rotation between one and two panes.
+    val latestDetail by rememberUpdatedState(renderDetail)
+    val movableDetail = remember {
+        movableContentOf { destination: CollectionDestination, showBack: Boolean ->
+            latestDetail(destination, showBack)
+        }
+    }
+
+    val hub: @Composable () -> Unit = {
+        if (isTablet) {
+            TabletCollectionHome(
+                categories = categories,
+                playlists = state.playlists,
+                onAddClick = { showAddSheet = true },
+                onSelectCategory = { openCategory(it, replaceRoot = false) },
+                onSeeAllPlaylists = { pushDestination(CollectionDestination.Playlists) },
+                onSelectPlaylist = { id -> pushDestination(CollectionDestination.PlaylistDetail(id)) },
+            )
+        } else {
+            PhoneCollectionHub(
+                categories = categories,
+                onAddClick = { showAddSheet = true },
+                onSelectCategory = { openCategory(it, replaceRoot = false) },
+            )
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
-            currentDestination == CollectionDestination.Hub && isTablet -> {
-                TabletCollectionHome(
-                    categories = categories,
-                    playlists = state.playlists,
-                    onAddClick = { showAddSheet = true },
-                    onSelectCategory = { openCategory(it, replaceRoot = false) },
-                    onSeeAllPlaylists = { pushDestination(CollectionDestination.Playlists) },
-                    onSelectPlaylist = { id -> pushDestination(CollectionDestination.PlaylistDetail(id)) },
-                )
-            }
+            // The hub is shorter while it loads, which would clamp the saved scroll position.
+            currentDestination == CollectionDestination.Hub && state.isLoading -> hub()
 
             currentDestination == CollectionDestination.Hub -> {
-                PhoneCollectionHub(
-                    categories = categories,
-                    onAddClick = { showAddSheet = true },
-                    onSelectCategory = { openCategory(it, replaceRoot = false) },
-                )
+                stateHolder.SaveableStateProvider(CollectionDestination.Hub.encode()) { hub() }
             }
 
             useTwoPane -> {
@@ -266,13 +324,13 @@ fun CollectionScreen(
                     activeDestination = currentDestination,
                     onAddClick = { showAddSheet = true },
                     onSelectCategory = { openCategory(it, replaceRoot = true) },
-                    onReturnToHub = { navStack = listOf(CollectionDestination.Hub) },
-                    detailContent = { renderDetail(currentDestination, showBackInTwoPane) },
+                    onReturnToHub = { replaceTopDestination(CollectionDestination.Hub) },
+                    detailContent = { movableDetail(currentDestination, showBackInTwoPane) },
                 )
             }
 
             else -> {
-                renderDetail(currentDestination, true)
+                movableDetail(currentDestination, true)
             }
         }
     }
@@ -280,7 +338,7 @@ fun CollectionScreen(
     if (showAddSheet) {
         AddToCollectionSheet(
             onDismiss = { showAddSheet = false },
-            onUploadRecitation = onOpenUploads,
+            onUploadRecitation = launchUploadPicker,
             onCreatePlaylist = { showQuickCreatePlaylist = true },
             onAddFavoriteReciter = { showQuickFavoriteReciters = true },
         )
@@ -294,12 +352,7 @@ fun CollectionScreen(
             onDismiss = { showQuickCreatePlaylist = false },
             onSave = { name, colorHex ->
                 showQuickCreatePlaylist = false
-                scope.launch {
-                    val created = controller.createPlaylist(name, colorHex)
-                    if (created != null) {
-                        pushDestination(CollectionDestination.PlaylistDetail(created.id))
-                    }
-                }
+                scope.launch { controller.createPlaylist(name, colorHex) }
             },
         )
     }
@@ -407,10 +460,12 @@ internal fun PhoneCollectionHub(
     }
 }
 
+/** [scope] belongs to the Collection screen: a write must go on after its destination has closed. */
 @Composable
 private fun CollectionDestinationHost(
     destination: CollectionDestination,
     state: CollectionUiState,
+    scope: CoroutineScope,
     controller: RustCollectionController?,
     playerBridge: PlayerBridge?,
     showBack: Boolean,
@@ -421,8 +476,6 @@ private fun CollectionDestinationHost(
     onOpenSavedVerse: (VerseKey, FfiRewayahId?, Int?) -> Unit,
     onOpenReciter: (String) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-
     when (destination) {
         CollectionDestination.Hub -> Unit
 
@@ -544,18 +597,25 @@ private fun CollectionDestinationHost(
 
         is CollectionDestination.PlaylistDetail -> {
             var tracks by remember(destination.playlistId) {
-                mutableStateOf<List<ResolvedPlaylistTrack>>(emptyList())
+                mutableStateOf<List<ResolvedPlaylistTrack>?>(null)
             }
             var reloadNonce by remember(destination.playlistId) { mutableStateOf(0) }
 
             LaunchedEffect(controller, destination.playlistId, state.playlists, state.downloadedSurahs, reloadNonce) {
-                tracks = controller?.loadPlaylistTracks(destination.playlistId).orEmpty()
+                tracks = try {
+                    controller?.loadPlaylistTracks(destination.playlistId).orEmpty()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    tracks.orEmpty()
+                }
             }
 
             PlaylistDetailScreen(
                 playlistId = destination.playlistId,
                 state = state,
-                tracks = tracks,
+                tracks = tracks.orEmpty(),
+                isLoadingTracks = tracks == null,
                 showBack = showBack,
                 onBack = onBack,
                 onPlayTracks = { items, startIndex ->
@@ -873,10 +933,20 @@ private fun CollectionDestinationHost(
 
         is CollectionDestination.ReciterDownloads -> {
             var reciterDownloads by remember(destination.reciterId) {
-                mutableStateOf<List<ResolvedDownloadedSurah>>(emptyList())
+                mutableStateOf(
+                    state.downloadedSurahs
+                        .filter { it.reciterId == destination.reciterId }
+                        .sortedBy { it.surahNumber },
+                )
             }
             LaunchedEffect(controller, destination.reciterId, state.downloadedSurahs) {
-                reciterDownloads = controller?.loadDownloadsForReciter(destination.reciterId).orEmpty()
+                reciterDownloads = try {
+                    controller?.loadDownloadsForReciter(destination.reciterId).orEmpty()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    reciterDownloads
+                }
             }
 
             val reciterGroup = state.groupedDownloads

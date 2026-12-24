@@ -702,7 +702,16 @@ fn five_fixed_zustand_keys_all_31_rkstorage_keys_mmkv_and_progress_fraction_bug_
                 json!({ "state": { "followAlongEnabled": true }, "version": 0 }).to_string(),
             ),
             // Raw keys (14 total)
-            ("mushaf-search-history", json!(["الرحمن", "الكهف"]).to_string()),
+            // @ai-start
+            (
+                "mushaf-search-history",
+                json!([
+                    { "type": "surah", "label": "Al-Kahf", "surahId": 18, "timestamp": 1_760_000_002_000_i64 },
+                    { "type": "page", "label": "Page 50", "page": 50, "timestamp": 1_760_000_001_000_i64 }
+                ])
+                .to_string(),
+            ),
+            // @ai-end
             (
                 "recentSearches",
                 json!([
@@ -913,7 +922,10 @@ fn five_fixed_zustand_keys_all_31_rkstorage_keys_mmkv_and_progress_fraction_bug_
         serde_json::from_str(&ambient_pref_raw),
         "parse ambient json",
     )?;
-    assert_eq!(ambient_val["state"]["currentSound"], "rain");
+    // @ai-start
+    // The saved sound does not say ambient was on, and a native saved sound does.
+    assert!(ambient_val["state"]["currentSound"].is_null());
+    // @ai-end
     assert_eq!(ambient_val["state"]["volume"], 0.35);
     assert!(ambient_val["state"].get("isEnabled").is_none());
 
@@ -1016,6 +1028,17 @@ fn five_fixed_zustand_keys_all_31_rkstorage_keys_mmkv_and_progress_fraction_bug_
     let recent_items = must_ok(user_db.list_recent_search_items(), "recent items")?;
     assert_eq!(recent_items.len(), 2);
     assert!(recent_items.iter().any(|it| it.target_id == MERGED_TO_ID));
+
+    // @ai-start
+    let mushaf_searches: Vec<String> = must_ok(
+        user_db.list_search_history("mushaf", 10),
+        "mushaf search history",
+    )?
+    .into_iter()
+    .map(|e| e.query)
+    .collect();
+    assert_eq!(mushaf_searches, ["Al-Kahf", "Page 50"]);
+    // @ai-end
 
     // 12. Verification PASSES + RKStorage byte-identical!
     let verify = must_ok(user_db.verify_rn_v2_migration(&bundle), "verify 31 keys")?;
@@ -1568,7 +1591,9 @@ fn android_ir_and_001_sandbox_widgets_xml_drain_and_ios_app_group_9_keys() -> Te
         drainable,
         vec![
             "adhkarSession".to_owned(),
-            "pendingEvents".to_owned(),
+            // @ai-start
+            // `pendingEvents` is left for the live widget sync, which sends it.
+            // @ai-end
             "pendingTasbeeh".to_owned()
         ]
     );
@@ -1613,7 +1638,16 @@ fn android_ir_and_001_sandbox_widgets_xml_drain_and_ios_app_group_9_keys() -> Te
     let report = must_ok(user_db.migrate_rn_v2_bundle(&bundle), "migrate android")?;
 
     assert_eq!(report.widget_pending_tasbeeh_drained, 3);
-    assert_eq!(report.widget_pending_events_drained, 1);
+    // @ai-start
+    assert_eq!(report.widget_pending_events_drained, 0);
+    assert!(
+        must_ok(
+            user_db.get_preference("widgets.drained_pending_events"),
+            "events stay in the live queue"
+        )?
+        .is_none()
+    );
+    // @ai-end
     assert_eq!(report.share_handoffs_imported, 1);
 
     // Check adhkar.db counts merged with pendingTasbeeh:

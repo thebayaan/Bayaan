@@ -601,12 +601,15 @@ pub fn align_word_tajweed(
             continue;
         }
 
-        let iqlab_tanween_equiv = dk_chars.get(di + 1) == Some(&'\u{06E2}')
-            && qpc_chars.get(qi + 1).map(|&(c, _)| c) == Some('\u{06E2}')
-            && matches!(
-                (dk_ch, qpc_ch),
-                ('\u{064B}', '\u{064E}') | ('\u{064C}', '\u{064F}') | ('\u{064D}', '\u{0650}')
-            );
+        // WBW Uthmani text writes iqlab as tanween + small meem, QPC as short vowel + small meem.
+        let iqlab_meem = match (dk_ch, qpc_ch) {
+            ('\u{064B}', '\u{064E}') | ('\u{064C}', '\u{064F}') => Some('\u{06E2}'),
+            ('\u{064D}', '\u{0650}') => Some('\u{06ED}'),
+            _ => None,
+        };
+        let iqlab_tanween_equiv = iqlab_meem.is_some()
+            && dk_chars.get(di + 1).copied() == iqlab_meem
+            && qpc_chars.get(qi + 1).map(|&(c, _)| c) == iqlab_meem;
 
         if dk_ch == qpc_ch || is_dk_qpc_equiv(dk_ch, qpc_ch) || iqlab_tanween_equiv {
             per_char[di] = qpc_rule;
@@ -2493,6 +2496,26 @@ mod tests {
             rules_by_char(open, &align_word_tajweed(open, &segments, &cfg)),
             [Some(TajweedRule::Tafkhim); 3],
         );
+    }
+
+    #[test]
+    fn iqlab_tanween_of_word_by_word_text_aligns_with_qpc_short_vowel() {
+        let cfg = TajweedConfig::default();
+        for (tanween, vowel, meem) in [
+            ('\u{064B}', '\u{064E}', '\u{06E2}'),
+            ('\u{064C}', '\u{064F}', '\u{06E2}'),
+            ('\u{064D}', '\u{0650}', '\u{06ED}'),
+        ] {
+            let text = format!("\u{0645}{tanween}{meem}");
+            let segments = parse_qpc_tajweed_markup(&format!(
+                "<rule class=iqlab>\u{0645}{vowel}{meem}</rule>"
+            ));
+            assert_eq!(
+                rules_by_char(&text, &align_word_tajweed(&text, &segments, &cfg)),
+                [Some(TajweedRule::Iqlab); 3],
+                "{text}"
+            );
+        }
     }
 
     #[test]

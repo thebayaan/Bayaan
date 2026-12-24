@@ -151,6 +151,7 @@ public struct UploadsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let player: BayaanAudioPlayer
     @Bindable public var collectionStore: UserCollectionStore
@@ -168,6 +169,7 @@ public struct UploadsView: View {
     @State private var showRemoveAllConfirm: Bool = false
     @State private var selectPlaylistTrack: PlaylistTrackItem?
     @State private var surahInfoTarget: SurahMeta?
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         player: BayaanAudioPlayer,
@@ -314,7 +316,8 @@ public struct UploadsView: View {
                         }
                     }
                 }
-                .padding(.bottom, 108)
+                .padding(.bottom, listBottomPadding)
+                .collectionScrollTitleContent(scrollTitle)
             }
         }
     }
@@ -376,9 +379,8 @@ public struct UploadsView: View {
     public var body: some View {
         observedContent
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.uploads.isEmpty, state: scrollTitle)
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showDocumentPicker) {
             BayaanAudioDocumentPicker(allowsMultipleSelection: true) { urls in
                 showDocumentPicker = false

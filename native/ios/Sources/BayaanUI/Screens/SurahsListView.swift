@@ -582,7 +582,7 @@ public struct SurahsListView: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     if hasJuzStarts {
                                         if let juz = cell.juzStart {
-                                            let juzTitle = engine.juzDisplayName(juz: juz, arabic: language == .ar)
+                                            let juzTitle = M5Formatting.juzLabel(juz: juz, labelEn: "", labelAr: "", language: language)
                                             Text(language == .ar ? juzTitle : juzTitle.uppercased())
                                                 .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                                                 .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
@@ -1090,7 +1090,9 @@ public struct SurahGridCardView: View {
 
     private var secondaryLabel: String {
         M5Formatting.surahMeaning(surah, language: language)
-            ?? engine.map { M5Formatting.versesCountLabel(surah.versesCount, engine: $0, language: language) }
+            ?? engine.map {
+                M5Formatting.versesCountLabel(surah.versesCount, engine: $0, language: language, key: "common:counts.ayahs")
+            }
             ?? "\(surah.versesCount) verses"
     }
 
