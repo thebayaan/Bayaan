@@ -44,6 +44,35 @@ fn save_translation(engine: &TranslationEngine, id: &str, names: [&str; 2], vers
         .expect("save translation");
 }
 
+// ── Translation captions (c12-1, f09-8) ─────────────────────────────────────
+
+#[test]
+fn downloaded_translation_is_captioned_with_its_english_name() {
+    let engine = TranslationEngine::open_in_memory().expect("engine");
+    let named = "bn.bengali";
+    let unnamed = "xx.custom";
+    save_translation(
+        &engine,
+        named,
+        ["মুহিউদ্দীন খান", "Muhiuddin Khan"],
+        &["alpha"],
+    );
+    save_translation(&engine, unnamed, ["X", "  "], &["beta"]);
+
+    for (id, word, caption) in [(named, "alpha", "Muhiuddin Khan"), (unnamed, "beta", "X")] {
+        let verse = engine
+            .get_verse_translations(key(1, 1), &[id])
+            .expect("verse");
+        assert_eq!(verse[0].edition_name, caption);
+        let surah = engine.get_surah_translations(1, &[id]).expect("surah");
+        assert_eq!(surah[0].translations[0].edition_name, caption);
+        let hits = engine
+            .search(word, Some(&[id]), None, 10, 0)
+            .expect("search");
+        assert_eq!(hits[0].edition_name, caption);
+    }
+}
+
 // ── Partial tafseer downloads (c11-2) ───────────────────────────────────────
 
 fn tafseer_meta(id: &str) -> TafseerEditionMeta {

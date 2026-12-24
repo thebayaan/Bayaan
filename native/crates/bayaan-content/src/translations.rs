@@ -83,6 +83,7 @@ pub struct TranslationVerseInput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerseTranslation {
     pub edition_id: String,
+    /// Catalogue English name (RN `getTranslationName`), or the native name when it has none.
     pub edition_name: String,
     pub language: String,
     pub direction: TextDirection,
@@ -106,6 +107,7 @@ pub struct SurahVerseTranslations {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranslationSearchHit {
     pub edition_id: String,
+    /// Same caption as [`VerseTranslation::edition_name`].
     pub edition_name: String,
     pub language: String,
     pub direction: TextDirection,
@@ -1293,13 +1295,22 @@ struct RawAlQuranEdition {
     direction: Option<String>,
 }
 
+/// RN captions every translation with its `englishName` (`store/translationStore.ts`).
+fn caption_name<'a>(english_name: &'a str, name: &'a str) -> &'a str {
+    if english_name.trim().is_empty() {
+        name
+    } else {
+        english_name
+    }
+}
+
 fn resolve_edition_display(
     ed_id: &str,
     meta_map: &HashMap<String, StoredTranslationMeta>,
 ) -> (String, String, TextDirection) {
     if let Some(m) = meta_map.get(ed_id) {
         return (
-            m.meta.name.clone(),
+            caption_name(&m.meta.english_name, &m.meta.name).to_owned(),
             m.meta.language.clone(),
             m.meta.direction,
         );
@@ -1309,7 +1320,11 @@ fn resolve_edition_display(
         .chain(AVAILABLE_TRANSLATIONS.iter())
         .find(|e| e.identifier == ed_id)
     {
-        return (s.name.to_owned(), s.language.to_owned(), s.direction);
+        return (
+            caption_name(s.english_name, s.name).to_owned(),
+            s.language.to_owned(),
+            s.direction,
+        );
     }
     (ed_id.to_owned(), "en".to_owned(), TextDirection::Ltr)
 }
