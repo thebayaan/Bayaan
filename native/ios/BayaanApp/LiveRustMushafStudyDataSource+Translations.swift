@@ -82,7 +82,7 @@ extension LiveRustMushafStudyDataSource {
                 sections: first.sections.map { sec in
                     switch sec {
                     case let .heading(_, text): return .heading(text: text)
-                    case let .paragraph(spans): return .paragraph(text: spans.map(\.text).joined())
+                    case let .paragraph(spans): return .paragraph(spans: spans.map(Self.tafseerSpan))
                     }
                 }
             )
@@ -101,5 +101,17 @@ extension LiveRustMushafStudyDataSource {
             plainText: "",
             sections: []
         )
+    }
+
+    private static func tafseerSpan(_ span: BayaanFFI.FfiTafseerInlineSpan) -> BayaanCoreModels.TafseerInlineSpanModel {
+        let kind: BayaanCoreModels.TafseerSpanKindModel
+        switch span.kind {
+        case .text: kind = .text
+        case .narrator: kind = .narrator
+        case .hadith: kind = .hadith
+        case .quranQuote: kind = .quranQuote
+        case .reference: kind = .reference
+        }
+        return BayaanCoreModels.TafseerInlineSpanModel(kind: kind, text: span.text)
     }
 }
