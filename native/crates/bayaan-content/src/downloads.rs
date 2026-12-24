@@ -21,7 +21,9 @@ use bayaan_models::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::reciters::{build_surah_audio_url, offline_surah_filename, timestamps_cdn_url};
+use crate::reciters::{
+    build_surah_audio_url, canonical_reciter_id, offline_surah_filename, timestamps_cdn_url,
+};
 use crate::tafseer::quran_com_chapter_tafseer_url;
 use crate::translations::alquran_cloud_download_url;
 
@@ -1917,6 +1919,8 @@ pub fn reconcile_downloaded_surah_path(stored_path: &str) -> String {
 /// - Exact `(reciter_id, surah_number, rewayat_id)` match always satisfies playback.
 /// - A legacy download recorded with `rewayat_id == ""` satisfies playback ONLY when
 ///   `rewayat_id` equals the reciter's `first_catalog_rewayat_id` (or when `rewayat_id` is empty).
+///
+/// Merged reciter ids are resolved first, so either id of a merged reciter matches.
 pub fn download_matches_for_playback(
     download: &DownloadedSurah,
     reciter_id: &str,
@@ -1924,7 +1928,9 @@ pub fn download_matches_for_playback(
     rewayat_id: &str,
     first_catalog_rewayat_id: Option<&str>,
 ) -> bool {
-    if download.reciter_id != reciter_id || download.surah_number != surah_number {
+    if canonical_reciter_id(&download.reciter_id) != canonical_reciter_id(reciter_id)
+        || download.surah_number != surah_number
+    {
         return false;
     }
     let dl_rw = download.rewayat_id.trim();
@@ -1940,9 +1946,40 @@ pub fn download_matches_for_playback(
     false
 }
 
+/// The download that plays `(reciter_id, surah_number, rewayat_id)`, or `None` when it has to be
+/// streamed (`utils/audioUtils.ts::findDownloadForPlayback`): the row recorded for exactly that
+/// rewayah, otherwise one that [`download_matches_for_playback`] allows.
+///
+/// `first_catalog_rewayat_id` is the reciter's first rewayah in catalogue order, never the first
+/// of a list re-sorted for display. Play the row's own `local_path`: files downloaded before two
+/// reciters were merged keep the old id in their name, so a name rebuilt from ids misses them.
+pub fn find_download_for_playback<'a>(
+    downloads: &'a [DownloadedSurah],
+    reciter_id: &str,
+    surah_number: u16,
+    rewayat_id: Option<&str>,
+    first_catalog_rewayat_id: Option<&str>,
+) -> Option<&'a DownloadedSurah> {
+    let req_rw = rewayat_id.unwrap_or("").trim();
+    let find = |first: Option<&str>| {
+        downloads
+            .iter()
+            .find(|d| download_matches_for_playback(d, reciter_id, surah_number, req_rw, first))
+    };
+    find(None).or_else(|| find(first_catalog_rewayat_id))
+}
+
+/// Orders downloads oldest first, the order `downloadStore.ts::addDownload` appends them in.
+/// The database lists them newest first.
+fn oldest_first(downloads: &[DownloadedSurah]) -> Vec<&DownloadedSurah> {
+    let mut ordered: Vec<&DownloadedSurah> = downloads.iter().collect();
+    ordered.sort_by_key(|d| (d.downloaded_at_ms, d.surah_number));
+    ordered
+}
+
 /// Groups downloaded surahs for the Collection -> Downloads root screen using exact
 /// `origin/develop` (`downloads.tsx:308-336`) rules:
-/// - Preserves first-seen reciter order from `downloads`.
+/// - Lists reciters by their oldest download, whatever the input order.
 /// - Reciters with exactly `1` downloaded surah produce [`DownloadsListRow::SingleTrack`].
 /// - Reciters with `>= 2` downloaded surahs produce [`DownloadsListRow::ReciterGroup`] whose
 ///   inner `downloads` are sorted ascending by `surah_number` (`ReciterDownloadsList.tsx:152-155`).
@@ -1950,7 +1987,7 @@ pub fn group_downloads_for_view(downloads: &[DownloadedSurah]) -> Vec<DownloadsL
     let mut reciter_order: Vec<&str> = Vec::new();
     let mut by_reciter: HashMap<&str, Vec<DownloadedSurah>> = HashMap::new();
 
-    for dl in downloads {
+    for dl in oldest_first(downloads) {
         let rid = dl.reciter_id.as_str();
         if !by_reciter.contains_key(rid) {
             reciter_order.push(rid);
@@ -2025,13 +2062,13 @@ fn to_queue_item(download: &DownloadedSurah, documents_dir: &Path) -> DownloadQu
 }
 
 /// Builds the "Play All" queue for the root Downloads screen (`downloads.tsx:483-508`),
-/// preserving the input order and resolving every container-safe file path.
+/// oldest download first whatever the input order, resolving every container-safe file path.
 pub fn build_downloads_play_all_queue(
     downloads: &[DownloadedSurah],
     documents_dir: &Path,
 ) -> Vec<DownloadQueueItem> {
-    downloads
-        .iter()
+    oldest_first(downloads)
+        .into_iter()
         .map(|d| to_queue_item(d, documents_dir))
         .collect()
 }
@@ -2708,14 +2745,17 @@ mod m7_downloads_tests {
             dl("mishary", "hafs", 1, "001_mishary_hafs.mp3", 500, 50),
         ];
 
-        // Root Play All preserves input order & normalizes legacy file:// paths.
+        // @ai-start
+        // Root Play All runs oldest first & normalizes legacy file:// paths.
         let play_all = build_downloads_play_all_queue(&downloads, docs);
         assert_eq!(play_all.len(), 4);
-        assert_eq!(play_all[0].relative_path, "036_mishary_hafs.mp3");
+        assert_eq!(play_all[0].relative_path, "001_mishary_hafs.mp3");
+        assert_eq!(play_all[3].relative_path, "036_mishary_hafs.mp3");
         assert_eq!(
-            play_all[0].resolved_local_path,
+            play_all[3].resolved_local_path,
             "/app/Documents/036_mishary_hafs.mp3"
         );
+        // @ai-end
 
         // Reciter Play All sorts ascending by surah.
         let rec_all = build_reciter_downloads_play_all_queue(&downloads, "mishary", docs);
