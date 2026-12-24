@@ -507,6 +507,25 @@ public struct SettingsView: View {
         }
     }
 
+    /// Auto shows the theme saved for the device's mode, so `ReadingThemeContentView` finds nothing
+    /// to pair; an explicit Light/Dark leaves the positional pairing to it (`ReadingThemeContent.tsx`).
+    private var readingThemeAppearanceBinding: Binding<BayaanAppearanceSegment> {
+        Binding(
+            get: { settingsStore.appearanceMode },
+            set: { next in
+                guard next == .system else {
+                    settingsStore.appearanceMode = next
+                    return
+                }
+                let resolved = settingsStore.setAppearanceMode(
+                    .system,
+                    systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark()
+                )
+                themeMode = resolved.themeMode
+            }
+        )
+    }
+
     @ViewBuilder
     private func subpageView(for route: SettingsRoute, inSplit: Bool) -> some View {
         let hideBack = inSplit && !route.isNestedRoute
@@ -556,7 +575,7 @@ public struct SettingsView: View {
                         }
                     }
                 ),
-                appearanceMode: $settingsStore.appearanceMode,
+                appearanceMode: readingThemeAppearanceBinding,
                 renderer: MushafRenderer.from(script: settingsStore.mushafScript),
                 rewayah: settingsStore.rewayah,
                 engine: engine,

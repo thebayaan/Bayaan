@@ -72,6 +72,9 @@ public final class AppSettingsStore {
     @ObservationIgnored private var appearanceObserverToken: UUID?
     @ObservationIgnored private var pendingSelfEchoCount: Int = 0
     @ObservationIgnored private var lastSelfWriteUptimeNs: UInt64 = 0
+    /// Language this session keeps after its stored choice was handed to iOS Settings:
+    /// `Locale.preferredLanguages` only reports the new `AppleLanguages` from the next launch.
+    @ObservationIgnored private var sessionLanguage: LanguageCode?
 
     /// Canonical 14 reading themes (7 light + 7 dark) loaded from Rust.
     public private(set) var allReadingThemes: [ReadingThemeDefinition]
@@ -175,6 +178,7 @@ public final class AppSettingsStore {
     public var languagePreference: String {
         didSet {
             guard !isHydrating else { return }
+            sessionLanguage = nil
             persistPreference(key: PrefKeys.languagePreference, value: languagePreference)
         }
     }
@@ -392,6 +396,33 @@ public final class AppSettingsStore {
         }
     }
 
+    private struct SavedLastReadSurah: Equatable {
+        let surahId: UInt16
+        let page: UInt16
+    }
+
+    private var savedLastReadSurah: SavedLastReadSurah?
+
+    /// The surah the reader was on at `lastReadPage`, or `nil` when that page was saved without one
+    /// (`mushafSessionStore.getLastReadSurahId`). Several surahs can start on one page, so the page
+    /// alone cannot name it.
+    public var lastReadSurahId: UInt16? {
+        guard let saved = savedLastReadSurah, saved.page == lastReadPage else { return nil }
+        return saved.surahId
+    }
+
+    /// Saves the last-read page with the surah the reader shows for it (`mushafSessionStore.setLastRead`).
+    public func setLastRead(page: UInt16, surahId: UInt16) {
+        let clampedPage = max(1, min(mushafScript.totalPages, page))
+        if (1...114).contains(surahId) {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            try? engine.setPreference(key: PrefKeys.lastReadSurahId, value: String(surahId), updatedAtMs: nowMs)
+            try? engine.setPreference(key: PrefKeys.lastReadSurahPage, value: String(clampedPage), updatedAtMs: nowMs)
+            savedLastReadSurah = SavedLastReadSurah(surahId: surahId, page: clampedPage)
+        }
+        lastReadPage = clampedPage
+    }
+
     #if DEBUG
     /// Strictly `__DEV__` / `DEBUG`-only toggle (`app/(tabs)/(d.settings)/index.tsx:223`).
     public var showFloatingDevMenu: Bool {
@@ -402,10 +433,20 @@ public final class AppSettingsStore {
     }
     #endif
 
+    /// Where iOS keeps the per-app language that its Settings screen edits; `nil` where the app owns it.
+    public static var systemLanguageDefaults: UserDefaults? {
+        #if os(iOS)
+        return UserDefaults.standard
+        #else
+        return nil
+        #endif
+    }
+
     public init(
         engine: any BayaanEngineProtocol,
         deviceLocaleTags: [String] = Locale.preferredLanguages,
-        initialSystemIsDark: Bool? = nil
+        initialSystemIsDark: Bool? = nil,
+        languageDefaults: UserDefaults? = AppSettingsStore.systemLanguageDefaults
     ) {
         self.engine = engine
         let themes = engine.readingThemeDefinitions()
@@ -520,6 +561,7 @@ public final class AppSettingsStore {
         self.hasRatedApp = (hasRatedPref == "true")
         self.hasSavedReadingSession = (session != nil)
         self.lastReadPage = session?.page ?? 1
+        self.savedLastReadSurah = Self.loadSavedLastReadSurah(engine: engine)
         #if DEBUG
         self.showFloatingDevMenu = devMenuPref == "1"
         #endif
@@ -531,6 +573,12 @@ public final class AppSettingsStore {
         }
 
         engine.setLanguage(effectiveLanguage)
+        if let languageDefaults,
+           resolvedLangPref.preferenceKind == .explicit,
+           resolvedLangPref.explicitLanguage == effectiveLanguage
+        {
+            handLanguageToSystemSettings(effectiveLanguage, defaults: languageDefaults)
+        }
         if shouldSeedOriginDevelopDefaultScript {
             persist(AppSettingsPatchModel(mushafScript: .madani1405))
         }
@@ -613,20 +661,14 @@ public final class AppSettingsStore {
         }
         guard appearanceMode == .system else { return readingTheme }
         guard readingTheme.isDark != systemIsDark else { return readingTheme }
-        let switched = engine.switchReadingThemeMode(
-            currentId: readingTheme.rawValue,
-            targetMode: systemIsDark ? .dark : .light
-        )
-        if let mapped = BayaanReadingTheme(rawValue: switched.id) {
-            isSyncingSystemAppearance = true
-            defer { isSyncingSystemAppearance = false }
-            readingTheme = mapped
-            return mapped
-        }
+        isSyncingSystemAppearance = true
+        defer { isSyncingSystemAppearance = false }
+        readingTheme = rememberedReadingTheme(dark: systemIsDark)
         return readingTheme
     }
 
-    /// Applies Light / Dark / System mode and positionally pairs the active Reading Theme via Rust.
+    /// Applies Light / Dark / System mode and shows the Reading Theme saved for it. Light and dark
+    /// themes are separate choices (`components/settings/ThemePicker.tsx` only calls `setThemeMode`).
     @discardableResult
     public func setAppearanceMode(
         _ mode: BayaanAppearanceSegment,
@@ -636,28 +678,32 @@ public final class AppSettingsStore {
             injectedSystemIsDark = systemIsDark
         }
         appearanceMode = mode
-        let targetMode: ReadingThemeMode
+        let wantDark: Bool
         switch mode {
         case .light:
-            targetMode = .light
+            wantDark = false
         case .dark:
-            targetMode = .dark
+            wantDark = true
         case .system:
-            targetMode = systemIsDark ? .dark : .light
+            wantDark = systemIsDark
         }
-        let switched = engine.switchReadingThemeMode(
-            currentId: readingTheme.rawValue,
-            targetMode: targetMode
-        )
-        if let mapped = BayaanReadingTheme(rawValue: switched.id) {
-            if readingTheme != mapped {
-                isSyncingSystemAppearance = true
-                defer { isSyncingSystemAppearance = false }
-                readingTheme = mapped
-            }
-            return mapped
+        if readingTheme.isDark != wantDark {
+            isSyncingSystemAppearance = true
+            defer { isSyncingSystemAppearance = false }
+            readingTheme = rememberedReadingTheme(dark: wantDark)
         }
         return readingTheme
+    }
+
+    /// Reads the saved ids from Rust because the Mushaf reader also writes them directly.
+    private func rememberedReadingTheme(dark: Bool) -> BayaanReadingTheme {
+        let snapshot = try? engine.getAppSettings()
+        return Self.savedReadingTheme(
+            engine: engine,
+            savedId: dark ? snapshot?.darkReadingThemeId : snapshot?.readingThemeId,
+            dark: dark,
+            pairingWith: readingTheme.rawValue
+        )
     }
 
     /// Resolves and applies `"system"`, `"en"`, or `"ar"` immediately through Rust `bayaan-i18n`.
@@ -681,6 +727,15 @@ public final class AppSettingsStore {
             reloadReadingAidsForCurrentLanguage()
         }
         return resolved
+    }
+
+    /// Port of `i18n/language.ts` `migratePreferenceToSystemSettings`: iOS owns the app language, so a
+    /// language picked inside an older app version moves to the per-app setting once. Otherwise the
+    /// stored choice would override iOS Settings forever.
+    private func handLanguageToSystemSettings(_ picked: LanguageCode, defaults: UserDefaults) {
+        defaults.set([picked.rawValue], forKey: "AppleLanguages")
+        languagePreference = "system"
+        sessionLanguage = picked
     }
 
     /// Marks `@Bayaan:hasRated = "true"` in Rust `UserDb` BEFORE opening the App Store review URL.
@@ -829,6 +884,19 @@ public final class AppSettingsStore {
         refreshFromEngine(deviceLocaleTags: deviceLocaleTags, systemIsDark: systemIsDark)
     }
 
+    /// Re-reads the two "Reciter choice" preferences. The Select Reciter sheet writes them straight to
+    /// Rust, which emits no event for a plain preference.
+    public func refreshReciterChoiceFromEngine() {
+        let askEveryTimePref = try? engine.getPreference(key: PrefKeys.askEveryTime)
+        let defaultSelectionPref = try? engine.getPreference(key: PrefKeys.defaultReciterSelection)
+        isHydrating = true
+        defer { isHydrating = false }
+        let nextAskEveryTime = askEveryTimePref.map { $0 != "0" } ?? true
+        if askEveryTime != nextAskEveryTime { askEveryTime = nextAskEveryTime }
+        let nextDefaultSelection = defaultSelectionPref.flatMap(ReciterChoiceAction.init(rawValue:))
+        if defaultReciterSelection != nextDefaultSelection { defaultReciterSelection = nextDefaultSelection }
+    }
+
     /// Reloads observable properties from Rust `UserDb` (e.g., on `EngineEvent.userDataChanged([.settings])`).
     public func refreshFromEngine(
         deviceLocaleTags: [String] = Locale.preferredLanguages,
@@ -854,8 +922,6 @@ public final class AppSettingsStore {
         let readingModePref = try? engine.getPreference(key: PrefKeys.readingMode)
         let scrollDirectionPref = try? engine.getPreference(key: PrefKeys.scrollDirection)
         let hifzTabPref = try? engine.getPreference(key: PrefKeys.showHifzTab)
-        let askEveryTimePref = try? engine.getPreference(key: PrefKeys.askEveryTime)
-        let defaultSelectionPref = try? engine.getPreference(key: PrefKeys.defaultReciterSelection)
         let langPref = Self.unwrapJsonStringPreference(try? engine.getPreference(key: PrefKeys.languagePreference))
         let hasRatedPref = Self.unwrapJsonStringPreference(try? engine.getPreference(key: PrefKeys.hasRated))
         let tafseerClearedPref = try? engine.getPreference(key: PrefKeys.activeTafseerCleared)
@@ -864,7 +930,8 @@ public final class AppSettingsStore {
         #endif
 
         let storedLanguagePref = langPref ?? "system"
-        let resolvedLang = engine.resolveLanguagePreference(
+        let heldLanguage = storedLanguagePref == "system" ? sessionLanguage : nil
+        let resolvedLang = heldLanguage ?? engine.resolveLanguagePreference(
             storedPreference: storedLanguagePref,
             deviceLocaleTags: deviceLocaleTags,
             shippedOnly: true
@@ -936,10 +1003,6 @@ public final class AppSettingsStore {
         if showHifzTab != nextShowHifz { showHifzTab = nextShowHifz }
         let nextDefaultReciter = snapshot.defaultReciterId ?? BayaanAudioPlayer.defaultReciterId
         if defaultReciterId != nextDefaultReciter { defaultReciterId = nextDefaultReciter }
-        let nextAskEveryTime = askEveryTimePref.map { $0 != "0" } ?? true
-        if askEveryTime != nextAskEveryTime { askEveryTime = nextAskEveryTime }
-        let nextDefaultSelection = defaultSelectionPref.flatMap(ReciterChoiceAction.init(rawValue:))
-        if defaultReciterSelection != nextDefaultSelection { defaultReciterSelection = nextDefaultSelection }
         if playbackSpeed != snapshot.playbackSpeed { playbackSpeed = snapshot.playbackSpeed }
         if activeTranslationIds != snapshot.activeTranslationIds { activeTranslationIds = snapshot.activeTranslationIds }
         if let taf = snapshot.activeTafseerId, let tafInt = Int(taf) {
@@ -962,11 +1025,14 @@ public final class AppSettingsStore {
         } else if hasSavedReadingSession {
             hasSavedReadingSession = false
         }
+        let nextLastReadSurah = Self.loadSavedLastReadSurah(engine: engine)
+        if savedLastReadSurah != nextLastReadSurah { savedLastReadSurah = nextLastReadSurah }
         #if DEBUG
         let nextDevMenu = devMenuPref == "1"
         if showFloatingDevMenu != nextDevMenu { showFloatingDevMenu = nextDevMenu }
         #endif
         isHydrating = false
+        refreshReciterChoiceFromEngine()
 
         if BayaanAppearanceController.shared.appearanceMode != hydratedAppearance {
             BayaanAppearanceController.shared.appearanceMode = hydratedAppearance
@@ -995,9 +1061,9 @@ public final class AppSettingsStore {
         return raw == "vertical" ? "vertical" : "horizontal"
     }
 
-    /// Resolves the active `BayaanReadingTheme` consistently across both `init` and `refreshFromEngine()`,
-    /// unconditionally pairing via Rust `switchReadingThemeMode` whenever the stored theme polarity does
-    /// not match the effective Light/Dark target (including `.system` mode against `osIsDark`; `M8-R2-B1`).
+    /// Resolves the active `BayaanReadingTheme` consistently across both `init` and `refreshFromEngine()`:
+    /// the active theme when it fits the effective Light/Dark target (including `.system` mode against
+    /// `osIsDark`; `M8-R2-B1`), otherwise the theme saved for that target.
     private static func resolveEffectiveReadingTheme(
         engine: any BayaanEngineProtocol,
         appearance: BayaanAppearanceSegment,
@@ -1016,27 +1082,45 @@ public final class AppSettingsStore {
             wantDark = systemIsDark
         }
 
-        let rawTheme: BayaanReadingTheme
-        if let activePref = activeThemePref, let parsed = BayaanReadingTheme(rawValue: activePref) {
-            rawTheme = parsed
-        } else if wantDark {
-            if let parsedDark = BayaanReadingTheme(rawValue: darkThemeId), parsedDark.isDark {
-                rawTheme = parsedDark
-            } else {
-                rawTheme = BayaanReadingTheme(rawValue: lightThemeId) ?? .cream
-            }
-        } else {
-            rawTheme = BayaanReadingTheme(rawValue: lightThemeId) ?? .cream
+        let activeTheme = activeThemePref.flatMap(BayaanReadingTheme.init(rawValue:))
+        if let activeTheme, activeTheme.isDark == wantDark {
+            return activeTheme
         }
+        return savedReadingTheme(
+            engine: engine,
+            savedId: wantDark ? darkThemeId : lightThemeId,
+            dark: wantDark,
+            pairingWith: activeTheme?.rawValue ?? (wantDark ? lightThemeId : darkThemeId)
+        )
+    }
 
-        if rawTheme.isDark != wantDark {
-            let switched = engine.switchReadingThemeMode(
-                currentId: rawTheme.rawValue,
-                targetMode: wantDark ? .dark : .light
-            )
-            return BayaanReadingTheme(rawValue: switched.id) ?? (wantDark ? .navy : .cream)
+    /// The saved theme when it is a known theme of the wanted polarity, else the positional counterpart
+    /// of `currentId`.
+    private static func savedReadingTheme(
+        engine: any BayaanEngineProtocol,
+        savedId: String?,
+        dark: Bool,
+        pairingWith currentId: String
+    ) -> BayaanReadingTheme {
+        if let saved = savedId.flatMap(BayaanReadingTheme.init(rawValue:)), saved.isDark == dark {
+            return saved
         }
-        return rawTheme
+        let switched = engine.switchReadingThemeMode(currentId: currentId, targetMode: dark ? .dark : .light)
+        return BayaanReadingTheme(rawValue: switched.id) ?? (dark ? .navy : .cream)
+    }
+
+    private static func loadSavedLastReadSurah(engine: any BayaanEngineProtocol) -> SavedLastReadSurah? {
+        let surahPref = unwrapJsonStringPreference(try? engine.getPreference(key: PrefKeys.lastReadSurahId))
+        // The RN import copies `lastReadSurahId` to its native key but leaves the page under the RN one,
+        // as a JSON number that may be written `293.0`.
+        let pagePref = (try? engine.getPreference(key: PrefKeys.lastReadSurahPage))
+            ?? (try? engine.getPreference(key: PrefKeys.migratedLastReadSurahPage))
+        guard let surahId = surahPref.flatMap({ UInt16($0) }),
+              (1...114).contains(surahId),
+              let pageNumber = pagePref.flatMap({ Double($0) }),
+              let page = UInt16(exactly: pageNumber)
+        else { return nil }
+        return SavedLastReadSurah(surahId: surahId, page: page)
     }
 
     /// Unwraps JSON-encoded scalar string preferences written by Rust migration (e.g. `"\"ar\""` -> `"ar"`),
@@ -1127,6 +1211,9 @@ public final class AppSettingsStore {
         static let defaultReciterSelection = "settings.defaultReciterSelection"
         static let languagePreference = "i18n.language_preference"
         static let hasRated = "@Bayaan:hasRated"
+        static let lastReadSurahId = "lastReadSurahId"
+        static let lastReadSurahPage = "lastReadSurahPage"
+        static let migratedLastReadSurahPage = "mushaf_session.lastReadSurahPage"
         static let activeTafseerCleared = "settings.activeTafseerCleared"
         #if DEBUG
         static let showFloatingDevMenu = "dev.showFloatingDevMenu"

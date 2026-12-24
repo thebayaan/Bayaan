@@ -190,6 +190,7 @@ public struct ReciterChoiceSettingsView: View {
             language: settingsStore.language,
             hideBackButton: hideBackButtonInSplit
         )
+        .onAppear { settingsStore.refreshReciterChoiceFromEngine() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings_subpage_reciter_choice")
     }

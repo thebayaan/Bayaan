@@ -507,8 +507,8 @@ final class M8M9BridgeTests: XCTestCase {
         let userDbPath = dir.appendingPathComponent("user.db").path
 
         // 1. M8-R2-B1: Fresh Dark-mode launch stays .navy across refreshFromEngine(),
-        //    daytime .parchment in .system re-opens as .darkSepia on Dark iOS,
-        //    Dark -> Auto on Light iOS resolves .cream, and BayaanThemeModifier passes nil for .system.
+        //    daytime .parchment in .system re-opens as the saved dark theme on Dark iOS,
+        //    Dark -> Auto on Light iOS returns to .parchment, and BayaanThemeModifier passes nil for .system.
         do {
             let darkEngine = try UniFfiBayaanEngine(userDbPath: userDbPath)
             let darkStore = AppSettingsStore(
@@ -531,7 +531,9 @@ final class M8M9BridgeTests: XCTestCase {
             XCTAssertEqual(darkStore.readingTheme, .parchment)
         }
 
-        // Cold-launch reopen on Dark iOS: saved daytime .parchment in .system MUST pair to .darkSepia.
+        // @ai-start
+        // Cold-launch reopen on Dark iOS: light and dark themes are separate choices, so the daytime
+        // .parchment leaves the saved dark theme (.navy) alone.
         do {
             let reopenDarkEngine = try UniFfiBayaanEngine(userDbPath: userDbPath)
             let reopenedDark = AppSettingsStore(
@@ -540,19 +542,20 @@ final class M8M9BridgeTests: XCTestCase {
                 initialSystemIsDark: true
             )
             XCTAssertEqual(reopenedDark.appearanceMode, .system)
-            XCTAssertEqual(reopenedDark.readingTheme, .darkSepia)
+            XCTAssertEqual(reopenedDark.readingTheme, .navy)
             reopenedDark.refreshFromEngine(deviceLocaleTags: ["en-US"])
-            XCTAssertEqual(reopenedDark.readingTheme, .darkSepia)
+            XCTAssertEqual(reopenedDark.readingTheme, .navy)
 
-            // Dark -> Auto on Light iOS resolves .cream (after resetting to dark-default):
+            // Dark -> Auto on Light iOS returns to the saved light theme:
             _ = reopenedDark.setAppearanceMode(.dark, systemIsDark: false)
             reopenedDark.readingTheme = .navy
             XCTAssertEqual(reopenedDark.appearanceMode, .dark)
             let resolvedOnLight = reopenedDark.setAppearanceMode(.system, systemIsDark: false)
             XCTAssertEqual(reopenedDark.appearanceMode, .system)
-            XCTAssertEqual(resolvedOnLight, .cream)
-            XCTAssertEqual(reopenedDark.readingTheme, .cream)
+            XCTAssertEqual(resolvedOnLight, .parchment)
+            XCTAssertEqual(reopenedDark.readingTheme, .parchment)
         }
+        // @ai-end
 
         // Cold-launch "system" Arabic locale stays "system" across refreshFromEngine().
         do {
