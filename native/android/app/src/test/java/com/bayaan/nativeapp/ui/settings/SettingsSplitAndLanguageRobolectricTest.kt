@@ -61,6 +61,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
@@ -1245,9 +1246,9 @@ class SettingsSplitAndLanguageRobolectricTest {
         override fun resume(id: String) = act("resume $id")
         override fun cancel(id: String) = act("cancel $id")
 
-        fun emit(id: String, state: DownloadState) {
+        fun emit(id: String, state: DownloadState, done: Long = 1, total: Long = 2) {
             tasks.value = listOf(
-                DownloadTask(id, id, "", StorageCategory.TRANSLATIONS, 1, 2, state),
+                DownloadTask(id, id, "", StorageCategory.TRANSLATIONS, done, total, state),
             )
         }
     }
@@ -1305,6 +1306,7 @@ class SettingsSplitAndLanguageRobolectricTest {
 
             composeRule.onNodeWithTag("installed_edition_16").assertDoesNotExist()
             assertEquals(1, countInRow("remote_edition_16", spinner))
+            assertEquals(1, countInRow("remote_edition_16", hasText(strings.localizeDigits("50%"))))
             assertEquals(0, countInRow("remote_edition_16", delete))
 
             downloads.emit("tafseer_group:16", DownloadState.FAILED)
@@ -1375,6 +1377,55 @@ class SettingsSplitAndLanguageRobolectricTest {
             expectFailureMessage()
             assertEquals(listOf(id, id), downloads.enqueued)
         }
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aDownloadShowsItsPercentageBesideTheSpinner() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("download_progress"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val downloads = RecordingDownloads()
+            showContentManager(session, downloads, LanguageCode.EN)
+            val row = composeRule.onAllNodes(hasTestTagPrefix("remote_edition_"))[0]
+            val tag = row.fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            val id = tag.removePrefix("remote_edition_")
+            fun assertShown(percent: String) {
+                composeRule.waitForIdle()
+                assertEquals(1, countInRow(tag, hasText(percent)))
+            }
+
+            // Asked for, but no task yet.
+            row.performClick()
+            assertShown("0%")
+            downloads.emit("translation:$id", DownloadState.RUNNING, done = 2, total = 5)
+            assertShown("40%")
+            // The size is not always known.
+            downloads.emit("translation:$id", DownloadState.RUNNING, done = 9, total = 0)
+            assertShown("0%")
+            downloads.emit("translation:$id", DownloadState.FAILED, done = 2, total = 5)
+            composeRule.waitForIdle()
+            assertEquals(0, countInRow(tag, hasText("40%")))
+            composeRule.onNodeWithText("OK").performClick()
+            composeRule.waitForIdle()
+
+            // A retry does not show what the failed attempt had reached.
+            row.performClick()
+            assertShown("0%")
+        }
+    }
+
+    @Test
+    fun aTafsirPercentageCountsChaptersNotTheEstimatedBytes() {
+        fun group(subtitle: String, state: DownloadState = DownloadState.RUNNING) = listOf(
+            // Two thirds of the estimated bytes are in while only the first chapter is done.
+            DownloadTask("tafseer_group:16", "", subtitle, StorageCategory.TRANSLATIONS, 2, 3, state),
+        )
+
+        assertEquals(1, editionProgressPercent("16", true, group("1/114")))
+        assertEquals(50, editionProgressPercent("16", true, group("57/114")))
+        assertEquals(0, editionProgressPercent("16", true, group("57/114", DownloadState.FAILED)))
     }
 
     @Test
@@ -2100,6 +2151,19 @@ class SettingsSplitAndLanguageRobolectricTest {
         composeRule.onNodeWithTag("translit_font_adjuster").assertContentDescriptionEquals(
             text("settings:mushafSettings.transliteration") + ", " + text("settings:mushafSettings.fontSize"),
         )
+
+        // A switch row is one control that says its own state.
+        val thematic = composeRule.onNodeWithTag("mushaf_thematic_toggle")
+        val showThemes = bridge.state.value.showThemes
+        if (showThemes) thematic.assertIsOn() else thematic.assertIsOff()
+        click("mushaf_thematic_toggle")
+        if (showThemes) thematic.assertIsOff() else thematic.assertIsOn()
+        assertEquals(!showThemes, bridge.state.value.showThemes)
+        composeRule.onNodeWithTag("mushaf_list_transliteration_toggle").assertIsOn()
+        listOf("mushaf_thematic_toggle", "mushaf_list_transliteration_toggle").forEach { tag ->
+            composeRule.onAllNodes(isToggleable() and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .assertCountEquals(0)
+        }
     }
 
     @Test
