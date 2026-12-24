@@ -47,6 +47,8 @@ public struct SystemPlaylistDetailView: View {
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
     public let onOpenSurahInMushaf: ((UInt16) -> Void)?
 
+    /// Offers another featured reciter each time the playlist is opened (`data/featuredReciters.ts`).
+    @State private var reciterSeed = Int64(Date().timeIntervalSince1970 * 1000)
     @State private var resolvedReciter: CatalogReciter?
     @State private var resolvedRewayah: CatalogRewayatStream?
     @State private var compatibleReciters: [CatalogReciter] = []
@@ -558,11 +560,12 @@ public struct SystemPlaylistDetailView: View {
     private func loadDefaultReciter() async {
         let eng = engine
         let pid = playlist.id
+        let seed = reciterSeed
         let requiredIds = Set(playlist.surahIds)
         let isArabic = language == .ar
 
         let result = await Task.detached(priority: .userInitiated) { () -> (ResolvedPlaylistReciterModel?, [CatalogReciter]) in
-            let resolved = try? eng.resolveReciterForSystemPlaylist(playlistId: pid)
+            let resolved = try? eng.resolveReciterForSystemPlaylist(playlistId: pid, seed: seed)
             let all = (try? eng.listRecitersSortedByName(arabic: isArabic)) ?? []
             let matching = all.filter { rec in
                 rec.rewayat.contains { rew in

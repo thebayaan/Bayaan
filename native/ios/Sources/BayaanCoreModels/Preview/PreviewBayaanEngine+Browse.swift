@@ -308,6 +308,13 @@ extension PreviewBayaanEngine {
         return ResolvedPlaylistReciterModel(reciter: rec, rewayah: rew)
     }
 
+    public func resolveReciterForSystemPlaylist(
+        playlistId: String,
+        seed _: Int64
+    ) throws -> ResolvedPlaylistReciterModel? {
+        try resolveReciterForSystemPlaylist(playlistId: playlistId)
+    }
+
     public func remapMergedReciterJson(_ json: String) -> String { json }
 
     public func searchHistoryEntries(scope: String) throws -> [SearchHistoryEntryModel] {
