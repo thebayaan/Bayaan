@@ -184,9 +184,14 @@ impl BayaanEngine {
         let _ = self.ensure_mushaf();
 
         let app_settings = self.get_app_settings().ok();
-        let default_reciter_id = app_settings
+        // The setting holds only the user's pick; without one the widgets show the built-in default.
+        let picked_reciter_id = app_settings
             .as_ref()
-            .and_then(|s| s.default_reciter_id.clone());
+            .and_then(|s| s.default_reciter_id.as_deref());
+        let default_reciter_id = read_lock(&self.reciters, "reciters")?
+            .as_ref()
+            .and_then(|cat| cat.resolve_default_reciter(picked_reciter_id))
+            .map(|r| r.id.clone());
 
         // Resolve persisted theme mode (`app:settings:v1.appearance_mode`, falling back to
         // legacy `ui.themeAppearanceMode` preference written by older Swift clients) (`M9-M2`).

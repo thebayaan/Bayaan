@@ -7,7 +7,10 @@
 //! foreground debounce/retry intervals, pagination URL building, and bundled-fallback decisions,
 //! while thin native platform clients (`URLSession` / `OkHttp`) perform strictly byte transport.
 
+use bayaan_models::{BayaanError, BayaanResult};
 use serde::{Deserialize, Serialize};
+
+use crate::reciters::ReciterCatalog;
 
 /// Timeout for the optional remote killswitch CDN check (`services/dataService.ts:41`).
 pub const KILLSWITCH_TIMEOUT_MS: u64 = 3_000;
@@ -319,6 +322,36 @@ pub fn parse_reciters_api_next_page(page_json: &str, current_page: u32) -> Optio
     } else {
         current_page.checked_add(1)
     }
+}
+
+/// Joins the pages of one complete `/v1/reciters` download into the `reciters_cache.json` that
+/// startup reads, keeping the rows as the API sent them (`services/dataService.ts`
+/// `setStoredData(RECITERS_KEY, ...)`).
+///
+/// Returns `None` when the pages hold no reciters, and an error when a page is not a reciter list:
+/// the caller must keep the cache it has.
+pub fn build_reciters_cache_json<S: AsRef<str>>(pages: &[S]) -> BayaanResult<Option<String>> {
+    let malformed = |message: String| BayaanError::SerializationError {
+        message: format!("failed to cache reciters JSON: {message}"),
+    };
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    for page in pages {
+        ReciterCatalog::from_json_str(page.as_ref(), None)?;
+        let mut value: serde_json::Value =
+            serde_json::from_str(page.as_ref()).map_err(|e| malformed(e.to_string()))?;
+        let list = match value.get_mut("data") {
+            Some(data) => data.take(),
+            None => value,
+        };
+        match list {
+            serde_json::Value::Array(items) => rows.extend(items),
+            _ => return Err(malformed("page is not a list".to_owned())),
+        }
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::json!({ "data": rows }).to_string()))
 }
 
 /// Computes whether live API reciter catalog sync is configured and due right now.

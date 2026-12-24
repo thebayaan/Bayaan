@@ -602,7 +602,7 @@ fn map_catalog_reciters_for_planner(
         return Vec::new();
     };
     let spotlight_ids: HashSet<String> = cat
-        .collection(ReciterCollectionKind::Featured, Some(30))
+        .spotlight_reciters()
         .into_iter()
         .map(|r| r.id.clone())
         .collect();
@@ -886,11 +886,23 @@ pub(crate) fn build_car_snapshot(
     })
 }
 
+/// The widget planner's reciters. The Spotlight ones come first, in curated order, because the
+/// planner builds the daily rotation in the order it is given.
 pub(crate) fn extract_planner_reciters(
     reciters: Option<&ReciterCatalog>,
     fav_reciter_ids: &HashSet<String>,
 ) -> Vec<PlannerReciterInput> {
-    map_catalog_reciters_for_planner(reciters, fav_reciter_ids)
+    let mut out = map_catalog_reciters_for_planner(reciters, fav_reciter_ids);
+    if let Some(cat) = reciters {
+        let ranks: HashMap<&str, usize> = cat
+            .spotlight_reciters()
+            .into_iter()
+            .enumerate()
+            .map(|(rank, r)| (r.id.as_str(), rank))
+            .collect();
+        out.sort_by_key(|r| ranks.get(r.id.as_str()).copied().unwrap_or(usize::MAX));
+    }
+    out
 }
 
 pub(crate) fn extract_catalog_adhkar(
