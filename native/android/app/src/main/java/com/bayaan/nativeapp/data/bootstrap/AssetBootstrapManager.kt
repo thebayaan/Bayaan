@@ -152,11 +152,18 @@ class AssetBootstrapManager(
     /**
      * Runs first-launch bundled extraction (or warm-launch verification) idempotently.
      * Concurrent invocations coalesce cleanly behind [mutex].
+     *
+     * [verifyContents] hashes every file instead of trusting the stamp and unpacks only those that
+     * differ, for a file that was damaged on the device without a change of length.
      */
-    suspend fun bootstrap(forceReextract: Boolean = false): BootstrapState =
+    suspend fun bootstrap(
+        forceReextract: Boolean = false,
+        verifyContents: Boolean = false,
+    ): BootstrapState =
         withContext(ioDispatcher) {
             mutex.withLock {
-                if (!forceReextract && _state.value.isReady && isCurrentStampValid()) {
+                val trustStamp = !forceReextract && !verifyContents
+                if (trustStamp && _state.value.isReady && isCurrentStampValid()) {
                     return@withLock _state.value.copy(didExtractNewFiles = false)
                 }
 
@@ -166,7 +173,7 @@ class AssetBootstrapManager(
                     val manifest = loadOrDiscoverManifest()
                     val targetVersion = manifest.bundleVersion
 
-                    if (!forceReextract && isStampUpToDate(targetVersion, manifest.entries)) {
+                    if (trustStamp && isStampUpToDate(targetVersion, manifest.entries)) {
                         val readyState = buildReadyState(
                             extractedCount = manifest.entries.size,
                             totalCount = manifest.entries.size,
