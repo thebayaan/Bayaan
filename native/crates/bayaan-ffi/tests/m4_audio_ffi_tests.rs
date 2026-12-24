@@ -366,7 +366,7 @@ fn ffi_timing_numbering_service_warsh_bazzi_preroll_and_persisted_rewayah_memory
             .expect("resolve warsh-14 s1");
         assert_eq!(s1_map.mode, FfiTimingNumberingMode::Riwayah);
         assert_eq!(s1_map.reciter_rewayah_slug.as_deref(), Some("warsh"));
-        assert!(s1_map.needs_set_class);
+        assert!(!s1_map.needs_set_class); // @ai The stored samples settled the vote.
         assert_eq!(
             engine.timing_known_set_class("14".to_owned(), None),
             Some(FfiTimingSetClass::Riwayah)

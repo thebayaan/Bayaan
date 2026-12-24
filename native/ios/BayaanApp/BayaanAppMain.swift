@@ -73,6 +73,8 @@ private final class HydrationLifecycleBox: @unchecked Sendable {
 @MainActor
 @Observable
 final class BayaanAppCoordinator {
+    static let shared = BayaanAppCoordinator()
+
     struct LiveRuntime {
         let rustEngine: UniFfiBayaanEngine
         var engine: any BayaanCoreModels.BayaanEngineProtocol { rustEngine }
@@ -182,6 +184,7 @@ final class BayaanAppCoordinator {
         hasScheduledInitialActiveSync = false
         upgradeCoordinator.cancel()
         runtime?.widgetSyncBridge.stopObserving()
+        runtime?.networkMonitor.stop()
 
         let bootstrap = AssetBootstrapManager()
 
@@ -342,20 +345,30 @@ final class BayaanAppCoordinator {
         )
         let carController = BayaanCarSnapshotController(engine: resolvedRustEngine, player: player)
         BayaanCarSnapshotController.shared = carController
+        let catalogSyncService = CatalogSyncService(engine: resolvedRustEngine)
         let networkMonitor = NetworkStatusMonitor(
             engine: resolvedRustEngine,
             autoStart: false,
-            onReconnectRetry: { [weak widgetSyncBridge, weak carController] in
+            onReconnectRetry: { [weak widgetSyncBridge, weak carController, weak catalogSyncService] in
                 widgetSyncBridge?.scheduleSync(delayMilliseconds: 300)
                 carController?.scheduleRefresh(delayMilliseconds: 600)
+                catalogSyncService?.scheduleReconnectSync()
             }
         )
+        catalogSyncService.onApiHealthChange = { [weak networkMonitor] isDisrupted, usingCache in
+            guard let networkMonitor else { return }
+            if !isDisrupted {
+                networkMonitor.markApiHealthy()
+            } else if networkMonitor.isOnline {
+                // Offline has its own message, which the backend one must not replace.
+                networkMonitor.markApiDisrupted(usingStaleCache: usingCache)
+            }
+        }
 
         // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`):
         // Inspects `UIApplication.shared.applicationState` on mount so headless CarPlay
         // background launches suppress initial `app_opened` until first foreground `.active`.
         let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(settingsStore: store)
-        let catalogSyncService = CatalogSyncService(engine: resolvedRustEngine)
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)
 
         let liveRuntime = LiveRuntime(
@@ -380,9 +393,12 @@ final class BayaanAppCoordinator {
         )
         self.runtime = liveRuntime
 
-        // A widget or Control Center intent can launch the app in the background with no scene, where
-        // `BayaanRootView.onAppear` never runs, so commands are observed from here. This also drains
-        // commands queued before now, such as during the legacy RN migration.
+        // A widget, Siri or Control Center intent can launch the app in the background with no scene,
+        // where `BayaanRootView.onAppear` never runs. The session comes first: a Play command needs a
+        // queue, and a snapshot written without it would lose the paused track. `startObserving` also
+        // drains commands queued before now, such as during the legacy RN migration.
+        AdhkarPlaybackCoordinator.shared.bindGlobalPlayer(player, engine: resolvedRustEngine)
+        player.restorePersistedSessionIfNeeded()
         widgetSyncBridge.startObserving()
 
         #if os(iOS)
@@ -394,15 +410,12 @@ final class BayaanAppCoordinator {
         BayaanAppDelegate.onWidgetBackgroundRefresh = { [weak self] in
             guard let activeRuntime = self?.runtime else { return }
             activeRuntime.widgetSyncBridge.drainPendingTasbeeh()
-            activeRuntime.player.restorePersistedSessionIfNeeded()
             _ = activeRuntime.widgetSyncBridge.syncSnapshots(changedKinds: nil, reloadAll: true)
             _ = activeRuntime.carController.refreshSnapshot(forceNotify: false)
         }
         BayaanAppDelegate.onWidgetBackgroundRefreshAsync = { [weak self] in
             guard let activeRuntime = self?.runtime else { return }
             _ = await activeRuntime.widgetSyncBridge.drainPendingTasbeehAsync()
-            // Without a window nothing else restores it, and the snapshot would lose the paused track.
-            activeRuntime.player.restorePersistedSessionIfNeeded()
             _ = await activeRuntime.widgetSyncBridge.syncSnapshotsAsync(changedKinds: nil, reloadAll: true)
             _ = await activeRuntime.carController.refreshSnapshotAsync(forceNotify: false)
         }
@@ -419,12 +432,7 @@ final class BayaanAppCoordinator {
                     collectionStore.runUploadOrphanCheckIfDue()
                 }
             }
-            guard let downloadExecutor else { return }
-            await Self.runDownloadOrphanSweep(
-                engine: resolvedRustEngine,
-                downloadExecutor: downloadExecutor,
-                bundledAssetsDir: bundledAssetsDirPath
-            )
+            _ = try? await downloadExecutor?.runOrphanSweepAsync(bundledAssetsDir: bundledAssetsDirPath)
         }
 
         // 8. Pick up any pending iOS ShareExtension handoffs staged while app was closed (M7 B4).
@@ -532,6 +540,7 @@ final class BayaanAppCoordinator {
             isHydrated = true
             _ = try? rustEngine.applyReciterMerges()
             runtime?.catalogSyncService.scheduleLaunchSync()
+            runtime?.carController.scheduleVocabularyDonation()
             return
         }
         let token = UniFfiBayaanEngine.makeCancellationToken()
@@ -560,10 +569,9 @@ final class BayaanAppCoordinator {
             runtime.settingsStore.refreshFromEngine()
             runtime.collectionStore.refreshFromEngine()
             runtime.analyticsCoordinator.syncConsentToSDK()
-            // Any launch without a window gets here, and this sync overwrites the last snapshot.
-            runtime.player.restorePersistedSessionIfNeeded()
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 450)
             runtime.carController.scheduleRefresh(delayMilliseconds: 600)
+            runtime.carController.scheduleVocabularyDonation()
             runtime.catalogSyncService.scheduleLaunchSync()
 
         case let .audioTransition(transition):
@@ -585,6 +593,7 @@ final class BayaanAppCoordinator {
             let domainSet = Set(domains)
             if domainSet.contains(.settings) || domainSet.contains(.analytics) {
                 runtime.settingsStore.refreshIfNeeded(domains: domainSet)
+                AdhkarLayoutSettingsStore.shared.refreshQuranStyle(engine: runtime.rustEngine)
                 runtime.analyticsCoordinator.syncConsentToSDK()
             }
             let collectionDomains: Set<UserDataDomain> = [
@@ -603,13 +612,22 @@ final class BayaanAppCoordinator {
             if domainSet.contains(.recitationLog) {
                 runtime.hifzController.refreshRecitationHistory()
             }
+            if domainSet.contains(.favoriteReciters) || domainSet.contains(.playlists) {
+                runtime.carController.scheduleVocabularyDonation()
+            }
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
-            runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            // Playback saves its position every few seconds.
+            if domainSet == [.recentlyPlayed] {
+                runtime.carController.recentlyPlayedDidChange()
+            } else {
+                runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            }
 
         case .catalogUpdated:
             hydrationRevision &+= 1
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 500)
             runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            runtime.carController.scheduleVocabularyDonation()
 
         case .migrationProgress, .memoryPressureHandled:
             break
@@ -785,36 +803,6 @@ final class BayaanAppCoordinator {
             || practice == .loading || practice == .listening || practice == .paused
     }
 
-    nonisolated private static func runDownloadOrphanSweep(
-        engine: UniFfiBayaanEngine,
-        downloadExecutor: BayaanDownloadExecutor,
-        bundledAssetsDir: String?
-    ) async {
-        let fm = FileManager.default
-        guard let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first?.path else {
-            return
-        }
-        let cachesDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.path
-        guard let plan = try? engine.downloadPlanOrphanSweepWithBundledAssets(
-            docsDir: docsDir,
-            cachesDir: cachesDir,
-            bundledAssetsDir: bundledAssetsDir
-        ) else {
-            return
-        }
-        // Rust lists no temporary file while a background transfer is unfinished. Asked again here for
-        // one that started while the plan was being made. Fonts do not use the background session.
-        let mayHaveLiveTransfer = await MainActor.run {
-            downloadExecutor.tasks.values.contains { $0.kind != .qcfFont && !$0.state.isTerminal }
-        }
-        for path in plan.pathsToDelete {
-            if mayHaveLiveTransfer, (path as NSString).lastPathComponent.hasPrefix("CFNetworkDownload_") {
-                continue
-            }
-            try? fm.removeItem(atPath: path)
-        }
-    }
-
     func configureAudioSession() {
         runtime?.audioSessionCoordinator.apply(mode: .playback)
     }
@@ -822,87 +810,9 @@ final class BayaanAppCoordinator {
     func makeScreenSlots(for runtime: LiveRuntime) -> BayaanScreenSlots {
         let controller = runtime.hifzController
         let currentEngine = runtime.rustEngine
-        let store = runtime.settingsStore
         return BayaanScreenSlots(
             hifzView: {
                 AnyView(HifzRecitationView(controller: controller, engine: currentEngine))
-            },
-            shareCardView: { verseKey in
-                let isArabic = store.language == .ar
-                let surahMeta = try? currentEngine.surah(number: verseKey.surah)
-                let surahNumLabel = isArabic
-                    ? currentEngine.formatNumber(Int64(verseKey.surah))
-                    : "\(verseKey.surah)"
-                let ayahNumLabel = isArabic
-                    ? currentEngine.formatNumber(Int64(verseKey.ayah))
-                    : "\(verseKey.ayah)"
-                let surahName: String = {
-                    if let meta = surahMeta {
-                        let preferred = isArabic ? meta.nameArabic : meta.name
-                        if !preferred.isEmpty { return preferred }
-                        if !meta.name.isEmpty { return meta.name }
-                    }
-                    return isArabic ? "سورة \(surahNumLabel)" : "Surah \(verseKey.surah)"
-                }()
-                let arabicFromRust = (try? currentEngine.verseShareText(
-                    rewayah: store.rewayah,
-                    verseKey: verseKey
-                )) ?? (try? currentEngine.verseArabicText(
-                    rewayah: store.rewayah,
-                    verseKey: verseKey
-                )) ?? ""
-                let arabicText: String
-                if !arabicFromRust.isEmpty {
-                    arabicText = arabicFromRust
-                } else if store.rewayah == .hafs {
-                    let words = currentEngine.wbwForVerse(verseKey: verseKey, language: store.language)
-                    arabicText = words.map(\.textUthmani).joined(separator: " ")
-                } else {
-                    // The word-by-word rows hold Hafs text only.
-                    arabicText = ""
-                }
-                let entry = StudioVerseEntryModel(
-                    surahNumber: verseKey.surah,
-                    verseKey: verseKey.keyString,
-                    text: arabicText.isEmpty ? "\(surahName) (\(verseKey.keyString))" : arabicText,
-                    basmallahText: nil
-                )
-                let selectedTranslation: String? = {
-                    let activeIds = store.activeTranslationIds.filter { !$0.isEmpty }
-                    if !activeIds.isEmpty,
-                       let fetched = try? currentEngine.fetchVerseTranslations(
-                           surah: verseKey.surah,
-                           ayah: verseKey.ayah,
-                           editionIds: [activeIds[0]]
-                       ),
-                       let firstText = fetched.first?.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !firstText.isEmpty
-                    {
-                        return firstText
-                    }
-                    return nil
-                }()
-                let singleRef = "\(surahName) \(surahNumLabel):\(ayahNumLabel)"
-                let fontFilename = currentEngine.studioFontFilenameForRewayah(
-                    rewayah: store.rewayah,
-                    script: store.mushafScript
-                )
-                return AnyView(
-                    ShareCardSheetView(
-                        engine: currentEngine,
-                        input: StudioShareCardInput(
-                            verses: [entry],
-                            rewayah: store.rewayah,
-                            translation: selectedTranslation,
-                            verseRefText: singleRef,
-                            linkRefText: singleRef,
-                            anchorKey: verseKey.keyString,
-                            linkSurah: verseKey.surah,
-                            linkAyah: verseKey.ayah,
-                            digitalKhattFontFilename: fontFilename
-                        )
-                    )
-                )
             }
         )
     }
@@ -977,7 +887,7 @@ struct BayaanApp: App {
     @UIApplicationDelegateAdaptor(BayaanAppDelegate.self) private var appDelegate
     #endif
     @Environment(\.scenePhase) private var scenePhase
-    @State private var coordinator = BayaanAppCoordinator()
+    @State private var coordinator = BayaanAppCoordinator.shared
 
     var body: some Scene {
         WindowGroup {

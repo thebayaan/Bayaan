@@ -574,7 +574,12 @@ public struct HifzUiState: Sendable {
     public var temporaryPractice: Bool = false
     public var words: [HifzWordState] = []
     public var revealedThrough: HifzRevealedThrough? = nil
+    /// Marks on single words. The words of an ayah left out whole are not here: see `skippedAyahFlags`.
     public var activeMarks: [HifzWordMark] = []
+    /// Ayat left out whole in the active/last take, without the ones the reader dismissed.
+    public var skippedAyahFlags: [RecitationShownFlagModel] = []
+    /// Every ayah left out whole, dismissed or not: none of its missed words is a mistake of its own.
+    public var skippedAyat: Set<VerseKey> = []
     public var isSpeechActive: Bool = false
     public var micLevel: Float = 0
     public var waveformBars: [Float] = Array(repeating: 0, count: HifzUiState.waveformBarCount)
@@ -584,7 +589,12 @@ public struct HifzUiState: Sendable {
     public var lastTakeId: String? = nil
     public var judgeStats: HifzJudgeStats = HifzJudgeStats()
     public var statusText: String = "Tap microphone to recite"
-    public var errorMessage: String?
+    public var errorMessage: String? = nil {
+        didSet { isPermissionError = false }
+    }
+    /// `errorMessage` says that microphone access is off, which only Settings can change. Set it after
+    /// the message.
+    public var isPermissionError: Bool = false
     public var showModelDownloadSheet: Bool = false
     public var showSummarySheet: Bool = false
     public var isJudgeEnabled: Bool = false
@@ -823,6 +833,9 @@ public final class IosRecitationController {
     public nonisolated static let defaultIdleUnloadSeconds: TimeInterval = 300.0
     public nonisolated static let watchdogPollNs: UInt64 = 1_000_000_000
     public nonisolated static let identifyTimeoutMs: UInt64 = 20_000
+    /// The search's own timer alone ends it: Rust counts the audio heard, which would cut short the
+    /// fresh `identifyTimeoutMs` given after a pause.
+    nonisolated static let identifyEngineTimeoutMs = UInt64.max
     public nonisolated static let practiceTimeoutMs: UInt64 = 25_000
     public nonisolated static let practiceMaxMs: UInt64 = 180_000
     public nonisolated static let practiceCompleteGraceMs: UInt64 = 1_200
@@ -869,16 +882,23 @@ public final class IosRecitationController {
     private var sessionStartedAtMs: Int64 = 0
     private var sessionMonotonicStartNs: UInt64 = 0
     public private(set) var recordedPeeks: [RecitationTakePeekModel] = []
-    private var dismissedMarkIds: Set<String> = []
+    /// Flags the reader read correctly, in this take or an earlier one, by key.
+    private var dismissedFlagKeys: Set<String> = []
     private var liveDismissedMarks: [RecitationMistakeSelection] = []
     private var isStoppingFollowAlong: Bool = false
     private var isStoppingIdentify: Bool = false
     private var isStoppingPractice: Bool = false
+    private var stopWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Bayaan's own audio that the current start paused.
+    private var audioPausedForStart: PausedAudio?
+    private var modelDownloadRevision: UInt64 = 0
     private var checkMistakesForTake: Bool = true
     private var hapticNotifiedMarkIds: Set<String> = []
     private var watchdogTask: Task<Void, Never>?
     private var practiceGraceTask: Task<Void, Never>?
     private var identifyTimeoutTask: Task<Void, Never>?
+    /// How long Which Ayah listens without a match; shorter in tests.
+    var identifyListenLimitMs: UInt64 = IosRecitationController.identifyTimeoutMs
     private var practiceMaxTask: Task<Void, Never>?
     private var isMushafOnScreen: Bool = false
     /// Changes when a start that waits for a model download is no longer wanted.
@@ -1057,17 +1077,9 @@ public final class IosRecitationController {
         if let capErr = error as? HifzAudioCaptureError {
             switch capErr {
             case .permissionDenied:
-                return RecitationL10n.identifyErrorMessage(
-                    .permission,
-                    engine: appEngine,
-                    language: activeLanguage
-                )
+                return text(of: .micOff)
             case .invalidHardwareFormat, .converterUnavailable, .engineStartFailed:
-                return localized(
-                    "reader:recitation.errorMicSilent",
-                    en: "The microphone stopped. Tap the mic to start again.",
-                    ar: "توقف الميكروفون. اضغط على الميكروفون للبدء من جديد."
-                )
+                return text(of: .micSilent)
             }
         }
         return RecitationL10n.identifyErrorMessage(
@@ -1075,6 +1087,10 @@ public final class IosRecitationController {
             engine: appEngine,
             language: activeLanguage
         )
+    }
+
+    private func text(of notice: HifzReaderNotice) -> String {
+        localized(notice.key, en: notice.en, ar: notice.ar)
     }
 
     private func localizedModelDownloadErrorMessage(_ error: Error) -> String {
@@ -1127,11 +1143,10 @@ public final class IosRecitationController {
         uiState.passageTitle = title
         uiState.hideText = resolvedHide
         uiState.activeTakeChecksMistakes = uiState.checkMistakesEnabled
-        checkMistakesForTake = uiState.checkMistakesEnabled
         uiState.words = initialWords
         uiState.isLocked = true
         uiState.revealedThrough = nil
-        uiState.activeMarks = []
+        clearMarks()
         uiState.summary = HifzSessionSummary(totalWords: passageWords.count)
         uiState.activeBanner = nil
         uiState.errorMessage = nil
@@ -1141,10 +1156,7 @@ public final class IosRecitationController {
             en: "Tap microphone to recite",
             ar: "اضغط على الميكروفون للتلاوة"
         )
-        dismissedMarkIds.removeAll()
-        liveDismissedMarks.removeAll()
-        hapticNotifiedMarkIds.removeAll()
-        recordedPeeks.removeAll()
+        resetTakeRecord()
     }
 
     /// Prepares whole-Quran Free-Recitation follow-along matching `origin/develop`
@@ -1179,11 +1191,10 @@ public final class IosRecitationController {
         uiState.passageTitle = title
         uiState.hideText = resolvedHide
         uiState.activeTakeChecksMistakes = uiState.checkMistakesEnabled
-        checkMistakesForTake = uiState.checkMistakesEnabled
         uiState.words = []
         uiState.isLocked = false
         uiState.revealedThrough = nil
-        uiState.activeMarks = []
+        clearMarks()
         uiState.summary = HifzSessionSummary(totalWords: 0)
         uiState.activeBanner = nil
         uiState.errorMessage = nil
@@ -1194,7 +1205,16 @@ public final class IosRecitationController {
             en: "Finding your place…",
             ar: "جارٍ تحديد موضعك…"
         )
-        dismissedMarkIds.removeAll()
+        resetTakeRecord()
+    }
+
+    /// Forgets what the last take recorded. A take that is still ending keeps it until it is saved, and
+    /// the start waits for that and clears it (`bootFollowAlongSession`).
+    private func resetTakeRecord() {
+        guard !isStoppingFollowAlong else { return }
+        checkMistakesForTake = uiState.checkMistakesEnabled
+        // No take is saved yet: a mark dismissed from now on is not one of the last take's.
+        uiState.lastTakeId = nil
         liveDismissedMarks.removeAll()
         hapticNotifiedMarkIds.removeAll()
         recordedPeeks.removeAll()
@@ -1238,17 +1258,16 @@ public final class IosRecitationController {
 
         activeBootTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            self.pauseAudioForStart()
             if !self.audioCapture.hasPermission() {
                 let granted = await self.audioCapture.requestPermission()
                 guard self.bootGeneration == myGen, !Task.isCancelled else { return }
                 guard granted else {
+                    self.resumeAudioAfterFailedStart()
                     self.uiState.phase = .error
                     self.uiState.lifecycleState = .error
-                    self.uiState.errorMessage = RecitationL10n.identifyErrorMessage(
-                        .permission,
-                        engine: self.appEngine,
-                        language: self.activeLanguage
-                    )
+                    self.uiState.errorMessage = self.text(of: .micOff)
+                    self.uiState.isPermissionError = true
                     return
                 }
             }
@@ -1258,6 +1277,8 @@ public final class IosRecitationController {
     }
 
     private func bootFollowAlongSession(generation myGen: UInt64) async {
+        guard bootGeneration == myGen, !Task.isCancelled else { return }
+        await waitForStopInProgress()
         guard bootGeneration == myGen, !Task.isCancelled else { return }
 
         // Supersede any competing Identify/Practice/Follow-Along take cleanly without invalidating `myGen`
@@ -1288,6 +1309,7 @@ public final class IosRecitationController {
         let loadResult = await ensureOfflineModelsLoadedIntoEngine(loadJudge: checkMistakes)
         guard bootGeneration == myGen, !Task.isCancelled else { return }
         guard loadResult.ready else {
+            resumeAudioAfterFailedStart()
             uiState.phase = .error
             uiState.lifecycleState = .error
             uiState.errorMessage = localizedModelLoadErrorMessage(detail: loadResult.errorDetail)
@@ -1368,6 +1390,7 @@ public final class IosRecitationController {
 
         guard startedOk else {
             Self.logger.error("Follow-along session start returned empty word snapshot.")
+            resumeAudioAfterFailedStart()
             uiState.phase = .error
             uiState.lifecycleState = .error
             uiState.errorMessage = RecitationL10n.identifyErrorMessage(
@@ -1380,6 +1403,10 @@ public final class IosRecitationController {
 
         let initialRevealed = engine.revealedThrough()
         uiState.isLocked = startedLocked
+        uiState.summary = HifzSessionSummary(totalWords: initialSnapshot.count)
+        uiState.lastTakeId = nil
+        liveDismissedMarks.removeAll()
+        clearMarks()
         if startedLocked {
             let sanitizedInitial = suppressPreLockCurrentIfNeeded(initialSnapshot, revealedThrough: initialRevealed)
             uiState.words = mergeWordStates(current: uiState.words, updates: sanitizedInitial)
@@ -1387,12 +1414,11 @@ public final class IosRecitationController {
             uiState.words = []
         }
         uiState.revealedThrough = initialRevealed
-        uiState.activeMarks = checkMistakes ? engine.activeMarks() : []
         uiState.isJudgeEnabled = judgeLoaded
         recordedPeeks.removeAll()
-        dismissedMarkIds.removeAll()
-        liveDismissedMarks.removeAll()
+        dismissedFlagKeys = Set((try? recitationLog?.listDismissedRecitationFlags()) ?? [])
         hapticNotifiedMarkIds.removeAll()
+        publishMarks(engine.activeMarks())
 
         // Lock Hierarchy Invariant (`FFI_SPEC.md` §1.4 Rule 7):
         // Call `setMicActive(true)` strictly outside any `FfiHifzEngine` call.
@@ -1444,6 +1470,9 @@ public final class IosRecitationController {
             uiState.phase = .error
             uiState.lifecycleState = .error
             uiState.errorMessage = localizedAudioCaptureErrorMessage(error)
+            if case .permissionDenied? = error as? HifzAudioCaptureError {
+                uiState.isPermissionError = true
+            }
         }
     }
 
@@ -1481,7 +1510,10 @@ public final class IosRecitationController {
     }
 
     private func finishFollowAlongStopAsync(reason: HifzStopReason) async {
-        defer { isStoppingFollowAlong = false }
+        defer {
+            isStoppingFollowAlong = false
+            resumeStopWaiters()
+        }
 
         let engineRef = engine
         let inferenceRef = inference
@@ -1490,12 +1522,24 @@ public final class IosRecitationController {
         let stopNowMs = captureState.elapsedSessionMs()
         let takeWordsRef = takeWords
         let shouldSettleJudges = checkMistakesForTake && reason.triggersSummary && uiState.isJudgeEnabled
+        let endsWithoutSummary = !reason.triggersSummary
 
         // 1. Drain final ~320–450 ms of speech (`drain_tail_windows`) and call `finishSessionLe()`
         //    serially after queued PCM chunks so final-word suspects are emitted BEFORE failing open!
-        let (tailDiff, finalDiff): (HifzStepDiffLe?, HifzStepDiffLe) =
+        //    A take without a summary shows what already waits for its check, and nothing this flush adds.
+        let (waitingDiff, shownMistakes, tailDiff, finalDiff): (
+            HifzStepDiffLe?, HifzShownMistakes?, HifzStepDiffLe?, HifzStepDiffLe
+        ) =
             await withCheckedContinuation { continuation in
                 pipelineQueue.async {
+                    var waiting: HifzStepDiffLe? = nil
+                    var shown: HifzShownMistakes? = nil
+                    if endsWithoutSummary {
+                        let diff = engineRef.failOpenAllPendingJudgesLe()
+                        takeWordsRef.note(diff.wordUpdates)
+                        shown = HifzShownMistakes(marks: engineRef.activeMarks())
+                        waiting = diff
+                    }
                     var tDiff: HifzStepDiffLe? = nil
                     let tail = engineRef.drainTailWindows()
                     if tail.windowCount > 0,
@@ -1511,14 +1555,21 @@ public final class IosRecitationController {
                             nowMs: stopNowMs
                         )
                     }
-                    let finished = engineRef.finishSessionLe()
+                    var finished = engineRef.finishSessionLe()
+                    if let shown {
+                        tDiff = tDiff.map(shown.diff)
+                        finished = shown.diff(finished)
+                    }
                     takeWordsRef.note((tDiff?.wordUpdates ?? []) + finished.wordUpdates)
                     stateBox.setLockedAnchor(nil)
                     stateBox.clearActiveEngineSession()
-                    continuation.resume(returning: (tDiff, finished))
+                    continuation.resume(returning: (waiting, shown, tDiff, finished))
                 }
             }
 
+        if let waitingDiff {
+            applyDiff(waitingDiff, emitHaptics: false)
+        }
         if let tailDiff {
             applyDiff(tailDiff, emitHaptics: false)
         }
@@ -1554,9 +1605,19 @@ public final class IosRecitationController {
         let (pendingDiff, finalMarks, finalDismissed, finalStats): (HifzStepDiffLe, [HifzWordMark], [HifzMistakeEntry], HifzJudgeStats) =
             await withCheckedContinuation { continuation in
                 pipelineQueue.async {
-                    let pending = engineRef.failOpenAllPendingJudgesLe()
-                    takeWordsRef.note(pending.wordUpdates + engineRef.followSnapshot())
-                    let marks = engineRef.activeMarks()
+                    let pending: HifzStepDiffLe
+                    var lastWords = engineRef.followSnapshot()
+                    var marks = engineRef.activeMarks()
+                    if let shownMistakes {
+                        pending = HifzStepDiffLe()
+                        lastWords = shownMistakes.words(lastWords)
+                        marks = shownMistakes.marks(marks)
+                    } else {
+                        pending = engineRef.failOpenAllPendingJudgesLe()
+                        lastWords = pending.wordUpdates + engineRef.followSnapshot()
+                        marks = engineRef.activeMarks()
+                    }
+                    takeWordsRef.note(lastWords)
                     let dismissed = engineRef.dismissedMistakes()
                     let stats = engineRef.judgeStats()
                     continuation.resume(returning: (pending, marks, dismissed, stats))
@@ -1570,10 +1631,12 @@ public final class IosRecitationController {
             }
         }
 
-        applyDiff(pendingDiff, emitHaptics: false)
+        if shownMistakes == nil {
+            applyDiff(pendingDiff, emitHaptics: false)
+        }
         let authoritativeSummary = pendingDiff.summary.totalWords > 0 ? pendingDiff.summary : finalDiff.summary
         uiState.summary = authoritativeSummary
-        uiState.activeMarks = checkMistakesForTake ? filterDismissedMarks(finalMarks) : []
+        publishMarks(finalMarks)
         uiState.judgeStats = finalStats
         uiState.isSpeechActive = false
         uiState.micLevel = 0
@@ -1606,6 +1669,9 @@ public final class IosRecitationController {
         let hasContent = !summaryPayload.ayat.isEmpty || !summaryPayload.marks.isEmpty || !summaryPayload.flags.isEmpty
         if checkMistakesForTake && reason.triggersSummary && hasContent {
             uiState.showSummarySheet = true
+        }
+        if let notice = HifzReaderNotice.afterStop(reason) {
+            uiState.errorMessage = text(of: notice)
         }
     }
 
@@ -1758,67 +1824,110 @@ public final class IosRecitationController {
         }
     }
 
-    /// Dismisses a word mark ("I read it correctly"):
-    /// 1. Removes immediately from live UI marks & word state.
-    /// 2. Dismisses inside Rust `FfiHifzEngine` during an active take.
-    /// 3. Persists dismissal in Rust `RecitationLog` v4 (`PRIMARY KEY (take_id, surah, ayah, word, added)`)
-    ///    with exact `added: (mark.kind == .added)`!
+    /// Dismisses a word mark ("I read it correctly"), as `dismissRecitationMark` in
+    /// `services/recitation/RecitationTrackingService.ts`.
+    /// 1. Removes the mark from the page and the word state; the word stays unmarked for the take.
+    /// 2. Dismisses it inside the Rust engine while the follow-along take is live.
+    /// 3. A running take saves the dismissal with itself. After it, the saved take's row is rewritten
+    ///    (`PRIMARY KEY (take_id, surah, ayah, word, added)`, `added: (mark.kind == .added)`).
     public func dismissRecitationMark(_ mark: RecitationMistakeSelection) {
-        dismissedMarkIds.insert(mark.id)
-        let alreadyRecorded = liveDismissedMarks.contains {
-            $0.surah == mark.surah
-                && $0.ayah == mark.ayah
-                && $0.wordPosition == mark.wordPosition
-                && $0.isAddedMark == mark.isAddedMark
+        let isTakeRunning = activeMode == .followAlong || isStoppingFollowAlong
+        // A mark that names a take other than the one on the page (a take in the history, or the last
+        // one while a new one runs) only rewrites that take.
+        if let savedTakeId = mark.takeId, isTakeRunning || savedTakeId != uiState.summaryPayload?.id {
+            removeFromSummary(mark, takeId: savedTakeId)
+            saveDismissal(of: mark, takeId: savedTakeId)
+            return
         }
-        if !alreadyRecorded {
+        if !isMarkDismissed(
+            surah: mark.surah, ayah: mark.ayah, wordPosition: mark.wordPosition, added: mark.isAddedMark
+        ) {
             liveDismissedMarks.append(mark)
         }
         uiState.activeMarks.removeAll {
             $0.surah == mark.surah
                 && $0.ayah == mark.ayah
                 && $0.wordPosition1Based == mark.wordPosition
-                && $0.kind == mark.kind
+                && ($0.kind == .added) == mark.isAddedMark
         }
 
-        if let wordIdx = mark.wordIndex ?? uiState.words.first(where: {
-            $0.surah == mark.surah && $0.ayah == mark.ayah && $0.wordPosition1Based == mark.wordPosition
-        })?.index {
+        // The engine holds the follow-along take only until another session starts, and a take that
+        // has ended only loses this one mark.
+        if activeMode == .followAlong,
+           let wordIdx = mark.wordIndex ?? uiState.words.first(where: {
+               $0.surah == mark.surah && $0.ayah == mark.ayah && $0.wordPosition1Based == mark.wordPosition
+           })?.index {
             let diff = engine.dismissMistake(wordIndex: UInt32(wordIdx), added: mark.isAddedMark)
             applyDiff(diff, emitHaptics: false)
-            uiState.activeMarks = filterDismissedMarks(engine.activeMarks())
+            publishMarks(engine.activeMarks())
         }
+        uiState.words = unmarked(uiState.words)
+        if isTakeRunning { return }
 
         if let payload = uiState.summaryPayload {
-            let remainingMarks = payload.marks.filter {
-                !($0.surah == mark.surah
-                    && $0.ayah == mark.ayah
-                    && $0.wordPosition1Based == mark.wordPosition
-                    && $0.kind == mark.kind)
-            }
-            uiState.summaryPayload = RecitationSummaryPayload(
-                id: payload.id,
-                ayat: payload.ayat,
-                marks: remainingMarks,
-                flags: payload.flags,
-                totalWords: payload.totalWords,
-                correctWords: payload.correctWords,
-                peeks: payload.peeks,
-                accuracyPercent: payload.accuracyPercent,
-                stopReason: payload.stopReason
-            )
+            removeFromSummary(mark, takeId: payload.id)
         }
+        if let takeId = mark.takeId ?? uiState.lastTakeId {
+            saveDismissal(of: mark, takeId: takeId)
+        }
+    }
 
-        if let takeId = mark.takeId ?? uiState.lastTakeId,
-           let log = recitationLog {
-            _ = try? log.dismissRecitationWord(
-                takeId: takeId,
-                surah: mark.surah,
-                ayah: mark.ayah,
-                word: mark.wordPosition,
-                added: mark.isAddedMark
-            )
-            refreshRecitationHistory()
+    /// Takes the mark's row out of the summary, when the summary is the one of `takeId`.
+    private func removeFromSummary(_ mark: RecitationMistakeSelection, takeId: String) {
+        guard let payload = uiState.summaryPayload, payload.id == takeId else { return }
+        let remainingMarks = payload.marks.filter {
+            !($0.surah == mark.surah
+                && $0.ayah == mark.ayah
+                && $0.wordPosition1Based == mark.wordPosition
+                && ($0.kind == .added) == mark.isAddedMark)
+        }
+        uiState.summaryPayload = RecitationSummaryPayload(
+            id: payload.id,
+            ayat: payload.ayat,
+            marks: remainingMarks,
+            flags: payload.flags,
+            totalWords: payload.totalWords,
+            correctWords: payload.correctWords,
+            peeks: payload.peeks,
+            accuracyPercent: payload.accuracyPercent,
+            stopReason: payload.stopReason
+        )
+    }
+
+    private func saveDismissal(of mark: RecitationMistakeSelection, takeId: String) {
+        guard let log = recitationLog else { return }
+        _ = try? log.dismissRecitationWord(
+            takeId: takeId,
+            surah: mark.surah,
+            ayah: mark.ayah,
+            word: mark.wordPosition,
+            added: mark.isAddedMark
+        )
+        refreshRecitationHistory()
+    }
+
+    /// Whether the reader read this word correctly in this take. It then stays unmarked, whatever kind
+    /// of mistake the engine hears there next (`noteV1Message` in `services/recitation/v1/session.ts`).
+    private func isMarkDismissed(surah: UInt16, ayah: UInt16, wordPosition: UInt16, added: Bool) -> Bool {
+        liveDismissedMarks.contains {
+            $0.surah == surah && $0.ayah == ayah && $0.wordPosition == wordPosition && $0.isAddedMark == added
+        }
+    }
+
+    /// Word state without the red of a word the reader read correctly, or of an ayah left out whole:
+    /// one flag on the ayah stands for those words.
+    private func unmarked(_ words: [HifzWordState]) -> [HifzWordState] {
+        guard !liveDismissedMarks.isEmpty || !uiState.skippedAyat.isEmpty else { return words }
+        return words.map { word -> HifzWordState in
+            guard word.status == .mistake || word.status == .skipped else { return word }
+            let isLeftOut = word.status == .skipped
+                && uiState.skippedAyat.contains(VerseKey(surah: word.surah, ayah: word.ayah))
+            guard isLeftOut || isMarkDismissed(
+                surah: word.surah, ayah: word.ayah, wordPosition: word.wordPosition1Based, added: false
+            ) else { return word }
+            var plain = word
+            plain.status = .revealed
+            return plain
         }
     }
 
@@ -1840,6 +1949,8 @@ public final class IosRecitationController {
     /// Dismisses a structural/word flag ("I read it correctly") in Rust `RecitationLog` v4.
     public func dismissShownFlag(_ flag: RecitationShownFlagModel) {
         try? recitationLog?.dismissRecitationFlag(flag)
+        dismissedFlagKeys.insert(flag.key)
+        uiState.skippedAyahFlags.removeAll { $0.key == flag.key }
         if let payload = uiState.summaryPayload {
             uiState.summaryPayload = RecitationSummaryPayload(
                 id: payload.id,
@@ -1860,7 +1971,7 @@ public final class IosRecitationController {
         let diff = engine.feedRecognizedText(arabicText)
         takeWords.note(diff.wordUpdates)
         applyDiff(diff, emitHaptics: true)
-        uiState.activeMarks = checkMistakesForTake ? filterDismissedMarks(engine.activeMarks()) : []
+        publishMarks(engine.activeMarks())
         uiState.revealedThrough = engine.revealedThrough()
     }
 
@@ -1911,6 +2022,9 @@ public final class IosRecitationController {
         onSuccess: (@MainActor () -> Void)? = nil
     ) {
         let myRevision = autoStartRevision
+        modelDownloadRevision &+= 1
+        let myDownload = modelDownloadRevision
+        uiState.errorMessage = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.uiState.phase = .downloading
@@ -1930,6 +2044,14 @@ public final class IosRecitationController {
                     self.startRecitation()
                 }
             case let .failure(error):
+                // A download asked for since then answers for itself.
+                guard self.modelDownloadRevision == myDownload else { return }
+                guard !TilawaDownloadError.isCancellation(error) else {
+                    if self.uiState.phase == .downloading {
+                        self.uiState.phase = .idle
+                    }
+                    return
+                }
                 self.uiState.phase = .error
                 self.uiState.errorMessage = self.localizedModelDownloadErrorMessage(error)
             }
@@ -1979,11 +2101,81 @@ public final class IosRecitationController {
         case .practice:
             await stopPracticeInternal(reason: reason)
         case .none:
+            await waitForStopInProgress()
+            guard activeMode == .none else { break }
             audioCapture.stopCapture()
             captureState.setMode(.none, isHeld: false)
             _ = secondLookQueue.deactivate()
         }
         await drainWorkerQueuesAsync()
+    }
+
+    /// Waits for a session that is still ending, so that it cannot close the microphone or overwrite the
+    /// state of the next one (`services/recitation/sessionRunner.ts::settle`).
+    private func waitForStopInProgress() async {
+        while isStoppingFollowAlong || isStoppingIdentify || isStoppingPractice {
+            await withCheckedContinuation { stopWaiters.append($0) }
+        }
+    }
+
+    private func resumeStopWaiters() {
+        let waiters = stopWaiters
+        stopWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
+    private struct PausedAudio {
+        let source: AudioSourceKind
+        let trackId: String?
+    }
+
+    /// Pauses Bayaan's own audio before the permission prompt and the model load, which can take a while
+    /// (`services/recitation/sessionRunner.ts::pauseQuranAudio`).
+    private func pauseAudioForStart() {
+        audioPausedForStart = nil
+        guard let coord = audioSessionCoordinator, let appEngine,
+              let now = try? appEngine.audioUnifiedSnapshotM4()
+        else { return }
+        let playback = now.playbackState
+        let isRunning = [.playing, .buffering, .loading].contains(playback.status)
+        let isMushafRunning = now.mushafState.active && !now.mushafState.paused
+        guard isRunning || isMushafRunning,
+              let paused = try? appEngine.audioUnifiedDispatchM4(command: .pause)
+        else { return }
+        coord.applyOwnedEffects(from: paused)
+        // Verse audio of the mushaf stays paused, as in RN.
+        if isRunning, !isMushafRunning, let source = playback.activeSource, source != .mushaf {
+            audioPausedForStart = PausedAudio(source: source, trackId: playback.currentTrack?.id)
+        }
+    }
+
+    /// Plays on after a start that failed before the microphone opened, if nothing else changed the audio.
+    private func resumeAudioAfterFailedStart() {
+        guard let paused = audioPausedForStart else { return }
+        audioPausedForStart = nil
+        guard let coord = audioSessionCoordinator, let appEngine,
+              let now = try? appEngine.audioUnifiedSnapshotM4(),
+              now.playbackState.status == .paused,
+              now.playbackState.activeSource == paused.source,
+              now.playbackState.currentTrack?.id == paused.trackId,
+              let resumed = try? appEngine.audioUnifiedDispatchM4(command: .play)
+        else { return }
+        coord.applyOwnedEffects(from: resumed)
+    }
+
+    /// Downloads what Which Ayah and practice need. The second look's model, which they do not use,
+    /// follows on its own and its failure is only logged (`services/recitation/recitationAssets.ts`).
+    private func downloadFollowerModels() async -> Result<Void, Error> {
+        let result = await modelManager.ensureModels(includeJudge: false)
+        if case .success = result {
+            let manager = modelManager
+            Task { @MainActor in
+                if case let .failure(error) = await manager.ensureModels(includeJudge: true) {
+                    Self.logger.error("Second-look model download failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+        return result
     }
 
     private func drainWorkerQueuesAsync() async {
@@ -2068,6 +2260,9 @@ public final class IosRecitationController {
 
     private func bootWhichAyahSession(hint: VerseKey?, generation myGen: UInt64) async {
         guard bootGeneration == myGen, !Task.isCancelled else { return }
+        identifyState.status = .loading
+        await waitForStopInProgress()
+        guard bootGeneration == myGen, !Task.isCancelled else { return }
 
         if activeMode == .followAlong {
             await stopFollowAlongInternal(reason: .superseded)
@@ -2082,24 +2277,31 @@ public final class IosRecitationController {
         identifyState = IdentifyUiState()
         identifyState.status = .loading
 
-        if modelManager.needsDownload(includeSecondLook: true) {
-            identifyState.status = .downloading
-            let dl = await modelManager.ensureModels(includeJudge: true)
-            guard bootGeneration == myGen, !Task.isCancelled else { return }
-            if case let .failure(error) = dl {
-                Self.logger.error("Which-Ayah model download failed: \(error.localizedDescription, privacy: .public)")
-                identifyState.status = .error
-                identifyState.errorCode = .download
-                return
-            }
-        }
-
+        pauseAudioForStart()
         if !audioCapture.hasPermission() {
             let granted = await audioCapture.requestPermission()
             guard bootGeneration == myGen, !Task.isCancelled else { return }
             guard granted else {
+                resumeAudioAfterFailedStart()
                 identifyState.status = .error
                 identifyState.errorCode = .permission
+                return
+            }
+        }
+
+        if modelManager.needsDownload(includeSecondLook: false) {
+            identifyState.status = .downloading
+            let dl = await downloadFollowerModels()
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            if case let .failure(error) = dl {
+                resumeAudioAfterFailedStart()
+                guard !TilawaDownloadError.isCancellation(error) else {
+                    identifyState.status = .stopped
+                    return
+                }
+                Self.logger.error("Which-Ayah model download failed: \(error.localizedDescription, privacy: .public)")
+                identifyState.status = .error
+                identifyState.errorCode = .download
                 return
             }
         }
@@ -2111,6 +2313,7 @@ public final class IosRecitationController {
             if let detail = loadResult.errorDetail, !detail.isEmpty {
                 Self.logger.error("Which-Ayah offline model load failed: \(detail, privacy: .public)")
             }
+            resumeAudioAfterFailedStart()
             identifyState.status = .error
             identifyState.errorCode = .other
             return
@@ -2127,7 +2330,7 @@ public final class IosRecitationController {
                 let ok = engineRef.startIdentifySession(
                     hintSurah: hint?.surah,
                     hintAyah: hint?.ayah,
-                    timeoutMs: IosRecitationController.identifyTimeoutMs,
+                    timeoutMs: IosRecitationController.identifyEngineTimeoutMs,
                     engineVersion: .v1
                 )
                 if ok {
@@ -2153,6 +2356,7 @@ public final class IosRecitationController {
 
         guard started else {
             Self.logger.error("Which-Ayah startIdentifySession returned false.")
+            resumeAudioAfterFailedStart()
             identifyState.status = .error
             identifyState.errorCode = .other
             return
@@ -2181,6 +2385,7 @@ public final class IosRecitationController {
             identifyState.status = .listening
             identifyState.micOn = true
             startIdentifyTimeoutTimer()
+            startWatchdogTimer()
         } catch {
             Self.logger.error("Which-Ayah audio capture failed: \(error.localizedDescription, privacy: .public)")
             activeMode = .none
@@ -2230,6 +2435,7 @@ public final class IosRecitationController {
     }
 
     private func beginStopIdentifySync() {
+        stopWatchdogTimer()
         identifyTimeoutTask?.cancel()
         identifyTimeoutTask = nil
         activeMode = .none
@@ -2240,7 +2446,10 @@ public final class IosRecitationController {
     }
 
     private func finishWhichAyahStopAsync(reason: HifzStopReason) async {
-        defer { isStoppingIdentify = false }
+        defer {
+            isStoppingIdentify = false
+            resumeStopWaiters()
+        }
 
         let engineRef = engine
         let inferenceRef = inference
@@ -2290,19 +2499,7 @@ public final class IosRecitationController {
         } else {
             identifyState.status = .stopped
         }
-
-        if !summary.recitedAyat.isEmpty, let log = recitationLog {
-            let record = RecitationTakeRecordModel(
-                id: "identify-\(UUID().uuidString)",
-                purpose: .identify,
-                startedAtMs: sessionStartedAtMs,
-                endedAtMs: Self.currentUnixMs(),
-                hidden: false,
-                stopReason: reason.rawValue,
-                ayat: summary.recitedAyat
-            )
-            _ = try? log.logRecitationTakeV4(record)
-        }
+        // Not logged: the voice may be anyone's, and the history holds what the reader recited.
     }
 
     // MARK: - Targeted Ayah Practice (`PracticeService.ts`)
@@ -2328,6 +2525,9 @@ public final class IosRecitationController {
         generation myGen: UInt64
     ) async {
         guard bootGeneration == myGen, !Task.isCancelled else { return }
+        practiceState.status = .loading
+        await waitForStopInProgress()
+        guard bootGeneration == myGen, !Task.isCancelled else { return }
 
         if activeMode == .followAlong {
             await stopFollowAlongInternal(reason: .superseded)
@@ -2345,24 +2545,31 @@ public final class IosRecitationController {
         practiceState.errorCode = nil
         practiceState.status = .loading
 
-        if modelManager.needsDownload(includeSecondLook: true) {
-            practiceState.status = .downloading
-            let dl = await modelManager.ensureModels(includeJudge: true)
-            guard bootGeneration == myGen, !Task.isCancelled else { return }
-            if case let .failure(error) = dl {
-                Self.logger.error("Practice model download failed: \(error.localizedDescription, privacy: .public)")
-                practiceState.status = .error
-                practiceState.errorCode = .download
-                return
-            }
-        }
-
+        pauseAudioForStart()
         if !audioCapture.hasPermission() {
             let granted = await audioCapture.requestPermission()
             guard bootGeneration == myGen, !Task.isCancelled else { return }
             guard granted else {
+                resumeAudioAfterFailedStart()
                 practiceState.status = .error
                 practiceState.errorCode = .permission
+                return
+            }
+        }
+
+        if modelManager.needsDownload(includeSecondLook: false) {
+            practiceState.status = .downloading
+            let dl = await downloadFollowerModels()
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            if case let .failure(error) = dl {
+                resumeAudioAfterFailedStart()
+                guard !TilawaDownloadError.isCancellation(error) else {
+                    practiceState.status = .idle
+                    return
+                }
+                Self.logger.error("Practice model download failed: \(error.localizedDescription, privacy: .public)")
+                practiceState.status = .error
+                practiceState.errorCode = .download
                 return
             }
         }
@@ -2374,6 +2581,7 @@ public final class IosRecitationController {
             if let detail = loadResult.errorDetail, !detail.isEmpty {
                 Self.logger.error("Practice offline model load failed: \(detail, privacy: .public)")
             }
+            resumeAudioAfterFailedStart()
             practiceState.status = .error
             practiceState.errorCode = .other
             return
@@ -2431,6 +2639,7 @@ public final class IosRecitationController {
 
         guard !snap.isEmpty || enrichedTarget.mode == .tracking else {
             Self.logger.error("Practice session start returned empty word snapshot.")
+            resumeAudioAfterFailedStart()
             practiceState.status = .error
             practiceState.errorCode = .other
             return
@@ -2459,6 +2668,7 @@ public final class IosRecitationController {
             practiceState.status = .listening
             practiceState.attempt = max(1, resolvedAttempt)
             startPracticeMaxTimer()
+            startWatchdogTimer()
         } catch {
             Self.logger.error("Practice audio capture failed: \(error.localizedDescription, privacy: .public)")
             activeMode = .none
@@ -2514,6 +2724,7 @@ public final class IosRecitationController {
     }
 
     private func beginStopPracticeSync() {
+        stopWatchdogTimer()
         practiceGraceTask?.cancel()
         practiceGraceTask = nil
         practiceMaxTask?.cancel()
@@ -2525,7 +2736,10 @@ public final class IosRecitationController {
     }
 
     private func finishPracticeStopAsync(reason: HifzStopReason) async {
-        defer { isStoppingPractice = false }
+        defer {
+            isStoppingPractice = false
+            resumeStopWaiters()
+        }
 
         let engineRef = engine
         let inferenceRef = inference
@@ -2564,7 +2778,7 @@ public final class IosRecitationController {
         practiceState.status = .done
 
         // Log every practice take to `RecitationLog` v4 (`purpose: 'practice', hidden: true`).
-        if let log = recitationLog, !summary.recited.isEmpty {
+        if let log = recitationLog, !summary.recited.isEmpty || !summary.flags.isEmpty {
             let expectedJson: String? = practiceState.target.flatMap { t in
                 guard let s = t.fromSurah, let a = t.fromAyah else { return nil }
                 return #"{"surah":\#(s),"ayah":\#(a),"ayahEnd":\#(t.toAyah ?? a)}"#
@@ -2962,10 +3176,7 @@ public final class IosRecitationController {
                     if self.uiState.revealedThrough != revealed {
                         self.uiState.revealedThrough = revealed
                     }
-                    let filteredMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
-                    if self.uiState.activeMarks != filteredMarks {
-                        self.uiState.activeMarks = filteredMarks
-                    }
+                    self.publishMarks(marks)
                     if self.uiState.judgeStats != stats {
                         self.uiState.judgeStats = stats
                     }
@@ -3038,7 +3249,7 @@ public final class IosRecitationController {
             Task { @MainActor [weak self] in
                 guard let self, self.activeMode == .followAlong else { return }
                 self.applyDiff(diff, emitHaptics: true)
-                self.uiState.activeMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
+                self.publishMarks(marks)
                 self.uiState.judgeStats = stats
             }
             return
@@ -3113,7 +3324,7 @@ public final class IosRecitationController {
                     Task { @MainActor [weak self] in
                         guard let self, self.activeMode == .followAlong || self.isStoppingFollowAlong else { return }
                         self.applyDiff(diff, emitHaptics: self.activeMode == .followAlong)
-                        self.uiState.activeMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
+                        self.publishMarks(marks)
                         self.uiState.judgeStats = stats
                     }
                 }
@@ -3182,6 +3393,8 @@ public final class IosRecitationController {
                     ar: "متوقف مؤقتًا حتى ينتهي الاتصال أو الصوت…"
                 )
             case .identify:
+                identifyTimeoutTask?.cancel()
+                identifyTimeoutTask = nil
                 identifyState.status = .paused
             case .practice:
                 practiceState.status = .paused
@@ -3204,6 +3417,10 @@ public final class IosRecitationController {
                     )
                 case .identify:
                     identifyState.status = identifyState.match == nil ? .listening : .found
+                    // The pause took the timer: a search still open listens for the full time again.
+                    if identifyState.match == nil && identifyTimeoutTask == nil {
+                        startIdentifyTimeoutTimer()
+                    }
                 case .practice:
                     practiceState.status = .listening
                 case .none:
@@ -3257,26 +3474,31 @@ public final class IosRecitationController {
         }
     }
 
+    /// Ends a session of any kind whose microphone went silent, or whose interruption never ended
+    /// (`services/recitation/sessionRunner.ts::startWatchdog`).
     private func startWatchdogTimer() {
         stopWatchdogTimer()
+        let mode = activeMode
         watchdogTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: Self.watchdogPollNs)
-                guard !Task.isCancelled, let self, self.activeMode == .followAlong else { break }
+                guard !Task.isCancelled, let self, self.activeMode == mode else { break }
                 let nowMs = self.elapsedSessionMs()
-                // Expire any pending 2-pass `secondLook` checks past `CHECK_TIMEOUT_MS = 2000`
-                // and enqueue any overdue deferred checks promoted to `quran-asr-small`.
-                let timeoutDiff = self.engine.tickJudgeTimeoutsLe(elapsedMs: nowMs)
-                self.takeWords.note(timeoutDiff.wordUpdates)
-                for req in timeoutDiff.judgeRequests {
-                    self.enqueueSecondLookRequest(req)
-                }
-                if !timeoutDiff.wordUpdates.isEmpty || !timeoutDiff.newMistakes.isEmpty {
-                    self.applyDiff(timeoutDiff, emitHaptics: true)
-                    self.uiState.activeMarks = self.checkMistakesForTake ? self.filterDismissedMarks(self.engine.activeMarks()) : []
+                if mode == .followAlong {
+                    // Expire any pending 2-pass `secondLook` checks past `CHECK_TIMEOUT_MS = 2000`
+                    // and enqueue any overdue deferred checks promoted to `quran-asr-small`.
+                    let timeoutDiff = self.engine.tickJudgeTimeoutsLe(elapsedMs: nowMs)
+                    self.takeWords.note(timeoutDiff.wordUpdates)
+                    for req in timeoutDiff.judgeRequests {
+                        self.enqueueSecondLookRequest(req)
+                    }
+                    if !timeoutDiff.wordUpdates.isEmpty || !timeoutDiff.newMistakes.isEmpty {
+                        self.applyDiff(timeoutDiff, emitHaptics: true)
+                        self.publishMarks(self.engine.activeMarks())
+                    }
                 }
                 if let reason = self.engine.checkWatchdog(nowMs: nowMs) {
-                    await self.stopFollowAlongAsync(reason: reason)
+                    self.stopActiveSessionForSystemReason(reason)
                     break
                 }
             }
@@ -3290,8 +3512,9 @@ public final class IosRecitationController {
 
     private func startIdentifyTimeoutTimer() {
         identifyTimeoutTask?.cancel()
+        let limitMs = identifyListenLimitMs
         identifyTimeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.identifyTimeoutMs * 1_000_000)
+            try? await Task.sleep(nanoseconds: limitMs * 1_000_000)
             guard !Task.isCancelled, let self, self.activeMode == .identify, self.identifyState.match == nil else {
                 return
             }
@@ -3333,23 +3556,27 @@ public final class IosRecitationController {
         if !diff.wordUpdates.isEmpty {
             uiState.words = mergeWordStates(current: uiState.words, updates: diff.wordUpdates)
         }
-        if checkMistakesForTake, let latest = diff.newMistakes.last, !latest.dismissed {
+        let latestShown = diff.newMistakes.last(where: { entry in
+            !entry.dismissed && !isMarkDismissed(
+                surah: entry.surah, ayah: entry.ayah,
+                wordPosition: entry.wordPosition1Based, added: entry.kind == .added
+            )
+        })
+        if checkMistakesForTake, let latest = latestShown {
             let markId = "\(latest.surah):\(latest.ayah):\(latest.wordPosition1Based):\(latest.kind.toMarkKind.rawValue)"
-            if !dismissedMarkIds.contains(markId) {
-                bannerCounter &+= 1
-                let wordText = uiState.words.first(where: { $0.index == latest.index })?.arabicText ?? ""
-                uiState.activeBanner = HifzMistakeBanner(
-                    id: bannerCounter,
-                    surah: latest.surah,
-                    ayah: latest.ayah,
-                    wordInAyah: latest.wordInAyah,
-                    arabicText: wordText,
-                    kind: latest.kind
-                )
-                if emitHaptics && uiState.mistakeHapticsEnabled && !hapticNotifiedMarkIds.contains(markId) {
-                    hapticNotifiedMarkIds.insert(markId)
-                    triggerMistakeHaptic()
-                }
+            bannerCounter &+= 1
+            let wordText = uiState.words.first(where: { $0.index == latest.index })?.arabicText ?? ""
+            uiState.activeBanner = HifzMistakeBanner(
+                id: bannerCounter,
+                surah: latest.surah,
+                ayah: latest.ayah,
+                wordInAyah: latest.wordInAyah,
+                arabicText: wordText,
+                kind: latest.kind
+            )
+            if emitHaptics && uiState.mistakeHapticsEnabled && !hapticNotifiedMarkIds.contains(markId) {
+                hapticNotifiedMarkIds.insert(markId)
+                triggerMistakeHaptic()
             }
         }
         uiState.summary = diff.summary
@@ -3365,8 +3592,44 @@ public final class IosRecitationController {
 
     private func filterDismissedMarks(_ marks: [HifzWordMark]) -> [HifzWordMark] {
         marks.filter { m in
-            let id = "\(m.surah):\(m.ayah):\(m.wordPosition1Based):\(m.kind.rawValue)"
-            return !dismissedMarkIds.contains(id)
+            !isMarkDismissed(surah: m.surah, ayah: m.ayah, wordPosition: m.wordPosition1Based, added: m.kind == .added)
+        }
+    }
+
+    /// Shows the engine's marks: whole ayat left out as flags on the ayah, the rest on their words.
+    private func publishMarks(_ marks: [HifzWordMark]) {
+        let split = HifzSkippedAyat(splitting: checkMistakesForTake ? marks : [])
+        let wordMarks = filterDismissedMarks(split.marks)
+        if uiState.activeMarks != wordMarks {
+            uiState.activeMarks = wordMarks
+        }
+        let flags = split.flags.filter { !dismissedFlagKeys.contains($0.key) }
+        if uiState.skippedAyahFlags != flags {
+            uiState.skippedAyahFlags = flags
+        }
+        let ayat = split.ayat
+        if uiState.skippedAyat != ayat {
+            uiState.skippedAyat = ayat
+        }
+        let shownWords = unmarked(uiState.words)
+        if uiState.words != shownWords {
+            uiState.words = shownWords
+        }
+    }
+
+    private func clearMarks() {
+        uiState.activeMarks = []
+        uiState.skippedAyahFlags = []
+        uiState.skippedAyat = []
+    }
+
+    /// Ayat that count as recited. One left out whole does not, unless the reader went back to it.
+    private func recitedAyat(in summary: HifzSessionSummary) -> [RecitationTakeAyahModel] {
+        summary.ayahs.compactMap { a in
+            let isSkipped = uiState.skippedAyat.contains(VerseKey(surah: a.surah, ayah: a.ayah))
+            guard a.correct > 0 || a.peeked > 0 || (a.mistakes > 0 && !isSkipped) else { return nil }
+            let conf = a.words > 0 ? Double(a.correct) / Double(a.words) : nil
+            return RecitationTakeAyahModel(surah: a.surah, ayah: a.ayah, confidence: conf)
         }
     }
 
@@ -3380,13 +3643,10 @@ public final class IosRecitationController {
         let takeId = "follow-\(UUID().uuidString)"
         let endedMs = Self.currentUnixMs()
 
-        let ayat: [RecitationTakeAyahModel] = finalSummary.ayahs.compactMap { a in
-            guard a.correct > 0 || a.mistakes > 0 || a.peeked > 0 else { return nil }
-            let conf = a.words > 0 ? Double(a.correct) / Double(a.words) : nil
-            return RecitationTakeAyahModel(surah: a.surah, ayah: a.ayah, confidence: conf)
-        }
+        let ayat = recitedAyat(in: finalSummary)
+        let flags = uiState.skippedAyahFlags.map(HifzSkippedAyat.takeFlag)
         let hasDismissals = !dismissedEntries.isEmpty || !liveDismissedMarks.isEmpty
-        guard !ayat.isEmpty || !marks.isEmpty || !recordedPeeks.isEmpty || hasDismissals else { return nil }
+        guard !ayat.isEmpty || !marks.isEmpty || !flags.isEmpty || !recordedPeeks.isEmpty || hasDismissals else { return nil }
 
         // Deduplicate `recitation_words` on exact SQLite v4 PK `(take_id, surah, ayah, word, added)`
         // so live-dismissed words always persist as `result: .dismissed` and are never overwritten.
@@ -3405,6 +3665,7 @@ public final class IosRecitationController {
             takeId: takeId,
             marks: marks,
             checkMistakes: checkMistakesForTake,
+            skippedAyat: uiState.skippedAyat,
             endedAtMs: endedMs
         )
         ledgerRows.forEach(upsertWordRow)
@@ -3464,6 +3725,7 @@ public final class IosRecitationController {
             hidden: uiState.hideText,
             stopReason: reason.rawValue,
             ayat: ayat,
+            flags: flags,
             peeks: recordedPeeks,
             words: wordRows
         )
@@ -3481,14 +3743,7 @@ public final class IosRecitationController {
         marks: [HifzWordMark],
         reason: HifzStopReason
     ) -> RecitationSummaryPayload {
-        let ayat: [RecitationTakeAyahModel] = summary.ayahs.compactMap { a in
-            guard a.correct > 0 || a.mistakes > 0 || a.peeked > 0 else { return nil }
-            return RecitationTakeAyahModel(
-                surah: a.surah,
-                ayah: a.ayah,
-                confidence: a.words > 0 ? Double(a.correct) / Double(a.words) : nil
-            )
-        }
+        let ayat = recitedAyat(in: summary)
         var summaryMarks: [RecitationSummaryMarkItem] = checkMistakesForTake ? marks.map { m in
             RecitationSummaryMarkItem(
                 surah: m.surah,
@@ -3500,14 +3755,18 @@ public final class IosRecitationController {
             )
         } : []
         // Include non-dismissed mistakeLog items (e.g. self-corrected words) if marks list didn't already cover them.
-        // NEVER resurrect live-dismissed marks (`entry.dismissed` or `dismissedMarkIds`) as `.corrected`!
+        // NEVER resurrect live-dismissed marks (`entry.dismissed` or `isMarkDismissed`) as `.corrected`!
         if checkMistakesForTake {
             for entry in summary.mistakeLog {
                 guard !entry.dismissed else { continue }
                 let pos1 = entry.wordPosition1Based
                 let kind = entry.kind.toMarkKind
-                let markId = "\(entry.surah):\(entry.ayah):\(pos1):\(kind.rawValue)"
-                guard !dismissedMarkIds.contains(markId) else { continue }
+                guard !isMarkDismissed(
+                    surah: entry.surah, ayah: entry.ayah, wordPosition: pos1, added: kind == .added
+                ) else { continue }
+                // One flag stands for the words of an ayah left out whole.
+                let verse = VerseKey(surah: entry.surah, ayah: entry.ayah)
+                guard kind != .missed || !uiState.skippedAyat.contains(verse) else { continue }
                 let exists = summaryMarks.contains {
                     $0.surah == entry.surah && $0.ayah == entry.ayah && $0.wordPosition1Based == pos1 && $0.kind == kind
                 }
@@ -3529,7 +3788,7 @@ public final class IosRecitationController {
             id: takeId,
             ayat: ayat,
             marks: summaryMarks,
-            flags: [],
+            flags: uiState.skippedAyahFlags,
             totalWords: summary.totalWords,
             correctWords: summary.correct,
             peeks: summary.peeks,
@@ -3553,16 +3812,7 @@ public final class IosRecitationController {
             if let cached = verseCache[vk] {
                 tokens = cached
             } else {
-                let fetched: [String] = {
-                    if let appEngine {
-                        let wbw = appEngine.wbwForVerse(verseKey: vk, language: .en).map(\.textUthmani)
-                        if !wbw.isEmpty { return wbw }
-                        if let raw = try? appEngine.verseArabicText(rewayah: .hafs, verseKey: vk), !raw.isEmpty {
-                            return raw.split(whereSeparator: \.isWhitespace).map(String.init)
-                        }
-                    }
-                    return []
-                }()
+                let fetched = verseWords(of: vk, appEngine: appEngine)
                 verseCache[vk] = fetched
                 tokens = fetched
             }
@@ -3579,6 +3829,20 @@ public final class IosRecitationController {
                 peeked: w.peeked
             )
         }
+    }
+
+    private nonisolated static func verseWords(
+        of verseKey: VerseKey,
+        appEngine: (any BayaanEngineProtocol)?
+    ) -> [String] {
+        guard let appEngine else { return [] }
+        var text = (try? appEngine.verseArabicText(rewayah: .hafs, verseKey: verseKey)) ?? ""
+        if text.isEmpty {
+            text = appEngine.wbwForVerse(verseKey: verseKey, language: .en)
+                .map(\.textUthmani)
+                .joined(separator: " ")
+        }
+        return HifzWordText.words(of: verseKey, in: text)
     }
 
     private func scheduleArabicTextHydration(for words: [HifzWordState]) {
@@ -3622,7 +3886,7 @@ public final class IosRecitationController {
 
     private func mergeWordStates(current: [HifzWordState], updates: [HifzWordState]) -> [HifzWordState] {
         guard !updates.isEmpty else { return current }
-        if current.isEmpty { return updates }
+        if current.isEmpty { return unmarked(updates) }
         var copy = current
         for u in updates {
             if let pos = copy.firstIndex(where: { $0.index == u.index }) {
@@ -3651,6 +3915,6 @@ public final class IosRecitationController {
                 )
             }
         }
-        return copy
+        return unmarked(copy)
     }
 }

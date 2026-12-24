@@ -5,17 +5,18 @@ use std::collections::{HashMap, HashSet};
 use bayaan_models::{
     BayaanError, MushafScript, ReadingThemeDef, RewayahId, SurahMeta, VerseKey, all_reading_themes,
 };
+use bayaan_mushaf::ARABIC_END_OF_AYAH_CHAR;
 use bayaan_quran::{
     all_rewayat, all_surahs, juz_anchor, page_bounds, page_for_verse, parse_navigation_command,
     parse_navigation_command_for_script, rewayah_meta, surah,
 };
 
-use crate::engine_helpers::sort_surahs_into_sections;
-use crate::mushaf_types::{
-    FfiTajweedRuleMeta, FfiUnitKey, FfiVerseUnit, canonical_tajweed_rule_definitions,
-};
+use crate::engine::sort_surahs_into_sections;
 use crate::types::{
     FfiNavigationCommand, FfiPageBounds, FfiRewayahMeta, FfiSurahListSection, FfiSurahSortMode,
+};
+use crate::types::{
+    FfiTajweedRuleMeta, FfiUnitKey, FfiVerseUnit, canonical_tajweed_rule_definitions,
 };
 
 use super::{BayaanEngine, read_lock, read_verse_words_with_script_fallback};
@@ -122,7 +123,8 @@ impl BayaanEngine {
         Ok(out)
     }
 
-    /// Returns the joined Arabic verse text for `verse_key` in `rewayah`.
+    /// Returns the joined Arabic verse text for `verse_key` in `rewayah`, without ayah markers
+    /// ([`Self::get_verse_share_text`] keeps them).
     pub fn get_verse_arabic_text(
         &self,
         rewayah: RewayahId,
@@ -136,9 +138,13 @@ impl BayaanEngine {
         })?;
         let words = read_verse_words_with_script_fallback(engine, rewayah, verse_key)?;
         let text = words
-            .into_iter()
-            .filter(|w| !w.is_ayah_end && !w.text.trim().is_empty())
-            .map(|w| w.text)
+            .iter()
+            .filter(|w| !w.is_ayah_end)
+            // A rewayah's verse can end inside a Hafs verse. Its marker then shares the slot of the
+            // word before it, as in Warsh 2:255 (`اُ۬ل۟قَيُّومُ ۝٢٥٣`).
+            .filter_map(|w| w.text.split(ARABIC_END_OF_AYAH_CHAR).next())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
         Ok(text)

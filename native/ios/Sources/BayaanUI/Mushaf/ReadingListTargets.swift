@@ -1,0 +1,144 @@
+import BayaanCoreModels
+
+/// A surah picked in "Go to surah". The continuous list scrolls to its heading, not only to its page.
+public struct ReadingListSurahJump: Equatable, Sendable {
+    public let surah: UInt16
+    /// Page the surah starts on.
+    public let page: UInt16
+    /// Differs from jump to jump, so that the same surah can be asked for again.
+    public let nonce: UInt64
+
+    public init(surah: UInt16, page: UInt16, nonce: UInt64) {
+        self.surah = surah
+        self.page = page
+        self.nonce = nonce
+    }
+}
+
+/// What is being recited. The list lights its rows and follows it each time it changes.
+struct ReadingListRecitation: Equatable, Sendable {
+    /// First Hafs verse being recited, `nil` when nothing is.
+    var verse: VerseKey?
+    /// The player's timing entry. It moves on inside a Hafs verse that the rewayah divides.
+    var entry: MappedAyahTimingModel? = nil
+    /// The reader is reciting to the app, in the player's place (RN `ReadingPageView.tsx`).
+    var isReader = false
+
+    /// The recited verses among `rows`, by the rules of the mushaf pages.
+    func band(
+        rows: [VerseByVerseRowItem],
+        rewayah: RewayahId,
+        mapping: SurahTimingMappingModel?,
+        sessionVerseKeys: [String]
+    ) -> MushafVerseBand {
+        ReadingListTargets.shownVerses(rows, rewayah: rewayah)
+            .playing(verse, entry: entry, mapping: mapping, sessionVerseKeys: sessionVerseKeys)
+    }
+}
+
+extension VerseByVerseRowItem {
+    /// Whether the row has words of the Hafs verse. A rewayah's verse can hold several (Warsh 2:1).
+    func holds(_ verse: VerseKey?) -> Bool {
+        verse.map(hafsKeys.contains) ?? false
+    }
+
+    func holds(anyOf verses: Set<VerseKey>) -> Bool {
+        hafsKeys.contains(where: verses.contains)
+    }
+}
+
+/// The word-by-word grid of one Hafs verse of a row (RN `UnitRowWordByWord`).
+struct ReadingListWordGrid: Identifiable, Equatable, Sendable {
+    let verseKey: VerseKey
+    var words: [WbwWord]
+
+    var id: String { verseKey.keyString }
+
+    static func grids(of words: [WbwWord]) -> [ReadingListWordGrid] {
+        var grids: [ReadingListWordGrid] = []
+        for word in words {
+            if grids.last?.verseKey == word.verseKey {
+                grids[grids.count - 1].words.append(word)
+            } else {
+                grids.append(ReadingListWordGrid(verseKey: word.verseKey, words: [word]))
+            }
+        }
+        return grids
+    }
+}
+
+/// Which row of the reading list is shown first, and which rows are marked.
+enum ReadingListTargets {
+    /// The rows as verses of `rewayah`, for the rules the mushaf pages use.
+    static func shownVerses(_ rows: [VerseByVerseRowItem], rewayah: RewayahId) -> MushafShownVerses {
+        guard rewayah != .hafs else { return MushafShownVerses(rewayah: rewayah) }
+        let units = rows.compactMap { row -> VerseUnitModel? in
+            guard let key = row.unitKey else { return nil }
+            // Rows are matched by their verse key, not by word ids: the range is left empty.
+            return VerseUnitModel(
+                rewayah: rewayah,
+                surah: row.verseKey.surah,
+                ayah: row.rewayahAyah ?? row.verseKey.ayah,
+                key: key,
+                index: 0,
+                firstWordId: 1,
+                lastWordId: 0,
+                hafsKeys: row.hafsKeys.map(\.keyString),
+                anchorKey: key
+            )
+        }
+        return MushafShownVerses(rewayah: rewayah, units: units)
+    }
+
+    /// Whether `band` covers `row`. The unnumbered basmala is no verse and is never tinted.
+    static func isLit(_ row: VerseByVerseRowItem, in band: MushafVerseBand) -> Bool {
+        !row.isUnnumberedBasmala && band.contains(unitKey: row.unitKey, verseKey: row.verseKey)
+    }
+
+    /// The row a recitation is followed to: the first one lit, else the row holding the verse.
+    static func followedRowIndex(
+        in rows: [VerseByVerseRowItem],
+        band: MushafVerseBand,
+        verse: VerseKey?
+    ) -> Int? {
+        if let lit = rows.firstIndex(where: { isLit($0, in: band) }) { return lit }
+        guard let verse, let rowId = VerseByVerseView.targetRowId(for: verse, in: rows) else { return nil }
+        return rows.firstIndex { $0.id == rowId }
+    }
+
+    /// Row carrying the heading of `surah`; in some rewayat that is the unnumbered basmala.
+    static func surahStartRowKey(_ surah: UInt16, in rows: [VerseByVerseRowItem]) -> String? {
+        rows.first { $0.isSurahStart && $0.verseKey.surah == surah }?.rowKey
+    }
+
+    /// Row a jump to `page` puts at the top of the continuous list.
+    static func startRowKey(
+        page: UInt16,
+        rows: [VerseByVerseRowItem],
+        searchVerse: VerseKey?,
+        surahJump: ReadingListSurahJump?,
+        recitedBand: MushafVerseBand = .empty,
+        followedVerse: VerseKey?
+    ) -> String? {
+        if let searchVerse {
+            return VerseByVerseView.targetRowId(for: searchVerse, in: rows) ?? rows.first?.rowKey
+        }
+        if let surahJump, surahJump.page == page,
+           let start = surahStartRowKey(surahJump.surah, in: rows) {
+            return start
+        }
+        let followed = followedRowIndex(in: rows, band: recitedBand, verse: followedVerse)
+        return followed.map { rows[$0].rowKey } ?? rows.first?.rowKey
+    }
+
+    /// The word grid takes the place of the verse line (RN `VerseItem.tsx`).
+    static func showsWordGrid(inlineWords: Bool, row: VerseByVerseRowItem) -> Bool {
+        inlineWords && !row.wbwWords.isEmpty
+    }
+
+    /// Whether the notice over a rewayah's word grid names the Hafs verse (RN `wordByWordNotice`):
+    /// always, unless the grid is the whole of the row's own verse.
+    static func noticeNamesHafsVerse(_ verse: VerseKey, row: VerseByVerseRowItem, wordsAreCut: Bool) -> Bool {
+        wordsAreCut || row.hafsKeys.count != 1 || row.unitKey != verse.keyString
+    }
+}

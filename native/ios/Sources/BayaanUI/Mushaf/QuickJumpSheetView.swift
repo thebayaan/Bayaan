@@ -880,9 +880,11 @@ public struct QuickJumpSheetView: View {
 
     @ViewBuilder
     private func quranHitRows(_ results: MushafQuranResults) -> some View {
+        let ellipsis = t("reader:quranSearch.ellipsis", fallbackEn: "…", fallbackAr: "…")
         ForEach(results.visibleHits) { hit in
             QuranVerseHitRowView(
-                hit: hit,
+                // The row draws the part around the match; `openHit` keeps the whole hit.
+                hit: hit.cutToSnippet(ellipsis: ellipsis),
                 engine: store.engine,
                 renderer: store.renderer,
                 label: hitLabel(hit)

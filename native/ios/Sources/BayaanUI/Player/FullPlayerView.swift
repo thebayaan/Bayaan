@@ -13,6 +13,85 @@ private struct PlayerTranslationFontSizeKey: EnvironmentKey {
     static let defaultValue: CGFloat = 18
 }
 
+/// Moves and releases the player surface; both take the drag's distance, the end also its velocity in pt/s.
+@MainActor
+struct PlayerPullDownAction {
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+}
+
+private struct PlayerPullDownActionKey: EnvironmentKey {
+    static let defaultValue: PlayerPullDownAction? = nil
+}
+
+extension EnvironmentValues {
+    /// Set for the lists of the phone player, nil elsewhere.
+    var playerPullDownAction: PlayerPullDownAction? {
+        get { self[PlayerPullDownActionKey.self] }
+        set { self[PlayerPullDownActionKey.self] = newValue }
+    }
+}
+
+/// Pulled down from its top, a list closes the player instead of bouncing; any other drag scrolls
+/// it (`SurfaceScrollable.tsx`).
+struct PlayerPullDownToClose: ViewModifier {
+    private enum Phase {
+        case undecided, following, rejected
+    }
+
+    private let isAtTop: Bool
+    private let onScroll: (() -> Void)?
+
+    @Environment(\.playerPullDownAction) private var action
+    @State private var phase: Phase = .undecided
+    @GestureState private var isDragging = false
+
+    init(isAtTop: Bool, onScroll: (() -> Void)? = nil) {
+        self.isAtTop = isAtTop
+        self.onScroll = onScroll
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDisabled(phase == .following)
+            .simultaneousGesture(drag, including: action == nil && onScroll == nil ? .subviews : .all)
+            .onChange(of: isDragging) { _, dragging in
+                // A drag the system cancels never reaches `onEnded`.
+                if !dragging { end(translationY: 0, velocityY: 0) }
+            }
+    }
+
+    /// Global coordinates, because the player moves with the finger. The first movement decides.
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($isDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                var current = phase
+                if current == .undecided {
+                    let closes = action != nil && isAtTop && TabletPlayerLayout.isDismissDrag(value.translation)
+                    current = closes ? .following : .rejected
+                    phase = current
+                }
+                if current == .following {
+                    action?.onChanged(value.translation.height)
+                } else {
+                    onScroll?()
+                }
+            }
+            .onEnded { value in
+                end(translationY: value.translation.height, velocityY: value.velocity.height)
+            }
+    }
+
+    private func end(translationY: CGFloat, velocityY: CGFloat) {
+        let wasFollowing = phase == .following
+        phase = .undecided
+        if wasFollowing { action?.onEnded(translationY, velocityY) }
+    }
+}
+
 /// Set by `FullPlayerView` for the `PlayerQuranView` of both the phone and the tablet layout.
 private extension EnvironmentValues {
     var playerStudyService: (any MushafStudyDataSource)? {
@@ -204,6 +283,8 @@ public struct FullPlayerView: View {
     public let engine: any BayaanEngineProtocol
     public let mushafScript: MushafScript?
     public let studyService: (any MushafStudyDataSource)?
+    /// Counts the presses of the Follow Along key command; each runs the button's action.
+    public let followAlongKeyPresses: Int
     public let onJumpToVerse: (VerseKey) -> Void
     public let onOpenMushafLayout: (() -> Void)?
     public let onGoToReciter: ((String) -> Void)?
@@ -223,6 +304,8 @@ public struct FullPlayerView: View {
     @State private var translationFontSize: CGFloat
     @State private var isHydratingDisplayOptions: Bool = false
     @State private var followAlongUserScrolled: Bool = false
+    @State private var didLongPressRepeat = false
+    @State private var catalogueFollowAlong = false
 
     @State private var activeSheet: ActivePlayerSheet?
     /// The verses the repeat options open on; nil starts at the verse being recited.
@@ -257,6 +340,7 @@ public struct FullPlayerView: View {
         mushafScript: MushafScript? = nil,
         studyService: (any MushafStudyDataSource)? = nil,
         startWithQueue: Bool = false,
+        followAlongKeyPresses: Int = 0,
         onOpenMushafLayout: (() -> Void)? = nil,
         onGoToReciter: ((String) -> Void)? = nil,
         onDownloadTrack: ((AudioTrack) -> Void)? = nil,
@@ -272,6 +356,7 @@ public struct FullPlayerView: View {
         self.engine = engine
         self.mushafScript = mushafScript
         self.studyService = studyService
+        self.followAlongKeyPresses = followAlongKeyPresses
         self._showQueueInline = State(initialValue: startWithQueue)
         self.onOpenMushafLayout = onOpenMushafLayout
         self.onGoToReciter = onGoToReciter
@@ -313,17 +398,7 @@ public struct FullPlayerView: View {
     @MainActor
     private func refreshCachedMushafScript() {
         let settings = try? engine.getAppSettings()
-        if let mushafScript {
-            cachedMushafScript = mushafScript
-        } else if let settings {
-            if settings.updatedAtMs == 0 && settings.mushafScript == .madani1421 {
-                cachedMushafScript = .madani1405
-            } else {
-                cachedMushafScript = settings.mushafScript
-            }
-        } else {
-            cachedMushafScript = .madani1405
-        }
+        cachedMushafScript = mushafScript ?? Self.readerScript(settings)
         if let settings {
             let ids = settings.activeTranslationIds.filter { !$0.isEmpty }
             cachedActiveTranslationIds = ids.isEmpty ? ["saheeh"] : ids
@@ -335,6 +410,13 @@ public struct FullPlayerView: View {
             tajweedEnabled: cachedTajweedEnabled,
             for: engine
         )
+    }
+
+    /// A new install reads the Madani 1405 mushaf although the stored default names 1421.
+    static func readerScript(_ settings: AppSettingsSnapshotModel?) -> MushafScript {
+        guard let settings else { return .madani1405 }
+        let isUntouched = settings.updatedAtMs == 0 && settings.mushafScript == .madani1421
+        return isUntouched ? .madani1405 : settings.mushafScript
     }
 
     @MainActor
@@ -380,6 +462,22 @@ public struct FullPlayerView: View {
     @MainActor
     private func refreshCachedResolvedRewayah() {
         cachedResolvedRewayah = player.resolvedRewayah(for: currentTrack)
+        catalogueFollowAlong = Self.hasFollowAlongTimings(track: currentTrack, engine: engine)
+    }
+
+    /// The catalogue's flag, known before this surah's timings are in and offline (`useFollowAlong.ts`).
+    static func hasFollowAlongTimings(track: AudioTrack?, engine: any BayaanEngineProtocol) -> Bool {
+        guard let track,
+              let reciterId = track.reciterId,
+              let rewayatId = track.rewayahId,
+              let reciter = try? engine.reciter(id: reciterId)
+        else { return false }
+        return reciter.rewayat.contains { $0.id == rewayatId && $0.hasTimestamps }
+    }
+
+    private var isFollowAlongSupported: Bool {
+        guard player.currentSurahMapping?.mode != .disabled else { return false }
+        return catalogueFollowAlong || player.isFollowAlongAvailable
     }
 
     private func closePlayer() {
@@ -509,7 +607,8 @@ public struct FullPlayerView: View {
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let isDownloaded: Bool = {
             guard let track, !isUpload, track.source != .adhkar else { return false }
-            if let local = track.localPath, !local.isEmpty { return true }
+            // The queue keeps the path after the download is removed.
+            if let local = track.localPath, FileManager.default.fileExists(atPath: local) { return true }
             if let s = track.surah, let rid = track.reciterId, !rid.isEmpty {
                 if let executor = player.downloadExecutor,
                    executor.localSurahAudioURLIfDownloaded(reciterId: rid, rewayatId: track.rewayahId, surah: s) != nil {
@@ -690,30 +789,7 @@ public struct FullPlayerView: View {
             ? String(track.id.dropFirst("upload-".count))
             : track.id
         let record = (try? engine.listUserUploads())?.first(where: { $0.id == uploadId })
-        let localFilename = record?.localPath
-            ?? track.localPath.map { URL(fileURLWithPath: $0).lastPathComponent }
-            ?? "\(uploadId).mp3"
-        let upload = UserAudioUpload(
-            id: record?.id ?? uploadId,
-            title: record?.title ?? track.title,
-            reciterName: track.artist,
-            surahId: record?.surahNumber ?? track.surah,
-            startAyah: record?.startVerse ?? track.ayah,
-            endAyah: record?.endVerse,
-            rewayahId: record?.rewayah ?? track.rewayahId ?? "hafs",
-            localFilename: localFilename,
-            fileSizeBytes: 0,
-            createdAtMs: record?.createdAtMs ?? Int64(Date().timeIntervalSince1970 * 1000),
-            originalFilename: record?.originalFilename ?? localFilename,
-            reciterId: record?.reciterId ?? track.reciterId,
-            customReciterId: record?.customReciterId,
-            style: record?.style,
-            uploadType: record?.uploadType,
-            category: record?.category,
-            recordingType: record?.recordingType,
-            durationMs: record?.durationMs ?? track.durationMs,
-            isPersonal: record?.isPersonal ?? true
-        )
+        let upload = Self.uploadToOrganize(track: track, uploadId: uploadId, record: record)
         sheetCoordinator.present(
             .organizeRecitation(
                 upload: upload,
@@ -726,6 +802,52 @@ public struct FullPlayerView: View {
                 }
             ),
             replaceActive: true
+        )
+    }
+
+    /// The stored record as it is: the track shows a display title, a custom reciter as its reciter
+    /// and sometimes a catalogue stream id as its rewayah, which the sheet would save.
+    static func uploadToOrganize(
+        track: AudioTrack,
+        uploadId: String,
+        record: UserUploadRecord?
+    ) -> UserAudioUpload {
+        guard let record else {
+            let localFilename = track.localPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+                ?? "\(uploadId).mp3"
+            return UserAudioUpload(
+                id: uploadId,
+                title: track.title,
+                reciterName: track.artist,
+                surahId: track.surah,
+                startAyah: track.ayah,
+                localFilename: localFilename,
+                fileSizeBytes: 0,
+                originalFilename: localFilename,
+                reciterId: track.reciterId,
+                durationMs: track.durationMs
+            )
+        }
+        return UserAudioUpload(
+            id: record.id,
+            title: record.title ?? record.originalFilename,
+            reciterName: track.artist,
+            surahId: record.surahNumber,
+            startAyah: record.startVerse,
+            endAyah: record.endVerse,
+            rewayahId: record.rewayah ?? "hafs",
+            localFilename: record.localPath,
+            fileSizeBytes: 0,
+            createdAtMs: record.createdAtMs,
+            originalFilename: record.originalFilename,
+            reciterId: record.reciterId,
+            customReciterId: record.customReciterId,
+            style: record.style,
+            uploadType: record.uploadType,
+            category: record.category,
+            recordingType: record.recordingType,
+            durationMs: record.durationMs ?? track.durationMs,
+            isPersonal: record.isPersonal
         )
     }
 
@@ -828,8 +950,7 @@ public struct FullPlayerView: View {
             case .displayOptions:
                 request = nil
             case .followAlongExplainer:
-                // Always render the player's Follow Along unavailable explainer + "Change Reciter" CTA
-                // (never route to the Mushaf "Open in mushaf" sheet on iPad, `D5-10`).
+                // The player's own sheet: a reciter tapped in it also closes the player.
                 request = nil
             case .queue:
                 request = nil
@@ -956,6 +1077,9 @@ public struct FullPlayerView: View {
                     refreshCachedMushafScript()
                     refreshPersistedDisplayOptions()
                 }
+            }
+            .onChange(of: followAlongKeyPresses) { _, _ in
+                handleFollowAlongTap()
             }
     }
 
@@ -1087,6 +1211,8 @@ public struct FullPlayerView: View {
             if isNil {
                 sheetCoordinator?.clearInlineOverlay()
                 refreshCachedMushafScript()
+                // The sheet can take the touch from the Repeat button, so its action never ran.
+                didLongPressRepeat = false
             }
         }
         .onChange(of: trackedDownloadStates) { _, newStates in
@@ -1192,6 +1318,16 @@ public struct FullPlayerView: View {
                 guard isDismissDragEnabled else { return }
                 onInteractiveDragEnded?(value.translation.height, value.velocity.height)
             }
+        let pullDownAction: PlayerPullDownAction? = onInteractiveDragChanged == nil ? nil : PlayerPullDownAction(
+            onChanged: { translationY in
+                if isDismissDragEnabled { onInteractiveDragChanged?(translationY) }
+            },
+            onEnded: { translationY, velocityY in
+                onInteractiveDragEnded?(translationY, velocityY)
+            }
+        )
+        // These screens have no text to tap, so nothing would bring the controls back.
+        let cannotLeaveImmersive = isUntagged || currentTrack == nil
 
         return ZStack {
             theme.background
@@ -1299,7 +1435,7 @@ public struct FullPlayerView: View {
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 
-            // Floating Top Header + Notices + Floating Bottom Controls (300ms Immersive fade)
+            // Floating Top Header + Floating Bottom Controls (300ms Immersive fade)
             // Positioned identically to `PlayerContent/index.tsx:258, 361`:
             // header at `insets.top + @ms(4)`, bottom controls at absolute `bottom: @ms(20)`.
             // Constrained strictly to `containerWidth` so Header & Controls align symmetrically (`L=R=@ms(16)`).
@@ -1309,9 +1445,6 @@ public struct FullPlayerView: View {
                     isDismissDragEnabled: isDismissDragEnabled
                 )
                     .padding(.top, effectiveTopInset + BayaanScale.ms(4))
-                    .padding(.horizontal, cardMarginH)
-
-                PlayerNoticesOverlayHost(player: player, engine: engine)
                     .padding(.horizontal, cardMarginH)
 
                 Spacer()
@@ -1326,7 +1459,24 @@ public struct FullPlayerView: View {
             .opacity(isImmersive ? 0 : 1)
             .allowsHitTesting(!isImmersive && !(isPhoneIdiom && activeSheet != nil))
             .animation(.easeInOut(duration: 0.30), value: isImmersive)
+
+            // Notices stay visible in immersive mode, in the place under the header.
+            VStack(spacing: 0) {
+                PlayerNoticesOverlayHost(player: player, engine: engine)
+                    .padding(.top, effectiveTopInset + BayaanScale.ms(4) + BayaanScale.ms(61) + 8)
+                    .padding(.horizontal, cardMarginH)
+                Spacer(minLength: 0)
+            }
+            .frame(width: containerWidth)
+            .ignoresSafeArea(edges: usesExplicitSafeTop ? [.top, .bottom] : [.bottom])
         }
+        .environment(\.playerPullDownAction, pullDownAction)
+        .onChange(of: cannotLeaveImmersive) { _, cannotLeave in
+            if cannotLeave { isImmersive = false }
+        }
+        #if os(iOS)
+        .statusBarHidden(isImmersive)
+        #endif
     }
 
     // MARK: - Top Floating @ms(38) Liquid Glass Header (`Header.tsx` 1:1)
@@ -1450,9 +1600,7 @@ public struct FullPlayerView: View {
                 }
                 return tr("common:terms.adhkar", en: "Adhkar", ar: "الأذكار")
             }
-            if track.surah == nil {
-                return track.subtitle
-            }
+            guard PlayerTrackMetadataHelper.namesRewayah(resolvedRewayah) else { return "" }
             return PlayerTrackMetadataHelper.phoneRewayahLine(
                 shortLabel: resolvedRewayah.shortLabel,
                 track: track,
@@ -1461,6 +1609,21 @@ public struct FullPlayerView: View {
                 language: language
             )
         }()
+        let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.nowPlaying",
+            params: [
+                TranslationParam(key: "title", value: displayTitle),
+                TranslationParam(key: "artist", value: displayArtist),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{title}}, {{artist}}",
+            ar: "{{title}}، {{artist}}"
+        )
+        let opensReciter = canSwitchReciter && onGoToReciter != nil && track?.reciterId?.isEmpty == false
+        let openReciterHint = opensReciter
+            ? tr("player:a11y.openReciter", en: "Opens the reciter's profile", ar: "يفتح صفحة القارئ")
+            : ""
         let isLoading = player.currentPlaybackStatus == .loading
         let showSpinner = player.showBufferingSpinner
         let canNext = player.capabilities.canNext && !isLoading
@@ -1529,11 +1692,8 @@ public struct FullPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSwitchReciter)
-                .accessibilityLabel(
-                    canSwitchReciter
-                        ? tr("sheets:options.goToReciter", en: "Go to Reciter", ar: "الانتقال إلى القارئ")
-                        : displayTitle
-                )
+                .accessibilityLabel(nowPlayingLabel)
+                .accessibilityHint(openReciterHint)
                 .accessibilityIdentifier("player_reciter_switcher_button")
 
                 GlassPillButton(size: avatarSize, showBorder: false) {
@@ -1687,6 +1847,23 @@ public struct FullPlayerView: View {
         )
     }
 
+    /// What VoiceOver reads as the value of the Repeat button (`usePlayerA11y.ts:67`).
+    static func repeatModeValue(
+        _ mode: RepeatMode,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        func tr(_ key: String, en: String, ar: String) -> String {
+            BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
+        }
+        switch mode {
+        case .off: return tr("player:a11y.repeatOff", en: "Off", ar: "إيقاف")
+        case .all: return tr("player:a11y.repeatAll", en: "All", ar: "الكل")
+        case .one: return tr("player:a11y.repeatOne", en: "One", ar: "واحد")
+        case .ayahRange: return tr("sheets:repeat.range", en: "Play the range", ar: "تكرار النطاق")
+        }
+    }
+
     private func controlButtonsRow(containerWidth: CGFloat) -> some View {
         let activeBg = theme.text.opacity(0.08)
         let speedChanged = abs(player.currentPlaybackRate - 1.0) > 0.01
@@ -1694,7 +1871,7 @@ public struct FullPlayerView: View {
         let timerActive = player.isSleepTimerActive
         let ambientActive = player.ambientMixer.selectedTrack != nil
         let surahControlsEnabled = supportsSurahControls
-        let followAvail = surahControlsEnabled && player.isFollowAlongAvailable
+        let followAvail = surahControlsEnabled && isFollowAlongSupported
         let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled
         let innerCardWidth = max(0, containerWidth - (2 * BayaanScale.ms(16)) - (2 * BayaanScale.ms(14)))
         let pillSize = min(BayaanScale.ms(44), max(36, floor(innerCardWidth / 7.0)))
@@ -1746,6 +1923,11 @@ public struct FullPlayerView: View {
 
             // 3. Repeat (tap cycles `off -> all -> one -> off`; long-press opens Verse A-B Repeat Studio)
             Button {
+                // The button also fires when the finger lifts after a long press.
+                guard !didLongPressRepeat else {
+                    didLongPressRepeat = false
+                    return
+                }
                 player.cycleRepeatMode()
             } label: {
                 BayaanIconView(
@@ -1761,13 +1943,19 @@ public struct FullPlayerView: View {
                 .contentShape(Rectangle())
             }
             .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    guard surahControlsEnabled else { return }
-                    presentPlayerSheet(.repeatStudio)
-                }
+                LongPressGesture(minimumDuration: 0.45)
+                    .onChanged { _ in didLongPressRepeat = false }
+                    .onEnded { _ in
+                        guard surahControlsEnabled else { return }
+                        didLongPressRepeat = true
+                        presentPlayerSheet(.repeatStudio)
+                    }
             )
             .buttonStyle(BayaanPressScaleStyle())
             .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
+            .accessibilityValue(
+                Self.repeatModeValue(player.currentRepeatMode, engine: engine, language: language)
+            )
             .accessibilityHint(
                 surahControlsEnabled
                     ? tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار")
@@ -1808,6 +1996,7 @@ public struct FullPlayerView: View {
             }
             .buttonStyle(BayaanPressScaleStyle())
             .accessibilityLabel(tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"))
+            .accessibilityAddTraits(ambientActive ? .isSelected : [])
             .accessibilityIdentifier("player_ambient_button")
 
             Spacer(minLength: 0)
@@ -1829,6 +2018,7 @@ public struct FullPlayerView: View {
             .buttonStyle(BayaanPressScaleStyle())
             .disabled(!surahControlsEnabled)
             .accessibilityLabel(tr("player:a11y.followAlong", en: "Follow along", ar: "المتابعة مع التلاوة"))
+            .accessibilityAddTraits(followLocked ? .isSelected : [])
             .accessibilityIdentifier("player_follow_along_button")
 
             Spacer(minLength: 0)
@@ -1845,6 +2035,7 @@ public struct FullPlayerView: View {
                 BayaanIconView(.queue, size: iconSize, color: theme.text, filled: showQueueInline)
             }
             .accessibilityLabel(tr("player:a11y.queue", en: "Queue", ar: "قائمة التشغيل"))
+            .accessibilityAddTraits(showQueueInline ? .isSelected : [])
             .accessibilityIdentifier("player_queue_button")
 
             Spacer(minLength: 0)
@@ -1854,7 +2045,7 @@ public struct FullPlayerView: View {
 
     private func handleFollowAlongTap() {
         guard supportsSurahControls else { return }
-        if !player.isFollowAlongAvailable {
+        if !isFollowAlongSupported {
             presentPlayerSheet(.followAlongExplainer)
             return
         }
@@ -2017,55 +2208,20 @@ public struct FullPlayerView: View {
                 .padding(BayaanScale.ms(20))
             }
         case .followAlongExplainer:
-            PlayerFlushActionSheet(
-                title: tr("sheets:followAlong.title", en: "Follow Along", ar: "المتابعة مع التلاوة")
-            ) {
-                VStack(spacing: BayaanScale.ms(14)) {
-                    BayaanIconView(.locate, size: BayaanScale.ms(34), color: theme.readableAccent())
-                    Text(
-                        tr(
-                            "sheets:followAlong.description",
-                            en: "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:",
-                            ar: "القارئ الحالي لا يدعم التشغيل آيةً بآية. جرّب أحد هؤلاء القرّاء بدلًا منه:"
-                        )
-                    )
-                    .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .medium, language: language))
-                    .foregroundStyle(theme.text)
-                    .multilineTextAlignment(.center)
-                    Text(
-                        tr(
-                            "sheets:mushafPlayer.reciterPickerSubtitle",
-                            en: "Reciters with verse-by-verse audio",
-                            ar: "قرّاء يدعمون التشغيل آيةً بآية"
-                        )
-                    )
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
-                    .foregroundStyle(theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    if supportsSurahControls {
-                        Button {
-                            transitionSheet(to: .reciterSwitcher)
-                        } label: {
-                            Text(tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ"))
-                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
-                                .foregroundStyle(theme.background)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: BayaanScale.ms(48))
-                                .background(theme.text, in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
-                        }
-                        .buttonStyle(BayaanPressScaleStyle())
-                        .padding(.top, BayaanScale.ms(6))
-                    }
-                }
-                .padding(BayaanScale.ms(22))
+            PlayerFollowAlongExplainer(engine: engine) { reciterId in
+                dismissActiveSheet()
+                closePlayer()
+                onGoToReciter?(reciterId)
             }
         }
     }
 
     private func detents(for sheet: ActivePlayerSheet) -> Set<PresentationDetent> {
         switch sheet {
-        case .speed, .sleepTimer, .displayOptions, .followAlongExplainer:
+        case .speed, .sleepTimer, .displayOptions:
             return [.medium]
+        case .followAlongExplainer:
+            return [.medium, .large]
         case .ambient:
             return [.fraction(0.76)]
         case .options:
@@ -2083,6 +2239,71 @@ public struct FullPlayerView: View {
 }
 
 // MARK: - Verse Rows
+
+/// The mushaf settings the verse list draws its text with (`QuranView/index.tsx:348`).
+struct PlayerTextStyle: Equatable, Sendable {
+    var renderer: MushafRenderer = .dkV1
+    var weight: MushafTextWeight = .normal
+    var tajweed = false
+    var allahNames: AllahNameHighlightPalette?
+    var differences = false
+    /// Nil hides the transliteration line, which spells the Hafs reading only.
+    var transliterationSize: CGFloat?
+
+    @MainActor
+    static func load(
+        engine: any BayaanEngineProtocol,
+        rewayah: RewayahId,
+        tajweedEnabled: Bool
+    ) -> PlayerTextStyle {
+        let settings = try? engine.getAppSettings()
+        var style = PlayerTextStyle()
+        style.renderer = .from(script: FullPlayerView.readerScript(settings))
+        style.tajweed = tajweedEnabled && rewayah == .hafs
+        if let settings {
+            switch settings.arabicTextWeight.lowercased() {
+            case "bold": style.weight = .bold
+            case "medium": style.weight = .medium
+            default: style.weight = .normal
+            }
+            style.allahNames = AllahNameHighlightPalette(rawValue: settings.allahNameHighlightColor.rawValue)
+            style.differences = settings.rewayahHighlightsEnabled && rewayah != .hafs && rewayah == settings.rewayah
+        }
+        let language = engine.currentLanguage()
+        let aids = (try? engine.getReadingAidsForLanguage(language))
+            ?? engine.defaultReadingAidsForLanguage(language)
+        if rewayah == .hafs && aids.showTransliteration {
+            let saved = (try? engine.getPreference(key: MushafReaderStore.transliterationFontSizePrefKey))
+                .flatMap { Int($0) }
+            style.transliterationSize = MushafReaderStore.actualFontSize(forDisplayLevel: saved ?? 3)
+        }
+        return style
+    }
+
+    /// Width of the stroke the mushaf thickens a heavier weight with (`skiaTextWeight.ts`).
+    func strokeWidth(fontSize: CGFloat) -> CGFloat {
+        switch weight {
+        case .normal: return 0
+        case .medium: return max(0.25, fontSize * 0.015)
+        case .bold: return max(0.45, fontSize * 0.028)
+        }
+    }
+}
+
+/// Coloured and tinted parts of one DigitalKhatt word, in Unicode scalar offsets of the word.
+struct PlayerWordDecoration: Equatable, Sendable {
+    var tajweed: [LineTajweedSpanModel] = []
+    var allahNames: [AllahNameSpanModel] = []
+    var isDifferent = false
+}
+
+/// What the rows of one surah and rewayah gain from the reader's settings, by DigitalKhatt word id.
+struct PlayerVerseOverlays: Equatable, Sendable {
+    var key = ""
+    var words: [UInt32: PlayerWordDecoration] = [:]
+    var transliterations: [String: String] = [:]
+}
+
 
 struct PlayerVerseMarks: Equatable, Sendable {
     var isBookmarked = false
@@ -2233,6 +2454,170 @@ enum PlayerVerseRows {
         return marks
     }
 
+    /// Reads from Rust; call it off the main thread.
+    static func overlays(
+        engine: any BayaanEngineProtocol,
+        studyService: any MushafStudyDataSource,
+        rows: [PlayerRewayahVerseModel],
+        surah: UInt16,
+        rewayah: RewayahId,
+        style: PlayerTextStyle,
+        darkMode: Bool
+    ) -> PlayerVerseOverlays {
+        var result = PlayerVerseOverlays(key: key(surah: surah, rewayah: rewayah))
+        if style.transliterationSize != nil {
+            for row in rows {
+                let text = studyService.getVerseTransliteration(verseKey: row.verseKey)
+                if !text.isEmpty { result.transliterations[row.rowKey] = text }
+            }
+        }
+        guard style.tajweed || style.allahNames != nil || style.differences,
+              let first = rows.first,
+              let last = rows.last,
+              let startPage = try? engine.pageForVerse(script: .madani1421, verseKey: first.verseKey),
+              let lastPage = try? engine.pageForVerse(
+                  script: .madani1421,
+                  verseKey: hafsKeys(of: last).last ?? last.verseKey
+              )
+        else { return result }
+        // The last verse can run onto the next page.
+        let endPage = max(startPage, min(lastPage + 1, MushafRenderer.totalPagesAllRenderers))
+
+        if style.tajweed || style.allahNames != nil {
+            let pages = studyService.getVerseByVersePageRange(
+                script: .madani1421,
+                rewayah: rewayah,
+                startPage: startPage,
+                endPage: endPage,
+                darkMode: darkMode,
+                tajweedEnabled: style.tajweed
+            )
+            for page in pages {
+                for verse in page.verses {
+                    addDecorations(of: verse, surah: surah, style: style, to: &result.words)
+                }
+            }
+        }
+        if style.differences {
+            for page in startPage...endPage {
+                let diffs = studyService.getPageRewayahDiffs(script: .madani1421, rewayah: rewayah, page: page)
+                let layout = {
+                    studyService.loadPageForRenderer(renderer: .dkV2, rewayah: rewayah, page: page)?.layout
+                }
+                addDifferences(diffs, layout: layout, surah: surah, to: &result.words)
+            }
+        }
+        return result
+    }
+
+    static func addDecorations(
+        of verse: ReadingVerseProjectionModel,
+        surah: UInt16,
+        style: PlayerTextStyle,
+        to words: inout [UInt32: PlayerWordDecoration]
+    ) {
+        for word in verse.readingWords where !word.isAyahEnd && word.verseKey.surah == surah {
+            var decoration = PlayerWordDecoration()
+            if style.tajweed {
+                let sliced = TajweedSpanRenderer.sliceTajweedSpans(
+                    verse.tajweedSpans,
+                    startChar: word.startChar,
+                    endChar: word.endChar
+                )
+                decoration.tajweed = sliced.isEmpty ? word.tajweedSpans : sliced
+            }
+            if style.allahNames != nil {
+                decoration.allahNames = TajweedSpanRenderer.sliceAllahSpans(
+                    verse.allahNameSpans,
+                    startChar: word.startChar,
+                    endChar: word.endChar
+                )
+            }
+            if decoration != PlayerWordDecoration() {
+                words[word.wordId] = decoration
+            }
+        }
+    }
+
+    /// "Show differences": whole words tinted, silah letters coloured (`verseOverlays.ts`).
+    static func addDifferences(
+        _ diffs: PageRewayahDiffsModel,
+        layout: () -> PageLayout?,
+        surah: UInt16,
+        to words: inout [UInt32: PlayerWordDecoration]
+    ) {
+        for diff in diffs.wordDiffs where diff.verseKey.surah == surah {
+            words[diff.wordId, default: PlayerWordDecoration()].isDifferent = true
+        }
+        guard !diffs.silahSpans.isEmpty, let layout = layout() else { return }
+        // Silah offsets count along the page line, its words joined by one space.
+        var wordStarts: [UInt32: UInt32] = [:]
+        for line in layout.lines {
+            var cursor: UInt32 = 0
+            for (index, word) in line.words.enumerated() {
+                if index > 0 { cursor += 1 }
+                wordStarts[word.id] = cursor
+                cursor += UInt32(word.text.unicodeScalars.count)
+            }
+        }
+        for span in diffs.silahSpans where span.verseKey.surah == surah {
+            guard let start = wordStarts[span.wordId], span.startChar >= start else { continue }
+            words[span.wordId, default: PlayerWordDecoration()].tajweed.append(
+                LineTajweedSpanModel(
+                    ruleKey: TajweedRule.silah.rawValue,
+                    colorHex: "#8A4FFF",
+                    colorArgb: span.colorArgb,
+                    startChar: span.startChar - start,
+                    endChar: span.endChar - start
+                )
+            )
+        }
+    }
+
+    /// The word decorations moved to their places in the verse's text.
+    static func verseDecoration(
+        text: String,
+        words: [WbwWord],
+        decorations: [UInt32: PlayerWordDecoration]
+    ) -> (spans: PlayerWordDecoration, differences: [Range<Int>]) {
+        var spans = PlayerWordDecoration()
+        var differences: [Range<Int>] = []
+        guard !decorations.isEmpty else { return (spans, differences) }
+        let scalars = Array(text.unicodeScalars)
+        var cursor = 0
+        for word in words {
+            let letters = Array(word.textUthmani.unicodeScalars)
+            guard !letters.isEmpty,
+                  let start = stride(from: cursor, through: scalars.count - letters.count, by: 1)
+                      .first(where: { scalars[$0..<($0 + letters.count)].elementsEqual(letters) })
+            else { continue }
+            cursor = start + letters.count
+            guard let decoration = decorations[word.id] else { continue }
+            let offset = UInt32(start)
+            spans.tajweed += decoration.tajweed.map {
+                LineTajweedSpanModel(
+                    ruleKey: $0.ruleKey,
+                    colorHex: $0.colorHex,
+                    colorArgb: $0.colorArgb,
+                    startChar: $0.startChar + offset,
+                    endChar: $0.endChar + offset
+                )
+            }
+            spans.allahNames += decoration.allahNames.map {
+                AllahNameSpanModel(
+                    startByte: 0,
+                    endByte: 0,
+                    startChar: $0.startChar + offset,
+                    endChar: $0.endChar + offset
+                )
+            }
+            if decoration.isDifferent {
+                differences.append(start..<cursor)
+            }
+        }
+        return (spans, differences)
+    }
+
     private static func isMarked(
         _ row: PlayerRewayahVerseModel,
         byAnchor anchor: String,
@@ -2295,6 +2680,19 @@ public struct PlayerQuranView: View {
     @State private var marksByRow: [String: PlayerVerseMarks] = [:]
     @State private var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
     @State private var lastVerseLongPressUptimeNs: UInt64 = 0
+    @State private var isAtTop = true
+    @State private var textStyle = PlayerTextStyle()
+    @State private var overlays = PlayerVerseOverlays()
+    @State private var settingsRevision = 0
+
+    private struct OverlayRequest: Equatable {
+        let rowsKey: String
+        let rowCount: Int
+        let settingsRevision: Int
+        let tajweedEnabled: Bool
+        let darkMode: Bool
+        let language: LanguageCode
+    }
 
     public init(
         surahNumber: UInt16,
@@ -2347,7 +2745,7 @@ public struct PlayerQuranView: View {
     @MainActor
     private var arabicDigitalKhattFont: Font {
         MushafFontLoader.shared.digitalKhattReadingFont(
-            for: .dkV1,
+            for: textStyle.renderer,
             rewayah: displayedRewayah,
             size: BayaanScale.ms(arabicFontSize)
         )
@@ -2356,7 +2754,7 @@ public struct PlayerQuranView: View {
     @MainActor
     private var basmalaDigitalKhattFont: Font {
         MushafFontLoader.shared.digitalKhattReadingFont(
-            for: .dkV1,
+            for: textStyle.renderer,
             rewayah: displayedRewayah,
             size: BayaanScale.ms(26)
         )
@@ -2402,9 +2800,16 @@ public struct PlayerQuranView: View {
                 .padding(.horizontal, horizontalPadding ?? BayaanScale.ms(20))
                 .padding(.top, topInset)
                 .padding(.bottom, bottomInset)
+                .onGeometryChange(for: Bool.self) { geo in
+                    geo.frame(in: .scrollView).minY > -1
+                } action: { atTop in
+                    isAtTop = atTop
+                }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12).onChanged { _ in
+            // A new surah starts at its top, not at the offset of the one before.
+            .id(rowsKey)
+            .modifier(
+                PlayerPullDownToClose(isAtTop: isAtTop) {
                     // Nothing to unlock from until a verse is being followed (`index.tsx:723`).
                     guard isBasmalaActive || activeAyah != nil || !activeUnitKeys.isEmpty else { return }
                     onUserScrolledManually?()
@@ -2428,8 +2833,14 @@ public struct PlayerQuranView: View {
                 loadedRows = loaded
                 reloadMarks()
             }
+            .task(id: overlayRequest) {
+                await loadOverlays()
+            }
             .onChange(of: sheetCoordinator?.activeSheet == nil) { _, isNil in
-                if isNil { reloadMarks() }
+                if isNil {
+                    reloadMarks()
+                    settingsRevision &+= 1
+                }
             }
             .onChange(of: currentRows.isEmpty) { _, isEmpty in
                 guard !isEmpty, followAlongLocked, let target = activeScrollTargetId() else { return }
@@ -2483,6 +2894,116 @@ public struct PlayerQuranView: View {
                         .id(verse.rowKey)
                 }
             }
+        }
+    }
+
+    private var overlayRequest: OverlayRequest {
+        OverlayRequest(
+            rowsKey: rowsKey,
+            rowCount: currentRows.count,
+            settingsRevision: settingsRevision,
+            tajweedEnabled: tajweedEnabled,
+            darkMode: theme.isDarkMode,
+            language: language
+        )
+    }
+
+    private func loadOverlays() async {
+        let style = PlayerTextStyle.load(engine: engine, rewayah: displayedRewayah, tajweedEnabled: tajweedEnabled)
+        textStyle = style
+        let rows = currentRows
+        guard let study = studyService, !rows.isEmpty else { return }
+        let eng = engine
+        let rewayah = displayedRewayah
+        let surah = surahNumber
+        let darkMode = theme.isDarkMode
+        let loaded = await Task.detached(priority: .userInitiated) {
+            PlayerVerseRows.overlays(
+                engine: eng,
+                studyService: study,
+                rows: rows,
+                surah: surah,
+                rewayah: rewayah,
+                style: style,
+                darkMode: darkMode
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        overlays = loaded
+    }
+
+    private var wordDecorations: [UInt32: PlayerWordDecoration] {
+        overlays.key == rowsKey ? overlays.words : [:]
+    }
+
+    /// Arabic in the reader's colours and weight. `differences` are scalar ranges of `text`.
+    private func arabicText(
+        _ text: String,
+        spans: PlayerWordDecoration,
+        differences: [Range<Int>]
+    ) -> PlayerArabicText {
+        let divineNameColor = textStyle.allahNames?.color(isDark: theme.isDarkMode)
+        let plain = TajweedSpanRenderer.attributedString(
+            text: text,
+            tajweedSpans: spans.tajweed,
+            allahNameSpans: spans.allahNames,
+            defaultColor: theme.text,
+            isDarkMode: theme.isDarkMode,
+            highlightDivineNames: divineNameColor != nil,
+            divineNameColor: divineNameColor ?? theme.text
+        )
+        var tinted = plain
+        let scalars = text.unicodeScalars
+        for range in differences where range.upperBound <= scalars.count {
+            let start = scalars.index(scalars.startIndex, offsetBy: range.lowerBound)
+            let end = scalars.index(scalars.startIndex, offsetBy: range.upperBound)
+            if let from = AttributedString.Index(start, within: tinted),
+               let to = AttributedString.Index(end, within: tinted) {
+                tinted[from..<to].backgroundColor = Color(argb: 0x4DFF_6B35)
+            }
+        }
+        return PlayerArabicText(
+            text: tinted,
+            glyphs: plain,
+            strokeWidth: textStyle.strokeWidth(fontSize: BayaanScale.ms(arabicFontSize))
+        )
+    }
+
+    private func wordText(_ word: WbwWord) -> PlayerArabicText {
+        let decoration = wordDecorations[word.id] ?? PlayerWordDecoration()
+        let length = word.textUthmani.unicodeScalars.count
+        return arabicText(
+            word.textUthmani,
+            spans: decoration,
+            differences: decoration.isDifferent ? [0..<length] : []
+        )
+    }
+
+    private func verseText(_ verse: PlayerRewayahVerseModel, medallion: String?) -> PlayerArabicText {
+        let decoration = PlayerVerseRows.verseDecoration(
+            text: verse.arabicText,
+            words: verse.words,
+            decorations: wordDecorations
+        )
+        return arabicText(
+            medallion.map { "\(verse.arabicText) \($0)" } ?? verse.arabicText,
+            spans: decoration.spans,
+            differences: decoration.differences
+        )
+    }
+
+    @ViewBuilder
+    private func transliterationLine(_ verse: PlayerRewayahVerseModel) -> some View {
+        if let size = textStyle.transliterationSize,
+           overlays.key == rowsKey,
+           let text = overlays.transliterations[verse.rowKey] {
+            Text(text)
+                .font(BayaanFont.ui(size: BayaanScale.ms(size), weight: .regular))
+                .foregroundStyle(theme.text)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .leftToRight)
+                .padding(.top, BayaanScale.vs(8))
         }
     }
 
@@ -2598,9 +3119,8 @@ public struct PlayerQuranView: View {
             if showWordByWord && !words.isEmpty {
                 RtlFlowLayout(horizontalSpacing: 6, verticalSpacing: 8) {
                     ForEach(words) { word in
-                        Text(word.textUthmani)
+                        wordText(word)
                             .font(arabicDigitalKhattFont)
-                            .foregroundStyle(theme.text)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 2)
                             .contentShape(Rectangle())
@@ -2619,9 +3139,8 @@ public struct PlayerQuranView: View {
                 .environment(\.layoutDirection, .rightToLeft)
                 .frame(maxWidth: .infinity)
             } else {
-                Text(row.arabicText)
+                verseText(row, medallion: nil)
                     .font(arabicDigitalKhattFont)
-                    .foregroundStyle(theme.text)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .rightToLeft)
@@ -2723,9 +3242,8 @@ public struct PlayerQuranView: View {
                             PlayerVerseRows.WordSlot(verseKey: word.verseKey, position: word.position)
                         ] ?? ""
                         VStack(spacing: 2) {
-                            Text(word.textUthmani)
+                            wordText(word)
                                 .font(arabicDigitalKhattFont)
-                                .foregroundStyle(theme.text)
 
                             if !wbwGloss.isEmpty {
                                 Text(wbwGloss)
@@ -2753,14 +3271,15 @@ public struct PlayerQuranView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.layoutDirection, .rightToLeft)
             } else {
-                Text("\(verse.arabicText) \(ayahMedallion)")
+                verseText(verse, medallion: ayahMedallion)
                     .font(arabicDigitalKhattFont)
-                    .foregroundStyle(theme.text)
                     .multilineTextAlignment(.leading)
                     .lineSpacing(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .rightToLeft)
             }
+
+            transliterationLine(verse)
 
             if showTranslation && !translationRecords.isEmpty {
                 VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
@@ -2905,6 +3424,101 @@ public struct PlayerQuranView: View {
         #if os(iOS)
         BayaanHaptics.impact(.medium)
         #endif
+    }
+}
+
+/// SwiftUI text has no stroke: a second copy, offset by the stroke's width, thickens the glyphs.
+private struct PlayerArabicText: View {
+    let text: AttributedString
+    /// The same text without backgrounds, so a tint is not painted twice.
+    let glyphs: AttributedString
+    let strokeWidth: CGFloat
+
+    var body: some View {
+        if strokeWidth > 0 {
+            Text(text)
+                .offset(x: -strokeWidth / 2)
+                .overlay {
+                    Text(glyphs)
+                        .offset(x: strokeWidth / 2)
+                        .accessibilityHidden(true)
+                }
+        } else {
+            Text(text)
+        }
+    }
+}
+
+// MARK: - Follow Along Explainer (`FollowAlongSheet.tsx`)
+
+/// Every reciter with verse timings; a tap opens the reciter's page.
+private struct PlayerFollowAlongExplainer: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let engine: any BayaanEngineProtocol
+    let onSelect: (String) -> Void
+
+    @State private var reciters: [CatalogReciter] = []
+
+    var body: some View {
+        PlayerFlushActionSheet(
+            title: tr("sheets:followAlong.title", en: "Follow Along", ar: "المتابعة مع التلاوة"),
+            usesScrollFallback: false
+        ) {
+            VStack(spacing: 0) {
+                Text(
+                    tr(
+                        "sheets:followAlong.description",
+                        en: "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:",
+                        ar: "القارئ الحالي لا يدعم التشغيل آيةً بآية. جرّب أحد هؤلاء القرّاء بدلًا منه:"
+                    )
+                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, BayaanScale.ms(20))
+                .padding(.vertical, BayaanScale.ms(16))
+                .accessibilityIdentifier("follow_along_description")
+
+                reciterList
+                    // Shrinks to the room a landscape phone leaves, so every row stays reachable.
+                    .frame(minHeight: 0, idealHeight: listHeight, maxHeight: listHeight)
+                    .padding(.bottom, BayaanScale.ms(20))
+            }
+        }
+        .onAppear {
+            reciters = BayaanFollowAlongSheetView.supportedReciters(engine: engine, language: language)
+        }
+    }
+
+    private var listHeight: CGFloat {
+        // `ReciterItemRowView` is an `ms(50)` portrait with `ms(8)` above and below it.
+        min(CGFloat(reciters.count) * BayaanScale.ms(66), BayaanScale.ms(400))
+    }
+
+    private var reciterList: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(reciters) { reciter in
+                    Button {
+                        onSelect(reciter.id)
+                    } label: {
+                        ReciterItemRowView(
+                            reciter: reciter,
+                            engine: engine,
+                            accessibilityIdPrefix: "follow_along_reciter"
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func tr(_ key: String, en: String, ar: String) -> String {
+        BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
     }
 }
 

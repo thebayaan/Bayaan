@@ -1289,6 +1289,7 @@ public struct MushafZoomScrollContainer<Content: View>: UIViewRepresentable {
         coordinator.hostingController.view.removeFromSuperview()
         coordinator.hostingController.removeFromParent()
         coordinator.zoomContentView.removeFromSuperview()
+        coordinator.reportUnzoomedBeforeDismantle()
         coordinator.onZoomedChanged = nil
         coordinator.scrollView = nil
     }
@@ -1547,6 +1548,17 @@ public struct MushafZoomScrollContainer<Content: View>: UIViewRepresentable {
             scrollView.appliedVectorScale = baseScale
             applyVectorScaleRecursively(in: zoomContentView, targetScale: baseScale)
             reportZoomStateIfChanged(false, deferCallback: deferCallback)
+        }
+
+        /// The container goes away while zoomed, as in a rotation to landscape, so the reader must hear that
+        /// the zoom ended. The report waits for the view update to finish.
+        func reportUnzoomedBeforeDismantle() {
+            guard isReportedZoomed else { return }
+            isReportedZoomed = false
+            let report = onZoomedChanged
+            Task { @MainActor in
+                report?(false)
+            }
         }
 
         private func applyVectorScaleRecursively(in view: UIView, targetScale: CGFloat) {

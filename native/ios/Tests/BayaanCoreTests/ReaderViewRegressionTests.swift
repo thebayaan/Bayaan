@@ -454,3 +454,221 @@ final class ReaderViewStateTests: XCTestCase {
         XCTAssertTrue(withoutText.isFallback)
     }
 }
+
+// MARK: - Vertical scroll
+
+final class ReaderViewContinuousScrollTests: XCTestCase {
+    private func geometry(
+        _ width: CGFloat,
+        _ height: CGFloat,
+        top: CGFloat = 47,
+        bottom: CGFloat = 34,
+        sides: CGFloat = 0,
+        isTablet: Bool = false
+    ) -> ContinuousMushafGeometry {
+        ContinuousMushafGeometry(
+            viewport: CGSize(width: width, height: height),
+            safeTop: top,
+            safeBottom: bottom,
+            safeLeft: sides,
+            safeRight: sides,
+            isTablet: isTablet,
+            topGap: 75,
+            bottomGap: 100
+        )
+    }
+
+    /// `continuousRenderConstants.ts`: the paged line height, but at most a tenth of the content width.
+    func testLineHeightFollowsTheContentWidth() {
+        let phone = geometry(393, 852)
+        XCTAssertEqual(phone.contentWidth, 377, accuracy: 0.001)
+        XCTAssertEqual(phone.lineHeight, 37.7, accuracy: 0.001)
+        XCTAssertEqual(phone.pageLeft, 0)
+        XCTAssertEqual(phone.topInset, 122)
+        XCTAssertEqual(phone.bottomInset, 134)
+
+        // A short screen keeps the paged page's lines.
+        XCTAssertEqual(geometry(375, 667).lineHeight, (667 - 165) / 15, accuracy: 0.001)
+
+        let landscape = geometry(852, 393, sides: 59)
+        XCTAssertEqual(landscape.pageLeft, 59)
+        XCTAssertEqual(landscape.pageWidth, 734)
+        XCTAssertEqual(landscape.lineHeight, 72.6, accuracy: 0.001)
+
+        let tablet = geometry(834, 1194, top: 24, bottom: 20, isTablet: true)
+        XCTAssertEqual(tablet.pageWidth, 720)
+        XCTAssertEqual(tablet.pageLeft, 57)
+        XCTAssertEqual(tablet.lineHeight, 67.2, accuracy: 0.001)
+
+        let wideTablet = geometry(1194, 834, top: 24, bottom: 20, isTablet: true)
+        XCTAssertEqual(wideTablet.pageWidth, 591)
+        XCTAssertEqual(wideTablet.pageLeft, 301.5)
+        XCTAssertEqual(wideTablet.lineHeight, 49.2, accuracy: 0.001)
+    }
+
+    /// A page is as tall as its lines; the 15 line canvas is moved and runs on below them.
+    func testPageIsAsTallAsItsLines() {
+        let phone = geometry(393, 852)
+        XCTAssertEqual([1, 2, 3, 604].map { ContinuousMushafGeometry.lineCount(ofPage: $0) }, [8, 8, 15, 15])
+        XCTAssertEqual(phone.height(ofPage: 2), 8 * phone.lineHeight, accuracy: 0.001)
+        XCTAssertEqual(phone.height(ofPage: 3), 15 * phone.lineHeight, accuracy: 0.001)
+        XCTAssertEqual(phone.canvasOffset(forPage: 1), -3.5 * phone.lineHeight, accuracy: 0.001)
+        XCTAssertEqual(phone.canvasOffset(forPage: 3), 0)
+        XCTAssertEqual(phone.bottomOverflow, 20)
+        XCTAssertEqual(phone.canvasHeight, 15 * phone.lineHeight + 20, accuracy: 0.001)
+    }
+
+    func testCurrentPageIsTheFirstWhollyShownOrHalfTheScreen() {
+        // Pages of 8, 8 and 15 lines of 40 points below 100 points of room.
+        let pages: [(page: UInt16, top: CGFloat, bottom: CGFloat)] = [(3, 740, 1340), (1, 100, 420), (2, 420, 740)]
+        func current(_ top: CGFloat, _ height: CGFloat) -> UInt16? {
+            ContinuousMushafGeometry.currentPage(among: pages, viewportTop: top, viewportHeight: height)
+        }
+        XCTAssertEqual(current(400, 800), 2)
+        XCTAssertEqual(current(760, 540), 3)
+        XCTAssertEqual(current(0, 800), 1)
+        XCTAssertNil(current(2000, 800))
+
+        // Phone on its side: no page fits the screen.
+        let tall: [(page: UInt16, top: CGFloat, bottom: CGFloat)] = [(2, 0, 1200), (3, 1200, 2400)]
+        func landscape(_ top: CGFloat) -> UInt16? {
+            ContinuousMushafGeometry.currentPage(among: tall, viewportTop: top, viewportHeight: 390)
+        }
+        XCTAssertEqual(landscape(1200 - 215), 2)
+        XCTAssertEqual(landscape(1200 - 175), 3)
+    }
+
+    func testJumpShowsThePageFromItsFirstLine() {
+        func offset(_ page: UInt16, _ top: CGFloat) -> CGFloat {
+            ContinuousMushafGeometry.scrollOffset(toPage: page, pageTop: top, contentHeight: 5000, viewportHeight: 800)
+        }
+        XCTAssertEqual(offset(1, 122), 0)
+        XCTAssertEqual(offset(5, 900), 900)
+        XCTAssertEqual(offset(604, 4600), 4200)
+    }
+
+    func testVerticalScrollShowsOnePageWideInLandscapeToo() {
+        func spread(_ mode: MushafReadingMode, landscape: Bool, vertical: Bool) -> Bool {
+            MushafReaderView.showsSpread(readingMode: mode, isTabletLandscape: landscape, isVerticalScroll: vertical)
+        }
+        XCTAssertTrue(spread(.classicPage, landscape: true, vertical: false))
+        XCTAssertFalse(spread(.classicPage, landscape: true, vertical: true))
+        XCTAssertFalse(spread(.classicPage, landscape: false, vertical: false))
+        XCTAssertTrue(spread(.dualSpread, landscape: false, vertical: true))
+        XCTAssertFalse(spread(.verseByVerse, landscape: true, vertical: false))
+    }
+}
+
+// MARK: - Result snippets
+
+final class ReaderViewSearchSnippetTests: XCTestCase {
+    private func hit(words: Int, matches: [(UInt16, UInt16)]) -> SearchHit {
+        SearchHit(
+            verseKey: VerseKey(surah: 2, ayah: 282),
+            arabicSnippet: (1...words).map { "w\($0)" }.joined(separator: " "),
+            translationSnippet: "",
+            pageNumber: 48,
+            score: 1,
+            matches: matches.map { SearchMatchSpanModel(position: $0.0, length: $0.1) }
+        )
+    }
+
+    private func markedWords(_ hit: SearchHit) -> [String] {
+        let words = hit.arabicSnippet.split(separator: " ").map(String.init)
+        return hit.matchedPositions.filter { Int($0) <= words.count }.map { words[Int($0) - 1] }
+    }
+
+    func testLongAyahIsCutAroundItsFirstMatch() {
+        let late = hit(words: 30, matches: [(18, 1)]).cutToSnippet(ellipsis: "…")
+        XCTAssertEqual(late.arabicSnippet, "… " + (11...30).map { "w\($0)" }.joined(separator: " "))
+        XCTAssertEqual(markedWords(late), ["w18"])
+
+        let early = hit(words: 30, matches: [(2, 1)]).cutToSnippet(ellipsis: "…")
+        XCTAssertEqual(early.arabicSnippet, (1...20).map { "w\($0)" }.joined(separator: " ") + " …")
+        XCTAssertEqual(markedWords(early), ["w2"])
+
+        let middle = hit(words: 40, matches: [(15, 2)]).cutToSnippet(ellipsis: "…")
+        XCTAssertEqual(middle.arabicSnippet, "… " + (10...29).map { "w\($0)" }.joined(separator: " ") + " …")
+        XCTAssertEqual(markedWords(middle), ["w15", "w16"])
+    }
+
+    func testMatchesOutsideTheSnippetStayCounted() {
+        let cut = hit(words: 30, matches: [(2, 1), (20, 3), (28, 2)]).cutToSnippet(ellipsis: "…")
+        XCTAssertEqual(cut.matches.count, 3)
+        XCTAssertEqual(markedWords(cut), ["w2", "w20"])
+    }
+
+    func testShortAyahIsShownWhole() {
+        let whole = hit(words: 20, matches: [(19, 1)])
+        XCTAssertEqual(whole.cutToSnippet(ellipsis: "…"), whole)
+    }
+}
+
+// MARK: - Bookmark chips
+
+final class ReaderViewBookmarkChipTests: XCTestCase {
+    func testChipReadsTheVerseOfTheRewayahItWasSavedIn() throws {
+        let bookmark = Bookmark(
+            id: "b",
+            verseKey: VerseKey(surah: 2, ayah: 255),
+            pageNumber: nil,
+            label: nil,
+            createdAtMs: 0,
+            anchor: "2:255:8",
+            rewayahId: .warsh
+        )
+        let ref = QuickJumpBookmarkChips.savedRef(bookmark)
+        XCTAssertEqual(ref.rewayahId, .warsh)
+        XCTAssertEqual(ref.verseKey, "2:255:8")
+        func unit(_ ayah: UInt16, _ anchor: String) throws -> SavedVerseUnit {
+            let hafsAnchor = try XCTUnwrap(SavedVerseAnchor(key: anchor))
+            return SavedVerseUnit(surah: 2, ayah: ayah, hafsKeys: ["2:255"], hafsAnchor: hafsAnchor, text: "")
+        }
+        let units = [try unit(253, "2:255:1"), try unit(254, "2:255:8")]
+        guard case let .units(label, _, _) = SavedVerseDescription.describe(ref, units: { _ in units }) else {
+            return XCTFail("no verse named")
+        }
+        XCTAssertEqual(label, "2:254")
+    }
+
+    func testChipOpensTheVerseHoldingItsAnchoredWord() {
+        func unit(_ ayah: UInt16, index: UInt32, hafs: [String], anchor: String, words: ClosedRange<UInt32>)
+            -> VerseUnitModel {
+            VerseUnitModel(
+                rewayah: .warsh,
+                surah: 2,
+                ayah: ayah,
+                key: "2:\(ayah)",
+                index: index,
+                firstWordId: words.lowerBound,
+                lastWordId: words.upperBound,
+                hafsKeys: hafs,
+                anchorKey: anchor
+            )
+        }
+        let units = [
+            unit(1, index: 0, hafs: ["2:1", "2:2"], anchor: "2:1", words: 1...8),
+            unit(253, index: 252, hafs: ["2:255"], anchor: "2:255:1", words: 100...106),
+            unit(254, index: 253, hafs: ["2:255"], anchor: "2:255:8", words: 107...150),
+        ]
+        func target(_ ayah: UInt16, _ anchor: String, _ rewayah: RewayahId = .warsh) -> MushafVerseTarget? {
+            let bookmark = Bookmark(
+                id: "b",
+                verseKey: VerseKey(surah: 2, ayah: ayah),
+                pageNumber: nil,
+                label: nil,
+                createdAtMs: 0,
+                anchor: anchor,
+                rewayahId: rewayah
+            )
+            return QuickJumpBookmarkChips.verseTarget(of: bookmark, units: units)
+        }
+        XCTAssertEqual(target(255, "2:255:8")?.displayKey, "2:254")
+        XCTAssertEqual(target(255, "2:255:8")?.wordIds, 107...150)
+        XCTAssertEqual(target(255, "2:255")?.displayKey, "2:253")
+        // A verse that joins Hafs verses holds the second one too.
+        XCTAssertEqual(target(2, "2:2")?.displayKey, "2:1")
+        XCTAssertNil(target(255, "2:255", .hafs))
+        XCTAssertNil(target(9, "2:9"))
+    }
+}

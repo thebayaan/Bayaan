@@ -9,9 +9,19 @@ struct MemberReadingLine: Hashable, Sendable {
     var silahIndices: [UInt16] = []
 
     /// The members of `group` whose text is not the group's, in member order. A reading of one reader
-    /// whose text is the group's gets no second, identical line.
-    static func lines(of group: WordReadingGroupModel, in slot: WordReadingSlotModel) -> [MemberReadingLine] {
-        let lines = group.members.compactMap { ownLine(of: $0, in: slot) }
+    /// whose text is the group's gets no second, identical line. `mushafText` is how the mushaf of
+    /// `current` writes the word when the section does not show it otherwise.
+    static func lines(
+        of group: WordReadingGroupModel,
+        in slot: WordReadingSlotModel,
+        current: RewayahId? = nil,
+        mushafText: String? = nil
+    ) -> [MemberReadingLine] {
+        let lines = group.members.compactMap { member -> MemberReadingLine? in
+            if let line = ownLine(of: member, in: slot) { return line }
+            guard member == current, let mushafText else { return nil }
+            return MemberReadingLine(rewayah: member, text: mushafText)
+        }
         if group.members.count == 1, lines.first?.text == group.text {
             return []
         }

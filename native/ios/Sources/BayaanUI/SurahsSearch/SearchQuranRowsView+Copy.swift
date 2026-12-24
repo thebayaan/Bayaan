@@ -67,6 +67,17 @@ internal enum QuranResultCopy {
         )
     }
 
+    /// What VoiceOver reads on the spinner while the first ayahs are looked up.
+    static func searching(engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanPlayerStudyL10n.t(
+            "reader:quranSearch.searching",
+            engine: engine,
+            language: language,
+            en: "Searching the Quran…",
+            ar: "جارٍ البحث في القرآن…"
+        )
+    }
+
     /// The advice under "No results found".
     static func noResultsHint(
         isQuranQuery: Bool,

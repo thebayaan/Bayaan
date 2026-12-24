@@ -82,7 +82,7 @@ enum SearchFlow {
         }
     }
 
-    /// No swapped query: there are no Quran results for its banner to name.
+    /// A failed search carries no swapped query: it has no Quran results.
     private static func failedAnswer(
         catalogHits: [UnifiedCatalogHitModel],
         isQuranQuery: Bool

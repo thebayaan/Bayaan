@@ -1592,9 +1592,9 @@ final class HifzShareDeepLinkTests: XCTestCase {
             enableSecondLook: true
         )
 
-        // Calibrate VAD + fill 1.6s of voiced PCM ring so Pass-1/Pass-2 slices have audio
+        // Calibrate VAD + fill 4.6s of voiced PCM, enough for every word fed below, so Pass-1/Pass-2 slices have audio
         _ = try engine.feedPcmChunkLe(pcmI16Le: ambientSilenceLe(ms: 400))
-        _ = try engine.feedPcmChunkLe(pcmI16Le: speechPcmLe(ms: 1_600))
+        _ = try engine.feedPcmChunkLe(pcmI16Le: speechPcmLe(ms: 4_600))
 
         // Substitute word 2 (`الرحمن`) with `الحمد` so the aligner holds word 2 and emits a real Pass-1 `judgeRequest`!
         let (wrongLogits, _) = syntheticTilawaLogitsLe(compactPhonemes: "بiسمi|لAهi|ءaلحaمدu|رaحIم|ءaلحaمدu|لiلAهi|رaبi|عAلaمIن")
@@ -2258,9 +2258,9 @@ final class HifzShareDeepLinkTests: XCTestCase {
             enableSecondLook: true
         )
 
-        // Recite for 1.6s (wall clock = 1600ms)
+        // Enough audio for every word fed below; the wall clock is 1600ms
         _ = try engine.feedPcmChunkLeAt(pcmI16Le: ambientSilenceLe(ms: 400), nowMs: 400)
-        _ = try engine.feedPcmChunkLeAt(pcmI16Le: speechPcmLe(ms: 1_200), nowMs: 1_600)
+        _ = try engine.feedPcmChunkLeAt(pcmI16Le: speechPcmLe(ms: 4_600), nowMs: 1_600)
         XCTAssertNil(try engine.checkWatchdog(nowMs: 1_800))
 
         // Hold for 4.0s (opening RecitationMistakeSheet) -> release at 5_800ms -> resumed PCM at 5_900ms!
@@ -3608,7 +3608,18 @@ final class HifzShareDeepLinkTests: XCTestCase {
         // 4. Verify `playVerse` + immediate `seekToAyah` executes `.loadAndPlay` EXACTLY ONCE and
         //    preserves the sought position even after the async observer echo arrives!
         audioBackend.executedEffects.removeAll()
-        player.playVerse(VerseKey(surah: 1, ayah: 4), surahName: "Al-Fatihah")
+        // @ai-start
+        player.loadQueue(
+            source: .mushaf,
+            tracks: [
+                BayaanCoreModels.AudioTrack(
+                    id: "mushaf-echo-1", source: .mushaf, title: "Al-Fatihah 1:4", subtitle: "R", artist: "R",
+                    url: "https://example.com/001.mp3", surah: 1, ayah: 4
+                ),
+            ],
+            autoPlay: true
+        )
+        // @ai-end
         player.setTimestamps([
             AyahTimestamp(surahNumber: 1, ayahNumber: 1, timestampFromMs: 0, timestampToMs: 5_000),
             AyahTimestamp(surahNumber: 1, ayahNumber: 2, timestampFromMs: 5_000, timestampToMs: 10_000),

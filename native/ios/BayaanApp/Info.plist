@@ -13,6 +13,10 @@
     <string>$(BAYAAN_API_URL)</string>
     <key>BayaanApiKey</key>
     <string>$(BAYAAN_API_KEY)</string>
+    <key>BAYAAN_CATALOG_VERSION_ENDPOINT</key>
+    <string>$(BAYAAN_CATALOG_VERSION_ENDPOINT)</string>
+    <key>BAYAAN_KILLSWITCH_URL</key>
+    <string>$(BAYAAN_KILLSWITCH_URL)</string>
     <key>BayaanAppGroup</key>
     <string>group.$(BAYAAN_APP_BUNDLE_ID)</string>
     <key>BayaanURLScheme</key>

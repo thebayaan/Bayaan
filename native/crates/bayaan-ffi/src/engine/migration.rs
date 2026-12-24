@@ -9,11 +9,14 @@ use bayaan_content::{
     TranslationVerseInput, direction_for_language,
 };
 use bayaan_db::user_migrate::MAIN_PLAYER_SESSION_PREF_KEY;
-use bayaan_db::{RawAyahTiming, RnV2MigrationBundle};
+use bayaan_db::{
+    MigratedTafseerEdition, MigratedTranslationEdition, RawAyahTiming, RnV2MigrationBundle,
+};
 use bayaan_models::{BayaanError, TextDirection, VerseKey};
 
-use crate::engine_helpers::{
-    adhkar_default_tasbeeh_targets, hydrate_canonical_settings_from_migrated_prefs,
+use crate::engine::{
+    APP_SETTINGS_PREF_KEY, adhkar_default_tasbeeh_targets,
+    hydrate_canonical_settings_from_migrated_prefs,
 };
 use crate::types::{
     FfiAndroidMigrationPaths, FfiCancellationToken, FfiEngineEvent, FfiIosMigrationPaths,
@@ -32,6 +35,12 @@ use super::{
 /// `user_meta` key saying whether the last import got to fill in the live settings.
 const LIVE_HYDRATION_META_KEY: &str = "migration_v2_live_hydration";
 const LIVE_HYDRATION_PENDING: &str = "pending";
+
+/// `user_meta` key prefixes marking migrated editions the user has deleted since the upgrade.
+/// Until the import is verified their staged copies stay in `UserDb`, so without a mark they
+/// would look lost.
+const DELETED_TAFSEER_META_PREFIX: &str = "migration_v2_deleted_tafseer:";
+const DELETED_TRANSLATION_META_PREFIX: &str = "migration_v2_deleted_translation:";
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -202,14 +211,22 @@ impl BayaanEngine {
     }
 
     /// Returns `true` if the full RN v2 -> Bayaan 4.0 migration (including live content DB sync
-    /// for migrated offline tafaseer, translations, and timestamps) has completed on this engine.
+    /// for migrated offline tafaseer, translations, and timestamps, and hydration of the migrated
+    /// settings) has completed on this engine.
     pub fn is_rn_v2_migration_completed(&self) -> Result<bool, BayaanError> {
-        if !self.user_db.is_full_v2_migration_completed()?
-            || self
+        if !self.user_db.is_full_v2_migration_completed()? {
+            return Ok(false);
+        }
+        let settings_filled_in = match self.user_db.get_migration_meta(LIVE_HYDRATION_META_KEY)? {
+            Some(state) => state != LIVE_HYDRATION_PENDING,
+            // Upgraded by a build without this marker. If that run was cut short before the
+            // settings were filled in, there are none.
+            None => self
                 .user_db
-                .get_migration_meta(LIVE_HYDRATION_META_KEY)?
-                .is_some_and(|state| state == LIVE_HYDRATION_PENDING)
-        {
+                .get_preference(APP_SETTINGS_PREF_KEY)?
+                .is_some(),
+        };
+        if !settings_filled_in {
             return Ok(false);
         }
         let has_offline_content = self.user_db.count_migrated_timestamp_cached_surahs()? > 0
@@ -250,6 +267,61 @@ impl BayaanEngine {
 }
 
 impl BayaanEngine {
+    /// Records that the user deleted `edition_id`, if it came from React Native, so that running
+    /// the import again neither brings it back nor reports it as lost.
+    pub(super) fn mark_migrated_tafseer_deleted(
+        &self,
+        edition_id: &str,
+    ) -> Result<(), BayaanError> {
+        let migrated = self.user_db.list_migrated_tafseer_editions()?;
+        if migrated.iter().any(|ed| ed.identifier == edition_id) {
+            self.user_db
+                .set_migration_meta(&format!("{DELETED_TAFSEER_META_PREFIX}{edition_id}"), "1")?;
+        }
+        Ok(())
+    }
+
+    /// Translation counterpart of [`Self::mark_migrated_tafseer_deleted`].
+    pub(super) fn mark_migrated_translation_deleted(
+        &self,
+        edition_id: &str,
+    ) -> Result<(), BayaanError> {
+        let migrated = self.user_db.list_migrated_translation_editions()?;
+        if migrated.iter().any(|ed| ed.identifier == edition_id) {
+            self.user_db.set_migration_meta(
+                &format!("{DELETED_TRANSLATION_META_PREFIX}{edition_id}"),
+                "1",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Migrated tafseer editions, without those the user has deleted since.
+    fn kept_migrated_tafseer_editions(&self) -> Result<Vec<MigratedTafseerEdition>, BayaanError> {
+        let mut kept = Vec::new();
+        for ed in self.user_db.list_migrated_tafseer_editions()? {
+            let deleted_key = format!("{DELETED_TAFSEER_META_PREFIX}{}", ed.identifier);
+            if self.user_db.get_migration_meta(&deleted_key)?.is_none() {
+                kept.push(ed);
+            }
+        }
+        Ok(kept)
+    }
+
+    /// Migrated translation editions, without those the user has deleted since.
+    fn kept_migrated_translation_editions(
+        &self,
+    ) -> Result<Vec<MigratedTranslationEdition>, BayaanError> {
+        let mut kept = Vec::new();
+        for ed in self.user_db.list_migrated_translation_editions()? {
+            let deleted_key = format!("{DELETED_TRANSLATION_META_PREFIX}{}", ed.identifier);
+            if self.user_db.get_migration_meta(&deleted_key)?.is_none() {
+                kept.push(ed);
+            }
+        }
+        Ok(kept)
+    }
+
     fn compute_live_content_sync_signature(&self) -> Result<Option<String>, BayaanError> {
         let ts_sig = self
             .user_db
@@ -266,7 +338,10 @@ impl BayaanEngine {
     /// Synchronizes migrated offline Tafaseer, Translations, and Surah Timestamps from
     /// `UserDb`'s staging tables into the live `TafseerEngine` (`tafaseer.db`), `TranslationEngine`
     /// (`translations.db`), and `LocalTimestampCacheDb` (`timestamps_v5.db`) with full FTS5
-    /// indexing, idempotent `user_meta` gating, and strict acyclic lock discipline.
+    /// indexing and strict acyclic lock discipline.
+    ///
+    /// Copies only what the live databases lack, so running it again restores lost content without
+    /// touching the rest. Editions the user deleted stay deleted.
     fn sync_migrated_offline_content_to_live_engines(
         &self,
         now_ms: i64,
@@ -274,14 +349,6 @@ impl BayaanEngine {
     ) -> Result<(), BayaanError> {
         check_cancelled(cancel)?;
         let expected_sig = self.compute_live_content_sync_signature()?;
-        if expected_sig.is_some()
-            && self
-                .user_db
-                .get_migration_meta(LIVE_CONTENT_SYNC_SIG_META_KEY)?
-                == expected_sig
-        {
-            return Ok(());
-        }
 
         // 1. Live `LocalTimestampCacheDb` (`Application Support/Bayaan/timestamps_v5.db`)
         let cached_surahs = self.user_db.list_migrated_cached_surahs()?;
@@ -333,7 +400,7 @@ impl BayaanEngine {
         check_cancelled(cancel)?;
 
         // 2. Live `TafseerEngine` (`Application Support/Bayaan/tafaseer.db` + FTS5)
-        let taf_editions = self.user_db.list_migrated_tafseer_editions()?;
+        let taf_editions = self.kept_migrated_tafseer_editions()?;
         if !taf_editions.is_empty() {
             self.ensure_tafseer()?;
             for ed in taf_editions {
@@ -399,7 +466,10 @@ impl BayaanEngine {
                 let guard = read_lock(&self.tafseer, "tafseer")?;
                 if let Some(engine) = guard.as_ref() {
                     let existing_count = engine.edition_verse_count(&ed.identifier)?;
-                    if existing_count.is_none_or(|n| (n as usize) < verse_inputs.len()) {
+                    // Also replaces an unfinished download of the same edition.
+                    if !engine.is_installed(&ed.identifier)?
+                        || existing_count.is_none_or(|n| (n as usize) < verse_inputs.len())
+                    {
                         engine.save_tafseer_verses(&meta, &verse_inputs, dl_ms)?;
                     }
                 }
@@ -408,7 +478,7 @@ impl BayaanEngine {
         check_cancelled(cancel)?;
 
         // 3. Live `TranslationEngine` (`Application Support/Bayaan/translations.db` + FTS5)
-        let tr_editions = self.user_db.list_migrated_translation_editions()?;
+        let tr_editions = self.kept_migrated_translation_editions()?;
         if !tr_editions.is_empty() {
             self.ensure_translations()?;
             for ed in tr_editions {
@@ -681,7 +751,7 @@ impl BayaanEngine {
         }
 
         // 2. Live `TafseerEngine` check
-        let taf_editions = self.user_db.list_migrated_tafseer_editions()?;
+        let taf_editions = self.kept_migrated_tafseer_editions()?;
         if !taf_editions.is_empty() {
             let mut expected_taf = Vec::with_capacity(taf_editions.len());
             for ed in taf_editions {
@@ -730,7 +800,7 @@ impl BayaanEngine {
         }
 
         // 3. Live `TranslationEngine` check
-        let tr_editions = self.user_db.list_migrated_translation_editions()?;
+        let tr_editions = self.kept_migrated_translation_editions()?;
         if !tr_editions.is_empty() {
             let mut expected_tr = Vec::with_capacity(tr_editions.len());
             for ed in tr_editions {

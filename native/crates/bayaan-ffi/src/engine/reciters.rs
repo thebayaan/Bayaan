@@ -1,11 +1,13 @@
 //! Reciter catalogue, remote sync and system playlists.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use bayaan_audio::build_hafs_word_audio_url;
 use bayaan_content::{
-    RECITER_MERGES, ReciterCatalog, ReciterFilter, SYSTEM_PLAYLISTS, build_reciters_api_page_url,
+    CatalogReciter, CatalogRewayahStream, RECITER_MERGES, ReciterCatalog, ReciterFilter,
+    SYSTEM_PLAYLISTS, build_reciters_api_page_url,
     build_surah_audio_url as content_build_surah_audio_url, canonical_reciter_id,
     catalog_api_sync_plan, catalog_has_newer_version, catalog_poll_plan,
     parse_backend_killswitch_http_response, parse_catalog_version_poll_decision,
@@ -14,7 +16,10 @@ use bayaan_content::{
 use bayaan_db::CATALOG_LAST_SEEN_VERSION_KEY;
 use bayaan_models::{BayaanError, RecitationStyle, VerseKey};
 
-use crate::assets::load_bundled_fallback_reciters_from_paths;
+use crate::assets::{
+    join_reciters_api_pages, load_bundled_fallback_reciters_from_paths, reciters_cache_path,
+    reciters_from_api_list, save_reciters_cache,
+};
 use crate::content_types::{
     FfiCatalogApiSyncPlan, FfiCatalogKillswitchResult, FfiCatalogPollPlan, FfiCatalogReciter,
     FfiCatalogVersionPollDecision, FfiReciterCollectionKind, FfiSystemPlaylistSpec,
@@ -26,31 +31,43 @@ use super::{BayaanEngine, read_lock, write_lock};
 #[uniffi::export]
 impl BayaanEngine {
     /// Loads or hot-merges a reciters JSON payload (`[...]`, `{"data": [...]}`) into memory.
+    ///
+    /// This only adds and updates reciters, for this session. A finished catalogue sync goes
+    /// through [`Self::replace_reciters_from_api_pages`].
     pub fn load_reciters_json(&self, json: String) -> Result<u32, BayaanError> {
-        // Ensure bundled `timestamps.db` is open (when available) so hot-loaded reciters receive
-        // `has_timestamps` badges even if invoked before `hydrate_background` reaches Stage 4.
-        let _ = self.ensure_timestamps();
-        // Lock hierarchy Rule 6: snapshot `ts_ids` and DROP `timestamps` before locking `reciters`.
-        let ts_ids = self.snapshot_timestamp_rewayat_ids()?;
-
-        let mut guard = write_lock(&self.reciters, "reciters")?;
-        if let Some(ref mut catalog) = *guard {
-            let _ = catalog.merge_api_json(&json)?;
-            if !ts_ids.is_empty() {
-                catalog.mark_timestamp_rewayat_ids(&ts_ids);
+        self.update_reciters(|live| match live {
+            Some(live) => {
+                let mut catalog = live.clone();
+                let _ = catalog.merge_api_json(&json)?;
+                Ok(catalog)
             }
-            self.reciters_epoch.fetch_add(1, Ordering::AcqRel);
-            return Ok(catalog.len().min(u32::MAX as usize) as u32);
-        }
+            None => ReciterCatalog::from_json_str(&json, None),
+        })
+    }
 
-        let mut catalog = ReciterCatalog::from_json_str(&json, None)?;
-        if !ts_ids.is_empty() {
-            catalog.mark_timestamp_rewayat_ids(&ts_ids);
+    /// Replaces the catalogue with the list that a finished `/v1/reciters` sync returned, or with
+    /// a versioned catalogue file, and saves it for the next launch (`services/dataService.ts`
+    /// `runRefresh`). Returns the number of reciters.
+    ///
+    /// A reciter or rewayah that is missing from `pages` is gone afterwards, so pass every page,
+    /// in order, once all of them have arrived. Fails, and changes nothing, when a page does not
+    /// parse, the list is empty or it cannot be saved. Commit the catalogue version
+    /// ([`Self::catalog_check_version`]) only after this succeeds.
+    pub fn replace_reciters_from_api_pages(&self, pages: Vec<String>) -> Result<u32, BayaanError> {
+        let list = join_reciters_api_pages(&pages)?;
+        let paths = self.snapshot_asset_paths()?.unwrap_or_default();
+        let catalog = reciters_from_api_list(&list, &paths)?;
+        if catalog.is_empty() {
+            return Err(BayaanError::InvalidArgument {
+                message: "the reciters sync returned no reciters".to_owned(),
+            });
         }
-        let count = catalog.len().min(u32::MAX as usize) as u32;
-        *guard = Some(catalog);
-        self.reciters_epoch.fetch_add(1, Ordering::AcqRel);
-        Ok(count)
+        let cache = reciters_cache_path(self.content_db_dir.as_deref());
+        if let Some(ref path) = cache {
+            save_reciters_cache(path, &list)?;
+        }
+        self.set_reciters_cache(cache)?;
+        self.update_reciters(|_| Ok(catalog))
     }
 
     /// Searches and filters the reciters catalog.
@@ -137,6 +154,9 @@ impl BayaanEngine {
     }
 
     /// Builds the authoritative MP3 streaming URL (with Cloudflare R2 `?v=` cache-buster).
+    ///
+    /// Without a `rewayah_id`, plays the reciter's first rewayah that has the surah
+    /// (`utils/rewayatForSurah.ts`), the same one [`Self::download_plan_surah`] saves.
     pub fn build_surah_audio_url(
         &self,
         reciter_id: String,
@@ -148,22 +168,19 @@ impl BayaanEngine {
         let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
             name: "reciters-fallback.json".to_owned(),
         })?;
-        let canonical = canonical_reciter_id(&reciter_id);
-        if let Ok(url) = catalog.surah_audio_url(&reciter_id, surah, rewayah_id.as_deref()) {
-            return Ok(url);
+        let found = match catalog.get(&reciter_id) {
+            Some(reciter) => stream_for_surah(reciter, rewayah_id.as_deref(), surah),
+            None => Err(BayaanError::NotFound {
+                entity: "reciter".to_owned(),
+                key: reciter_id,
+            }),
+        };
+        match (found, rewayah_id) {
+            (Ok(stream), _) => stream.audio_url(surah),
+            // The rewayah can belong to another reciter by now.
+            (Err(_), Some(rid)) => catalog.surah_audio_url_for_rewayat(&rid, surah),
+            (Err(err), None) => Err(err),
         }
-        if canonical != reciter_id
-            && let Ok(url) = catalog.surah_audio_url(canonical, surah, rewayah_id.as_deref())
-        {
-            return Ok(url);
-        }
-        if let Some(ref rid) = rewayah_id {
-            return catalog.surah_audio_url_for_rewayat(rid, surah);
-        }
-        Err(BayaanError::NotFound {
-            entity: "reciter".to_owned(),
-            key: reciter_id,
-        })
     }
 
     /// Builds a direct MP3 streaming URL from an explicit `server_url`, `rewayat_id`, and `surah`.
@@ -282,6 +299,9 @@ impl BayaanEngine {
         if !ts_ids.is_empty() {
             bundled.mark_timestamp_rewayat_ids(&ts_ids);
         }
+        // The saved list stays on disk for the next launch, but no asset reload may bring it back
+        // while the killswitch is on.
+        self.set_reciters_cache(None)?;
         let count = bundled.len().min(u32::MAX as usize) as u32;
         {
             let mut guard = write_lock(&self.reciters, "reciters")?;
@@ -410,4 +430,83 @@ impl BayaanEngine {
         }
         Ok(updated)
     }
+}
+
+impl BayaanEngine {
+    /// Replaces the live catalogue with the one that `build` makes from it. Returns the number of
+    /// reciters.
+    ///
+    /// The observer hears about it only when something changed. A sync that brings nothing new
+    /// would otherwise reload Home, the widgets and the car lists at every return to the app.
+    fn update_reciters(
+        &self,
+        build: impl FnOnce(Option<&ReciterCatalog>) -> Result<ReciterCatalog, BayaanError>,
+    ) -> Result<u32, BayaanError> {
+        // Ensure bundled `timestamps.db` is open (when available) so hot-loaded reciters receive
+        // `has_timestamps` badges even if invoked before `hydrate_background` reaches Stage 4.
+        let _ = self.ensure_timestamps();
+        // Lock hierarchy Rule 6: snapshot `ts_ids` and DROP `timestamps` before locking `reciters`.
+        let ts_ids = self.snapshot_timestamp_rewayat_ids()?;
+
+        let (count, changed) = {
+            let mut guard = write_lock(&self.reciters, "reciters")?;
+            let mut catalog = build(guard.as_ref())?;
+            catalog.mark_timestamp_rewayat_ids(&ts_ids);
+            let count = catalog.len().min(u32::MAX as usize) as u32;
+            let changed = guard
+                .as_ref()
+                .is_none_or(|live| live.all() != catalog.all());
+            *guard = Some(catalog);
+            (count, changed)
+        };
+        if changed {
+            self.reciters_epoch.fetch_add(1, Ordering::AcqRel);
+            self.emit_event(FfiEngineEvent::CatalogUpdated {
+                catalog_version: "api".to_owned(),
+            });
+        }
+        Ok(count)
+    }
+
+    /// Sets the saved list that an asset reload loads the catalogue from.
+    fn set_reciters_cache(&self, path: Option<PathBuf>) -> Result<(), BayaanError> {
+        if let Some(paths) = write_lock(&self.asset_paths, "asset_paths")?.as_mut() {
+            paths.reciters_cache_json = path;
+        }
+        Ok(())
+    }
+}
+
+/// Picks the stream that plays `surah`. Streaming and downloads both use this, so that a saved file
+/// holds the recitation that was playing.
+///
+/// Without a `rewayat_id`, takes the reciter's first rewayah in catalogue order that has the surah
+/// (`utils/rewayatForSurah.ts` `findRewayatForSurah`), because the very first one need not have it.
+/// A given `rewayat_id` is never swapped for another one.
+pub(super) fn stream_for_surah<'a>(
+    reciter: &'a CatalogReciter,
+    rewayat_id: Option<&str>,
+    surah: u16,
+) -> Result<&'a CatalogRewayahStream, BayaanError> {
+    let _ = VerseKey::max_ayah_for_surah(surah)?;
+    let wanted = rewayat_id.map(str::trim).filter(|id| !id.is_empty());
+    let mut candidates = reciter
+        .rewayat
+        .iter()
+        .filter(|rw| wanted.is_none_or(|id| rw.id == id || rw.slug == id))
+        .peekable();
+    if let Some(id) = wanted
+        && candidates.peek().is_none()
+    {
+        return Err(BayaanError::NotFound {
+            entity: "rewayat".to_owned(),
+            key: id.to_owned(),
+        });
+    }
+    candidates
+        .find(|rw| rw.has_surah(surah))
+        .ok_or_else(|| BayaanError::NotFound {
+            entity: "reciter_surah".to_owned(),
+            key: format!("{}:{surah}", reciter.id),
+        })
 }

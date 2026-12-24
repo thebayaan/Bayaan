@@ -259,6 +259,22 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: stored), Data("mp3".utf8))
     }
 
+    func testPageFontFailsAtOnceWithoutANetworkWhileASurahWaits() throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        try executor.execute(spec: makeSpec("font"))
+        try executor.execute(spec: makeSpec("surah:r:001", kind: .surahAudio))
+        executor.simulateWaitingForConnectivityForTesting(taskId: "font")
+        executor.simulateWaitingForConnectivityForTesting(taskId: "surah:r:001")
+        XCTAssertEqual(executor.tasks["font"]?.state, .failed)
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "surah:r:001"))
+        XCTAssertEqual(executor.activeTransferCount, 1)
+
+        try executor.execute(spec: makeSpec("font"))
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "font"))
+    }
+
     // MARK: - Queue
 
     func testPageFontAndModelStartWhileSurahsWait() throws {
@@ -503,6 +519,56 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertEqual(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: ""), reciter: reciter), "rw-first")
         XCTAssertEqual(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: "x"), reciter: reciter), "x")
         XCTAssertNil(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: ""), reciter: nil))
+    }
+
+    func testReciterWhoLeftTheCatalogueIsNeverNamedById() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.catalogue)
+        try makeDirectories()
+        let store = UserCollectionStore(
+            engine: engine,
+            uploadsDirectory: caches.appendingPathComponent("uploads", isDirectory: true),
+            documentsDirectory: docs
+        )
+        func item(_ reciterId: String) -> DownloadQueueItemModel {
+            DownloadQueueItemModel(
+                reciterId: reciterId,
+                rewayatId: "rw-first",
+                surahNumber: 1,
+                relativePath: "001.mp3",
+                resolvedLocalPath: "/tmp/001.mp3",
+                fileSizeBytes: 1
+            )
+        }
+        let queue = [item("gone-reciter"), item(Self.reciterId)]
+
+        XCTAssertEqual(store.listedDownloads(queue).map(\.reciterId), [Self.reciterId])
+        let tracks = store.downloadTracks(queue, language: .en)
+        XCTAssertEqual(tracks.map(\.id), queue.map { "dl-\($0.id)" })
+        XCTAssertEqual(tracks.first?.artist, "Reciter")
+        XCTAssertEqual(tracks.first?.subtitle, "Reciter")
+        XCTAssertEqual(tracks.first?.reciterId, "gone-reciter")
+        XCTAssertNotEqual(tracks.last?.artist, "Reciter")
+        XCTAssertNotEqual(tracks.last?.artist, Self.reciterId)
+    }
+
+    func testDownloadRowTexts() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        engine.setLanguage(.en)
+        XCTAssertEqual(
+            DownloadRowText.groupSubtitle(count: 5, engine: engine, language: .en),
+            "Downloaded • 5 surahs"
+        )
+        XCTAssertEqual(
+            DownloadRowText.optionsSubtitle(surahNumber: 18, engine: engine, language: .en),
+            "The Cave"
+        )
+
+        engine.setLanguage(.ar)
+        XCTAssertTrue(
+            DownloadRowText.groupSubtitle(count: 5, engine: engine, language: .ar).hasPrefix("منزّلة • ")
+        )
+        XCTAssertNil(DownloadRowText.optionsSubtitle(surahNumber: 18, engine: engine, language: .ar))
     }
 
     private func makeDownload(rewayatId: String) -> DownloadedSurahModel {

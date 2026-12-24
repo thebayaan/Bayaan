@@ -524,14 +524,28 @@ public struct WordStudySourceModel: Identifiable, Hashable, Sendable {
     public let nameEn: String
     public let authorAr: String
     public let authorEn: String
+    /// The publisher the data came through, which the citation names.
+    public let viaAr: String
+    public let viaEn: String
 
-    public init(id: UInt32, ord: UInt32 = 0, nameAr: String, nameEn: String, authorAr: String, authorEn: String) {
+    public init(
+        id: UInt32,
+        ord: UInt32 = 0,
+        nameAr: String,
+        nameEn: String,
+        authorAr: String,
+        authorEn: String,
+        viaAr: String = "",
+        viaEn: String = ""
+    ) {
         self.id = id
         self.ord = ord
         self.nameAr = nameAr
         self.nameEn = nameEn
         self.authorAr = authorAr
         self.authorEn = authorEn
+        self.viaAr = viaAr
+        self.viaEn = viaEn
     }
 }
 
@@ -703,13 +717,22 @@ public enum CopyFormatPreset: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+/// The words of one Hafs verse on the Word by Word screen of a verse that spans several.
+struct WordByWordPart: Identifiable, Sendable {
+    var id: VerseKey { verseKey }
+    let verseKey: VerseKey
+    let words: [WbwWord]
+    let wordStudy: WordStudyBundleModel?
+}
+
 /// Aggregates Hafs-aligned parallel translations across multi-verse drag selections (`2:1–3`)
 /// and merged non-Hafs verse units (e.g. Warsh `2:1` = Hafs `2:1` + `2:2`), deduplicating
-/// constituent Hafs keys in reading order and joining non-empty edition texts with `" "`.
+/// constituent Hafs keys in reading order and joining non-empty edition texts with `separator`.
 public enum VerseTranslationAggregator {
     public static func aggregate(
         verseKeys: [VerseKey],
         editionIds: [String],
+        separator: String = " ",
         fetch: (_ verseKey: VerseKey, _ editionIds: [String]) -> [VerseTranslationModel]
     ) -> [VerseTranslationModel] {
         var uniqueKeys: [VerseKey] = []
@@ -769,13 +792,49 @@ public enum VerseTranslationAggregator {
                         language: meta.language,
                         direction: meta.direction,
                         verseKey: firstKey,
-                        text: joinedParts.joined(separator: " "),
+                        text: joinedParts.joined(separator: separator),
                         footnotes: mergedFootnotes
                     )
                 )
             }
         }
         return aggregated
+    }
+}
+
+/// The parts of the text that Copy puts on the clipboard (`rewayahVerseText.ts`, `joinVerseTexts`;
+/// `rewayahVerseSelection.ts`, `joinTranslationParts`).
+enum VerseCopyText {
+    /// A verse that ends with its number gets a line of its own. A Hafs verse without one is the first
+    /// part of a longer verse of the rewayah, so the text runs on.
+    static func joined(_ verseTexts: [String]) -> String {
+        verseTexts.reduce(into: "") { out, text in
+            guard !text.isEmpty else { return }
+            if let last = out.unicodeScalars.last {
+                out += (0x0660...0x0669).contains(last.value) ? "\n" : " "
+            }
+            out += text
+        }
+    }
+
+    /// One translation per line, each with the note about its Hafs verse on the line after it. A missing
+    /// translation is left out, and its note with it.
+    static func translation(
+        of keys: [VerseKey],
+        text: (VerseKey) -> String,
+        note: (VerseKey) -> String?
+    ) -> String {
+        var seen = Set<VerseKey>()
+        var lines: [String] = []
+        for key in keys where seen.insert(key).inserted {
+            let line = text(key)
+            guard !line.isEmpty else { continue }
+            lines.append(line)
+            if let note = note(key) {
+                lines.append(note)
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -790,7 +849,6 @@ public enum VerseClipboardFormatter {
         includeTranslation: Bool = true,
         includeCitation: Bool = true,
         rewayah: RewayahId = .hafs,
-        surahName: String? = nil,
         rangeLabel: String? = nil,
         language: LanguageCode = .en,
         engine: (any BayaanEngineProtocol)? = nil
@@ -809,27 +867,23 @@ public enum VerseClipboardFormatter {
             if !cleaned.isEmpty { parts.append(cleaned) }
         }
         if includeCitation {
-            let resolvedSurah = surahName ?? BayaanPlayerStudyL10n.surahNumberLabel(verseKey.surah, engine: engine, language: language)
+            // "Quran 2:1 · Warsh" (`formatQuranCitation`), in the numbering of the copied rewayah.
             let trimmedRange = rangeLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
             let rawRef = (trimmedRange?.isEmpty == false) ? trimmedRange! : verseKey.keyString
-            let refLabel = ListeningFormatting.localizeDigits(rawRef, language: language)
-            let refText = "\(resolvedSurah) (\(refLabel))"
-            let baseCitation = BayaanPlayerStudyL10n.tWith(
+            let citation = BayaanPlayerStudyL10n.tWith(
                 "sheets:copy.quranReference",
-                params: [TranslationParam(key: "ref", value: refText)],
+                params: [TranslationParam(key: "ref", value: ListeningFormatting.localizeDigits(rawRef, language: language))],
                 engine: engine,
                 language: language,
                 en: "Quran {{ref}}",
                 ar: "القرآن الكريم {{ref}}"
             )
-            let citation: String
             if rewayah == .hafs {
-                citation = "— \(baseCitation)"
+                parts.append(citation)
             } else {
-                let rewayahLabel = language == .ar ? rewayah.displayNameArabic : rewayah.displayNameEn
-                citation = "— \(baseCitation) · \(rewayahLabel)"
+                let label = BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language)
+                parts.append("\(citation) · \(label)")
             }
-            parts.append(citation)
         }
         return parts.joined(separator: "\n\n")
     }
@@ -840,7 +894,6 @@ public enum VerseClipboardFormatter {
         arabicText: String,
         translationText: String?,
         rewayah: RewayahId = .hafs,
-        surahName: String? = nil,
         rangeLabel: String? = nil,
         language: LanguageCode = .en,
         engine: (any BayaanEngineProtocol)? = nil
@@ -855,7 +908,6 @@ public enum VerseClipboardFormatter {
                 includeTranslation: false,
                 includeCitation: true,
                 rewayah: rewayah,
-                surahName: surahName,
                 rangeLabel: rangeLabel,
                 language: language,
                 engine: engine
@@ -869,7 +921,6 @@ public enum VerseClipboardFormatter {
                 includeTranslation: true,
                 includeCitation: true,
                 rewayah: rewayah,
-                surahName: surahName,
                 rangeLabel: rangeLabel,
                 language: language,
                 engine: engine
@@ -883,12 +934,22 @@ public enum VerseClipboardFormatter {
                 includeTranslation: true,
                 includeCitation: true,
                 rewayah: rewayah,
-                surahName: surahName,
                 rangeLabel: rangeLabel,
                 language: language,
                 engine: engine
             )
         }
+    }
+
+    /// A translation without its footnote markers, as copied text shows it.
+    public static func plainTranslation(_ input: String) -> String {
+        stripHtmlTags(
+            input.replacingOccurrences(
+                of: "<sup[^>]*>.*?</sup>",
+                with: "",
+                options: [.regularExpression, .caseInsensitive]
+            )
+        )
     }
 
     public static func stripHtmlTags(_ input: String) -> String {

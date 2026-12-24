@@ -4,6 +4,9 @@ import BayaanFFI
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import XCTest
 
 @MainActor
@@ -27,6 +30,29 @@ private final class ListeningAudioRecordingBackend: AudioExecutionBackend {
             default: true
             }
         }
+    }
+}
+
+/// Answers every timings request with `body`, or with 404 when it is `nil`.
+private final class ListeningAudioTimingsProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var body: String?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: Self.body == nil ? 404 : 200,
+                  httpVersion: nil,
+                  headerFields: nil
+              )
+        else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((Self.body ?? "").utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
 
@@ -76,20 +102,29 @@ final class ListeningAudioTests: XCTestCase {
         return try UniFfiBayaanEngine(config: config)
     }
 
-    @MainActor
-    private func makePlayer(
-        engine: UniFfiBayaanEngine,
-        documentsDirectory: URL = FileManager.default.temporaryDirectory
-    ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
+    private func makeDefaults() throws -> UserDefaults {
         let suiteName = "com.bayaan.tests.listeningAudio.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
+        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        return defaults
+    }
+
+    @MainActor
+    private func makePlayer(
+        engine: UniFfiBayaanEngine,
+        documentsDirectory: URL = FileManager.default.temporaryDirectory,
+        downloadExecutor: BayaanDownloadExecutor? = nil,
+        defaults sharedDefaults: UserDefaults? = nil
+    ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
+        let defaults = try sharedDefaults ?? makeDefaults()
         let coordinator = BayaanAudioSessionCoordinator(enableHardwareSession: false)
         let backend = ListeningAudioRecordingBackend()
         let player = BayaanAudioPlayer(
             engine: engine,
             backend: backend,
             ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coordinator),
+            downloadExecutor: downloadExecutor,
             audioSessionCoordinator: coordinator,
             documentsDirectory: documentsDirectory,
             sessionPersistenceDefaults: defaults,
@@ -492,5 +527,496 @@ final class ListeningAudioTests: XCTestCase {
         // Warsh 1:6 is the first half of Hafs 1:7.
         XCTAssertEqual(player.currentMappedAyah?.hafsKeys, ["1:7"])
         XCTAssertEqual(player.currentMappedAyah?.unitKeys, ["1:6"])
+    }
+
+    // MARK: - Repeat mode belongs to Main
+
+    @MainActor
+    func testRepeatingADhikrLeavesTheSavedRepeatModeOfTheQuranPlayer() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, _) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        player.dispatch(.setRepeatMode(mode: .all))
+
+        try startDhikr(player)
+        player.dispatch(.setRepeatMode(mode: .one))
+        XCTAssertEqual(player.currentRepeatMode, .one)
+        XCTAssertEqual(try engine.getPreference(key: BayaanAudioPlayer.repeatModePrefKey), "all")
+        player.dispatch(.setRepeatMode(mode: .off))
+        player.cycleRepeatMode()
+        XCTAssertEqual(try engine.getPreference(key: BayaanAudioPlayer.repeatModePrefKey), "all")
+
+        player.dispatch(.stop)
+        player.loadQueue(source: .main, tracks: [mainTrack(id: "next", surah: 3)], autoPlay: true)
+        XCTAssertEqual(player.currentRepeatMode, .all)
+    }
+
+    @MainActor
+    func testASurahAfterARepeatedDhikrDoesNotRepeat() throws {
+        let (player, _) = try makePlayer(engine: UniFfiBayaanEngine.inMemory())
+        try startDhikr(player)
+        player.dispatch(.setRepeatMode(mode: .one))
+        player.dispatch(.stop)
+
+        player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        XCTAssertEqual(player.currentRepeatMode, .off)
+    }
+
+    // MARK: - Default reciter
+
+    @MainActor
+    func testUseDefaultReciterPlaysTheBuiltInReciterUntilOneIsPicked() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let mishary = BayaanAudioPlayer.defaultReciterId
+        // Al-Duri comes first in the catalogue and has Yusuf too.
+        _ = try engine.loadRecitersJson("""
+        [{"id": "\(mishary)", "name": "Mishary Alafasi", "slug": "mishary-alafasi", "rewayat": [
+            {"id": "duri", "name": "AlDorai A'n Al-Kisa'ai", "style": "murattal",
+             "server": "https://example.com/duri", "surah_total": 2, "surah_list": [12, 97]},
+            {"id": "\(BayaanAudioPlayer.defaultRewayahId)", "name": "Hafs A'n Assem", "style": "murattal",
+             "server": "https://example.com/hafs", "surah_total": 114,
+             "surah_list": [\((1...114).map(String.init).joined(separator: ","))]}
+        ]}]
+        """)
+        let (player, _) = try makePlayer(engine: engine)
+
+        XCTAssertTrue(player.playSurahWithDefaultReciter(try engine.surah(number: 12)))
+        XCTAssertEqual(player.currentTrackSummary?.reciterId, mishary)
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, BayaanAudioPlayer.defaultRewayahId)
+
+        // A saved reciter that left the catalogue.
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "gone"))
+        XCTAssertTrue(player.playSurahWithDefaultReciter(try engine.surah(number: 36)))
+        XCTAssertEqual(player.currentTrackSummary?.reciterId, mishary)
+
+        player.playSurah(try engine.surah(number: 97))
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, BayaanAudioPlayer.defaultRewayahId)
+    }
+
+    @MainActor
+    func testDefaultReciterPlaysHafsUnlessTheUserLastChoseAnotherRewayah() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "abdul-basit")
+        )
+        let (player, _) = try makePlayer(engine: engine)
+        let kahf = try engine.surah(number: 18)
+
+        XCTAssertTrue(player.playSurahWithDefaultReciter(kahf))
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, "rw-hafs")
+
+        try engine.setPreference(key: "reciterPreferences:abdul-basit", value: "rw-warsh", updatedAtMs: 1)
+        XCTAssertTrue(player.playSurahWithDefaultReciter(kahf))
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, "rw-warsh")
+        // Warsh has no Al-Ikhlas.
+        XCTAssertTrue(player.playSurahWithDefaultReciter(try engine.surah(number: 112)))
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, "rw-hafs")
+
+        try engine.setPreference(key: "reciterPreferences:abdul-basit", value: "uploads", updatedAtMs: 2)
+        player.playSurah(kahf)
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, "rw-hafs")
+    }
+
+    @MainActor
+    func testBrowseAllAsksForTheOneSurahOnly() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        try engine.setPreference(key: "settings.defaultReciterSelection", value: "browseAll", updatedAtMs: 1)
+        let (player, _) = try makePlayer(engine: engine)
+        let kahf = try engine.surah(number: 18)
+
+        for (askEveryTime, choiceMenu) in [("0", false), ("1", true)] {
+            try engine.setPreference(key: "settings.askEveryTime", value: askEveryTime, updatedAtMs: 2)
+            let sheets = BayaanSheetCoordinator(engine: engine)
+            player.playSurahRespectingReciterChoice(kahf, sheetCoordinator: sheets)
+            guard case let .selectReciter(number, _, _, _, showChoiceMenu, browseForSurah) = sheets.activeSheet?.request
+            else { return XCTFail("The reciter sheet is presented") }
+            XCTAssertEqual(number, 18)
+            XCTAssertEqual(showChoiceMenu, choiceMenu)
+            XCTAssertEqual(browseForSurah, !choiceMenu)
+        }
+    }
+
+    @MainActor
+    func testADefaultReciterWithoutTheSurahIsExplainedAboveTheReciterList() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "few", "name": "Few Surahs", "slug": "few", "rewayat": [
+            {"id": "few-hafs", "name": "Hafs A'n Assem", "style": "murattal",
+             "server": "https://example.com/few", "surah_total": 1, "surah_list": [1]}
+        ]}]
+        """)
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "few"))
+        try engine.setPreference(key: "settings.askEveryTime", value: "0", updatedAtMs: 1)
+        try engine.setPreference(key: "settings.defaultReciterSelection", value: "useDefault", updatedAtMs: 1)
+        let (player, _) = try makePlayer(engine: engine)
+        let sheets = BayaanSheetCoordinator(engine: engine)
+
+        player.playSurahRespectingReciterChoice(try engine.surah(number: 18), sheetCoordinator: sheets)
+
+        XCTAssertEqual(player.activeNotice?.surah, 18)
+        guard case let .selectReciter(_, _, _, _, showChoiceMenu, browseForSurah) = sheets.activeSheet?.request
+        else { return XCTFail("The reciter sheet is presented") }
+        XCTAssertFalse(showChoiceMenu)
+        XCTAssertTrue(browseForSurah)
+    }
+
+    // MARK: - Restored session
+
+    @MainActor
+    func testARestoredSurahCanBeSoughtPastItsEstimatedLength() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (oldPlayer, _) = try makePlayer(engine: engine, defaults: defaults)
+        oldPlayer.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        oldPlayer.dispatch(.seekTo(positionMs: 18_500))
+        oldPlayer.flushListeningProgress(synchronous: true)
+
+        let (player, backend) = try makePlayer(engine: UniFfiBayaanEngine.inMemory(), defaults: defaults)
+        XCTAssertTrue(player.restorePersistedSessionIfNeeded())
+        player.audioBackendDidBecomeReady(durationMs: 7_200_000)
+        XCTAssertEqual(player.currentPlaybackStatus, .paused)
+        XCTAssertEqual(player.timeClock.positionMs, 18_500)
+        XCTAssertFalse(backend.recordedEffects.contains { effect in
+            if case .updateLockScreen = effect { return true }
+            return false
+        }, "A restored session stays off the lock screen until it is played")
+
+        player.dispatch(.play)
+        player.dispatch(.seekTo(positionMs: 4_200_000))
+        XCTAssertEqual(backend.playerEffects.last, .seekToMs(source: .main, positionMs: 4_200_000))
+        guard case let .updateLockScreen(metadata, capabilities) = backend.recordedEffects.last else {
+            return XCTFail("A seek updates the lock screen")
+        }
+        XCTAssertEqual(metadata.durationMs, 7_200_000)
+        XCTAssertTrue(capabilities.canSeek)
+
+        // The next launch knows the real length before the item is ready.
+        player.flushListeningProgress(synchronous: true)
+        let (relaunched, _) = try makePlayer(engine: UniFfiBayaanEngine.inMemory(), defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.playbackState.durationMs, 7_200_000)
+        XCTAssertEqual(relaunched.timeClock.positionMs, 4_200_000)
+    }
+
+    @MainActor
+    func testAQueueJumpInARestoredSessionPublishesTheRealDuration() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (oldPlayer, _) = try makePlayer(engine: engine, defaults: defaults)
+        oldPlayer.loadQueue(source: .main, tracks: [mainTrack(), mainTrack(id: "next", surah: 3)], autoPlay: true)
+        oldPlayer.flushListeningProgress(synchronous: true)
+
+        let (player, backend) = try makePlayer(engine: UniFfiBayaanEngine.inMemory(), defaults: defaults)
+        XCTAssertTrue(player.restorePersistedSessionIfNeeded())
+        player.jumpToQueueIndex(1)
+        backend.recordedEffects.removeAll()
+        player.audioBackendDidBecomeReady(durationMs: 900_000)
+
+        XCTAssertTrue(backend.recordedEffects.contains { effect in
+            if case let .updateLockScreen(metadata, _) = effect { return metadata.durationMs == 900_000 }
+            return false
+        })
+    }
+
+    // MARK: - First launch after the RN app
+
+    private func rnPlayerStore(tracks: String, currentIndex: Int, positionSec: Double) -> String {
+        """
+        {"state": {
+            "settings": {"repeatMode": "queue", "shuffle": false},
+            "queue": {"tracks": [\(tracks)], "currentIndex": \(currentIndex), "total": 2},
+            "playback": {"state": "paused", "position": \(positionSec), "duration": 1800, "rate": 1}
+        }, "version": 0}
+        """
+    }
+
+    @MainActor
+    func testTheQueueOfTheRNAppIsRestored() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let track = { (surah: Int) in
+            #"{"id": "abdul-basit-\#(surah)", "url": "file:///old/container/\#(surah).mp3", "title": "S", "artist": "A", "reciterId": "abdul-basit", "reciterName": "A", "surahId": "\#(surah)", "rewayatId": "rw-warsh", "duration": 0}"#
+        }
+        let deletedUpload = #"{"id": "upload-x", "url": "file:///x", "isUserUpload": true, "userRecitationId": "x", "reciterId": ""}"#
+        try engine.setPreference(
+            key: "player-store",
+            value: rnPlayerStore(tracks: "\(deletedUpload), \(track(1)), \(track(18))", currentIndex: 2, positionSec: 754.5),
+            updatedAtMs: 1
+        )
+        let (player, _) = try makePlayer(engine: engine)
+
+        XCTAssertTrue(player.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(player.queueTracks.map(\.surah), [1, 18])
+        XCTAssertEqual(player.currentTrackSummary?.surah, 18)
+        XCTAssertEqual(player.currentTrackSummary?.rewayahId, "rw-warsh")
+        XCTAssertEqual(player.currentTrackSummary?.url, "https://server7.mp3quran.net/basit/warsh/018.mp3")
+        XCTAssertEqual(player.currentPlaybackStatus, .paused)
+        XCTAssertEqual(player.timeClock.positionMs, 754_500)
+        XCTAssertEqual(player.playbackState.durationMs, 1_800_000)
+        XCTAssertEqual(player.currentRepeatMode, .all)
+    }
+
+    @MainActor
+    func testWithoutAQueueTheNewestRecentCardOfTheRNAppIsRestored() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        try engine.recordListeningHistory(
+            ListeningHistoryRecord(
+                id: "abdul-basit-rw-warsh-2",
+                reciterId: "abdul-basit",
+                rewayatId: "rw-warsh",
+                surahNumber: 2,
+                positionMs: 60_000,
+                durationMs: 600_000,
+                updatedAtMs: 5
+            ),
+            incrementPlays: false
+        )
+        let (nativeOnly, _) = try makePlayer(engine: engine)
+        XCTAssertFalse(nativeOnly.restorePersistedSessionIfNeeded(), "Only for users of the RN app")
+
+        try engine.setPreference(
+            key: "player-store",
+            value: rnPlayerStore(tracks: "", currentIndex: 0, positionSec: 0),
+            updatedAtMs: 6
+        )
+        let (player, _) = try makePlayer(engine: engine)
+        XCTAssertTrue(player.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(player.queueTracks.map(\.surah), [2, 18, 1])
+        XCTAssertEqual(player.timeClock.positionMs, 60_000)
+    }
+
+    @MainActor
+    func testClearingTheCacheForgetsTheQueueOfTheRNApp() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        try engine.setPreference(
+            key: "player-store",
+            value: rnPlayerStore(
+                tracks: #"{"reciterId": "abdul-basit", "surahId": "18", "rewayatId": "rw-warsh"}"#,
+                currentIndex: 0,
+                positionSec: 10
+            ),
+            updatedAtMs: 1
+        )
+        let (player, _) = try makePlayer(engine: engine)
+        XCTAssertTrue(player.restorePersistedSessionIfNeeded())
+        player.resetPlayerCacheState()
+
+        let (relaunched, _) = try makePlayer(engine: engine)
+        XCTAssertFalse(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.currentRepeatMode, .off)
+    }
+
+    // MARK: - Mushaf audio
+
+    @MainActor
+    private func lockScreenTitles(_ backend: ListeningAudioRecordingBackend) -> [String] {
+        backend.recordedEffects.compactMap { effect in
+            if case let .updateLockScreen(metadata, _) = effect { return metadata.title }
+            return nil
+        }
+    }
+
+    @MainActor
+    func testTheLockScreenNamesTheVerseBeingRecitedInTheMushaf() throws {
+        let engine = try makeEngineWithTimings()
+        let ikhlas = try engine.surah(number: 112)
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf",
+            surah: 112,
+            json: timingsJson(surah: 112, ayahs: 4),
+            source: "r2"
+        )
+        let (player, backend) = try makePlayer(engine: engine)
+        player.playVerse(
+            BayaanCoreModels.VerseKey(surah: 112, ayah: 2),
+            surahName: ikhlas.name,
+            reciterId: "rec",
+            reciterName: "R",
+            rewayahId: "rw-mushaf",
+            audioBaseUrl: "https://example.com/mushaf"
+        )
+        XCTAssertEqual(lockScreenTitles(backend).last, "\(ikhlas.name) · 112:2")
+        player.audioBackendDidBecomeReady(durationMs: 16_000)
+
+        backend.recordedEffects.removeAll()
+        backend.simulatedPositionMs = 8_100
+        player.audioBackendDidUpdatePosition(ms: 8_100, durationMs: 16_000)
+        player.audioBackendDidUpdatePosition(ms: 8_400, durationMs: 16_000)
+        guard case let .updateLockScreen(metadata, _) = backend.recordedEffects.last else {
+            return XCTFail("A new verse updates the lock screen")
+        }
+        XCTAssertEqual(lockScreenTitles(backend), ["\(ikhlas.name) · 112:3"], "Once per verse")
+        XCTAssertEqual(metadata.positionMs, 8_100)
+        XCTAssertEqual(metadata.durationMs, 16_000)
+        XCTAssertTrue(metadata.isPlaying)
+
+        engine.setLanguage(.ar)
+        player.audioBackendDidUpdatePosition(ms: 12_100, durationMs: 16_000)
+        XCTAssertEqual(lockScreenTitles(backend).last, "\(ikhlas.nameArabic) · 112:4")
+    }
+
+    @MainActor
+    private func makePlayerWithTimingsServer(
+        body: String?
+    ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
+        let engine = try makeEngineWithTimings()
+        ListeningAudioTimingsProtocol.body = body
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ListeningAudioTimingsProtocol.self]
+        let executor = BayaanDownloadExecutor(
+            engine: engine,
+            documentsDirectory: try makeTempDir(),
+            cachesDirectory: try makeTempDir(),
+            dataSession: URLSession(configuration: configuration)
+        )
+        return try makePlayer(engine: engine, downloadExecutor: executor)
+    }
+
+    @MainActor
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(condition())
+    }
+
+    @MainActor
+    private func playIkhlasFromVerse3(_ player: BayaanAudioPlayer) {
+        player.playVerse(
+            BayaanCoreModels.VerseKey(surah: 112, ayah: 3),
+            surahName: "Al-Ikhlas",
+            reciterId: "rec",
+            reciterName: "R",
+            rewayahId: "rw-mushaf",
+            audioBaseUrl: "https://example.com/mushaf"
+        )
+    }
+
+    @MainActor
+    func testMushafAudioStartsAtTheVerseOnceItsTimingsAreFetched() async throws {
+        let (player, backend) = try makePlayerWithTimingsServer(body: timingsJson(surah: 112, ayahs: 4))
+        playIkhlasFromVerse3(player)
+        XCTAssertEqual(player.playbackState.activeSource, .mushaf)
+        XCTAssertEqual(player.currentPlaybackStatus, .loading)
+        XCTAssertEqual(backend.playerEffects, [], "Nothing plays before the verse is known")
+
+        try await waitUntil { !backend.playerEffects.isEmpty }
+        guard case let .loadAndPlay(.mushaf, track, startMs, _) = backend.playerEffects.first else {
+            return XCTFail("The surah loads")
+        }
+        XCTAssertEqual(track.surah, 112)
+        XCTAssertEqual(startMs, 8_000)
+        XCTAssertEqual(backend.playerEffects.count, 1)
+    }
+
+    @MainActor
+    func testMushafAudioWithoutTimingsIsRefusedWithANotice() async throws {
+        let (player, backend) = try makePlayerWithTimingsServer(body: nil)
+        player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        backend.recordedEffects.removeAll()
+        playIkhlasFromVerse3(player)
+
+        try await waitUntil { player.activeNotice != nil }
+        XCTAssertEqual(player.activeNotice?.preset, .error)
+        XCTAssertFalse(backend.playerEffects.contains { effect in
+            if case .loadAndPlay(.mushaf, _, _, _) = effect { return true }
+            return false
+        })
+        XCTAssertEqual(player.playbackState.activeSource, .main)
+        XCTAssertEqual(player.currentPlaybackStatus, .paused)
+    }
+
+    @MainActor
+    func testPausingWhileTheTimingsLoadKeepsTheMushafSilentUntilPlay() async throws {
+        let (player, backend) = try makePlayerWithTimingsServer(body: timingsJson(surah: 112, ayahs: 4))
+        playIkhlasFromVerse3(player)
+        player.dispatch(.pause)
+
+        try await waitUntil { !player.currentSurahTimestamps.isEmpty }
+        XCTAssertFalse(backend.playerEffects.contains { effect in
+            if case .loadAndPlay = effect { return true }
+            return false
+        })
+        guard case let .loadPaused(.mushaf, _, startMs, _) = backend.playerEffects.last else {
+            return XCTFail("The surah is cued at the verse")
+        }
+        XCTAssertEqual(startMs, 8_000)
+        player.dispatch(.play)
+        XCTAssertTrue(backend.playerEffects.contains(.resume(source: .mushaf)))
+    }
+
+    // MARK: - Reader sessions
+
+    @MainActor
+    func testAPausedReaderSessionLeavesFollowAlongToTheSurah() throws {
+        let engine = try makeEngineWithTimings()
+        let (player, backend) = try makePlayer(engine: engine)
+        try startMushaf(player, engine: engine)
+        _ = try player.mushafPause()
+
+        player.loadQueue(source: .main, tracks: [mainTrack(surah: 112)], autoPlay: true)
+        XCTAssertTrue(player.mushafState.active, "The reader's session is only paused")
+        XCTAssertFalse(player.isFollowAlongAvailable, "The surah has no timings yet")
+        player.applyCdnTimestampsJson(rewayahId: "rw-main", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+
+        XCTAssertTrue(player.isFollowAlongAvailable)
+        backend.simulatedPositionMs = 12_100
+        player.audioBackendDidUpdatePosition(ms: 12_100, durationMs: 20_000)
+        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 112, ayah: 4))
+    }
+
+    @MainActor
+    func testPlayFromAVerseReplacesAPausedReaderSession() throws {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf",
+            surah: 112,
+            json: timingsJson(surah: 112, ayahs: 4),
+            source: "r2"
+        )
+        let (player, backend) = try makePlayer(engine: engine)
+        try startMushaf(player, engine: engine)
+        _ = try player.mushafPause()
+        backend.recordedEffects.removeAll()
+
+        playIkhlasFromVerse3(player)
+
+        XCTAssertEqual(player.mushafState.currentSurah, 112)
+        XCTAssertEqual(player.mushafState.currentAyah, 3)
+        guard case let .loadAndPlay(.mushaf, track, startMs, _) = backend.playerEffects.last else {
+            return XCTFail("The new surah loads")
+        }
+        XCTAssertEqual(track.surah, 112)
+        XCTAssertEqual(startMs, 8_000)
+    }
+
+    @MainActor
+    func testTimingsAreResolvedByTheCatalogueNameOfTheRewayah() throws {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "duri-reciter", "name": "Duri Reciter", "slug": "duri-reciter", "rewayat": [
+            {"id": "rw-duri", "name": "Aldori A'n Abi Amr", "style": "murattal",
+             "server": "https://example.com/duri", "surah_total": 114}
+        ]}]
+        """)
+        let stream = try XCTUnwrap(engine.reciter(id: "duri-reciter")?.rewayat.first)
+        XCTAssertNotEqual(stream.displayName, stream.rawName)
+        let (player, _) = try makePlayer(engine: engine)
+
+        player.playVerse(
+            BayaanCoreModels.VerseKey(surah: 112, ayah: 2),
+            surahName: "Al-Ikhlas",
+            reciterId: "duri-reciter"
+        )
+        XCTAssertEqual(player.activeReciterRewayahNameForTimings, stream.rawName)
+
+        // Screens pass the label they show.
+        player.playSurah(try engine.surah(number: 112), reciterId: "duri-reciter", rewayahId: "rw-duri")
+        player.loadLiveTimestamps(rewayahId: "rw-duri", surah: 112, reciterRewayahName: stream.displayName)
+        XCTAssertEqual(player.activeReciterRewayahNameForTimings, stream.rawName)
     }
 }
