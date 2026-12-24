@@ -970,6 +970,52 @@ public struct TabletPlayerLayout: View {
 
 // MARK: - Embedded iPad Reciters Pane (`TabletPlayerReciterColumn`)
 
+/// Queue rules of the iPad Reciters pane (`TabletPlayerReciterColumn.tsx` `filteredSurahs` / `handleSurahPress`).
+@MainActor
+enum TabletReciterPaneQueue {
+    /// An empty `surahList` means the recitation is complete.
+    static func availableSurahs(_ surahs: [SurahMeta], in stream: CatalogRewayatStream) -> [SurahMeta] {
+        guard !stream.surahList.isEmpty else { return surahs }
+        let available = Set(stream.surahList)
+        return surahs.filter { available.contains($0.id) }
+    }
+
+    /// Tracks for the tapped surah, the ones listed after it, then the ones listed before it.
+    static func tracks(
+        startingAt surah: SurahMeta,
+        in orderedSurahs: [SurahMeta],
+        reciter: CatalogReciter,
+        stream: CatalogRewayatStream,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> [AudioTrack] {
+        guard let start = orderedSurahs.firstIndex(where: { $0.id == surah.id }) else { return [] }
+        let reordered = Array(orderedSurahs[start...]) + Array(orderedSurahs[..<start])
+        let artist = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+        return reordered.compactMap { item -> AudioTrack? in
+            guard let url = try? engine.buildSurahAudioUrlFromServer(
+                serverUrl: stream.serverUrl,
+                rewayatId: stream.id,
+                surah: item.id
+            ) else { return nil }
+            return AudioTrack(
+                id: "\(reciter.id)-\(stream.id)-\(item.id)",
+                source: .main,
+                title: M5Formatting.surahDisplayName(item, language: language),
+                subtitle: stream.displayName,
+                artist: artist,
+                artworkUrl: reciter.imageUrl,
+                url: url,
+                durationMs: UInt64(item.versesCount) * 8_000,
+                surah: item.id,
+                ayah: 1,
+                reciterId: reciter.id,
+                rewayahId: stream.id
+            )
+        }
+    }
+}
+
 private struct TabletPlayerReciterPane: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -999,8 +1045,33 @@ private struct TabletPlayerReciterPane: View {
         return reciter.rewayat.first
     }
 
+    private func play(_ surah: SurahMeta, in orderedSurahs: [SurahMeta]) {
+        guard let reciter = activeReciter, let stream = resolvedStream else {
+            player.playSurah(surah)
+            return
+        }
+        let tracks = TabletReciterPaneQueue.tracks(
+            startingAt: surah,
+            in: orderedSurahs,
+            reciter: reciter,
+            stream: stream,
+            engine: engine,
+            language: language
+        )
+        guard tracks.first?.surah == surah.id else { return }
+        player.playPlaylist(tracks: tracks, startIndex: 0, autoPlay: true)
+        player.loadLiveTimestamps(
+            rewayahId: stream.id,
+            surah: surah.id,
+            reciterRewayahName: stream.displayName.isEmpty ? stream.rawName : stream.displayName
+        )
+    }
+
     var body: some View {
-        let surahs = engine.surahs()
+        let allSurahs = engine.surahs()
+        let surahs: [SurahMeta] = resolvedStream.map {
+            TabletReciterPaneQueue.availableSurahs(allSurahs, in: $0)
+        } ?? allSurahs
         let activeSurahId = player.currentTrackSummary?.surah
         let reciterTitle: String = activeReciter.map { M5Formatting.reciterDisplayName($0, language: language) }
             ?? player.currentTrackSummary.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
@@ -1101,18 +1172,7 @@ private struct TabletPlayerReciterPane: View {
                             : "\(surah.translatedNameEnglish) · \(versesLabel)"
 
                         Button {
-                            if let reciter = activeReciter, let stream = resolvedStream {
-                                player.playSurah(
-                                    surah,
-                                    reciterId: reciter.id,
-                                    reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
-                                    rewayahId: stream.id,
-                                    audioBaseUrl: stream.serverUrl,
-                                    rewayahSubtitle: stream.displayName
-                                )
-                            } else {
-                                player.playSurah(surah)
-                            }
+                            play(surah, in: surahs)
                         } label: {
                             HStack(spacing: 12) {
                                 Text(ListeningFormatting.localizeDigits("\(surah.id)", language: language))

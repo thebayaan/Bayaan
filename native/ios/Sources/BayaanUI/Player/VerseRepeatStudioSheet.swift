@@ -31,26 +31,46 @@ public struct VerseRepeatStudioSheet: View {
             ?? player.activeVerseKey?.surah
             ?? player.playbackState.currentTrack?.surah
             ?? 1
-        let maxAyah = max(UInt16(1), QuranCatalog.verseCount(forSurah: surah))
-        let sameSurahStudio = player.repeatStudio.surahNumber == surah
-        let rawFromA = initialFromAyah
-            ?? player.activeVerseKey?.ayah
-            ?? (sameSurahStudio ? player.repeatStudio.fromAyah : 1)
-        let fromA = min(max(UInt16(1), rawFromA), maxAyah)
-        let rawToA = initialToAyah
-            ?? (sameSurahStudio ? max(fromA, player.repeatStudio.toAyah) : fromA)
-        let toA = min(max(fromA, rawToA), maxAyah)
+        let range = Self.initialRange(
+            surah: surah,
+            fromAyah: initialFromAyah,
+            toAyah: initialToAyah,
+            activeVerse: player.activeVerseKey,
+            studio: player.repeatStudio
+        )
         self._config = State(
             initialValue: VerseRepeatStudioConfig(
                 surahNumber: surah,
-                fromAyah: fromA,
-                toAyah: toA,
+                fromAyah: range.from,
+                toAyah: range.to,
                 verseRepeatCount: player.repeatStudio.verseRepeatCount,
                 rangeRepeatCount: player.repeatStudio.rangeRepeatCount,
                 rate: player.playbackState.playbackRate,
                 isActive: player.repeatStudio.isActive
             )
         )
+    }
+
+    /// The range of a running studio on this surah, else the single verse being recited.
+    static func initialRange(
+        surah: UInt16,
+        fromAyah: UInt16?,
+        toAyah: UInt16?,
+        activeVerse: VerseKey?,
+        studio: VerseRepeatStudioConfig
+    ) -> (from: UInt16, to: UInt16) {
+        let lastAyah = max(UInt16(1), QuranCatalog.verseCount(forSurah: surah))
+        let runningStudio = fromAyah == nil && studio.isActive && studio.surahNumber == surah ? studio : nil
+        let activeAyah = activeVerse?.surah == surah ? activeVerse?.ayah : nil
+        let from = min(max(1, fromAyah ?? runningStudio?.fromAyah ?? activeAyah ?? 1), lastAyah)
+        let to = min(max(from, toAyah ?? runningStudio?.toAyah ?? from), lastAyah)
+        return (from, to)
+    }
+
+    /// Widens a single verse to two; the last verse can only grow backwards.
+    static func widenedRange(from: UInt16, to: UInt16, totalVerses: UInt16) -> (from: UInt16, to: UInt16) {
+        guard to <= from else { return (from, to) }
+        return from < totalVerses ? (from, from + 1) : (max(1, totalVerses - 1), totalVerses)
     }
 
     @MainActor
@@ -105,9 +125,13 @@ public struct VerseRepeatStudioSheet: View {
                                 active: !isSingleVerse,
                                 identifier: "repeat_mode_range"
                             ) {
-                                if config.toAyah <= config.fromAyah {
-                                    config.toAyah = min(totalVerses, config.fromAyah + 1)
-                                }
+                                let widened = Self.widenedRange(
+                                    from: config.fromAyah,
+                                    to: config.toAyah,
+                                    totalVerses: totalVerses
+                                )
+                                config.fromAyah = widened.from
+                                config.toAyah = widened.to
                             }
                         }
 
@@ -144,11 +168,12 @@ public struct VerseRepeatStudioSheet: View {
                                     ForEach(speedOptions, id: \.self) { speed in
                                         let active = abs(config.rate - speed) < 0.01
                                         speedChipButton(
-                                            title: ListeningFormatting.formattedSpeed(speed, language: language),
+                                            title: ListeningFormatting.formattedSpeedOption(speed, engine: engine, language: language),
                                             active: active,
                                             identifier: "repeat_speed_\(speed)"
                                         ) {
                                             config.rate = speed
+                                            player.setPlaybackRate(speed)
                                         }
                                     }
                                 }
