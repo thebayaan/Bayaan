@@ -117,7 +117,8 @@ internal struct SavedVerseUnit: Hashable, Sendable {
     /// The verse text followed by its own end marker (`arabicText` carries none).
     var textWithMarker: String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains("\u{06DD}") else { return trimmed }
+        // By scalar: the marker and the digit after it are one Character.
+        guard !trimmed.isEmpty, !trimmed.unicodeScalars.contains("\u{06DD}") else { return trimmed }
         return "\(trimmed) \u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(ayah)))"
     }
 }

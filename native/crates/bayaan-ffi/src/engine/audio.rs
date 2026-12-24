@@ -286,6 +286,19 @@ impl BayaanEngine {
         Ok(transition)
     }
 
+    /// Clear cache: puts the main player's speed and repeat mode back to their defaults and
+    /// cancels the sleep timer, with or without an active source. The Mushaf speed is kept.
+    pub fn audio_reset_playback_settings(&self) -> Result<FfiUnifiedAudioTransition, BayaanError> {
+        let transition: FfiUnifiedAudioTransition = {
+            let mut audio = lock_state(&self.audio, "audio")?;
+            audio.reset_playback_settings().into()
+        };
+        self.emit_event(FfiEngineEvent::AudioTransition {
+            transition: transition.clone(),
+        });
+        Ok(transition)
+    }
+
     /// Plays an ephemeral Word Study pronunciation clip (atomically pausing competing playback/mic).
     pub fn audio_play_word(
         &self,

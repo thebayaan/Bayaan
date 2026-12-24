@@ -11,7 +11,7 @@ use crate::mushaf_player::{
 #[cfg(doc)]
 use crate::timing_numbering::TimingNumbering;
 use crate::timing_numbering::TimingSetClass;
-use bayaan_models::{AudioSourceKind, BayaanResult};
+use bayaan_models::{AudioSourceKind, BayaanResult, RewayahId};
 
 impl UnifiedAudioState {
     /// Attaches a set-voted [`TimingNumbering`] to the active Mushaf session and refreshes
@@ -28,6 +28,15 @@ impl UnifiedAudioState {
             self.maybe_push_untracked_mushaf_notice(&mut notices);
         }
         self.build_transition_with_notices(effects, notices)
+    }
+
+    /// Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+    /// and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+    pub fn mushaf_set_displayed_rewayah(&mut self, rewayah: RewayahId) -> UnifiedAudioTransition {
+        self.mushaf_player.set_mushaf_rewayah(rewayah);
+        let mut effects = Vec::new();
+        self.push_mushaf_lock_screen_if_active(&mut effects);
+        self.build_transition(effects)
     }
 
     /// Caches a set-level [`crate::TimingSetClass`] for `rewayat_id` on the Mushaf controller.
