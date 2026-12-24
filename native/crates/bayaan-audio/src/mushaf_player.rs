@@ -1045,7 +1045,7 @@ impl MushafPlaybackController {
 
         // 2. Check end of current verse loop unit for verse repeat OR range end
         let (loop_start_ayah, loop_end_ayah) = self.verse_loop_unit(self.current_ayah);
-        if let Some(cur) = self.timing_for_ayah(self.current_ayah)
+        if let Some(cur) = self.last_timing_for_ayah(self.current_ayah)
             && cur.end_ms > cur.start_ms
             && position_ms
                 >= cur
@@ -1670,6 +1670,17 @@ impl MushafPlaybackController {
             return Some(*t);
         }
         self.timestamps.iter().find(|t| t.ayah == ayah).copied()
+    }
+
+    /// Last entry of `ayah`'s first run of consecutive entries: a verse recited twice in a row has
+    /// two entries with its number, and it ends with the second.
+    fn last_timing_for_ayah(&self, ayah: u16) -> Option<MushafAyahTiming> {
+        self.timestamps
+            .iter()
+            .skip_while(|t| t.ayah != ayah)
+            .take_while(|t| t.ayah == ayah)
+            .last()
+            .copied()
     }
 
     fn find_ayah_at_ms(&self, position_ms: u64) -> Option<MushafAyahTiming> {
@@ -2726,6 +2737,50 @@ mod tests {
             Some("https://s.example/x/113.mp3?v=2")
         );
         assert_eq!(url_for(1).as_deref(), Some("https://s.example/x/001.mp3"));
+    }
+
+    fn entries(list: &[(u16, u64, u64)]) -> Vec<MushafAyahTiming> {
+        list.iter()
+            .map(|&(ayah, start_ms, end_ms)| MushafAyahTiming {
+                ayah,
+                start_ms,
+                end_ms,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_verse_recited_twice_in_a_row_ends_with_its_second_recitation() {
+        let timings = entries(&[
+            (1, 0, 2_000),
+            (2, 2_000, 6_000),
+            (3, 6_000, 8_000),
+            (3, 8_000, 10_000),
+            (4, 10_000, 12_000),
+        ]);
+        let mut config = session_config(112, Some(((112, 3), (112, 3))), HAFS);
+        config.start_ayah = 3;
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(config, Some(timings));
+        for pass in 1..=2 {
+            for position in [6_050, 6_200, 7_980, 8_500] {
+                assert!(ctrl.tick(position).is_empty(), "pass {pass}, {position} ms");
+            }
+            let fx = ctrl.tick(9_980);
+            if pass == 1 {
+                assert!(matches!(
+                    fx.first(),
+                    Some(MushafPlayerEffect::SeekToMs {
+                        position_ms: 6_000,
+                        ayah: 3,
+                        ..
+                    })
+                ));
+            } else {
+                assert!(fx.contains(&MushafPlayerEffect::StopPlayer));
+            }
+        }
     }
     // @ai-end
 }
