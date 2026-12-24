@@ -271,6 +271,21 @@ fn damaged_translations_db_is_set_aside_and_recreated() {
         .get_verse_translations(key(1, 1), &["saheeh"])
         .expect("verse");
     assert_eq!(rows[0].text, "text");
+    drop(engine);
+
+    // Page 1 is intact, so SQLite opens the file, but its tables are unreadable.
+    let mut bytes = std::fs::read(&db).expect("read");
+    let page_size = usize::from(u16::from_be_bytes([bytes[16], bytes[17]]));
+    assert!(bytes.len() > page_size);
+    bytes[page_size..].fill(0xFF);
+    std::fs::write(&db, &bytes).expect("damage");
+    let engine = TranslationEngine::open(&db).expect("recovers");
+    assert!(!engine.is_installed("saheeh").expect("is_installed"));
+    let aside = std::fs::read(dir.join("translations.db.corrupt")).expect("set aside");
+    assert_eq!(aside[page_size..], bytes[page_size..]);
+    engine
+        .import_saheeh_json_str(r#"{"1:1":{"t":"again"}}"#, 1)
+        .expect("import");
 }
 
 #[test]

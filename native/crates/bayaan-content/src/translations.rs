@@ -1394,6 +1394,13 @@ fn open_initialized(path: &Path) -> rusqlite::Result<Connection> {
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     init_schema(&conn)?;
+    // The schema batch reads little beyond page 1. Every query needs this table, so damage in it
+    // makes the whole file useless.
+    conn.query_row(
+        "SELECT COUNT(identifier || name) FROM translation_metadata",
+        [],
+        |_| Ok(()),
+    )?;
     Ok(conn)
 }
 
