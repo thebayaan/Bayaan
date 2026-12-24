@@ -710,7 +710,12 @@ class CarPlaybackExecutor(
         val loaded = loadedMainTrack(player)
         val entry = resumableEntry(uploadId, uploads)
         if (entry == null) {
-            if (uploadId != null) return false
+            if (uploadId != null) {
+                // Its card can outlive its history row: from the start then.
+                val upload = uploads.firstOrNull { it.id == uploadId } ?: return false
+                val isLoaded = loaded != null && extractUploadId(loaded.id) == uploadId
+                return resumeUpload(upload, if (isLoaded) player.uiState.value.positionMs else 0L, player)
+            }
             // With nothing remembered, what is already loaded is all there is to resume.
             if (loaded == null) return playRandom(player)
             player.dispatch(AudioCommand.Play)

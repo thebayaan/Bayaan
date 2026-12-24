@@ -4,6 +4,7 @@ import androidx.media3.common.Player
 import com.bayaan.core.ffi.FfiAdhkarItemSpec
 import com.bayaan.core.ffi.FfiAmbientSoundId
 import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 // @ai-start
@@ -198,7 +199,7 @@ class BayaanPlaybackControllerTest {
             assertTrue("Previous restarts the first surah", harness.controller.uiState.value.capabilities.canSkipPrevious)
             assertTrue(harness.controller.uiState.value.transitionSeq > 0L)
 
-            // SeekBy accumulates rapid +15s taps within the 3,000 ms window (10s -> 25s -> 40s)
+            // Rapid +15s SeekBy taps add up (10s -> 25s -> 40s)
             harness.engine.simulatedPositionMs = 10_000L
             harness.controller.dispatchSuspending(AudioCommand.SeekBy(+15_000L))
             fakeNowMs += 400L
@@ -239,6 +240,30 @@ class BayaanPlaybackControllerTest {
 
     // @ai-start
     @Test
+    fun aLaterJumpStartsWhereThePlayerStandsNotAtTheLastTarget() = runTest {
+        TestBayaanRepository().use { repo ->
+            var fakeNowMs = 10_000L
+            val harness = createControllerHarness(repo = repo, clockMs = { fakeNowMs })
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, durationMs = 120_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track), autoPlay = true),
+            )
+            runCurrent()
+
+            harness.engine.simulatedPositionMs = 60_000L
+            harness.controller.dispatchSuspending(AudioCommand.SeekBy(-15_000L))
+            // 2.5 s of listening after the seek landed.
+            harness.engine.simulatedPositionMs = 47_500L
+            fakeNowMs += 2_500L
+            harness.controller.dispatchSuspending(AudioCommand.SeekBy(-15_000L))
+
+            assertEquals(listOf(45_000L, 32_500L), harness.engine.seeks)
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
     fun playMushafFromVerseStartsAtTheTappedVerseInsteadOfTheSurahStart() = runTest {
         StagedRustTestHarness.openHydratedSession(
             tempRoot = tempFolder.newFolder("play_from_verse_session"),
@@ -274,6 +299,21 @@ class BayaanPlaybackControllerTest {
             assertEquals(VerseKey(2, 255), state.activeVerseKey)
             val startedAtMs = harness.engine.seeks.lastOrNull() ?: harness.engine.loadedStartPositions.last()
             assertEquals(255_000L, startedAtMs)
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.PlayMushafFromVerse(
+                    start = VerseKey(1, 7),
+                    reciterId = rewayah.reciterId,
+                    rewayatId = rewayah.id,
+                    startUnit = warshHalf(6),
+                    rangeStartUnit = warshHalf(6),
+                    rangeEndUnit = warshHalf(7),
+                ),
+            )
+            val request = harness.controller.lastMushafRequest
+            assertEquals(warshHalf(6), request?.startUnit)
+            assertEquals(warshHalf(6), request?.rangeStartUnit)
+            assertEquals(warshHalf(7), request?.rangeEndUnit)
         }
     }
     // @ai-end
@@ -1350,6 +1390,65 @@ class BayaanPlaybackControllerTest {
             assertEquals(7u.toUShort(), state.mushafState?.rangeEndAyah)
             assertEquals(4_000L, harness.engine.currentPositionMs)
             assertTrue(harness.engine.isPlaying)
+        }
+    }
+
+    /** Warsh divides Hafs 1:7 into its own verses 6 and 7, which start at 33.2 s and 37.64 s here. */
+    @Test
+    fun oneVerseOfADividedHafsVersePlaysAndRepeatsAlone() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheWarshTimings()
+            repo.updatePreferences { it.copy(rewayah = RewayahId.WARSH) }
+            val harness = createControllerHarness(repo = repo)
+            runCurrent()
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartMushafPlayback(warshRequest().copy(startUnit = warshHalf(7))),
+            )
+            runCurrent()
+            assertEquals(37_640L, harness.engine.currentPositionMs)
+
+            val repeat = repeatRequest(AudioSourceKind.MUSHAF, surah = 1, from = 7, to = 7)
+                .copy(rangeStartUnit = warshHalf(6), rangeEndUnit = warshHalf(6))
+            harness.controller.dispatchSuspending(AudioCommand.StartRepeatStudio(repeat))
+            runCurrent()
+            assertEquals(33_200L, harness.engine.currentPositionMs)
+
+            // A later repeat of the whole Hafs verse keeps no unit of the one before.
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartRepeatStudio(repeat.copy(rangeStartUnit = null, rangeEndUnit = null)),
+            )
+            assertNull(harness.controller.lastMushafRequest?.startUnit)
+            assertNull(harness.controller.lastMushafRequest?.rangeEndUnit)
+        }
+    }
+
+    @Test
+    fun aRunningMushafSessionFollowsTheMushafShown() = runTest {
+        TestBayaanRepository().use { repo ->
+            val shown = mutableListOf<RewayahId>()
+            val recording = object : BayaanRepository by repo {
+                override suspend fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition {
+                    shown += rewayah
+                    return repo.mushafPlayerSetDisplayedRewayah(rewayah)
+                }
+            }
+            repo.cacheWarshTimings()
+            val harness = createControllerHarness(repo = recording)
+            runCurrent()
+            repo.updatePreferences { it.copy(rewayah = RewayahId.WARSH) }
+            runCurrent()
+            assertEquals("no session yet", emptyList<RewayahId>(), shown)
+
+            harness.controller.dispatchSuspending(AudioCommand.StartMushafPlayback(warshRequest()))
+            runCurrent()
+            val positionMs = harness.engine.currentPositionMs
+            repo.updatePreferences { it.copy(rewayah = RewayahId.HAFS) }
+            runCurrent()
+
+            assertEquals(listOf(RewayahId.HAFS), shown)
+            assertEquals(positionMs, harness.engine.currentPositionMs)
+            assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
         }
     }
 
@@ -2493,6 +2592,48 @@ class BayaanPlaybackControllerTest {
 
     // ── 8. Single-Sound Ambient + pauseWithMain + MicActive & Focus Ordering ──
 
+    // @ai-start
+    @Test
+    fun ambientWaitsForALoadingSurahAndPlaysOnThroughAChangeOfSurah() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo, autoReadyOnLoad = false)
+            harness.engine.buffersOnLoad = true
+            suspend fun load(surah: Int) {
+                val track = sampleSurahTrack(surah = surah, source = AudioSourceKind.MAIN)
+                harness.controller.dispatchSuspending(
+                    AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track), autoPlay = true),
+                )
+                runCurrent()
+            }
+            fun becomeReady() {
+                harness.engine.emitBufferingEnded()
+                harness.engine.emitTrackReady(45_000L)
+                runCurrent()
+            }
+
+            load(surah = 1)
+            becomeReady()
+            harness.controller.dispatchSuspending(
+                AudioCommand.SetAmbient(AmbientSound.RAIN, enabled = true, volume = 0.50f),
+            )
+            harness.controller.dispatchSuspending(AudioCommand.Pause)
+            runCurrent()
+            assertTrue(harness.controller.uiState.value.ambient.isPausedWithMain)
+
+            load(surah = 2)
+            assertTrue(harness.controller.uiState.value.ambient.isPausedWithMain)
+            becomeReady()
+            assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
+            assertFalse(harness.controller.uiState.value.ambient.isPausedWithMain)
+
+            val pauses = harness.ambientBackend.pauseCount
+            load(surah = 3)
+            assertFalse(harness.controller.uiState.value.ambient.isPausedWithMain)
+            assertEquals(pauses, harness.ambientBackend.pauseCount)
+        }
+    }
+    // @ai-end
+
     @Test
     fun singleSoundAmbientHonorsPauseWithMainAndNeverTouchesLockScreen() = runTest {
         TestBayaanRepository().use { repo ->
@@ -3374,6 +3515,26 @@ class BayaanPlaybackControllerTest {
         seekToStart = true,
     )
 
+    /** The timings of Al-Fatihah and of the surahs that settle the stream's numbering. */
+    private suspend fun TestBayaanRepository.cacheWarshTimings() {
+        configureTimestampsCacheDb(File(tempFolder.newFolder("warsh_units"), "timestamps_v5.db").absolutePath)
+        val fixtures = File("../../crates/bayaan-audio/tests/fixtures/timings/warsh-14")
+        for (surah in listOf(1, 96, 99, 101, 106, 107)) {
+            timestampsCacheSurahJson("14", surah, File(fixtures, "%03d.json".format(surah)).readText(), "r2")
+        }
+    }
+
+    private fun warshRequest() = mushafRequest("14", surah = 1, startAyah = 7)
+        .copy(reciterRewayahName = "Warsh A'n Nafi'", mushafRewayah = RewayahId.WARSH.toFfi())
+
+    private fun warshHalf(ayah: Int) = FfiAudioUnitTarget(
+        rewayah = RewayahId.WARSH.toFfi(),
+        surah = 1u,
+        ayah = ayah.toUShort(),
+        hafsFirstAyah = 7u,
+        hafsLastAyah = 7u,
+    )
+
     private fun TestBayaanRepository.history(): List<FfiListeningHistoryEntry> =
         nativeEngine.engine.listListeningHistory(10u)
 
@@ -3609,6 +3770,12 @@ class BayaanPlaybackControllerTest {
             isPlaying = wantsToPlay
             listener?.onTrackReady(durationMs)
         }
+
+        // @ai-start
+        fun emitBufferingEnded() {
+            listener?.onBufferingChanged(false)
+        }
+        // @ai-end
 
         fun emitTrackEnded() {
             wantsToPlay = false

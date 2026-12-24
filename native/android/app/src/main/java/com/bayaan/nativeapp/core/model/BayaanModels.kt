@@ -83,7 +83,7 @@ enum class RewayahId(
     HAFS("hafs", "Hafs 'an 'Asim", "Hafs", "حفص عن عاصم", "digital-khatt-v2.db", true),
     WARSH("warsh", "Warsh 'an Nafi'", "Warsh", "ورش عن نافع", "dk_words_warsh.db", false),
     QALUN("qalun", "Qalun 'an Nafi'", "Qalun", "قالون عن نافع", "dk_words_qaloon.db", false),
-    DURI("al-duri-abi-amr", "Al-Duri 'an Abi 'Amr", "Al-Duri", "الدوري عن أبي عمرو", "dk_words_doori.db", false),
+    DURI("al-duri-abi-amr", "Al-Duri 'an Abi 'Amr", "Al-Duri (Abu Amr)", "الدوري عن أبي عمرو", "dk_words_doori.db", false),
     SUSI("al-susi", "Al-Susi 'an Abi 'Amr", "Al-Susi", "السوسي عن أبي عمرو", "dk_words_soosi.db", false),
     SHUBAH("shubah", "Shu'bah 'an 'Asim", "Shu'bah", "شعبة عن عاصم", "dk_words_shouba.db", true),
     QUNBUL("qunbul", "Qunbul 'an Ibn Kathir", "Qunbul", "قنبل عن ابن كثير", "dk_words_qumbul.db", true),

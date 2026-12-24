@@ -73,6 +73,36 @@ public struct PlayerReciterSwitcherSheet: View {
         return BayaanCustomReciterPickerSheetView.reciters(in: all, matching: query, engine: engine)
     }
 
+    /// The streams a search names. Words of the reciter's own name pick the reciter, the others name
+    /// a rewayah or style (RN lists one row per rewayah, `MushafReciterPickerSheet.tsx`). All of
+    /// them when none holds those words, as after a misspelt name.
+    static func streams(
+        of reciter: CatalogReciter,
+        matching query: String,
+        label: (CatalogRewayatStream) -> String
+    ) -> [CatalogRewayatStream] {
+        let names = searchFolded("\(reciter.name) \(reciter.nameArabic ?? "")")
+        let words = searchFolded(query)
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { !names.contains($0) }
+        guard !words.isEmpty else { return reciter.rewayat }
+        let named = reciter.rewayat.filter { stream in
+            let text = searchFolded(
+                [stream.rawName, stream.displayName, stream.slug, stream.rawStyle, label(stream)]
+                    .joined(separator: " ")
+            )
+            return words.allSatisfy { text.contains($0) }
+        }
+        return named.isEmpty ? reciter.rewayat : named
+    }
+
+    private static func searchFolded(_ text: String) -> String {
+        var folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        folded.removeAll { "'’‘`ʿʾ".contains($0) }
+        return folded
+    }
+
     @MainActor
     private func refreshCachedReciters() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,7 +115,16 @@ public struct PlayerReciterSwitcherSheet: View {
         rows.reserveCapacity(reciters.count)
         for reciter in reciters {
             let displayName = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
-            let eligibleStreams = reciter.rewayat.filter { stream in
+            let named = Self.streams(of: reciter, matching: trimmed) { stream in
+                let arabic = M5Formatting.localizedRewayahName(
+                    slug: stream.slug,
+                    fallback: "",
+                    engine: engine,
+                    language: .ar
+                )
+                return "\(localizedStreamSubtitle(stream)) \(arabic)"
+            }
+            let eligibleStreams = named.filter { stream in
                 stream.surahList.isEmpty
                     || stream.surahTotal >= 114
                     || stream.surahList.contains(surahNumber)

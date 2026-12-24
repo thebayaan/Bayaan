@@ -248,6 +248,7 @@ interface BayaanNativeEngine : NativeUserDataStore {
     ): FfiReadingPageProjection?
     fun getVerseArabicText(rewayah: RewayahId, verseKey: VerseKey): String
     fun getVerseTransliteration(verseKey: VerseKey): String
+    fun getVerseTransliterationMarkup(verseKey: VerseKey): String
 
     fun prefetchMushafPages(pageNumber: Int, script: MushafScript, rewayah: RewayahId): List<Int>
     fun prefetchMushafNeighbors(script: MushafScript, rewayah: RewayahId, currentPage: Int): Int
@@ -412,6 +413,7 @@ interface BayaanNativeEngine : NativeUserDataStore {
     fun mushafPlayerOnSurahEnded(): FfiUnifiedAudioTransition
     fun mushafPlayerOnLoadFailed(errorMessage: String): FfiUnifiedAudioTransition
     fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition
+    fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition
     fun mushafPlayerSetRepeatCounts(verseRepeat: Int, rangeRepeat: Int): FfiUnifiedAudioTransition
     fun mushafPlayerSetRange(
         rangeStartSurah: Int?,

@@ -9,6 +9,7 @@ import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiAudioNotice
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiAudioNoticePreset
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiMappedAyahTiming
 import com.bayaan.core.ffi.FfiMushafPlaybackRequest
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
@@ -462,7 +463,7 @@ sealed interface AudioCommand {
     @Immutable data object Stop : AudioCommand
     @Immutable data class SeekTo(val positionMs: Long) : AudioCommand
 
-    /** Relative seek accumulating rapid ±15s taps over `PENDING_SEEK_MS = 3000ms` (`seekBy.ts`). */
+    /** Relative seek from where the audio stands; quick ±15s taps add up (`seekBy.ts`). */
     @Immutable data class SeekBy(val deltaMs: Long) : AudioCommand
 
     @Immutable data object SkipNext : AudioCommand
@@ -539,6 +540,10 @@ sealed interface AudioCommand {
      * resolves the audio stream, offline file and timings. Without [reciterId] and [rewayatId] the
      * Mushaf player's saved reciter reads, else the default one; [rate] defaults to the saved Mushaf
      * speed. A given [rewayatId] or [rate] is saved for the next time.
+     *
+     * A rewayah can divide a Hafs verse. [startUnit] and the range units then name its own verses:
+     * the unit's first Hafs verse must be [start], and the range units (always both) replace
+     * [rangeStart]..[rangeEnd].
      */
     @Immutable
     data class PlayMushafFromVerse(
@@ -550,6 +555,9 @@ sealed interface AudioCommand {
         val reciterId: String? = null,
         val rewayatId: String? = null,
         val rate: Float? = null,
+        val startUnit: FfiAudioUnitTarget? = null,
+        val rangeStartUnit: FfiAudioUnitTarget? = null,
+        val rangeEndUnit: FfiAudioUnitTarget? = null,
     ) : AudioCommand
 
     @Immutable data object MushafNextVerse : AudioCommand

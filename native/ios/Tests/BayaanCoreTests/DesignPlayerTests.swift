@@ -2801,11 +2801,11 @@ final class DesignPlayerTests: XCTestCase {
             sessionPersistenceDefaults: defaults,
             sessionPersistenceKey: "test.mainSession.v1"
         )
-        XCTAssertFalse(player2.isMiniPlayerVisible)
+        XCTAssertNil(player2.mainPlayerTrack)
 
         let restored = player2.restorePersistedSessionIfNeeded()
         XCTAssertTrue(restored, "Cold launch must restore saved .main session including mp3quran.net streams")
-        XCTAssertTrue(player2.isMiniPlayerVisible, "Restored paused session must display MiniPlayer")
+        XCTAssertNotNil(player2.mainPlayerTrack, "Restored paused session must display MiniPlayer")
         XCTAssertEqual(player2.currentTrackSummary?.id, track1.id)
         XCTAssertEqual(player2.currentQueueLen, 2)
         XCTAssertEqual(player2.currentPlaybackStatus, .paused)
@@ -2829,7 +2829,7 @@ final class DesignPlayerTests: XCTestCase {
             sessionPersistenceKey: "test.mainSession.v1"
         )
         XCTAssertFalse(player3.restorePersistedSessionIfNeeded(), "Explicit stop must clear persisted cold-launch session")
-        XCTAssertFalse(player3.isMiniPlayerVisible)
+        XCTAssertNil(player3.mainPlayerTrack)
     }
 
     // MARK: - 12. Batch 2A Persistence, Downloads & Audio Lifecycle Regression Tests

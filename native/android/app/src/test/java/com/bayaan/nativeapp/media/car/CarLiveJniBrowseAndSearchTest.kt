@@ -1446,6 +1446,13 @@ class CarLiveJniBrowseAndSearchTest {
             assertTrue(executor.execute(FfiCarPlayRequest.Resume("old")))
             assertEquals(listOf(UserUpload.trackIdFor("old")), bridge.uiState.value.queue.map { it.id })
             assertEquals(45_000L, bridge.uiState.value.positionMs)
+
+            // An upload without a history row plays from the start.
+            rawEngine.upsertUserUpload(upload("unheard", createdAtMs = 2L))
+            assertTrue(executor.execute(FfiCarPlayRequest.Resume("unheard")))
+            assertEquals(listOf(UserUpload.trackIdFor("unheard")), bridge.uiState.value.queue.map { it.id })
+            assertEquals(0L, bridge.uiState.value.positionMs)
+            assertFalse(executor.execute(FfiCarPlayRequest.Resume("deleted")))
             store.close()
         }
     }

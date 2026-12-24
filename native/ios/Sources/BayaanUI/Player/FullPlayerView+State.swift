@@ -111,6 +111,17 @@ extension FullPlayerView {
             && hasFollowAlongTimings(track: track, engine: player.engine)
     }
 
+    /// Scrolling away stops the following; nothing to stop while Follow Along is off.
+    var followAlongScrollAction: (() -> Void)? {
+        guard player.followAlongEnabled else { return nil }
+        return { followAlongUserScrolled = true }
+    }
+
+    var followAlongRecenterAction: (() -> Void)? {
+        guard player.followAlongEnabled, followAlongUserScrolled else { return nil }
+        return { followAlongUserScrolled = false }
+    }
+
     var isFollowAlongSupported: Bool {
         guard player.currentSurahMapping?.mode != .disabled else { return false }
         return catalogueFollowAlong || player.isFollowAlongAvailable

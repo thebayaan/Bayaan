@@ -120,6 +120,10 @@ public struct PlayerOptionsSheet: View {
             nil
         }
 
+        // Loving needs a reciter and a surah (`canLove`), so a dhikr has no row at all.
+        let showsLovedRow = surah != nil && track?.reciterId?.isEmpty == false
+        let hasRowsBelowFirst = showsLovedRow || onShare != nil || effectiveGoToReciter != nil || surah != nil
+
         PlayerFlushActionSheet(
             title: sheetTitle,
             subtitle: sheetSubtitle,
@@ -136,7 +140,7 @@ public struct PlayerOptionsSheet: View {
                             optionRow(
                                 title: tr("sheets:options.editDetails", en: "Edit Details", ar: "تعديل التفاصيل"),
                                 identifier: "player_option_edit_details",
-                                showDivider: true
+                                showDivider: hasRowsBelowFirst
                             ) {
                                 Image(systemName: "slider.horizontal.3")
                                     .font(.system(size: BayaanScale.ms(16), weight: .medium))
@@ -162,7 +166,7 @@ public struct PlayerOptionsSheet: View {
                             optionRow(
                                 title: dlLabel,
                                 identifier: "player_option_download",
-                                showDivider: true
+                                showDivider: hasRowsBelowFirst
                             ) {
                                 if isDownloading {
                                     ProgressView()
@@ -178,9 +182,9 @@ public struct PlayerOptionsSheet: View {
                                         .foregroundStyle(theme.text)
                                 }
                             } action: {
+                                // The sheet stays open: the row shows the progress, then the check.
                                 guard !isDownloaded && !isDownloading else { return }
                                 payload?.onDownload?()
-                                closeSheet()
                             }
                         }
 
@@ -199,22 +203,23 @@ public struct PlayerOptionsSheet: View {
                             }
                         }
 
-                        optionRow(
-                            title: isLoved
-                                ? tr("sheets:options.removeFromLoved", en: "Remove from Loved", ar: "إزالة من المحبّبة")
-                                : tr("sheets:options.addToLoved", en: "Add to Loved", ar: "إضافة إلى المحبّبة"),
-                            identifier: "player_option_love",
-                            showDivider: (onShare != nil || effectiveGoToReciter != nil || surah != nil)
-                        ) {
-                            BayaanIconView(
-                                .heart,
-                                size: BayaanScale.ms(18),
-                                color: isLoved ? theme.error : theme.text,
-                                filled: isLoved
-                            )
-                        } action: {
-                            player.toggleLoveCurrentTrack()
-                            closeSheet()
+                        if showsLovedRow {
+                            optionRow(
+                                title: isLoved
+                                    ? tr("sheets:options.removeFromLoved", en: "Remove from Loved", ar: "إزالة من المحبّبة")
+                                    : tr("sheets:options.addToLoved", en: "Add to Loved", ar: "إضافة إلى المحبّبة"),
+                                identifier: "player_option_love",
+                                showDivider: (onShare != nil || effectiveGoToReciter != nil || surah != nil)
+                            ) {
+                                BayaanIconView(
+                                    .heart,
+                                    size: BayaanScale.ms(18),
+                                    color: isLoved ? theme.error : theme.text,
+                                    filled: isLoved
+                                )
+                            } action: {
+                                player.toggleLoveCurrentTrack()
+                            }
                         }
 
                         if let onShare {

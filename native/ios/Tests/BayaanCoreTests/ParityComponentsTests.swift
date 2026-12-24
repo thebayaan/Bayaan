@@ -107,7 +107,7 @@ final class ParityComponentsTests: XCTestCase {
     }
 
     @MainActor
-    func testPlayerMenuSharesOnlyASurahWithAReciterAndRewayah() {
+    func testPlayerMenuSharesAndLovesOnlyASurahWithAReciter() {
         let surah = SurahMeta(
             id: 1,
             name: "Al-Fatihah",
@@ -128,6 +128,11 @@ final class ParityComponentsTests: XCTestCase {
         XCTAssertFalse(customReciter.contains("share"))
         let withoutRewayah = playerMenuEntryIds(surah: surah, reciterId: "r", rewayatId: "")
         XCTAssertFalse(withoutRewayah.contains("share"))
+
+        XCTAssertTrue(catalogue.contains("love"))
+        XCTAssertTrue(withoutRewayah.contains("love"))
+        XCTAssertFalse(untagged.contains("love"), "loving needs a surah")
+        XCTAssertFalse(customReciter.contains("love"), "loving needs a reciter")
     }
 
     func testMenuTitleHeadsTheFirstSection() {
