@@ -1,6 +1,6 @@
 //! Next/previous verse, end of surah, range loops and jumps within a surah.
 
-use super::{MushafPlaybackController, MushafPlayerEffect, SurahTimings, ayah_count_for_surah};
+use super::{MushafPlaybackController, MushafPlayerEffect, SurahTimings};
 use crate::timing_numbering::TimingNumberingMode;
 
 impl MushafPlaybackController {
@@ -51,14 +51,15 @@ impl MushafPlaybackController {
         }
     }
 
-    /// Steps to the previous verse (or previous surah), falling back to CDN timestamps on surah change.
-    /// Prefer [`Self::previous_verse_with_lookup`] for offline cross-surah playback.
+    /// Steps to the previous verse, falling back to CDN timestamps when a range starts in a later
+    /// surah. Prefer [`Self::previous_verse_with_lookup`] for offline playback.
     pub fn previous_verse(&mut self) -> Vec<MushafPlayerEffect> {
         self.previous_verse_with_lookup(|_, _| None)
     }
 
-    /// Steps to the previous verse, consulting `local_lookup(rewayat_id, prev_surah)` before
-    /// falling back to CDN [`MushafPlayerEffect::FetchTimestamps`] when crossing a surah boundary.
+    /// Steps to the previous verse within the surah. `local_lookup(rewayat_id, surah)` serves a
+    /// return to a range that starts in a later surah, before falling back to CDN
+    /// [`MushafPlayerEffect::FetchTimestamps`].
     pub fn previous_verse_with_lookup<F>(&mut self, mut local_lookup: F) -> Vec<MushafPlayerEffect>
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
@@ -67,13 +68,14 @@ impl MushafPlaybackController {
         {
             return Vec::new();
         }
-        // No verse precedes the intro (`MushafAudioService.ts` seekToPreviousAyah).
-        if self.in_basmala_intro {
+        // Previous stays in the surah: nothing precedes its first verse or the intro
+        // (`MushafAudioService.ts` seekToPreviousAyah).
+        if self.in_basmala_intro || self.current_ayah <= 1 {
             return Vec::new();
         }
         self.verse_play_count = 1;
         // Enforce active A-B range start so manual Previous never escapes earlier than
-        // `range_start` or crosses into `current_surah - 1` (`MINOR-6`).
+        // `range_start` (`MINOR-6`).
         if let Some(start) = self.range_start {
             if self.current_surah < start.surah {
                 let local = local_lookup(&self.rewayat_id, start.surah);
@@ -86,17 +88,7 @@ impl MushafPlaybackController {
                 }
             }
         }
-        if self.current_ayah > 1 {
-            self.jump_to_ayah_in_current_surah(self.current_ayah - 1)
-        } else if self.current_surah > 1 {
-            let prev_surah = self.current_surah - 1;
-            let last_ayah = ayah_count_for_surah(prev_surah);
-            self.pending_target_last_entry = true;
-            let local = local_lookup(&self.rewayat_id, prev_surah);
-            self.transition_to_surah_with_timings(prev_surah, last_ayah, local)
-        } else {
-            self.jump_to_ayah_in_current_surah(1)
-        }
+        self.jump_to_ayah_in_current_surah(self.current_ayah - 1)
     }
 
     /// Handles natural end-of-surah playback, falling back to CDN timestamps on surah advance.
@@ -236,22 +228,13 @@ impl MushafPlaybackController {
         self.current_ayah = clamped;
         self.position_ms = seek_ms;
         self.arm_seek_settle(seek_ms, trigger_ms);
-        let primary_key = self
-            .current_verse_keys()
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| format!("{}:{clamped}", self.current_surah));
         let mut effects = vec![
             MushafPlayerEffect::SeekToMs {
                 position_ms: seek_ms,
                 surah: self.current_surah,
                 ayah: clamped,
             },
-            MushafPlayerEffect::EmitAyah {
-                surah: self.current_surah,
-                ayah: clamped,
-                verse_key: primary_key,
-            },
+            self.emit_current_ayah(),
         ];
         if std::mem::take(&mut self.in_basmala_intro) {
             effects.push(MushafPlayerEffect::EmitBasmalaIntro { surah: 0 });

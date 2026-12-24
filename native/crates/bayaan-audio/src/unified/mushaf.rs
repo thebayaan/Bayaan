@@ -329,7 +329,8 @@ impl UnifiedAudioState {
         self.build_transition_with_notices(effects, notices)
     }
 
-    /// Steps Mushaf playback to the previous verse, consulting `local_lookup` on surah boundaries.
+    /// Steps Mushaf playback to the previous verse of the surah (see
+    /// [`crate::MushafPlaybackController::previous_verse_with_lookup`]).
     pub fn mushaf_previous_verse_with_lookup<F>(
         &mut self,
         local_lookup: F,
@@ -392,6 +393,20 @@ impl UnifiedAudioState {
         }
         let notices = self.untracked_notices_on_entry(prev_surah);
         self.build_transition_with_notices(effects, notices)
+    }
+
+    /// Seeks within the surah for the lock screen or a progress bar.
+    pub(super) fn mushaf_seek_to(&mut self, position_ms: u64) -> UnifiedAudioTransition {
+        let mut effects: Vec<UnifiedAudioEffect> = self
+            .mushaf_player
+            .seek_to(position_ms)
+            .into_iter()
+            .map(UnifiedAudioEffect::MushafPlayer)
+            .collect();
+        if !effects.is_empty() {
+            self.push_mushaf_lock_screen_if_active(&mut effects);
+        }
+        self.build_transition(effects)
     }
 
     /// Sets playback speed on the Mushaf player.
