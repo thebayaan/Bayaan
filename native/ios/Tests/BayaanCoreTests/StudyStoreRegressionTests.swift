@@ -502,6 +502,160 @@ final class StudyStoreRegressionTests: XCTestCase {
         XCTAssertEqual(store.shownLabel, "2:3")
     }
 
+    // MARK: - Shared translation
+
+    @MainActor
+    func testSharedTranslationIsOneLinePerVerseWithTheDividedVerseNote() throws {
+        let engine = try openEngine()
+        let source = LiveRustMushafStudyAdapter(rust: engine)
+        func shared(_ rewayah: RewayahId, _ units: [String], _ hafs: [VerseKey]) -> [String] {
+            let store = VerseStudyStore(
+                initialVerseKey: hafs[0], rewayah: rewayah, unitKeys: units, hafsKeys: hafs,
+                engine: engine, dataSource: source
+            )
+            store.loadForVerse()
+            let card = store.makeStudioShareCardInput(language: .en, digitalKhattFontFilename: nil)
+            return card.translation?.components(separatedBy: "\n") ?? []
+        }
+        func translation(_ key: VerseKey) throws -> String {
+            let row = source.getParallelTranslations(verseKey: key, editionIds: ["saheeh"]).first
+            return VerseClipboardFormatter.plainTranslation(try XCTUnwrap(row).text)
+        }
+
+        let ikhlas = (1...3).map { VerseKey(surah: 112, ayah: UInt16($0)) }
+        XCTAssertEqual(shared(.hafs, ikhlas.map(\.keyString), ikhlas), try ikhlas.map(translation))
+
+        // Warsh divides Hafs 2:255 between 2:253 and 2:254.
+        let kursi = VerseKey(surah: 2, ayah: 255)
+        XCTAssertEqual(
+            shared(.warsh, ["2:253"], [kursi]),
+            [
+                try translation(kursi),
+                "Translation of all of Hafs 2:255, which Warsh divides between verses 2:253 and 2:254.",
+            ]
+        )
+        XCTAssertEqual(shared(.warsh, ["2:253", "2:254"], [kursi]), [try translation(kursi)])
+    }
+
+    // MARK: - Word Study
+
+    @MainActor
+    func testWordStepperCrossesTheSelectedVerses() throws {
+        let engine = try openEngine()
+        let keys = (1...4).map { VerseKey(surah: 112, ayah: UInt16($0)) }
+        let store = sheet(engine, .hafs, keys.map(\.keyString), keys)
+        store.openScreen(.wordStudy)
+        XCTAssertEqual(store.wordStepPosition, WordStepPosition(number: 1, total: 15))
+        XCTAssertFalse(store.wordStepPosition.canPrevious)
+
+        for _ in 0..<4 { store.stepWord(delta: 1) }
+        XCTAssertEqual(store.verseKey, keys[1])
+        XCTAssertEqual(store.selectedWordPosition, 1)
+        XCTAssertEqual(store.wordStepPosition.number, 5)
+        XCTAssertEqual(store.hafsKeys, keys)
+
+        XCTAssertEqual(store.stepWord(delta: -1)?.verseKey, keys[0])
+        XCTAssertEqual(store.selectedWordPosition, 4)
+
+        while store.stepWord(delta: 1) != nil {}
+        XCTAssertEqual(store.verseKey, keys[3])
+        XCTAssertEqual(store.wordStepPosition, WordStepPosition(number: 15, total: 15))
+        XCTAssertFalse(store.wordStepPosition.canNext)
+
+        // The menu's actions stay on the selection's first verse.
+        store.navigateBack()
+        XCTAssertEqual(store.verseKey, keys[0])
+        XCTAssertEqual(store.hafsKeys, keys)
+    }
+
+    @MainActor
+    func testWordStudyShowsOnlyTheWordsOfTheRewayahVerse() throws {
+        let engine = try openEngine()
+        let hafs17 = [VerseKey(surah: 1, ayah: 7)]
+        func study(_ units: [String]) -> VerseStudyStore {
+            let store = sheet(engine, .warsh, units, hafs17)
+            store.openScreen(.wordStudy)
+            return store
+        }
+        XCTAssertEqual(study(["1:6"]).wbwWords.map(\.position), [1, 2, 3, 4])
+        XCTAssertEqual(study(["1:6", "1:7"]).wbwWords.count, 9)
+
+        let seventh = study(["1:7"])
+        XCTAssertEqual(seventh.wbwWords.map(\.position), [5, 6, 7, 8, 9])
+        XCTAssertEqual(seventh.selectedWordPosition, 5)
+        XCTAssertEqual(seventh.wordStepPosition, WordStepPosition(number: 1, total: 5))
+        XCTAssertNil(seventh.stepWord(delta: -1))
+        // Word by Word shows the whole Hafs verse; a word of the other verse opens on this one's first.
+        XCTAssertEqual(seventh.verseWbwWords.count, 9)
+        seventh.openScreen(.wordByWord)
+        seventh.openWordStudy(fromWordByWord: 2, of: hafs17[0])
+        XCTAssertEqual(seventh.selectedWordPosition, 5)
+    }
+
+    func testHeldSlotsFollowTheUnitAnchors() {
+        let hafs17 = VerseKey(surah: 1, ayah: 7)
+        func held(_ units: [Int], of key: VerseKey = VerseKey(surah: 1, ayah: 7)) -> ClosedRange<UInt16>? {
+            WordStudySequence.heldSlots(
+                of: key, selected: units.map { Self.warshFatiha[$0] }, surahUnits: Self.warshFatiha
+            )
+        }
+        XCTAssertEqual(held([1]), 1...4)
+        XCTAssertEqual(held([2]), 5...UInt16.max)
+        XCTAssertNil(held([1, 2]))
+        XCTAssertNil(held([0], of: VerseKey(surah: 1, ayah: 6)))
+        XCTAssertNil(held([], of: hafs17))
+
+        // The mushaf writes word 3 of 2:181 over the slots 3 and 4.
+        let split = VerseKey(surah: 2, ayah: 181)
+        let words = (1...5).map {
+            WbwWord(
+                id: UInt32($0), verseKey: split, position: UInt16($0),
+                textUthmani: "w", translation: "", transliteration: ""
+            )
+        }
+        XCTAssertEqual(WordStudySequence.words(words, of: split, in: 4...UInt16.max).map(\.position), [4, 5])
+        XCTAssertEqual(WordStudySequence.words(words, of: split, in: 1...3).map(\.position), [1, 2, 3])
+    }
+
+    @MainActor
+    func testWordStudyOpensAnewEveryTime() throws {
+        let engine = try openEngine()
+        let keys = [VerseKey(surah: 2, ayah: 2), VerseKey(surah: 2, ayah: 3)]
+        let store = sheet(engine, .hafs, keys.map(\.keyString), keys)
+        store.openScreen(.wordStudy)
+        store.selectWord(position: 3)
+        store.selectWordStudyTab(.books)
+        store.wordStudyShowAll = true
+        store.navigateBack()
+
+        store.openScreen(.wordStudy)
+        XCTAssertEqual(store.wordStudyTab, .words)
+        XCTAssertFalse(store.wordStudyShowAll)
+        XCTAssertEqual(store.verseKey, keys[0])
+        XCTAssertEqual(store.selectedWordPosition, 1)
+
+        store.navigateBack()
+        store.openScreen(.wordStudy, wordPosition: 4, fromWbw: true)
+        XCTAssertEqual(store.selectedWordPosition, 4)
+    }
+
+    // MARK: - Similar Verses
+
+    @MainActor
+    func testEverySimilarVerseHasItsText() throws {
+        let engine = try openEngine()
+        let refrain = VerseKey(surah: 55, ayah: 13)
+        let store = VerseStudyStore(
+            initialVerseKey: refrain, engine: engine, dataSource: LiveRustMushafStudyAdapter(rust: engine)
+        )
+        store.loadForVerse()
+        store.openScreen(.similarVerses)
+        XCTAssertGreaterThan(store.similarVerseMatches.count, 25)
+        for match in store.similarVerseMatches {
+            XCTAssertFalse(store.similarArabicPreviews[match.matchedVerseKey]?.isEmpty ?? true)
+        }
+    }
+
     // MARK: - Shared phrase text
 
     func testSharedPhraseTextUsesTheSourceVerse() {

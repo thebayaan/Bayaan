@@ -7,7 +7,10 @@ import XCTest
 
 // MARK: - Live Rust Adapter Bridging UniFfiBayaanEngine -> MushafStudyDataSource (Full M2 Coverage)
 
-private final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendable {
+// @ai-start
+// Internal so StudyStoreRegressionTests can use it too.
+final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendable {
+    // @ai-end
     private let rust: UniFfiBayaanEngine
     private let tajweedRulesById: [UInt8: BayaanCoreModels.TajweedRuleMeta]
     private let stubGharibSources: [WordStudySourceModel]?
@@ -2950,8 +2953,13 @@ final class MushafStudyTests: XCTestCase {
         let shareReq = studyStore.makeShareCardRequest(readingThemeId: ReadingThemeId.cream.rawValue)
         XCTAssertEqual(shareReq.ayahStart, 1)
         XCTAssertEqual(shareReq.ayahEnd, 3)
-        XCTAssertTrue(shareReq.translationText?.contains(VerseClipboardFormatter.stripHtmlTags(tr2)) == true)
-        XCTAssertTrue(shareReq.translationText?.contains(VerseClipboardFormatter.stripHtmlTags(tr3)) == true)
+        // @ai-start
+        // One verse per line, without footnote numbers.
+        XCTAssertEqual(
+            shareReq.translationText,
+            [tr1, tr2, tr3].map(VerseClipboardFormatter.plainTranslation).joined(separator: "\n")
+        )
+        // @ai-end
 
         // Toggling another edition preserves aggregation across all 3 verses
         if let secondEdition = studyStore.availableTranslations.first(where: { $0.identifier != "saheeh" })?.identifier {
