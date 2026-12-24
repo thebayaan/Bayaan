@@ -287,6 +287,8 @@ pub struct MushafPlaybackController {
     verse_play_count: u32,
     range_play_count: u32,
     rate: f32,
+    /// A speed set while idle, which the next start plays at instead of the one it asks for.
+    idle_rate: Option<f32>,
     duration_ms: u64,
     position_ms: u64,
     timestamps: Vec<MushafAyahTiming>,
@@ -338,6 +340,7 @@ impl MushafPlaybackController {
             verse_play_count: 1,
             range_play_count: 1,
             rate: 1.0,
+            idle_rate: None,
             duration_ms: 0,
             position_ms: 0,
             timestamps: Vec::new(),
@@ -768,7 +771,10 @@ impl MushafPlaybackController {
         self.range_repeat_count = config.range_repeat;
         self.verse_play_count = 1;
         self.range_play_count = 1;
-        self.rate = clamp_playback_speed(config.rate);
+        self.rate = self
+            .idle_rate
+            .take()
+            .unwrap_or_else(|| clamp_playback_speed(config.rate));
         self.duration_ms = 0;
         self.position_ms = 0;
         self.timestamps.clear();
@@ -1349,8 +1355,13 @@ impl MushafPlaybackController {
         }
     }
 
+    /// Sets the playback speed. With no session active, the next start plays at this speed
+    /// whatever its config asks for.
     pub fn set_rate(&mut self, rate: f32) -> Vec<MushafPlayerEffect> {
         self.rate = clamp_playback_speed(rate);
+        if !self.active {
+            self.idle_rate = Some(self.rate);
+        }
         // While loading, the new rate goes out with `LoadSurahAudio`.
         if self.is_running() && self.audio_loaded {
             vec![MushafPlayerEffect::SetRate { rate: self.rate }]

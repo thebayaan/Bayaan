@@ -102,6 +102,11 @@ fn mushaf_request(
         reciter_rewayah_name: Some(rewayah_name.to_owned()),
         mushaf_rewayah: Some(RewayahId::Hafs),
         reciter_id: Some(reciter_id.to_owned()),
+        // @ai-start
+        start_unit: None,
+        range_start_unit: None,
+        range_end_unit: None,
+        // @ai-end
     }
 }
 
