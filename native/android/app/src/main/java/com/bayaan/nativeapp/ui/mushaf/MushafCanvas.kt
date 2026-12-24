@@ -55,16 +55,41 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Stroke thickness tiers matching `origin/develop` Mushaf Settings text weight selector. */
-enum class MushafTextWeight(val id: String, val strokeDp: Float) {
-    NORMAL("normal", 0f),
-    MEDIUM("medium", 0.35f),
-    BOLD("bold", 0.70f);
+enum class MushafTextWeight(val id: String) {
+    NORMAL("normal"),
+    MEDIUM("medium"),
+    BOLD("bold");
 
     companion object {
         fun fromId(id: String?): MushafTextWeight =
             entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: NORMAL
     }
 }
+
+/** The stroke that thickens type of [fontSizePx]; it grows with the type (`utils/skiaTextWeight.ts`). */
+internal fun mushafStrokeWidthPx(weight: MushafTextWeight, fontSizePx: Float, density: Float): Float {
+    val sizeDp = fontSizePx / density
+    val strokeDp = when (weight) {
+        MushafTextWeight.NORMAL -> 0f
+        MushafTextWeight.MEDIUM -> max(0.25f, sizeDp * 0.015f)
+        MushafTextWeight.BOLD -> max(0.45f, sizeDp * 0.028f)
+    }
+    return strokeDp * density
+}
+
+/** Top and bottom of a highlight band in a line's slot, [insetShare] of its height inside each edge. */
+internal fun highlightBand(
+    yTopPx: Float,
+    heightPx: Float,
+    insetShare: Float = 0f,
+): ClosedFloatingPointRange<Float> {
+    val inset = heightPx * insetShare
+    return (yTopPx + inset)..(yTopPx + heightPx - inset)
+}
+
+/** Space between the canvas and the page's lines: at each side, and above and below. */
+internal const val MUSHAF_CANVAS_PAD_H_DP = 6f
+internal const val MUSHAF_CANVAS_PAD_V_DP = 4f
 
 /** O(1) hit-test result produced from a long-press on a rendered Digital Khatt Mushaf page. */
 @Immutable
@@ -124,6 +149,7 @@ fun MushafCanvas(
     val themeZebraVerses = annotations.themeZebraVerses
     val bookmarkedVerses = annotations.bookmarkedVerses
     val highlightsByVerse = annotations.highlightsByVerse
+    val unitMarks = annotations.unitMarks
     val selectedVerseKeys = annotations.selectedVerseKeys
     val selectedWordIds = annotations.selectedWordIds
     val playingWordIds = annotations.playingWordIds
@@ -199,6 +225,12 @@ fun MushafCanvas(
     val searchFlashArgb = themeSpec.searchFlashFill.toArgb()
     val selectedVerseArgb = themeSpec.selectedVerseFill.toArgb()
 
+    val unitHighlightColors = remember(unitMarks) {
+        unitMarks?.highlightByWordId.orEmpty().mapValues { (_, highlight) ->
+            MushafVisualTokens.resolveHighlightTint(highlight.colorHex).toArgb()
+        }
+    }
+
     // Pre-resolve highlight ARGB integers outside Canvas.onDraw (zero per-frame string allocations)
     val resolvedHighlightColors = remember(highlightsByVerse) {
         if (highlightsByVerse.isEmpty()) {
@@ -237,9 +269,9 @@ fun MushafCanvas(
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        val padHDp = 6f
-        val padTopDp = if (continuous) 0f else 4f
-        val padBottomDp = if (continuous) 0f else 4f
+        val padHDp = MUSHAF_CANVAS_PAD_H_DP
+        val padTopDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
+        val padBottomDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
         val lineSlots = if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE
         val innerWidthDp = (widthDp - padHDp * 2f).coerceAtLeast(1f)
         val innerHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
@@ -310,7 +342,6 @@ fun MushafCanvas(
             themeZebraVerses.isNotEmpty()
         val highlightRadiusPx = 4f * density
         val highlightPadXPx = 2f * density
-        val strokeWidthPx = arabicTextWeight.strokeDp * density
         val platformFont = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             fontHandle.platformFont as? PlatformFont
         } else {
@@ -404,6 +435,10 @@ fun MushafCanvas(
                 // zero double-alpha seams between adjacent words and zero per-frame allocations)
                 for (i in page.lines.indices) {
                     val slot = page.lines[i]
+                    // The full slot, so the tints of neighbouring lines meet.
+                    val band = highlightBand(slot.yTopPx, slot.slotHeightPx)
+                    val bandTop = band.start
+                    val bandBottom = band.endInclusive
                     if (slot.lineType == FfiMushafLineType.BASMALLAH &&
                         playingBasmalaSurah != null &&
                         slot.surahNumber == playingBasmalaSurah
@@ -411,17 +446,15 @@ fun MushafCanvas(
                         fillPaint.color = activeVerseArgb
                         scratchRectF.set(
                             slot.textLeftPx - highlightPadXPx,
-                            slot.yTopPx + slot.slotHeightPx * 0.10f,
+                            bandTop,
                             slot.textRightPx + highlightPadXPx,
-                            slot.yTopPx + slot.slotHeightPx * 0.90f,
+                            bandBottom,
                         )
                         canvas.drawRoundRect(scratchRectF, highlightRadiusPx, highlightRadiusPx, fillPaint)
                     }
                     if (slot.lineType != FfiMushafLineType.AYAH) continue
                     val words = slot.words
                     if (words.isEmpty()) continue
-                    val bandTop = slot.yTopPx + slot.slotHeightPx * 0.10f
-                    val bandBottom = bandTop + slot.slotHeightPx * 0.80f
 
                     // Layer -1: Rewayah whole-word diff tint (#FF6B35 @ 30%)
                     if (rewayahDiffWordIds.isNotEmpty()) {
@@ -483,10 +516,14 @@ fun MushafCanvas(
                             when {
                                 isSelected -> selectedVerseArgb
                                 isPlaying -> activeVerseArgb
-                                else -> resolvedHighlightColors[w.verseKey] ?: when (w.verseKey) {
-                                    in bookmarkedVerses -> bookmarkArgb
-                                    in themeZebraVerses -> themeZebraArgb
-                                    else -> 0
+                                else -> {
+                                    val highlight = if (unitMarks != null) unitHighlightColors[w.wordId] else resolvedHighlightColors[w.verseKey]
+                                    val isBookmarked = unitMarks?.bookmarkedWordIds?.contains(w.wordId) ?: (w.verseKey in bookmarkedVerses)
+                                    highlight ?: when {
+                                        isBookmarked -> bookmarkArgb
+                                        w.verseKey in themeZebraVerses -> themeZebraArgb
+                                        else -> 0
+                                    }
                                 }
                             }
                         }
@@ -573,6 +610,8 @@ fun MushafCanvas(
                         FfiMushafLineType.BASMALLAH,
                         FfiMushafLineType.AYAH,
                         -> {
+                            val strokeWidthPx =
+                                mushafStrokeWidthPx(arabicTextWeight, slot.fontSizePx, density)
                             val drawsGlyphs = platformFont != null && slot.glyphBatches.isNotEmpty()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                                 platformFont != null &&
@@ -1550,7 +1589,7 @@ private fun drawRecitationMarks(
     paint: Paint,
 ) {
     if (slot.lineType != FfiMushafLineType.AYAH) return
-    val bottom = slot.yTopPx + slot.slotHeightPx * 0.90f
+    val bottom = highlightBand(slot.yTopPx, slot.slotHeightPx).endInclusive
     for (i in slot.words.indices) {
         val word = slot.words[i]
         if (recitation.isUnderlined(word.verseKey, word.position)) {

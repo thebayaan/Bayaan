@@ -4,6 +4,9 @@ package com.bayaan.nativeapp.ui.mushaf
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -316,11 +319,10 @@ class MushafReaderSettingsRobolectricTest {
         }
         composeRule.onNodeWithTag("mushaf_reciter_row").performScrollTo().performClick()
         composeRule.onNodeWithTag("mushaf_reciter_husary").assertIsSelected()
-        // The list still holds recordings without verse timings, so it must not promise them.
-        assertTrue(
-            composeRule.onAllNodesWithText("verse-by-verse", substring = true, ignoreCase = true)
-                .fetchSemanticsNodes().isEmpty(),
-        )
+        // @ai-start
+        // Only recordings with verse timings are offered (`mushafReciterOptions`), and the picker says so.
+        composeRule.onNodeWithText("Reciters with verse-by-verse audio").assertIsDisplayed()
+        // @ai-end
         composeRule.onNodeWithTag("mushaf_reciter_search").performTextInput("ajmi")
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithTag("mushaf_reciter_husary").fetchSemanticsNodes().isEmpty())

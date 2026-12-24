@@ -1467,29 +1467,30 @@ fun RootExplorerStudyTab(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = MORPH_ROOT_LABEL,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.sp,
-                        color = palette.textTertiary,
-                    )
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = result.root.root,
-                            fontFamily = arabicFontFamily,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
-                            color = palette.accent,
-                        )
-                    }
-                }
+                val letters = result.root.root
+                val title = strings.format(
+                    "reader:quranSearch.rootTitle",
+                    mapOf("root" to isolated(letters)),
+                    fallback = "Root ${isolated(letters)}",
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        append(title)
+                        val at = title.indexOf(letters)
+                        if (at >= 0) {
+                            addStyle(
+                                SpanStyle(fontFamily = arabicFontFamily, fontSize = 24.sp, color = palette.accent),
+                                at,
+                                at + letters.length,
+                            )
+                        }
+                    },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp,
+                    color = palette.text,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Text(
                     text = rootSummary(result.root, strings),
                     fontSize = 12.sp,

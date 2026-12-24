@@ -32,6 +32,38 @@ private final class AudioTimingRecordingBackend: AudioExecutionBackend {
         }
     }
 
+    var lockScreenTitles: [String] {
+        recordedEffects.compactMap { effect in
+            if case let .updateLockScreen(metadata, _) = effect { return metadata.title }
+            return nil
+        }
+    }
+
+    /// The track and the place the one native player ends up at after the recorded effects.
+    var nativePlayer: (trackId: String, positionMs: UInt64, isPlaying: Bool) {
+        var player: (trackId: String, positionMs: UInt64, isPlaying: Bool) = ("", 0, false)
+        for effect in recordedEffects {
+            switch effect {
+            case let .loadAndPlay(_, track, startMs, _): player = (track.id, startMs, true)
+            case let .loadPaused(_, track, startMs, _): player = (track.id, startMs, false)
+            case let .seekToMs(_, positionMs): player.positionMs = positionMs
+            case .resume: player.isPlaying = true
+            case .pause, .stop: player.isPlaying = false
+            default: break
+            }
+        }
+        return player
+    }
+
+    var movesPlayback: Bool {
+        recordedEffects.contains { effect in
+            switch effect {
+            case .resume, .loadAndPlay, .loadPaused, .seekToMs, .pause, .stop: true
+            default: false
+            }
+        }
+    }
+
     var startsPlayback: Bool {
         recordedEffects.contains { effect in
             switch effect {
@@ -62,6 +94,10 @@ final class ListeningAudioTimingTests: XCTestCase {
         {"id": "hafs-reciter", "name": "Hafs Reciter", "slug": "hafs-reciter", "rewayat": [
             {"id": "rw-hafs-t", "name": "Hafs A'n Assem", "style": "murattal",
              "server": "https://example.com/hafs", "surah_total": 114}
+        ]},
+        {"id": "timed-reciter", "name": "Timed Reciter", "slug": "timed-reciter", "rewayat": [
+            {"id": "rw-timed", "name": "Hafs A'n Assem", "style": "murattal",
+             "server": "https://example.com/timed", "surah_total": 114, "has_timestamps": true}
         ]},
         {"id": "warsh-reciter", "name": "Warsh Reciter", "slug": "warsh-reciter", "rewayat": [
             {"id": "warsh-t", "name": "Warsh A'n Nafi'", "style": "murattal",
@@ -391,5 +427,249 @@ final class ListeningAudioTimingTests: XCTestCase {
         try await waitUntil { engine.timingKnownSetClass(rewayatId: "warsh-t", reciterRewayahName: nil) != .unknown }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(player.currentSurahTimestamps.map(\.surahNumber), [112, 112, 112, 112])
+    }
+
+    // MARK: - The order of Repeat Studio's Start
+
+    @MainActor
+    private func finishedPlaylistOnIkhlas() throws -> (player: BayaanAudioPlayer, backend: AudioTimingRecordingBackend) {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        let (player, backend) = try makePlayer(engine: engine)
+        let tracks = [111, 112].map { surah in
+            BayaanCoreModels.AudioTrack(
+                id: "track-\(surah)",
+                source: .main,
+                title: "Surah \(surah)",
+                subtitle: "",
+                artist: "Hafs Reciter",
+                url: "https://example.com/hafs/\(surah).mp3",
+                surah: UInt16(surah),
+                reciterId: "hafs-reciter",
+                rewayahId: "rw-hafs-t"
+            )
+        }
+        player.playPlaylist(tracks: tracks, startIndex: 1)
+        player.audioBackendDidFinishCurrentItem()
+        XCTAssertEqual(player.currentPlaybackStatus, .ended)
+        return (player, backend)
+    }
+
+    /// The studio's seek takes the channel out of `Ended`, so the Play after it goes on from the first verse.
+    @MainActor
+    func testRepeatOnAFinishedQueueSeeksThenPlays() throws {
+        let (player, backend) = try finishedPlaylistOnIkhlas()
+        player.startVerseRepeatStudio(VerseRepeatStudioConfig(surahNumber: 112, fromAyah: 2, toAyah: 3))
+
+        XCTAssertEqual(player.playbackState.currentTrack?.id, "track-112")
+        XCTAssertEqual(player.playbackState.positionMs, 4_000)
+        XCTAssertEqual(backend.nativePlayer.trackId, "track-112")
+        XCTAssertEqual(backend.nativePlayer.positionMs, 4_000)
+        XCTAssertTrue(backend.nativePlayer.isPlaying)
+    }
+
+    /// Why Play may not come first: on a finished queue it moves on to another track.
+    @MainActor
+    func testPlayOnAFinishedQueueLeavesTheSurahToRepeat() throws {
+        let (player, backend) = try finishedPlaylistOnIkhlas()
+        player.dispatch(.play)
+
+        XCTAssertEqual(player.playbackState.currentTrack?.id, "track-111")
+        XCTAssertEqual(backend.nativePlayer.trackId, "track-111")
+        XCTAssertEqual(backend.nativePlayer.positionMs, 0)
+    }
+
+    // MARK: - The shown mushaf
+
+    @MainActor
+    private func startWarshReader(
+        engine: UniFfiBayaanEngine,
+        player: BayaanAudioPlayer
+    ) throws -> RawAyahTimingModel {
+        for surah in Self.warshSurahs {
+            try cache(engine, rewayatId: "warsh-t", surah: surah, json: warshFixture(surah))
+        }
+        _ = try player.startMushafPlayback(MushafPlaybackRequestModel(
+            rewayatId: "warsh-t",
+            reciterName: "Warsh Reciter",
+            serverUrl: "https://example.com/warsh",
+            surah: 2,
+            startAyah: 1,
+            reciterRewayahName: "Warsh A'n Nafi'",
+            mushafRewayah: .hafs,
+            reciterId: "warsh-reciter"
+        ))
+        let raw = try engine.timestampsRawForSurah(rewayatId: "warsh-t", surah: 2)
+        return try XCTUnwrap(raw.first { $0.ayah == 1 })
+    }
+
+    @MainActor
+    func testSwitchingTheShownMushafRenumbersTheReadersSessionAtOnce() throws {
+        let engine = try makeEngine()
+        let (player, backend) = try makePlayer(engine: engine)
+        let first = try startWarshReader(engine: engine, player: player)
+        tick(player, first.timestampFromMs + 100)
+        // The reciter's first verse is Hafs 2:1 and 2:2.
+        let hafsLabel = try XCTUnwrap(player.mushafState.currentVerseLabel)
+        XCTAssertNotEqual(hafsLabel, "2:1")
+        XCTAssertEqual(player.currentMappedAyah?.unitKeys, ["2:1", "2:2"])
+        XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
+
+        for isPaused in [false, true] {
+            if isPaused {
+                _ = try player.mushafPause()
+                player.setDisplayedMushafRewayah(.hafs)
+                XCTAssertEqual(player.mushafState.currentVerseLabel, hafsLabel)
+                XCTAssertEqual(player.currentMappedAyah?.unitKeys, ["2:1", "2:2"])
+            }
+            backend.recordedEffects.removeAll()
+            player.setDisplayedMushafRewayah(.warsh)
+
+            XCTAssertEqual(player.displayedMushafRewayah, .warsh)
+            XCTAssertEqual(player.mushafState.currentVerseLabel, "2:1", "paused: \(isPaused)")
+            XCTAssertEqual(player.currentSurahMapping?.entries.first { $0.reciterVerseKey == "2:2" }?.unitKeys, ["2:2"])
+            XCTAssertEqual(player.currentMappedAyah?.unitKeys, ["2:1"], "paused: \(isPaused)")
+            XCTAssertEqual(player.activeVerseKey, BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
+            let title = try XCTUnwrap(backend.lockScreenTitles.last)
+            XCTAssertTrue(title.hasSuffix(" · 2:1"), title)
+            XCTAssertFalse(backend.movesPlayback, "paused: \(isPaused)")
+            XCTAssertEqual(player.mushafState.paused, isPaused)
+        }
+    }
+
+    @MainActor
+    func testSwitchingTheShownMushafLeavesTheMainPlayer() throws {
+        let engine = try makeEngine()
+        let (player, backend) = try makePlayer(engine: engine)
+        _ = try startWarshReader(engine: engine, player: player)
+        _ = try player.mushafPause()
+        player.setCarMode(true)
+        player.playSurah(try engine.surah(number: 2), reciterId: "warsh-reciter", rewayahId: "warsh-t")
+        let raw = try engine.timestampsRawForSurah(rewayatId: "warsh-t", surah: 2)
+        tick(player, try XCTUnwrap(raw.first { $0.ayah == 253 }).timestampFromMs + 100)
+
+        let mapping = player.currentSurahMapping
+        let mapped = player.currentMappedAyah
+        let lockScreen = player.lockScreen
+        backend.recordedEffects.removeAll()
+        player.setDisplayedMushafRewayah(.warsh)
+        player.setDisplayedMushafRewayah(.hafs)
+        player.setDisplayedMushafRewayah(.warsh)
+
+        XCTAssertEqual(player.currentSurahMapping, mapping)
+        XCTAssertEqual(player.currentMappedAyah, mapped)
+        XCTAssertEqual(player.lockScreen, lockScreen)
+        XCTAssertFalse(backend.movesPlayback)
+        XCTAssertEqual(backend.lockScreenTitles, [])
+        XCTAssertEqual(player.activeChannel, .main)
+    }
+
+    // MARK: - The reader's session
+
+    @MainActor
+    private func startIkhlasReader(
+        _ player: BayaanAudioPlayer,
+        rewayatId: String = "rw-hafs-t",
+        reciterId: String = "hafs-reciter",
+        startAyah: UInt16 = 1,
+        endAyah: UInt16? = nil
+    ) throws {
+        _ = try player.startMushafPlayback(MushafPlaybackRequestModel(
+            rewayatId: rewayatId,
+            reciterName: "Hafs Reciter",
+            serverUrl: "https://example.com/hafs",
+            surah: 112,
+            startAyah: startAyah,
+            rangeStartSurah: endAyah == nil ? nil : 112,
+            rangeStartAyah: endAyah == nil ? nil : startAyah,
+            rangeEndSurah: endAyah == nil ? nil : 112,
+            rangeEndAyah: endAyah,
+            reciterId: reciterId
+        ))
+    }
+
+    @MainActor
+    func testARangeThatEndedDoesNotStayPaused() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        let (player, backend) = try makePlayer(engine: engine)
+        try startIkhlasReader(player, startAyah: 2, endAyah: 3)
+        // The first ticks confirm the seek to the range's start.
+        for ms: UInt64 in [4_100, 4_200, 4_300, 4_400, 4_500, 8_100, 11_990, 12_100] {
+            tick(player, ms)
+        }
+        XCTAssertFalse(player.mushafState.active)
+        XCTAssertEqual(player.currentPlaybackStatus, .idle)
+        XCTAssertFalse(backend.nativePlayer.isPlaying)
+    }
+
+    @MainActor
+    func testNextWhilePausedMovesWithoutPlaying() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        let (player, backend) = try makePlayer(engine: engine)
+        try startIkhlasReader(player, startAyah: 2)
+        _ = try player.mushafPause()
+        backend.recordedEffects.removeAll()
+        _ = try player.mushafNextVerse()
+
+        XCTAssertEqual(backend.seeks, [8_000])
+        XCTAssertFalse(backend.startsPlayback)
+        XCTAssertTrue(player.mushafState.paused)
+    }
+
+    @MainActor
+    func testTheReaderStartsAtAFirstVerseAndNotAtTheIntro() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4, startMs: 6_700))
+        let (player, backend) = try makePlayer(engine: engine)
+        try startIkhlasReader(player)
+        XCTAssertEqual(backend.nativePlayer.positionMs, 6_700)
+    }
+
+    @MainActor
+    func testPlayFromAVerseStartsAtTheReadersSpeed() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        try engine.setPreference(key: "ui.mushafPlaybackRate", value: "1.5", updatedAtMs: 1)
+        let (player, backend) = try makePlayer(engine: engine)
+        player.playVerse(
+            BayaanCoreModels.VerseKey(surah: 112, ayah: 2),
+            surahName: "Al-Ikhlas",
+            reciterId: "hafs-reciter",
+            rewayahId: "rw-hafs-t"
+        )
+        let rates = backend.recordedEffects.compactMap { effect -> Float? in
+            if case let .loadAndPlay(.mushaf, _, _, rate) = effect { return rate }
+            return nil
+        }
+        XCTAssertEqual(rates, [1.5])
+        XCTAssertEqual(try engine.getAppSettings().playbackSpeed, 1.0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testTheReadersFailureSaysWhatFailed() async throws {
+        let engine = try makeEngine()
+        for rewayat in ["rw-hafs-t", "rw-timed"] {
+            try cache(engine, rewayatId: rewayat, surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        }
+        let (player, _) = try makePlayer(engine: engine)
+        try startIkhlasReader(player)
+        player.audioBackendDidEncounterError("The stream broke")
+        XCTAssertFalse(player.mushafState.active)
+        XCTAssertEqual(player.lastMushafErrorMessage, "AUDIO_LOAD_FAILED_ERROR")
+
+        // The following surah has no timings here and none can be fetched.
+        for (rewayatId, reciterId, code) in [
+            ("rw-timed", "timed-reciter", "TIMESTAMPS_LOAD_FAILED_ERROR"),
+            ("rw-hafs-t", "hafs-reciter", "TIMESTAMPS_UNAVAILABLE_ERROR"),
+        ] {
+            try startIkhlasReader(player, rewayatId: rewayatId, reciterId: reciterId)
+            XCTAssertNil(player.lastMushafErrorMessage)
+            tick(player, 100)
+            player.audioBackendDidFinishCurrentItem()
+            try await waitUntil { !player.mushafState.active }
+            XCTAssertEqual(player.lastMushafErrorMessage, code)
+        }
     }
 }

@@ -55,12 +55,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
+import java.text.Collator
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** A translation's name in the app language (`utils/translationLookup.ts` `getTranslationDisplayName`). */
@@ -76,6 +79,25 @@ internal fun tafseerDisplayName(strings: BayaanStrings, id: String, name: String
         "home:tafseerNames.$id",
         if (strings.isRtl) name.ifBlank { englishName } else englishName.ifBlank { name },
     )
+
+/** A tafsir's language in the app language (`i18n/tafseer.ts` `getTafseerLanguageDisplayName`). */
+internal fun tafseerLanguageName(strings: BayaanStrings, editionLanguage: String): String {
+    val normalized = editionLanguage.trim().lowercase(Locale.ROOT)
+    val code = LanguageCode.entries.firstOrNull { it.englishName.lowercase(Locale.ROOT) == normalized }?.bcp47
+        ?: if (normalized == "kurdish") "ku" else normalized
+    return strings.get("home:languages.$code", editionLanguage)
+}
+
+/** Editions in the app language first, then by shown title (`i18n/tafseer.ts` `compareTafaseer`). */
+internal fun sortedTafaseer(strings: BayaanStrings, editions: List<TafseerEdition>): List<TafseerEdition> {
+    val appLanguage = setOf(strings.language.bcp47, strings.language.englishName.lowercase(Locale.ROOT))
+    val collator = Collator.getInstance(Locale.forLanguageTag(strings.language.bcp47))
+    val title = { it: TafseerEdition -> tafseerDisplayName(strings, it.identifier, it.name, it.englishName) }
+    return editions.sortedWith(
+        compareByDescending<TafseerEdition> { it.language.trim().lowercase(Locale.ROOT) in appLanguage }
+            .thenComparator { a, b -> collator.compare(title(a), title(b)) },
+    )
+}
 
 /** True when the first letter that has a direction is Arabic or Hebrew. */
 internal fun startsRightToLeft(text: String): Boolean = text
@@ -411,6 +433,17 @@ private fun ManageTranslationsCard(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                    // An edition that is not on this device has no box below to uncheck.
+                    if (edition == null && availableEditions.isNotEmpty() && selectedEditionIds.size > 1) {
+                        IconButton(onClick = { onToggleEdition(id) }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Remove,
+                                contentDescription = strings.get("common:actions.remove", "Remove"),
+                                tint = palette.text,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -497,6 +530,7 @@ fun TafseerStudyTab(
         NoTafaseerNotice(palette = palette, onOpenContentSettings = onOpenContentSettings, modifier = modifier)
         return
     }
+    val editions = remember(strings, availableTafaseer) { sortedTafaseer(strings, availableTafaseer) }
     // One tafsir leaves nothing to choose.
     val canChoose = availableTafaseer.size > 1 || availableTafaseer.none { it.identifier == selectedTafseerId }
 
@@ -555,7 +589,7 @@ fun TafseerStudyTab(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                availableTafaseer.forEach { edition ->
+                editions.forEach { edition ->
                     val selected = edition.identifier == selectedTafseerId
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -594,7 +628,7 @@ fun TafseerStudyTab(
                         letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
                         color = palette.textTertiary,
                     )
-                    availableTafaseer.forEachIndexed { idx, edition ->
+                    editions.forEachIndexed { idx, edition ->
                         if (idx > 0) HorizontalDivider(color = palette.rowDivider)
                         val selected = edition.identifier == selectedTafseerId
                         Row(
@@ -624,15 +658,8 @@ fun TafseerStudyTab(
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.text,
                                 )
-                                val subtitle = buildString {
-                                    append(edition.name)
-                                    if (edition.authorName.isNotBlank()) {
-                                        append(" — ")
-                                        append(edition.authorName)
-                                    }
-                                }
                                 Text(
-                                    text = subtitle,
+                                    text = tafseerLanguageName(strings, edition.language),
                                     fontSize = 11.5.sp,
                                     letterSpacing = 0.sp,
                                     color = palette.textSecondary.copy(alpha = 0.72f),

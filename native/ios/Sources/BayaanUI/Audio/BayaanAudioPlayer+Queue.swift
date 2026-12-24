@@ -27,6 +27,7 @@ extension BayaanAudioPlayer {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
+                syncPersistedRateAndRepeatIntoActiveMainIfNeeded()
                 syncCuedMainTrack()
                 persistMainSessionSnapshot()
             }
@@ -39,6 +40,7 @@ extension BayaanAudioPlayer {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
+                syncPersistedRateAndRepeatIntoActiveMainIfNeeded()
                 syncCuedMainTrack()
                 persistMainSessionSnapshot()
             }

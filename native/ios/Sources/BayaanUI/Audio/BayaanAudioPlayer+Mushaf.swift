@@ -13,6 +13,7 @@ extension BayaanAudioPlayer {
         mushafReciterRewayahName = request.reciterRewayahName
         activeMushafReciterId = request.reciterId
             ?? resolveReciterIdFromCatalog(rewayatId: request.rewayatId, reciterName: request.reciterName)
+        lastMushafErrorMessage = nil
         let transition = try engine.mushafPlayerStartM4(request)
         applyOwnedUnifiedTransition(transition)
         return transition
@@ -85,6 +86,22 @@ extension BayaanAudioPlayer {
         )
         applyOwnedUnifiedTransition(transition)
         return transition
+    }
+
+    /// The reader switched the mushaf it shows: its session takes that mushaf's verse numbers at once,
+    /// without moving. Main keeps the numbers of its own track.
+    public func setDisplayedMushafRewayah(_ rewayah: RewayahId) {
+        guard displayedMushafRewayah != rewayah else { return }
+        displayedMushafRewayah = rewayah
+        guard let transition = try? engine.mushafPlayerSetDisplayedRewayah(rewayah) else { return }
+        applyOwnedUnifiedTransition(transition)
+        // A mapping that still waits for the reciter's numbering is resolved again when the vote ends.
+        guard readerOwnsPlayback, currentSurahMapping?.needsSetClass == false else { return }
+        currentSurahMapping = nil
+        currentMappedAyah = nil
+        hydrateTimingsFromLocalRustCache(rewayatId: mushafState.rewayatId, surah: mushafState.currentSurah)
+        updateActiveTimestamp(atMs: playbackState.positionMs)
+        updateActiveWordSegment(atMs: playbackState.positionMs)
     }
 
     // MARK: - Structured Hisnul Muslim Adhkar Session Playback

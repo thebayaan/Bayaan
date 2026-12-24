@@ -78,7 +78,6 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
@@ -581,14 +580,9 @@ fun BayaanNavHost(
     // Deep-link, App Link, Share-In, and Widget command routing.
     LaunchedEffect(pendingDeepLink, prefs.mushafScript) {
         withContext(Dispatchers.Main.immediate) {
+            // A link's `rewayah` never changes the reader's saved one, as in the React Native app.
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
-                    // The reader does not take a link's rewayah from its route yet.
-                    target.rewayah?.let { rw ->
-                        runCatching {
-                            repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
-                        }
-                    }
                     val page = target.page ?: runCatching { repository.getLastReadPage() }.getOrDefault(1)
                     navigateToMushafPageWithWord(
                         page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
@@ -599,12 +593,6 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.QuranVerse -> {
-                    // The reader does not take a link's rewayah from its route yet.
-                    target.rewayah?.let { rw ->
-                        runCatching {
-                            repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
-                        }
-                    }
                     val page = repository.getPageForVerse(target.verseKey, prefs.mushafScript)
                     navigateToMushafPageWithWord(
                         page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),

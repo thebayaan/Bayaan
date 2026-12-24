@@ -888,12 +888,17 @@ public final class IosRecitationController {
     private var isStoppingFollowAlong: Bool = false
     private var isStoppingIdentify: Bool = false
     private var isStoppingPractice: Bool = false
+    /// The target of the ending practice, for its log entry: a sheet that opens meanwhile resets the state.
+    private var endingPracticeTarget: PracticeTargetModel?
+    private var isEndingPracticeForgotten: Bool = false
     private var stopWaiters: [CheckedContinuation<Void, Never>] = []
     /// Bayaan's own audio that the current start paused.
     private var audioPausedForStart: PausedAudio?
     private var modelDownloadRevision: UInt64 = 0
     private var checkMistakesForTake: Bool = true
     private var hapticNotifiedMarkIds: Set<String> = []
+    /// Told of every mistake vibration, for tests.
+    @ObservationIgnored var onMistakeHaptic: (() -> Void)?
     private var watchdogTask: Task<Void, Never>?
     private var practiceGraceTask: Task<Void, Never>?
     private var identifyTimeoutTask: Task<Void, Never>?
@@ -1814,7 +1819,11 @@ public final class IosRecitationController {
         _ = engine.releaseSession(nowMs: nowMs)
         captureState.setHeld(false)
         uiState.isHeld = false
-        if activeMode == .followAlong {
+        guard activeMode == .followAlong else { return }
+        // A call or alarm that came during the hold still has the microphone.
+        if engine.sessionLifecycleState() == .paused {
+            showFollowAlongInterrupted()
+        } else {
             uiState.phase = .listening
             uiState.lifecycleState = .listening
             uiState.statusText = localized(
@@ -1823,6 +1832,16 @@ public final class IosRecitationController {
                 ar: "جارٍ الاستماع…"
             )
         }
+    }
+
+    private func showFollowAlongInterrupted() {
+        uiState.phase = .paused
+        uiState.lifecycleState = .paused
+        uiState.statusText = localized(
+            "reader:recitation.paused",
+            en: "Paused until the call or audio ends…",
+            ar: "متوقف مؤقتًا حتى ينتهي الاتصال أو الصوت…"
+        )
     }
 
     /// Dismisses a word mark ("I read it correctly"), as `dismissRecitationMark` in
@@ -2526,6 +2545,14 @@ public final class IosRecitationController {
         }
     }
 
+    /// Forgets the last practice. A practice sheet opens on this, not on an earlier target's verdict
+    /// (`PracticeService.ts::stopPractice`).
+    public func resetPracticeState() {
+        guard activeMode != .practice else { return }
+        isEndingPracticeForgotten = true
+        practiceState = PracticeUiState()
+    }
+
     public func retryPractice() {
         guard let target = practiceState.target else { return }
         let myGen = advanceBootGeneration()
@@ -2747,6 +2774,8 @@ public final class IosRecitationController {
         practiceMaxTask = nil
         activeMode = .none
         isStoppingPractice = true
+        endingPracticeTarget = practiceState.target
+        isEndingPracticeForgotten = false
         captureState.setMode(.none, isHeld: false)
         audioCapture.stopCapture()
     }
@@ -2789,13 +2818,15 @@ public final class IosRecitationController {
             }
         }
 
-        practiceState.verdict = summary
-        practiceState.attempt = max(1, summary.attempt)
-        practiceState.status = .done
+        if !isEndingPracticeForgotten {
+            practiceState.verdict = summary
+            practiceState.attempt = max(1, summary.attempt)
+            practiceState.status = .done
+        }
 
         // Log every practice take to `RecitationLog` v4 (`purpose: 'practice', hidden: true`).
         if let log = recitationLog, !summary.recited.isEmpty || !summary.flags.isEmpty {
-            let expectedJson: String? = practiceState.target.flatMap { t in
+            let expectedJson: String? = endingPracticeTarget.flatMap { t in
                 guard let s = t.fromSurah, let a = t.fromAyah else { return nil }
                 return #"{"surah":\#(s),"ayah":\#(a),"ayahEnd":\#(t.toAyah ?? a)}"#
             }
@@ -2843,9 +2874,16 @@ public final class IosRecitationController {
     }
 
     public func handleMemoryPressure() {
-        if activeMode == .none {
-            inference.handleMemoryWarning()
+        guard activeMode == .none else { return }
+        // A stopping take has its last words still to decode, so the models go after it.
+        if isStoppingFollowAlong || isStoppingIdentify || isStoppingPractice {
+            Task { @MainActor [weak self] in
+                await self?.waitForStopInProgress()
+                self?.handleMemoryPressure()
+            }
+            return
         }
+        inference.handleMemoryWarning()
     }
 
     /// Stops the running session, or cancels one that is still starting, and closes the microphone at
@@ -2880,9 +2918,8 @@ public final class IosRecitationController {
     /// Restores the default 300 s idle unload window when returning to the Mushaf screen.
     public func handleDidEnterMushaf() {
         isMushafOnScreen = true
-        if inference.isTilawaLoaded || inference.isJudgeLoaded {
-            inference.scheduleIdleUnload(afterSeconds: Self.defaultIdleUnloadSeconds)
-        }
+        // Without asking what is loaded: that answer waits for a model that is still loading.
+        inference.scheduleIdleUnload(afterSeconds: Self.defaultIdleUnloadSeconds)
     }
 
     #if os(iOS)
@@ -3081,8 +3118,8 @@ public final class IosRecitationController {
                 var lockedFullSnapshot: [HifzWordState]? = nil
 
                 if didLoseLock {
+                    // The queued checks stay: after a basmala the engine still takes their answers.
                     self.captureState.setLockedAnchor(nil)
-                    self.secondLookQueue.clearPending()
                 } else if didJustLock {
                     let snap = self.engine.followSnapshot()
                     if !snap.isEmpty {
@@ -3152,10 +3189,13 @@ public final class IosRecitationController {
                     if didLoseLock {
                         self.uiState.isLocked = false
                         self.uiState.words = []
-                        self.uiState.activeMarks = []
                         self.uiState.activeBanner = nil
-                        self.uiState.revealedThrough = nil
-                        self.uiState.summary = HifzSessionSummary(totalWords: 0)
+                        // The take keeps what it has so far: the reader only reports the lock lost.
+                        self.uiState.revealedThrough = revealed
+                        self.publishMarks(marks)
+                        if let diff {
+                            self.uiState.summary = diff.summary
+                        }
                         self.uiState.statusText = self.localized(
                             "reader:recitation.findingPlace",
                             en: "Finding your place…",
@@ -3203,8 +3243,6 @@ public final class IosRecitationController {
                         } else {
                             self.applyDiff(diff, emitHaptics: true)
                         }
-                    } else if didReplacePassage {
-                        self.uiState.summary = HifzSessionSummary(totalWords: self.uiState.words.count)
                     }
                     if self.uiState.revealedThrough != revealed {
                         self.uiState.revealedThrough = revealed
@@ -3429,13 +3467,7 @@ public final class IosRecitationController {
             _ = engine.onInterruptionBegan(nowMs: nowMs)
             switch activeMode {
             case .followAlong:
-                uiState.phase = .paused
-                uiState.lifecycleState = .paused
-                uiState.statusText = localized(
-                    "reader:recitation.paused",
-                    en: "Paused until the call or audio ends…",
-                    ar: "متوقف مؤقتًا حتى ينتهي الاتصال أو الصوت…"
-                )
+                showFollowAlongInterrupted()
             case .identify:
                 identifyTimeoutTask?.cancel()
                 identifyTimeoutTask = nil
@@ -3627,6 +3659,7 @@ public final class IosRecitationController {
     }
 
     private func triggerMistakeHaptic() {
+        onMistakeHaptic?()
         #if os(iOS)
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()
@@ -3644,6 +3677,10 @@ public final class IosRecitationController {
     private func publishMarks(_ marks: [HifzWordMark]) {
         let split = HifzSkippedAyat(splitting: checkMistakesForTake ? marks : [])
         let wordMarks = filterDismissedMarks(split.marks)
+        // A corrected word read wrongly again is a new mistake, which vibrates again.
+        for mark in wordMarks where mark.status == .corrected {
+            hapticNotifiedMarkIds.remove("\(mark.surah):\(mark.ayah):\(mark.wordPosition1Based):\(mark.kind.rawValue)")
+        }
         if uiState.activeMarks != wordMarks {
             uiState.activeMarks = wordMarks
         }

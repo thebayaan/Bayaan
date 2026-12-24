@@ -212,6 +212,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     let sessionPersistenceKey: String
     @ObservationIgnored
     var savedPositionsByKey: [String: UInt64] = [:]
+    /// Where a recitation heard to its end was saved, which its card gives as the place to resume.
+    @ObservationIgnored
+    var finishedPositionsByKey: [String: UInt64] = [:]
     @ObservationIgnored
     var hasHydratedSavedPositions: Bool = false
     @ObservationIgnored
@@ -259,7 +262,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     /// Main's loaded track, also while Mushaf or Adhkar owns playback; `nil` once Main is stopped.
     public private(set) var mainPlayerTrack: AudioTrack?
-    public private(set) var isMiniPlayerVisible: Bool = false
     public private(set) var currentTrackSummary: AudioTrack?
     public private(set) var currentPlaybackStatus: PlaybackStatus = .idle
     public private(set) var currentPlaybackRate: Float = 1.0
@@ -268,17 +270,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public private(set) var currentQueueLen: UInt32 = 0
 
     func syncMiniPlayerMetadata(from state: PlaybackState) {
-        // Production RN Bayaan parity (`app/(tabs)/_layout.tsx` & `2026-10-13-adhkar-playback-design.md`):
-        // Quran MiniPlayer / FloatingPlayer / TabletDockedPlayer ONLY renders for the Quran `.main`
-        // player — NEVER for `.adhkar` (dedicated Home card, Adhkar bar & reader controls) and NEVER
-        // for `.mushaf` (dedicated `MushafToolbarView`).
-        let nextVisible = state.currentTrack != nil
-            && state.activeSource == .main
-            && state.currentTrack?.source == .main
-            && state.status != .idle
-        if isMiniPlayerVisible != nextVisible {
-            isMiniPlayerVisible = nextVisible
-        }
         if currentTrackSummary != state.currentTrack {
             currentTrackSummary = state.currentTrack
         }

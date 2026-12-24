@@ -700,6 +700,17 @@ class BayaanNavHostTabStacksRobolectricTest {
         assertEquals(3, mushafShown.last().wordPosition)
     }
 
+    // @ai-start
+    @Test
+    fun aLinkFromAnotherRewayahKeepsTheSavedOne() = withHost {
+        open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), rewayah = RewayahId.WARSH))
+        assertEquals(VerseKey(2, 255), mushafShown.last().highlightedVerse)
+        open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
+        assertEquals(5, mushafShown.last().page)
+        assertEquals(RewayahId.HAFS, repo.observePreferences().value.rewayah)
+    }
+    // @ai-end
+
     @Test
     fun theLastScreenIsStillRecordedAfterARestore() {
         val restoration = StateRestorationTester(composeRule)
