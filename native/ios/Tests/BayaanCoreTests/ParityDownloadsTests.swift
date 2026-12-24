@@ -108,6 +108,23 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: spec.finalPath))
     }
 
+    func testFailedDownloadIsNotStartedAgainOffline() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        let source = root.appendingPathComponent("source.bin")
+        try Data("cut".utf8).write(to: source)
+        let spec = makeSpec("retry-offline", url: source.absoluteString, expectedBytes: 7)
+
+        try executor.execute(spec: spec)
+        try await waitForState(.failed, of: spec.taskId, in: executor)
+
+        executor.isConnected = { false }
+        executor.resume(taskId: spec.taskId)
+        XCTAssertEqual(executor.tasks[spec.taskId]?.state, .failed)
+        XCTAssertEqual(executor.activeTransferCount + executor.pendingTransferCount, 0)
+    }
+
     func testConnectionLostAfterASuccessfulResponseIsRetried() throws {
         try makeDirectories()
         let executor = try makeExecutor()

@@ -707,10 +707,11 @@ public final class BayaanDownloadExecutor {
         drainTransferQueue()
     }
 
-    /// Resumes a paused download, or starts a failed one again from the beginning.
+    /// Resumes a paused download, or starts a failed one again from the beginning. Offline, a failed
+    /// one stays failed, as a new download is refused.
     public func resume(taskId: String) {
         if tasks[taskId]?.state == .failed {
-            guard let spec = specsByTaskId[taskId] else { return }
+            guard isConnected(), let spec = specsByTaskId[taskId] else { return }
             batchTaskIds.remove(taskId)
             try? execute(spec: spec)
             return

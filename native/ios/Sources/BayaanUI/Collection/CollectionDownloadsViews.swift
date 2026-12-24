@@ -13,6 +13,7 @@ public struct CollectionDownloadsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -24,6 +25,7 @@ public struct CollectionDownloadsView: View {
     @State private var openedReciterId: String?
     @State private var playlistPickerTrack: PlaylistTrackItem?
     @State private var surahInfoTarget: SurahMeta?
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -117,7 +119,11 @@ public struct CollectionDownloadsView: View {
                             // - >=2 downloads for reciter -> `ReciterDownloadsListItemView` (drill-in)
                             // - 1 download for reciter -> `CollectionTrackRow` (`TrackItem`)
                             LazyVStack(spacing: 0) {
-                                DownloadTransfersSection(engine: engine, downloadExecutor: downloadExecutor)
+                                DownloadTransfersSection(
+                                    engine: engine,
+                                    player: player,
+                                    downloadExecutor: downloadExecutor
+                                )
 
                                 ForEach(collectionStore.groupedDownloads) { row in
                                     switch row {
@@ -129,16 +135,14 @@ public struct CollectionDownloadsView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: totalDownloadedCount > 0, state: scrollTitle)
         .onAppear {
             downloadExecutor.refreshTasksFromEngine()
             collectionStore.loadDownloadsFromEngine()
@@ -166,6 +170,8 @@ public struct CollectionDownloadsView: View {
                 downloadExecutor: downloadExecutor,
                 onOpenVerse: onOpenVerse
             )
+            // A pushed screen does not inherit what was set on the screen that pushed it.
+            .environment(\.collectionListBottomPadding, listBottomPadding)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_downloads_screen")
@@ -559,6 +565,7 @@ public struct ReciterDownloadsDetailView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let reciterId: String
     public let engine: any BayaanEngineProtocol
@@ -570,6 +577,7 @@ public struct ReciterDownloadsDetailView: View {
     @State private var removal = DownloadRemovalPrompt()
     @State private var playlistPickerTrack: PlaylistTrackItem?
     @State private var surahInfoTarget: SurahMeta?
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         reciterId: String,
@@ -650,14 +658,12 @@ public struct ReciterDownloadsDetailView: View {
                         }
                     }
                 }
-                .padding(.bottom, 108)
+                .padding(.bottom, listBottomPadding)
+                .collectionScrollTitleContent(scrollTitle)
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(reciterDisplayName)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(reciterDisplayName, hasContent: !downloads.isEmpty, state: scrollTitle)
         .sheet(item: sheetCoordinator == nil ? $playlistPickerTrack : Binding<PlaylistTrackItem?>.constant(nil)) { track in
             SelectPlaylistSheetView(
                 engine: engine,
