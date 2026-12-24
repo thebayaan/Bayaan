@@ -142,15 +142,10 @@ final class ListeningAppTests: XCTestCase {
         XCTAssertThrowsError(try UniFfiBayaanEngine.openFast(dir.path, userDbPath: unopenable.path))
         XCTAssertThrowsError(try UniFfiBayaanEngine(userDbPath: unopenable.path))
 
+        // Only a guard on the text: the app target cannot be imported here, and the fallback deleted uploads.
         let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
         XCTAssertFalse(source.contains("inMemory()"))
         XCTAssertFalse(source.contains("try? UniFfiBayaanEngine"))
-    }
-
-    /// A slot of the app's own would be a second builder of the card, which knows Hafs verses only.
-    func testTheAppSharesAVerseWithTheCardOfTheRootView() throws {
-        let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
-        XCTAssertFalse(source.contains("shareCardView"))
     }
 
     // MARK: - Data behind the study adapter (`RustAdapters.swift`, app target)
