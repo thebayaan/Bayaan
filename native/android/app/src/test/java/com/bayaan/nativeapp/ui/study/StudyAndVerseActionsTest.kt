@@ -367,11 +367,22 @@ class StudyAndVerseActionsTest {
                 assertEquals("", controller.state.value.noteDraft)
 
                 // 4. Copy presets via Rust shareFormatCitation + ShareCardPresentationRequest seam
-                val arabicOnly = controller.formatForClipboard(CopyFormatPreset.ARABIC_ONLY, RewayahId.HAFS)
+                // @ai-start
+                val arabicOnly = controller.formatForClipboard(CopyFormatPreset.ARABIC_ONLY)
                 assertTrue(arabicOnly.contains("1:3"))
-                val bothWarsh = controller.formatForClipboard(CopyFormatPreset.BOTH_WITH_CITATION, RewayahId.WARSH)
-                assertTrue(bothWarsh.contains("Al-Fatihah"))
-                assertTrue(bothWarsh.contains("Warsh"))
+                assertTrue("Copied verses keep their own marker", arabicOnly.contains("\u06DD٣"))
+                val warshController = VerseStudyStateController(
+                    initialVerseKey = VerseKey(1, 3),
+                    initialSelectedTranslationIds = listOf("saheeh"),
+                    initialRewayah = RewayahId.WARSH,
+                    repository = repo,
+                )
+                warshController.loadForVerse()
+                warshController.ensureCopyContextLoaded()
+                val bothWarsh = warshController.formatForClipboard(CopyFormatPreset.BOTH_WITH_CITATION)
+                warshController.close()
+                assertTrue(bothWarsh.contains("Al-Fatihah 1:2 · Warsh"))
+                // @ai-end
 
                 val shareReq = controller.makeShareCardRequest(readingThemeId = "parchment")
                 assertEquals(1, shareReq.surahNumber)

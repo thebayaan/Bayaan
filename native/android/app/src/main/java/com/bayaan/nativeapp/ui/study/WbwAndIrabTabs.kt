@@ -113,10 +113,17 @@ fun WordByWordStudyTab(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
+    val aids = rememberWordReadingAids(language)
+    val allahNameColor = rememberAllahNameColor(palette.isDark)
+    val mushafWords = rememberMushafWords(words, palette.isDark, tajweedEnabled && rewayah == RewayahId.HAFS)
+    // The caller's spans index the text the words came with, not the mushaf's.
+    val spansOf: (WbwWord) -> List<TajweedColorSpan>? = { word ->
+        if (mushafWords.tajweed != null) mushafWords.tajweed[word.position].orEmpty() else tajweedSpansProvider?.invoke(word)
+    }
     var selectedPos by remember(verseKey, initialSelectedPosition, words) {
         mutableStateOf(initialSelectedPosition ?: words.firstOrNull()?.position)
     }
-    val selectedWord = words.firstOrNull { it.position == selectedPos }
+    val selectedWord = mushafWords.words.firstOrNull { it.position == selectedPos }
     val selectedIrab = wordStudy?.irabWords?.firstOrNull { it.position == selectedPos }
     val selectedMorph = remember(selectedIrab) {
         selectedIrab?.morph?.let { MorphSummary.from(it) }
@@ -137,7 +144,7 @@ fun WordByWordStudyTab(
         }
     }
 
-    if (isLoading && words.isEmpty()) {
+    if ((isLoading && words.isEmpty()) || mushafWords.isLoading) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -182,21 +189,21 @@ fun WordByWordStudyTab(
             }
         }
 
-        // Shared RTL HafsWordGrid with translation & transliteration enabled
         StudyCard(palette = palette) {
             Box(modifier = Modifier.padding(12.dp)) {
                 HafsWordGrid(
-                    words = words,
+                    words = mushafWords.words,
                     selectedWordPosition = selectedPos,
                     palette = palette,
                     language = language,
                     rewayah = rewayah,
-                    showTranslation = true,
-                    showTransliteration = true,
+                    showTranslation = aids.showTranslation,
+                    showTransliteration = aids.showTransliteration,
                     tajweedEnabled = tajweedEnabled,
                     fontScale = fontScale,
                     annotatedPositions = annotatedPositions,
-                    tajweedSpansProvider = tajweedSpansProvider,
+                    tajweedSpansProvider = { spansOf(it).orEmpty() },
+                    allahNameColor = allahNameColor,
                     onWordPress = { tapped ->
                         selectedPos = tapped.position
                         val url = resolveWordAudioUrl(tapped)
@@ -214,13 +221,13 @@ fun WordByWordStudyTab(
                 resolveWordAudioUrl(selectedWord)
             }
             val selectedArabic = selectedWord.textUthmani ?: selectedWord.textIndoPak.orEmpty()
-            val formattedSelected = remember(selectedArabic, tajweedEnabled, rewayah, palette.isDark) {
+            val formattedSelected = remember(selectedArabic, tajweedEnabled, rewayah, palette.isDark, mushafWords, allahNameColor) {
                 val spans = if (tajweedEnabled && rewayah == RewayahId.HAFS) {
-                    tajweedSpansProvider?.invoke(selectedWord)
+                    spansOf(selectedWord)
                 } else {
                     emptyList()
                 }
-                RustTajweedFormatter.formatText(
+                val formatted = RustTajweedFormatter.formatText(
                     text = selectedArabic,
                     defaultColor = palette.text,
                     isDarkMode = palette.isDark,
@@ -228,6 +235,7 @@ fun WordByWordStudyTab(
                     rewayah = rewayah,
                     precomputedSpans = spans,
                 )
+                withAllahNameColor(formatted, allahNameColor)
             }
 
             StudyCard(palette = palette) {
@@ -256,7 +264,7 @@ fun WordByWordStudyTab(
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.textTertiary,
                             )
-                            if (selectedWord.translation.isNotBlank()) {
+                            if (aids.showTranslation && selectedWord.translation.isNotBlank()) {
                                 Text(
                                     text = selectedWord.translation.trim(),
                                     fontSize = 15.sp,
@@ -264,7 +272,7 @@ fun WordByWordStudyTab(
                                     color = palette.text,
                                 )
                             }
-                            if (!selectedWord.transliteration.isNullOrBlank()) {
+                            if (aids.showTransliteration && !selectedWord.transliteration.isNullOrBlank()) {
                                 Text(
                                     text = selectedWord.transliteration.trim(),
                                     fontSize = 12.5.sp,
@@ -408,6 +416,13 @@ fun WordStudyTab(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
+    val aids = rememberWordReadingAids(language)
+    val allahNameColor = rememberAllahNameColor(palette.isDark)
+    val mushafWords = rememberMushafWords(words, palette.isDark, tajweedEnabled && rewayah == RewayahId.HAFS)
+    // The caller's spans index the text the words came with, not the mushaf's.
+    val spansOf: (WbwWord) -> List<TajweedColorSpan>? = { word ->
+        if (mushafWords.tajweed != null) mushafWords.tajweed[word.position].orEmpty() else tajweedSpansProvider?.invoke(word)
+    }
     var irabSectionExpanded by rememberSaveable { mutableStateOf(true) }
     var morphSectionExpanded by rememberSaveable { mutableStateOf(true) }
     var morphShowMore by rememberSaveable(verseKey.asKeyString(), selectedWordPosition) {
@@ -508,7 +523,7 @@ fun WordStudyTab(
             return
         }
 
-        if (isLoadingWords && words.isEmpty() && wordStudy == null) {
+        if ((isLoadingWords && words.isEmpty() && wordStudy == null) || mushafWords.isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,7 +543,7 @@ fun WordStudyTab(
             StudyCard(palette = palette) {
                 Box(modifier = Modifier.padding(12.dp)) {
                     HafsWordGrid(
-                        words = words,
+                        words = mushafWords.words,
                         selectedWordPosition = if (showAllWords) null else effectiveSelectedPos,
                         palette = palette,
                         language = language,
@@ -538,7 +553,8 @@ fun WordStudyTab(
                         tajweedEnabled = tajweedEnabled,
                         fontScale = fontScale,
                         annotatedPositions = annotatedPositions,
-                        tajweedSpansProvider = tajweedSpansProvider,
+                        tajweedSpansProvider = { spansOf(it).orEmpty() },
+                        allahNameColor = allahNameColor,
                         onWordPress = { tapped ->
                             onSelectWord(tapped.position)
                             onToggleShowAll(false)
@@ -595,7 +611,7 @@ fun WordStudyTab(
                 )
             } else {
                 orderedPositions.forEach { pos ->
-                    val wbw = words.firstOrNull { it.position == pos }
+                    val wbw = mushafWords.words.firstOrNull { it.position == pos }
                     val irab = irabByPos[pos]
                     StudyCard(
                         palette = palette,
@@ -645,7 +661,7 @@ fun WordStudyTab(
                                             fontScale = fontScale,
                                         )
                                     }
-                                } else if (wbw != null && wbw.translation.isNotBlank()) {
+                                } else if (aids.showTranslation && wbw != null && wbw.translation.isNotBlank()) {
                                     Text(
                                         text = wbw.translation.trim(),
                                         fontSize = 13.sp,
@@ -658,7 +674,7 @@ fun WordStudyTab(
                 }
             }
         } else {
-            val focusedWord = words.firstOrNull { it.position == effectiveSelectedPos }
+            val focusedWord = mushafWords.words.firstOrNull { it.position == effectiveSelectedPos }
             val focusedIrab = wordStudy?.irabWords?.firstOrNull { it.position == effectiveSelectedPos }
             val focusedMorph = remember(focusedIrab) {
                 focusedIrab?.morph?.let { MorphSummary.from(it) }
@@ -730,13 +746,15 @@ fun WordStudyTab(
                             rewayah,
                             palette.isDark,
                             effectiveSelectedPos,
+                            mushafWords,
+                            allahNameColor,
                         ) {
                             val spans = if (tajweedEnabled && rewayah == RewayahId.HAFS && focusedWord != null) {
-                                tajweedSpansProvider?.invoke(focusedWord)
+                                spansOf(focusedWord)
                             } else {
                                 emptyList()
                             }
-                            RustTajweedFormatter.formatText(
+                            val formatted = RustTajweedFormatter.formatText(
                                 text = headerArabic,
                                 defaultColor = palette.text,
                                 isDarkMode = palette.isDark,
@@ -744,6 +762,7 @@ fun WordStudyTab(
                                 rewayah = rewayah,
                                 precomputedSpans = spans,
                             )
+                            withAllahNameColor(formatted, allahNameColor)
                         }
                         val headerArabicSp = 32f * fontScale.coerceIn(0.85f, 1.4f)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -764,8 +783,8 @@ fun WordStudyTab(
                         }
 
                         if (focusedWord != null) {
-                            val tr = focusedWord.transliteration?.trim().orEmpty()
-                            val meaning = focusedWord.translation.trim()
+                            val tr = focusedWord.transliteration?.trim()?.takeIf { aids.showTransliteration }.orEmpty()
+                            val meaning = focusedWord.translation.trim().takeIf { aids.showTranslation }.orEmpty()
                             if (tr.isNotEmpty() || meaning.isNotEmpty()) {
                                 val styledGloss = remember(tr, meaning, palette.text) {
                                     buildAnnotatedString {

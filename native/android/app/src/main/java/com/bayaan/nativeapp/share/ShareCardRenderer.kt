@@ -59,6 +59,8 @@ data class ShareCardContent(
     val basmallahText: String? = null,
     /** Optional per-verse entries preserving multi-verse ranges & cross-surah selections. */
     val verses: List<StudioVerseEntry> = emptyList(),
+    /** The rewayah of the text, whose numbering [ayahStart], [ayahEnd] and [verses] use. */
+    val rewayah: RewayahId = RewayahId.HAFS,
 )
 
 /** Rendering options for fixed-aspect Share Cards (`planShareCard`). */
@@ -228,13 +230,16 @@ class ShareCardRenderer(
         content: ShareCardContent,
         options: ShareCardOptions,
     ): Pair<ShareCardPlan, Bitmap>? {
+        // Another rewayah's text carries its own markers: a verse without one does not end there.
+        val numbersMissingMarkers = content.rewayah == RewayahId.HAFS
         val markedArabic = if (content.verses.size > 1) {
             content.verses.joinToString(" ") { entry ->
                 val ayahNum = entry.verseKey.substringAfter(':', "").toIntOrNull()
+                    ?.takeIf { numbersMissingMarkers }
                 ensureVerseMarker(entry.text.trim(), ayahNum)
             }
         } else {
-            val singleAyah = if (content.ayahStart > 0 && content.ayahEnd <= content.ayahStart) {
+            val singleAyah = if (numbersMissingMarkers && content.ayahStart > 0 && content.ayahEnd <= content.ayahStart) {
                 content.ayahStart
             } else {
                 null

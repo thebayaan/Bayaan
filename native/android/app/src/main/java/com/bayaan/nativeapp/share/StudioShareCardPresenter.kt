@@ -101,8 +101,9 @@ class StudioShareCardPresenter(
             engine = engine,
             planner = planner,
         )
+        if (hydratedInput.verses.isEmpty()) return ""
         return planner.formatAsTextMessage(
-            verseTexts = hydratedInput.verses.map { it.text.trim() }.filter { it.isNotEmpty() },
+            verseTexts = listOf(RewayahVerseText.joinVerseTexts(hydratedInput.verses.map { it.text })),
             translation = request.translationText?.trim()?.takeIf { it.isNotEmpty() },
             verseRef = hydratedInput.verseRefText,
             rewayahSlug = rewayahSlug,
@@ -165,6 +166,8 @@ class StudioShareCardPresenter(
                 hydratedInput to bmp
             }
 
+            // Nothing to share: the rewayah has no numbered verse here.
+            if (studioInput.verses.isEmpty()) return@launch
             if (bitmap != null) {
                 try {
                     val result = exporter.shareStudioImage(

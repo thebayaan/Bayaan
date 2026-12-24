@@ -251,12 +251,15 @@ if "CPTemplateApplicationSceneSessionRoleApplication" not in scene_cfg:
 
 forbidden_app_keys = [
     "EXDevLauncher", "EXUpdatesURL", "EXUpdatesEnabled", "EXUpdatesRuntimeVersion",
-    "RCTNewArchEnabled", "RCTMetroPort", "NSPhotoLibraryAddUsageDescription",
-    "NSPhotoLibraryUsageDescription",
+    "RCTNewArchEnabled", "RCTMetroPort", "NSPhotoLibraryUsageDescription",
 ]
 for k in forbidden_app_keys:
     if k in app_plist:
         errors.append(f"BayaanApp/Info.plist contains forbidden key: {k}")
+
+# iOS ends the app when Save Image is tapped in the share sheet without this text.
+if not app_plist.get("NSPhotoLibraryAddUsageDescription"):
+    errors.append("BayaanApp/Info.plist missing NSPhotoLibraryAddUsageDescription")
 
 bonjour = app_plist.get("NSBonjourServices", [])
 if any("expo" in str(s).lower() for s in bonjour):
@@ -423,10 +426,12 @@ if app_plist.get("BayaanAppGroup") != "group.com.bayaan.app":
 for forbidden in [
     "EXDevLauncher", "EXUpdatesURL", "EXUpdatesEnabled", "EXUpdatesRuntimeVersion",
     "RCTNewArchEnabled", "RCTMetroPort",
-    "NSPhotoLibraryAddUsageDescription", "NSPhotoLibraryUsageDescription",
+    "NSPhotoLibraryUsageDescription",
 ]:
     if forbidden in app_plist:
         errors.append(f"Compiled Bayaan.app Info.plist contains forbidden key: {forbidden}")
+if not app_plist.get("NSPhotoLibraryAddUsageDescription"):
+    errors.append("Compiled Bayaan.app Info.plist missing NSPhotoLibraryAddUsageDescription")
 
 bonjour = app_plist.get("NSBonjourServices", [])
 if any("expo" in str(s).lower() for s in bonjour):
