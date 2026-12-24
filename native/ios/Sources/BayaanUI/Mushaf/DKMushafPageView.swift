@@ -222,6 +222,7 @@ public struct DKMushafRenderModel: Equatable {
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands
+    public let playingBasmalaSurah: UInt16?
     public let themeZebraVerses: Set<VerseKey>
     public let arabicTextWeight: MushafTextWeight
     public let pagePaddingTop: CGFloat
@@ -262,6 +263,7 @@ public struct DKMushafRenderModel: Equatable {
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
         verseBands: MushafVerseBands? = nil,
+        playingBasmalaSurah: UInt16? = nil,
         themeZebraVerses: Set<VerseKey> = [],
         arabicTextWeight: MushafTextWeight,
         pagePaddingTop: CGFloat,
@@ -302,6 +304,7 @@ public struct DKMushafRenderModel: Equatable {
             highlightsByVerse: highlightsByVerse,
             bookmarkedVerses: bookmarkedVerses
         )
+        self.playingBasmalaSurah = playingBasmalaSurah
         self.themeZebraVerses = themeZebraVerses
         self.arabicTextWeight = arabicTextWeight
         self.pagePaddingTop = pagePaddingTop
@@ -804,6 +807,17 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 rewayahDiffBgColor: rewayahDiffBgColor,
                 addedMarkWordKeys: addedMarkWordKeys
             )
+        }
+
+        for slot in slots {
+            guard let extent = slot.line.recitedBasmalaExtent(surah: model.playingBasmalaSurah) else { continue }
+            let rect = CGRect(
+                x: slot.xShift + extent.lowerBound,
+                y: slot.yTop,
+                width: extent.upperBound - extent.lowerBound,
+                height: slot.slotHeight
+            )
+            fillRoundedRect(ctx: ctx, rect: rect, radius: 4, color: UIColor(model.themeSpec.activeVerseFill).cgColor)
         }
 
         // 3. Draw every line: Surah Header or HarfBuzz Digital Khatt glyphs
