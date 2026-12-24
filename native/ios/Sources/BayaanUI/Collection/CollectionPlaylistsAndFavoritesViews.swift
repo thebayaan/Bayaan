@@ -1308,6 +1308,8 @@ public struct CollectionPlaylistDetailView: View {
         let listedItems = collectionStore.listedItems(of: playlist)
         let recitations = collectionStore.downloadableRecitations(of: playlist)
         let activeTasks = downloadExecutor.activeSurahTasks
+        // Redraws the rows and the menu after a download is removed elsewhere.
+        let _ = collectionStore.downloadedSurahs
         let downloadState = collectionStore.savedDownloads.state(
             of: .playlist(id: playlist.id),
             recitations: recitations,
@@ -2575,6 +2577,8 @@ public struct CollectionLovedView: View {
             } else {
                 let listedTracks = collectionStore.listedLovedTracks
                 let activeTasks = downloadExecutor.activeSurahTasks
+                // Redraws the rows and the menu after a download is removed elsewhere.
+                let _ = collectionStore.downloadedSurahs
                 ScrollView(.vertical, showsIndicators: false) {
                     CollectionMaxWidthContainer {
                         VStack(spacing: 0) {
