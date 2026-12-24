@@ -53,6 +53,8 @@ fn sample_mushaf_config(surah: u16, start_ayah: u16) -> MushafPlaybackConfig {
         rate: 1.0,
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: RewayahId::Hafs,
+        start_unit: None,
+        range_units: None,
     }
 }
 
@@ -379,6 +381,7 @@ fn main_repeat_studio_eof_loop_sleep_timer_and_auto_clear_invariants() {
                 verse_repeat_count: 1,
                 range_repeat_count: 0, // infinite
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(Arc::clone(&numbering)),
             true,
@@ -435,6 +438,7 @@ fn main_repeat_studio_eof_loop_sleep_timer_and_auto_clear_invariants() {
                 verse_repeat_count: 1,
                 range_repeat_count: 0,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering),
             false,
@@ -476,6 +480,8 @@ fn major3_major4_minor2_unified_eof_resume_deferred_seek_and_ambient_pause_with_
             rate: 1.0,
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: RewayahId::Hafs,
+            start_unit: None,
+            range_units: None,
         },
         Some(s1_timings),
     );
@@ -516,6 +522,7 @@ fn major3_major4_minor2_unified_eof_resume_deferred_seek_and_ambient_pause_with_
                 verse_repeat_count: 1,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             None, // uncached!
             true,

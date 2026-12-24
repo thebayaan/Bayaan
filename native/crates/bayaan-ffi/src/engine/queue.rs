@@ -288,6 +288,7 @@ impl BayaanEngine {
             verse_repeat_count: req.verse_repeat_count,
             range_repeat_count: req.range_repeat_count,
             mushaf_rewayah: req.mushaf_rewayah.unwrap_or(RewayahId::Hafs),
+            units: None,
         };
         let transition: FfiUnifiedAudioTransition = {
             let mut audio = lock_state(&self.audio, "audio")?;
