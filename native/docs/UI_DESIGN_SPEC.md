@@ -67,7 +67,7 @@ Selecting a reading theme applies its colors **app-wide** (not only inside the M
 
 #### Tajweed Rules & Rewayah Diffs (`constants/tajweedColors.ts`)
 
-- **Dark-mode transform:** Lighten each Tajweed HSL color by `+30%` lightness and `+10%` saturation for dark themes.
+- **Dark-mode transform:** Only the colour sample and swatches in Mushaf settings are lightened (HSL `+30%` lightness, `+10%` saturation) in dark themes. Painted Quran text keeps the canonical colours in every theme.
 - **Whole-word Rewayah Diff Background:** `REWAYAH_DIFF_BACKGROUND = rgba(255, 107, 53, 0.3)` (background block only — keeps foreground free for `silah` `#8A4FFF`).
 
 | Rule Group | Rule Keys | Light Hex |

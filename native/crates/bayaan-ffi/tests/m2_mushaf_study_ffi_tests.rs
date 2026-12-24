@@ -1055,15 +1055,16 @@ fn staged_ios_bayaan_data_loads_all_14_rewayah_overlays_and_by_surah_basmalas() 
         "2:2:7 لِّلْمُتَّقِينَ must NOT receive bogus madda_normal from pos 1, got {sp_2_2_7:?}"
     );
 
-    // Dark mode produces distinct palette ARGB colors on the same word.
+    // @ai-start
+    // Painted text keeps the same Tajweed colors in dark mode, as in the RN reader.
     let sp_2_2_7_dark = engine
         .get_word_tajweed_spans(v2_2, 7, uthmani(&wbw_2_2[6]), true)
         .expect("2:2:7 dark spans");
     assert_eq!(sp_2_2_7.len(), sp_2_2_7_dark.len());
-    assert_ne!(
-        sp_2_2_7[0].color_argb, sp_2_2_7_dark[0].color_argb,
-        "dark mode must lighten Tajweed palette ARGB colors"
-    );
+    for (light, dark) in sp_2_2_7.iter().zip(&sp_2_2_7_dark) {
+        assert_eq!(light.color_argb, dark.color_argb);
+    }
+    // @ai-end
 
     // Full-verse `get_verse_tajweed_spans` on WBW space-joined 2:2 (contains standalone `ۛ`
     // waqf tokens after pos 4 & pos 5) must keep pos 6 & pos 7 aligned!

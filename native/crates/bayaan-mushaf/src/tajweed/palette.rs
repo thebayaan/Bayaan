@@ -90,12 +90,13 @@ impl TajweedConfig {
         }
     }
 
-    /// Returns an enabled Tajweed config calibrated for light or dark reading themes.
-    pub fn for_theme(is_dark_mode: bool) -> Self {
-        Self {
-            palette: TajweedPalette::for_theme(is_dark_mode),
-            ..Self::default()
-        }
+    /// Returns the enabled Tajweed config for painted Quran text.
+    ///
+    /// The colours are the same in light and dark reading themes: the lightened
+    /// [`TajweedPalette::bayaan_dark`] is for the settings sample only
+    /// (`MushafSettingsContent.tsx::getThemedTajweedColors`).
+    pub fn for_theme(_is_dark_mode: bool) -> Self {
+        Self::default()
     }
 
     /// Returns true if `rule` should be emitted under this configuration.
