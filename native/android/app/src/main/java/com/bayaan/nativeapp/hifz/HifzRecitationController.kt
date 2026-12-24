@@ -1332,7 +1332,9 @@ class HifzRecitationController(
                 IdentifyConfig(
                     hintSurah = hint?.surah,
                     hintAyah = hint?.ayah,
-                    timeoutMs = IDENTIFY_TIMEOUT_MS,
+                    // startIdentifyTimeout() ends the search: it starts over after an interruption, which
+                    // the engine's own clock does not.
+                    timeoutMs = Long.MAX_VALUE,
                     engineVersion = TilawaEngineVersion.V1,
                 ),
             )
@@ -1558,10 +1560,13 @@ class HifzRecitationController(
         var finalStats = HifzJudgeStats()
 
         if (wasListening && engine.isLoaded) {
+            // A stop without a summary settles nothing (`beforeStop`): a flush would judge the half
+            // said word, so only the marks already waiting for their check show.
+            val settles = reason.triggersSummary
             // 1. Drain trailing padded Tilawa windows (~320-450 ms) before finishSessionLe().
             val tailDiff = runCatchingNonCancellation {
-                val tail = engine.drainTailWindows()
-                if (tail.windowCount > 0 && inference.isTilawaLoaded) {
+                val tail = if (settles) engine.drainTailWindows() else null
+                if (tail != null && tail.windowCount > 0 && inference.isTilawaLoaded) {
                     val out = inference.inferTilawaLe(tail.fbankWindowsF32Le, tail.windowCount)
                     if (out != null && out.frames > 0 && out.logitsF32Le.isNotEmpty()) {
                         engine.feedCtcLogitsLeAt(
@@ -1583,7 +1588,7 @@ class HifzRecitationController(
             }
 
             // 2. Finalize aligner session so trailing final-word judge requests are emitted.
-            finalDiff = runCatchingNonCancellation { engine.finishSessionLe() }
+            finalDiff = if (settles) runCatchingNonCancellation { engine.finishSessionLe() } else null
             if (finalDiff != null) {
                 applyStepDiff(finalDiff)
             }
@@ -1916,11 +1921,16 @@ class HifzRecitationController(
                 val step = engine.practiceFeedPcmChunkLeAt(pcmI16Le, nowMs)
                 // Words settled by a pause come with the audio, not with the model's answer.
                 if (step.wordUpdates.isNotEmpty()) applyPracticeWords(step.wordUpdates)
-                if (step.windowCount <= 0 || !isTilawaReady()) return
-                val out = inference.inferTilawaLe(step.fbankWindowsF32Le, step.windowCount) ?: return
-                if (out.frames <= 0 || out.logitsF32Le.isEmpty()) return
-                val update = engine.practiceFeedCtcLogitsLe(out.logitsF32Le, out.frames, out.vocab)
-                applyPracticeUpdate(update)
+                if (step.windowCount > 0 && isTilawaReady()) {
+                    val out = inference.inferTilawaLe(step.fbankWindowsF32Le, step.windowCount)
+                    if (out != null && out.frames > 0 && out.logitsF32Le.isNotEmpty()) {
+                        applyPracticeUpdate(
+                            engine.practiceFeedCtcLogitsLe(out.logitsF32Le, out.frames, out.vocab),
+                        )
+                    }
+                }
+                // Silence decodes no window, so the reason to stop also comes with the audio.
+                step.shouldStopReason?.let(::stopPracticeAsAsked)
             }
 
             ActiveRecitationMode.NONE -> Unit
@@ -2565,15 +2575,17 @@ class HifzRecitationController(
             )
         }
         if (update.completedGraceStarted) startPracticeGrace()
-        val stop = update.shouldStopReason
-        if (stop != null) {
-            val mapped = when (stop) {
+        update.shouldStopReason?.let(::stopPracticeAsAsked)
+    }
+
+    private fun stopPracticeAsAsked(reason: PracticeStopReason) {
+        stopPractice(
+            when (reason) {
                 PracticeStopReason.COMPLETED -> HifzStopReason.COMPLETED
                 PracticeStopReason.NOT_FOUND -> HifzStopReason.NOT_FOUND
                 PracticeStopReason.USER -> HifzStopReason.USER
-            }
-            stopPractice(mapped)
-        }
+            },
+        )
     }
 
     private fun persistFollowAlongTakeIfNeeded(

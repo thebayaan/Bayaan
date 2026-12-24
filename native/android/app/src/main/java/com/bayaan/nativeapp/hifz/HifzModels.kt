@@ -400,6 +400,8 @@ data class HifzPcmStepLe(
     val windowCount: Int,
     val wordUpdates: List<HifzWordState> = emptyList(),
     val judgeRequests: List<HifzJudgeRequestLe> = emptyList(),
+    /** Set by a practice take that should end, which silence reports here only. */
+    val shouldStopReason: PracticeStopReason? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -410,6 +412,7 @@ data class HifzPcmStepLe(
             windowCount == other.windowCount &&
             wordUpdates == other.wordUpdates &&
             judgeRequests == other.judgeRequests &&
+            shouldStopReason == other.shouldStopReason &&
             fbankWindowsF32Le.contentEquals(other.fbankWindowsF32Le)
     }
 
@@ -420,6 +423,7 @@ data class HifzPcmStepLe(
         result = 31 * result + windowCount
         result = 31 * result + wordUpdates.hashCode()
         result = 31 * result + judgeRequests.hashCode()
+        result = 31 * result + (shouldStopReason?.hashCode() ?: 0)
         result = 31 * result + fbankWindowsF32Le.contentHashCode()
         return result
     }
