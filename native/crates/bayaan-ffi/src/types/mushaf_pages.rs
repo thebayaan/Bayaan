@@ -4,6 +4,7 @@ use bayaan_models::{
     MushafLineType, MushafRenderer, MushafScript, PageLayout, RevelationPlace, RewayahId,
     VerseHighlightPaletteEntry, VerseKey,
 };
+use bayaan_mushaf::reading::ReadingTranslationPart;
 use bayaan_mushaf::{
     AutoScrollLineCue, AutoScrollPlan, AyahMedallionToken, BasmalaMarker, DivisionMarker,
     DivisionMarkerKind, MushafTapHit, PageDecorations, PageEdgeChrome, PageRewayahDiffs,
@@ -435,6 +436,29 @@ impl From<ReadingWord> for FfiReadingWord {
     }
 }
 
+/// How the translation of one Hafs verse is shown on a reading row.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiReadingTranslationPart {
+    pub hafs_key: String,
+    /// The first row holding this Hafs verse. A list shows its translation under this row only.
+    pub owned_here: bool,
+    /// The rewayah divides this Hafs verse between rows.
+    pub shared: bool,
+    /// Shown under every row holding a shared verse.
+    pub note: Option<String>,
+}
+
+impl From<ReadingTranslationPart> for FfiReadingTranslationPart {
+    fn from(p: ReadingTranslationPart) -> Self {
+        Self {
+            hafs_key: p.hafs_key,
+            owned_here: p.owned_here,
+            shared: p.shared,
+            note: p.note,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiReadingVerse {
     pub verse_key: VerseKey,
@@ -461,6 +485,9 @@ pub struct FfiReadingVerse {
     pub audio_range_ms: Option<FfiWordAudioTiming>,
     pub is_partial_start: bool,
     pub is_partial_end: bool,
+    /// The Hafs translations this row draws on, in reading order.
+    #[uniffi(default = [])]
+    pub translation_parts: Vec<FfiReadingTranslationPart>,
 }
 
 impl From<ReadingVerse> for FfiReadingVerse {
@@ -490,6 +517,7 @@ impl From<ReadingVerse> for FfiReadingVerse {
             audio_range_ms: v.audio_range_ms.map(Into::into),
             is_partial_start: v.is_partial_start,
             is_partial_end: v.is_partial_end,
+            translation_parts: v.translation_parts.into_iter().map(Into::into).collect(),
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.work.Constraints
@@ -103,7 +104,8 @@ data class DownloadTaskProjection(
             attempt = status.attempt.toInt(),
             retryAfterMs = status.retryAfterMs?.toLong(),
             errorCode = status.errorCode,
-            errorMessage = status.errorMessage,
+            // Rust puts its own words before a final failure; this message is for the user.
+            errorMessage = status.errorMessage?.removePrefix("non-retryable error (offline): "),
             finalPath = status.finalPath,
             updatedAtMs = status.updatedAtMs,
             title = title,
@@ -217,6 +219,7 @@ class BayaanDownloadExecutor(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     scope: CoroutineScope? = null,
     private val onSurahDownloadStarted: ((surahId: Int, reciterId: String) -> Unit)? = null,
+    private val hasNoNetwork: () -> Boolean = { false },
 ) : DownloadCoordinatorBridge, Closeable {
 
     private val executorJob = SupervisorJob(scope?.coroutineContext?.get(Job))
@@ -436,8 +439,10 @@ class BayaanDownloadExecutor(
         plan: DownloadPlan,
         wifiOnlyOverride: Boolean? = null,
         labelsByTaskId: Map<String, Pair<String, String>> = emptyMap(),
+        failNewWhenOffline: Boolean = false,
     ): List<DownloadStatus> {
         val engine = engineProvider()
+        val isOffline = failNewWhenOffline && hasNoNetwork()
         val before = _tasks.value
         val statuses = engine.downloadEnqueuePlan(plan)
         for (spec in plan.specs) {
@@ -456,16 +461,33 @@ class BayaanDownloadExecutor(
         for (spec in plan.specs) {
             when (statuses.firstOrNull { it.taskId == spec.taskId }?.state) {
                 DownloadState.PENDING -> {
-                    schedule(spec, DownloadEnqueuePolicy.KEEP)
-                    if (before[spec.taskId]?.isTerminal != false) announceSurahDownloadStarted(spec)
+                    val isNewStart = before[spec.taskId]?.isTerminal != false
+                    if (isNewStart && isOffline) {
+                        // Its work would wait for a network at 0% without saying why. The
+                        // message is shown in the downloads list.
+                        val message = engine.translate("sheets:options.downloadOfflineHint")
+                        failTask(spec.taskId, spec, "offline", message)
+                        announceFailure(spec.taskId)
+                    } else {
+                        schedule(spec, DownloadEnqueuePolicy.KEEP)
+                        if (isNewStart) announceSurahDownloadStarted(spec)
+                    }
                 }
                 DownloadState.PAUSED -> pausedIds += spec.taskId
                 else -> Unit
             }
         }
-        if (pausedIds.isEmpty()) return statuses
-        val resumed = resumeAll(pausedIds).associateBy { it.taskId }
-        return statuses.map { resumed[it.taskId] ?: it }
+        val resumed = if (pausedIds.isEmpty()) {
+            emptyMap()
+        } else {
+            resumeAll(pausedIds).associateBy { it.taskId }
+        }
+        val refused = if (isOffline) {
+            refreshFromRust().filter { it.state == DownloadState.FAILED }.associateBy { it.taskId }
+        } else {
+            emptyMap()
+        }
+        return statuses.map { refused[it.taskId] ?: resumed[it.taskId] ?: it }
     }
 
     fun enqueueQcfFont(page: Int): List<DownloadStatus> {
@@ -499,7 +521,12 @@ class BayaanDownloadExecutor(
         val labels = plan.specs.associate { spec ->
             spec.taskId to ((title ?: "Surah $surah") to (subtitle ?: "Audio recitation"))
         }
-        return enqueuePlan(plan, wifiOnlyOverride = wifiOnlyOverride, labelsByTaskId = labels)
+        return enqueuePlan(
+            plan = plan,
+            wifiOnlyOverride = wifiOnlyOverride,
+            labelsByTaskId = labels,
+            failNewWhenOffline = true,
+        )
     }
 
     fun enqueueTranslation(
@@ -632,6 +659,7 @@ class BayaanDownloadExecutor(
         val engine = engineProvider()
         val current = _tasks.value
         val restarted = mutableListOf<DownloadSpec>()
+        val refusedIds = mutableListOf<String>()
         val statuses = taskIds.mapNotNull { taskId ->
             // A download that is still going keeps its worker, so it stays the same run.
             val isUnderWay = current[taskId]?.isActive == true && !pausedTaskIds.contains(taskId)
@@ -640,15 +668,16 @@ class BayaanDownloadExecutor(
             cancelledTaskIds.remove(taskId)
             retryScheduledTaskIds.remove(taskId)
             val spec = specsByTaskId[taskId]
-            val status = runCatching { engine.downloadResume(taskId) }.getOrNull()
-            // Rust DownloadCoordinator::resume only transitions Paused -> Pending; re-enqueue Failed tasks.
-            if (status?.state == DownloadState.FAILED && spec != null) {
-                runCatching { engine.downloadEnqueue(spec) }
-                    .onSuccess { restarted += spec }
-                    .getOrNull() ?: status
-            } else {
-                status
+            val hasFailed = current[taskId]?.state == DownloadState.FAILED
+            if (hasFailed && spec?.kind == DownloadKind.SURAH_AUDIO && hasNoNetwork()) {
+                // A retry is a new start, and its work would wait in the same way.
+                refusedIds += taskId
+                return@mapNotNull refreshFromRust().firstOrNull { it.taskId == taskId }
             }
+            // Rust starts a failed download over.
+            val status = runCatching { engine.downloadResume(taskId) }.getOrNull()
+            if (hasFailed && spec != null && status?.state == DownloadState.PENDING) restarted += spec
+            status
         }
         refreshFromRust()
         for (status in statuses) {
@@ -658,6 +687,7 @@ class BayaanDownloadExecutor(
             }
         }
         restarted.forEach(::announceSurahDownloadStarted)
+        refusedIds.forEach(::announceFailure)
         return statuses
     }
 
@@ -1318,6 +1348,11 @@ class BayaanDownloadExecutor(
                 onFileCommitted = onFileCommitted,
                 scope = scope,
                 onSurahDownloadStarted = onSurahDownloadStarted,
+                // No network at all, not an unvalidated one: that flag can be wrong where downloads work.
+                hasNoNetwork = {
+                    appCtx.getSystemService(ConnectivityManager::class.java)
+                        ?.let { it.activeNetwork == null } == true
+                },
             )
         }
 

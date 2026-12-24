@@ -282,6 +282,303 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertEqual(fixture.player.timeClock.positionMs, 0)
     }
 
+    // MARK: - Up next
+
+    @MainActor
+    func testAnUpNextRowPlaysThatItemAndKeepsTheQueue() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        func record(surah: UInt16, updatedAtMs: Int64) throws {
+            try fixture.engine.recordListeningHistory(ListeningHistoryRecord(
+                id: "\(Self.misharyId)-\(Self.misharyHafs)-\(surah)",
+                reciterId: Self.misharyId,
+                rewayatId: Self.misharyHafs,
+                surahNumber: surah,
+                positionMs: 30_000,
+                durationMs: 60_000,
+                updatedAtMs: updatedAtMs
+            ), incrementPlays: false)
+        }
+        func loadFourSurahs() {
+            fixture.player.loadQueue(
+                source: .main,
+                tracks: [18, 19, 20, 21].map(Self.misharyTrack),
+                startIndex: 0,
+                autoPlay: true
+            )
+            fixture.player.flushListeningProgress(synchronous: true)
+        }
+        func tapSurah20() {
+            fixture.bridge.execute(command: .playTrack(
+                surahId: 20,
+                reciterId: Self.misharyId,
+                rewayatId: Self.misharyHafs,
+                ayah: nil
+            ))
+        }
+
+        // The card is on Al-Kahf, so Ta-Ha's older position is not a recent one.
+        try record(surah: 20, updatedAtMs: 1_000)
+        loadFourSurahs()
+        tapSurah20()
+        var queue = try fixture.engine.audioQueueSnapshot(source: .main)
+        XCTAssertEqual(queue.tracks.count, 4)
+        XCTAssertEqual(queue.currentIndex, 2)
+        XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 20)
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 0)
+
+        // With the card on Ta-Ha the queue is kept and it goes on from there.
+        loadFourSurahs()
+        try record(surah: 20, updatedAtMs: Int64.max / 2)
+        tapSurah20()
+        queue = try fixture.engine.audioQueueSnapshot(source: .main)
+        XCTAssertEqual(queue.tracks.count, 4)
+        XCTAssertEqual(queue.currentIndex, 2)
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 30_000)
+
+        // Behind the current item, so it is not in "Up next" and starts its own queue.
+        fixture.bridge.execute(command: .playTrack(
+            surahId: 19,
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            ayah: nil
+        ))
+        queue = try fixture.engine.audioQueueSnapshot(source: .main)
+        XCTAssertEqual(queue.tracks.count, 1)
+        XCTAssertEqual(queue.tracks.first?.surah, 19)
+    }
+
+    // MARK: - Recents
+
+    @MainActor
+    func testARecentSurahGoesOnWithTheRestOfItsRewayah() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        for (surah, updatedAtMs) in [(18, 1_000), (36, 2_000)] as [(UInt16, Int64)] {
+            try fixture.engine.recordListeningHistory(ListeningHistoryRecord(
+                id: "\(Self.misharyId)-\(Self.misharyHafs)-\(surah)",
+                reciterId: Self.misharyId,
+                rewayatId: Self.misharyHafs,
+                surahNumber: surah,
+                positionMs: 60_000,
+                durationMs: 600_000,
+                updatedAtMs: updatedAtMs
+            ), incrementPlays: false)
+        }
+
+        fixture.bridge.execute(command: .playTrack(
+            surahId: 36,
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            ayah: nil
+        ))
+        var queue = try fixture.engine.audioQueueSnapshot(source: .main)
+        XCTAssertEqual(queue.tracks.count, 114)
+        XCTAssertEqual(queue.tracks.prefix(2).map(\.surah), [36, 37])
+        XCTAssertEqual(queue.tracks.last?.surah, 35)
+        XCTAssertEqual(queue.currentIndex, 0)
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 60_000)
+
+        // Al-Kahf is older than the reciter's card, so it is not a recent: it starts over, alone.
+        fixture.player.loadQueue(source: .main, tracks: [Self.misharyTrack(67)], startIndex: 0, autoPlay: true)
+        fixture.bridge.execute(command: .playTrack(
+            surahId: 18,
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            ayah: nil
+        ))
+        queue = try fixture.engine.audioQueueSnapshot(source: .main)
+        XCTAssertEqual(queue.tracks.map(\.surah), [18])
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 0)
+    }
+
+    // MARK: - Bedtime
+
+    /// Mishary's only row, then 228 later ones that share another reciter's card.
+    private func recordMisharyBehindManyRows(_ engine: UniFfiBayaanEngine) throws {
+        try engine.recordListeningHistory(ListeningHistoryRecord(
+            id: "\(Self.misharyId)-\(Self.misharyHafs)-36",
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            surahNumber: 36,
+            positionMs: 60_000,
+            durationMs: 600_000,
+            updatedAtMs: 1_000
+        ), incrementPlays: false)
+        for (index, rewayatId) in [Self.abdulbasitWarsh, Self.abdulbasitHafs].enumerated() {
+            for surah in UInt16(1) ... 114 {
+                try engine.recordListeningHistory(ListeningHistoryRecord(
+                    id: "\(Self.abdulbasitId)-\(rewayatId)-\(surah)",
+                    reciterId: Self.abdulbasitId,
+                    rewayatId: rewayatId,
+                    surahNumber: surah,
+                    positionMs: 0,
+                    durationMs: 600_000,
+                    updatedAtMs: Int64(2_000 + index * 200) + Int64(surah)
+                ), incrementPlays: false)
+            }
+        }
+    }
+
+    @MainActor
+    func testARecentCardOlderThanTheNewestHistoryRowsStillResumes() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        try recordMisharyBehindManyRows(fixture.engine)
+
+        fixture.bridge.execute(command: .playTrack(
+            surahId: 36,
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            ayah: nil
+        ))
+
+        XCTAssertEqual(try fixture.engine.audioQueueSnapshot(source: .main).tracks.count, 114)
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 60_000)
+    }
+
+    @MainActor
+    func testPlayReciterFindsALastSurahOlderThanTheNewestHistoryRows() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        try recordMisharyBehindManyRows(fixture.engine)
+
+        fixture.bridge.execute(command: .playReciter(reciterId: Self.misharyId))
+
+        XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 36)
+    }
+
+    @MainActor
+    func testBedtimeStartsTheSurahFromItsBeginningWithItsSoundAtFullMix() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        try fixture.engine.recordListeningHistory(ListeningHistoryRecord(
+            id: "\(Self.misharyId)-\(Self.misharyHafs)-67",
+            reciterId: Self.misharyId,
+            rewayatId: Self.misharyHafs,
+            surahNumber: 67,
+            positionMs: 298_000,
+            durationMs: 600_000,
+            updatedAtMs: 1_000
+        ), incrementPlays: false)
+
+        fixture.bridge.execute(
+            command: .startBedtime(surahId: 67, reciterId: nil, sleepMinutes: 0, ambient: .thunder)
+        )
+
+        XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 67)
+        XCTAssertEqual(fixture.player.timeClock.positionMs, 0)
+        XCTAssertEqual(fixture.player.ambientMixer.activeTracks, [.thunder])
+        XCTAssertEqual(fixture.player.ambientMixer.channel(for: .thunder).volume, 1)
+    }
+
+    // MARK: - Play and pause
+
+    @MainActor
+    func testWidgetPlayAndPauseActOnTheMainPlayerNotOnAdhkar() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let player = fixture.player
+        let adhkar = BayaanCoreModels.AudioTrack(
+            id: "adhkar:91",
+            source: .adhkar,
+            title: "Morning Adhkar",
+            subtitle: "",
+            artist: "",
+            url: "https://example.com/91.mp3",
+            durationMs: 10_000,
+            surah: nil,
+            ayah: nil,
+            localPath: nil,
+            reciterId: nil,
+            rewayahId: nil
+        )
+
+        // With nothing in the Main queue, the adhkar stay paused.
+        _ = try player.startAdhkarSession(
+            categoryId: "morning-adhkar",
+            categoryTitle: "Morning Adhkar",
+            items: [AdhkarItemSpecModel(track: adhkar)]
+        )
+        player.dispatch(.pause)
+        fixture.backend.effects = []
+        fixture.bridge.execute(command: .setPlayback(playing: true))
+        XCTAssertEqual(player.activeChannel, .adhkar)
+        XCTAssertTrue(fixture.backend.effects.isEmpty)
+
+        player.loadQueue(source: .main, tracks: [Self.misharyTrack(18)], startIndex: 0, autoPlay: true)
+        player.dispatch(.seekTo(positionMs: 18_500))
+        player.dispatch(.pause)
+        _ = try player.startAdhkarSession(
+            categoryId: "morning-adhkar",
+            categoryTitle: "Morning Adhkar",
+            items: [AdhkarItemSpecModel(track: adhkar)]
+        )
+
+        // Pause while the adhkar play: the widget shows the surah, which is not playing.
+        fixture.backend.effects = []
+        fixture.bridge.execute(command: .setPlayback(playing: false))
+        XCTAssertEqual(player.activeChannel, .adhkar)
+        XCTAssertTrue(fixture.backend.effects.isEmpty)
+
+        fixture.bridge.execute(command: .setPlayback(playing: true))
+        XCTAssertEqual(player.activeChannel, .main)
+        XCTAssertEqual(player.currentTrackSummary?.id, Self.misharyTrack(18).id)
+        let reloadedSurah = fixture.backend.effects.contains { effect in
+            guard case let .loadAndPlay(source, track, startPositionMs, _) = effect else { return false }
+            return source == .main && track.surah == 18 && startPositionMs == 18_500
+        }
+        XCTAssertTrue(reloadedSurah, "got \(fixture.backend.effects)")
+
+        fixture.bridge.execute(command: .setPlayback(playing: false))
+        XCTAssertEqual(player.currentPlaybackStatus, .paused)
+    }
+
+    @MainActor
+    func testWidgetPlayWithAnEmptyMainQueueLeavesTheReaderPlaying() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        _ = try fixture.engine.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf",
+            surah: 1,
+            json: #"[{"surah_number":1,"ayah_number":1,"timestamp_from":0,"timestamp_to":4000,"duration":4000}]"#,
+            source: "r2"
+        )
+        _ = try fixture.player.startMushafPlayback(MushafPlaybackRequestModel(
+            rewayatId: "rw-mushaf",
+            reciterName: "Mushaf Reciter",
+            serverUrl: "https://example.com/mushaf",
+            surah: 1,
+            startAyah: 1,
+            reciterRewayahName: "Hafs",
+            mushafRewayah: .hafs
+        ))
+        XCTAssertEqual(fixture.player.activeChannel, .mushaf)
+        fixture.backend.effects = []
+
+        fixture.bridge.execute(command: .setPlayback(playing: true))
+
+        XCTAssertFalse(fixture.player.mushafState.paused)
+        XCTAssertTrue(fixture.backend.effects.isEmpty, "got \(fixture.backend.effects)")
+    }
+
+    private static func misharyTrack(_ surah: UInt16) -> BayaanCoreModels.AudioTrack {
+        BayaanCoreModels.AudioTrack(
+            id: "\(misharyId)-\(misharyHafs)-\(surah)",
+            source: .main,
+            title: "Surah \(surah)",
+            subtitle: "",
+            artist: "Mishary Alafasi",
+            url: "https://example.com/\(surah).mp3",
+            durationMs: 60_000,
+            surah: surah,
+            ayah: 1,
+            localPath: nil,
+            reciterId: misharyId,
+            rewayahId: misharyHafs
+        )
+    }
+
     // MARK: - Playlists
 
     @MainActor
@@ -352,6 +649,39 @@ final class ListeningWidgetTests: XCTestCase {
         fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: "catalog"))
         XCTAssertEqual(fixture.player.queueTracks.map(\.id), [catalogTrackId, "upload-mine"])
         XCTAssertEqual(fixture.player.timeClock.positionMs, 0, "RN starts a playlist track from the beginning")
+    }
+
+    @MainActor
+    func testPlaylistPlaysInTheOrderTheWidgetShows() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let engine = fixture.engine
+        try engine.createPlaylist(
+            UserPlaylistRecord(id: "playlist", name: "Playlist", createdAtMs: 1, updatedAtMs: 1)
+        )
+        for (index, surah) in [UInt16(18), 36, 67].enumerated() {
+            try engine.addPlaylistTrack(PlaylistTrackRecord(
+                id: "item-\(surah)",
+                playlistId: "playlist",
+                surahNumber: surah,
+                reciterId: Self.misharyId,
+                rewayatId: Self.misharyHafs,
+                orderIndex: UInt32(index),
+                addedAtMs: Int64(index + 1)
+            ))
+        }
+        XCTAssertEqual(
+            try engine.listPlaylistTracks(playlistId: "playlist").map(\.surahNumber),
+            [67, 36, 18],
+            "The database lists newest first"
+        )
+
+        fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: nil))
+        XCTAssertEqual(fixture.player.queueTracks.map(\.surah), [18, 36, 67])
+
+        fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: "item-36"))
+        XCTAssertEqual(fixture.player.queueTracks.map(\.surah), [36, 67, 18])
+        XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 36)
     }
 
     // MARK: - Commands queued before the observers exist

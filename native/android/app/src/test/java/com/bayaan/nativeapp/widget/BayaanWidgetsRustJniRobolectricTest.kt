@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -28,6 +29,7 @@ import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.nativeapp.analytics.AnalyticsHttpTransport
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
 import com.bayaan.nativeapp.widget.adhkar.AdhkarSessionActions
@@ -270,7 +272,7 @@ class BayaanWidgetsRustJniRobolectricTest {
             }
             assertTrue("pendingTasbeeh" in classification!!.drainableKeys)
             assertTrue("adhkarSession" in classification.drainableKeys)
-            assertTrue("pendingEvents" in classification.drainableKeys)
+            assertFalse("pendingEvents" in classification.drainableKeys)
 
             // Verify deleteConfigs removes only deleted widget IDs
             WidgetStorage.deleteConfigs(context, intArrayOf(102, 104))
@@ -1305,6 +1307,43 @@ class BayaanWidgetsRustJniRobolectricTest {
             )
         }
     }
+
+    // @ai-start
+    @Test
+    fun reciterWithoutACatalogueImageGetsTheBundledPortrait() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_bundled_portrait"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            BayaanWidgetSyncManager.clearArtworkBackoffForTest()
+            WidgetStorage.artworkDir(context).listFiles()?.forEach { it.delete() }
+            WidgetStorage.clearArtworkRequests(context)
+
+            val reciter = engine.searchReciters(null, null, null, false).first { it.imageUrl.isNullOrBlank() }
+            val portraits = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+            val key = ReciterPortraitAssets.normalizeReciterImageKey(reciter.name)
+            FileOutputStream(File(portraits, "$key.png")).use { out ->
+                Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            ReciterPortraitAssets.clearCache()
+            try {
+                WidgetStorage.recordArtworkRequests(context, surahIds = emptyList(), reciterIds = listOf(reciter.id))
+
+                assertEquals(1, BayaanWidgetSyncManager.drainArtworkRequests(context, engine))
+
+                val cached = File(WidgetStorage.artworkDir(context), engine.widgetReciterArtworkFilename(reciter.id))
+                val bitmap = requireNotNull(BitmapFactory.decodeFile(cached.absolutePath))
+                assertEquals(300, bitmap.width)
+                assertEquals(300, bitmap.height)
+                assertEquals("{}", WidgetStorage.readArtworkRequestsJson(context))
+            } finally {
+                ReciterPortraitAssets.clearCache()
+            }
+        }
+    }
+    // @ai-end
 
     @Test
     fun widgetCommandActivityResolvesUploadedTracksInLovedAndCustomPlaylists() = runBlocking {

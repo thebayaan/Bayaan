@@ -531,7 +531,7 @@ data class MemberReadingOverride(
 @Immutable
 data class WordReadingSlot(
     val verseKey: VerseKey,
-    /** Mushaf slot, not word-by-word position: [wbwPositionOf]. */
+    /** Word-by-word position. */
     val position: Int,
     val wordId: Long,
     val texts: List<String>,

@@ -330,5 +330,15 @@ extension PreviewBayaanEngine {
         event: AdhkarSessionEventModel,
         nowMs: Int64
     ) -> AdhkarPlaybackSessionModel? { state }
+
+    public func listRecentReads() throws -> [RecentReadModel] { [] }
+
+    public func updateActiveRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws -> [RecentReadModel] { [] }
+
+    public func startRecentRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws -> [RecentReadModel] { [] }
+
+    public func resumeRecentRead(index: UInt32, nowMs: Int64) throws -> [RecentReadModel] { [] }
+
+    public func clearRecentReads() throws {}
 }
 #endif

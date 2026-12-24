@@ -1684,8 +1684,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     @ObservationIgnored private var loadedPrimary: LoadedPrimaryItem?
-
-    @ObservationIgnored private var lastMushafLockScreenTitle: (surah: UInt16, title: String)?
     @ObservationIgnored private var lastMushafTrack: AudioTrack?
     private var activeSurahCachedInRust: Bool = false
     private var activeTrackId: String?
@@ -2351,9 +2349,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if self.lockScreen != transition.lockScreen {
             self.lockScreen = transition.lockScreen
         }
-        if transition.activeChannel != .mushaf {
-            lastMushafLockScreenTitle = nil
-        }
 
         // Track change cleanup: clear stale per-surah mapping/timings & rapid-seek target,
         // and sync persisted loved state for the newly active track.
@@ -2594,10 +2589,17 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     // MARK: - Lock Screen Text
 
-    /// Rust's metadata with the texts the lock screen shows, which depend on the timings and the app language.
+    /// Rust's Mushaf title names the surah in English; the app shows the Arabic name when it is in Arabic
+    /// (`mushafLockScreenTitle` in `LockScreenService.ts`). The verse is the controller's, which is already the
+    /// new one when a skip has not reached the audio yet.
     private func presentedLockScreen(_ metadata: LockScreenMetadata) -> LockScreenMetadata {
-        guard metadata.source == .mushaf, let title = mushafLockScreenTitle() else { return metadata }
-        lastMushafLockScreenTitle = (surah: mushafLockScreenSurah, title: title)
+        guard metadata.source == .mushaf, mushafState.active,
+              let surah = try? engine.surah(number: mushafState.currentSurah)
+        else { return metadata }
+        var title = localizedSurahTitle(surah)
+        if mushafState.hasTimestamps, let label = mushafState.currentVerseLabel {
+            title += " · \(label)"
+        }
         return LockScreenMetadata(
             source: metadata.source,
             title: title,
@@ -2608,57 +2610,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             positionMs: metadata.positionMs,
             isPlaying: metadata.isPlaying,
             playbackRate: metadata.playbackRate
-        )
-    }
-
-    private var mushafLockScreenSurah: UInt16 {
-        mushafState.active ? mushafState.currentSurah : (discretePlaybackState.currentTrack?.surah ?? 0)
-    }
-
-    /// `mushafLockScreenTitle` in `LockScreenService.ts`: "Al-Baqarah · 2:4" in the numbering of the mushaf on
-    /// screen. The surah name alone without verse tracking, or when what is recited has no number there.
-    private func mushafLockScreenTitle() -> String? {
-        let surah = mushafLockScreenSurah
-        guard surah > 0, let meta = try? engine.surah(number: surah) else { return nil }
-        let name = localizedSurahTitle(meta)
-        if currentSurahMapping?.mode == .disabled
-            || (mushafState.active && mushafState.numberingMode == .disabled) {
-            return name
-        }
-        if let mapped = currentMappedAyah, mapped.surah == surah {
-            guard let label = mapped.displayLabel else { return name }
-            return "\(name) · \(label)"
-        }
-        // The session names its own verse until the first position update.
-        if mushafState.active { return nil }
-        // Unmapped timings are numbered as Hafs, which may be another verse in the mushaf on screen.
-        if displayedMushafRewayah == .hafs, let ayah = currentAyahTimestamp, ayah.surahNumber == surah {
-            return "\(name) · \(surah):\(ayah.ayahNumber)"
-        }
-        if let last = lastMushafLockScreenTitle, last.surah == surah { return last.title }
-        return name
-    }
-
-    /// Position updates carry no effects, so a new verse has to be sent to the lock screen from here.
-    private func republishMushafLockScreenIfTitleChanged() {
-        guard activeChannel == .mushaf,
-              let metadata = lockScreen, metadata.source == .mushaf,
-              let title = mushafLockScreenTitle(), title != lastMushafLockScreenTitle?.title
-        else { return }
-        let current = LockScreenMetadata(
-            source: metadata.source,
-            title: title,
-            artist: metadata.artist,
-            album: metadata.album,
-            artworkUrl: metadata.artworkUrl,
-            durationMs: max(metadata.durationMs, activeTrackDurationMs),
-            positionMs: activeSourcePositionMs,
-            isPlaying: metadata.isPlaying,
-            playbackRate: metadata.playbackRate
-        )
-        _ = executeOnBackend(
-            .updateLockScreen(metadata: current, capabilities: capabilities),
-            playback: playbackState
         )
     }
 
@@ -3946,7 +3897,10 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if let exactTrack = savedPositionsByKey[track.id], exactTrack > 0 {
             return exactTrack
         }
-        if let secondary = keys.secondaryKey, let fallback = savedPositionsByKey[secondary], fallback > 0 {
+        // A rewayah does not resume at the position of another one.
+        if (track.rewayahId ?? "").isEmpty,
+           let secondary = keys.secondaryKey, let fallback = savedPositionsByKey[secondary], fallback > 0
+        {
             return fallback
         }
         return 0
@@ -4451,7 +4405,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             return false
         }
         let track = uploadTrack(upload, fileURL: fileURL, reciterName: reciterName, surahMeta: surahMeta)
-        activeRewayatIdForTimings = upload.rewayah
+        activeRewayatIdForTimings = track.rewayahId
         activeReciterRewayahNameForTimings = upload.rewayah
         loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, startPositionMs: startPositionMs)
         return true
@@ -4463,8 +4417,21 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         reciterName: String?,
         surahMeta: SurahMeta?
     ) -> AudioTrack {
-        let title = upload.title ?? surahMeta?.name ?? upload.originalFilename
-        let artist = reciterName ?? "Personal Recitation"
+        let language = engine.currentLanguage()
+        let surah = surahMeta ?? upload.surahNumber.flatMap { try? engine.surah(number: $0) }
+        // As on its row (`UserCollectionStore.displayTitle`).
+        let title: String = if upload.uploadType == .surah, let surah {
+            M5Formatting.surahDisplayName(surah, language: language)
+        } else {
+            UserCollectionStore.uploadTitle(upload.title, originalFilename: upload.originalFilename)
+        }
+        let artist = reciterName ?? BayaanLocalizedText.t(
+            engine,
+            "home:home.myRecitations",
+            language: language,
+            en: "My Recitations",
+            ar: "تلاواتي"
+        )
         return AudioTrack(
             id: "upload-\(upload.id)",
             source: .main,
@@ -4476,9 +4443,22 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             surah: upload.surahNumber,
             ayah: upload.startVerse,
             localPath: fileURL.path,
-            reciterId: upload.reciterId ?? upload.customReciterId,
-            rewayahId: upload.rewayah
+            reciterId: upload.reciterId,
+            // Without a matching stream the name stays, so the player can still show the rewayah.
+            rewayahId: uploadStreamId(upload) ?? upload.rewayah
         )
+    }
+
+    /// Uploads store their rewayah by name, but follow-along timings are keyed by the reciter's stream id.
+    private func uploadStreamId(_ upload: UserUploadRecord) -> String? {
+        guard let reciterId = upload.reciterId, let reciter = try? engine.reciter(id: reciterId) else { return nil }
+        let style = upload.style ?? ""
+        let streams = reciter.rewayat.filter {
+            style.isEmpty || $0.rawStyle.caseInsensitiveCompare(style) == .orderedSame
+        }
+        let match = streams.first { $0.rawName == upload.rewayah }
+            ?? streams.first { $0.slug == upload.rewayah }
+        return match?.id
     }
 
     /// Plays a multi-track playlist queue on `Main`.
@@ -6487,15 +6467,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     private func updateActiveTimestamp(atMs ms: UInt64) {
-        let previousMapped = currentMappedAyah
-        let previousAyah = currentAyahTimestamp
-        trackActiveTimestamp(atMs: ms)
-        if currentMappedAyah != previousMapped || currentAyahTimestamp != previousAyah {
-            republishMushafLockScreenIfTitleChanged()
-        }
-    }
-
-    private func trackActiveTimestamp(atMs ms: UInt64) {
         let activeSurah = readerOwnsPlayback ? mushafState.currentSurah : playbackState.currentTrack?.surah
 
         // 1. Disabled / corrupt timing numbering (`TimingNumberingMode::Disabled`, e.g. doori-269/067):

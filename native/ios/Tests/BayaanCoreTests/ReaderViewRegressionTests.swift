@@ -625,7 +625,7 @@ final class ReaderViewBookmarkChipTests: XCTestCase {
             return SavedVerseUnit(surah: 2, ayah: ayah, hafsKeys: ["2:255"], hafsAnchor: hafsAnchor, text: "")
         }
         let units = [try unit(253, "2:255:1"), try unit(254, "2:255:8")]
-        guard case let .units(label, _, _) = SavedVerseDescription.describe(ref, units: { _ in units }) else {
+        guard case let .units(label, _, _) = SavedVerseRowDescription.describe(ref, units: { _ in units }) else {
             return XCTFail("no verse named")
         }
         XCTAssertEqual(label, "2:254")

@@ -177,6 +177,9 @@ class BayaanAnalyticsCoordinator(
         },
         onMeaningfulListen = events::meaningfulListen,
         nowMs = nowMsProvider,
+        englishReciterName = { reciterId ->
+            runCatching { engineProvider()?.getReciter(reciterId)?.name }.getOrNull()?.takeIf { it.isNotBlank() }
+        },
     )
 
     val coldBootWatchdog: ColdBootWatchdog = ColdBootWatchdog(

@@ -11,7 +11,7 @@ use bayaan_quran::{
     TAJWEED_RULE_DEFINITIONS, TajweedRuleGroup, TajweedRuleMeta, UnitKey, VerseUnit,
 };
 
-use super::{FfiLineAlignment, tajweed_rule_id};
+use super::{FfiLineAlignment, FfiNavigationCommand, tajweed_rule_id};
 
 pub(crate) fn usize_to_u32(v: usize) -> u32 {
     v.min(u32::MAX as usize) as u32
@@ -120,6 +120,17 @@ pub(crate) fn convert_tajweed_spans(spans: Vec<TajweedSpan>) -> Vec<FfiTajweedSp
 pub struct FfiUnitKey {
     pub surah: u16,
     pub ayah: u16,
+}
+
+/// A navigation command whose typed verse numbers were read in a rewayah's own numbering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct FfiRewayahNavigationCommand {
+    /// A verse command carries the Hafs key that the page and the highlight take.
+    pub command: FfiNavigationCommand,
+    /// That verse in the rewayah's own numbering, for the result row. `None` for a command that
+    /// names no verse.
+    #[uniffi(default = None)]
+    pub rewayah_verse: Option<FfiUnitKey>,
 }
 
 impl From<UnitKey> for FfiUnitKey {

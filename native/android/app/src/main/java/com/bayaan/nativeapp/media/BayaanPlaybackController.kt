@@ -28,6 +28,7 @@ import com.bayaan.core.ffi.FfiSleepTimerMode
 import com.bayaan.core.ffi.FfiSleepTimerState
 import com.bayaan.core.ffi.FfiSurahTimingMapping
 import com.bayaan.core.ffi.FfiTimingNumberingMode
+import com.bayaan.core.ffi.FfiTrackedPositionResult
 import com.bayaan.core.ffi.FfiUnifiedAudioEffect
 import com.bayaan.core.ffi.FfiUnifiedAudioTransition
 import com.bayaan.core.ffi.FfiWordTimingSegment
@@ -53,13 +54,17 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.SleepTimerState
+import com.bayaan.nativeapp.core.TimingLoadStatus
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.WordClip
+import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.isUploadIn
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
 import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.core.model.ReciterRewayah
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -74,6 +79,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -291,6 +297,9 @@ interface WordPlaybackBackend {
     fun play(uri: String)
     fun stop()
     fun setOnWordEndedListener(listener: (() -> Unit)?)
+    fun setOnWordPlayingListener(listener: (() -> Unit)?) = Unit
+    /** Without this listener a clip that fails counts as ended. */
+    fun setOnWordFailedListener(listener: (() -> Unit)?) = Unit
     fun release()
 }
 
@@ -359,6 +368,8 @@ class ExoPlayerWordBackend(
 ) : WordPlaybackBackend {
     private var player: ExoPlayer? = null
     private var onWordEnded: (() -> Unit)? = null
+    private var onWordPlaying: (() -> Unit)? = null
+    private var onWordFailed: (() -> Unit)? = null
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -367,8 +378,12 @@ class ExoPlayerWordBackend(
             }
         }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) onWordPlaying?.invoke()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
-            onWordEnded?.invoke()
+            (onWordFailed ?: onWordEnded)?.invoke()
         }
     }
 
@@ -405,11 +420,21 @@ class ExoPlayerWordBackend(
         onWordEnded = listener
     }
 
+    override fun setOnWordPlayingListener(listener: (() -> Unit)?) {
+        onWordPlaying = listener
+    }
+
+    override fun setOnWordFailedListener(listener: (() -> Unit)?) {
+        onWordFailed = listener
+    }
+
     override fun release() {
         player?.removeListener(listener)
         player?.release()
         player = null
         onWordEnded = null
+        onWordPlaying = null
+        onWordFailed = null
     }
 }
 
@@ -921,7 +946,15 @@ class BayaanPlaybackController(
     private var activeReciterRewayahName: String? = null
     private var wordTimingsByVerseKey: Map<String, List<FfiWordTimingSegment>> = emptyMap()
     private val inFlightTimingVotes: MutableSet<String> = mutableSetOf()
-    private val inFlightSurahTimestampFetches: MutableSet<String> = mutableSetOf()
+    /** Running fetches by stream and surah; a second caller waits for the first one's result. */
+    private val inFlightSurahTimestampFetches: MutableMap<String, CompletableDeferred<Unit>> = mutableMapOf()
+
+    /** Both keyed by [timingKey]. */
+    private val timingStatuses: MutableMap<String, TimingLoadStatus> = mutableMapOf()
+    private val failedTimingLoads: MutableSet<String> = mutableSetOf()
+
+    /** Counts the clips given to [wordBackend], so a callback of an earlier one is not applied to the next. */
+    private var wordPlayCount: Long = 0L
 
     private var pendingSeekTargetMs: Long? = null
     private var pendingSeekExpiresAtMs: Long = 0L
@@ -982,9 +1015,13 @@ class BayaanPlaybackController(
 
     init {
         this.primaryEngine.setListener(engineListener)
-        this.wordBackend.setOnWordEndedListener {
-            scope.launch { transitionMutex.withLock { handleWordEnded() } }
+        this.wordBackend.setOnWordEndedListener { launchWordCallback { handleWordEnded() } }
+        this.wordBackend.setOnWordPlayingListener {
+            launchWordCallback {
+                _uiState.update { it.copy(wordClip = it.wordClip?.copy(status = WordClipStatus.PLAYING)) }
+            }
         }
+        this.wordBackend.setOnWordFailedListener { launchWordCallback { handleWordFailed() } }
 
         // Keep UI ambient projection synced with single-sound AmbientAudioMixer.
         scope.launch {
@@ -1016,6 +1053,7 @@ class BayaanPlaybackController(
                     transitionMutex.withLock {
                         followAlongEnabled = preferences.followAlongEnabled
                         refreshFollowAlongAtPosition(_uiState.value.positionMs)
+                        publishTimingStatus()
                     }
                 }
             }
@@ -1063,6 +1101,15 @@ class BayaanPlaybackController(
         scope.launch {
             transitionMutex.withLock {
                 if (loadCount == primaryLoadCount) handle()
+            }
+        }
+    }
+
+    private fun launchWordCallback(handle: suspend () -> Unit) {
+        val playCount = wordPlayCount
+        scope.launch {
+            transitionMutex.withLock {
+                if (playCount == wordPlayCount) handle()
             }
         }
     }
@@ -1137,23 +1184,46 @@ class BayaanPlaybackController(
         if (engine !== NoOpPrimaryPlaybackEngine) {
             val replay = resolvePreBindReplayTarget(current = current, pending = pending)
             if (replay != null) {
-                val effectiveAutoPlay = replay.autoPlay && !isPlaybackBlockedByFocus()
-                loadedPrimaryTrackId = replay.track.id
-                loadedPrimarySource = replay.source
-                loadOnPrimaryEngine(
-                    track = replay.track,
-                    startPositionMs = replay.startPositionMs.coerceAtLeast(0L),
-                    autoPlay = effectiveAutoPlay,
-                    playbackRate = replay.playbackRate,
-                )
-                primaryEngine.setVolume(desiredVolume)
-                if (effectiveAutoPlay && shouldPollPosition(current.status, current.activeChannel)) {
-                    startPositionSync()
+                if (pending?.channel == replay.channel) {
+                    // Looked up when it was recorded.
+                    replayOnAttachedEngine(replay)
+                } else {
+                    val loadCount = primaryLoadCount
+                    // Undispatched: a lookup that has nothing to wait for loads before this returns.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        transitionMutex.withLock { replayWithCurrentFile(engine, loadCount) }
+                    }
                 }
             }
             if (restoredTrackAwaitsLoad) {
                 scope.launch { transitionMutex.withLock { loadRestoredTrackForCar() } }
             }
+        }
+    }
+
+    /** A download can have been added or removed since the held track was loaded. */
+    private suspend fun replayWithCurrentFile(engine: PrimaryPlaybackEngine, loadCount: Long) {
+        fun isSuperseded() = primaryEngine !== engine || primaryLoadCount != loadCount
+        if (isSuperseded()) return
+        val replay = resolvePreBindReplayTarget(current = _uiState.value, pending = null) ?: return
+        val track = trackForLoad(replay.track)
+        if (!isSuperseded()) replayOnAttachedEngine(replay.copy(track = track))
+    }
+
+    private fun replayOnAttachedEngine(replay: PendingPreBindPrimaryState) {
+        val effectiveAutoPlay = replay.autoPlay && !isPlaybackBlockedByFocus()
+        loadedPrimaryTrackId = replay.track.id
+        loadedPrimarySource = replay.source
+        loadOnPrimaryEngine(
+            track = replay.track,
+            startPositionMs = replay.startPositionMs.coerceAtLeast(0L),
+            autoPlay = effectiveAutoPlay,
+            playbackRate = replay.playbackRate,
+        )
+        primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
+        val state = _uiState.value
+        if (effectiveAutoPlay && shouldPollPosition(state.status, state.activeChannel)) {
+            startPositionSync()
         }
     }
 
@@ -1223,6 +1293,25 @@ class BayaanPlaybackController(
     /** Updates the Mushaf display rewayah used by Rust `TimingNumberingService` follow-along projection. */
     fun setDisplayedMushafRewayah(rewayah: RewayahId) {
         displayedMushafRewayah = rewayah
+    }
+
+    /** The numbering to ask verse units in: the main player's own rewayah, else the Mushaf on screen. */
+    private fun unitRewayah(): RewayahId {
+        val state = _uiState.value
+        return if (state.activeChannel == FfiAudioChannel.MAIN) {
+            state.recitedRewayah ?: RewayahId.HAFS
+        } else {
+            displayedMushafRewayah
+        }
+    }
+
+    /** The rewayah of the catalogue stream that [track] plays; `null` when the app has no text of it. */
+    private suspend fun streamRewayah(track: AudioTrack): RewayahId? {
+        val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return null
+        return runSuspendCatching { repository.getReciter(reciterId) }.getOrNull()
+            ?.rewayat
+            ?.firstOrNull { it.id == track.rewayahId }
+            ?.rewayahId
     }
 
     /** Supplies per-word timing segments for Rust `timingLookupWordAtPosition` (zero Kotlin search). */
@@ -1310,9 +1399,14 @@ class BayaanPlaybackController(
         rewayatId: String,
         surah: Int,
         reciterRewayahName: String? = null,
-        mushafRewayah: RewayahId = displayedMushafRewayah,
+        mushafRewayah: RewayahId = unitRewayah(),
+        reciterId: String? = null,
     ) = withContext(executionDispatcher) {
         if (rewayatId.isBlank() || surah !in 1..114) return@withContext
+        val fetchKey = "$rewayatId:$surah"
+        val streamReciterId = reciterId
+            ?: _uiState.value.currentTrack?.takeIf { timingKey(it) == fetchKey }?.reciterId
+        setTimingStatus(fetchKey, TimingLoadStatus.LOADING)
         val localStatus = repository.timestampsLocalSurahStatus(rewayatId, surah)
         if (localStatus.isCached) {
             val localMapping = repository.timingResolveLocalSurahNumbering(
@@ -1331,14 +1425,24 @@ class BayaanPlaybackController(
                     mapping = localMapping,
                     rawTimings = rawTimings,
                 )
+            } else {
+                // Held, but its verses cannot be numbered.
+                setTimingStatus(fetchKey, TimingLoadStatus.READY)
             }
         }
 
         // Only hit CDN when missing or stale locally (offline-first).
         if (localStatus.isFresh) return@withContext
-        val fetcher = timestampsCdnFetcher ?: return@withContext
-        val fetchKey = "$rewayatId:$surah"
-        if (!inFlightSurahTimestampFetches.add(fetchKey)) return@withContext
+        val fetcher = timestampsCdnFetcher
+        if (fetcher == null) {
+            noteMissingTimings(streamReciterId, rewayatId, surah)
+            return@withContext
+        }
+        inFlightSurahTimestampFetches[fetchKey]?.let { running ->
+            running.await()
+            return@withContext
+        }
+        inFlightSurahTimestampFetches[fetchKey] = CompletableDeferred()
 
         try {
             val cdnUrl = repository.buildTimestampsCdnUrl(rewayatId, surah)
@@ -1358,8 +1462,55 @@ class BayaanPlaybackController(
             // Non-fatal on follow-along: malformed CDN payloads (e.g., 502 HTML) or transient
             // network failures degrade gracefully without crashing the controller scope.
         } finally {
-            inFlightSurahTimestampFetches.remove(fetchKey)
+            inFlightSurahTimestampFetches.remove(fetchKey)?.complete(Unit)
         }
+        noteMissingTimings(streamReciterId, rewayatId, surah)
+    }
+
+    /** Loads the current recitation's verse timings again if that failed, as once the device is back online. */
+    fun retryFailedTimestamps() {
+        scope.launch {
+            val track = trackAsQueued?.takeIf { _uiState.value.activeChannel == FfiAudioChannel.MAIN }
+                ?: return@launch
+            val key = timingKey(track) ?: return@launch
+            if (failedTimingLoads.remove(key)) loadTimestampsForTrack(track)
+        }
+    }
+
+    /** After a load: notes why there are no timings, when there are none. */
+    private suspend fun noteMissingTimings(reciterId: String?, rewayatId: String, surah: Int) {
+        if (repository.timestampsLocalSurahStatus(rewayatId, surah).isCached) return
+        val stream = catalogueStream(reciterId, rewayatId)
+        val status = when {
+            // RN says nothing for a recitation it offers no follow-along for.
+            stream == null || !stream.hasTimestamps -> TimingLoadStatus.IDLE
+            !stream.coversTimings(surah) -> TimingLoadStatus.NOT_COVERED
+            else -> TimingLoadStatus.FAILED
+        }
+        val key = "$rewayatId:$surah"
+        if (status != TimingLoadStatus.NOT_COVERED) failedTimingLoads.add(key)
+        setTimingStatus(key, status)
+    }
+
+    private fun timingKey(track: AudioTrack?): String? {
+        if (track?.source != AudioSourceKind.MAIN) return null
+        val surah = track.surah ?: return null
+        val rewayatId = track.rewayahId ?: track.reciterId
+        return rewayatId?.takeIf { it.isNotBlank() }?.let { "$it:$surah" }
+    }
+
+    private fun shownTimingStatus(track: AudioTrack?, channel: FfiAudioChannel): TimingLoadStatus {
+        if (channel != FfiAudioChannel.MAIN || !followAlongEnabled) return TimingLoadStatus.IDLE
+        return timingKey(track)?.let(timingStatuses::get) ?: TimingLoadStatus.IDLE
+    }
+
+    private fun setTimingStatus(key: String, status: TimingLoadStatus) {
+        timingStatuses[key] = status
+        publishTimingStatus()
+    }
+
+    private fun publishTimingStatus() {
+        _uiState.update { it.copy(timingLoadStatus = shownTimingStatus(it.currentTrack, it.activeChannel)) }
     }
 
     /**
@@ -1372,7 +1523,7 @@ class BayaanPlaybackController(
         surah: Int,
         json: String,
         reciterRewayahName: String? = null,
-        mushafRewayah: RewayahId = displayedMushafRewayah,
+        mushafRewayah: RewayahId = unitRewayah(),
     ) = withContext(executionDispatcher) {
         ingestCdnTimestampsJson(
             rewayatId = rewayatId,
@@ -1793,6 +1944,8 @@ class BayaanPlaybackController(
         unregisterFocusTransitionListener = null
         primaryEngine.setListener(null)
         wordBackend.setOnWordEndedListener(null)
+        wordBackend.setOnWordPlayingListener(null)
+        wordBackend.setOnWordFailedListener(null)
         wordBackend.release()
         mediaControllerFuture?.let { future ->
             runCatching { MediaController.releaseFuture(future) }
@@ -1885,6 +2038,8 @@ class BayaanPlaybackController(
                 } else if (command.play) {
                     showTrackingUnavailable(current.currentTrack?.surah)
                 }
+                // So that trying again can work.
+                if (targetMs == null) retryFailedTimestamps()
             }
 
             is AudioCommand.SeekToRewayahUnit -> {
@@ -1900,6 +2055,8 @@ class BayaanPlaybackController(
                     applyUnifiedTransition(transition = transition, owned = true)
                     refreshFollowAlongAtPosition(targetMs)
                     savePlaceIfPaused()
+                } else {
+                    retryFailedTimestamps()
                 }
             }
 
@@ -2035,7 +2192,7 @@ class BayaanPlaybackController(
                                 rewayatId = rewayatId,
                                 surah = rsSnapshot.surah.toInt(),
                                 reciterRewayahName = command.request.reciterRewayahName?.takeIf { it.isNotBlank() },
-                                mushafRewayah = displayedMushafRewayah,
+                                mushafRewayah = unitRewayah(),
                             )
                         }
                     }
@@ -2157,6 +2314,8 @@ class BayaanPlaybackController(
             AudioCommand.StopWord -> {
                 val transition = repository.audioStopWord()
                 applyUnifiedTransition(transition = transition, owned = true)
+                // A failed clip is kept until it is stopped or another one starts.
+                _uiState.update { it.copy(wordClip = null) }
             }
 
             AudioCommand.CycleRepeatMode -> {
@@ -2532,6 +2691,22 @@ class BayaanPlaybackController(
     private suspend fun handleWordEnded() {
         val transition = repository.audioOnWordEnded()
         applyUnifiedTransition(transition = transition, owned = true)
+    }
+
+    private suspend fun handleWordFailed() {
+        val failed = _uiState.value.wordClip ?: return
+        handleWordEnded()
+        _uiState.update { it.copy(wordClip = failed.copy(status = WordClipStatus.FAILED)) }
+    }
+
+    /** Rust knows only that a clip was asked for; [wordBackend] says when it plays or fails. */
+    private fun shownWordClip(transition: FfiUnifiedAudioTransition, previous: WordClip?): WordClip? {
+        val word = transition.wordState ?: return previous?.takeIf { it.status == WordClipStatus.FAILED }
+        val verseKey = word.verseKey.toAppModel()
+        val position = word.position.toInt()
+        val isNewPlay = transition.effects.any { it is FfiUnifiedAudioEffect.PlayWord }
+        return previous?.takeIf { !isNewPlay && it.verseKey == verseKey && it.position == position }
+            ?: WordClip(verseKey, position, WordClipStatus.LOADING)
     }
 
     // ── AudioFocusCoordinator Event Ordering ─────────────────────────────────
@@ -3211,6 +3386,7 @@ class BayaanPlaybackController(
                         deferredFocusWordStop = true
                     } else {
                         val resolvedWordUrl = urlResolver.resolveRawUrl(effect.url)
+                        wordPlayCount += 1L
                         wordBackend.play(resolvedWordUrl)
                     }
                 }
@@ -3441,6 +3617,10 @@ class BayaanPlaybackController(
             activeVerseKey = resolvedVerseKey,
         )
 
+        val recitedRewayah = effectiveTrack
+            ?.takeIf { transition.activeChannel == FfiAudioChannel.MAIN }
+            ?.let { previous.recitedRewayah.takeUnless { trackOrChannelChanged } ?: streamRewayah(it) }
+
         // Read again: the ambient sound, word timings and notices can change during the reads above.
         val latest = _uiState.value
         val nextUiState = latest.copy(
@@ -3468,10 +3648,14 @@ class BayaanPlaybackController(
             isFollowAlongAvailable = resolvedFollowAlongAvailable,
             timingNumberingMode = resolvedNumberingMode,
             activeMappedAyah = if (trackOrChannelChanged) null else latest.activeMappedAyah,
+            recitedAyah = if (trackOrChannelChanged) null else latest.recitedAyah,
+            recitedRewayah = recitedRewayah,
             mushafState = mushafSnapshot,
             adhkarSession = transition.adhkarSession,
             adhkarTrackControls = adhkarControls,
             wordState = transition.wordState,
+            wordClip = shownWordClip(transition, latest.wordClip),
+            timingLoadStatus = shownTimingStatus(effectiveTrack, transition.activeChannel),
             repeatStudio = nextRepeatStudio,
             carMode = transition.carMode,
             micActive = transition.micActive,
@@ -3598,7 +3782,8 @@ class BayaanPlaybackController(
                         rewayatId = rewayatId,
                         surah = track.surah,
                         reciterRewayahName = null,
-                        mushafRewayah = displayedMushafRewayah,
+                        mushafRewayah = streamRewayah(track) ?: RewayahId.HAFS,
+                        reciterId = track.reciterId,
                     )
                 }
             }
@@ -3676,7 +3861,7 @@ class BayaanPlaybackController(
                 surah = surah,
                 json = json,
                 reciterRewayahName = lastLoadedMushafReciterRewayahName,
-                mushafRewayah = displayedMushafRewayah,
+                mushafRewayah = unitRewayah(),
                 cancelPendingMushafFetch = false,
             )
         } catch (cancel: CancellationException) {
@@ -3726,14 +3911,14 @@ class BayaanPlaybackController(
             rewayatId = rewayatId,
             surah = surah,
             reciterRewayahName = lastLoadedMushafReciterRewayahName,
-            mushafRewayah = displayedMushafRewayah,
+            mushafRewayah = unitRewayah(),
         )
         if (mapping != null) {
             applyResolvedSurahMapping(
                 rewayatId = rewayatId,
                 surah = surah,
                 reciterRewayahName = lastLoadedMushafReciterRewayahName,
-                mushafRewayah = displayedMushafRewayah,
+                mushafRewayah = unitRewayah(),
                 mapping = mapping,
                 rawTimings = raw,
             )
@@ -3768,13 +3953,17 @@ class BayaanPlaybackController(
 
     /** Whether the catalogue lists verse timings for [surah]; `true` for a stream it does not know. */
     private suspend fun isTimedSurah(reciterId: String?, rewayatId: String, surah: Int): Boolean {
-        val stream = runSuspendCatching { reciterId?.let { repository.getReciter(it) } }.getOrNull()
+        val stream = catalogueStream(reciterId, rewayatId) ?: return true
+        return stream.hasTimestamps && stream.coversTimings(surah)
+    }
+
+    private suspend fun catalogueStream(reciterId: String?, rewayatId: String): ReciterRewayah? =
+        runSuspendCatching { reciterId?.let { repository.getReciter(it) } }.getOrNull()
             ?.rewayat
             ?.firstOrNull { it.id == rewayatId }
-            ?: return true
-        return stream.hasTimestamps &&
-            (stream.timestampsSurahList.isEmpty() || surah in stream.timestampsSurahList)
-    }
+
+    private fun ReciterRewayah.coversTimings(surah: Int): Boolean =
+        timestampsSurahList.isEmpty() || surah in timestampsSurahList
 
     private fun serializeRawTimingsToJson(raw: List<FfiRawAyahTiming>): String =
         raw.joinToString(separator = ",", prefix = "[", postfix = "]") { entry ->
@@ -3839,6 +4028,14 @@ class BayaanPlaybackController(
                 )
             }
             refreshFollowAlongAtPosition(livePositionMs(current))
+        }
+
+        if (rawTimings.isNotEmpty()) {
+            val key = "$rewayatId:$surah"
+            failedTimingLoads.remove(key)
+            // Until the vote is over, unknown numbering is not yet a failure.
+            val awaitsVote = mapping.needsSetClass && mapping.mode == FfiTimingNumberingMode.DISABLED
+            setTimingStatus(key, if (awaitsVote) TimingLoadStatus.LOADING else TimingLoadStatus.READY)
         }
 
         // Attach timings to Repeat Studio if active on this surah (executes deferred fromAyah > 1 seek).
@@ -3939,7 +4136,7 @@ class BayaanPlaybackController(
                     reResolveActiveSurahAfterVote(
                         rewayatId = rewayatId,
                         reciterRewayahName = reciterRewayahName,
-                        mushafRewayah = displayedMushafRewayah,
+                        mushafRewayah = unitRewayah(),
                     )
                 }
             } finally {
@@ -3972,7 +4169,7 @@ class BayaanPlaybackController(
         reResolveActiveSurahAfterVote(
             rewayatId = rewayatId,
             reciterRewayahName = reciterRewayahName,
-            mushafRewayah = displayedMushafRewayah,
+            mushafRewayah = unitRewayah(),
         )
     }
 
@@ -4027,6 +4224,7 @@ class BayaanPlaybackController(
                 )
             }
             refreshFollowAlongAtPosition(livePositionMs(current))
+            setTimingStatus("$rewayatId:$activeSurah", TimingLoadStatus.READY)
         }
 
         val rawTimings = repository.timestampsRawForSurah(rewayatId, activeSurah)
@@ -4180,6 +4378,21 @@ class BayaanPlaybackController(
         persistListeningPositionIfEligible(force = false, overrideDurationMs = durationMs)
     }
 
+    private fun trackMainPosition(track: AudioTrack?, positionMs: Long): FfiTrackedPositionResult? {
+        val surah = track?.surah ?: return null
+        val rewayatId = (track.rewayahId ?: track.reciterId)?.takeIf { it.isNotBlank() } ?: return null
+        return repository.timingTrackPositionCached(
+            rewayatId = rewayatId,
+            surah = surah,
+            positionMs = positionMs,
+            reciterRewayahName = activeReciterRewayahName,
+            mushafRewayah = unitRewayah(),
+        )
+    }
+
+    private fun FfiTrackedPositionResult.recitedAyah(): Int? =
+        activeAyah?.takeUnless { inBasmalaIntro }?.primaryHafsAyah?.toInt()
+
     private fun refreshFollowAlongAtPosition(
         positionMs: Long,
         overrideDurationMs: Long? = null,
@@ -4193,22 +4406,19 @@ class BayaanPlaybackController(
         var nextMappedAyah = latest.activeMappedAyah
         var nextBasmalaIntro = latest.isInBasmalaIntro
         var nextNumberingMode = latest.timingNumberingMode
+        var nextRecitedAyah = latest.recitedAyah
 
+        // The car names the verse whether or not follow-along is on.
         if (latest.activeChannel == FfiAudioChannel.MAIN && !followAlongEnabled) {
+            nextRecitedAyah = if (latest.carMode) trackMainPosition(track, positionMs)?.recitedAyah() else null
             nextVerseKey = null
             nextWordPos = null
             nextMappedAyah = null
             nextBasmalaIntro = false
         } else if (track != null && track.surah != null && latest.activeChannel == FfiAudioChannel.MAIN) {
-            val rewayatId = track.rewayahId ?: track.reciterId
-            if (!rewayatId.isNullOrBlank()) {
-                val tracked = repository.timingTrackPositionCached(
-                    rewayatId = rewayatId,
-                    surah = track.surah,
-                    positionMs = positionMs,
-                    reciterRewayahName = activeReciterRewayahName,
-                    mushafRewayah = displayedMushafRewayah,
-                )
+            val tracked = trackMainPosition(track, positionMs)
+            if (tracked != null) {
+                nextRecitedAyah = tracked.recitedAyah()
                 nextNumberingMode = tracked.mode
                 nextBasmalaIntro = tracked.inBasmalaIntro
                 nextMappedAyah = tracked.activeAyah
@@ -4234,6 +4444,7 @@ class BayaanPlaybackController(
             nextVerseKey != latest.activeVerseKey ||
             nextWordPos != latest.activeWordPosition ||
             nextMappedAyah != latest.activeMappedAyah ||
+            nextRecitedAyah != latest.recitedAyah ||
             nextBasmalaIntro != latest.isInBasmalaIntro ||
             nextNumberingMode != latest.timingNumberingMode
 
@@ -4244,6 +4455,7 @@ class BayaanPlaybackController(
                 activeVerseKey = nextVerseKey,
                 activeWordPosition = nextWordPos,
                 activeMappedAyah = nextMappedAyah,
+                recitedAyah = nextRecitedAyah,
                 isInBasmalaIntro = nextBasmalaIntro,
                 timingNumberingMode = nextNumberingMode,
                 miniPlayer = latest.miniPlayer.copy(

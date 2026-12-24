@@ -155,6 +155,20 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func rankRecitersWithin(
+        query: String,
+        reciterIds: [String],
+        cancel: (any BayaanCoreModels.EngineCancellationToken)?
+    ) throws -> [String] {
+        try mapError {
+            try rawEngine.rankRecitersWithin(
+                query: query,
+                reciterIds: reciterIds,
+                cancel: unwrapFfiCancelToken(cancel)
+            )
+        }
+    }
+
     public func searchUniversalCatalog(
         query: String,
         cancel: (any BayaanCoreModels.EngineCancellationToken)?
@@ -182,7 +196,8 @@ extension UniFfiBayaanEngine {
                     (try? self?.pageForVerse(script: .madani1421, verseKey: vk)) ?? 1
                 }),
                 swappedQuranQuery: res.swappedQuranQuery,
-                isQuranQuery: res.isQuranQuery
+                isQuranQuery: res.isQuranQuery,
+                quranSearchFailed: res.quranSearchFailed
             )
         }
     }
@@ -197,6 +212,31 @@ extension UniFfiBayaanEngine {
 
     public func swappedQuranQuery(_ query: String, catalogHitCount: UInt32) -> String? {
         rawEngine.swappedQuranQuery(query: query, catalogHitCount: catalogHitCount)
+    }
+
+    @discardableResult
+    public func replaceRecitersFromApiPages(_ pages: [String]) throws -> UInt32 {
+        try mapError {
+            try rawEngine.replaceRecitersFromApiPages(pages: pages)
+        }
+    }
+
+    public func defaultReciter() throws -> BayaanCoreModels.CatalogReciter? {
+        try mapError {
+            try rawEngine.getDefaultReciter()?.toCoreModel()
+        }
+    }
+
+    public func defaultReciterRewayatId(
+        forSurah surah: UInt16,
+        preferredRewayatId: String?
+    ) throws -> String? {
+        try mapError {
+            try rawEngine.defaultReciterRewayatIdForSurah(
+                surah: surah,
+                preferredRewayatId: preferredRewayatId
+            )
+        }
     }
 
     public func reciterBySlug(slug: String) throws -> BayaanCoreModels.CatalogReciter? {

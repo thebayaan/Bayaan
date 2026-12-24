@@ -25,6 +25,18 @@ enum RootLinks {
         return !hasPending()
     }
 
+    /// A recitation link for a reciter that the catalogue does not have changes nothing
+    /// (`app/reciter/[slug]/[surah].tsx`).
+    static func isUnknownRecitation(
+        _ destination: BayaanDeepLinkDestination,
+        hasReciter: (String) -> Bool
+    ) -> Bool {
+        guard case let .reciter(slug, surah, _, _) = destination, surah != nil else { return false }
+        let trimmed = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "browse" else { return false }
+        return !hasReciter(trimmed)
+    }
+
     /// The theme to save when the four-case mode changes, or nil when the current theme already
     /// fits it. The Mushaf settings report a theme's mode as `ReadingThemeId.mappedThemeMode`, which
     /// can differ from `BayaanReadingTheme.themeMode`.

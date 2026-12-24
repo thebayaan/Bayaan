@@ -285,4 +285,28 @@ class ListenSessionTest {
         assertTrue(events.sent.isEmpty())
         assertTrue(meaningful.isEmpty())
     }
+
+    // @ai-start
+    @Test
+    fun reciterNameIsTheCataloguesEnglishOne() {
+        val names = mutableListOf<String>()
+        val named = PlaybackListenTracker(
+            events = events,
+            onMeaningfulListen = { names += it.reciterName },
+            nowMs = { now },
+            englishReciterName = { id -> "English name".takeIf { id == "reciter-1" } },
+        )
+        fun playToMeaningful(surah: Int, reciterId: String) {
+            val playing = state(surah, PlaybackStatus.PLAYING, 0L)
+            val track = playing.currentTrack!!.copy(artist = "\u0627\u0644\u0642\u0627\u0631\u0626", reciterId = reciterId)
+            named.onState(playing.copy(currentTrack = track))
+            named.onState(playing.copy(currentTrack = track, positionMs = 30_000L))
+        }
+        playToMeaningful(1, "reciter-1")
+        // A reciter the catalogue does not know keeps the name the track carries.
+        playToMeaningful(2, "reciter-2")
+
+        assertEquals(listOf("English name", "\u0627\u0644\u0642\u0627\u0631\u0626"), names)
+    }
+    // @ai-end
 }

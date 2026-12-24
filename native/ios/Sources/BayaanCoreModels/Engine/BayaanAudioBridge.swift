@@ -101,6 +101,14 @@ public protocol BayaanAudioBridge: AnyObject, Sendable {
         surah: UInt16,
         json: String
     ) throws -> UnifiedAudioTransition
+    /// Call when the timestamp download failed, to play the timings stored on the device,
+    /// stale or not. Nil and unchanged when there are none or the player no longer waits for
+    /// them: report the failure then.
+    func mushafPlayerProvideCachedTimestamps(
+        rewayatId: String,
+        surah: UInt16
+    ) throws -> UnifiedAudioTransition?
+
     func m4MushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Bool

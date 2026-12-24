@@ -220,6 +220,69 @@ public final class BayaanCarSnapshotController {
         )
     }
 
+    // MARK: - Surah Rows
+
+    /// The Surahs tab lists each surah once, under the juz where it starts. `juz30Groups` repeats
+    /// the long ones and only stands in when there is nothing else.
+    static func surahTabGroups(_ snapshot: CarSnapshotModel) -> [CarJuzGroupModel] {
+        snapshot.juzGroups.isEmpty ? snapshot.juz30Groups : snapshot.juzGroups
+    }
+
+    static func surahRowTitle(_ surah: CarSurahModel, language: LanguageCode) -> String {
+        let number = ListeningFormatting.localizeDigits("\(surah.id)", language: language)
+        let name = language == .ar && !surah.nameArabic.isEmpty ? surah.nameArabic : surah.name
+        return "\(number). \(name)"
+    }
+
+    /// The line under a surah in a reciter's list: the translation in English, nothing in Arabic,
+    /// marked when the surah is downloaded.
+    static func reciterSurahDetail(
+        _ surah: CarSurahModel,
+        isDownloaded: Bool,
+        downloadedLabel: String,
+        language: LanguageCode
+    ) -> String? {
+        let translation = language == .ar ? "" : surah.translation
+        guard isDownloaded else { return translation.isEmpty ? nil : translation }
+        return translation.isEmpty ? downloadedLabel : "↓ \(translation)"
+    }
+
+    // MARK: - Reciter Rows
+
+    /// The "Play with" row of a surah: the top reciter, in the rewayah last used with them when
+    /// it has the surah, else their fullest one that does.
+    static func surahShortcut(
+        surahId: UInt16,
+        in snapshot: CarSnapshotModel
+    ) -> (reciter: CarReciterModel, rewayah: CarRewayahModel)? {
+        guard let reciter = snapshot.reciters.first(where: { $0.id == snapshot.topReciterId }) else { return nil }
+        let holding = reciter.rewayat.filter { $0.surahIds.isEmpty || $0.surahIds.contains(surahId) }
+        let lastUsed = topRewayatId(snapshot)
+        let fullest = holding.max { $0.surahIds.count < $1.surahIds.count }
+        guard let rewayah = holding.first(where: { $0.id == lastUsed }) ?? fullest else { return nil }
+        return (reciter, rewayah)
+    }
+
+    /// The reciter whose bundled photo stands in for the initials on this row.
+    static func reciterPhotoName(of item: CarItemModel) -> String? {
+        guard case .browse(.reciter) = item.action else { return nil }
+        return item.title
+    }
+
+    /// The colour of a playlist tile.
+    static func playlistTileHex(_ hex: String?) -> String {
+        guard let hex, hex.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil else {
+            return "#6366F1"
+        }
+        return hex
+    }
+
+    /// The text of an initials tile. Rust already sends initials, so they are not split again.
+    static func monogramText(_ label: String) -> String {
+        let text = label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(3)
+        return text.isEmpty ? "B" : text.uppercased()
+    }
+
     // MARK: - Siri Vocabulary
 
     /// Teaches Siri the reciter and playlist names on phones that never meet a car. While a car
@@ -356,7 +419,13 @@ public final class BayaanCarSnapshotController {
         var startPositionMs: UInt64 = 0
         if let startAt {
             let plannedMs = startAt.isFinite && startAt > 0 ? UInt64((startAt * 1_000).rounded()) : 0
-            startPositionMs = resumePositionMs(for: first, plannedMs: plannedMs, player: player)
+            startPositionMs = resumePositionMs(
+                for: first,
+                of: reciter,
+                requestedAs: reciterId,
+                plannedMs: plannedMs,
+                player: player
+            )
         }
         startQueue(tracks, startPositionMs: startPositionMs, player: player)
     }
@@ -439,7 +508,7 @@ public final class BayaanCarSnapshotController {
         if let recitationId {
             guard let upload = uploads.first(where: { $0.id == recitationId }) else { return }
             let entry = history.first { $0.isUserUpload && $0.userRecitationId == recitationId }
-            resumeUpload(upload, savedPositionMs: entry?.positionMs ?? 0, player: player)
+            resumeUpload(upload, saved: entry, player: player)
             return
         }
         // The first Jump back in row, whatever is loaded: adhkar and Mushaf audio have no row.
@@ -447,7 +516,7 @@ public final class BayaanCarSnapshotController {
         for entry in history {
             if entry.isUserUpload {
                 guard let upload = entry.userRecitationId.flatMap({ uploadsById[$0] }) else { continue }
-                resumeUpload(upload, savedPositionMs: entry.positionMs, player: player)
+                resumeUpload(upload, saved: entry, player: player)
                 return
             }
             guard let surahNumber = entry.surahNumber else { continue }
@@ -467,17 +536,20 @@ public final class BayaanCarSnapshotController {
         }
     }
 
-    private func resumeUpload(_ upload: UserUploadRecord, savedPositionMs: UInt64, player: BayaanAudioPlayer) {
+    private func resumeUpload(_ upload: UserUploadRecord, saved: ListeningHistoryRecord?, player: BayaanAudioPlayer) {
         // Titled and credited as on its row.
         var listed = upload
         listed.title = uploadTitle(upload)
         let reciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
         let state = player.playbackState
         let isCurrent = state.currentTrack?.id == "upload-\(upload.id)" && state.status != .ended
+        let savedMs = saved.map {
+            HomeRecents.resumePositionMs(positionMs: $0.positionMs, durationMs: $0.durationMs)
+        } ?? 0
         _ = player.playUploadedRecitation(
             listed,
             reciterName: uploadArtist(upload, reciter: reciter),
-            startPositionMs: isCurrent ? state.positionMs : savedPositionMs
+            startPositionMs: isCurrent ? state.positionMs : savedMs
         )
     }
 
@@ -515,6 +587,8 @@ public final class BayaanCarSnapshotController {
     /// position wins, then the listening history, then the row (`liveResumePosition`).
     private func resumePositionMs(
         for track: AudioTrack,
+        of reciter: CatalogReciter,
+        requestedAs reciterId: String,
         plannedMs: UInt64,
         player: BayaanAudioPlayer
     ) -> UInt64 {
@@ -528,13 +602,18 @@ public final class BayaanCarSnapshotController {
         {
             return state.status == .ended ? 0 : state.positionMs
         }
-        let recent = listeningHistory().first { entry in
+        let rows = listeningHistory().filter { entry in
             !entry.isUserUpload
                 && entry.surahNumber == track.surah
-                && entry.reciterId == track.reciterId
-                && entry.rewayatId == track.rewayahId
+                && (entry.reciterId == reciter.id || entry.reciterId == reciterId)
         }
-        return recent?.positionMs ?? plannedMs
+        // The row behind a card may name no rewayah, or one the reciter no longer has.
+        let known = Set(reciter.rewayat.map(\.id))
+        let recent = rows.first { $0.rewayatId == track.rewayahId }
+            ?? rows.first { !known.contains($0.rewayatId ?? "") }
+        return recent.map {
+            HomeRecents.resumePositionMs(positionMs: $0.positionMs, durationMs: $0.durationMs)
+        } ?? plannedMs
     }
 
     /// As many rows as the Rust snapshot reads, so every card it shows is found here.
@@ -778,12 +857,14 @@ public final class BayaanCarArtworkCache {
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Returns a crisp 256×256 image immediately for local/monogram/icon tiles or cached URLs,
-    /// and invokes `onLoaded` asynchronously when a remote surah/reciter portrait arrives.
+    /// Returns a 256×256 image immediately (icon, initials or a cached picture), and invokes
+    /// `onLoaded` when a surah picture or reciter portrait arrives. `reciterName` replaces a
+    /// reciter's initials with their bundled photo.
     public func image(
         for artwork: CarArtworkModel,
         isDark: Bool,
         controller: BayaanCarSnapshotController?,
+        reciterName: String? = nil,
         onLoaded: (@MainActor (UIImage) -> Void)? = nil
     ) -> UIImage {
         switch artwork {
@@ -791,14 +872,18 @@ public final class BayaanCarArtworkCache {
             return renderIconTile(name: name, hex: hex, isDark: isDark)
 
         case let .monogram(label, hex):
-            return renderMonogramTile(label: label, hex: hex, isDark: isDark)
+            let tile = renderMonogramTile(label: label, hex: hex, isDark: isDark)
+            guard let reciterName,
+                  let photo = BayaanAssetResolver.shared.reciterPortraitURL(name: reciterName)
+            else { return tile }
+            return portraitTile(photo, placeholder: tile, onLoaded: onLoaded)
 
         case let .color(label, hex):
             return renderMonogramTile(label: label, hex: hex, isDark: isDark)
 
         case let .asset(uri):
             if uri.hasPrefix("reciter-images/") {
-                return bundledPortraitTile(path: uri, isDark: isDark)
+                return bundledPortraitTile(path: uri, isDark: isDark, onLoaded: onLoaded)
             }
             if let bundled = UIImage(named: uri) {
                 return roundedTile(from: bundled)
@@ -843,6 +928,31 @@ public final class BayaanCarArtworkCache {
         placeholder: UIImage,
         onLoaded: (@MainActor (UIImage) -> Void)?
     ) -> UIImage {
+        guard let url = URL(string: urlString) else { return placeholder }
+        let diskDir = diskDirectory
+        return loadedTile(cacheKey: cacheKey, placeholder: placeholder, onLoaded: onLoaded) {
+            if let disk = Self.loadFromDiskOffMain(dir: diskDir, key: cacheKey) {
+                return disk
+            }
+            guard let (data, response) = try? await URLSession.shared.data(from: url),
+                  let http = response as? HTTPURLResponse,
+                  (200 ... 299).contains(http.statusCode),
+                  let raw = UIImage(data: data)
+            else { return nil }
+            let tile = Self.roundedTileOffMain(from: raw)
+            Self.saveToDiskOffMain(tile, dir: diskDir, key: cacheKey)
+            return tile
+        }
+    }
+
+    /// The cached tile, else `placeholder` while `produce` runs off the main actor. A call that
+    /// arrives during a load joins it.
+    private func loadedTile(
+        cacheKey: String,
+        placeholder: UIImage,
+        onLoaded: (@MainActor (UIImage) -> Void)?,
+        produce: @escaping @Sendable () async -> UIImage?
+    ) -> UIImage {
         if let cached = memoryCache.object(forKey: cacheKey as NSString) {
             return cached
         }
@@ -855,27 +965,10 @@ public final class BayaanCarArtworkCache {
             }
             return placeholder
         }
-        guard let url = URL(string: urlString) else {
-            return placeholder
-        }
-
         inFlight[cacheKey] = onLoaded.map { [$0] } ?? []
-        let diskDir = diskDirectory
         Task { @MainActor [weak self] in
-            // Perform disk lookup, network fetch, rounded tile render, PNG encode, atomic write,
-            // and disk cache pruning completely off `@MainActor`.
             let loadedImage: UIImage? = await Task.detached(priority: .utility) {
-                if let disk = Self.loadFromDiskOffMain(dir: diskDir, key: cacheKey) {
-                    return disk
-                }
-                guard let (data, response) = try? await URLSession.shared.data(from: url),
-                      let http = response as? HTTPURLResponse,
-                      (200 ... 299).contains(http.statusCode),
-                      let raw = UIImage(data: data)
-                else { return nil }
-                let tile = Self.roundedTileOffMain(from: raw)
-                Self.saveToDiskOffMain(tile, dir: diskDir, key: cacheKey)
-                return tile
+                await produce()
             }.value
 
             guard let self else { return }
@@ -903,6 +996,21 @@ public final class BayaanCarArtworkCache {
         let key = "icon_\(name.rawValue)_\(hex ?? "def")_\(isDark ? "d" : "l")" as NSString
         if let cached = memoryCache.object(forKey: key) { return cached }
 
+        // The tiles of the phone's Collection screen. A playlist is its colour under a white glyph;
+        // the other pictures bring their own background and corners, in light and dark.
+        let playlistHex = name == .playlist ? BayaanCarSnapshotController.playlistTileHex(hex) : nil
+        let resource = name == .playlist
+            ? "car_icon_playlist_glyph"
+            : "car_icon_\(name.rawValue)\(isDark ? "" : "_light")"
+        if let picture = UIImage(named: resource) {
+            let background = playlistHex.map { uiColor(hex: $0) } ?? .clear
+            let img = drawTile(backgroundColor: background) { rect in
+                picture.draw(in: rect)
+            }
+            memoryCache.setObject(img, forKey: key)
+            return img
+        }
+
         let (symbolName, defaultHex): (String, String) = switch name {
         case .loved: ("heart.fill", "#E5484D")
         case .playlists: ("music.note.list", "#5B67CA")
@@ -910,10 +1018,10 @@ public final class BayaanCarArtworkCache {
         case .uploads: ("waveform", "#C27803")
         case .reciters: ("person.2.fill", "#0D9488")
         case .random: ("shuffle", "#7C3AED")
-        case .playlist: ("music.note.list", "#1B7A5E")
+        case .playlist: ("music.note.list", "#6366F1")
         }
 
-        let fillColor = uiColor(hex: hex ?? defaultHex)
+        let fillColor = uiColor(hex: playlistHex ?? hex ?? defaultHex)
         let img = drawTile(backgroundColor: fillColor) { rect in
             let config = UIImage.SymbolConfiguration(pointSize: rect.width * 0.44, weight: .semibold)
             if let sym = UIImage(systemName: symbolName, withConfiguration: config)?
@@ -933,24 +1041,33 @@ public final class BayaanCarArtworkCache {
 
     /// A bundled reciter photo, else the initials of its file name. The photo is looked up by
     /// name among the bundled ones, so the path in the snapshot is never opened.
-    private func bundledPortraitTile(path: String, isDark: Bool) -> UIImage {
+    private func bundledPortraitTile(
+        path: String,
+        isDark: Bool,
+        onLoaded: (@MainActor (UIImage) -> Void)?
+    ) -> UIImage {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        if let photo = BayaanAssetResolver.shared.reciterPortraitImage(slug: stem, maxPixelSize: Int(Self.pixelSize)) {
-            return roundedTile(from: photo)
+        let initials = String(stem.split(separator: "-").prefix(2).compactMap(\.first))
+        let tile = renderMonogramTile(label: initials, hex: "#0F766E", isDark: isDark)
+        guard let photo = BayaanAssetResolver.shared.reciterPortraitURL(slug: stem) else { return tile }
+        return portraitTile(photo, placeholder: tile, onLoaded: onLoaded)
+    }
+
+    /// Decoded off the main actor: the Reciters tab asks for some two hundred at once.
+    private func portraitTile(
+        _ file: URL,
+        placeholder: UIImage,
+        onLoaded: (@MainActor (UIImage) -> Void)?
+    ) -> UIImage {
+        let cacheKey = "portrait_\(file.lastPathComponent)"
+        return loadedTile(cacheKey: cacheKey, placeholder: placeholder, onLoaded: onLoaded) {
+            guard let photo = UIImage(contentsOfFile: file.path) else { return nil }
+            return Self.roundedTileOffMain(from: photo)
         }
-        let name = stem.replacingOccurrences(of: "-", with: " ")
-        return renderMonogramTile(label: name, hex: "#0F766E", isDark: isDark)
     }
 
     public func renderMonogramTile(label: String, hex: String, isDark: Bool) -> UIImage {
-        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let initials = trimmed
-            .split(separator: " ")
-            .prefix(2)
-            .compactMap(\.first)
-            .map { String($0).uppercased() }
-            .joined()
-        let text = initials.isEmpty ? "B" : initials
+        let text = BayaanCarSnapshotController.monogramText(label)
         let key = "mono_\(text)_\(hex)_\(isDark ? "d" : "l")" as NSString
         if let cached = memoryCache.object(forKey: key) { return cached }
 

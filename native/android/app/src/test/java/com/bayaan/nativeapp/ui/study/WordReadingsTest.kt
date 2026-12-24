@@ -51,11 +51,15 @@ class WordReadingsTest {
         val verse = VerseKey(8, 6)
         val texts = wordTexts(repo.loadHafsWords(listOf(verse)).getValue(verse))
         for (slot in repo.readings(verse)) {
-            val word = texts.getValue(wbwPositionOf(verse, slot.position))
+            val word = texts.getValue(slot.position)
             assertEquals(slot.texts.first(), word)
         }
         assertNotNull(readingAt(verse, 10, repo.readings(verse)).slot)
         assertNull(readingAt(verse, 11, repo.readings(verse)).slot)
+        // @ai-start
+        // Another rewayah's own words are counted in mushaf slots, one ahead after the joined word.
+        assertEquals(listOf(11), readingAt(verse, 10, repo.readings(verse)).slotPositions)
+        // @ai-end
         assertEquals(listOf(4, 5), slotPositionsOf(verse, 4))
         assertEquals(19, wbwPositionOf(VerseKey(13, 37), 20))
     }

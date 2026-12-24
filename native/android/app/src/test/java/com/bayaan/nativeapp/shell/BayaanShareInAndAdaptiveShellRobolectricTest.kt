@@ -435,7 +435,7 @@ class BayaanShareInAndAdaptiveShellRobolectricTest {
             composeRule.onNodeWithTag("android-upgrade-progress-overlay").assertIsDisplayed()
             // @ai-start
             // The raw exception text is for logs only; the user sees the localized message.
-            composeRule.onNodeWithText("An unexpected error occurred. Please try again.").assertIsDisplayed()
+            composeRule.onNodeWithText("Couldn't finish updating your library. Your previous data is safe. Please try again.").assertIsDisplayed()
             composeRule.onNodeWithText("Transient SQLite lock").assertDoesNotExist()
             // @ai-end
             composeRule.onNodeWithText("Retry").performClick()

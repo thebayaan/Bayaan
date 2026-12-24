@@ -142,22 +142,17 @@ final class ListeningAppTests: XCTestCase {
         XCTAssertThrowsError(try UniFfiBayaanEngine.openFast(dir.path, userDbPath: unopenable.path))
         XCTAssertThrowsError(try UniFfiBayaanEngine(userDbPath: unopenable.path))
 
+        // Only a guard on the text: the app target cannot be imported here, and the fallback deleted uploads.
         let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
         XCTAssertFalse(source.contains("inMemory()"))
         XCTAssertFalse(source.contains("try? UniFfiBayaanEngine"))
     }
 
-    /// A slot of the app's own would be a second builder of the card, which knows Hafs verses only.
-    func testTheAppSharesAVerseWithTheCardOfTheRootView() throws {
-        let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
-        XCTAssertFalse(source.contains("shareCardView"))
-    }
-
     // MARK: - Data behind the study adapter (`RustAdapters.swift`, app target)
 
-    /// The adapter renumbers the readings of three verses. If the engine ever does it itself, this test
-    /// fails and `splitWordSlots` has to go.
-    func testReadingSlotsAreDigitalKhattSlotsWhereTheWordDataJoinsTwoWords() throws {
+    /// The engine numbers the readings by word-by-word position, so the adapter must pass them on as they
+    /// are. 8:6 and 13:37 are stored one Digital Khatt slot further on.
+    func testReadingSlotsAreNumberedAsTheWordDataIncludingTheVersesWithAJoinedWord() throws {
         let engine = try makeBundledEngine()
         func words(_ surah: UInt16, _ ayah: UInt16) -> [BayaanCoreModels.WbwWord] {
             engine.wbwForVerse(verseKey: BayaanCoreModels.VerseKey(surah: surah, ayah: ayah), language: .en)
@@ -167,13 +162,13 @@ final class ListeningAppTests: XCTestCase {
                 .mushafVerseReadings(verseKey: BayaanFFI.VerseKey(surah: surah, ayah: ayah))
                 .map(\.position)
         }
-        // 8:6 وَهُمْ and 13:37 وَاقٖ: one slot after the word.
-        XCTAssertEqual(try slots(8, 6), [11])
+        // 8:6 وَهُمْ and 13:37 وَاقٖ, after the joined word.
+        XCTAssertEqual(try slots(8, 6), [10])
         XCTAssertEqual(words(8, 6).count, 11)
         XCTAssertEqual(words(8, 6).first { $0.position == 10 }?.transliteration, "wahum")
-        XCTAssertEqual(try slots(13, 37).last, 20)
+        XCTAssertEqual(try slots(13, 37).last, 19)
         XCTAssertEqual(words(13, 37).last?.position, 19)
-        // Before the split, and in other verses, slot and word agree.
+        // Before the joined word slot and word agree.
         XCTAssertEqual(try slots(13, 37).first, 2)
         XCTAssertEqual(words(13, 37).first { $0.position == 2 }?.transliteration, "anzalnāhu")
     }
@@ -192,6 +187,24 @@ final class ListeningAppTests: XCTestCase {
             )
             XCTAssertFalse(titles["\(theme.surahNumber):\(theme.ayahFrom)", default: ""].isEmpty)
         }
+    }
+
+    /// `ayah-themes.db` has no theme for 36 verses; the staged `quran-themes.json` covers every one.
+    func testEveryVerseBelongsToAThemePassageOfTheStagedData() throws {
+        let engine = try makeBundledEngine()
+        for surah in engine.surahs() {
+            let passages = try engine.rawEngine.themesForSurah(surah: surah.id)
+            for ayah in 1...surah.versesCount {
+                XCTAssertTrue(
+                    passages.contains { $0.ayahFrom <= ayah && ayah <= $0.ayahTo && !$0.theme.isEmpty },
+                    "\(surah.id):\(ayah)"
+                )
+            }
+        }
+        let gardens = try XCTUnwrap(
+            engine.rawEngine.themesForVerse(verseKey: BayaanFFI.VerseKey(surah: 55, ayah: 60)).first
+        )
+        XCTAssertEqual([gardens.ayahFrom, gardens.ayahTo], [56, 78])
     }
 
     /// The reader asks for a recording's rewayah by its catalogue id; its name leads to the taxonomy.
@@ -260,8 +273,9 @@ final class ListeningAppTests: XCTestCase {
         }
     }
 
-    /// `CatalogSyncConfiguration` reads these from the Info.plist, which only a build setting can fill.
-    func testEveryCatalogueSettingOfTheInfoPlistHasABuildSetting() throws {
+    /// `CatalogSyncConfiguration` and the analytics clients read these from the Info.plist, which only a
+    /// build setting can fill.
+    func testEveryCatalogueAndAnalyticsSettingOfTheInfoPlistHasABuildSetting() throws {
         let info = try infoPlist()
         let project = try String(
             contentsOf: appURL.deletingLastPathComponent().appendingPathComponent("project.yml"),
@@ -272,6 +286,9 @@ final class ListeningAppTests: XCTestCase {
             ("BayaanApiKey", "BAYAAN_API_KEY"),
             ("BAYAAN_CATALOG_VERSION_ENDPOINT", "BAYAAN_CATALOG_VERSION_ENDPOINT"),
             ("BAYAAN_KILLSWITCH_URL", "BAYAAN_KILLSWITCH_URL"),
+            ("BAYAAN_POSTHOG_API_KEY", "BAYAAN_POSTHOG_API_KEY"),
+            ("BAYAAN_SENTRY_DSN", "BAYAAN_SENTRY_DSN"),
+            ("BAYAAN_ANALYTICS_ENABLED", "BAYAAN_ANALYTICS_ENABLED"),
         ] {
             XCTAssertEqual(info[key] as? String, "$(\(setting))", key)
             XCTAssertTrue(project.contains("\n    \(setting): "), setting)

@@ -29,6 +29,7 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -203,7 +204,8 @@ class AndroidRnV2MigrationTest {
             assertEquals(2u, report.downloadSizesRecomputed)
             assertEquals(1u, report.khatmahPlansImported)
             assertEquals(1u, report.widgetPendingTasbeehDrained)
-            assertEquals(1u, report.widgetPendingEventsDrained)
+            // The widget sync sends these; the import leaves them queued.
+            assertEquals(0u, report.widgetPendingEventsDrained)
             assertTrue("RECITER_MERGES must be applied", report.reciterMergesApplied > 0u)
             assertTrue("Search history entries must migrate", report.searchHistoryImported >= 4u)
 
@@ -325,7 +327,7 @@ class AndroidRnV2MigrationTest {
             assertEquals(1.toUShort(), rawTs[1].ayah)
 
             // 2. bayaan_widgets.xml pendingTasbeeh & pendingEvents drained & config.42 preserved verbatim!
-            assertEquals(listOf("pendingEvents", "pendingTasbeeh"), outcome.widgetDrain.drainedKeys)
+            assertEquals(listOf("pendingTasbeeh"), outcome.widgetDrain.drainedKeys)
             assertEquals(listOf("config.101", "config.42"), outcome.widgetDrain.preservedConfigKeys)
 
             val liveWidgetsPrefs = context.getSharedPreferences(
@@ -333,7 +335,7 @@ class AndroidRnV2MigrationTest {
                 Context.MODE_PRIVATE,
             )
             assertFalse("pendingTasbeeh must be drained from live prefs", liveWidgetsPrefs.contains("pendingTasbeeh"))
-            assertFalse("pendingEvents must be drained from live prefs", liveWidgetsPrefs.contains("pendingEvents"))
+            assertTrue("pendingEvents stay queued for the widget sync", liveWidgetsPrefs.contains("pendingEvents"))
             assertEquals(
                 CONFIG_42_JSON,
                 liveWidgetsPrefs.getString("config.42", null),
@@ -348,7 +350,7 @@ class AndroidRnV2MigrationTest {
             )
             assertNull("config.42 must not be hijacked into UserDb prefs", rawEngine.getPreference("config.42"))
             assertTrue(rawEngine.getTasbihStats("2026-11-18").todayTotalTaps >= 33u)
-            assertTrue(rawEngine.getPreference("widgets.drained_pending_events").orEmpty().contains("glance_tap"))
+            assertFalse(rawEngine.getPreference("widgets.drained_pending_events").orEmpty().contains("glance_tap"))
 
             // Post-migration locale (AppCompatDelegate) & widget refresh callbacks fired!
             assertEquals(1, appliedLocales.size)
@@ -975,7 +977,7 @@ class AndroidRnV2MigrationTest {
             )
             // Even though Stage 9 already committed in Pass 1, Retry drains pending widget queues!
             assertFalse("pendingTasbeeh must be drained after verified Retry", livePrefs.contains("pendingTasbeeh"))
-            assertFalse("pendingEvents must be drained after verified Retry", livePrefs.contains("pendingEvents"))
+            assertTrue("pendingEvents stay queued for the widget sync", livePrefs.contains("pendingEvents"))
             assertEquals(CONFIG_42_JSON, livePrefs.getString("config.42", null))
             assertEquals(1, completedCallbacks.get())
             assertEquals(1, widgetRefreshCalls.get())
@@ -1322,8 +1324,8 @@ class AndroidRnV2MigrationTest {
                 snapshottedWidgetValues = inventoryBeforeTap.widgetsPrefsSnapshot,
                 allowPriorCommittedStage9 = false,
             )
-            // Unchanged `pendingEvents` was drained, while the concurrent tap & `config.42` survived!
-            assertEquals(listOf("pendingEvents"), drainResult.drainedKeys)
+            // The events, the concurrent tap and `config.42` all survived.
+            assertEquals(emptyList<String>(), drainResult.drainedKeys)
             assertEquals(listOf("config.42"), drainResult.preservedConfigKeys)
             // @ai-start
             // The 33 imported counts are gone, so the next widget sync adds only the new tap.
@@ -1332,7 +1334,7 @@ class AndroidRnV2MigrationTest {
                 widgetsPrefs.getString("pendingTasbeeh", null),
             )
             // @ai-end
-            assertFalse(widgetsPrefs.contains("pendingEvents"))
+            assertTrue(widgetsPrefs.contains("pendingEvents"))
             assertEquals(CONFIG_42_JSON, widgetsPrefs.getString("config.42", null))
 
             // 3. Quarantine wrapper shields bayaan_widgets from destructive edits & premature drains
@@ -1487,9 +1489,16 @@ class AndroidRnV2MigrationTest {
 
             // @ai-start
             assertEquals(
-                "An unexpected error occurred. Please try again.",
-                localizedMigrationFailureMessage(AndroidUpgradeFailure.MigrationFailed("SQLite disk full"), enStrings),
+                "Couldn't finish updating your library. Your previous data is safe. Please try again.",
+                localizedMigrationFailureMessage(AndroidUpgradeFailure.MigrationFailed("SQLiteException: locked"), enStrings),
             )
+            val diskFull = "There isn't enough free storage to update your library. Free up some space, then try again."
+            for (failure in listOf(
+                AndroidUpgradeFailure.MigrationFailed("message=database or disk is full"),
+                AndroidUpgradeFailure.MigrationFailed("write failed", IOException("No space left on device")),
+            )) {
+                assertEquals(diskFull, localizedMigrationFailureMessage(failure, enStrings))
+            }
             // @ai-end
 
             // Pass 2: Arabic RTL (switch single Rust engine to AR before translating)
@@ -1560,6 +1569,13 @@ class AndroidRnV2MigrationTest {
                 "AR MigrationFailed must not leak raw English: '$arMigFailed'",
                 arMigFailed.none { it in 'a'..'z' || it in 'A'..'Z' },
             )
+            // @ai-start
+            assertEquals("لا توجد مساحة تخزين كافية لتحديث مكتبتك. أخلِ بعض المساحة ثم أعد المحاولة.", arMigFailed)
+            assertEquals(
+                "تعذّر إكمال نقل البيانات. بياناتك السابقة محفوظة بأمان، يُرجى إعادة المحاولة.",
+                localizedMigrationFailureMessage(AndroidUpgradeFailure.MigrationFailed("SQLiteException: locked"), arStrings),
+            )
+            // @ai-end
         }
     }
 

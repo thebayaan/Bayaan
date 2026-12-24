@@ -43,6 +43,17 @@ extension PreviewBayaanEngine {
     public func getAppSettings() throws -> AppSettingsSnapshotModel { lock.withLock { settings } }
 
     @discardableResult
+    public func setAllahNameHighlightEnabled(_ enabled: Bool) throws -> AppSettingsSnapshotModel {
+        let current = try getAppSettings()
+        let color = current.allahNameHighlightColor == .none
+            ? current.chosenAllahNameHighlightColor
+            : current.allahNameHighlightColor
+        return try updateAppSettings(
+            AppSettingsPatchModel(setAllahNameHighlight: true, allahNameHighlightColor: enabled ? color : nil)
+        )
+    }
+
+    @discardableResult
     public func updateAppSettings(_ patch: AppSettingsPatchModel) throws -> AppSettingsSnapshotModel {
         lock.withLock {
             let allahHighlight = patch.setAllahNameHighlight

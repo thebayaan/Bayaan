@@ -394,6 +394,12 @@ interface BayaanRepository {
 
     // ── Search & Instant Command Jumps ────────────────────────────────────────
 
+    /** Surahs matching [query], best first, other spellings and half-typed names included. */
+    suspend fun searchSurahs(query: String): List<SurahMeta> = emptyList()
+
+    /** Ids of the reciters matching [query], best first. */
+    suspend fun rankReciterIds(query: String): List<String> = emptyList()
+
     suspend fun parseSearchJump(
         rawQuery: String,
         script: MushafScript = MushafScript.MADANI_1421,
@@ -528,6 +534,10 @@ interface BayaanRepository {
 
     fun observeNotes(): Flow<List<VerseNote>>
     suspend fun getNoteForVerse(verseKey: VerseKey): VerseNote?
+
+    /** Every note that covers [verseKey], newest first. */
+    suspend fun getNotesForVerse(verseKey: VerseKey): List<VerseNote> =
+        listOfNotNull(getNoteForVerse(verseKey))
     suspend fun saveNote(
         verseKey: VerseKey,
         body: String,

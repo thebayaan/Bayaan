@@ -283,6 +283,27 @@ data class MiniPlayerState(
     }
 }
 
+/** Where the verse timings of the main player's recitation stand. */
+enum class TimingLoadStatus {
+    /** Nothing to say: no recitation, follow-along off, or a reciter without verse timings. */
+    IDLE,
+    LOADING,
+    READY,
+    /** The reciter has verse timings, but none for this surah. */
+    NOT_COVERED,
+    FAILED,
+}
+
+enum class WordClipStatus { LOADING, PLAYING, FAILED }
+
+/** The word clip asked for last; gone once it ends or is stopped. */
+@Immutable
+data class WordClip(
+    val verseKey: VerseKey,
+    val position: Int,
+    val status: WordClipStatus,
+)
+
 /** Complete authoritative playback UI state exposed by `BayaanPlaybackController`. */
 @Immutable
 data class PlayerUiState(
@@ -311,10 +332,19 @@ data class PlayerUiState(
     val isFollowAlongAvailable: Boolean = false,
     val timingNumberingMode: FfiTimingNumberingMode = FfiTimingNumberingMode.HAFS,
     val activeMappedAyah: FfiMappedAyahTiming? = null,
+    /** The Hafs ayah the main player recites, for the car's label; kept there with follow-along off. */
+    val recitedAyah: Int? = null,
+    /**
+     * The rewayah of the main player's recitation, which [activeMappedAyah]'s `unitKeys` are numbered
+     * in. `null` when the main player is silent or the app has no text of that rewayah.
+     */
+    val recitedRewayah: RewayahId? = null,
     val mushafState: FfiMushafPlaybackSnapshot? = null,
     val adhkarSession: FfiAdhkarSessionState? = null,
     val adhkarTrackControls: AdhkarTrackControls? = null,
     val wordState: FfiWordPlaybackState? = null,
+    val wordClip: WordClip? = null,
+    val timingLoadStatus: TimingLoadStatus = TimingLoadStatus.IDLE,
     val repeatStudio: RepeatStudioUiState = RepeatStudioUiState(),
     val carMode: Boolean = false,
     val micActive: Boolean = false,
@@ -337,6 +367,14 @@ data class PlayerUiState(
                 else -> null
             }
             return keys.orEmpty().mapNotNullTo(linkedSetOf(first)) { VerseKey.parse(it) }
+        }
+
+    /** Follow-along is on and offered for this recitation, but this surah cannot be followed. */
+    val isVerseTrackingUnavailable: Boolean
+        get() = when (timingLoadStatus) {
+            TimingLoadStatus.NOT_COVERED, TimingLoadStatus.FAILED -> true
+            TimingLoadStatus.READY -> timingNumberingMode == FfiTimingNumberingMode.DISABLED
+            TimingLoadStatus.IDLE, TimingLoadStatus.LOADING -> false
         }
 
     /** Matches `isActivelyPlaying.ts:16-18`: both `PLAYING` and `BUFFERING` render Pause and pause on first tap. */

@@ -14,6 +14,13 @@ extension PreviewBayaanEngine {
         try mushafPlayerProvideTimestampsJson(rewayatId: rewayatId, surah: surah, json: json)
     }
 
+    public func mushafPlayerProvideCachedTimestamps(
+        rewayatId: String,
+        surah: UInt16
+    ) throws -> UnifiedAudioTransition? {
+        nil
+    }
+
     public func m4MushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Bool
