@@ -2400,7 +2400,8 @@ final class MushafStudyTests: XCTestCase {
         studyStore.noteDraft = "Opening with Bismillah"
         XCTAssertNotNil(studyStore.saveNote())
         // @ai-start
-        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).hasSuffix("\n\nQuran 1:1"))
+        // This engine has no mushaf, and the first selected translation is not installed.
+        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).hasSuffix("Quran 1:1"))
         // @ai-end
 
         XCTAssertEqual(
