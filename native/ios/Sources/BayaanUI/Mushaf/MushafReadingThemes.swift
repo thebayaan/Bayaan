@@ -56,11 +56,9 @@ public enum ReadingThemeId: String, CaseIterable, Codable, Sendable, Identifiabl
         switch self {
         case .cream, .white, .sage, .rose, .coolGray:
             return .light
-        case .parchment:
+        case .parchment, .sand:
             return .parchment
-        case .sand, .darkSepia:
-            return .sepia
-        case .darkNavy, .trueBlackOled, .darkSage, .charcoal, .indigo, .darkAmber:
+        case .darkNavy, .darkSepia, .trueBlackOled, .darkSage, .charcoal, .indigo, .darkAmber:
             return .dark
         }
     }
@@ -77,7 +75,7 @@ public enum ReadingThemeId: String, CaseIterable, Codable, Sendable, Identifiabl
         switch mode {
         case .light: return .cream
         case .parchment: return .parchment
-        case .sepia: return .sand
+        case .sepia: return .darkSepia
         case .dark: return .darkNavy
         }
     }

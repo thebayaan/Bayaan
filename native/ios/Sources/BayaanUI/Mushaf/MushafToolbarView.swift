@@ -255,6 +255,35 @@ public enum MushafPlaybackNoticeEvaluator {
         }
         return parts.joined(separator: " · ")
     }
+
+    /// The playing verse in the numbers of the mushaf on screen (`currentVerseLabel`, `mushafPlayerStore.ts`),
+    /// or nil when it has none there. The session's entry is looked up in Rust, because the player's own
+    /// mapping lags behind it while paused, after Next and after a rewayah switch.
+    static func verseLabel(
+        session: MushafPlaybackSnapshotModel,
+        displayed: RewayahId,
+        engine: any BayaanEngineProtocol
+    ) -> String? {
+        guard session.active else { return nil }
+        let mapping = try? engine.timingResolveLocalSurahNumbering(
+            rewayatId: session.rewayatId,
+            surah: session.currentSurah,
+            reciterRewayahName: nil,
+            mushafRewayah: displayed
+        )
+        return mapping?.entries.first { $0.entryAyah == session.currentAyah }?.displayLabel
+    }
+
+    /// A stored Hafs range in the numbers of the mushaf on screen; nil while they cannot be read.
+    @MainActor
+    static func repeatRange(
+        fromHafs start: VerseKey,
+        to end: VerseKey,
+        numbering: PlaybackRangeNumbering
+    ) -> (start: VerseKey, end: VerseKey)? {
+        guard !numbering.isHafsFallback else { return nil }
+        return (numbering.firstVerse(holding: start), numbering.lastVerse(holding: end))
+    }
 }
 
 // MARK: - VoiceOver Recitation Mark Announcer (`useRecitationMarkAnnouncements.ts` 1:1)
@@ -544,22 +573,47 @@ public struct MushafToolbarView: View {
         .padding(.bottom, resolvedBottomPadding)
     }
 
+    /// Also named while no verse is recited: during the basmala, before the timings arrive, without tracking.
+    private var playingSurahName: String? {
+        let surahId = store.activePlayingVerse?.surah ?? store.player.mushafState.currentSurah
+        guard let surah = store.surahs.first(where: { $0.id == surahId }) else { return nil }
+        return (language == .ar && !surah.nameArabic.isEmpty) ? surah.nameArabic : surah.name
+    }
+
+    private var displayedVerseLabel: String? {
+        guard store.activePlayingVerse != nil else { return nil }
+        return MushafPlaybackNoticeEvaluator.verseLabel(
+            session: store.player.mushafState,
+            displayed: store.rewayah,
+            engine: store.engine
+        )
+    }
+
+    private var displayedRepeatRange: (start: VerseKey, end: VerseKey)? {
+        guard store.hasActiveAbRepeat, let start = store.repeatRangeStart, let end = store.repeatRangeEnd
+        else { return nil }
+        return MushafPlaybackNoticeEvaluator.repeatRange(
+            fromHafs: start,
+            to: end,
+            numbering: PlaybackRangeNumbering(rewayah: store.rewayah, engine: store.engine)
+        )
+    }
+
     // MARK: - State 2: Active Audio (`Stop / LTR-Preserved Prev-PlayPause-Next / Options`)
 
     private func activeAudioToolbar(theme: MushafReadingThemeSpec) -> some View {
         let skipDisabled = store.audioNumberingMode == .disabled
         let ink = toolbarInk(for: theme)
-        let surahName = store.activePlayingVerse.flatMap { vk -> String? in
-            guard let s = store.surahs.first(where: { $0.id == vk.surah }) else { return nil }
-            return (language == .ar && !s.nameArabic.isEmpty) ? s.nameArabic : s.name
-        }
+        let surahName = playingSurahName
+        let repeatRange = displayedRepeatRange
         let playbackInfo = MushafPlaybackNoticeEvaluator.formatPlaybackInfo(
             surahName: surahName,
-            verseKey: store.activePlayingVerse,
+            verseKey: store.rewayah == .hafs ? store.activePlayingVerse : nil,
+            currentVerseLabel: displayedVerseLabel,
             numberingMode: store.audioNumberingMode,
             playbackRate: store.playbackRate,
-            repeatRangeStart: store.hasActiveAbRepeat ? store.repeatRangeStart : nil,
-            repeatRangeEnd: store.hasActiveAbRepeat ? store.repeatRangeEnd : nil,
+            repeatRangeStart: repeatRange?.start,
+            repeatRangeEnd: repeatRange?.end,
             engine: store.engine,
             language: language
         )
