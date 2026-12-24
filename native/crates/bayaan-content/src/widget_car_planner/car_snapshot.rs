@@ -72,12 +72,10 @@ pub fn build_car_snapshot(
     let mut seen_recents: HashSet<(bool, &str)> = HashSet::new();
     let recent_cards: Vec<&PlannerTrackInput> = recent_sorted
         .into_iter()
-        .enumerate()
-        .filter(|(row, t)| {
+        .filter(|t| {
             if t.is_user_upload {
                 t.user_recitation_id.as_deref().is_some_and(|uid| {
-                    *row < CAR_RESUME_HISTORY_ROWS
-                        && input.uploads.iter().any(|u| u.id == uid && u.playable)
+                    input.uploads.iter().any(|u| u.id == uid && u.playable)
                         && seen_recents.insert((true, uid))
                 })
             } else {
@@ -85,7 +83,6 @@ pub fn build_car_snapshot(
                     && seen_recents.insert((false, t.reciter_id.as_str()))
             }
         })
-        .map(|(_, t)| t)
         .collect();
 
     // Top reciter: the latest catalog recent's, else the default reciter.

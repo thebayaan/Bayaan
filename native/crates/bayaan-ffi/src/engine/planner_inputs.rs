@@ -186,8 +186,8 @@ pub(crate) fn build_car_snapshot_document(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    // Raw rows, not cards: the planner makes one card per reciter, and it shows an upload only while
-    // it is in the newest rows, where the car players look it up.
+    // Raw rows, not cards: the planner makes one card per reciter and per upload. One reciter can
+    // fill many rows in a sitting. The car players read as many rows to find a card again.
     let history = user_db.list_listening_history(500)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
