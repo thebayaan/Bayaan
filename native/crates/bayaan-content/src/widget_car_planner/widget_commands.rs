@@ -209,6 +209,15 @@ pub fn parse_widget_command(raw: &str) -> BayaanResult<WidgetCommand> {
     }
 }
 
+/// A time in milliseconds, rounded up when iOS wrote a fraction. The widget waits until the handled
+/// watermark reaches the time it wrote, so rounding down would leave it waiting for its timeout.
+fn value_as_i64_rounded_up(value: &Value) -> Option<i64> {
+    match value.as_f64() {
+        Some(ms) if value.as_i64().is_none() => value_as_i64(&Value::from(ms.ceil())),
+        _ => value_as_i64(value),
+    }
+}
+
 /// Decodes a JSON array of [`QueuedWidgetCommand`]s lossily (skipping malformed entries),
 /// matching `modules/bayaan-widgets/src/commands.ts:parseQueuedCommands`.
 pub fn parse_queued_widget_commands(json: &str) -> Vec<QueuedWidgetCommand> {
@@ -223,7 +232,7 @@ pub fn parse_queued_widget_commands(json: &str) -> Vec<QueuedWidgetCommand> {
                 .get("enqueuedAt")
                 .or_else(|| obj.get("enqueued_at"))
                 .or_else(|| obj.get("enqueued_at_ms"))
-                .and_then(value_as_i64)?;
+                .and_then(value_as_i64_rounded_up)?;
             let cmd_val = obj.get("command")?;
             let command = parse_widget_command_value(cmd_val).ok()?;
             Some(QueuedWidgetCommand {

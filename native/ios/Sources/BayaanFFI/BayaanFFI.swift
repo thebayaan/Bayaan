@@ -1325,6 +1325,14 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func resolveReciterForSystemPlaylist(playlistId: String) throws  -> FfiResolvedPlaylistReciter?
     
     /**
+     * Like [`Self::resolve_reciter_for_system_playlist`], with a featured reciter chosen by
+     * `seed`: RN offers another one each time a playlist is opened
+     * (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen, or
+     * the reciter changes while the user is looking at it.
+     */
+    func resolveReciterForSystemPlaylistSeeded(playlistId: String, seed: Int64) throws  -> FfiResolvedPlaylistReciter?
+    
+    /**
      * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
      * to its canonical registry entry (used by Home "Explore by Rewayah").
      */
@@ -2890,6 +2898,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     /**
      * Evaluates an HTTP response from `catalogVersionEndpoint` against persisted
      * `bayaan:lastSeenCatalogVersion` (fail-open on non-2xx / malformed payloads).
+     *
+     * The stored version counts only while a saved catalogue is on disk. Without one the next
+     * launch starts from the bundled list, so the same version has to be downloaded again.
      */
     func catalogEvaluateVersionPollResponse(httpStatus: UInt16, body: String) throws  -> FfiCatalogVersionPollDecision
     
@@ -3987,6 +3998,13 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * Increments local daily reading page count for `date_ymd` (no-op returning `0` if opted out).
      */
     func analyticsRecordDailyReading(dateYmd: String, pages: UInt32) throws  -> UInt32
+    
+    /**
+     * Adds the time a player spent playing `surah` to the total of the local day in `time`, which
+     * the car Home's "On repeat" section counts. It stays on the device, so it does not depend on
+     * the analytics consent. Emits no event.
+     */
+    func analyticsRecordSurahListening(surah: UInt16, listenedMs: UInt64, time: FfiLocalTimeContext) throws 
     
     /**
      * Updates the analytics consent preference inside `UserDb`.
@@ -5806,6 +5824,23 @@ open func resolveReciterForSystemPlaylist(playlistId: String)throws  -> FfiResol
     uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(playlistId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Like [`Self::resolve_reciter_for_system_playlist`], with a featured reciter chosen by
+     * `seed`: RN offers another one each time a playlist is opened
+     * (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen, or
+     * the reciter changes while the user is looking at it.
+     */
+open func resolveReciterForSystemPlaylistSeeded(playlistId: String, seed: Int64)throws  -> FfiResolvedPlaylistReciter?  {
+    return try  FfiConverterOptionTypeFfiResolvedPlaylistReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist_seeded(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(playlistId),
+        FfiConverterInt64.lower(seed),uniffiCallStatus
     )
 })
 }
@@ -10058,6 +10093,9 @@ open func catalogEvaluateKillswitchResponse(httpStatus: UInt16, body: String)thr
     /**
      * Evaluates an HTTP response from `catalogVersionEndpoint` against persisted
      * `bayaan:lastSeenCatalogVersion` (fail-open on non-2xx / malformed payloads).
+     *
+     * The stored version counts only while a saved catalogue is on disk. Without one the next
+     * launch starts from the bundled list, so the same version has to be downloaded again.
      */
 open func catalogEvaluateVersionPollResponse(httpStatus: UInt16, body: String)throws  -> FfiCatalogVersionPollDecision  {
     return try  FfiConverterTypeFfiCatalogVersionPollDecision_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -12947,6 +12985,22 @@ open func analyticsRecordDailyReading(dateYmd: String, pages: UInt32)throws  -> 
         FfiConverterUInt32.lower(pages),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Adds the time a player spent playing `surah` to the total of the local day in `time`, which
+     * the car Home's "On repeat" section counts. It stays on the device, so it does not depend on
+     * the analytics consent. Emits no event.
+     */
+open func analyticsRecordSurahListening(surah: UInt16, listenedMs: UInt64, time: FfiLocalTimeContext)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_record_surah_listening(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),
+        FfiConverterUInt64.lower(listenedMs),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -63827,6 +63881,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() != 43393) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist_seeded() != 20070) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() != 42264) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -64742,7 +64799,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_killswitch_response() != 42308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_version_poll_response() != 47684) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_version_poll_response() != 36171) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_last_seen_version() != 19239) {
@@ -65364,6 +65421,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_daily_reading() != 63700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_surah_listening() != 32447) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_set_consent() != 57512) {
