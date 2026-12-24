@@ -1,0 +1,290 @@
+// @ai-generated
+import BayaanCoreModels
+import BayaanRustBridge
+@testable import BayaanUI
+import Foundation
+import XCTest
+
+@MainActor
+final class ParityDownloadsTests: XCTestCase {
+    private var root = FileManager.default.temporaryDirectory
+    private var docs: URL { root.appendingPathComponent("Documents", isDirectory: true) }
+    private var caches: URL { root.appendingPathComponent("Caches", isDirectory: true) }
+
+    private func makeDirectories() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_downloads_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+        let created = root
+        addTeardownBlock { try? FileManager.default.removeItem(at: created) }
+    }
+
+    private func makeExecutor(
+        background: Bool = false,
+        maxConcurrentTransfers: Int = 3
+    ) throws -> BayaanDownloadExecutor {
+        BayaanDownloadExecutor(
+            engine: try UniFfiBayaanEngine.inMemory(),
+            documentsDirectory: docs,
+            cachesDirectory: caches,
+            useBackgroundSession: background,
+            maxConcurrentTransfers: maxConcurrentTransfers,
+            backgroundSessionIdentifier: "com.bayaan.tests.parity.\(UUID().uuidString)"
+        )
+    }
+
+    private func makeSpec(
+        _ taskId: String,
+        kind: DownloadAssetKind = .qcfFont,
+        url: String = "https://example.invalid/file",
+        expectedBytes: UInt64? = nil
+    ) -> DownloadSpecModel {
+        let name = taskId.replacingOccurrences(of: ":", with: "_")
+        let finalPath = docs.appendingPathComponent(name).path
+        return DownloadSpecModel(
+            taskId: taskId,
+            kind: kind,
+            url: url,
+            partPath: finalPath + ".part",
+            finalPath: finalPath,
+            relativePath: name,
+            expectedBytes: expectedBytes,
+            expectedSha256: nil,
+            allowCellular: true,
+            metadataJson: "{}"
+        )
+    }
+
+    private func waitForState(
+        _ state: DownloadTaskState,
+        of taskId: String,
+        in executor: BayaanDownloadExecutor
+    ) async throws {
+        for _ in 0 ..< 250 where executor.tasks[taskId]?.state != state {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(executor.tasks[taskId]?.state, state)
+    }
+
+    // MARK: - Retry
+
+    func testResumeStartsADownloadAgainThatFailedWithAServerError() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        let source = root.appendingPathComponent("source.bin")
+        try Data("payload".utf8).write(to: source)
+        let spec = makeSpec("retry-http", url: source.absoluteString)
+
+        try executor.execute(spec: spec)
+        executor.simulateSessionTransportErrorForTesting(
+            taskId: spec.taskId,
+            error: NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse),
+            httpStatus: 404
+        )
+        XCTAssertEqual(executor.tasks[spec.taskId]?.state, .failed)
+
+        executor.resume(taskId: spec.taskId)
+        XCTAssertEqual(executor.tasks[spec.taskId]?.state, .downloading)
+        try await waitForState(.completed, of: spec.taskId, in: executor)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: spec.finalPath)), Data("payload".utf8))
+    }
+
+    func testResumeStartsADownloadAgainThatFailedVerification() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        let source = root.appendingPathComponent("source.bin")
+        try Data("cut".utf8).write(to: source)
+        let spec = makeSpec("retry-verify", url: source.absoluteString, expectedBytes: 7)
+
+        try executor.execute(spec: spec)
+        try await waitForState(.failed, of: spec.taskId, in: executor)
+
+        try Data("payload".utf8).write(to: source)
+        executor.resume(taskId: spec.taskId)
+        try await waitForState(.completed, of: spec.taskId, in: executor)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: spec.finalPath))
+    }
+
+    func testConnectionLostAfterASuccessfulResponseIsRetried() throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        let spec = makeSpec("dropped")
+        try executor.execute(spec: spec)
+        executor.simulateSessionTransportErrorForTesting(
+            taskId: spec.taskId,
+            error: NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost),
+            httpStatus: 200
+        )
+        XCTAssertEqual(executor.tasks[spec.taskId]?.state, .pending)
+        XCTAssertNotNil(executor.tasks[spec.taskId]?.retryAfterMs)
+
+        XCTAssertNil(BayaanDownloadExecutor.failureStatus(nil))
+        XCTAssertNil(BayaanDownloadExecutor.failureStatus(206))
+        XCTAssertEqual(BayaanDownloadExecutor.failureStatus(503), 503)
+    }
+
+    // MARK: - Resumed transfers
+
+    func testExpectedSizeOfAResumedTransferIsTheWholeFile() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.invalid/001.mp3"))
+        let resumed = HTTPURLResponse(
+            url: url,
+            statusCode: 206,
+            httpVersion: nil,
+            headerFields: ["Content-Length": "600", "Content-Range": "bytes 400-999/1000"]
+        )
+        XCTAssertEqual(BayaanDownloadExecutor.expectedFileBytes(of: resumed), 1000)
+        let unknownTotal = HTTPURLResponse(
+            url: url,
+            statusCode: 206,
+            httpVersion: nil,
+            headerFields: ["Content-Length": "600"]
+        )
+        XCTAssertNil(BayaanDownloadExecutor.expectedFileBytes(of: unknownTotal))
+        let whole = URLResponse(url: url, mimeType: nil, expectedContentLength: 1000, textEncodingName: nil)
+        XCTAssertEqual(BayaanDownloadExecutor.expectedFileBytes(of: whole), 1000)
+        XCTAssertNil(BayaanDownloadExecutor.expectedFileBytes(of: nil))
+
+        XCTAssertNil(BayaanDownloadExecutor.totalBytes(fromContentRange: "bytes 400-999/*"))
+        XCTAssertNil(BayaanDownloadExecutor.totalBytes(fromContentRange: "bytes 400-999"))
+    }
+
+    // MARK: - Orphan sweep
+
+    func testOrphanSweepKeepsTempFilesOfLiveBackgroundTransfers() async throws {
+        try makeDirectories()
+        let sessionDir = caches.appendingPathComponent("com.apple.nsurlsessiond/Downloads/app", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+        let temp = sessionDir.appendingPathComponent("CFNetworkDownload_live.tmp")
+        let stalePart = docs.appendingPathComponent("old.mp3.part")
+        try Data("live".utf8).write(to: temp)
+        try Data("stale".utf8).write(to: stalePart)
+
+        let live = try makeExecutor(background: true)
+        defer { live.invalidate() }
+        let spec = makeSpec("surah:r:001", kind: .surahAudio)
+        try live.execute(spec: spec)
+        XCTAssertEqual(live.activeSessionIsBackground(forTaskId: spec.taskId), true)
+        try live.runOrphanSweep()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stalePart.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+        try await live.runOrphanSweepAsync()
+        // An unsigned test host may lose the background session meanwhile; the transfer is then no
+        // longer in the background and its temp file may go.
+        if live.activeSessionIsBackground(forTaskId: spec.taskId) == true {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+        }
+        try Data("live".utf8).write(to: temp)
+
+        let idle = try makeExecutor()
+        defer { idle.invalidate() }
+        try await idle.runOrphanSweepAsync()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+
+        let planned = [temp.path, stalePart.path]
+        XCTAssertEqual(
+            BayaanDownloadExecutor.sweepablePaths(planned, hasLiveBackgroundTransfers: true),
+            [stalePart.path]
+        )
+        XCTAssertEqual(
+            BayaanDownloadExecutor.sweepablePaths(planned, hasLiveBackgroundTransfers: false),
+            planned
+        )
+    }
+
+    // MARK: - Transfers of an earlier app process
+
+    func testTaskDescriptionRestoresTheSpecUnderTheCurrentDocumentsPath() throws {
+        try makeDirectories()
+        let spec = makeSpec("surah:r:001", kind: .surahAudio)
+        let description = try XCTUnwrap(
+            BayaanDownloadExecutor.taskDescription(for: spec, documentsPath: docs.path)
+        )
+        XCTAssertEqual(
+            BayaanDownloadExecutor.spec(fromTaskDescription: description, documentsPath: docs.path),
+            spec
+        )
+        let moved = BayaanDownloadExecutor.spec(fromTaskDescription: description, documentsPath: "/new/Documents")
+        XCTAssertEqual(moved?.finalPath, "/new/Documents/surah_r_001")
+        XCTAssertEqual(moved?.partPath, "/new/Documents/surah_r_001.part")
+
+        XCTAssertNil(BayaanDownloadExecutor.taskDescription(for: spec, documentsPath: "/elsewhere"))
+        XCTAssertNil(BayaanDownloadExecutor.spec(fromTaskDescription: nil, documentsPath: docs.path))
+        XCTAssertNil(BayaanDownloadExecutor.spec(fromTaskDescription: "other", documentsPath: docs.path))
+    }
+
+    func testFileFinishedWhileTheAppWasClosedIsStored() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor(background: true)
+        defer { executor.invalidate() }
+        let plan = try executor.engine.downloadPlanSurahWithServer(
+            serverUrl: "https://example.invalid/afs",
+            reciterId: "rec1",
+            rewayatId: "rw1",
+            surah: 1,
+            docsDir: "/old/Documents"
+        )
+        let spec = try XCTUnwrap(plan.specs.first)
+        let staged = root.appendingPathComponent("staged")
+        try Data("mp3".utf8).write(to: staged)
+
+        executor.simulateRelaunchedFinishForTesting(
+            sessionTaskId: 9_001,
+            taskDescription: BayaanDownloadExecutor.taskDescription(for: spec, documentsPath: "/old/Documents"),
+            stagedTempURL: staged
+        )
+        try await waitForState(.completed, of: spec.taskId, in: executor)
+        let stored = docs.appendingPathComponent(spec.relativePath)
+        XCTAssertEqual(try Data(contentsOf: stored), Data("mp3".utf8))
+    }
+
+    // MARK: - Queue
+
+    func testPageFontAndModelStartWhileSurahsWait() throws {
+        try makeDirectories()
+        let executor = try makeExecutor(maxConcurrentTransfers: 1)
+        defer { executor.invalidate() }
+        for surah in 1 ... 3 {
+            try executor.execute(spec: makeSpec("surah:r:00\(surah)", kind: .surahAudio))
+        }
+        XCTAssertEqual(executor.activeTransferCount, 1)
+        try executor.execute(spec: makeSpec("font"))
+        try executor.execute(spec: makeSpec("model", kind: .tilawaModel))
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "font"))
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "model"))
+        XCTAssertEqual(executor.activeTransferCount, 3)
+        XCTAssertEqual(executor.pendingTransferCount, 2)
+    }
+
+    func testSingleSurahGoesAheadOfAWaitingBatch() throws {
+        try makeDirectories()
+        let executor = try makeExecutor(maxConcurrentTransfers: 1)
+        defer { executor.invalidate() }
+        func download(_ surah: UInt16, isBatch: Bool) throws -> String {
+            let plan = try executor.downloadSurah(
+                serverUrl: "https://example.invalid/afs",
+                reciterId: "rec1",
+                rewayatId: "rw1",
+                surah: surah,
+                isBatch: isBatch
+            )
+            return try XCTUnwrap(plan.specs.first).taskId
+        }
+        let first = try download(1, isBatch: true)
+        let second = try download(2, isBatch: true)
+        let third = try download(3, isBatch: true)
+        let single = try download(50, isBatch: false)
+        let promoted = try download(3, isBatch: false)
+        XCTAssertEqual(promoted, third)
+
+        for (finished, next) in [(first, single), (single, third), (third, second)] {
+            executor.cancel(taskId: finished)
+            XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: next))
+            XCTAssertEqual(executor.activeTransferCount, 1)
+        }
+    }
+}

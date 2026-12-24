@@ -1518,9 +1518,17 @@ impl BayaanEngine {
             Path::new(&documents_dir),
         );
         let report = execute_download_delete_plan(&plan);
-        let _ = self
-            .user_db
-            .remove_downloaded_surah(&reciter_id, &rewayat_id, surah_number)?;
+        if report.errors.is_empty() {
+            let _ = self
+                .user_db
+                .remove_downloaded_surah(&reciter_id, &rewayat_id, surah_number)?;
+        } else {
+            self.remove_rows_of_deleted_files(&all, &documents_dir, |d| {
+                d.reciter_id == reciter_id
+                    && d.rewayat_id == rewayat_id
+                    && d.surah_number == surah_number
+            })?;
+        }
         self.emit_user_data_changed(vec![FfiUserDataDomain::Downloads]);
         Ok(report.into())
     }
@@ -1534,9 +1542,15 @@ impl BayaanEngine {
         let all = self.user_db.list_downloaded_surahs()?;
         let plan = plan_delete_reciter_downloads(&all, &reciter_id, Path::new(&documents_dir));
         let report = execute_download_delete_plan(&plan);
-        let _ = self
-            .user_db
-            .remove_downloaded_surahs_for_reciter(&reciter_id)?;
+        if report.errors.is_empty() {
+            let _ = self
+                .user_db
+                .remove_downloaded_surahs_for_reciter(&reciter_id)?;
+        } else {
+            self.remove_rows_of_deleted_files(&all, &documents_dir, |d| {
+                d.reciter_id == reciter_id
+            })?;
+        }
         self.emit_user_data_changed(vec![FfiUserDataDomain::Downloads]);
         Ok(report.into())
     }
@@ -1549,7 +1563,11 @@ impl BayaanEngine {
         let all = self.user_db.list_downloaded_surahs()?;
         let plan = plan_delete_all_downloads(&all, Path::new(&documents_dir));
         let report = execute_download_delete_plan(&plan);
-        let _ = self.user_db.clear_all_downloaded_surahs()?;
+        if report.errors.is_empty() {
+            let _ = self.user_db.clear_all_downloaded_surahs()?;
+        } else {
+            self.remove_rows_of_deleted_files(&all, &documents_dir, |_| true)?;
+        }
         self.emit_user_data_changed(vec![FfiUserDataDomain::Downloads]);
         Ok(report.into())
     }
@@ -1896,4 +1914,26 @@ fn to_arabic_indic_digits(num: u16) -> String {
             _ => c,
         })
         .collect()
+}
+
+impl BayaanEngine {
+    /// Drops the rows of `records` in `scope` whose file is gone, after a delete that could not
+    /// remove every file.
+    fn remove_rows_of_deleted_files(
+        &self,
+        records: &[bayaan_db::DownloadedSurah],
+        documents_dir: &str,
+        scope: impl Fn(&bayaan_db::DownloadedSurah) -> bool,
+    ) -> Result<(), BayaanError> {
+        for rec in bayaan_content::records_with_files_gone(records, Path::new(documents_dir)) {
+            if scope(&rec) {
+                let _ = self.user_db.remove_downloaded_surah(
+                    &rec.reciter_id,
+                    &rec.rewayat_id,
+                    rec.surah_number,
+                )?;
+            }
+        }
+        Ok(())
+    }
 }

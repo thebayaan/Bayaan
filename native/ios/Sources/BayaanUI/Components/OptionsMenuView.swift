@@ -51,6 +51,20 @@ public struct OptionsMenuEntry: Identifiable, Hashable, Sendable {
     public static func group(id: String, title: String = "", items: [OptionsMenuEntry]) -> OptionsMenuEntry {
         OptionsMenuEntry(id: id, title: title, children: items)
     }
+
+    /// Sections of a native menu: ungrouped entries first, then each group. The menu's title heads
+    /// the first section, because UIKit drops a section that has a title but no items.
+    static func sections(of entries: [OptionsMenuEntry], menuTitle: String?) -> [OptionsMenuEntry] {
+        let ungrouped = entries.filter { !$0.isGroup }
+        var sections = entries.filter(\.isGroup)
+        if !ungrouped.isEmpty {
+            sections.insert(.group(id: "ungrouped", items: ungrouped), at: 0)
+        }
+        if let menuTitle, let first = sections.first, first.title.isEmpty {
+            sections[0] = .group(id: first.id, title: menuTitle, items: first.children)
+        }
+        return sections
+    }
 }
 
 /// Menu model shared across iPad native `UIMenu` / context menus and iPhone bottom-sheet fallbacks.
@@ -111,6 +125,11 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
     public let trigger: OptionsMenuTrigger
     public let accessibilityLabelText: String
     public let accessibilityIdentifierText: String?
+    /// Identifies what `label` draws. An iPad tap menu redraws its trigger only when this, the theme
+    /// or the menu itself changes, so pass a new value when the label depends on other state.
+    public let labelToken: String?
+    /// Whether an iPad tap menu starts with the model's title.
+    public let showsNativeTitle: Bool
     public let forceNativeMenu: Bool?
     public let onPhoneFallback: (() -> Void)?
     public let label: () -> TriggerLabel
@@ -123,6 +142,8 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
         trigger: OptionsMenuTrigger = .tap,
         accessibilityLabel: String = "More Options",
         accessibilityIdentifier: String? = nil,
+        labelToken: String? = nil,
+        showsNativeTitle: Bool = true,
         forceNativeMenu: Bool? = nil,
         onPhoneFallback: (() -> Void)? = nil,
         @ViewBuilder label: @escaping () -> TriggerLabel
@@ -131,6 +152,8 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
         self.trigger = trigger
         self.accessibilityLabelText = accessibilityLabel
         self.accessibilityIdentifierText = accessibilityIdentifier
+        self.labelToken = labelToken
+        self.showsNativeTitle = showsNativeTitle
         self.forceNativeMenu = forceNativeMenu
         self.onPhoneFallback = onPhoneFallback
         self.label = label
@@ -164,9 +187,12 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
                 switch trigger {
                 case .tap:
                     NativeOptionsTapMenu(
+                        title: showsNativeTitle ? model.title : nil,
                         entries: model.entries,
                         accessibilityLabelText: resolvedAccessibilityLabel,
                         accessibilityIdentifierText: accessibilityIdentifierText,
+                        labelToken: labelToken,
+                        theme: theme,
                         actionBox: actionBox,
                         label: label
                     )
@@ -230,16 +256,8 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
 
     @ViewBuilder
     private func menuEntriesContent(_ entries: [OptionsMenuEntry]) -> some View {
-        if let title = model.title, !title.isEmpty, trigger == .tap {
-            Section(title) {
-                ForEach(entries) { entry in
-                    menuEntryView(entry)
-                }
-            }
-        } else {
-            ForEach(entries) { entry in
-                menuEntryView(entry)
-            }
+        ForEach(entries) { entry in
+            menuEntryView(entry)
         }
     }
 
@@ -276,41 +294,37 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
 }
 
 @MainActor
-private final class OptionsMenuActionBox {
+final class OptionsMenuActionBox {
     var onSelect: (String) -> Void = { _ in }
 }
 
 /// Equatable native `Menu` wrapper isolating an open iPad/macOS `UIMenu` from unrelated
 /// parent `@Observable` updates (e.g. 5.5 Hz playback ticks or short-surah auto-advance
 /// title churn), preventing iOS 26 `UIContextMenuInteraction` animation wedges and dropped taps.
-private struct NativeOptionsTapMenu<TriggerLabel: View>: View, Equatable {
+struct NativeOptionsTapMenu<TriggerLabel: View>: View, Equatable {
+    let title: String?
     let entries: [OptionsMenuEntry]
     let accessibilityLabelText: String
     let accessibilityIdentifierText: String?
+    let labelToken: String?
+    let theme: BayaanTheme
     let actionBox: OptionsMenuActionBox
     let label: () -> TriggerLabel
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.entries == rhs.entries
+        lhs.title == rhs.title
+            && lhs.entries == rhs.entries
             && lhs.accessibilityLabelText == rhs.accessibilityLabelText
             && lhs.accessibilityIdentifierText == rhs.accessibilityIdentifierText
+            && lhs.labelToken == rhs.labelToken
+            && lhs.theme == rhs.theme
     }
 
     var body: some View {
-        let primaryLeaves = entries.filter { !$0.isGroup }
-        let groupedEntries = entries.filter(\.isGroup)
-
         Menu {
-            if !primaryLeaves.isEmpty {
-                Section {
-                    ForEach(primaryLeaves) { entry in
-                        leafButton(entry)
-                    }
-                }
-            }
-            ForEach(groupedEntries) { group in
-                Section(group.title) {
-                    ForEach(group.children) { child in
+            ForEach(OptionsMenuEntry.sections(of: entries, menuTitle: title)) { section in
+                Section(section.title) {
+                    ForEach(section.children) { child in
                         leafButton(child)
                     }
                 }
@@ -344,13 +358,36 @@ private struct NativeOptionsTapMenu<TriggerLabel: View>: View, Equatable {
 
 // MARK: - Phone Bottom Sheet Fallback (`OptionsActionSheetView`)
 
+/// The option chosen in a phone sheet, kept until the sheet is gone. Closing without choosing leaves it empty.
+@MainActor
+final class OptionsSheetSelection {
+    private var chosenID: String?
+    private var hasChosen = false
+
+    /// Keeps the first choice. Returns false for taps that land while the sheet closes.
+    func choose(_ id: String) -> Bool {
+        guard !hasChosen else { return false }
+        hasChosen = true
+        chosenID = id
+        return true
+    }
+
+    func take() -> String? {
+        defer { chosenID = nil }
+        return chosenID
+    }
+}
+
 /// Phone bottom-sheet fallback rendering any [`OptionsMenuModel`] inside a `BayaanModalSheet`.
 public struct OptionsActionSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     public let model: OptionsMenuModel
+
+    @State private var selection = OptionsSheetSelection()
 
     public init(model: OptionsMenuModel) {
         self.model = model
@@ -424,6 +461,27 @@ public struct OptionsActionSheetView: View {
                 }
             }
         }
+        .onDisappear { runSelection() }
+    }
+
+    private func choose(_ entry: OptionsMenuEntry) {
+        guard selection.choose(entry.id) else { return }
+        // A presenter with its own `onDismiss` acts on the choice there, so it must hear it before then.
+        let presenterWaitsForDismissal = sheetCoordinator?.activeSheet?.onDismiss != nil
+        dismiss()
+        if presenterWaitsForDismissal, let id = selection.take() {
+            model.onSelect(id)
+        }
+    }
+
+    /// Runs the chosen option once the sheet is off screen. Many options open a dialog or another
+    /// sheet, which UIKit refuses to present while this one is still closing.
+    private func runSelection() {
+        guard let id = selection.take() else { return }
+        let model = model
+        DispatchQueue.main.async {
+            model.onSelect(id)
+        }
     }
 
     private var sectionsStack: some View {
@@ -451,8 +509,7 @@ public struct OptionsActionSheetView: View {
         return VStack(spacing: 0) {
             Button {
                 guard !entry.isDisabled else { return }
-                dismiss()
-                model.onSelect(entry.id)
+                choose(entry)
             } label: {
                 HStack(spacing: BayaanScale.ms(12)) {
                     if let symbol = entry.systemImage {
@@ -466,7 +523,8 @@ public struct OptionsActionSheetView: View {
                         Text(entry.title)
                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                             .foregroundStyle(fg)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if let subtitle = entry.subtitle, !subtitle.isEmpty {
                             Text(subtitle)
@@ -651,8 +709,8 @@ public struct PlayerOptionsPayload {
             )
         }
 
-        // 4. Share
-        if onShare != nil, surah != nil || track != nil {
+        // 4. Share. The link names a reciter and a rewayah, which an upload may not have.
+        if onShare != nil, surah != nil, !(reciterId ?? "").isEmpty, !(rewayatId ?? "").isEmpty {
             primaryEntries.append(
                 OptionsMenuEntry(
                     id: "share",
@@ -789,6 +847,8 @@ public struct PlayerOptionsMenu<TriggerLabel: View>: View {
                 ar: "خيارات إضافية"
             ),
             accessibilityIdentifier: accessibilityIdentifierText,
+            // The title follows the playing track, and a change would disturb an open menu.
+            showsNativeTitle: false,
             onPhoneFallback: onPhoneOpenSheet,
             label: label
         )

@@ -654,3 +654,33 @@ fn bare_mushaf_link_opens_the_reader() -> TestResult {
     assert!(parse_deep_link("bayaan://mushaf?theme=dark").is_err());
     Ok(())
 }
+
+#[test]
+fn a_bad_optional_parameter_does_not_stop_a_link() {
+    for (link, plain) in [
+        ("bayaan://quran/2?ayah=300", "bayaan://quran/2"),
+        ("bayaan://quran/2/255?theme=sepia", "bayaan://quran/2/255"),
+        (
+            "bayaan://quran/2/255?rewayah=nope&word=0",
+            "bayaan://quran/2/255",
+        ),
+        ("bayaan://mushaf/42?theme=sepia", "bayaan://mushaf/42"),
+        (
+            "bayaan://reciter/mishary/18?t=-5",
+            "bayaan://reciter/mishary/18",
+        ),
+        (
+            "bayaan://reciter/mishary/18?t=90s",
+            "bayaan://reciter/mishary/18?t=90",
+        ),
+    ] {
+        let opened = parse_deep_link(link).unwrap_or_else(|e| panic!("{link}: {e}"));
+        assert_eq!(
+            opened.route,
+            parse_deep_link(plain).expect("plain").route,
+            "{link}"
+        );
+    }
+    // The place itself is still checked.
+    assert!(parse_deep_link("bayaan://quran/2/300?theme=dark").is_err());
+}

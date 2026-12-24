@@ -1726,7 +1726,7 @@ fn parse_mushaf_route(
     segments: &[String],
     query: &BTreeMap<String, String>,
 ) -> BayaanResult<(DeepLinkRoute, DeepLinkPatternKind)> {
-    let theme = parse_theme_hint(query.get("theme").map(String::as_str))?;
+    let theme = parse_theme_hint(query.get("theme").map(String::as_str));
     match segments.len() {
         2 => {
             let page = parse_strict_u16(&segments[1], "page")?;
@@ -1774,10 +1774,7 @@ fn parse_mushaf_route(
                 }
                 None => None,
             };
-            let rewayah = match query.get("rewayah") {
-                Some(raw) => Some(parse_rewayah(raw)?),
-                None => None,
-            };
+            let rewayah = query.get("rewayah").and_then(|raw| parse_rewayah(raw).ok());
             if !query.is_empty() && page.is_none() && surah.is_none() && anchor.is_none() {
                 return Err(BayaanError::InvalidArgument {
                     message: "mushaf query deep link requires page, surah, or anchor".to_owned(),
@@ -1805,11 +1802,8 @@ fn parse_quran_route(
     segments: &[String],
     query: &BTreeMap<String, String>,
 ) -> BayaanResult<(DeepLinkRoute, DeepLinkPatternKind)> {
-    let theme = parse_theme_hint(query.get("theme").map(String::as_str))?;
-    let rewayah = match query.get("rewayah") {
-        Some(raw) => Some(parse_rewayah(raw)?),
-        None => None,
-    };
+    let theme = parse_theme_hint(query.get("theme").map(String::as_str));
+    let rewayah = query.get("rewayah").and_then(|raw| parse_rewayah(raw).ok());
 
     match segments.len() {
         2 => {
@@ -1817,14 +1811,9 @@ fn parse_quran_route(
             validate_surah_id(surah)?;
             // Custom scheme & widget links use `?ayah=N`; universal links (`surahShareUrl`) use `?v=N`.
             let ayah_raw = query.get("ayah").or_else(|| query.get("v"));
-            let ayah = match ayah_raw {
-                Some(raw) => {
-                    let a = parse_strict_u16(raw, "ayah")?;
-                    validate_ayah_for_surah(surah, a)?;
-                    Some(a)
-                }
-                None => None,
-            };
+            let ayah = ayah_raw
+                .and_then(|raw| parse_strict_u16(raw, "ayah").ok())
+                .filter(|a| validate_ayah_for_surah(surah, *a).is_ok());
             Ok((
                 DeepLinkRoute::QuranSurah {
                     surah,
@@ -1840,18 +1829,10 @@ fn parse_quran_route(
             validate_surah_id(surah)?;
             let ayah = parse_strict_u16(&segments[2], "ayah")?;
             validate_ayah_for_surah(surah, ayah)?;
-            let word = match query.get("word") {
-                Some(raw) => {
-                    let w = parse_strict_u16(raw, "word")?;
-                    if w == 0 {
-                        return Err(BayaanError::InvalidArgument {
-                            message: "word position must be >= 1".to_owned(),
-                        });
-                    }
-                    Some(w)
-                }
-                None => None,
-            };
+            let word = query
+                .get("word")
+                .and_then(|raw| parse_strict_u16(raw, "word").ok())
+                .filter(|w| *w > 0);
             Ok((
                 DeepLinkRoute::QuranVerse {
                     surah,
@@ -1894,22 +1875,7 @@ fn parse_reciter_route(
                 }
                 None => None,
             };
-            let start_seconds = match query.get("t") {
-                Some(raw) => {
-                    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
-                        return Err(BayaanError::InvalidArgument {
-                            message: format!("invalid timestamp t='{raw}'"),
-                        });
-                    }
-                    let sec = raw
-                        .parse::<u32>()
-                        .map_err(|_| BayaanError::InvalidArgument {
-                            message: format!("timestamp t='{raw}' out of range"),
-                        })?;
-                    (sec > 0).then_some(sec)
-                }
-                None => None,
-            };
+            let start_seconds = query.get("t").and_then(|raw| parse_start_seconds(raw));
             Ok((
                 DeepLinkRoute::ReciterRecitation {
                     slug,
@@ -2333,15 +2299,21 @@ fn parse_query_params(raw_query: Option<&str>) -> BayaanResult<BTreeMap<String, 
     Ok(map)
 }
 
-fn parse_theme_hint(raw: Option<&str>) -> BayaanResult<Option<DeepLinkThemeHint>> {
+/// The theme of a link. Like every optional parameter, an unknown value is ignored, as RN does: it
+/// must not stop the link from opening.
+fn parse_theme_hint(raw: Option<&str>) -> Option<DeepLinkThemeHint> {
     match raw {
-        None | Some("") => Ok(None),
-        Some("light") => Ok(Some(DeepLinkThemeHint::Light)),
-        Some("dark") => Ok(Some(DeepLinkThemeHint::Dark)),
-        Some(other) => Err(BayaanError::InvalidArgument {
-            message: format!("invalid theme hint '{other}': expected 'light' or 'dark'"),
-        }),
+        Some("light") => Some(DeepLinkThemeHint::Light),
+        Some("dark") => Some(DeepLinkThemeHint::Dark),
+        _ => None,
     }
+}
+
+/// Seconds of a `t` parameter, read as RN's `parseInt(t, 10)`: leading digits count (`90s`), and
+/// anything else starts from the beginning.
+fn parse_start_seconds(raw: &str) -> Option<u32> {
+    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
+    raw[..digits].parse().ok().filter(|seconds| *seconds > 0)
 }
 
 fn parse_strict_u16(raw: &str, field: &str) -> BayaanResult<u16> {

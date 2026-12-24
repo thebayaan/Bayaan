@@ -88,7 +88,7 @@ class TestBayaanRepository private constructor(
         val clamped = pageNumber.coerceIn(1, TOTAL_MUSHAF_PAGES)
         val surah = RustQuranMetadata.surahs.lastOrNull { it.startPage <= clamped }
             ?: RustQuranMetadata.surahs.first()
-        val juz = RustQuranMetadata.juzForPage(clamped, script)
+        val juz = RustQuranMetadata.juzForPage(clamped)
         val verseKey = VerseKey(surah.id, 1)
         val words = fixtureWordsFor(verseKey, clamped, lineNumber = 3)
         val lines = buildList {

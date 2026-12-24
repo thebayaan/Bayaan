@@ -11,6 +11,8 @@ import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.core.ffi.FfiAllahNameSpan
 import com.bayaan.core.ffi.FfiAmbientSoundId
+import com.bayaan.core.ffi.FfiAnnotatedHighlight
+import com.bayaan.core.ffi.FfiAnnotationBatchChanges
 import com.bayaan.core.ffi.FfiAppSettingsPatch
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
 import com.bayaan.core.ffi.FfiAssetLoadReport
@@ -23,12 +25,14 @@ import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiDhikrEntry
+import com.bayaan.core.ffi.FfiDivisionMarkerKind
 import com.bayaan.core.ffi.FfiDownloadPackKind
 import com.bayaan.core.ffi.FfiDownloadStatus
 import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiEntryAyahRange
 import com.bayaan.core.ffi.FfiFavoriteSurah
+import com.bayaan.core.ffi.FfiFlatBookmark
 import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.ffi.FfiIrabBookPassages
 import com.bayaan.core.ffi.FfiLanguageConfig
@@ -37,6 +41,7 @@ import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiLocalTimestampsStatus
 import com.bayaan.core.ffi.FfiMappedAyahTiming
 import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.ffi.FfiMultiVerseNote
 import com.bayaan.core.ffi.FfiMushafPlaybackRequest
 import com.bayaan.core.ffi.FfiMushafSessionState
 import com.bayaan.core.ffi.FfiMushafTapHit
@@ -54,6 +59,8 @@ import com.bayaan.core.ffi.FfiQcfTypefaceInsertResult
 import com.bayaan.core.ffi.FfiQcfWordHit
 import com.bayaan.core.ffi.FfiQuranRoot
 import com.bayaan.core.ffi.FfiRawAyahTiming
+import com.bayaan.core.ffi.FfiReadingAidsPatch
+import com.bayaan.core.ffi.FfiReadingAidsSettings
 import com.bayaan.core.ffi.FfiReadingPageProjection
 import com.bayaan.core.ffi.FfiReadingProgress
 import com.bayaan.core.ffi.FfiRemoteCapabilities
@@ -381,26 +388,20 @@ class UniFfiBayaanNativeEngine(
         } else {
             TOTAL_MUSHAF_PAGES
         }
-        var lo = juzStart
-        var hi = upperBound
-        var found = ((juzStart + upperBound) / 2).coerceIn(1, TOTAL_MUSHAF_PAGES)
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            val hizbAtMid = getPageDecorations(
+        // The page that carries the hizb's marker; a page's own hizb number is that of its first verse.
+        for (page in juzStart..upperBound) {
+            val decorations = getPageDecorations(
                 script = script,
                 rewayah = RewayahId.HAFS,
-                pageNumber = mid,
+                pageNumber = page,
                 numbering = NumberingSystem.LATN,
-            )?.hizbNumber?.toInt()
-            if (hizbAtMid == null) break
-            if (hizbAtMid >= hizb) {
-                found = mid
-                hi = mid - 1
-            } else {
-                lo = mid + 1
+            ) ?: break
+            val startsHere = decorations.divisionMarkers.any {
+                it.kind == FfiDivisionMarkerKind.HIZB && it.hizbNumber.toInt() == hizb
             }
+            if (startsHere) return page
         }
-        return found.coerceIn(1, TOTAL_MUSHAF_PAGES)
+        return ((juzStart + upperBound) / 2).coerceIn(1, TOTAL_MUSHAF_PAGES)
     }
 
     // ── Mushaf Layout, Shaping, QCF V4, Overlays & Hit-Testing ────────────────
@@ -947,12 +948,18 @@ class UniFfiBayaanNativeEngine(
     // ── Content Engine: Translations, Tafaseer, Adhkar & 224+ Reciters ────────
 
     override fun getAvailableTranslations(): List<TranslationEdition> =
-        runCatching { engine.listTranslationCatalog(null).map { it.toAppModel() } }
-            .getOrDefault(emptyList())
+        runCatching {
+            engine.listTranslationCatalog(null)
+                .filter { it.installState != FfiEditionInstallState.AVAILABLE }
+                .map { it.toAppModel() }
+        }.getOrDefault(emptyList())
 
     override fun getAvailableTafaseer(): List<TafseerEdition> =
-        runCatching { engine.listTafseerCatalog(null).map { it.toAppModel() } }
-            .getOrDefault(emptyList())
+        runCatching {
+            engine.listTafseerCatalog(null)
+                .filter { it.installState != FfiEditionInstallState.AVAILABLE }
+                .map { it.toAppModel() }
+        }.getOrDefault(emptyList())
 
     override fun listInstalledEditionIds(): Set<String> {
         val out = linkedSetOf<String>()
@@ -1058,34 +1065,13 @@ class UniFfiBayaanNativeEngine(
             )
         }.getOrNull()
 
-    override fun buildSurahAudioUrlFromServer(
-        serverUrl: String,
-        rewayatId: String,
-        surahId: Int,
-    ): String? = runCatching {
-        engine.buildSurahAudioUrlFromServer(
-            serverUrl = serverUrl,
-            rewayatId = rewayatId,
-            surah = surahId.coerceIn(1, TOTAL_SURAHS).toUShort(),
-        )
-    }.getOrNull()
-
     override fun resolveLocalSurahPath(
         reciterId: String,
         rewayatId: String?,
         surahId: Int,
         documentsDir: File,
-    ): String? = runCatching {
-        val plan = engine.downloadPlanSurah(
-            reciterId = reciterId,
-            rewayatId = rewayatId,
-            surah = surahId.coerceIn(1, TOTAL_SURAHS).toUShort(),
-            docsDir = documentsDir.absolutePath,
-        )
-        plan.specs.firstOrNull()?.finalPath?.let { path ->
-            File(path).takeIf { it.isFile && it.length() > 0L }?.absolutePath
-        }
-    }.getOrNull()
+    ): String? =
+        findDownloadedSurahFile(engine, documentsDir, reciterId, rewayatId, surahId)?.absolutePath
 
     override fun getDownloadedTracks(): List<AudioTrack> = runCatching {
         engine.listDownloadPacks(FfiDownloadPackKind.AUDIO_SURAH, FfiDownloadStatus.COMPLETED)
@@ -1810,6 +1796,21 @@ class UniFfiBayaanNativeEngine(
         }.onFailure { err -> Log.w(TAG, "updateListeningPosition failed for $reciterId:$surahNumber", err) }
     }
 
+    override fun updateUploadListeningPosition(uploadId: String, positionMs: Long, durationMs: Long) {
+        runCatching {
+            val entry = engine.listListeningHistory(UPLOAD_HISTORY_LOOKUP_LIMIT)
+                .firstOrNull { it.isUserUpload && it.userRecitationId == uploadId }
+                ?: return
+            engine.recordListeningHistory(
+                entry.copy(
+                    positionMs = positionMs.coerceAtLeast(0L).toULong(),
+                    durationMs = durationMs.coerceAtLeast(0L).toULong(),
+                ),
+                incrementPlays = false,
+            )
+        }.onFailure { err -> Log.w(TAG, "updateUploadListeningPosition failed for $uploadId", err) }
+    }
+
     override fun listFavoriteSurahs(): List<FfiFavoriteSurah> =
         runCatching { engine.listFavoriteSurahs() }.getOrDefault(emptyList())
 
@@ -1834,16 +1835,50 @@ class UniFfiBayaanNativeEngine(
             .onFailure { err -> Log.w(TAG, "UserDb listBookmarks failed", err) }
             .getOrDefault(emptyList())
 
-    override fun addBookmark(bookmark: Bookmark): Boolean =
+    override fun hasBookmark(anchor: String): Boolean =
+        runCatching { engine.listFlatBookmarks().any { it.verseKey == anchor } }
+            .onFailure { err -> Log.w(TAG, "UserDb hasBookmark failed for $anchor", err) }
+            .getOrDefault(false)
+
+    override fun addBookmark(bookmark: Bookmark, rewayah: RewayahId, anchor: String?): Boolean =
         runCatching {
-            engine.addBookmark(bookmark.toFfi())
-            true
+            engine.addFlatBookmark(
+                FfiFlatBookmark(
+                    id = bookmark.id,
+                    verseKey = anchor ?: bookmark.verseKey.asKeyString(),
+                    surahNumber = bookmark.verseKey.surah.toUShort(),
+                    ayahNumber = bookmark.verseKey.ayah.toUShort(),
+                    pageNumber = bookmark.pageNumber?.coerceIn(1, TOTAL_MUSHAF_PAGES)?.toUShort(),
+                    label = bookmark.label,
+                    rewayahId = rewayah.toFfi(),
+                    createdAtMs = bookmark.createdAtMs,
+                    updatedAtMs = bookmark.updatedAtMs,
+                ),
+            )
         }.onFailure { err ->
             Log.w(TAG, "UserDb addBookmark failed for ${bookmark.verseKey}", err)
         }.getOrDefault(false)
 
-    override fun removeBookmark(verseKey: VerseKey): Boolean =
-        runCatching { engine.removeBookmark(verseKey.toFfi()) }
+    override fun removeBookmark(verseKey: VerseKey, anchor: String?): Boolean =
+        runCatching {
+            val anchors = engine.listFlatBookmarks()
+                .filter {
+                    it.surahNumber.toInt() == verseKey.surah && it.ayahNumber.toInt() == verseKey.ayah
+                }
+                .map { it.verseKey }
+                .filter { anchor == null || it == anchor }
+            if (anchors.isEmpty()) return@runCatching false
+            engine.applyAnnotationChanges(
+                FfiAnnotationBatchChanges(
+                    removeBookmarks = anchors,
+                    addBookmarks = emptyList(),
+                    removeHighlights = emptyList(),
+                    upsertHighlights = emptyList(),
+                ),
+                System.currentTimeMillis(),
+            )
+            true
+        }
             .onFailure { err -> Log.w(TAG, "UserDb removeBookmark failed for $verseKey", err) }
             .getOrDefault(false)
 
@@ -1852,13 +1887,37 @@ class UniFfiBayaanNativeEngine(
             .onFailure { err -> Log.w(TAG, "UserDb listNotes failed", err) }
             .getOrDefault(emptyList())
 
-    override fun upsertNote(note: VerseNote): Boolean =
+    override fun addNote(
+        note: VerseNote,
+        verseKeys: List<VerseKey>,
+        rewayah: RewayahId,
+        anchors: List<String>?,
+    ): Boolean =
         runCatching {
-            engine.upsertNote(note.toFfi())
+            val keys = anchors?.takeIf { it.isNotEmpty() } ?: verseKeys.map { it.asKeyString() }
+            engine.addMultiVerseNote(
+                FfiMultiVerseNote(
+                    id = note.id,
+                    verseKey = keys.firstOrNull() ?: note.verseKey.asKeyString(),
+                    surahNumber = note.verseKey.surah.toUShort(),
+                    ayahNumber = note.verseKey.ayah.toUShort(),
+                    content = note.body,
+                    verseKeys = keys.takeIf { it.size > 1 }.orEmpty(),
+                    tags = note.tags,
+                    rewayahId = rewayah.toFfi(),
+                    createdAtMs = note.createdAtMs,
+                    updatedAtMs = note.updatedAtMs,
+                ),
+            )
             true
         }.onFailure { err ->
-            Log.w(TAG, "UserDb upsertNote failed for ${note.id}", err)
+            Log.w(TAG, "UserDb addNote failed for ${note.id}", err)
         }.getOrDefault(false)
+
+    override fun updateNote(id: String, body: String, updatedAtMs: Long): Boolean =
+        runCatching { engine.updateNoteContent(id, body, updatedAtMs) }
+            .onFailure { err -> Log.w(TAG, "UserDb updateNote failed for $id", err) }
+            .getOrDefault(false)
 
     override fun getNote(id: String): VerseNote? =
         runCatching { engine.getNote(id)?.toAppModel() }
@@ -1883,16 +1942,49 @@ class UniFfiBayaanNativeEngine(
         Log.w(TAG, "UserDb listAllHighlights failed", err)
     }.getOrDefault(emptyList())
 
-    override fun upsertHighlight(highlight: VerseHighlight, pageNumber: Int?): Boolean =
+    override fun upsertHighlight(
+        highlight: VerseHighlight,
+        rewayah: RewayahId,
+        anchor: String?,
+    ): VerseHighlight? =
         runCatching {
-            engine.upsertHighlight(
-                highlight.toFfi(),
-                pageNumber?.coerceIn(1, TOTAL_MUSHAF_PAGES)?.toUShort(),
+            val color = highlight.colorHex.toFfiHighlightColorOrNull()
+            if (color == null || highlight.wordFrom != null || highlight.wordTo != null) {
+                engine.upsertHighlight(highlight.toFfi(), null)
+                return@runCatching highlight
+            }
+            val saved = engine.upsertAnnotatedHighlight(
+                FfiAnnotatedHighlight(
+                    id = highlight.id,
+                    verseKey = anchor ?: highlight.verseKey.asKeyString(),
+                    surahNumber = highlight.verseKey.surah.toUShort(),
+                    ayahNumber = highlight.verseKey.ayah.toUShort(),
+                    color = color,
+                    pageNumber = null,
+                    rewayahId = rewayah.toFfi(),
+                    createdAtMs = highlight.createdAtMs,
+                    updatedAtMs = highlight.updatedAtMs,
+                ),
             )
-            true
+            // One verse has one colour here, but earlier versions could store a second highlight for
+            // it, or one on a part of it (`S:A:W`), which would still be painted.
+            val verse = highlight.verseKey.toFfi()
+            val isPartOfVerse = anchor != null && anchor != highlight.verseKey.asKeyString()
+            if (!isPartOfVerse) {
+                engine.highlightsForSurah(verse.surah)
+                    .filter {
+                        it.verseKey == verse && it.id != saved.id && it.wordFrom == null && it.wordTo == null
+                    }
+                    .forEach { engine.deleteHighlight(it.id) }
+            }
+            highlight.copy(
+                id = saved.id,
+                createdAtMs = saved.createdAtMs,
+                updatedAtMs = saved.updatedAtMs,
+            )
         }.onFailure { err ->
             Log.w(TAG, "UserDb upsertHighlight failed for ${highlight.id}", err)
-        }.getOrDefault(false)
+        }.getOrNull()
 
     override fun highlightsForSurah(surah: Int): List<VerseHighlight> =
         runCatching {
@@ -1906,7 +1998,7 @@ class UniFfiBayaanNativeEngine(
             .onFailure { err -> Log.w(TAG, "UserDb deleteHighlight failed for $id", err) }
             .getOrDefault(false)
 
-    override fun saveLastReadPage(pageNumber: Int, rewayah: RewayahId): Boolean =
+    override fun saveLastReadPage(pageNumber: Int, rewayah: RewayahId, surahId: Int?): Boolean =
         runCatching {
             val clampedPage = pageNumber.coerceIn(1, TOTAL_MUSHAF_PAGES).toUShort()
             val existing = engine.getReadingProgress(DEFAULT_PROGRESS_ID)
@@ -1914,11 +2006,13 @@ class UniFfiBayaanNativeEngine(
                 .distinct()
                 .sorted()
             val now = System.currentTimeMillis()
+            val openedSurah = surahId?.takeIf { it in 1..TOTAL_SURAHS }?.let { VerseKey(it, 1).toFfi() }
             engine.saveReadingProgress(
                 FfiReadingProgress(
                     id = DEFAULT_PROGRESS_ID,
                     lastPage = clampedPage,
-                    lastVerseKey = existing?.lastVerseKey,
+                    lastVerseKey = openedSurah
+                        ?: existing?.takeIf { it.lastPage == clampedPage }?.lastVerseKey,
                     rewayah = rewayah.toFfi(),
                     scrollOffset = existing?.scrollOffset ?: 0.0,
                     pagesRead = pagesRead,
@@ -1933,7 +2027,8 @@ class UniFfiBayaanNativeEngine(
                     rewayah = rewayah.toFfi(),
                     page = clampedPage,
                     viewMode = session?.viewMode ?: "mushaf",
-                    lastVerseKey = session?.lastVerseKey,
+                    lastVerseKey = openedSurah
+                        ?: session?.takeIf { it.page == clampedPage }?.lastVerseKey,
                     updatedAtMs = now,
                 ),
             )
@@ -1955,6 +2050,14 @@ class UniFfiBayaanNativeEngine(
     override fun setPreference(key: String, value: String, updatedAtMs: Long) {
         runCatching { engine.setPreference(key, value, updatedAtMs) }
     }
+
+    override fun getReadingAids(language: LanguageCode): FfiReadingAidsSettings =
+        engine.getReadingAidsForLanguage(language.toFfi())
+
+    override fun updateReadingAids(
+        language: LanguageCode,
+        patch: FfiReadingAidsPatch,
+    ): FfiReadingAidsSettings = engine.updateReadingAidsForLanguage(language.toFfi(), patch)
 
     // ── Localization (bayaan-i18n) ────────────────────────────────────────────
 
@@ -2016,6 +2119,7 @@ class UniFfiBayaanNativeEngine(
     companion object {
         private const val TAG = "UniFfiBayaanEngine"
         private const val DEFAULT_PROGRESS_ID = "default"
+        private const val UPLOAD_HISTORY_LOOKUP_LIMIT = 200u
         const val BAYAAN_DATA_DIR: String = "bayaan_data"
         const val USER_DB_FILENAME: String = "bayaan_user.db"
 
@@ -2540,31 +2644,12 @@ internal fun AudioCommand.toFfiOrNull(): FfiPlayerCommand? = when (this) {
     else -> null
 }
 
-private fun Bookmark.toFfi(): FfiBookmark = FfiBookmark(
-    id = id,
-    verseKey = verseKey.toFfi(),
-    pageNumber = pageNumber?.coerceIn(1, TOTAL_MUSHAF_PAGES)?.toUShort(),
-    folderId = folderId,
-    label = label,
-    createdAtMs = createdAtMs,
-    updatedAtMs = updatedAtMs,
-)
-
 private fun FfiBookmark.toAppModel(): Bookmark = Bookmark(
     id = id,
     verseKey = verseKey.toAppModel(),
     pageNumber = pageNumber?.toInt(),
     folderId = folderId,
     label = label,
-    createdAtMs = createdAtMs,
-    updatedAtMs = updatedAtMs,
-)
-
-private fun VerseNote.toFfi(): FfiVerseNote = FfiVerseNote(
-    id = id,
-    verseKey = verseKey.toFfi(),
-    body = body,
-    tags = tags,
     createdAtMs = createdAtMs,
     updatedAtMs = updatedAtMs,
 )
@@ -2577,6 +2662,15 @@ private fun FfiVerseNote.toAppModel(): VerseNote = VerseNote(
     createdAtMs = createdAtMs,
     updatedAtMs = updatedAtMs,
 )
+
+private fun String.toFfiHighlightColorOrNull(): FfiHighlightColor? = when (uppercase()) {
+    "#FFF3B0" -> FfiHighlightColor.YELLOW
+    "#B8F0C0" -> FfiHighlightColor.GREEN
+    "#B0D4FF" -> FfiHighlightColor.BLUE
+    "#FFD4B0" -> FfiHighlightColor.ORANGE
+    "#D4B0FF" -> FfiHighlightColor.PURPLE
+    else -> null
+}
 
 private fun VerseHighlight.toFfi(): FfiVerseHighlight = FfiVerseHighlight(
     id = id,
@@ -2684,6 +2778,8 @@ private fun FfiCatalogRewayahStream.toAppModel(): ReciterRewayah = ReciterRewaya
     serverUrl = serverUrl,
     surahTotal = surahTotal.toInt(),
     surahList = surahList.map { it.toInt() },
+    hasTimestamps = hasTimestamps,
+    timestampsSurahList = timestampsSurahList.map { it.toInt() },
 )
 
 private fun FfiCatalogReciter.toAppModel(): Reciter = Reciter(

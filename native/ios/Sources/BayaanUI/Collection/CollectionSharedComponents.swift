@@ -325,6 +325,24 @@ public func collectionRecitationStyleDisplayName(
     )
 }
 
+// @ai-start
+/// "Hafs • Murattal": the line under the reciter in `CollectionTrackRow` (`TrackItem.tsx` `renderRewayatBadge`).
+public func collectionRewayatRowLabel(
+    _ stream: CatalogRewayatStream,
+    engine: any BayaanEngineProtocol,
+    language: LanguageCode
+) -> String {
+    let rewayah = collectionRewayahEntryDisplayName(
+        slug: stream.slug,
+        rawFallback: stream.displayName,
+        engine: engine,
+        language: language
+    )
+    let style = collectionRecitationStyleDisplayName(stream.rawStyle, engine: engine, language: language)
+    return style.isEmpty ? rewayah : "\(rewayah) • \(style)"
+}
+// @ai-end
+
 public func collectionFormatStorageBytes(
     _ bytes: UInt64,
     engine: any BayaanEngineProtocol,
@@ -370,6 +388,7 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
     public let onPhoneOptionsFallback: (() -> Void)?
     public let onPlayAll: (() -> Void)?
     public let onShuffle: (() -> Void)?
+    /// Disables Play and Shuffle only: an empty playlist can still be renamed or deleted.
     public let actionsDisabled: Bool
     public let heroGlyph: () -> HeroGlyph
 
@@ -442,8 +461,6 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
                                     in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                                 )
                         }
-                        .disabled(actionsDisabled)
-                        .opacity(actionsDisabled ? 0.4 : 1.0)
                     }
 
                     if let onPlayAll {
@@ -646,247 +663,6 @@ private struct CollectionEmptySafeAreaModifier: ViewModifier {
     }
 }
 
-// MARK: - Bundled `surahInfo.json` Essay Loader (`data/surahInfo.json`)
-
-private final class CollectionSurahInfoCatalog: @unchecked Sendable {
-    struct Entry: Decodable {
-        let surahNumber: UInt16
-        let surahName: String
-        let text: String
-        let shortText: String?
-
-        enum CodingKeys: String, CodingKey {
-            case surahNumber = "surah_number"
-            case surahName = "surah_name"
-            case text
-            case shortText = "short_text"
-        }
-    }
-
-    static let shared = CollectionSurahInfoCatalog()
-
-    private let lock = NSLock()
-    private var loaded = false
-    private var entriesById: [UInt16: Entry] = [:]
-
-    func entry(for surahId: UInt16) -> Entry? {
-        lock.lock()
-        let alreadyLoaded = loaded
-        lock.unlock()
-        if !alreadyLoaded {
-            loadFromDisk()
-        }
-        lock.lock()
-        defer { lock.unlock() }
-        return entriesById[surahId]
-    }
-
-    private func loadFromDisk() {
-        let fm = FileManager.default
-        var candidates: [URL] = []
-        if let bundleRes = Bundle.main.resourceURL {
-            candidates.append(bundleRes.appendingPathComponent("bayaan_data/data/surahInfo.json"))
-            candidates.append(bundleRes.appendingPathComponent("surahInfo.json"))
-        }
-        if let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            candidates.append(appSupport.appendingPathComponent("Bayaan/bayaan_data/data/surahInfo.json"))
-        }
-        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
-        candidates.append(cwd.appendingPathComponent("assets-linked/catalogs/surahInfo.json"))
-        candidates.append(cwd.appendingPathComponent("ios/BayaanApp/Resources/bayaan_data/data/surahInfo.json"))
-
-        var parsed: [UInt16: Entry] = [:]
-        for url in candidates where fm.fileExists(atPath: url.path) {
-            if let data = try? Data(contentsOf: url),
-               let rawMap = try? JSONDecoder().decode([String: Entry].self, from: data)
-            {
-                for (k, v) in rawMap {
-                    if let num = UInt16(k) {
-                        parsed[num] = v
-                    } else {
-                        parsed[v.surahNumber] = v
-                    }
-                }
-                break
-            }
-        }
-
-        lock.lock()
-        if !loaded {
-            entriesById = parsed
-            loaded = true
-        }
-        lock.unlock()
-    }
-
-    static func parseEssayBlocks(html: String) -> [TafseerTextBlock] {
-        let withListMarkers = html
-            .replacingOccurrences(of: "<li[^>]*>", with: "\n• ", options: .regularExpression)
-            .replacingOccurrences(of: "</li>", with: "\n", options: .caseInsensitive)
-            .replacingOccurrences(of: "</p>", with: "\n", options: .caseInsensitive)
-            .replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression)
-        return TafseerTextFormatter.parseBlocks(withListMarkers)
-    }
-}
-
-// MARK: - Learn About Surah Info Sheet (`SurahInfoModal` Parity across Collection Track Menus)
-
-public struct CollectionSurahInfoSheetView: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-    @Environment(\.dismiss) private var dismiss
-
-    public let surah: SurahMeta
-    public let onOpenInMushaf: ((VerseKey) -> Void)?
-
-    public init(surah: SurahMeta, onOpenInMushaf: ((VerseKey) -> Void)? = nil) {
-        self.surah = surah
-        self.onOpenInMushaf = onOpenInMushaf
-    }
-
-    private var essayBlocks: [TafseerTextBlock] {
-        guard let entry = CollectionSurahInfoCatalog.shared.entry(for: surah.id),
-              !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-            return []
-        }
-        return CollectionSurahInfoCatalog.parseEssayBlocks(html: entry.text)
-    }
-
-    public var body: some View {
-        let blocks = essayBlocks
-        BayaanActionSheetContainer(
-            backgroundColor: theme.background,
-            textColor: theme.text,
-            showDragIndicator: true,
-            showHairlineBorder: true,
-            fixedHeightFraction: blocks.isEmpty ? 0.56 : 0.78
-        ) {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: BayaanScale.ms(16)) {
-                    HStack {
-                        Text("\(surah.id). \(language == .ar ? surah.nameArabic : surah.name)")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
-                            .foregroundStyle(theme.text)
-                        Spacer()
-                        Button {
-                            dismiss()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: BayaanScale.ms(13), weight: .semibold))
-                                .foregroundStyle(theme.textSecondary)
-                                .frame(width: BayaanScale.ms(30), height: BayaanScale.ms(30))
-                                .background(theme.text.opacity(0.08), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    HStack(spacing: BayaanScale.ms(10)) {
-                        statCard(title: language == .ar ? "الآيات" : "Verses", value: "\(surah.versesCount)")
-                        statCard(
-                            title: language == .ar ? "النزول" : "Revelation",
-                            value: surah.revelationPlace == .makkah
-                                ? (language == .ar ? "مكية" : "Makkan")
-                                : (language == .ar ? "مدنية" : "Madinan")
-                        )
-                        statCard(
-                            title: language == .ar ? "الترتيب" : "Order",
-                            value: "#\(surah.revelationOrder)"
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                        Text(surah.nameArabic)
-                            .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(28)))
-                            .foregroundStyle(theme.text)
-                            .frame(maxWidth: .infinity, alignment: .center)
-
-                        if language != .ar && !surah.translatedNameEnglish.isEmpty {
-                            Text(surah.translatedNameEnglish)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                .foregroundStyle(theme.textSecondary)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.bottom, BayaanScale.ms(4))
-                        }
-
-                        if blocks.isEmpty {
-                            Text(
-                                language == .ar
-                                    ? "سورة \(surah.nameArabic) هي السورة رقم \(surah.id) في القرآن الكريم، وتبدأ في الصفحة \(surah.startPage) من المصحف في الجزء \(surah.juzStart)، وعدد آياتها \(surah.versesCount) آية."
-                                    : "\(surah.name) (\(surah.translatedNameEnglish)) is Surah \(surah.id) of the Noble Quran, beginning on Mushaf page \(surah.startPage) in Juz \(surah.juzStart) and spanning \(surah.versesCount) verses."
-                            )
-                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
-                                .foregroundStyle(theme.text)
-                                .lineSpacing(4)
-                        } else {
-                            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                                switch block {
-                                case let .heading(headingText):
-                                    Text(headingText)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
-                                        .foregroundStyle(theme.text)
-                                        .padding(.top, BayaanScale.ms(6))
-                                case let .quranQuote(quoteText):
-                                    Text(quoteText)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language).italic())
-                                        .foregroundStyle(theme.textSecondary)
-                                        .lineSpacing(5)
-                                        .padding(.leading, BayaanScale.ms(10))
-                                        .overlay(alignment: .leading) {
-                                            Rectangle()
-                                                .fill(theme.text.opacity(0.20))
-                                                .frame(width: 2)
-                                        }
-                                case let .paragraph(paragraphText):
-                                    Text(paragraphText)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
-                                        .foregroundStyle(theme.text)
-                                        .lineSpacing(5)
-                                }
-                            }
-                        }
-                    }
-                    .padding(BayaanScale.ms(16))
-                    .background(theme.text.opacity(0.05), in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous))
-
-                    if let onOpenInMushaf {
-                        Button {
-                            dismiss()
-                            onOpenInMushaf(VerseKey(surah: surah.id, ayah: 1))
-                        } label: {
-                            Text(language == .ar ? "قراءة في المصحف" : "Read \(surah.name) in Mushaf")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
-                                .foregroundStyle(theme.background)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: BayaanScale.ms(48))
-                                .background(theme.text, in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
-                        }
-                        .buttonStyle(BayaanPressScaleStyle())
-                        .accessibilityIdentifier("collection_surah_info_read_button")
-                    }
-                }
-                .padding(BayaanScale.ms(20))
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("collection_surah_info_sheet")
-    }
-
-    private func statCard(title: String, value: String) -> some View {
-        VStack(spacing: BayaanScale.ms(4)) {
-            Text(value)
-                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
-                .foregroundStyle(theme.text)
-            Text(title)
-                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
-                .foregroundStyle(theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, BayaanScale.ms(10))
-        .background(theme.text.opacity(0.05), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
-    }
-}
-
 // MARK: - Reciter Portrait Image (`components/ReciterImage.tsx` 1:1)
 
 public struct CollectionReciterImageView: View {
@@ -900,7 +676,8 @@ public struct CollectionReciterImageView: View {
     public let cornerRadius: CGFloat
     public let placeholderIconSize: CGFloat
 
-    @State private var decodedImage: BayaanPlatformImage?
+    /// Kept with its key, so a reused view never shows the previous reciter's portrait.
+    @State private var loadedPortrait: (key: String, image: BayaanPlatformImage)?
 
     public init(
         reciterId: String? = nil,
@@ -919,21 +696,27 @@ public struct CollectionReciterImageView: View {
         self.cornerRadius = cornerRadius
         self.placeholderIconSize = placeholderIconSize
         let px = max(120, Int(size * 3))
-        self._decodedImage = State(
-            initialValue: BayaanAssetResolver.shared.cachedReciterPortrait(
-                slug: slug,
-                id: reciterId,
-                name: name,
-                maxPixelSize: px
-            )
+        let key = Self.portraitKey(reciterId: reciterId, slug: slug, name: name, pixelSize: px)
+        let cached = BayaanAssetResolver.shared.cachedReciterPortrait(
+            slug: slug,
+            id: reciterId,
+            name: name,
+            maxPixelSize: px
         )
+        self._loadedPortrait = State(initialValue: cached.map { (key: key, image: $0) })
+    }
+
+    nonisolated static func portraitKey(reciterId: String?, slug: String?, name: String, pixelSize: Int) -> String {
+        "\(reciterId ?? "")|\(slug ?? "")|\(name)|\(pixelSize)"
     }
 
     public var body: some View {
         let px = max(120, Int(size * 3))
+        let key = Self.portraitKey(reciterId: reciterId, slug: slug, name: name, pixelSize: px)
+        let loadedImage = loadedPortrait?.key == key ? loadedPortrait?.image : nil
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
-            if let localImage = decodedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(
+            if let localImage = loadedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(
                 slug: slug,
                 id: reciterId,
                 name: name,
@@ -964,15 +747,16 @@ public struct CollectionReciterImageView: View {
         .frame(width: size, height: size)
         .background(theme.card)
         .clipShape(shape)
-        .task(id: "\(reciterId ?? "")|\(name)") {
-            if decodedImage == nil {
-                decodedImage = await BayaanAssetResolver.shared.loadReciterPortraitAsync(
-                    slug: slug,
-                    id: reciterId,
-                    name: name,
-                    maxPixelSize: px
-                )
-            }
+        .task(id: key) {
+            guard loadedPortrait?.key != key else { return }
+            let image = await BayaanAssetResolver.shared.loadReciterPortraitAsync(
+                slug: slug,
+                id: reciterId,
+                name: name,
+                maxPixelSize: px
+            )
+            guard !Task.isCancelled else { return }
+            loadedPortrait = image.map { (key: key, image: $0) }
         }
     }
 
@@ -988,11 +772,47 @@ public struct CollectionReciterImageView: View {
     }
 }
 
+// @ai-start
+// MARK: - Collection Window Width
+
+private struct CollectionWindowWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    /// Width of the app window, for iPad page margins; nil when no parent supplied it.
+    var collectionWindowWidth: CGFloat? {
+        get { self[CollectionWindowWidthKey.self] }
+        set { self[CollectionWindowWidthKey.self] = newValue }
+    }
+}
+
+/// Clears the long-press flag after each release, whether or not the button's action ran, and on the
+/// next touch, in case a cancelled press left it set.
+private struct CollectionTrackPlayButtonStyle: ButtonStyle {
+    @Binding var didLongPress: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                guard !isPressed else {
+                    didLongPress = false
+                    return
+                }
+                Task { @MainActor in didLongPress = false }
+            }
+    }
+}
+// @ai-end
+
 // MARK: - Production `TrackItem` Row (`components/TrackItem.tsx` 1:1)
 
 public struct CollectionTrackRow: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.collectionWindowWidth) private var windowWidth
 
     public let surahId: UInt16
     public let surahName: String
@@ -1002,11 +822,17 @@ public struct CollectionTrackRow: View {
     public let reciterImageUrl: String?
     public let rewayatLabel: String?
     public let isDownloaded: Bool
+    public let isDownloading: Bool
+    public let downloadProgress: Double
     public let isCurrentTrack: Bool
+    /// Whether the current track is playing or buffering; ignored for other rows.
+    public let isPlaying: Bool
     public let optionsMenuModel: OptionsMenuModel?
     public let onPhoneOptionsFallback: (() -> Void)?
     public let accessibilityId: String?
     public let onPress: () -> Void
+
+    @State private var didLongPress = false
 
     public init(
         surahId: UInt16,
@@ -1017,7 +843,10 @@ public struct CollectionTrackRow: View {
         reciterImageUrl: String? = nil,
         rewayatLabel: String? = nil,
         isDownloaded: Bool = false,
+        isDownloading: Bool = false,
+        downloadProgress: Double = 0,
         isCurrentTrack: Bool = false,
+        isPlaying: Bool = true,
         optionsMenuModel: OptionsMenuModel? = nil,
         onPhoneOptionsFallback: (() -> Void)? = nil,
         accessibilityId: String? = nil,
@@ -1031,100 +860,249 @@ public struct CollectionTrackRow: View {
         self.reciterImageUrl = reciterImageUrl
         self.rewayatLabel = rewayatLabel
         self.isDownloaded = isDownloaded
+        self.isDownloading = isDownloading
+        self.downloadProgress = downloadProgress
         self.isCurrentTrack = isCurrentTrack
+        self.isPlaying = isPlaying
         self.optionsMenuModel = optionsMenuModel
         self.onPhoneOptionsFallback = onPhoneOptionsFallback
         self.accessibilityId = accessibilityId
         self.onPress = onPress
     }
 
-    private var showInlineGlyph: Bool {
-        language != .ar
-    }
-
+    // @ai-start
     public var body: some View {
+        let inset = Self.tabletInset(
+            isTablet: BayaanScale.isTablet,
+            isRegularWidth: horizontalSizeClass == .regular,
+            windowWidth: windowWidth
+        )
         HStack(spacing: 0) {
-            Button {
-                #if os(iOS)
-                BayaanHaptics.impact(.light)
-                #endif
-                onPress()
-            } label: {
-                HStack(spacing: BayaanScale.ms(12)) {
-                    CollectionReciterImageView(
-                        reciterId: reciterId,
-                        slug: reciterSlug,
-                        name: reciterName,
-                        imageUrl: reciterImageUrl,
-                        size: BayaanScale.ms(50),
-                        cornerRadius: BayaanScale.ms(10),
-                        placeholderIconSize: BayaanScale.ms(20)
-                    )
-
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                        HStack(spacing: BayaanScale.ms(6)) {
-                            Text("\(surahId). \(surahName)")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                                .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
-                                .lineLimit(1)
-
-                            if showInlineGlyph {
-                                Text(BayaanSurahCalligraphy.glyph(for: surahId))
-                                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(16)))
-                                    .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        HStack(spacing: BayaanScale.ms(4)) {
-                            if isDownloaded {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.system(size: BayaanScale.ms(12)))
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                            Text(reciterName)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                                .foregroundStyle(theme.textSecondary)
-                                .lineLimit(1)
-                        }
-
-                        if let rewayatLabel, !rewayatLabel.isEmpty {
-                            Text(rewayatLabel)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .regular, language: language))
-                                .foregroundStyle(theme.textSecondary.opacity(0.85))
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-                }
-                .padding(.vertical, BayaanScale.ms(8))
-                .padding(.leading, BayaanScale.ms(18))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
+            playZone
             if let optionsMenuModel {
-                OptionsMenuView(
-                    model: optionsMenuModel,
-                    trigger: .tap,
-                    accessibilityLabel: language == .ar ? "خيارات إضافية" : "More options",
-                    accessibilityIdentifier: accessibilityId.map { "\($0)_options" },
-                    onPhoneFallback: onPhoneOptionsFallback
-                ) {
-                    Image(systemName: isCurrentTrack ? "waveform" : "ellipsis")
-                        .font(.system(size: BayaanScale.ms(16), weight: .medium))
-                        .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
-                        .frame(width: BayaanScale.ms(52), height: BayaanScale.ms(50))
-                        .contentShape(Rectangle())
-                }
-                .padding(.trailing, BayaanScale.ms(6))
+                optionsButton(optionsMenuModel)
             }
         }
         .background(theme.background)
+        .clipShape(RoundedRectangle(cornerRadius: inset > 0 ? 12 : 0, style: .continuous))
+        .padding(.horizontal, inset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityId ?? "collection_track_row_\(surahId)")
     }
+
+    /// The same options open from the button and from a long press on the row.
+    @ViewBuilder
+    private var playZone: some View {
+        if let optionsMenuModel {
+            let usesNativeMenu = BayaanOptionsMenuPlatform.prefersNativeMenu(
+                horizontalSizeClass: horizontalSizeClass,
+                trigger: .longPress
+            )
+            OptionsMenuView(
+                model: optionsMenuModel,
+                trigger: .longPress,
+                onPhoneFallback: onPhoneOptionsFallback
+            ) {
+                playButton
+            }
+            // A button still fires when a long press ends; a native context menu cancels it by itself.
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.40).onEnded { _ in didLongPress = true },
+                including: usesNativeMenu ? .subviews : .all
+            )
+        } else {
+            playButton
+        }
+    }
+
+    private var playButton: some View {
+        Button {
+            guard !didLongPress else { return }
+            #if os(iOS)
+            BayaanHaptics.impact(.light)
+            #endif
+            onPress()
+        } label: {
+            playLabel
+        }
+        .buttonStyle(CollectionTrackPlayButtonStyle(didLongPress: $didLongPress))
+        .accessibilityLabel(
+            Self.accessibilityText(
+                surahId: surahId,
+                surahName: surahName,
+                reciterName: reciterName,
+                rewayatLabel: rewayatLabel,
+                isPlaying: isCurrentTrack && isPlaying,
+                language: language
+            )
+        )
+        .accessibilityHint(
+            CollectionCategoryKind.tOpt(
+                nil,
+                "home:surahItem.a11yPlayHint",
+                language: language,
+                en: "Plays the surah",
+                ar: "يشغّل السورة"
+            )
+        )
+    }
+
+    private var playLabel: some View {
+        HStack(spacing: BayaanScale.ms(12)) {
+            CollectionReciterImageView(
+                reciterId: reciterId,
+                slug: reciterSlug,
+                name: reciterName,
+                imageUrl: reciterImageUrl,
+                size: BayaanScale.ms(50),
+                cornerRadius: BayaanScale.ms(10),
+                placeholderIconSize: BayaanScale.ms(20)
+            )
+
+            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
+                titleLine
+                reciterLine
+                if let rewayatLabel, !rewayatLabel.isEmpty {
+                    Text(rewayatLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .regular, language: language))
+                        .foregroundStyle(theme.textSecondary.opacity(0.85))
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+        }
+        .padding(.vertical, BayaanScale.ms(8))
+        .padding(.leading, BayaanScale.ms(18))
+        .contentShape(Rectangle())
+    }
+
+    private var titleLine: some View {
+        HStack(spacing: BayaanScale.ms(6)) {
+            Text(verbatim: Self.titleText(surahId: surahId, surahName: surahName, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
+                .lineLimit(1)
+
+            // The Arabic name is already the title in Arabic.
+            if language != .ar {
+                Text(BayaanSurahCalligraphy.glyph(for: surahId))
+                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(16)))
+                    .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var reciterLine: some View {
+        HStack(spacing: BayaanScale.ms(4)) {
+            if isDownloading {
+                M5CircularProgressRing(
+                    progress: downloadProgress,
+                    size: BayaanScale.ms(12),
+                    strokeWidth: BayaanScale.ms(1.5),
+                    color: theme.textSecondary
+                )
+            } else if isDownloaded {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: BayaanScale.ms(12)))
+                    .foregroundStyle(theme.textSecondary)
+            }
+            Text(reciterName)
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func optionsButton(_ model: OptionsMenuModel) -> some View {
+        OptionsMenuView(
+            model: model,
+            trigger: .tap,
+            accessibilityLabel: language == .ar ? "خيارات إضافية" : "More options",
+            accessibilityIdentifier: accessibilityId.map { "\($0)_options" },
+            labelToken: "\(isCurrentTrack)|\(isPlaying)",
+            onPhoneFallback: onPhoneOptionsFallback
+        ) {
+            optionsIcon
+                .frame(width: BayaanScale.ms(52), height: BayaanScale.ms(50))
+                .contentShape(Rectangle())
+        }
+        .accessibilityHint(
+            CollectionCategoryKind.tOpt(
+                nil,
+                "home:surahItem.moreOptionsHint",
+                language: language,
+                en: "Opens menu with additional actions for this Surah",
+                ar: "يفتح قائمة بإجراءات إضافية لهذه السورة"
+            )
+        )
+        .padding(.trailing, BayaanScale.ms(6))
+    }
+
+    @ViewBuilder
+    private var optionsIcon: some View {
+        if isCurrentTrack {
+            PlayerNowPlayingIndicator(isPlaying: isPlaying, surahId: Int(surahId))
+        } else {
+            Image(systemName: "ellipsis")
+                .font(.system(size: BayaanScale.ms(16), weight: .medium))
+                .foregroundStyle(theme.text)
+        }
+    }
+
+    /// Only the number is localized: `localizeDigits` would also change the full stop.
+    nonisolated static func titleText(surahId: UInt16, surahName: String, language: LanguageCode) -> String {
+        "\(ListeningFormatting.localizeDigits("\(surahId)", language: language)). \(surahName)"
+    }
+
+    nonisolated static func accessibilityText(
+        surahId: UInt16,
+        surahName: String,
+        reciterName: String,
+        rewayatLabel: String?,
+        isPlaying: Bool,
+        language: LanguageCode
+    ) -> String {
+        // An upload without a surah has only its own title.
+        let name = surahId == 0
+            ? surahName
+            : BayaanPlayerStudyL10n.tWith(
+                "home:surahItem.a11yName",
+                params: [TranslationParam(key: "name", value: surahName)],
+                language: language,
+                en: "Surah {{name}}",
+                ar: "سورة {{name}}"
+            )
+        let playing = isPlaying
+            ? CollectionCategoryKind.tOpt(
+                nil,
+                "home:surahItem.a11yPlaying",
+                language: language,
+                en: "currently playing",
+                ar: "قيد التشغيل"
+            )
+            : ""
+        let separator = CollectionCategoryKind.tOpt(
+            nil,
+            "home:surahItem.a11ySeparator",
+            language: language,
+            en: ", ",
+            ar: "، "
+        )
+        return [name, reciterName, rewayatLabel ?? "", playing]
+            .filter { !$0.isEmpty }
+            .joined(separator: separator)
+    }
+
+    /// Page margin around an iPad row (`TrackItem.tsx` `tabletInset`); compact windows keep the phone layout.
+    nonisolated static func tabletInset(isTablet: Bool, isRegularWidth: Bool, windowWidth: CGFloat?) -> CGFloat {
+        guard isTablet else { return 0 }
+        guard let windowWidth else { return isRegularWidth ? 24 : 0 }
+        if windowWidth < 600 { return 0 }
+        return windowWidth >= TabletPlayerMetrics.expandedMinWidth ? 32 : 24
+    }
+    // @ai-end
 }
 
 // MARK: - Thin System `UIActivityViewController` Share Presenter (ZERO `PHPhotoLibrary`)

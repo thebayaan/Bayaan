@@ -565,18 +565,6 @@ public enum M5Formatting {
         return language == .ar ? "\(mStr) د" : "\(mStr)m"
     }
 
-    public static func formatUploadDuration(ms: UInt64?) -> String? {
-        guard let ms, ms > 0 else { return nil }
-        let totalSecs = Int(ms / 1000)
-        let hours = totalSecs / 3600
-        let mins = (totalSecs % 3600) / 60
-        let secs = totalSecs % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, mins, secs)
-        }
-        return String(format: "%d:%02d", mins, secs)
-    }
-
     public static func rewayatTabLabel(_ rew: CatalogRewayatStream) -> String {
         let base = rew.displayName.isEmpty ? rew.rawName : rew.displayName
         let styleLabel = rew.style.displayName

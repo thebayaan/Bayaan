@@ -76,6 +76,15 @@ private final class SearchViewState {
         }
     }
 
+    /// Puts a new result on screen. A form chip tapped while it was loading belonged to the last root.
+    func showResult(_ result: UniversalSearchResultModel) {
+        lemmaFilterTask?.cancel()
+        lemmaFilterTask = nil
+        selectedRootLemmaId = nil
+        lemmaFilteredHits = nil
+        searchResult = result
+    }
+
     func cancelPendingTasks() {
         activeCancelToken?.cancel()
         activeCancelToken = nil
@@ -975,6 +984,7 @@ private struct SearchViewInnerContent: View {
                         rootSuggestions: quranText.rootSuggestions,
                         visibleVerseCount: state.visibleQuranCount,
                         totalVerseCount: quranText.totalCount,
+                        totalOccurrenceCount: quranText.occurrenceCount,
                         matchKind: quranText.matchKind,
                         showHafsNote: rewayah != .hafs,
                         engine: engine,
@@ -1094,13 +1104,15 @@ private struct SearchViewInnerContent: View {
 
         case let .text(textResult, rootSuggestions):
             if !textResult.hits.isEmpty || !rootSuggestions.isEmpty {
-                QuranSectionHeaderView(
-                    ayahCount: textResult.ayahCount,
-                    occurrenceCount: textResult.occurrenceCount,
-                    matchKind: textResult.kind,
-                    showHafsNote: rewayah != .hafs,
-                    engine: engine
-                )
+                if !textResult.hits.isEmpty {
+                    QuranSectionHeaderView(
+                        ayahCount: textResult.ayahCount,
+                        occurrenceCount: textResult.occurrenceCount,
+                        matchKind: textResult.kind,
+                        showHafsNote: rewayah != .hafs,
+                        engine: engine
+                    )
+                }
 
                 if !rootSuggestions.isEmpty {
                     QuranRootSuggestionsView(roots: rootSuggestions, engine: engine) { root in
@@ -1125,18 +1137,22 @@ private struct SearchViewInnerContent: View {
 
         case let .root(_, candidates, rootHits):
             if let rootHits {
-                QuranRootHeaderView(root: rootHits.root, engine: engine)
+                QuranRootHeaderView(root: rootHits.root, showHafsNote: rewayah != .hafs, engine: engine)
 
                 if !rootHits.lemmas.isEmpty {
                     QuranRootLemmaChipsView(
                         lemmas: rootHits.lemmas,
-                        totalAyahs: rootHits.root.ayahs,
+                        totalWords: rootHits.root.words,
                         selectedLemmaId: $state.selectedRootLemmaId,
                         engine: engine
                     )
                 }
 
-                let activeHits = (state.selectedRootLemmaId != nil ? state.lemmaFilteredHits : nil) ?? rootHits.hits
+                let activeHits = QuranResultCopy.rootHits(
+                    rootHits,
+                    selectedLemmaId: state.selectedRootLemmaId,
+                    lemmaHits: state.lemmaFilteredHits
+                )
                 let displayed = Array(activeHits.prefix(state.visibleQuranCount))
                 ForEach(displayed) { hit in
                     QuranVerseHitRowView(hit: hit, engine: engine, renderer: MushafRenderer.from(script: script)) {
@@ -1148,6 +1164,13 @@ private struct SearchViewInnerContent: View {
                 if remaining > 0 {
                     QuranShowMoreRowView(remainingCount: remaining, engine: engine) {
                         state.visibleQuranCount += M5SearchLayoutConstants.quranPageSize
+                    }
+                }
+
+                let otherRoots = QuranResultCopy.otherRoots(candidates, shown: rootHits.root)
+                if !otherRoots.isEmpty {
+                    QuranRootSuggestionsView(roots: otherRoots, engine: engine) { root in
+                        selectRootCandidate(root)
                     }
                 }
             } else if !candidates.isEmpty {
@@ -1337,7 +1360,7 @@ private struct SearchViewInnerContent: View {
             for (k, v) in payload.1 {
                 viewState.recitersById[k] = v
             }
-            viewState.searchResult = payload.0
+            viewState.showResult(payload.0)
             viewState.isSearchingInFlight = false
         }
     }
@@ -1464,16 +1487,17 @@ private struct SearchViewInnerContent: View {
     ) -> (
         hits: [SearchHit],
         totalCount: UInt32,
+        occurrenceCount: UInt32,
         matchKind: QuranTextMatchKindModel?,
         rootSuggestions: [QuranRootModel]
     ) {
         switch outcome {
         case let .text(result, rootSuggestions):
-            return (result.hits, result.ayahCount, result.kind, rootSuggestions)
+            return (result.hits, result.ayahCount, result.occurrenceCount, result.kind, rootSuggestions)
         case let .root(_, _, result):
-            return (result?.hits ?? [], result?.root.ayahs ?? 0, nil, [])
+            return (result?.hits ?? [], result?.root.ayahs ?? 0, result?.root.words ?? 0, nil, [])
         case .none:
-            return ([], 0, nil, [])
+            return ([], 0, 0, nil, [])
         }
     }
 }

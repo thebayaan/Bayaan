@@ -132,4 +132,105 @@ final class ParityReciterTests: XCTestCase {
         XCTAssertTrue(store.uploads.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
     }
+
+    @MainActor
+    func testReciterSurahOptionsOrderAndDownloadStates() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let engine = try UniFfiBayaanEngine(userDbPath: dir.appendingPathComponent("user.db").path)
+        engine.setLanguage(.en)
+
+        var performed: [ReciterSurahAction] = []
+        func items(
+            hasRewayah: Bool = true,
+            isDownloaded: Bool = false,
+            isDownloading: Bool = false,
+            canOpenMushaf: Bool = true,
+            language: LanguageCode = .en
+        ) -> [CollectionOptionItem] {
+            ReciterSurahOptions.items(
+                hasRewayah: hasRewayah,
+                isLoved: false,
+                isDownloaded: isDownloaded,
+                isDownloading: isDownloading,
+                downloadProgress: 0.45,
+                canOpenMushaf: canOpenMushaf,
+                engine: engine,
+                language: language,
+                perform: { performed.append($0) }
+            )
+        }
+
+        let idle = items()
+        XCTAssertEqual(
+            idle.map(\.id),
+            ["love", "download", "queue", "collection", "share", "surah_info", "play", "mushaf"]
+        )
+        XCTAssertTrue(idle.allSatisfy { !$0.isDisabled && !$0.isDestructive })
+        idle[2].action()
+        XCTAssertEqual(performed, [.queue])
+
+        let downloading = items(isDownloading: true)
+        XCTAssertEqual(downloading[1].label, "Downloading 45%")
+        XCTAssertTrue(downloading[1].isDisabled)
+
+        let downloaded = items(isDownloaded: true)
+        XCTAssertEqual(downloaded[1].label, "Downloaded")
+        XCTAssertTrue(downloaded[1].isDisabled)
+        XCTAssertEqual(downloaded.filter(\.isDestructive).map(\.id), ["remove_download"])
+
+        XCTAssertEqual(items(hasRewayah: false, canOpenMushaf: false).map(\.id), ["surah_info"])
+
+        engine.setLanguage(.ar)
+        XCTAssertTrue(items(isDownloading: true, language: .ar)[1].label.contains("٤٥"))
+    }
+
+    @MainActor
+    func testReciterQueueGoesRoundToTheEarlierSurahs() {
+        let all = Array(1...114)
+        XCTAssertEqual(ReciterDetailView.rotatedQueue(all, startingAt: 113), [114] + Array(1...113))
+        XCTAssertEqual(ReciterDetailView.rotatedQueue(all, startingAt: 0), all)
+        XCTAssertEqual(ReciterDetailView.rotatedQueue([1, 2, 3], startingAt: 2), [3, 1, 2])
+        XCTAssertEqual(ReciterDetailView.rotatedQueue([Int](), startingAt: 0), [])
+    }
+
+    @MainActor
+    func testReciterTrackStreamsAgainAfterItsDownloadIsRemoved() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("036_rec_rw.mp3")
+        try Data("audio".utf8).write(to: file)
+        let remote = "https://cdn.thebayaan.com/rw/036.mp3"
+
+        let address = try XCTUnwrap(ReciterDetailView.trackURL(remote: remote) { file })
+        let track = AudioTrack(
+            id: "rec-rw-36",
+            source: .main,
+            title: "Ya-Sin",
+            subtitle: "Hafs",
+            artist: "Reciter",
+            url: address,
+            surah: 36,
+            reciterId: "rec",
+            rewayahId: "rw"
+        )
+        XCTAssertEqual(
+            BayaanAudioURLResolver.resolvePlayableURL(for: track, documentsDirectory: dir, bundledDataRoots: [])?.path,
+            file.path
+        )
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(
+            BayaanAudioURLResolver.resolvePlayableURL(for: track, documentsDirectory: dir, bundledDataRoots: [])?
+                .absoluteString,
+            remote
+        )
+
+        // The player streams `?v=` addresses even when downloaded, so the file's address is kept.
+        XCTAssertEqual(
+            ReciterDetailView.trackURL(remote: remote + "?v=2") { file },
+            file.absoluteString
+        )
+        XCTAssertEqual(ReciterDetailView.trackURL(remote: remote + "?v=2") { nil }, remote + "?v=2")
+        XCTAssertNil(ReciterDetailView.trackURL(remote: nil) { nil })
+    }
 }
