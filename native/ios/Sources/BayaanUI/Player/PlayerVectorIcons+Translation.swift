@@ -216,6 +216,14 @@ public struct PlayerFormattedTranslationView: View {
         VStack(alignment: .leading, spacing: 0) {
             #if os(iOS)
             PlayerTranslationLabelView(
+                footnoteActionName: BayaanPlayerStudyL10n.t(
+                    "player:verse.footnote",
+                    engine: nil,
+                    language: language,
+                    en: "Footnote",
+                    ar: "حاشية"
+                ),
+                language: language,
                 html: record.rawHtml,
                 baseFontSize: fontSize * textScale / 100,
                 textColor: theme.text,
@@ -408,11 +416,34 @@ public struct PlayerFormattedTranslationView: View {
     #endif
 }
 
+/// The `[N]` markers of a rendered translation as VoiceOver actions (`FormattedText.tsx`).
+@MainActor
+enum PlayerTranslationFootnotes {
+    static let idKey = NSAttributedString.Key("BayaanPlayerFootnoteId")
+
+    static func actions(
+        in text: NSAttributedString,
+        name: String,
+        language: LanguageCode
+    ) -> [(footnoteId: String, title: String)] {
+        var found: [(footnoteId: String, title: String)] = []
+        text.enumerateAttribute(idKey, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let footnoteId = value as? String else { return }
+            let number = text.attributedSubstring(from: range).string
+                .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            found.append((footnoteId, "\(name) \(ListeningFormatting.localizeDigits(number, language: language))"))
+        }
+        return found
+    }
+}
+
 #if os(iOS)
 /// UILabel-backed translation renderer for `PlayerFormattedTranslationView` matching `FormattedText.tsx:160-166`
 /// and `ReadingTranslationLabelView` (`VerseByVerseView.swift`): zero extra iOS lineSpacing, greedy TextKit word
 /// wrapping (`lineBreakStrategy = []`), and pass-through hit-testing so only blue `[N]` footnote taps are claimed.
 private struct PlayerTranslationLabelView: UIViewRepresentable {
+    let footnoteActionName: String
+    let language: LanguageCode
     let html: String
     let baseFontSize: CGFloat
     let textColor: Color
@@ -480,6 +511,23 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
         )
         label.attributedText = attr
         label.accessibilityLabel = attr.string
+        applyFootnoteActions(to: label, attr: attr)
+    }
+
+    /// VoiceOver cannot touch a marker inside the label, so each one is also an action of the label.
+    private func applyFootnoteActions(to label: PlayerTranslationUILabel, attr: NSAttributedString) {
+        let markers = PlayerTranslationFootnotes.actions(in: attr, name: footnoteActionName, language: language)
+        // `apply` also runs while the label is measured; new actions would lose VoiceOver's place in them.
+        let titles = markers.map { "\($0.footnoteId)|\($0.title)" }
+        guard titles != label.footnoteActionKeys else { return }
+        label.footnoteActionKeys = titles
+        label.accessibilityCustomActions = markers.map { marker in
+            UIAccessibilityCustomAction(name: marker.title) { [weak label] _ in
+                guard let label else { return false }
+                label.onTapFootnote?(marker.footnoteId)
+                return true
+            }
+        }
     }
 
     private static func uiFont(size: CGFloat, bold: Bool, italic: Bool) -> UIFont {
@@ -568,7 +616,7 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
                     .font: supFont,
                     .foregroundColor: footnoteBlue,
                     .paragraphStyle: para,
-                    PlayerTranslationUILabel.footnoteIdKey: fnId,
+                    PlayerTranslationFootnotes.idKey: fnId,
                 ]
                 result.append(NSAttributedString(string: "[\(fnNum)]", attributes: attrs))
             } else {
@@ -593,9 +641,8 @@ private struct PlayerTranslationLabelView: UIViewRepresentable {
 }
 
 private final class PlayerTranslationUILabel: UILabel {
-    static let footnoteIdKey = NSAttributedString.Key("BayaanPlayerFootnoteId")
-
     var onTapFootnote: ((String) -> Void)?
+    var footnoteActionKeys: [String] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -646,7 +693,7 @@ private final class PlayerTranslationUILabel: UILabel {
         for delta in [0, -1, 1] {
             let idx = charIdx + delta
             if idx >= 0 && idx < attr.length,
-               let fnId = attr.attribute(Self.footnoteIdKey, at: idx, effectiveRange: nil) as? String {
+               let fnId = attr.attribute(PlayerTranslationFootnotes.idKey, at: idx, effectiveRange: nil) as? String {
                 let glyphIdx = layoutManager.glyphIndexForCharacter(at: idx)
                 let glyphRect = layoutManager.boundingRect(
                     forGlyphRange: NSRange(location: glyphIdx, length: 1),
