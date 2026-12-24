@@ -3,39 +3,58 @@ package com.bayaan.nativeapp
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAppLifecycleState
-import com.bayaan.core.ffi.FfiDeepLinkThemeHint
+import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
+import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
+import com.bayaan.nativeapp.data.download.DownloadTaskProjection
 import com.bayaan.nativeapp.deeplink.BayaanDeepLinkRouter
 import com.bayaan.nativeapp.deeplink.DeepLinkDestination
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
@@ -59,6 +78,7 @@ import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.navigation.BayaanBackStackPolicy
+import com.bayaan.nativeapp.ui.navigation.BayaanDestinationScope
 import com.bayaan.nativeapp.ui.navigation.BayaanNavHost
 import com.bayaan.nativeapp.ui.navigation.BayaanRoutes
 import com.bayaan.nativeapp.ui.navigation.BayaanScreenSlots
@@ -68,8 +88,11 @@ import com.bayaan.nativeapp.ui.navigation.RootBackAction
 import com.bayaan.nativeapp.ui.player.FullPlayerSheet
 import com.bayaan.nativeapp.ui.player.MiniPlayerBar
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
+import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
+import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryScreen
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryState
+import com.bayaan.nativeapp.ui.resilience.AppErrorScreen
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusObserver
 import com.bayaan.nativeapp.ui.search.SearchScreen
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -78,21 +101,26 @@ import com.bayaan.nativeapp.ui.settings.WhatsNewLaunchHost
 import com.bayaan.nativeapp.ui.share.ShareCardSheet
 import com.bayaan.nativeapp.ui.share.ShareCardStudioHost
 import com.bayaan.nativeapp.ui.surahs.SurahsScreen
+import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.PrimaryAccent
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.bayaan.nativeapp.ui.theme.RootColors
+import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import com.bayaan.nativeapp.ui.uploads.UploadImporter
 import com.bayaan.nativeapp.ui.uploads.UploadsScreen
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetStorage
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -151,6 +179,12 @@ class MainActivity : AppCompatActivity() {
 
     private var hasStartedOnce: Boolean = false
 
+    /** The launch intent has not been handled because the shell could not start. */
+    private var launchIntentPending: Boolean = false
+
+    /** Looks up the page of the last surah link; a newer link replaces it. */
+    private var surahLinkJob: Job? = null
+
     /**
      * Level-6 root Back callback registered BEFORE `setContent` so all Compose `BackHandler`s
      * (Levels 1–5: VerseActions sub-sheet -> Hub/Modal -> Full Player -> MushafSearch/Detail ->
@@ -178,7 +212,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
+        // Saved UI state is only for a recreation of this screen (`lastNonConfigurationInstance` is
+        // null after process death). A new process has an empty player and would reopen the reader
+        // at the page it was first opened on, so it starts at Home and the cold restore opens the
+        // last-read page, as RN does with `super.onCreate(null)`.
+        super.onCreate(savedInstanceState?.takeIf { lastNonConfigurationInstance != null })
 
         // Unlock rotation immediately before the first frame on tablets & unfolded foldables.
         applyOrientationPolicy(
@@ -204,10 +242,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val isLaunchIntentUnhandled = savedInstanceState == null ||
+            savedInstanceState.getBoolean(KEY_LAUNCH_INTENT_PENDING)
+
+        if (!app.retryStartup()) {
+            launchIntentPending = isLaunchIntentUnhandled
+            setContent {
+                AppErrorScreen(
+                    title = getString(R.string.library_open_failed_title),
+                    message = getString(R.string.library_open_failed_message),
+                    retryLabel = getString(R.string.library_open_failed_retry),
+                    onRetry = { recreate() },
+                )
+            }
+            return
+        }
+
         // Bind live Rust engine into the deep-link router before parsing launch intents.
         BayaanDeepLinkRouter.attachEngineProvider { app.nativeEngine.engine }
 
-        if (savedInstanceState == null) {
+        if (isLaunchIntentUnhandled) {
             handleIncomingIntent(intent = intent, app = app, isInitial = true)
         }
 
@@ -271,11 +325,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastShownAtMs: Long? = null
+                deps.downloadExecutor.failures.collect { task ->
+                    // Without a connection a whole batch fails at once; one message says enough.
+                    val nowMs = SystemClock.elapsedRealtime()
+                    val isTooSoon = lastShownAtMs?.let { nowMs - it < DOWNLOAD_FAILURE_TOAST_GAP_MS } ?: false
+                    if (isTooSoon) return@collect
+                    lastShownAtMs = nowMs
+                    showDownloadFailure(task, deps)
+                }
+            }
+        }
+
         setContent {
             val settingsState by deps.settingsBridge.state.collectAsStateWithLifecycle()
             val themeCatalog by app.readingThemeCatalog.collectAsStateWithLifecycle()
             val upgradeState by deps.upgradeMigrator.state.collectAsStateWithLifecycle()
             val deepLink by pendingDeepLink.asStateFlow().collectAsStateWithLifecycle()
+            val mushafDataUnavailable by app.mushafDataUnavailable.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val configuration = LocalConfiguration.current
             val isTablet = TabletLayout.usesSidebar(
@@ -312,9 +381,12 @@ class MainActivity : AppCompatActivity() {
 
             // Sync edge-to-edge system bar icon polarity and root window background with active theme.
             LaunchedEffect(wantDark) {
-                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-                insetsController.isAppearanceLightStatusBars = !wantDark
-                insetsController.isAppearanceLightNavigationBars = !wantDark
+                // Icon polarity and, before API 29, the opaque navigation bar scrim must change
+                // together, or the in-app theme puts white icons on a white bar.
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { wantDark },
+                    navigationBarStyle = SystemBarStyle.auto(NAV_BAR_LIGHT_SCRIM, NAV_BAR_DARK_SCRIM) { wantDark },
+                )
                 val rootBg = if (wantDark) RootColors.DarkBackground else RootColors.LightBackground
                 window.decorView.setBackgroundColor(rootBg.toArgb())
             }
@@ -345,6 +417,7 @@ class MainActivity : AppCompatActivity() {
                 val engine = app.nativeEngine.engine
                 BayaanScreenSlots(
                     home = { scope ->
+                        val strings = LocalBayaanStrings.current
                         HomeScreen(
                             repository = scope.repository,
                             playerBridge = scope.playerBridge,
@@ -373,7 +446,16 @@ class MainActivity : AppCompatActivity() {
                             },
                             onOpenRewayah = { canonicalName ->
                                 scope.actions.openBrowseReciters(
-                                    BayaanRoutes.BrowseRecitersArgs(initialStudent = canonicalName),
+                                    BayaanRoutes.BrowseRecitersArgs(
+                                        initialStudent = canonicalName,
+                                        title = localizedRewayahShortName(
+                                            rawName = canonicalName,
+                                            slug = null,
+                                            fallbackDisplayName = canonicalName,
+                                            engine = engine,
+                                            strings = strings,
+                                        ),
+                                    ),
                                 )
                             },
                             onOpenBrowseAll = {
@@ -385,7 +467,7 @@ class MainActivity : AppCompatActivity() {
                         SurahsScreen(
                             repository = scope.repository,
                             playerBridge = scope.playerBridge,
-                            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+                            onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
                             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
                             engine = engine,
                         )
@@ -395,7 +477,7 @@ class MainActivity : AppCompatActivity() {
                             repository = scope.repository,
                             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
                             onOpenVerse = scope.actions.openVerse,
-                            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+                            onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
                             onOpenReciter = scope.actions.openReciter,
                             onOpenAdhkar = { catId -> scope.actions.openAdhkarTarget(catId, null, false) },
                             onOpenBrowseReciters = {
@@ -447,26 +529,38 @@ class MainActivity : AppCompatActivity() {
                     },
                     mushaf = { scope, args ->
                         val currentSettings by deps.settingsBridge.state.collectAsStateWithLifecycle()
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            MushafScreen(
-                                initialPage = args.page,
-                                initialHighlightedVerse = args.highlightedVerse,
-                                repository = scope.repository,
-                                playerBridge = scope.playerBridge,
-                                onNavigateBack = scope.actions.back,
-                                onShareVerseCard = { verseKey ->
-                                    scope.actions.openShareCard(verseKey, null)
-                                },
-                                appearanceMode = currentSettings.appearanceMode,
-                                onSelectAppearanceMode = { mode ->
-                                    deps.settingsBridge.update { it.copy(appearanceMode = mode) }
-                                },
+                        val dataUnavailable by app.mushafDataUnavailable.collectAsStateWithLifecycle()
+                        if (dataUnavailable) {
+                            val strings = LocalBayaanStrings.current
+                            AppErrorScreen(
+                                title = strings.get(KEY_MUSHAF_LOAD_FAILED_TITLE),
+                                message = strings.get(KEY_MUSHAF_LOAD_FAILED_BODY),
+                                retryLabel = strings.get("common:actions.tryAgain"),
+                                onRetry = app::retryAssetBootstrap,
+                                darkTheme = activeReadingTheme.isDark,
                             )
-                            DeepLinkWordStudyOverlay(
-                                args = args,
-                                scope = scope,
-                                readingTheme = activeReadingTheme,
-                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                MushafScreen(
+                                    initialPage = args.page,
+                                    initialHighlightedVerse = args.highlightedVerse,
+                                    repository = scope.repository,
+                                    playerBridge = scope.playerBridge,
+                                    onNavigateBack = scope.actions.back,
+                                    onShareVerseCard = { verseKey ->
+                                        scope.actions.openShareCard(verseKey, null)
+                                    },
+                                    appearanceMode = currentSettings.appearanceMode,
+                                    onSelectAppearanceMode = { mode ->
+                                        deps.settingsBridge.update { it.copy(appearanceMode = mode) }
+                                    },
+                                )
+                                DeepLinkWordStudyOverlay(
+                                    args = args,
+                                    scope = scope,
+                                    readingTheme = activeReadingTheme,
+                                )
+                            }
                         }
                     },
                     reciters = { scope ->
@@ -478,6 +572,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     browseReciters = { scope, args ->
+                        val hasPicked = remember { AtomicBoolean(false) }
                         BrowseAllScreen(
                             repository = scope.repository,
                             onBack = scope.actions.back,
@@ -489,12 +584,11 @@ class MainActivity : AppCompatActivity() {
                             title = args.title,
                             onPickReciterForSurah = if (args.surahId != null) {
                                 { reciter, rewayah ->
-                                    scope.actions.openReciterDetail(
-                                        reciter.id,
-                                        rewayah.id,
-                                        args.surahId,
-                                        null,
-                                    )
+                                    // A second tap during the exit animation would pop one more screen.
+                                    if (hasPicked.compareAndSet(false, true)) {
+                                        scope.actions.back()
+                                        playSingleSurah(scope, deps, engine, args.surahId, reciter, rewayah)
+                                    }
                                 }
                             } else {
                                 null
@@ -508,7 +602,7 @@ class MainActivity : AppCompatActivity() {
                             playerBridge = scope.playerBridge,
                             onBack = scope.actions.back,
                             onOpenSurahInMushaf = { surah ->
-                                scope.actions.openVerse(VerseKey(surah.id, 1))
+                                openSurahInMushaf(scope, surah.id)
                             },
                             onPickReciterForSurah = { surah ->
                                 scope.actions.openBrowseReciters(
@@ -526,7 +620,7 @@ class MainActivity : AppCompatActivity() {
                             playlistId = playlistId,
                             onBack = scope.actions.back,
                             onOpenSurahInMushaf = { surah ->
-                                scope.actions.openVerse(VerseKey(surah.id, 1))
+                                openSurahInMushaf(scope, surah.id)
                             },
                             onOpenReciter = scope.actions.openReciter,
                             engine = engine,
@@ -534,6 +628,11 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     reciterDetail = { scope, args ->
+                        val importForReciter = rememberReciterUploadPicker(
+                            app = app,
+                            deps = deps,
+                            onImported = { uploadId -> scope.actions.openUploadsWithOrganize(uploadId) },
+                        )
                         ReciterDetailScreen(
                             repository = scope.repository,
                             playerBridge = scope.playerBridge,
@@ -542,8 +641,8 @@ class MainActivity : AppCompatActivity() {
                             initialRewayatId = args.initialRewayatId,
                             initialSurahId = args.initialSurahId,
                             initialStartSeconds = args.initialStartSeconds,
-                            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
-                            onRequestImportUpload = { scope.actions.openUploadsWithOrganize(null) },
+                            onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
+                            onRequestImportUploadForReciter = importForReciter,
                             engine = engine,
                             downloadExecutor = deps.downloadExecutor,
                         )
@@ -622,6 +721,17 @@ class MainActivity : AppCompatActivity() {
                     language = activeStrings.language,
                     themeCatalog = themeCatalog,
                 ) {
+                    // Every screen that reads the bundled data is empty until it is unpacked, so say
+                    // why here too, not only in the reader.
+                    LaunchedEffect(mushafDataUnavailable) {
+                        if (mushafDataUnavailable) {
+                            val title = activeStrings.get(KEY_MUSHAF_LOAD_FAILED_TITLE)
+                            val body = activeStrings.get(KEY_MUSHAF_LOAD_FAILED_BODY)
+                            runCatching {
+                                Toast.makeText(this@MainActivity, "$title: $body", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                     val observedDirection = LocalLayoutDirection.current
                     SideEffect {
                         lastObservedLayoutDirection = observedDirection
@@ -632,6 +742,7 @@ class MainActivity : AppCompatActivity() {
                         AndroidUpgradeProgressOverlay(
                             state = upgradeState,
                             onRetry = { app.launchRetryUpgradeMigration() },
+                            onContinue = { app.launchContinueWithoutUpgrade() },
                         )
                     } else {
                         ShareCardStudioHost(presenter = studioShareCardPresenter) {
@@ -672,15 +783,17 @@ class MainActivity : AppCompatActivity() {
                                     lastObservedRoute = route
                                     isMushafActive = BayaanRoutes.routeBase(route) == "mushaf"
                                 },
-                                onDeepLinkThemeHint = { hint ->
-                                    val targetMode = when (hint) {
-                                        FfiDeepLinkThemeHint.LIGHT -> AppearanceMode.LIGHT
-                                        FfiDeepLinkThemeHint.DARK -> AppearanceMode.DARK
+                            )
+                            val apiDisrupted by app.catalogSyncService.apiDisrupted
+                                .collectAsStateWithLifecycle()
+                            NetworkStatusObserver(
+                                isBackendDisrupted = apiDisrupted,
+                                onReconnect = {
+                                    if (app.nativeEngine.isHydrated.value) {
+                                        app.catalogSyncService.scheduleReconnectSync()
                                     }
-                                    deps.settingsBridge.update { it.copy(appearanceMode = targetMode) }
                                 },
                             )
-                            NetworkStatusObserver()
                             WhatsNewLaunchHost(engine = app.nativeEngine.engine)
                         }
                     }
@@ -692,13 +805,16 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         val app = application as? BayaanApplication ?: return
+        // Set before the early return: a start during the migration is still the first one.
+        val isWarmStart = hasStartedOnce
+        hasStartedOnce = true
         if (app.isBlockingUpgradeStartup()) {
             // Defer widget observer registration, Glance pushes, Tasbeeh queue drains, and
             // warm-resume analytics while cold-boot RN v2 migration is running or failed.
             return
         }
         runCatching { BayaanWidgetSyncManager.ensureRuntimeObserverRegistered(app) }
-        if (hasStartedOnce) {
+        if (isWarmStart) {
             runCatching {
                 app.analyticsCoordinator.onAppLifecycleChanged(FfiAppLifecycleState.ACTIVE)
             }
@@ -706,13 +822,123 @@ class MainActivity : AppCompatActivity() {
             // off the main thread and refresh Glance widgets + requested artwork.
             runCatching { BayaanWidgetSyncManager.syncAsync(app) }
         } else {
-            hasStartedOnce = true
             // Also drain any Tasbeeh taps made before cold launch if present.
             val pendingTasbeeh = runCatching { WidgetStorage.readPendingTasbeehJson(app) }.getOrNull()
             if (!pendingTasbeeh.isNullOrBlank() && pendingTasbeeh.trim() != "[]") {
                 runCatching { BayaanWidgetSyncManager.syncAsync(app) }
             }
         }
+    }
+
+    /** Opens the reader where [surahId] starts; only a verse the user asked for is flashed. */
+    private fun openSurahInMushaf(scope: BayaanDestinationScope, surahId: Int) {
+        lifecycleScope.launch {
+            val script = scope.repository.observePreferences().value.mushafScript
+            val page = scope.repository.getPageForVerse(VerseKey(surahId, 1), script)
+            scope.actions.openMushafPage(page, null)
+        }
+    }
+
+    /** Plays one surah of [stream]; runs in the Activity scope because its screen is closing. */
+    private fun playSingleSurah(
+        scope: BayaanDestinationScope,
+        deps: ShellDependencies,
+        engine: BayaanEngine,
+        surahId: Int,
+        reciter: FfiCatalogReciter,
+        stream: FfiCatalogRewayahStream,
+    ) {
+        val strings = deps.localizationController.strings.value
+        lifecycleScope.launch {
+            val track = withContext(Dispatchers.IO) {
+                val surah = RustQuranMetadata.surahById(surahId) ?: return@withContext null
+                val localPath = scope.repository.resolveLocalSurahPath(reciter.id, stream.id, surahId)
+                val url = localPath ?: runCatching {
+                    engine.buildSurahAudioUrl(reciter.id, stream.id, surahId.toUShort())
+                }.getOrDefault("")
+                if (url.isBlank()) return@withContext null
+                AudioTrack(
+                    id = "${reciter.id}:${stream.id}:$surahId",
+                    source = AudioSourceKind.MAIN,
+                    title = surahDisplayName(surah, strings.isRtl),
+                    subtitle = localizedRewayahShortName(stream, engine, strings),
+                    artist = reciterLocalizedName(reciter, strings.isRtl),
+                    url = url,
+                    localPath = localPath,
+                    artworkUrl = reciter.imageUrl,
+                    surah = surahId,
+                    reciterId = reciter.id,
+                    rewayahId = stream.id,
+                )
+            } ?: return@launch
+            scope.playerBridge.dispatch(
+                AudioCommand.LoadQueue(
+                    source = AudioSourceKind.MAIN,
+                    tracks = listOf(track),
+                    startIndex = 0,
+                    autoPlay = true,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Returns an action that picks one audio file and imports it already tagged with the given
+     * reciter, so it stays on that reciter's page even if the organize sheet is closed unsaved.
+     */
+    @Composable
+    private fun rememberReciterUploadPicker(
+        app: BayaanApplication,
+        deps: ShellDependencies,
+        onImported: (uploadId: String) -> Unit,
+    ): (reciterId: String) -> Unit {
+        val coroutineScope = rememberCoroutineScope()
+        val currentOnImported by rememberUpdatedState(onImported)
+        var targetReciterId by rememberSaveable { mutableStateOf<String?>(null) }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val reciterId = targetReciterId
+            targetReciterId = null
+            if (uri == null || reciterId == null) return@rememberLauncherForActivityResult
+            coroutineScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    val uploads = RustUploadsRepository(app.nativeEngine.engine, filesDir)
+                    UploadImporter(this@MainActivity, uploads).importUri(uri, reciterId = reciterId)
+                }
+                when (result) {
+                    is ImportResult.Success -> currentOnImported(result.upload.id)
+                    is ImportResult.Failure -> showImportFailure(result, deps)
+                }
+            }
+        }
+        return { reciterId ->
+            targetReciterId = reciterId
+            picker.launch(arrayOf("audio/*"))
+        }
+    }
+
+    private fun showImportFailure(failure: ImportResult.Failure, deps: ShellDependencies) {
+        val message = deps.localizationController.strings.value
+            .get(failure.reasonKey, fallback = failure.reason)
+            .takeIf { it.isNotBlank() }
+            ?: return
+        runCatching { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Tells the user a surah did not download (`downloadFailedToast.ts`). */
+    private fun showDownloadFailure(task: DownloadTaskProjection, deps: ShellDependencies) {
+        val strings = deps.localizationController.strings.value
+        val surahName = BayaanDownloadExecutor.parseMetadataInt(task.metadataJson, "surah")
+            ?.let { RustQuranMetadata.surahById(it) }
+            ?.let { surahDisplayName(it, strings.isRtl) }
+            ?: task.title
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val isOffline = task.errorCode == "offline" ||
+            (connectivity != null && connectivity.activeNetwork == null)
+        val title = strings.format("sheets:options.downloadFailedTitle", mapOf("surah" to surahName))
+        val hint = strings.get(
+            if (isOffline) "sheets:options.downloadOfflineHint" else "sheets:options.downloadFailedHint",
+        )
+        runCatching { Toast.makeText(this, "$title: $hint", Toast.LENGTH_LONG).show() }
     }
 
     private suspend fun processShareInRequest(
@@ -761,13 +987,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { BayaanWidgetSyncManager.syncAsync(app) }
             }
             FfiShareExtensionPostImportAction.None -> {
-                batch.failures.firstOrNull()?.let { failure ->
-                    val localized = strings.get(failure.reasonKey, fallback = failure.reason)
-                        .takeIf { it.isNotBlank() }
-                    if (localized != null) {
-                        runCatching { Toast.makeText(this@MainActivity, localized, Toast.LENGTH_SHORT).show() }
-                    }
-                }
+                batch.failures.firstOrNull()?.let { failure -> showImportFailure(failure, deps) }
             }
         }
     }
@@ -780,6 +1000,11 @@ class MainActivity : AppCompatActivity() {
                 app.analyticsCoordinator.onAppLifecycleChanged(FfiAppLifecycleState.BACKGROUND)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_LAUNCH_INTENT_PENDING, launchIntentPending)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -816,6 +1041,10 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val app = application as? BayaanApplication ?: return
+        if (app.startupError != null) {
+            launchIntentPending = true
+            return
+        }
         handleIncomingIntent(intent = intent, app = app, isInitial = false)
     }
 
@@ -874,12 +1103,34 @@ class MainActivity : AppCompatActivity() {
             engine = app.nativeEngine.engine,
             isInitial = isInitial,
         )
-        val target = mapDestinationToTarget(resolution.destination)
+        val destination = resolution.destination
+        val target = mapDestinationToTarget(destination)
         if (target != null) {
             if (resolution.cancelsColdMushafRestore) {
                 hasIncomingLaunchIntent = true
             }
-            pendingDeepLink.value = target
+            surahLinkJob?.cancel()
+            if (destination is DeepLinkDestination.Quran && destination.ayah == null) {
+                openSurahLink(VerseKey(destination.surah, 1), destination.rewayah, app)
+            } else {
+                pendingDeepLink.value = target
+            }
+        }
+    }
+
+    /**
+     * A link to a surah without an ayah opens the surah's first page with no verse flashed. The
+     * page depends on the script, which an upgrade may still be importing, and the lookup can load
+     * the Mushaf databases, so it runs off the main thread once the shell is unblocked.
+     */
+    private fun openSurahLink(firstVerse: VerseKey, rewayah: RewayahId?, app: BayaanApplication) {
+        surahLinkJob = lifecycleScope.launch {
+            app.upgradeMigrator.state.first {
+                it !is AndroidUpgradeState.Migrating && it !is AndroidUpgradeState.Failed
+            }
+            val script = app.repository.observePreferences().value.mushafScript
+            val page = app.repository.getPageForVerse(firstVerse, script)
+            pendingDeepLink.value = DeepLinkTarget.MushafPage(page = page, rewayah = rewayah)
         }
     }
 
@@ -898,6 +1149,14 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        private const val KEY_LAUNCH_INTENT_PENDING = "bayaan.launch_intent_pending"
+        private const val DOWNLOAD_FAILURE_TOAST_GAP_MS = 3_000L
+        private const val KEY_MUSHAF_LOAD_FAILED_TITLE = "reader:mushaf.loadFailedTitle"
+        private const val KEY_MUSHAF_LOAD_FAILED_BODY = "reader:mushaf.loadFailedBody"
+
+        /** The scrims `enableEdgeToEdge()` uses by default (not public in androidx.activity). */
+        private const val NAV_BAR_LIGHT_SCRIM: Int = 0xE6FFFFFF.toInt()
+        private const val NAV_BAR_DARK_SCRIM: Int = 0x801B1B1B.toInt()
 
         /**
          * Extracts incoming audio [Uri]s from `Intent.ACTION_SEND` / `Intent.ACTION_SEND_MULTIPLE`

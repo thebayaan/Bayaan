@@ -2106,6 +2106,9 @@ class UniFfiBayaanNativeEngine(
         block()
     } catch (_: BayaanException.DatabaseNotOpen) {
         null
+    } catch (_: BayaanException.NotFound) {
+        // The layout database is not unpacked yet, or unpacking it failed.
+        null
     }
 
     private class WeakEngineObserver(
