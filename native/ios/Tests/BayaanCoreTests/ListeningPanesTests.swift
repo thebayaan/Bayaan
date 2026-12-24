@@ -91,6 +91,45 @@ final class ListeningPanesTests: XCTestCase {
     }
 
     @MainActor
+    func testAmbientControlsShowASoundOnlyWhileItIsOn() throws {
+        let (player, mixer) = try makePlayer()
+        XCTAssertNil(mixer.selectedTrack)
+        player.loadQueue(source: .main, tracks: [mainTrack(surah: 2)], startIndex: 0, autoPlay: true)
+        mixer.selectSingleTrack(.rain)
+        player.dispatch(.pause)
+        XCTAssertFalse(mixer.isAudible)
+        XCTAssertEqual(mixer.selectedTrack, .rain, "Play brings it back")
+
+        mixer.setMasterEnabled(false)
+        XCTAssertNil(mixer.selectedTrack, "Play does not bring it back")
+    }
+
+    @MainActor
+    func testSavedAmbientSoundStaysOffAfterARelaunchUntilItIsTurnedOn() throws {
+        // As React Native leaves it after Rain, then None; and as this app saves a sound that is on.
+        for saved in [
+            #"{"state":{"currentSound":"rain","volume":0.65},"version":0}"#,
+            #"{"state":{"currentSound":"rain","pauseWithMain":true,"volume":0.65},"version":1}"#,
+        ] {
+            let engine = try UniFfiBayaanEngine.inMemory()
+            try engine.setPreference(key: AmbientSoundsMixer.preferenceKey, value: saved, updatedAtMs: 1)
+            let mixer = AmbientSoundsMixer(
+                enableAudioHardware: false,
+                audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+            )
+            mixer.bindEngine(engine)
+            mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+            XCTAssertFalse(mixer.isAudible)
+            XCTAssertNil(mixer.selectedTrack)
+            XCTAssertEqual(mixer.masterVolume, 0.65, accuracy: 0.001)
+
+            mixer.setMasterEnabled(true)
+            XCTAssertEqual(mixer.selectedTrack, .rain)
+            XCTAssertEqual(mixer.effectiveGain(for: .rain), 0.65, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
     func testPausedAmbientLoopIsNotRestartedByTheCrossfadeTicker() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("panes-silence-\(UUID().uuidString).wav")
@@ -236,6 +275,238 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(widened(4, 4), [3, 4])
         XCTAssertEqual(widened(2, 2), [2, 3])
         XCTAssertEqual(widened(1, 3), [1, 3])
+    }
+
+    /// `panes-reciter` has verse timings for surahs 1 and 2 only.
+    @MainActor
+    private func loadTimedReciter(into engine: any BayaanEngineProtocol) throws {
+        _ = try engine.loadRecitersJson("""
+        {"data": [{
+            "id": "panes-reciter",
+            "name": "Reciter",
+            "name_arabic": "قارئ",
+            "slug": "panes-reciter",
+            "rewayat": [{
+                "id": "panes-hafs",
+                "name": "Hafs A'n Assem",
+                "style": "murattal",
+                "server": "https://example.com/reciter",
+                "surah_total": 114,
+                "has_timestamps": true,
+                "timestamps_surah_list": [1, 2]
+            }]
+        }]}
+        """)
+    }
+
+    @MainActor
+    func testVerseRepeatNeedsVerseTimings() throws {
+        let (player, _) = try makePlayer()
+        let engine = player.engine
+        func canRepeat(_ surah: UInt16) -> Bool {
+            VerseRepeatStudioSheet.canRepeat(surah: surah, player: player, engine: engine)
+        }
+        player.loadQueue(source: .main, tracks: [mainTrack(surah: 2)], startIndex: 0, autoPlay: true)
+        XCTAssertFalse(canRepeat(2), "No recitation in the catalogue has timings for this track")
+
+        try loadTimedReciter(into: engine)
+        XCTAssertTrue(player.currentSurahTimestamps.isEmpty)
+        XCTAssertTrue(canRepeat(2), "Timings that have not arrived yet are waited for")
+        XCTAssertFalse(canRepeat(3))
+
+        let upload = BayaanCoreModels.AudioTrack(
+            id: "upload-panes",
+            source: .main,
+            title: "My recitation",
+            subtitle: "",
+            artist: "My Recitations",
+            url: "file:///panes.m4a",
+            durationMs: 90_000,
+            surah: 2
+        )
+        player.loadQueue(source: .main, tracks: [upload], startIndex: 0, autoPlay: true)
+        XCTAssertFalse(canRepeat(2))
+    }
+
+    // MARK: - Track names
+
+    @MainActor
+    func testTrackNamesFollowTheLanguageNotTheOneTheyWereQueuedIn() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        try loadTimedReciter(into: engine)
+        let surah = try engine.surah(number: 2)
+        func track(id: String = "panes-2", source: BayaanCoreModels.AudioSourceKind = .main, title: String) -> BayaanCoreModels.AudioTrack {
+            BayaanCoreModels.AudioTrack(
+                id: id,
+                source: source,
+                title: title,
+                subtitle: "",
+                artist: "قارئ",
+                url: "https://example.com/2.mp3",
+                durationMs: 90_000,
+                surah: 2,
+                ayah: 5,
+                reciterId: "panes-reciter"
+            )
+        }
+        func title(_ track: BayaanCoreModels.AudioTrack, _ language: LanguageCode) -> String {
+            BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: engine, language: language)
+        }
+
+        let queuedInArabic = track(title: surah.nameArabic)
+        XCTAssertEqual(title(queuedInArabic, .en), surah.name)
+        XCTAssertEqual(title(queuedInArabic, .ar), surah.nameArabic)
+        XCTAssertEqual(BayaanPlayerStudyL10n.localizedTrackArtist(queuedInArabic, engine: engine, language: .en), "Reciter")
+        XCTAssertEqual(BayaanPlayerStudyL10n.localizedTrackArtist(queuedInArabic, engine: engine, language: .ar), "قارئ")
+        XCTAssertEqual(title(track(source: .mushaf, title: surah.nameArabic), .en), "\(surah.name) 2:5")
+        XCTAssertEqual(title(track(id: "upload-2", title: "تسجيلي"), .en), "تسجيلي", "Uploads keep their own title")
+    }
+
+    @MainActor
+    func testQueueRowsShowTheNumberAndTheRewayahOfTheRecitation() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        try loadTimedReciter(into: engine)
+        let surah = try engine.surah(number: 2)
+        func track(subtitle: String, rewayahId: String? = "panes-hafs", source: BayaanCoreModels.AudioSourceKind = .main) -> BayaanCoreModels.AudioTrack {
+            BayaanCoreModels.AudioTrack(
+                id: "panes-2",
+                source: source,
+                title: surah.nameArabic,
+                subtitle: subtitle,
+                artist: "قارئ",
+                url: "https://example.com/2.mp3",
+                durationMs: 90_000,
+                surah: source == .adhkar ? nil : 2,
+                reciterId: "panes-reciter",
+                rewayahId: rewayahId
+            )
+        }
+        func subtitle(_ track: BayaanCoreModels.AudioTrack, _ language: LanguageCode) -> String {
+            BayaanPlayerStudyL10n.queueRowSubtitle(track, engine: engine, language: language)
+        }
+        // Playlists store the reciter's name, Home the surah's, the reciter page a rewayah in its own language.
+        for stored in ["قارئ", surah.nameArabic, "قارئ · Hafs"] {
+            XCTAssertEqual(subtitle(track(subtitle: stored), .en), "Reciter · Hafs")
+            XCTAssertEqual(subtitle(track(subtitle: stored), .ar), "قارئ · حفص")
+        }
+        XCTAssertEqual(subtitle(track(subtitle: "Hafs", rewayahId: nil), .en), "Reciter", "An unknown rewayah is not guessed")
+        XCTAssertEqual(subtitle(track(subtitle: "Morning", source: .adhkar), .en), "Reciter · Morning")
+
+        func title(_ track: BayaanCoreModels.AudioTrack, _ language: LanguageCode) -> String {
+            BayaanPlayerStudyL10n.queueRowTitle(track, engine: engine, language: language)
+        }
+        XCTAssertEqual(title(track(subtitle: ""), .en), "2. \(surah.name)")
+        XCTAssertEqual(title(track(subtitle: ""), .ar), "٢. \(surah.nameArabic)")
+    }
+
+    private func uploadTrack(rewayah: String? = nil) -> BayaanCoreModels.AudioTrack {
+        BayaanCoreModels.AudioTrack(
+            id: "upload-panes",
+            source: .main,
+            title: "Al-Baqarah",
+            subtitle: "Hafs A'n Assem",
+            artist: "My Recitations",
+            url: "file:///panes.m4a",
+            surah: 2,
+            reciterId: rewayah == nil ? nil : "panes-reciter",
+            rewayahId: rewayah
+        )
+    }
+
+    private func upload(
+        verses: ClosedRange<UInt16>? = nil,
+        style: String? = nil,
+        type: UserUploadTypeKind? = .surah,
+        category: UserUploadCategoryKind? = nil,
+        recordingType: UploadRecordingTypeKind? = nil
+    ) -> UserUploadRecord {
+        UserUploadRecord(
+            id: "panes",
+            localPath: "panes.m4a",
+            originalFilename: "panes.m4a",
+            surahNumber: 2,
+            startVerse: verses?.lowerBound,
+            endVerse: verses?.upperBound,
+            style: style,
+            uploadType: type,
+            category: category,
+            recordingType: recordingType,
+            createdAtMs: 1,
+            updatedAtMs: 1
+        )
+    }
+
+    @MainActor
+    func testQueueRowsTellUploadsOfOneSurahApart() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        func subtitle(_ upload: UserUploadRecord?, _ language: LanguageCode = .en) -> String {
+            BayaanPlayerStudyL10n.queueRowSubtitle(uploadTrack(), upload: upload, engine: engine, language: language)
+        }
+        XCTAssertEqual(BayaanPlayerStudyL10n.queueRowTitle(uploadTrack(), engine: engine, language: .en), "2. Al-Baqarah")
+        XCTAssertEqual(subtitle(upload(verses: 1...5, recordingType: .salah)), "My Recitations · 1-5 · Salah")
+        XCTAssertEqual(subtitle(upload(verses: 255...257, recordingType: .studio)), "My Recitations · 255-257 · Studio")
+        XCTAssertEqual(subtitle(upload(verses: 1...5, recordingType: .salah), .ar), "My Recitations · ١-٥ · صلاة")
+        XCTAssertEqual(subtitle(upload(type: .other, category: .lecture)), "My Recitations · Lecture")
+        XCTAssertEqual(subtitle(upload(type: .surah, category: .lecture)), "My Recitations")
+        XCTAssertEqual(subtitle(nil), "My Recitations")
+
+        var fromVerse = upload()
+        fromVerse.startVerse = 12
+        XCTAssertEqual(subtitle(fromVerse), "My Recitations · v12")
+        XCTAssertEqual(subtitle(fromVerse, .ar), "My Recitations · آية ١٢")
+    }
+
+    @MainActor
+    func testStyleIsShownOnlyForTheRecitationItBelongsTo() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        {"data": [{
+            "id": "panes-reciter", "name": "Reciter", "slug": "panes-reciter",
+            "rewayat": [
+                {"id": "panes-hafs", "name": "Hafs A'n Assem", "style": "murattal", "server": "https://example.com/a", "surah_total": 114},
+                {"id": "panes-hafs-m", "name": "Hafs A'n Assem", "style": "mojawwad", "server": "https://example.com/b", "surah_total": 114}
+            ]
+        }]}
+        """)
+        func style(_ track: BayaanCoreModels.AudioTrack) -> String? {
+            PlayerTrackMetadataHelper.recitationStyleLabel(for: track, engine: engine, language: .en)
+        }
+        func catalogue(_ rewayahId: String?, reciterId: String = "panes-reciter") -> BayaanCoreModels.AudioTrack {
+            BayaanCoreModels.AudioTrack(
+                id: "panes-2",
+                source: .main,
+                title: "Al-Baqarah",
+                subtitle: "",
+                artist: "Reciter",
+                url: "https://example.com/2.mp3",
+                surah: 2,
+                reciterId: reciterId,
+                rewayahId: rewayahId
+            )
+        }
+        XCTAssertEqual(style(catalogue("panes-hafs")), "Murattal")
+        XCTAssertEqual(style(catalogue("panes-hafs-m")), "Mojawwad")
+        XCTAssertNil(style(catalogue(nil)))
+        XCTAssertNil(style(catalogue("Hafs A'n Assem")))
+        XCTAssertNil(style(catalogue("panes-hafs", reciterId: "someone-else")))
+
+        XCTAssertNil(style(uploadTrack(rewayah: "Warsh A'n Nafi'")), "The reciter has no such recitation")
+        try engine.upsertUserUpload(upload(style: "mojawwad"))
+        XCTAssertEqual(style(uploadTrack(rewayah: "Hafs A'n Assem")), "Mojawwad")
+        // The collection's uploads already carry the recitation's id (`UserCollectionStore.audioTrack(for:)`).
+        XCTAssertEqual(style(uploadTrack(rewayah: "panes-hafs-m")), "Mojawwad")
+        try engine.upsertUserUpload(upload(style: "hadr"))
+        XCTAssertNil(style(uploadTrack(rewayah: "Hafs A'n Assem")))
+    }
+
+    // MARK: - iPad drag to close
+
+    @MainActor
+    func testOnlyADownwardDragClosesTheIPadPlayer() {
+        XCTAssertTrue(TabletPlayerLayout.isDismissDrag(CGSize(width: 4, height: 16)))
+        XCTAssertFalse(TabletPlayerLayout.isDismissDrag(CGSize(width: 16, height: 4)))
+        XCTAssertFalse(TabletPlayerLayout.isDismissDrag(CGSize(width: -16, height: 4)))
+        XCTAssertFalse(TabletPlayerLayout.isDismissDrag(CGSize(width: 0, height: -16)))
     }
 
     // MARK: - Speed options
