@@ -76,8 +76,10 @@ pub struct MistakeLogEntry {
 }
 
 impl MistakeLogEntry {
-    fn added(&self) -> bool {
-        self.kind == MistakeKind::Added
+    /// The word the row is on, red marks and added ones apart.
+    pub(crate) fn place(&self) -> (u16, u16, u16, bool) {
+        let added = self.kind == MistakeKind::Added;
+        (self.surah, self.ayah, self.word_in_ayah, added)
     }
 }
 
@@ -173,17 +175,17 @@ fn is_settled(status: WordStatus) -> bool {
 }
 
 /// The rows the reader is shown: one a word, red marks and added ones apart. Dismissed rows are
-/// left out, a standing mistake beats a corrected one, and otherwise the later row wins
-/// (`v1/marks.ts::shownV1`). The log itself keeps every row, as new mistakes are read off its growth.
-fn one_row_a_word(log: &[MistakeLogEntry]) -> Vec<MistakeLogEntry> {
+/// left out. A standing mistake keeps the kind it was first given (`v1/marks.ts::shownV1`);
+/// otherwise the later row wins. Rows may come from several passages of a take, so `index` is
+/// the later row's. The log itself keeps every row, as new mistakes are read off its growth.
+pub(crate) fn one_row_a_word<'a>(
+    log: impl IntoIterator<Item = &'a MistakeLogEntry>,
+) -> Vec<MistakeLogEntry> {
     let mut out: Vec<MistakeLogEntry> = Vec::new();
-    for &e in log.iter().filter(|e| !e.dismissed) {
-        match out
-            .iter_mut()
-            .find(|x| x.index == e.index && x.added() == e.added())
-        {
-            Some(kept) if e.resolved && !kept.resolved => {}
-            Some(kept) => *kept = e,
+    for &e in log.into_iter().filter(|e| !e.dismissed) {
+        match out.iter_mut().find(|x| x.place() == e.place()) {
+            Some(kept) if kept.resolved => *kept = e,
+            Some(kept) => kept.index = e.index,
             None => out.push(e),
         }
     }
@@ -571,8 +573,12 @@ impl HifzSession {
                     if let Some(meta) = self.meta.get(i) {
                         let is_added = m.kind == MistakeKind::Added;
                         let dismissed_before = self.dismissed_before(m.index, is_added);
+                        // A word already showing a mistake is not marked or announced again.
                         let dup = self.log.iter().any(|e| {
-                            e.index == m.index && e.kind == m.kind && !e.resolved && !e.dismissed
+                            e.index == m.index
+                                && (e.kind == MistakeKind::Added) == is_added
+                                && !e.resolved
+                                && !e.dismissed
                         });
                         if !dismissed_before && !dup {
                             self.log.push(MistakeLogEntry {
@@ -1233,7 +1239,7 @@ mod tests {
     }
 
     #[test]
-    fn a_later_kind_of_mistake_replaces_the_mark_on_the_word() {
+    fn another_kind_of_mistake_leaves_the_standing_mark_as_it_was() {
         let mut s = session(HifzMode::HideAll);
         s.apply(
             &[upd(2, WordStatus::Mistake), wrong(2)],
@@ -1256,9 +1262,43 @@ mod tests {
         assert_eq!(marks.len(), 1, "{marks:?}");
         assert_eq!(
             (marks[0].kind, marks[0].since_ms),
-            (WordMarkKind::Missed, 200)
+            (WordMarkKind::Wrong, 100)
         );
         assert_eq!(s.summary().mistake_log.len(), 1);
+        assert_eq!(s.all_log_entries().len(), 1, "not a new mistake");
+    }
+
+    #[test]
+    fn a_corrected_word_takes_the_kind_it_is_next_misread_with() {
+        let mut s = session(HifzMode::HideAll);
+        s.apply(
+            &[upd(2, WordStatus::Mistake), wrong(2)],
+            100,
+            &mut Vec::new(),
+        );
+        let reread = [
+            upd(2, WordStatus::Revealed),
+            AlignEvent::Resolved { index: 2 },
+        ];
+        s.apply(&reread, 200, &mut Vec::new());
+        let omitted = AlignEvent::Mistake(MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Omitted,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        });
+        s.apply(
+            &[upd(2, WordStatus::Skipped), omitted],
+            300,
+            &mut Vec::new(),
+        );
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].kind, marks[0].status, marks[0].since_ms),
+            (WordMarkKind::Missed, WordMarkStatus::Mistake, 300)
+        );
     }
 
     /// What the aligner sends when the reader goes back from word `upto` to the start.
