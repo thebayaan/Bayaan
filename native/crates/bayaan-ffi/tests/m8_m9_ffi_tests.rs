@@ -756,7 +756,8 @@ fn car_system_playlists_follow_the_app_language() -> TestResult {
         r#"[{"id":"rec-1","name":"Reciter","slug":"reciter","image_url":null,"rewayat":[{"id":"rw-1","name":"Hafs A'n Assem","style":"Murattal","server":"https://cdn.thebayaan.com/audio/1/","surah_total":114}]}]"#
             .to_owned(),
     )?;
-    let rows = || -> Result<Vec<(String, Option<String>)>, Box<dyn Error>> {
+    type Rows = Vec<(String, Option<String>)>;
+    let rows = || -> Result<Rows, Box<dyn Error>> {
         let car = engine.car_build_snapshot(friday_time())?;
         let playlists = car
             .lists
