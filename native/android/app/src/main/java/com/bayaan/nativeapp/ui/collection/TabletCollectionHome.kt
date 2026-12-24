@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -56,9 +58,12 @@ data class CollectionCategoryItem(
     val label: String,
     val count: Int,
     val emptyText: String,
+    val isLoading: Boolean = false,
 ) {
     fun subtitle(strings: BayaanStrings): String =
-        if (count > 0) {
+        if (isLoading) {
+            ""
+        } else if (count > 0) {
             strings.plural(
                 key = "collection:collectionScreen.itemsCount",
                 count = count.toLong(),
@@ -79,42 +84,49 @@ fun buildCollectionCategories(
         label = strings.get("common:terms.playlists", "Playlists"),
         count = state.counts.playlists.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.playlists", "No playlists yet"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.RECITERS,
         label = strings.get("common:terms.reciters", "Reciters"),
         count = state.counts.favoriteReciters.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.reciters", "No favorite reciters yet"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.DOWNLOADS,
         label = strings.get("common:terms.downloads", "Downloads"),
         count = state.counts.downloads.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.downloads", "No downloaded surahs"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.LOVED,
         label = strings.get("collection:collectionScreen.loved", "Loved"),
         count = state.counts.lovedSurahs.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.loved", "No loved surahs yet"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.BOOKMARKS,
         label = strings.get("common:terms.bookmarks", "Bookmarks"),
         count = state.counts.bookmarks.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.bookmarks", "No bookmarks yet"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.NOTES,
         label = strings.get("collection:collectionScreen.notes", "Notes"),
         count = state.counts.notes.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.notes", "No notes yet"),
+        isLoading = state.isLoading,
     ),
     CollectionCategoryItem(
         id = CollectionCategoryId.UPLOADS,
         label = strings.get("common:terms.uploads", "Uploads"),
         count = state.counts.uploads.toInt(),
         emptyText = strings.get("collection:collectionScreen.empty.uploads", "No uploaded recitations"),
+        isLoading = state.isLoading,
     ),
 )
 
@@ -488,7 +500,9 @@ fun TabletCollectionTwoPane(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .selectableGroup(),
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     end = 12.dp,
@@ -509,7 +523,11 @@ fun TabletCollectionTwoPane(
                                 if (isSelected) tint.copy(alpha = 0.16f) else Color.Transparent,
                                 shape,
                             )
-                            .clickable(role = Role.Button) { onSelectCategory(item.id) }
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = { onSelectCategory(item.id) },
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

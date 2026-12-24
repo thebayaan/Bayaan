@@ -43,9 +43,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -554,6 +556,34 @@ internal fun QuranSectionHeaderRow(
             )
         }
     }
+}
+
+/** A failed Quran search: still pending while the bundled assets are being unpacked, else an error. */
+@Composable
+internal fun QuranSearchFailureRow(awaitingAssets: Boolean, modifier: Modifier = Modifier) {
+    if (awaitingAssets) {
+        SearchLoadingIndicatorRow(showSearchingLabel = true, modifier = modifier)
+    } else {
+        QuranSearchErrorRow(modifier = modifier)
+    }
+}
+
+/** `QuranResultRowView.tsx:149-154`: the Quran text could not be searched. */
+@Composable
+internal fun QuranSearchErrorRow(modifier: Modifier = Modifier) {
+    Text(
+        text = LocalBayaanStrings.current.get(
+            "reader:quranSearch.loadFailed",
+            fallback = "Couldn't search the Quran text.",
+        ),
+        style = Bayaan.type.style(13f, FontWeight.Medium),
+        color = Bayaan.colors.textSecondary.copy(alpha = 0.80f),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("search_quran_error"),
+    )
 }
 
 /**

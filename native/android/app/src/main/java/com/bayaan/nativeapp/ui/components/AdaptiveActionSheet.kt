@@ -177,6 +177,9 @@ fun AdaptiveActionSheet(
     paneLabel: String? = title,
     isTabletOverride: Boolean? = null,
     menuAnchor: MenuAnchorPoint? = null,
+    /** Handles system Back instead of [onDismiss], for sheets with sub-screens. */
+    onBack: (() -> Unit)? = null,
+    contentHorizontalPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val configuration = LocalConfiguration.current
@@ -200,7 +203,7 @@ fun AdaptiveActionSheet(
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
-                dismissOnBackPress = dismissible,
+                dismissOnBackPress = dismissible && onBack == null,
                 dismissOnClickOutside = dismissible,
             ),
         ) {
@@ -208,8 +211,8 @@ fun AdaptiveActionSheet(
             SideEffect {
                 (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
             }
-            BackHandler(enabled = dismissible) {
-                onDismiss()
+            BackHandler(enabled = dismissible || onBack != null) {
+                (onBack ?: onDismiss)()
             }
             val cardWidthModifier = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> Modifier
@@ -293,7 +296,7 @@ fun AdaptiveActionSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = contentHorizontalPadding)
                             .padding(top = 16.dp, bottom = cardBottomPadding),
                     ) {
                         if (!title.isNullOrBlank()) {
@@ -328,16 +331,16 @@ fun AdaptiveActionSheet(
             tonalElevation = 0.dp,
             dragHandle = { SheetDragHandle() },
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible && onBack == null),
         ) {
-            BackHandler(enabled = dismissible) {
-                onDismiss()
+            BackHandler(enabled = dismissible || onBack != null) {
+                (onBack ?: onDismiss)()
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = contentHorizontalPadding)
                     .padding(bottom = 16.dp),
             ) {
                 if (!title.isNullOrBlank()) {

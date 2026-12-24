@@ -614,6 +614,7 @@ fun SurahsScreen(
                                                 onLongClick = { optionsTarget = surah },
                                                 isCurrentTrack = isCurrent,
                                                 isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
+                                                pressAction = SurahRowPressAction.READ,
                                             )
                                         }
                                     } else {
@@ -642,6 +643,7 @@ fun SurahsScreen(
                                                             onLongClick = { optionsTarget = surah },
                                                             isCurrentTrack = isCurrent,
                                                             isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
+                                                            pressAction = SurahRowPressAction.READ,
                                                         )
                                                     }
                                                 } else {
@@ -676,6 +678,7 @@ fun SurahsScreen(
                                                     onLongClick = { optionsTarget = surah },
                                                     isCurrentTrack = isCurrent,
                                                     isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
+                                                    pressAction = SurahRowPressAction.READ,
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             } else {
@@ -723,8 +726,9 @@ fun SurahsScreen(
         } else {
             null
         }
-        val isTargetDownloading = canonicalTaskId != null &&
-            activeDownloadTasks[canonicalTaskId]?.isActive == true
+        val targetDownloadTask = canonicalTaskId
+            ?.let { activeDownloadTasks[it] }
+            ?.takeIf { it.isActive }
         // R2-M1: Rust UserDb (optionsTargetDownloaded) is the single source of truth;
         // never override with stale historical DownloadState.COMPLETED executor entries.
         val isTargetDownloadedNow = optionsTargetDownloaded
@@ -776,7 +780,8 @@ fun SurahsScreen(
                 null
             },
             isDownloaded = isTargetDownloadedNow,
-            isDownloading = isTargetDownloading,
+            isDownloading = targetDownloadTask != null,
+            downloadProgress = targetDownloadTask?.progress,
             onDownloadOrRemove = if (optRec != null && optStream != null && (resolvedDownloads != null || isTargetDownloadedNow)) {
                 {
                     val eng = resolvedEngine
