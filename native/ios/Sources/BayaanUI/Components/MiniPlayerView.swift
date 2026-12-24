@@ -333,9 +333,14 @@ public struct BayaanTabletDockedPlayer: View {
                 ar: "{{title}}، {{artist}}"
             )
             let openPlayerHint = tr("player:a11y.openPlayer", en: "Opens the full player", ar: "يفتح المشغّل الكامل")
-            let playPauseLabel = isPlaying
+            // While loading nothing sounds yet, so the button is Play and busy (`usePlayerA11y.ts`).
+            let playPauseLabel = isMainActive && !isLoading && player.isActivelyPlaying
                 ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
                 : tr("common:actions.play", en: "Play", ar: "تشغيل")
+            let playbackStatusValue = showSpinner
+                ? tr("common:status.loading", en: "Loading…", ar: "جارٍ التحميل…")
+                : ""
+            let busyTraits: AccessibilityTraits = showSpinner ? .updatesFrequently : []
             let togglePlaybackLabel = tr("common:keyboard.playPause", en: "Play/Pause", ar: "تشغيل/إيقاف مؤقت")
 
             Group {
@@ -372,6 +377,8 @@ public struct BayaanTabletDockedPlayer: View {
                         .buttonStyle(.plain)
                         .disabled(isLoading)
                         .accessibilityLabel(playPauseLabel)
+                        .accessibilityValue(playbackStatusValue)
+                        .accessibilityAddTraits(busyTraits)
                         .accessibilityIdentifier("tablet_docked_play_pause_button")
                         .environment(\.layoutDirection, .leftToRight)
                     }
@@ -427,6 +434,8 @@ public struct BayaanTabletDockedPlayer: View {
                         .buttonStyle(.plain)
                         .disabled(isLoading)
                         .accessibilityLabel(playPauseLabel)
+                        .accessibilityValue(playbackStatusValue)
+                        .accessibilityAddTraits(busyTraits)
                         .accessibilityIdentifier("tablet_docked_play_pause_button")
                         .environment(\.layoutDirection, .leftToRight)
                     }

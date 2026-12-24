@@ -12,7 +12,8 @@
     "paused": "Paused"
   },
   "verseUnits": {
-    "sharedTranslation": "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
+    "sharedTranslation": "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}.",
+    "sharedTafseer": "Tafsir of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
   },
   "playlistColors": {
     "indigo": "Indigo",
@@ -30,5 +31,16 @@
   },
   "car": {
     "playWith": "Play with {{name}}"
+  },
+  "playFromHere": {
+    "preparing": "Preparing verse timing",
+    "unavailable": "Can't start at this verse",
+    "unmatched": "This reciter's timings for this surah can't be matched to its verses.",
+    "noTiming": "This reciter has no verse timing for this surah.",
+    "otherSurah": "The player is now on another surah."
+  },
+  "queue": {
+    "sectionExpanded": "Expanded",
+    "sectionCollapsed": "Collapsed"
   }
 }

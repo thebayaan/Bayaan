@@ -52,7 +52,7 @@ enum SearchFlow {
             let result = try universal()
             // A Quran query always gets an outcome, unless the search index did not open.
             let askedQuran = result.isQuranQuery || result.swappedQuranQuery?.isEmpty == false
-            guard askedQuran, result.quranOutcome == .none else {
+            guard result.quranSearchFailed || (askedQuran && result.quranOutcome == .none) else {
                 return SearchAnswer(result: result, quranSearchFailed: false)
             }
             return failedAnswer(catalogHits: result.catalogHits, isQuranQuery: result.isQuranQuery)

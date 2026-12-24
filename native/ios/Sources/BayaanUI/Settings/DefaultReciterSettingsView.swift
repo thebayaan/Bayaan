@@ -359,22 +359,17 @@ public struct DefaultReciterSettingsView: View {
         searchResults = Self.rankedReciters(engine: settingsStore.engine, query: trimmed, within: completeById)
     }
 
-    /// The matches among `reciters`, best first. The ranking is not cut off: it covers the whole catalogue
-    /// before the narrowing, so a limit would hide matching reciters.
+    /// The matches among `reciters`, best first. Equal matches stay in name order.
     static func rankedReciters(
         engine: any BayaanEngineProtocol,
         query: String,
         within reciters: [String: CatalogReciter]
     ) -> [CatalogReciter] {
-        let ranked = (try? engine.rankReciters(query: query, limit: nil, cancel: nil)) ?? []
-        var ordered: [CatalogReciter] = []
-        var seen: Set<String> = []
-        for hit in ranked {
-            if let reciter = reciters[hit.reciterId], seen.insert(reciter.id).inserted {
-                ordered.append(reciter)
-            }
-        }
-        return ordered
+        let ids = reciters.values
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+            .map(\.id)
+        let ranked = (try? engine.rankRecitersWithin(query: query, reciterIds: ids, cancel: nil)) ?? []
+        return ranked.compactMap { reciters[$0] }
     }
 
     private func displayName(for reciter: CatalogReciter) -> String {

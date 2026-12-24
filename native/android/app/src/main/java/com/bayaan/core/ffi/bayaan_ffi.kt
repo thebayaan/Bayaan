@@ -2039,8 +2039,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_books_tab(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_words_tab(
@@ -2198,6 +2196,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_translations(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration_markup(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query(
     ): Int
@@ -3566,8 +3568,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_tajweed_spans(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,`text`: RustBuffer.ByValue,`darkMode`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_word_study_books_tab(`ptr`: Long,`verseKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_word_study_words_tab(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3725,6 +3725,10 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_translations(`ptr`: Long,`query`: RustBuffer.ByValue,`editionIds`: RustBuffer.ByValue,`limit`: Int,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_chapter_next_page(`ptr`: Long,`pageJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration_markup(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
@@ -5898,9 +5902,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() and 0xFFFF) != 26190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() and 0xFFFF) != 37204) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_books_tab() and 0xFFFF) != 40425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -6136,6 +6137,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page() and 0xFFFF) != 40560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() and 0xFFFF) != 51133) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration_markup() and 0xFFFF) != 53788) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() and 0xFFFF) != 39489) {
@@ -9875,11 +9882,6 @@ public interface BayaanEngineInterface {
     fun `getVerseTajweedSpans`(`verseKey`: VerseKey, `text`: kotlin.String, `darkMode`: kotlin.Boolean): List<FfiTajweedSpan>
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-    fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -10316,6 +10318,19 @@ public interface BayaanEngineInterface {
      * (`None` on the final page or when `next_page` is absent/`null`) (`M8-B1`).
      */
     fun `tafseerChapterNextPage`(`pageJson`: kotlin.String): kotlin.UInt?
+    
+    /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+    fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+    fun `getVerseTransliterationMarkup`(`verseKey`: VerseKey): kotlin.String
     
     /**
      * Returns `true` when `query` is eligible for Quran text/root search.
@@ -20467,24 +20482,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-    @Throws(BayaanException::class)override fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
-        it,
-        
-        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -22000,6 +21997,45 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         it,
         
         FfiConverterString.lower(`pageJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+    @Throws(BayaanException::class)override fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
+        it,
+        
+        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+    @Throws(BayaanException::class)override fun `getVerseTransliterationMarkup`(`verseKey`: VerseKey): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration_markup(
+        it,
+        
+        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
 }
     }
     )

@@ -41,6 +41,7 @@ pub struct ResolvedAssetPaths {
     /// the killswitch holds the app on the bundled list.
     pub reciters_cache_json: Option<PathBuf>,
     pub rewayat_slugs_json: Option<PathBuf>,
+    pub transliteration_json: Option<PathBuf>,
     pub saheeh_json: Option<PathBuf>,
     pub clear_quran_json: Option<PathBuf>,
     pub ibn_kathir_json: Option<PathBuf>,
@@ -137,6 +138,7 @@ impl ResolvedAssetPaths {
         // Android saves its downloaded list here.
         out.reciters_cache_json = find_file_in_dirs(&data_candidates, &["reciters_cache.json"]);
         out.rewayat_slugs_json = find_file_in_dirs(&data_candidates, &["rewayat-slugs.json"]);
+        out.transliteration_json = find_file_in_dirs(&data_candidates, &["transliteration.json"]);
         out.saheeh_json = find_file_in_dirs(
             &data_candidates,
             &[

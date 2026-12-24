@@ -3429,11 +3429,6 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func getVerseTajweedSpans(verseKey: VerseKey, text: String, darkMode: Bool) throws  -> [FfiTajweedSpan]
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-    func getVerseTransliteration(verseKey: VerseKey) throws  -> String
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -3870,6 +3865,19 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * (`None` on the final page or when `next_page` is absent/`null`) (`M8-B1`).
      */
     func tafseerChapterNextPage(pageJson: String) throws  -> UInt32?
+    
+    /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+    func getVerseTransliteration(verseKey: VerseKey) throws  -> String
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+    func getVerseTransliterationMarkup(verseKey: VerseKey) throws  -> String
     
     /**
      * Returns `true` when `query` is eligible for Quran text/root search.
@@ -11548,19 +11556,6 @@ open func getVerseTajweedSpans(verseKey: VerseKey, text: String, darkMode: Bool)
 }
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-open func getVerseTransliteration(verseKey: VerseKey)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeVerseKey_lower(verseKey),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -12701,6 +12696,35 @@ open func tafseerChapterNextPage(pageJson: String)throws  -> UInt32?  {
     uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_chapter_next_page(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(pageJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+open func getVerseTransliteration(verseKey: VerseKey)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVerseKey_lower(verseKey),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+open func getVerseTransliterationMarkup(verseKey: VerseKey)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration_markup(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVerseKey_lower(verseKey),uniffiCallStatus
     )
 })
 }
@@ -65879,9 +65903,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() != 26190) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() != 37204) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_books_tab() != 40425) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -66117,6 +66138,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page() != 40560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() != 51133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration_markup() != 53788) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() != 39489) {

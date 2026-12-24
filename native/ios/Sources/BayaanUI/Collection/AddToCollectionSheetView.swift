@@ -229,7 +229,7 @@ public struct CreatePlaylistSheetView: View {
         guard let name = Self.colorNames[hex] else { return hex }
         return CollectionCategoryKind.tOpt(
             engine,
-            "sheets:createPlaylist.colors.\(name.key)",
+            "native:playlistColors.\(name.key)",
             language: language,
             en: name.en,
             ar: name.ar

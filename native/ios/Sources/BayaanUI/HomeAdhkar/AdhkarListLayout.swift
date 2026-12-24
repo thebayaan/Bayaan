@@ -105,10 +105,17 @@ enum AdhkarSegmentTone {
 public struct AdhkarQuranTextStyle: Equatable, Sendable {
     public var renderer: MushafRenderer
     public var weight: MushafTextWeight
+    /// The colour of the names of Allah, `.none` while the highlight is off.
+    public var allahNames: AllahHighlightStyle
 
-    public init(renderer: MushafRenderer = .dkV1, weight: MushafTextWeight = .normal) {
+    public init(
+        renderer: MushafRenderer = .dkV1,
+        weight: MushafTextWeight = .normal,
+        allahNames: AllahHighlightStyle = .none
+    ) {
         self.renderer = renderer
         self.weight = weight
+        self.allahNames = allahNames
     }
 
     public init(settings: AppSettingsSnapshotModel) {
@@ -116,8 +123,30 @@ public struct AdhkarQuranTextStyle: Equatable, Sendable {
             renderer: MushafRenderer.from(script: settings.mushafScript),
             weight: MushafTextWeight.allCases.first {
                 $0.rawValue.lowercased() == settings.arabicTextWeight.lowercased()
-            } ?? .normal
+            } ?? .normal,
+            allahNames: settings.allahNameHighlightColor
         )
+    }
+
+    /// `text` with the names of Allah in `color`. Spans count Unicode scalars.
+    static func tinted(_ text: String, names spans: [AllahNameSpanModel], color: Color) -> AttributedString {
+        let scalars = Array(text.unicodeScalars)
+        func piece(_ range: Range<Int>) -> AttributedString {
+            AttributedString(String(String.UnicodeScalarView(scalars[range])))
+        }
+        var result = AttributedString()
+        var position = 0
+        for span in spans.sorted(by: { $0.startChar < $1.startChar }) {
+            let start = Int(span.startChar)
+            let end = Int(span.endChar)
+            guard start >= position, end > start, end <= scalars.count else { continue }
+            result += piece(position ..< start)
+            var name = piece(start ..< end)
+            name.foregroundColor = color
+            result += name
+            position = end
+        }
+        return result + piece(position ..< scalars.count)
     }
 
     /// `getArabicTextWeightStrokeWidth` (`utils/skiaTextWeight.ts`).
