@@ -544,7 +544,9 @@ const AYAH_KEYWORDS: &[&str] = &[
 
 const SURAH_LINK_WORDS: &[&str] = &["e", "no", "number", "رقم", "نمبر"];
 
-const LATIN_ARTICLES: &[&str] = &["al", "an", "ar", "as", "ash", "at", "ad", "az", "el"];
+const LATIN_ARTICLES: &[&str] = &[
+    "al", "an", "ar", "as", "ash", "at", "ad", "adh", "az", "el", "ul",
+];
 
 /// Pre-indexed normalized lookup map from surah names and common transliteration
 /// spellings to 1-based surah IDs (`1..=114`).
@@ -561,30 +563,34 @@ fn insert_surah_alias(map: &mut HashMap<String, u16>, raw: &str, id: u16) {
     }
 }
 
+/// Returns `key` without its leading romanized article ("al baqarah" -> "baqarah").
+fn without_latin_article(key: &str) -> Option<&str> {
+    let (first, rest) = key.split_once(' ')?;
+    (LATIN_ARTICLES.contains(&first) && !rest.is_empty()).then_some(rest)
+}
+
+/// Indexes `raw` both as written and without its leading Latin article or Arabic `ال`.
+fn insert_surah_name(map: &mut HashMap<String, u16>, raw: &str, id: u16) {
+    insert_surah_alias(map, raw, id);
+    let key = to_search_key(raw);
+    if let Some(rest) = without_latin_article(&key) {
+        insert_surah_alias(map, rest, id);
+        // "alrahman" for "Ar-Rahman": a joined article cannot be split off the query.
+        insert_surah_alias(map, &format!("al {rest}"), id);
+    }
+    if let Some(rest) = key.strip_prefix("ال")
+        && rest.chars().count() >= 2
+    {
+        insert_surah_alias(map, rest, id);
+    }
+}
+
 fn build_surah_name_index() -> HashMap<String, u16> {
     let mut map = HashMap::with_capacity(640);
 
     for entry in &SURAH_ENTRIES {
-        let id = entry.id;
-        insert_surah_alias(&mut map, entry.name, id);
-        insert_surah_alias(&mut map, entry.name_arabic, id);
-
-        // Index Latin name without leading definite article ("Al-Baqarah" -> "baqarah").
-        let latin_key = to_search_key(entry.name);
-        if let Some((first, rest)) = latin_key.split_once(' ')
-            && LATIN_ARTICLES.contains(&first)
-            && !rest.is_empty()
-        {
-            insert_surah_alias(&mut map, rest, id);
-        }
-
-        // Index Arabic name without leading `ال` ("البقره" -> "بقره").
-        let ar_key = to_search_key(entry.name_arabic);
-        if let Some(stripped) = ar_key.strip_prefix("ال")
-            && stripped.chars().count() >= 2
-        {
-            insert_surah_alias(&mut map, stripped, id);
-        }
+        insert_surah_name(&mut map, entry.name, entry.id);
+        insert_surah_name(&mut map, entry.name_arabic, entry.id);
     }
 
     // High-frequency everyday transliteration & multilingual spelling variants.
@@ -662,10 +668,46 @@ fn build_surah_name_index() -> HashMap<String, u16> {
         ("ihlas", 112),
         ("felak", 113),
         ("naas", 114),
+        // Alternate names (`data/searchAliases.ts` `SURAH_ALIASES`).
+        ("Al-Hamd", 1),
+        ("Umm al-Kitab", 1),
+        ("The Opening", 1),
+        ("الحمد", 1),
+        ("أم الكتاب", 1),
+        ("بني إسرائيل", 17),
+        ("Al-Ambiya", 21),
+        ("المؤمن", 40),
+        ("Ha-Mim Sajdah", 41),
+        ("حم السجدة", 41),
+        ("Al-Jasiya", 45),
+        ("Al-Qital", 47),
+        ("القتال", 47),
+        ("Az-Zariyat", 51),
+        ("Al-Waqiya", 56),
+        ("Tabarak", 67),
+        ("تبارك", 67),
+        ("Al-Mudassir", 74),
+        ("Al-Muddassir", 74),
+        ("الدهر", 76),
+        ("Amma", 78),
+        ("عم", 78),
+        ("Ad-Dhuha", 93),
+        ("Az-Zuha", 93),
+        ("الانشراح", 94),
+        ("Iqra", 96),
+        ("اقرأ", 96),
+        ("At-Takasur", 102),
+        ("Al-Kausar", 108),
+        ("Al-Kawsar", 108),
+        ("Tabbat", 111),
+        ("اللهب", 111),
+        ("تبت", 111),
+        ("At-Tawhid", 112),
+        ("التوحيد", 112),
     ];
 
     for &(alias, id) in EXTRA_ALIASES {
-        insert_surah_alias(&mut map, alias, id);
+        insert_surah_name(&mut map, alias, id);
     }
 
     map
@@ -677,11 +719,16 @@ pub fn resolve_surah_by_name(name: &str) -> Option<u16> {
     if key.is_empty() {
         return None;
     }
-    if let Some(&id) = SURAH_NAME_INDEX.get(&key) {
-        return Some(id);
-    }
-    let compact = key.replace(' ', "");
-    SURAH_NAME_INDEX.get(&compact).copied()
+    // The typed article may be spelled differently from the catalogue's
+    // ("al rahman" for "Ar-Rahman"), so it is dropped when the full name misses.
+    lookup_surah_key(&key).or_else(|| lookup_surah_key(without_latin_article(&key)?))
+}
+
+fn lookup_surah_key(key: &str) -> Option<u16> {
+    SURAH_NAME_INDEX
+        .get(key)
+        .or_else(|| SURAH_NAME_INDEX.get(&key.replace(' ', "")))
+        .copied()
 }
 
 /// Parses a multi-language Mushaf navigation command (e.g. `"2:255"`, `"juz 30"`,
@@ -923,6 +970,10 @@ fn parse_surah_and_optional_ayah(text: &str) -> Option<NavigationCommand> {
         return Some(NavigationCommand::Surah(surah_id));
     }
 
+    if let Some(verse) = parse_named_verse_coordinate(text) {
+        return Some(NavigationCommand::Verse(verse));
+    }
+
     // Next try `<surah-name> [ayah-keyword] <ayah-number>` (e.g. "البقرة 255", "al-baqarah ayah 255").
     let tokens: Vec<&str> = text.split_whitespace().collect();
     if tokens.len() >= 2 {
@@ -951,6 +1002,24 @@ fn parse_surah_and_optional_ayah(text: &str) -> Option<NavigationCommand> {
     }
 
     None
+}
+
+/// Parses `"<surah-name>:<ayah>"` and `"<surah-name> <surah>:<ayah>"`, the latter
+/// only when the name and the number are the same surah.
+fn parse_named_verse_coordinate(text: &str) -> Option<VerseKey> {
+    let (left, ayah) = text.rsplit_once(':')?;
+    let ayah = ayah.trim();
+    if !ayah.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let ayah = ayah.parse::<u16>().ok()?;
+    let left = left.trim_end();
+    let surah = resolve_surah_by_name(left).or_else(|| {
+        let (name, number) = left.rsplit_once(' ')?;
+        let number = number.parse::<u16>().ok()?;
+        resolve_surah_by_name(name).filter(|&id| id == number)
+    })?;
+    VerseKey::new(surah, ayah).ok()
 }
 
 fn parse_trailing_ayah(tail: &[&str]) -> Option<u16> {
