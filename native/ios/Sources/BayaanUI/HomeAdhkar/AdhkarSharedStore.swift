@@ -164,6 +164,8 @@ public final class AdhkarLayoutSettingsStore {
     public var arabicFontSize: CGFloat = AdhkarLayoutSettingsStore.actualFontSize(forDisplayValue: 5) // 26pt
     public var translationFontSize: CGFloat = AdhkarLayoutSettingsStore.actualFontSize(forDisplayValue: 3) // 18pt
     public var transliterationFontSize: CGFloat = AdhkarLayoutSettingsStore.actualFontSize(forDisplayValue: 2) // 14pt
+    /// Mushaf font and weight for Quran passages. Read from the mushaf settings, never saved here.
+    public private(set) var quranStyle = AdhkarQuranTextStyle()
 
     @ObservationIgnored private var hasHydrated = false
     @ObservationIgnored private var activeLanguage: LanguageCode = .en
@@ -201,6 +203,14 @@ public final class AdhkarLayoutSettingsStore {
             }
         }
         applyLanguage(language)
+        refreshQuranStyle(engine: engine)
+    }
+
+    /// Call when the mushaf settings may have changed.
+    public func refreshQuranStyle(engine: any BayaanEngineProtocol) {
+        guard let snapshot = try? engine.getAppSettings() else { return }
+        let next = AdhkarQuranTextStyle(settings: snapshot)
+        if quranStyle != next { quranStyle = next }
     }
 
     /// Resets in-memory hydration & reading-aid state and re-hydrates from Rust `UserDb`.
@@ -767,6 +777,20 @@ public final class AdhkarPlaybackCoordinator {
         ) ?? next
     }
 
+    /// Saves the place of a session that is playing. Call when the app leaves the foreground.
+    public func saveLivePosition(engine: any BayaanEngineProtocol, player: BayaanAudioPlayer) {
+        guard let current = session, current.status != .paused,
+              let captured = currentAdhkarPosition(for: current, previousStatus: current.status, player: player),
+              let saved = engine.adhkarReduceSession(
+                  state: current,
+                  event: .positionSaved(positionSec: captured.positionSec, durationSec: captured.durationSec),
+                  nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+              )
+        else { return }
+        session = saved
+        persistSession(engine: engine)
+    }
+
     /// Synchronizes external player transitions (other audio taking focus, lock-screen pause/play,
     /// track finished / auto-advance, playback errors, lock-screen track skips) back into Rust.
     public func syncFromPlayer(player: BayaanAudioPlayer, engine: any BayaanEngineProtocol) {
@@ -969,6 +993,7 @@ public final class AdhkarPlaybackCoordinator {
         let idx = min(Int(session.index), session.items.count - 1)
         let activeItem = session.items[idx]
         activeTrackToken = session.trackToken
+        let artworkUrl = BayaanAssetResolver.shared.adhkarImageFileURL(superId: session.listId)?.absoluteString
 
         // Resolve single vs play-all specs using Rust's exact audioFile (including all 19 evening overrides)
         let specs: [AdhkarItemSpecModel]
@@ -976,7 +1001,7 @@ public final class AdhkarPlaybackCoordinator {
 
         if session.mode == .all {
             let playablePairs: [(originalIndex: Int, spec: AdhkarItemSpecModel)] = session.items.enumerated().compactMap { offset, item in
-                guard let spec = makeAudioSpec(for: item, at: offset, session: session, engine: engine) else { return nil }
+                guard let spec = makeAudioSpec(for: item, at: offset, session: session, artworkUrl: artworkUrl, engine: engine) else { return nil }
                 return (offset, spec)
             }
             guard !playablePairs.isEmpty else { return }
@@ -984,7 +1009,7 @@ public final class AdhkarPlaybackCoordinator {
             let mappedStart = playablePairs.firstIndex(where: { $0.originalIndex == idx }) ?? 0
             startIdx = UInt32(mappedStart)
         } else {
-            guard let spec = makeAudioSpec(for: activeItem, at: idx, session: session, engine: engine) else { return }
+            guard let spec = makeAudioSpec(for: activeItem, at: idx, session: session, artworkUrl: artworkUrl, engine: engine) else { return }
             specs = [spec]
             startIdx = 0
         }
@@ -1047,6 +1072,7 @@ public final class AdhkarPlaybackCoordinator {
         for item: AdhkarPlayAllItemModel,
         at itemIndex: Int,
         session: AdhkarPlaybackSessionModel,
+        artworkUrl: String?,
         engine: any BayaanEngineProtocol
     ) -> AdhkarItemSpecModel? {
         let superId: String? = session.listId == "saved" ? nil : session.listId
@@ -1071,6 +1097,7 @@ public final class AdhkarPlaybackCoordinator {
             title: lockScreenTitle(itemIndex: itemIndex, session: session, engine: engine),
             subtitle: subtitle,
             artist: lockScreenArtist(listId: session.listId, engine: engine),
+            artworkUrl: artworkUrl,
             url: source
         )
         return AdhkarItemSpecModel(track: track, repeatCount: 1)
