@@ -322,6 +322,10 @@ impl Opening {
         }
         while !self.held.is_empty() {
             let ids: Vec<u8> = self.held.iter().map(|t| t.id).collect();
+            // Too few sounds to tell, and the first of a phrase are often clipped.
+            if ids.len() < 4 && step == Step::Speech {
+                return Vec::new();
+            }
             let fit = |text: &[u8]| {
                 align_prefix_phrase(&ids, text, PHRASE_MAX_COST).map_or(f32::INFINITY, |f| f.0)
             };
@@ -998,6 +1002,13 @@ impl PracticeEngine {
     fn flag_skipped_ayahs(&mut self, new_flags: &mut Vec<PracticeCorrectionFlag>) {
         let recited_set: HashSet<(u16, u16)> =
             self.recited.iter().map(|&(s, a, _)| (s, a)).collect();
+        // The reader may go back for an ayah flagged earlier in the take.
+        let read_since = |f: &PracticeCorrectionFlag| {
+            f.source == PracticeCorrectionSource::AyahOrder
+                && recited_set.contains(&(f.surah, f.ayah))
+        };
+        self.flags.retain(|f| !read_since(f));
+        new_flags.retain(|f| !read_since(f));
         let Some(max_pos) = self
             .wanted_ayat
             .iter()
@@ -1033,8 +1044,18 @@ impl PracticeEngine {
         }
     }
 
-    /// An ayah outside the passage, heard by the end of the take. After part of the passage it
-    /// is a `similar_verse` slip; instead of the passage it is simply another ayah, and the
+    /// Whether `(surah, ayah)` is expected, or reads the same as an expected ayah.
+    fn is_wanted_wording(&self, surah: u16, ayah: u16) -> bool {
+        self.wanted_ayat.contains(&(surah, ayah))
+            || self
+                .reference
+                .identical_ayat_of(surah, ayah)
+                .iter()
+                .any(|key| self.wanted_ayat.contains(key))
+    }
+
+    /// An ayah outside the passage, heard by the end of the take. Turning from the passage into
+    /// it is a `similar_verse` slip; instead of the passage it is simply another ayah, and the
     /// word flags from comparing the two mean nothing (`judge.ts`: `'other'`).
     fn judge_outside_ayat(
         &mut self,
@@ -1053,9 +1074,7 @@ impl PracticeEngine {
                     .first()
                     .filter(|c| (c.surah, c.ayah) == (s, a))
                     .map_or(0, |c| usize::from(c.matched_words));
-                conf >= 0.72
-                    && heard.max(last_heard) * 2 >= total
-                    && !self.wanted_ayat.contains(&(s, a))
+                conf >= 0.72 && heard.max(last_heard) * 2 >= total && !self.is_wanted_wording(s, a)
             })
             .collect();
         if outside.is_empty() {
@@ -1078,7 +1097,12 @@ impl PracticeEngine {
             for (s, a, conf) in outside {
                 self.record_recited_ayah(s, a, conf);
             }
-        } else if let Some((s, a)) = unrecited {
+        } else if let Some((s, a)) = unrecited
+            // One heard before the passage is a lead-in, not a slip.
+            && summary
+                .current
+                .is_some_and(|(s, a)| !self.is_wanted_wording(s, a))
+        {
             let total_words = self.reference.words_in_ayah(s, a).unwrap_or(1);
             let flag = PracticeCorrectionFlag::build(
                 PracticeCorrectionKind::PossibleSubstitution,

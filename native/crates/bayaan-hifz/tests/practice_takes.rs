@@ -24,8 +24,11 @@ struct Take {
 
 impl Take {
     fn new(from: (u16, u16), to: (u16, u16)) -> Self {
-        let reference =
-            Arc::new(ReferenceIndex::from_json_bytes(REF_MINI).expect("load ref-mini.json"));
+        Self::with(REF_MINI, from, to)
+    }
+
+    fn with(bytes: &[u8], from: (u16, u16), to: (u16, u16)) -> Self {
+        let reference = Arc::new(ReferenceIndex::from_json_bytes(bytes).expect("load reference"));
         let index = Arc::new(IdentifyIndex::build(&reference));
         let engine = PracticeEngine::new(
             Arc::clone(&reference),
@@ -285,4 +288,58 @@ fn retry_forgets_a_held_opening() {
     take.say(&toks);
     let summary = take.finish();
     assert_eq!(summary.outcome, PracticeOutcome::Clean, "{summary:?}");
+}
+
+#[test]
+fn a_lead_in_before_the_passage_is_not_a_similar_ayah() {
+    let mut take = Take::new((1, 3), (1, 4));
+    let mut toks = take.ayah(1, 2);
+    toks.extend(take.ayah(1, 3));
+    take.say(&toks);
+    let summary = take.finish();
+    assert_eq!(summary.outcome, PracticeOutcome::Partial, "{summary:?}");
+}
+
+#[test]
+fn a_clipped_opening_phrase_is_still_held_back() {
+    let mut take = Take::new((112, 1), (112, 1));
+    let mut toks = ids(ISTIADHA)[1..].to_vec();
+    toks.extend(take.ayah(112, 1));
+    take.say(&toks);
+    assert!(take.live_flags().is_empty(), "{:?}", take.live_flags());
+    assert_eq!(take.finish().outcome, PracticeOutcome::Clean);
+}
+
+#[test]
+fn a_skipped_ayah_read_afterwards_is_not_flagged() {
+    let mut take = Take::new((1, 2), (1, 4));
+    for ayah in [2, 4, 2, 3, 4] {
+        let toks = take.ayah(1, ayah);
+        take.say(&toks);
+        take.pause();
+    }
+    assert!(take.live_flags().contains(&"skippedAyah:1:3:0".to_owned()));
+    let summary = take.finish();
+    assert_eq!(summary.outcome, PracticeOutcome::Clean, "{summary:?}");
+}
+
+#[test]
+fn wording_shared_with_an_expected_ayah_is_not_another_ayah() {
+    // A second copy of 2:3 ahead of the passage, which the identifier places the reading on.
+    let mut json: serde_json::Value = serde_json::from_slice(REF_MINI).expect("fixture json");
+    let ayahs = json["ayahs"].as_array_mut().expect("ayahs");
+    let at = ayahs.iter().position(|a| a["s"] == 2).expect("surah 2");
+    let mut twin = ayahs[at + 2].clone();
+    twin["a"] = 0.into();
+    ayahs.insert(at, twin);
+    // The inventory has to be read before the ayahs.
+    let bytes = format!(
+        r#"{{"inventory":{},"ayahs":{}}}"#,
+        json["inventory"], json["ayahs"]
+    );
+    let mut take = Take::with(bytes.as_bytes(), (2, 2), (2, 4));
+    let toks = take.ayah(2, 3);
+    take.say(&toks);
+    let summary = take.finish();
+    assert_eq!(keys(&summary), vec!["skippedAyah:2:2:0"], "{summary:?}");
 }
