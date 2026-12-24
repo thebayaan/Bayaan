@@ -3476,7 +3476,14 @@ impl HifzPipeline {
             && let Some((next_from, _)) = self.aligner.word_frames(i + 1)
             && next_from > from
         {
-            end = end.min(next_from);
+            // Sounds that fit no letter are not in the frames of a word said wrongly: such a word
+            // lasts until the next one, as `v1/engine.ts::onPosition` has it.
+            let said_wrong = self.aligner.held().contains(&(index, MistakeKind::Wrong));
+            end = if said_wrong {
+                next_from
+            } else {
+                end.min(next_from)
+            };
         }
         if end == u32::MAX {
             return None;
@@ -5599,6 +5606,30 @@ mod tests {
         );
         assert!(reqs.iter().any(|r| r.word_index == 5), "word 5 is checked");
         assert_slice_covers(&pipe, 5);
+    }
+
+    #[test]
+    fn second_look_slice_reaches_the_end_of_a_wrong_word_longer_than_the_expected_one() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        // The last sounds of what is said for word 2 match nothing in it.
+        let mut said = recited(&ref_idx, 0..2, &[], &[]);
+        said.extend_from_slice(ref_idx.primary_form(14));
+        let said_until = said.len() as u32 * 5;
+        said.extend(recited(&ref_idx, 3..9, &[], &[]));
+        let _ = feed(&mut pipe, &slow_logits_for(&said));
+        let (_, matched_until) = pipe.aligner.word_frames(2).expect("frames");
+        assert!(matched_until + 12 < said_until);
+        let check = pipe
+            .pending_checks
+            .iter()
+            .find(|c| c.word_index == 2)
+            .expect("pending check");
+        assert!(
+            check.slice_end_sample >= pipe.frontend.ctc_frame_to_sample(said_until) as usize,
+            "the slice ends before the reader finished the word"
+        );
     }
 
     #[test]
