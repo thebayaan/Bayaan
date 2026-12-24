@@ -511,17 +511,8 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
             )
 
         ZStack {
-            if let localImage = resolvedImage {
-                #if os(iOS)
-                Image(uiImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #elseif os(macOS)
-                Image(nsImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #endif
-            } else if let urlStr = artworkUrl, let url = URL(string: urlStr) {
+            // The catalogue photo comes first, as in RN's `ReciterImage`.
+            if let urlStr = artworkUrl, let url = URL(string: urlStr) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -529,11 +520,11 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
                             .resizable()
                             .scaledToFill()
                     default:
-                        fallback()
+                        bundledPortrait(resolvedImage)
                     }
                 }
             } else {
-                fallback()
+                bundledPortrait(resolvedImage)
             }
         }
         .task(id: lookupKey) {
@@ -553,6 +544,23 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
                 decodedImage = loaded
                 decodedKey = lookupKey
             }
+        }
+    }
+
+    @ViewBuilder
+    private func bundledPortrait(_ localImage: BayaanPlatformImage?) -> some View {
+        if let localImage {
+            #if os(iOS)
+            Image(uiImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #elseif os(macOS)
+            Image(nsImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #endif
+        } else {
+            fallback()
         }
     }
 }

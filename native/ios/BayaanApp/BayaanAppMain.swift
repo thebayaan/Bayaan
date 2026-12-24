@@ -103,9 +103,7 @@ final class BayaanAppCoordinator {
     var bootstrapGeneration: Int = 0
     var isHydrated: Bool = false
     var hydrationRevision: Int = 0
-    private var pendingResolvedDeepLink: BayaanResolvedDeepLink?
-    /// The window that opened the pending link. `nil`: any window may handle it.
-    private var pendingDeepLinkWindow: UUID?
+    var pendingResolvedDeepLink: BayaanResolvedDeepLink?
     var showOnboardingOnLaunch: Bool = true
     var forceShowWhatsNew: Bool = false
 
@@ -155,8 +153,8 @@ final class BayaanAppCoordinator {
     @ObservationIgnored private var activeMigrationTask: Task<Void, Never>?
     @ObservationIgnored private var hasScheduledInitialActiveSync: Bool = false
     @ObservationIgnored private var deferredPostLaunchTask: Task<Void, Never>?
-    @ObservationIgnored private var pendingPreRuntimeURLs: [(url: URL, isInitial: Bool, window: UUID?)] = []
-    @ObservationIgnored private var pendingPreRuntimeActivities: [(activity: NSUserActivity, isInitial: Bool, window: UUID?)] = []
+    @ObservationIgnored private var pendingPreRuntimeURLs: [(url: URL, isInitial: Bool)] = []
+    @ObservationIgnored private var pendingPreRuntimeActivities: [(activity: NSUserActivity, isInitial: Bool)] = []
 
     init() {
         startRuntime(processDebugLaunchArgs: true)
@@ -355,6 +353,7 @@ final class BayaanAppCoordinator {
                 catalogSyncService?.scheduleReconnectSync()
             }
         )
+        downloadExecutor.isConnected = { [weak networkMonitor] in networkMonitor?.isConnected ?? true }
         catalogSyncService.onApiHealthChange = { [weak networkMonitor] isDisrupted, usingCache in
             guard let networkMonitor else { return }
             if !isDisrupted {
@@ -365,9 +364,8 @@ final class BayaanAppCoordinator {
             }
         }
 
-        // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`):
-        // Inspects `UIApplication.shared.applicationState` on mount so headless CarPlay
-        // background launches suppress initial `app_opened` until first foreground `.active`.
+        // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`). It sends `app_opened`
+        // at the first `handleLifecycleState(.active)`, so a CarPlay launch does not count.
         let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(settingsStore: store)
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)
 
@@ -445,10 +443,10 @@ final class BayaanAppCoordinator {
         pendingPreRuntimeURLs.removeAll()
         pendingPreRuntimeActivities.removeAll()
         for entry in queuedURLs {
-            handleIncomingURL(entry.url, isInitial: entry.isInitial, window: entry.window)
+            handleIncomingURL(entry.url, isInitial: entry.isInitial)
         }
         for entry in queuedActivities {
-            handleUserActivity(entry.activity, isInitial: entry.isInitial, window: entry.window)
+            handleUserActivity(entry.activity, isInitial: entry.isInitial)
         }
 
         #if DEBUG
@@ -586,9 +584,6 @@ final class BayaanAppCoordinator {
             runtime.widgetSyncBridge.scheduleSync(changedKinds: Self.playbackWidgetKinds)
             runtime.carController.notifyPlaybackChanged()
 
-        case .downloadProgress:
-            runtime.downloadExecutor.refreshTasksFromEngine()
-
         case let .userDataChanged(domains):
             let domainSet = Set(domains)
             if domainSet.contains(.settings) || domainSet.contains(.analytics) {
@@ -629,7 +624,8 @@ final class BayaanAppCoordinator {
             runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
             runtime.carController.scheduleVocabularyDonation()
 
-        case .migrationProgress, .memoryPressureHandled:
+        // The download executor stores the status that each of its progress calls returns.
+        case .downloadProgress, .migrationProgress, .memoryPressureHandled:
             break
         }
     }
@@ -657,37 +653,19 @@ final class BayaanAppCoordinator {
         }
     }
 
-    func checkPendingShareExtensionHandoffs(window: UUID? = nil) {
+    func checkPendingShareExtensionHandoffs() {
         guard let runtime, runtime.collectionStore.hasPendingShareExtensionHandoff() else { return }
-        // Not `pendingDeepLink(for:)`: that would take the shared file's link from the window that opened it.
         if pendingResolvedDeepLink == nil {
-            setPendingDeepLink(
-                BayaanResolvedDeepLink(
-                    destination: .shareExtensionHandoff(rawUrl: "bayaan://dataUrl=\(UserCollectionStore.shareExtensionDefaultsKey)"),
-                    cancelsColdMushafRestore: true
-                ),
-                window: window
+            pendingResolvedDeepLink = BayaanResolvedDeepLink(
+                destination: .shareExtensionHandoff(rawUrl: "bayaan://dataUrl=\(UserCollectionStore.shareExtensionDefaultsKey)"),
+                cancelsColdMushafRestore: true
             )
         }
     }
 
-    func pendingDeepLink(for window: UUID) -> BayaanResolvedDeepLink? {
-        pendingDeepLinkWindow == nil || pendingDeepLinkWindow == window ? pendingResolvedDeepLink : nil
-    }
-
-    func clearPendingDeepLink(for window: UUID) {
-        guard pendingDeepLink(for: window) != nil else { return }
-        setPendingDeepLink(nil, window: nil)
-    }
-
-    private func setPendingDeepLink(_ link: BayaanResolvedDeepLink?, window: UUID?) {
-        pendingDeepLinkWindow = window
-        pendingResolvedDeepLink = link
-    }
-
-    func handleIncomingURL(_ url: URL, isInitial: Bool = false, window: UUID? = nil) {
+    func handleIncomingURL(_ url: URL, isInitial: Bool = false) {
         guard let runtime else {
-            pendingPreRuntimeURLs.append((url: url, isInitial: isInitial, window: window))
+            pendingPreRuntimeURLs.append((url: url, isInitial: isInitial))
             return
         }
         let resolved = BayaanDeepLinkRouter.parseDetailed(
@@ -696,20 +674,20 @@ final class BayaanAppCoordinator {
             isInitial: isInitial
         )
         guard case .unknown = resolved.destination else {
-            setPendingDeepLink(resolved, window: window)
+            pendingResolvedDeepLink = resolved
             return
         }
     }
 
-    func handleUserActivity(_ activity: NSUserActivity, isInitial: Bool = false, window: UUID? = nil) {
+    func handleUserActivity(_ activity: NSUserActivity, isInitial: Bool = false) {
         if activity.activityType == NSUserActivityTypeBrowsingWeb,
            let url = activity.webpageURL
         {
-            handleIncomingURL(url, isInitial: isInitial, window: window)
+            handleIncomingURL(url, isInitial: isInitial)
             return
         }
         guard let runtime else {
-            pendingPreRuntimeActivities.append((activity: activity, isInitial: isInitial, window: window))
+            pendingPreRuntimeActivities.append((activity: activity, isInitial: isInitial))
             return
         }
         #if os(iOS)
@@ -724,7 +702,7 @@ final class BayaanAppCoordinator {
             if case .unknown = resolved.destination {
                 return
             }
-            setPendingDeepLink(resolved, window: window)
+            pendingResolvedDeepLink = resolved
             return
         }
         #endif
@@ -737,7 +715,7 @@ final class BayaanAppCoordinator {
             if case .unknown = resolved.destination {
                 return
             }
-            setPendingDeepLink(resolved, window: window)
+            pendingResolvedDeepLink = resolved
         }
     }
 
@@ -903,13 +881,29 @@ struct BayaanApp: App {
     }
 }
 
-/// One window; iPad can show several. Only the window that opened a link handles it.
+/// The app has one window, as in React Native.
 private struct BayaanWindowView: View {
-    let coordinator: BayaanAppCoordinator
+    @Bindable var coordinator: BayaanAppCoordinator
     @Environment(\.scenePhase) private var scenePhase
-    @State private var windowID = UUID()
+    #if os(iOS)
+    /// Set only in a second window, which `ExtraWindowSceneDelegate` is closing.
+    @Environment(ExtraWindowSceneDelegate.self) private var extraWindow: ExtraWindowSceneDelegate?
+    #endif
 
     var body: some View {
+        #if os(iOS)
+        // A root view there could take a link from the window that stays.
+        if extraWindow != nil {
+            Color.clear
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    private var content: some View {
         Group {
             if let errorMessage = coordinator.startupErrorBoundary.activeErrorMessage {
                 AppErrorScreen(
@@ -939,7 +933,7 @@ private struct BayaanWindowView: View {
                     showOnboarding: coordinator.showOnboardingOnLaunch,
                     forceShowWhatsNew: coordinator.forceShowWhatsNew,
                     hydrationRevision: coordinator.hydrationRevision,
-                    pendingResolvedDeepLink: pendingDeepLink,
+                    pendingResolvedDeepLink: $coordinator.pendingResolvedDeepLink,
                     onRetryFatalError: {
                         coordinator.retryBootstrap()
                     }
@@ -948,7 +942,7 @@ private struct BayaanWindowView: View {
                 .task(id: coordinator.bootstrapGeneration) {
                     if scenePhase == .active {
                         coordinator.handleDidBecomeActive()
-                        coordinator.checkPendingShareExtensionHandoffs(window: windowID)
+                        coordinator.checkPendingShareExtensionHandoffs()
                     }
                     await coordinator.runStartupBootstrap()
                 }
@@ -982,30 +976,22 @@ private struct BayaanWindowView: View {
         }
         .onOpenURL { url in
             let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-            coordinator.handleIncomingURL(url, isInitial: isInitial, window: windowID)
+            coordinator.handleIncomingURL(url, isInitial: isInitial)
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-            coordinator.handleUserActivity(activity, isInitial: isInitial, window: windowID)
+            coordinator.handleUserActivity(activity, isInitial: isInitial)
         }
         #if os(iOS)
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-            coordinator.handleUserActivity(activity, isInitial: isInitial, window: windowID)
+            coordinator.handleUserActivity(activity, isInitial: isInitial)
         }
         #endif
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
-                coordinator.checkPendingShareExtensionHandoffs(window: windowID)
+                coordinator.checkPendingShareExtensionHandoffs()
             }
         }
-    }
-
-    private var pendingDeepLink: Binding<BayaanResolvedDeepLink?> {
-        Binding(
-            get: { coordinator.pendingDeepLink(for: windowID) },
-            // The root view only ever clears it.
-            set: { _ in coordinator.clearPendingDeepLink(for: windowID) }
-        )
     }
 }

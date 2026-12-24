@@ -107,59 +107,6 @@ public enum BayaanTabletSidebarMetrics {
     }
 }
 
-// MARK: - Tab Press Rules (`components/tablet/sidebarNav.ts` `sidebarPress`)
-
-/// What pressing a tab does. Tabs stay as they were left; only pressing the tab on show returns it
-/// to its first screen. RN keeps Adhkar inside the Home stack, so Home and Adhkar also reset each other.
-public struct BayaanTabPressPlan: Equatable, Sendable {
-    /// Differs from the pressed tab when Adhkar was opened inside Home and is still there.
-    public let destination: BayaanTab
-    public let clearsHomeRoute: Bool
-    public let resetsAdhkarHub: Bool
-    public let resetsCollectionToHome: Bool
-    public let popsToRoot: Bool
-
-    /// - Parameter homeShowsAdhkar: Adhkar is open inside Home, as from a Home card or a link.
-    public static func make(
-        current: BayaanTab,
-        pressed: BayaanTab,
-        homeShowsAdhkar: Bool,
-        isTabletShell: Bool
-    ) -> BayaanTabPressPlan {
-        let isOnShow = current == pressed
-        guard isTabletShell else {
-            return BayaanTabPressPlan(
-                destination: pressed,
-                clearsHomeRoute: isOnShow && pressed == .home,
-                resetsAdhkarHub: false,
-                resetsCollectionToHome: false,
-                popsToRoot: isOnShow
-            )
-        }
-
-        let returnsToAdhkarInHome = pressed == .adhkar
-            && homeShowsAdhkar
-            && current != .home
-            && current != .adhkar
-        let clearsHomeRoute: Bool
-        switch pressed {
-        case .home:
-            clearsHomeRoute = isOnShow || current == .adhkar || homeShowsAdhkar
-        case .adhkar:
-            clearsHomeRoute = !returnsToAdhkarInHome
-        default:
-            clearsHomeRoute = false
-        }
-        return BayaanTabPressPlan(
-            destination: returnsToAdhkarInHome ? .home : pressed,
-            clearsHomeRoute: clearsHomeRoute,
-            resetsAdhkarHub: pressed == .home || (pressed == .adhkar && current == .home),
-            resetsCollectionToHome: isOnShow && pressed == .collection,
-            popsToRoot: isOnShow
-        )
-    }
-}
-
 // MARK: - iPad Sidebar Component (`components/tablet/TabletSidebar.tsx` 1:1)
 
 /// Production iPad leading/trailing sidebar matching `develop-ref/components/tablet/TabletSidebar.tsx`

@@ -43,6 +43,46 @@ private enum BayaanHomeNavigationRoute: Hashable {
         case let .browseAllSurahs(id): return id
         }
     }
+
+    var isAdhkarHub: Bool {
+        if case .adhkar(.none, .none, false, _, _, _) = self { return true }
+        return false
+    }
+}
+
+@MainActor
+@Observable
+private final class RootAdhkarHubSignal {
+    var popToken: Int = 0
+}
+
+/// A pushed destination is only sure to follow a value that a `body` of its own reads.
+private struct RootAdhkarHubReader<Content: View>: View {
+    let signal: RootAdhkarHubSignal
+    @ViewBuilder let content: (Int) -> Content
+
+    var body: some View {
+        content(signal.popToken)
+    }
+}
+
+/// A reciter profile pushed, or presented, over the tab on show.
+private struct ReciterPush: Hashable, Identifiable {
+    let reciter: CatalogReciter
+    let found: Bool
+    var id: String { reciter.id }
+}
+
+private struct BayaanPlayerParkedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True while the closed full player stays mounted out of sight.
+    var bayaanPlayerIsParked: Bool {
+        get { self[BayaanPlayerParkedKey.self] }
+        set { self[BayaanPlayerParkedKey.self] = newValue }
+    }
 }
 
 // MARK: - AppleZoom Environment & iOS 18+ Matched Transition Helpers
@@ -450,6 +490,28 @@ public struct BayaanRootView: View {
         var isSurfaceMounted: Bool = false
         var progress: CGFloat = 0
         var openOnQueue: Bool = false
+        /// Mounted but closed, see `parkPlayerSurface`.
+        var isParked: Bool = false
+        /// Raised to build the mounted player anew.
+        var generation: Int = 0
+        @ObservationIgnored var inputsWhenParked: ParkedPlayerInputs?
+    }
+
+    /// The pages a push can start from that are on show: a covered page gets `onDisappear`.
+    @MainActor
+    private final class PageVisibility {
+        var tabRoots: [BayaanTab: Int] = [:]
+        var homeRoutePages: Int = 0
+    }
+
+    /// What the player reads only when it is built, or when one of its own sheets closes.
+    fileprivate struct ParkedPlayerInputs: Equatable {
+        let language: LanguageCode
+        let settings: AppSettingsSnapshotModel?
+        let displayOptions: FullPlayerView.DisplayOptionsSnapshot
+        let bookmarks: [FlatBookmarkModel]
+        let highlights: [AnnotatedHighlightModel]
+        let notes: [MultiVerseNoteModel]
     }
 
     private let cachedActiveTabs: [BayaanTab]
@@ -487,10 +549,20 @@ public struct BayaanRootView: View {
     @State private var collectionResetToken: Int = 0
     /// Raised to return a tab to its first screen when it is pressed while on show.
     @State private var popToRootTokens: [BayaanTab: Int] = [:]
+    @State private var adhkarHubSignal = RootAdhkarHubSignal()
     /// The tabs opened so far in the tablet shell, which stay mounted.
     @State private var visitedTabs: Set<BayaanTab> = [.home]
     @State private var shellSizeWithoutKeyboard: CGSize = .zero
     @State private var askedSurah: AskedSurah?
+    @State private var tabReciters: [BayaanTab: ReciterPush] = [:]
+    @State private var reciterAboveHomeRoute: ReciterPush?
+    /// A profile asked for above a page that a push from here would replace.
+    @State private var coveredReciter: ReciterPush?
+    @State private var reciterSheetCoordinator: BayaanSheetCoordinator
+    @State private var pageVisibility = PageVisibility()
+    /// Set while a `bayaan://player` link has the reader closed under the full player.
+    @State private var readerUnderPlayer: Bool = false
+    @State private var followAlongKeyPresses: Int = 0
     @Binding private var pendingDeepLink: BayaanDeepLinkDestination?
     @Binding private var pendingResolvedDeepLink: BayaanResolvedDeepLink?
 
@@ -633,6 +705,7 @@ public struct BayaanRootView: View {
         self._downloadExecutor = State(initialValue: resolvedExecutor)
         self._sheetCoordinator = State(initialValue: resolvedSheetCoordinator)
         self._mushafSheetCoordinator = State(initialValue: resolvedMushafSheetCoordinator)
+        self._reciterSheetCoordinator = State(initialValue: BayaanSheetCoordinator(engine: engine))
         self._widgetSyncBridge = State(initialValue: resolvedWidgetBridge)
         self._carController = State(initialValue: resolvedCarController)
         self._whatsNewController = State(initialValue: WhatsNewOnboardingController(engine: engine))
@@ -777,17 +850,9 @@ public struct BayaanRootView: View {
                         mushafScript: script,
                         studyService: studyService,
                         startWithQueue: openOnQueue,
+                        followAlongKeyPresses: followAlongKeyPresses,
                         onGoToReciter: { reciterId in
-                            let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
-                            closeFullPlayer(immediate: true)
-                            selectedTab = .home
-                            homeRoute = .reciterDetail(
-                                resolved.reciter,
-                                initialRewayatId: nil,
-                                initialSurahId: nil,
-                                initialTimestampSec: nil,
-                                isNotFoundSlug: !resolved.found
-                            )
+                            goToReciter(reciterId)
                         },
                         onAddToCollection: { track in
                             guard let surahNum = track.surah else { return }
@@ -821,20 +886,29 @@ public struct BayaanRootView: View {
                             )
                         },
                         onJumpToVerse: { verseKey in
-                            closeFullPlayer(immediate: true)
+                            // The player has already closed itself, which parks it.
+                            if showFullPlayer { closeFullPlayer(immediate: true) }
                             jumpToVerse(verseKey)
                         }
                     )
                     .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
                     .environment(\.bayaanLanguage, language)
+                    .environment(\.bayaanCatalogRevision, hydrationRevision)
                     .environment(\.bayaanSheetCoordinator, sheetCoordinator)
                 }
 
-                WhatsNewOnboardingView(
-                    controller: whatsNewController,
-                    settingsStore: settingsStore
-                )
-                .zIndex(3000)
+                // The Mushaf cover hosts its own while it is open.
+                if !showMushafModal {
+                    whatsNewOverlay
+                        .zIndex(3000)
+                }
+
+                if hidesShellForMushafRestore {
+                    activeTheme.background
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                        .zIndex(2500)
+                }
 
                 if let errorMessage = errorBoundary.activeErrorMessage {
                     AppErrorScreen(
@@ -854,6 +928,21 @@ public struct BayaanRootView: View {
             }
             .networkStatusMonitorOverlay(networkMonitor, language: language)
         }
+    }
+
+    private var whatsNewOverlay: some View {
+        WhatsNewOnboardingView(
+            controller: whatsNewController,
+            settingsStore: settingsStore
+        )
+    }
+
+    /// Home must not show for a moment when the app opens back into the reader. Every way out of
+    /// the pending restore sets `hasEvaluatedColdMushafRestore`, so this cannot stay on screen.
+    private var hidesShellForMushafRestore: Bool {
+        !hasEvaluatedColdMushafRestore
+            && settingsStore.lastScreenWasMushaf
+            && !BayaanLaunchLinkTracker.hasColdLaunchLink
     }
 
     /// `proxy.size` leaves out the safe area; the window size includes it.
@@ -884,6 +973,10 @@ public struct BayaanRootView: View {
         )
         .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
         .environment(\.bayaanLanguage, language)
+        .environment(\.bayaanCatalogRevision, hydrationRevision)
+        .environment(settingsStore)
+        .environment(downloadExecutor)
+        .environment(analyticsCoordinator)
     }
 
     private func withRootSettingsSync<Content: View>(
@@ -910,8 +1003,7 @@ public struct BayaanRootView: View {
                 }
             }
             .onChange(of: themeMode) { _, newMode in
-                if settingsStore.readingTheme.themeMode != newMode,
-                   let mapped = BayaanReadingTheme(rawValue: newMode.readingThemeID.rawValue) {
+                if let mapped = RootLinks.readingTheme(for: newMode, current: settingsStore.readingTheme) {
                     settingsStore.readingTheme = mapped
                 }
             }
@@ -964,116 +1056,18 @@ public struct BayaanRootView: View {
     private func withRootLifecycleAndSheets<Content: View>(_ base: Content) -> some View {
         let withMushaf = withMushafPresentation(base)
         let withSheets = withMushaf
-            .modifier(
-                BayaanRootSheetHostModifier(
-                    coordinator: sheetCoordinator,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    settingsStore: settingsStore,
-                    onNavigateToReciter: { reciterId in
-                        let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
-                        if showFullPlayer { closeFullPlayer(immediate: true) }
-                        selectedTab = .home
-                        homeRoute = .reciterDetail(
-                            resolved.reciter,
-                            initialRewayatId: nil,
-                            initialSurahId: nil,
-                            initialTimestampSec: nil,
-                            isNotFoundSlug: !resolved.found
-                        )
-                    },
-                    onJumpToVerse: { verseKey in
-                        jumpToVerse(verseKey)
-                    },
-                    onOpenMushafStore: {
-                        MushafReaderStore(
-                            engine: engine,
-                            player: player,
-                            dataSource: studyService,
-                            downloadExecutor: downloadExecutor,
-                            initialPage: currentPage,
-                            initialScript: script,
-                            initialRewayah: rewayah,
-                            initialThemeMode: themeMode,
-                            initialReadingThemeId: ReadingThemeId(rawValue: settingsStore.readingTheme.rawValue),
-                            initialTajweedEnabled: settingsStore.tajweedEnabled,
-                            initialReadingMode: settingsStore.readingMode,
-                            deferInitialLoad: true
-                        )
-                    },
-                    onSyncThemeMode: { mode in
-                        themeMode = mode
-                    }
-                )
-            )
+            .modifier(rootSheetHost(coordinator: sheetCoordinator))
             .sheet(isPresented: $showAdhkarModal) {
-                NavigationStack {
-                    adhkarContent(categoryId: selectedAdhkarCategoryId)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(
-                                    BayaanLocalizedText.t(
-                                        engine,
-                                        "common:actions.done",
-                                        language: language,
-                                        en: "Done",
-                                        ar: "تم"
-                                    )
-                                ) { showAdhkarModal = false }
-                            }
-                        }
-                }
-                .overlay(alignment: .top) {
-                    PlayerNoticesOverlayHost(player: player, engine: engine)
-                        .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
-                        .padding(.top, 10)
-                        .frame(maxWidth: 540)
-                        .zIndex(100)
-                        .accessibilityIdentifier("adhkar_player_notices_overlay")
-                }
-                .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
-                .environment(\.bayaanLanguage, language)
-                .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+                adhkarSheetContent
             }
             .sheet(isPresented: $showRecitersModal) {
-                NavigationStack {
-                    recitersContent(rawRewayatName: selectedRawRewayatFilter)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(
-                                    BayaanLocalizedText.t(
-                                        engine,
-                                        "common:actions.done",
-                                        language: language,
-                                        en: "Done",
-                                        ar: "تم"
-                                    )
-                                ) { showRecitersModal = false }
-                            }
-                        }
-                }
-                .overlay(alignment: .top) {
-                    PlayerNoticesOverlayHost(player: player, engine: engine)
-                        .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
-                        .padding(.top, 10)
-                        .frame(maxWidth: 540)
-                        .zIndex(100)
-                        .accessibilityIdentifier("reciters_player_notices_overlay")
-                }
-                .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
-                .environment(\.bayaanLanguage, language)
-                .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+                recitersSheetContent
             }
             .sheet(item: $shareCardVerse) { verseKey in
-                if let custom = slots.shareCardView {
-                    custom(verseKey)
-                        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
-                } else {
-                    defaultShareCardView(for: verseKey)
-                        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
-                }
+                shareCardSheetContent(for: verseKey)
+            }
+            .sheet(item: $coveredReciter) { push in
+                coveredReciterSheet(push)
             }
         let withChromeSync = withSheets
             .onChange(of: selectedTab) { _, newTab in
@@ -1099,6 +1093,7 @@ public struct BayaanRootView: View {
                 BayaanOrientationPolicy.shared.setMushafPresented(isOpen)
                 sheetCoordinator.activeChildCoordinator = isOpen ? mushafSheetCoordinator : nil
                 if isOpen {
+                    readerUnderPlayer = false
                     saveLastRead(page: currentPage)
                     #if os(iOS)
                     // Dismiss any active keyboard (e.g. iPad Search) so it never floats over Mushaf (`RC-13`).
@@ -1112,7 +1107,7 @@ public struct BayaanRootView: View {
                     transientDeepLinkRewayah = nil
                 }
                 if hasEvaluatedColdMushafRestore {
-                    settingsStore.lastScreenWasMushaf = isOpen
+                    settingsStore.lastScreenWasMushaf = isOpen || readerUnderPlayer
                 }
                 syncKeyboardShortcutLayers()
                 #if os(iOS)
@@ -1124,7 +1119,7 @@ public struct BayaanRootView: View {
                 }
                 #endif
             }
-        let withOverlaySync = withChromeSync
+        let withOverlaySync = withPlayerSurfaceSync(withChromeSync)
             .onChange(of: sheetCoordinator.hasActiveSheet) { _, isActive in
                 syncKeyboardShortcutLayers()
                 #if os(iOS)
@@ -1148,6 +1143,7 @@ public struct BayaanRootView: View {
                 #endif
             }
             .onChange(of: homeRoute) { _, _ in
+                reciterAboveHomeRoute = nil
                 #if os(iOS)
                 if language.isRTL {
                     directionSyncRevision &+= 1
@@ -1235,6 +1231,7 @@ public struct BayaanRootView: View {
 
                 syncKeyboardShortcutLayers()
                 analyticsCoordinator.syncConsentToSDK()
+                sendDownloadEvents()
                 _ = widgetSyncBridge.drainPendingEvents()
 
                 if let resolved = pendingResolvedDeepLink {
@@ -1290,6 +1287,7 @@ public struct BayaanRootView: View {
             }
         return withSceneSync
             .onChange(of: hydrationRevision) { _, _ in
+                discardParkedPlayer()
                 if let reciters = try? engine.listRecitersSortedByName(arabic: false) {
                     BayaanAssetResolver.shared.registerReciters(reciters)
                 }
@@ -1311,14 +1309,245 @@ public struct BayaanRootView: View {
             }
     }
 
+    // The contents of the root sheets, apart from the chain so that the type checker can solve it.
+    private var adhkarSheetContent: some View {
+        NavigationStack {
+            adhkarContent(categoryId: selectedAdhkarCategoryId)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(
+                            BayaanLocalizedText.t(
+                                engine,
+                                "common:actions.done",
+                                language: language,
+                                en: "Done",
+                                ar: "تم"
+                            )
+                        ) { showAdhkarModal = false }
+                    }
+                }
+        }
+        .overlay(alignment: .top) {
+            PlayerNoticesOverlayHost(player: player, engine: engine)
+                .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
+                .padding(.top, 10)
+                .frame(maxWidth: 540)
+                .zIndex(100)
+                .accessibilityIdentifier("adhkar_player_notices_overlay")
+        }
+        .networkStatusMonitorOverlay(networkMonitor, language: language)
+        .environment(analyticsCoordinator)
+        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        .environment(\.bayaanLanguage, language)
+        .environment(\.bayaanCatalogRevision, hydrationRevision)
+        .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+    }
+
+    private var recitersSheetContent: some View {
+        NavigationStack {
+            recitersContent(rawRewayatName: selectedRawRewayatFilter)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(
+                            BayaanLocalizedText.t(
+                                engine,
+                                "common:actions.done",
+                                language: language,
+                                en: "Done",
+                                ar: "تم"
+                            )
+                        ) { showRecitersModal = false }
+                    }
+                }
+        }
+        .overlay(alignment: .top) {
+            PlayerNoticesOverlayHost(player: player, engine: engine)
+                .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
+                .padding(.top, 10)
+                .frame(maxWidth: 540)
+                .zIndex(100)
+                .accessibilityIdentifier("reciters_player_notices_overlay")
+        }
+        .networkStatusMonitorOverlay(networkMonitor, language: language)
+        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        .environment(\.bayaanLanguage, language)
+        .environment(\.bayaanCatalogRevision, hydrationRevision)
+        .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+    }
+
+    @ViewBuilder
+    private func shareCardSheetContent(for verseKey: VerseKey) -> some View {
+        if let custom = slots.shareCardView {
+            custom(verseKey)
+                .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        } else {
+            defaultShareCardView(for: verseKey)
+                .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        }
+    }
+
+    private func rootSheetHost(coordinator: BayaanSheetCoordinator) -> BayaanRootSheetHostModifier {
+        BayaanRootSheetHostModifier(
+            coordinator: coordinator,
+            engine: engine,
+            player: player,
+            collectionStore: collectionStore,
+            downloadExecutor: downloadExecutor,
+            settingsStore: settingsStore,
+            onNavigateToReciter: { reciterId in
+                goToReciter(reciterId)
+            },
+            onJumpToVerse: { verseKey in
+                coveredReciter = nil
+                jumpToVerse(verseKey)
+            },
+            onOpenMushafStore: {
+                MushafReaderStore(
+                    engine: engine,
+                    player: player,
+                    dataSource: studyService,
+                    downloadExecutor: downloadExecutor,
+                    initialPage: currentPage,
+                    initialScript: script,
+                    initialRewayah: rewayah,
+                    initialThemeMode: themeMode,
+                    initialReadingThemeId: ReadingThemeId(rawValue: settingsStore.readingTheme.rawValue),
+                    initialTajweedEnabled: settingsStore.tajweedEnabled,
+                    initialReadingMode: settingsStore.readingMode,
+                    deferInitialLoad: true
+                )
+            },
+            onSyncThemeMode: { mode in
+                themeMode = mode
+            },
+            networkMonitor: networkMonitor
+        )
+    }
+
+    // MARK: - Go to Reciter
+
+    /// `useReciterNavigation.ts`: the profile is pushed in the tab on show, unless it is already there.
+    private func goToReciter(_ reciterId: String) {
+        forgetReaderUnderPlayer()
+        if showFullPlayer { closeFullPlayer() }
+        let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
+        let push = ReciterPush(reciter: resolved.reciter, found: resolved.found)
+        let isHome = selectedTab == .home
+        var shownId = isHome ? reciterAboveHomeRoute?.id : tabReciters[selectedTab]?.id
+        if isHome, shownId == nil, case let .reciterDetail(reciter, _, _, _, _, _, _)? = homeRoute {
+            shownId = reciter.id
+        }
+        let placement = RootReciterPlacement.resolve(
+            push.id,
+            shownReciterId: shownId,
+            isHomeTab: isHome,
+            homeHasRoute: homeRoute != nil,
+            isPageOnShow: isHome
+                ? pageVisibility.homeRoutePages > 0
+                : pageVisibility.tabRoots[selectedTab, default: 0] > 0
+        )
+        switch placement {
+        case .alreadyShown:
+            coveredReciter = nil
+        case .homeRoute:
+            homeRoute = .reciterDetail(
+                push.reciter,
+                initialRewayatId: nil,
+                initialSurahId: nil,
+                initialTimestampSec: nil,
+                isNotFoundSlug: !push.found
+            )
+        case .aboveHomeRoute:
+            reciterAboveHomeRoute = push
+        case .tabStack:
+            tabReciters[selectedTab] = push
+        case .sheet:
+            coveredReciter = push
+        }
+    }
+
+    @ViewBuilder
+    private func reciterPage(_ push: ReciterPush) -> some View {
+        if let custom = slots.reciterDetailView {
+            custom(push.id)
+        } else {
+            ReciterDetailView(
+                reciter: push.reciter,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
+                onOpenSurahInMushaf: { surahId in
+                    coveredReciter = nil
+                    openSurah(surahId)
+                },
+                isNotFoundSlug: !push.found
+            )
+            .id(push.id)
+        }
+    }
+
+    private func coveredReciterSheet(_ push: ReciterPush) -> some View {
+        NavigationStack {
+            reciterPage(push)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(
+                            BayaanLocalizedText.t(
+                                engine,
+                                "common:actions.done",
+                                language: language,
+                                en: "Done",
+                                ar: "تم"
+                            )
+                        ) { coveredReciter = nil }
+                    }
+                }
+        }
+        .overlay(alignment: .top) {
+            PlayerNoticesOverlayHost(player: player, engine: engine)
+                .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
+                .padding(.top, 10)
+                .frame(maxWidth: 540)
+        }
+        .networkStatusMonitorOverlay(networkMonitor, language: language)
+        .modifier(rootSheetHost(coordinator: reciterSheetCoordinator))
+        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        .environment(\.bayaanLanguage, language)
+        .environment(\.bayaanCatalogRevision, hydrationRevision)
+    }
+
+    /// Apart from the chain above so that the type checker can still solve it.
+    private func withPlayerSurfaceSync<Content: View>(_ base: Content) -> some View {
+        base
+            .onChange(of: coveredReciter?.id) { _, reciterId in
+                if reciterId != nil {
+                    sheetCoordinator.activeChildCoordinator = reciterSheetCoordinator
+                } else {
+                    reciterSheetCoordinator.dismissAll()
+                    // A verse opened from the sheet may already have handed the slot to the reader.
+                    if sheetCoordinator.activeChildCoordinator === reciterSheetCoordinator {
+                        sheetCoordinator.activeChildCoordinator = nil
+                    }
+                }
+                syncKeyboardShortcutLayers()
+            }
+            .onChange(of: collectionResetToken) { _, _ in
+                tabReciters[.collection] = nil
+            }
+            .onChange(of: keepsParkedPlayer) { _, keeps in
+                if !keeps { discardParkedPlayer() }
+            }
+    }
+
     private func routeWidgetDeepLinksToThisWindow() {
         widgetSyncBridge.onDeepLinkRoute = { dest in
             applyDeepLink(dest)
         }
     }
 
-    /// Removes what the closing window put into objects that every window shares. The network
-    /// monitor and the widget bridge keep running: the other windows, and playback commands that
+    /// Removes what the closing root view put into shared objects. The network monitor and the
+    /// widget bridge keep running: a root view that replaced this one, and playback commands that
     /// arrive with no window open, still need them.
     private func releaseWindowHandlers() {
         widgetSyncBridge.onDeepLinkRoute = nil
@@ -1326,11 +1555,37 @@ public struct BayaanRootView: View {
         registry.removeLayer(.appBase)
         registry.removeLayer(.tabletSidebar)
         registry.removeLayer(.player)
-        // The reader layer may belong to a Mushaf that is open in another window.
+        // The reader layer may belong to the Mushaf of a root view that replaced this one.
         if showMushafModal {
             registry.removeLayer(.reader)
         }
         RootWindowTracker.shared.closed(windowID)
+    }
+
+    /// `downloadStore.ts` `setDownloading` and `addDownload`.
+    private func sendDownloadEvents() {
+        downloadExecutor.onSurahDownloadStarted = { [analyticsCoordinator] spec in
+            guard let props = Self.surahDownloadProperties(spec) else { return }
+            analyticsCoordinator.captureEvent("download_started", properties: props)
+        }
+        downloadExecutor.onFileCommitted = { [analyticsCoordinator] spec, fileURL in
+            guard var props = Self.surahDownloadProperties(spec) else { return }
+            let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+            props["file_size_bytes"] = .int(attributes?[.size] as? Int ?? 0)
+            analyticsCoordinator.captureEvent("download_completed", properties: props)
+        }
+    }
+
+    /// Nil for a download that is not a surah recitation.
+    nonisolated static func surahDownloadProperties(
+        _ spec: DownloadSpecModel
+    ) -> [String: AnalyticsPropertyValue]? {
+        guard spec.kind == .surahAudio,
+              let json = try? JSONSerialization.jsonObject(with: Data(spec.metadataJson.utf8)) as? [String: Any],
+              let reciterId = json["reciter_id"] as? String,
+              let surah = json["surah"] as? Int
+        else { return nil }
+        return ["surah_id": .int(surah), "reciter_id": .string(reciterId)]
     }
 
     private func dropExpiredAdhkarSession() {
@@ -1394,7 +1649,8 @@ public struct BayaanRootView: View {
                     onSyncThemeMode: { mode in
                         transientDeepLinkTheme = nil
                         themeMode = mode
-                    }
+                    },
+                    networkMonitor: networkMonitor
                 )
             )
             .overlay(alignment: .top) {
@@ -1405,24 +1661,10 @@ public struct BayaanRootView: View {
                     .accessibilityIdentifier("mushaf_player_notices_overlay")
             }
             .networkStatusMonitorOverlay(networkMonitor, language: language)
+            .accessibilityHidden(whatsNewController.isPresented)
+            .overlay { whatsNewOverlay }
             .sheet(item: $mushafShareCardVerse) { verseKey in
-                if let custom = slots.shareCardView {
-                    custom(verseKey)
-                        .bayaanTheme(
-                            readingTheme: activeMushafThemeID,
-                            accent: primaryAccent,
-                            language: language,
-                            appearanceMode: activeMushafTheme.isDark ? .dark : .light
-                        )
-                } else {
-                    defaultShareCardView(for: verseKey)
-                        .bayaanTheme(
-                            readingTheme: activeMushafThemeID,
-                            accent: primaryAccent,
-                            language: language,
-                            appearanceMode: activeMushafTheme.isDark ? .dark : .light
-                        )
-                }
+                mushafShareCardSheetContent(for: verseKey)
             }
             .bayaanTheme(
                 readingTheme: activeMushafThemeID,
@@ -1431,7 +1673,22 @@ public struct BayaanRootView: View {
                 appearanceMode: activeMushafTheme.isDark ? .dark : .light
             )
             .environment(\.bayaanLanguage, language)
+            .environment(\.bayaanCatalogRevision, hydrationRevision)
             .preferredColorScheme(activeMushafTheme.isDark ? .dark : .light)
+    }
+
+    @ViewBuilder
+    private func mushafShareCardSheetContent(for verseKey: VerseKey) -> some View {
+        let theme = effectiveMushafReadingTheme
+        let themeID = effectiveMushafReadingThemeID
+        let appearance: BayaanAppearanceSegment = theme.isDark ? .dark : .light
+        if let custom = slots.shareCardView {
+            custom(verseKey)
+                .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
+        } else {
+            defaultShareCardView(for: verseKey)
+                .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
+        }
     }
 
     @ViewBuilder
@@ -1441,10 +1698,14 @@ public struct BayaanRootView: View {
             BayaanOrientationPolicy.shared.resyncOrientationAfterDismiss()
         }) {
             hostedMushafModalContent
+                .environment(settingsStore)
+                .environment(downloadExecutor)
         }
         #else
         base.sheet(isPresented: $showMushafModal) {
             hostedMushafModalContent
+                .environment(settingsStore)
+                .environment(downloadExecutor)
         }
         #endif
     }
@@ -1789,6 +2050,7 @@ public struct BayaanRootView: View {
             NavigationStack {
                 tabContent(for: tab, windowWidth: width, isTabletShell: true)
             }
+            .environment(\.collectionWindowWidth, width)
         }
     }
 
@@ -1798,11 +2060,11 @@ public struct BayaanRootView: View {
         return "\(stackID(for: tab))-\(section)-\(collectionResetToken)"
     }
 
-    /// Collection and Settings hold only navigation state, so a new identity returns them to their
-    /// first screen. Search must keep its query, and Home its feed.
+    /// Collection holds only navigation state, so a new identity returns it to its first screen.
+    /// Search and Settings pop through their `popToRootToken`, and Home through `homeRoute`.
     private func stackID(for tab: BayaanTab) -> String {
         switch tab {
-        case .collection, .settings:
+        case .collection:
             return "tab-\(tab)-\(popToRootTokens[tab] ?? 0)"
         default:
             return "tab-\(tab)"
@@ -1846,12 +2108,12 @@ public struct BayaanRootView: View {
     }
 
     private func selectTabFromKey(_ tab: BayaanTab) {
-        guard !sheetCoordinator.hasActiveSheet else { return }
+        guard !sheetCoordinator.hasActiveSheet, coveredReciter == nil else { return }
         selectTab(tab, from: .sidebar)
     }
 
     private func openSearchFromKey() {
-        guard !sheetCoordinator.hasActiveSheet else { return }
+        guard !sheetCoordinator.hasActiveSheet, coveredReciter == nil else { return }
         selectTab(.search, from: .sidebar)
         BayaanSearchFocusCoordinator.requestSearchFocus()
     }
@@ -1859,7 +2121,7 @@ public struct BayaanRootView: View {
     private func selectCollectionSection(_ section: CollectionCategoryKind) {
         if RootTabPress.sectionNeedsReset(
             section,
-            current: selectedTabletCollectionCategory,
+            current: shownTabletCollectionCategory ?? selectedTabletCollectionCategory,
             selectedTab: selectedTab
         ) {
             selectedTabletCollectionCategory = section
@@ -1879,6 +2141,7 @@ public struct BayaanRootView: View {
     }
 
     private func returnToFirstScreen(of tab: BayaanTab) {
+        tabReciters[tab] = nil
         if tab == .home {
             homeRoute = nil
             return
@@ -1897,6 +2160,12 @@ public struct BayaanRootView: View {
             showAdhkarModal = true
             return
         }
+        if slots.adhkarView == nil, homeRoute?.isAdhkarHub == true {
+            reciterAboveHomeRoute = nil
+            adhkarHubSignal.popToken &+= 1
+            showTab(.home)
+            return
+        }
         deepLinkNavigationNonce &+= 1
         homeRoute = .adhkar(
             categoryId: nil,
@@ -1909,8 +2178,26 @@ public struct BayaanRootView: View {
 
     // MARK: - Tab & Slot Resolution
 
+    /// The first screens that "Go to Reciter" can push from. Home pushes through `homeRoute`.
     @ViewBuilder
     private func tabContent(for tab: BayaanTab, windowWidth: CGFloat, isTabletShell: Bool = false) -> some View {
+        switch tab {
+        case .surahs, .search, .collection:
+            tabScreen(for: tab, windowWidth: windowWidth, isTabletShell: isTabletShell)
+                .onAppear { pageVisibility.tabRoots[tab, default: 0] += 1 }
+                .onDisappear { pageVisibility.tabRoots[tab, default: 0] -= 1 }
+                .navigationDestination(
+                    item: Binding(get: { tabReciters[tab] }, set: { tabReciters[tab] = $0 })
+                ) { push in
+                    reciterPage(push)
+                }
+        default:
+            tabScreen(for: tab, windowWidth: windowWidth, isTabletShell: isTabletShell)
+        }
+    }
+
+    @ViewBuilder
+    private func tabScreen(for tab: BayaanTab, windowWidth: CGFloat, isTabletShell: Bool) -> some View {
         switch tab {
         case .home:
             if let custom = slots.homeView {
@@ -1922,12 +2209,13 @@ public struct BayaanRootView: View {
                     lastReadPage: currentPage,
                     collectionStore: collectionStore,
                     hydrationRevision: hydrationRevision,
+                    isTabActive: selectedTab == .home && !showMushafModal,
                     onOpenMushafPage: { page in
                         currentPage = page
                         showMushafModal = true
                     },
                     onOpenSurahInMushaf: { surahId in
-                        jumpToVerse(VerseKey(surah: surahId, ayah: 1))
+                        openSurah(surahId)
                     },
                     onOpenSurahsBrowse: {
                         let zoomID = consumePendingHomeZoomSourceID()
@@ -1968,11 +2256,14 @@ public struct BayaanRootView: View {
                     },
                     onOpenAdhkarSession: { listId, dhikrId in
                         let zoomID = consumePendingHomeZoomSourceID()
+                        // A nonce, as on a link, puts the hub beneath the session.
+                        deepLinkNavigationNonce &+= 1
                         homeRoute = .adhkar(
                             categoryId: listId == "saved" ? "saved" : listId,
                             dhikrId: dhikrId,
                             openSaved: listId == "saved",
-                            zoomSourceID: zoomID
+                            zoomSourceID: zoomID,
+                            navigationNonce: deepLinkNavigationNonce
                         )
                     },
                     onOpenSettings: {
@@ -1998,7 +2289,7 @@ public struct BayaanRootView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
                 .navigationDestination(item: $homeRoute) { route in
-                    homeDestinationView(for: route)
+                    homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
                 }
             }
 
@@ -2021,7 +2312,7 @@ public struct BayaanRootView: View {
                         showMushafModal = true
                     },
                     onOpenSurah: { surah in
-                        jumpToVerse(VerseKey(surah: surah.id, ayah: 1))
+                        openSurah(surah.id)
                     }
                 )
             }
@@ -2040,11 +2331,13 @@ public struct BayaanRootView: View {
                     downloadExecutor: downloadExecutor,
                     isTabActive: selectedTab == .search,
                     isBottomGlassSearch: !isTabletShell && Self.usesLiquidGlassTabs,
+                    popToRootToken: popToRootTokens[.search] ?? 0,
                     onOpenPage: { page in
                         currentPage = page
                         showMushafModal = true
                     },
-                    onOpenVerse: jumpToVerse
+                    onOpenVerse: jumpToVerse,
+                    onOpenSurah: { openSurah($0) }
                 )
                 .environment(\.bayaanZoomNamespace, searchZoomNamespace)
             }
@@ -2073,13 +2366,16 @@ public struct BayaanRootView: View {
                         collectionInitialCategory = nil
                         selectedTabletCollectionCategory = nil
                     },
+                    onShownCategoryChange: { category in
+                        shownTabletCollectionCategory = category
+                    },
                     onOpenVerse: jumpToVerse,
                     onOpenSavedVerse: openSavedVerse
                 )
             }
 
         case .adhkar:
-            adhkarContent(categoryId: nil)
+            adhkarContent(categoryId: nil, windowWidth: windowWidth, isTabletShell: isTabletShell)
 
         case .settings:
             if let custom = slots.settingsView {
@@ -2098,7 +2394,9 @@ public struct BayaanRootView: View {
                     onReplayWhatsNew: {
                         whatsNewController.showAllPages()
                     },
-                    isEmbeddedInNavigationStack: !isTabletShell
+                    isEmbeddedInNavigationStack: !isTabletShell,
+                    popToRootToken: popToRootTokens[.settings] ?? 0,
+                    studyService: studyService
                 )
             }
         }
@@ -2166,19 +2464,38 @@ public struct BayaanRootView: View {
                     if themeMode != nextTheme.themeMode {
                         themeMode = nextTheme.themeMode
                     }
+                },
+                onShownSurahChange: { page, surahId in
+                    // Kept as the asked surah, so that `saveLastRead` does not replace a pick made
+                    // in the reader on the same page.
+                    askedSurah = AskedSurah(surahId: surahId, page: page)
+                    settingsStore.setLastRead(page: page, surahId: surahId)
                 }
             )
         }
     }
 
     @ViewBuilder
-    private func homeDestinationView(for route: BayaanHomeNavigationRoute) -> some View {
-        homeDestinationContent(for: route)
+    private func homeDestinationView(
+        for route: BayaanHomeNavigationRoute,
+        windowWidth: CGFloat,
+        isTabletShell: Bool
+    ) -> some View {
+        homeDestinationContent(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
             .bayaanZoomDestination(sourceID: route.zoomSourceID, in: homeZoomNamespace)
+            .onAppear { pageVisibility.homeRoutePages += 1 }
+            .onDisappear { pageVisibility.homeRoutePages -= 1 }
+            .navigationDestination(item: $reciterAboveHomeRoute) { push in
+                reciterPage(push)
+            }
     }
 
     @ViewBuilder
-    private func homeDestinationContent(for route: BayaanHomeNavigationRoute) -> some View {
+    private func homeDestinationContent(
+        for route: BayaanHomeNavigationRoute,
+        windowWidth: CGFloat,
+        isTabletShell: Bool
+    ) -> some View {
         switch route {
         case let .browseAllReciters(rawRewayatName, _):
             recitersContent(rawRewayatName: rawRewayatName)
@@ -2194,7 +2511,7 @@ public struct BayaanRootView: View {
                     collectionStore: collectionStore,
                     downloadExecutor: downloadExecutor,
                     onOpenSurahInMushaf: { surahId in
-                        jumpToVerse(VerseKey(surah: surahId, ayah: 1))
+                        openSurah(surahId)
                     },
                     initialRewayatId: initialRewayatId,
                     initialSurahId: initialSurahId,
@@ -2204,19 +2521,26 @@ public struct BayaanRootView: View {
                 .id("\(reciter.id)|\(initialRewayatId ?? "")|\(initialSurahId.map(String.init) ?? "")|\(initialTimestampSec.map(String.init) ?? "")|\(nonce)")
             }
 
-        case let .adhkar(categoryId, dhikrId, openSaved, _, nonce, _):
+        case let .adhkar(categoryId, dhikrId, openSaved, _, nonce, focusesDhikrInList):
             if let custom = slots.adhkarView {
                 custom(categoryId)
             } else {
-                AdhkarView(
-                    engine: engine,
-                    player: player,
-                    initialCategoryId: categoryId,
-                    collectionStore: collectionStore,
-                    initialDhikrId: dhikrId,
-                    openSavedInitially: openSaved
-                )
-                .id("\(categoryId ?? "hub")|\(dhikrId ?? "")|\(openSaved)|\(nonce)")
+                RootAdhkarHubReader(signal: adhkarHubSignal) { popToHubToken in
+                    AdhkarView(
+                        engine: engine,
+                        player: player,
+                        initialCategoryId: categoryId,
+                        collectionStore: collectionStore,
+                        initialDhikrId: dhikrId,
+                        openSavedInitially: openSaved,
+                        windowWidth: windowWidth,
+                        isTabletShell: isTabletShell,
+                        openReader: !focusesDhikrInList,
+                        showsHubBeneath: nonce != 0,
+                        popToHubToken: popToHubToken
+                    )
+                    .id("\(categoryId ?? "hub")|\(dhikrId ?? "")|\(openSaved)|\(nonce)")
+                }
             }
 
         case let .userPlaylist(playlistId, _):
@@ -2237,7 +2561,7 @@ public struct BayaanRootView: View {
                 collectionStore: collectionStore,
                 downloadExecutor: downloadExecutor,
                 onOpenSurahInMushaf: { surahId in
-                    jumpToVerse(VerseKey(surah: surahId, ayah: 1))
+                    openSurah(surahId)
                 }
             )
 
@@ -2248,7 +2572,7 @@ public struct BayaanRootView: View {
                 collectionStore: collectionStore,
                 downloadExecutor: downloadExecutor,
                 onOpenSurahInMushaf: { surahId in
-                    jumpToVerse(VerseKey(surah: surahId, ayah: 1))
+                    openSurah(surahId)
                 }
             )
         }
@@ -2289,7 +2613,11 @@ public struct BayaanRootView: View {
     }
 
     @ViewBuilder
-    private func adhkarContent(categoryId: String?) -> some View {
+    private func adhkarContent(
+        categoryId: String?,
+        windowWidth: CGFloat? = nil,
+        isTabletShell: Bool = false
+    ) -> some View {
         if let custom = slots.adhkarView {
             custom(categoryId)
         } else {
@@ -2301,7 +2629,10 @@ public struct BayaanRootView: View {
                 initialCategoryId: categoryId,
                 collectionStore: collectionStore,
                 initialDhikrId: dhikrId,
-                openSavedInitially: openSaved
+                openSavedInitially: openSaved,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell,
+                showsHubBeneath: true
             )
             .id("\(categoryId ?? "hub")|\(dhikrId ?? "")|\(openSaved)")
         }
@@ -2320,14 +2651,36 @@ public struct BayaanRootView: View {
                 initialRawRewayatName: rawRewayatName,
                 onOpenSurahInMushaf: { surahId in
                     showRecitersModal = false
-                    jumpToVerse(VerseKey(surah: surahId, ayah: 1))
+                    openSurah(surahId)
                 }
             )
         }
     }
 
-    @ViewBuilder
     private func defaultShareCardView(for verseKey: VerseKey) -> some View {
+        ShareCardSheetView(
+            engine: engine,
+            input: Self.verseShareCardInput(
+                engine: engine,
+                verseKey: verseKey,
+                rewayah: rewayah,
+                script: script,
+                language: language,
+                translationIds: settingsStore.activeTranslationIds
+            )
+        )
+    }
+
+    /// The share card of one Hafs verse. Another rewayah counts verses differently, so there it holds
+    /// that rewayah's own verses with the words of the Hafs verse (Warsh 1:6 and 1:7 for Hafs 1:7).
+    static func verseShareCardInput(
+        engine: any BayaanEngineProtocol,
+        verseKey: VerseKey,
+        rewayah: RewayahId,
+        script: MushafScript,
+        language: LanguageCode,
+        translationIds: [String]
+    ) -> StudioShareCardInput {
         let surahNumLabel = language.isRTL ? engine.formatNumber(Int64(verseKey.surah)) : "\(verseKey.surah)"
         let ayahNumLabel = language.isRTL ? engine.formatNumber(Int64(verseKey.ayah)) : "\(verseKey.ayah)"
         let surahName: String = {
@@ -2343,23 +2696,8 @@ public struct BayaanRootView: View {
                 ar: "سورة \(surahNumLabel)"
             )
         }()
-        let arabicFromRust = (try? engine.verseShareText(rewayah: rewayah, verseKey: verseKey))
-            ?? (try? engine.verseArabicText(rewayah: rewayah, verseKey: verseKey))
-            ?? ""
-        let arabicText: String = {
-            if !arabicFromRust.isEmpty { return arabicFromRust }
-            let words = engine.wbwForVerse(verseKey: verseKey, language: language)
-            let joined = words.map(\.textUthmani).joined(separator: " ")
-            return joined.isEmpty ? "\(surahName) (\(verseKey.keyString))" : joined
-        }()
-        let entry = StudioVerseEntryModel(
-            surahNumber: verseKey.surah,
-            verseKey: verseKey.keyString,
-            text: arabicText,
-            basmallahText: nil
-        )
         let selectedTranslation: String? = {
-            let activeIds = settingsStore.activeTranslationIds.filter { !$0.isEmpty }
+            let activeIds = translationIds.filter { !$0.isEmpty }
             if !activeIds.isEmpty,
                let fetched = try? engine.fetchVerseTranslations(
                    surah: verseKey.surah,
@@ -2373,22 +2711,84 @@ public struct BayaanRootView: View {
             }
             return nil
         }()
-        let singleRef = "\(surahName) \(surahNumLabel):\(ayahNumLabel)"
         let fontFilename = engine.studioFontFilenameForRewayah(rewayah: rewayah, script: script)
-        ShareCardSheetView(
-            engine: engine,
-            input: StudioShareCardInput(
-                verses: [entry],
+
+        let verses = rewayahVerses(engine: engine, holding: verseKey, rewayah: rewayah)
+        if let first = verses.first?.unit,
+           let anchor = VerseAnnotationAnchors.Position(first.anchorKey)?.verseKey,
+           let range = SelectedRewayahVerse.rangeLabel(of: verses.map(\.unit))
+        {
+            func reference(_ label: String) -> String {
+                "\(surahName) \(ListeningFormatting.localizeDigits(label, language: language))"
+            }
+            return StudioShareCardInput(
+                verses: verses.map { verse in
+                    StudioVerseEntryModel(
+                        surahNumber: verse.unit.surah,
+                        verseKey: verse.unit.key,
+                        text: verse.text,
+                        basmallahText: nil
+                    )
+                },
                 rewayah: rewayah,
                 translation: selectedTranslation,
-                verseRefText: singleRef,
-                linkRefText: singleRef,
-                anchorKey: verseKey.keyString,
-                linkSurah: verseKey.surah,
-                linkAyah: verseKey.ayah,
+                verseRefText: reference(range),
+                linkRefText: reference(first.key),
+                anchorKey: first.anchorKey,
+                linkSurah: anchor.surah,
+                linkAyah: anchor.ayah,
                 digitalKhattFontFilename: fontFilename
             )
+        }
+
+        let arabicFromRust = (try? engine.verseShareText(rewayah: rewayah, verseKey: verseKey))
+            ?? (try? engine.verseArabicText(rewayah: rewayah, verseKey: verseKey))
+            ?? ""
+        let arabicText: String = {
+            if !arabicFromRust.isEmpty { return arabicFromRust }
+            // The word-by-word rows hold Hafs text only.
+            let words = rewayah == .hafs ? engine.wbwForVerse(verseKey: verseKey, language: language) : []
+            let joined = words.map(\.textUthmani).joined(separator: " ")
+            return joined.isEmpty ? "\(surahName) (\(verseKey.keyString))" : joined
+        }()
+        let entry = StudioVerseEntryModel(
+            surahNumber: verseKey.surah,
+            verseKey: verseKey.keyString,
+            text: arabicText,
+            basmallahText: nil
         )
+        let singleRef = "\(surahName) \(surahNumLabel):\(ayahNumLabel)"
+        return StudioShareCardInput(
+            verses: [entry],
+            rewayah: rewayah,
+            translation: selectedTranslation,
+            verseRefText: singleRef,
+            linkRefText: singleRef,
+            anchorKey: verseKey.keyString,
+            linkSurah: verseKey.surah,
+            linkAyah: verseKey.ayah,
+            digitalKhattFontFilename: fontFilename
+        )
+    }
+
+    /// Empty for Hafs, and when the text of one of the verses cannot be read.
+    private static func rewayahVerses(
+        engine: any BayaanEngineProtocol,
+        holding verseKey: VerseKey,
+        rewayah: RewayahId
+    ) -> [SelectedRewayahVerse] {
+        guard rewayah != .hafs else { return [] }
+        let units = ((try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: verseKey.surah)) ?? [])
+            .filter { $0.hafsKeys.contains(verseKey.keyString) }
+        var verses: [SelectedRewayahVerse] = []
+        for unit in units {
+            let text = SelectedRewayahVerse.text(of: unit) { key in
+                try? engine.verseShareText(rewayah: rewayah, verseKey: key)
+            }
+            guard let text else { return [] }
+            verses.append(SelectedRewayahVerse(unit: unit, text: text))
+        }
+        return verses
     }
 
     private func applyDeepLink(_ dest: BayaanDeepLinkDestination) {
@@ -2429,29 +2829,22 @@ public struct BayaanRootView: View {
     private func evaluateColdLaunchMushafRestoreIfNeeded() {
         guard !hasEvaluatedColdMushafRestore else { return }
         hasEvaluatedColdMushafRestore = true
-        let hasPendingWhatsNew: Bool = {
-            if forceShowWhatsNew || whatsNewController.isPresented { return true }
-            guard showOnboarding else { return false }
-            if case let .showModal(pages) = (try? engine.settingsEvaluateWhatsNewForCurrentUser(
-                currentVersion: SettingsAppVersion.semanticVersion
-            )) ?? .doNotShow {
-                return !pages.isEmpty
-            }
-            return false
-        }()
         guard !hasReceivedColdRestoreCancellingLink,
               !BayaanLaunchLinkTracker.hasColdLaunchLink,
               pendingResolvedDeepLink == nil,
               pendingDeepLink == nil,
               !showMushafModal,
               !showFullPlayer,
-              !hasPendingWhatsNew,
               settingsStore.lastScreenWasMushaf
         else {
             return
         }
         currentPage = max(1, min(script.totalPages, settingsStore.lastReadPage))
-        showMushafModal = true
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            showMushafModal = true
+        }
     }
 
     @discardableResult
@@ -2460,6 +2853,7 @@ public struct BayaanRootView: View {
         coldLaunchRestoreTask = nil
         hasReceivedColdRestoreCancellingLink = true
         hasEvaluatedColdMushafRestore = true
+        readerUnderPlayer = false
         settingsStore.lastScreenWasMushaf = false
         let wasOpen = showMushafModal
         if wasOpen {
@@ -2476,10 +2870,17 @@ public struct BayaanRootView: View {
             hasReceivedColdRestoreCancellingLink = true
             hasEvaluatedColdMushafRestore = true
         }
+        if RootLinks.isConsumedShare(
+            resolved.destination,
+            hasPending: { collectionStore.hasPendingShareExtensionHandoff() }
+        ) {
+            return
+        }
         // Dismiss any active root modal sheets so incoming deep links never collide or hide behind stale overlays (`D4-02`).
         sheetCoordinator.dismissAll()
         showAdhkarModal = false
         showRecitersModal = false
+        coveredReciter = nil
         shareCardVerse = nil
         mushafShareCardVerse = nil
 
@@ -2514,8 +2915,7 @@ public struct BayaanRootView: View {
         case .collection:
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
-            selectedTabletCollectionCategory = nil
-            collectionInitialCategory = nil
+            returnToFirstScreen(of: .collection)
             selectedTab = .collection
         case .collectionDownloads:
             dismissMushafIfNeededForNonMushafDeepLink()
@@ -2534,10 +2934,10 @@ public struct BayaanRootView: View {
         case .settings:
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
+            returnToFirstScreen(of: .settings)
             selectedTab = .settings
         case .player:
-            dismissMushafIfNeededForNonMushafDeepLink()
-            openFullPlayer(onQueue: false, animated: false)
+            openPlayerFromLink()
         case let .mushaf(page, edition):
             if showFullPlayer { closeFullPlayer(immediate: true) }
             if resolved.themeHint == nil, let edition {
@@ -2584,7 +2984,12 @@ public struct BayaanRootView: View {
                 }
                 mushafDeepLinkTarget = MushafDeepLinkTarget(
                     page: resolvedPage,
-                    verseKey: targetVerse,
+                    verseKey: RootLinks.readerVerse(
+                        targetVerse,
+                        asSurahStart: ayah == nil,
+                        page: resolvedPage,
+                        readingMode: settingsStore.readingMode
+                    ),
                     anchor: resolved.anchor,
                     focusWord: resolved.focusWord,
                     rewayahHint: resolved.rewayahHint
@@ -2665,45 +3070,9 @@ public struct BayaanRootView: View {
         case let .shareExtensionHandoff(rawUrl):
             let wasMushafOpen = dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
-            let action = collectionStore.pickupPendingShareExtensionImports(handoffUrl: rawUrl)
-            switch action {
-            case let .openOrganizeSheet(uploadId):
-                selectedTab = .collection
-                selectedTabletCollectionCategory = .uploads
-                collectionInitialCategory = .uploads
-                collectionResetToken &+= 1
-                if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                    let presentOrganize: @MainActor () -> Void = {
-                        sheetCoordinator.present(
-                            .organizeRecitation(
-                                upload: upload,
-                                onSaved: nil,
-                                onDeleted: {
-                                    player.purgeDeletedUploads(
-                                        uploadIds: [upload.id],
-                                        filePaths: [collectionStore.localURL(for: upload).path]
-                                    )
-                                }
-                            )
-                        )
-                    }
-                    if wasMushafOpen {
-                        // Allow UIKit to finish dismissing Mushaf `.fullScreenCover` before presenting `.sheet`.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(350))
-                            presentOrganize()
-                        }
-                    } else {
-                        presentOrganize()
-                    }
-                }
-            case .navigateToUploadsList:
-                selectedTab = .collection
-                selectedTabletCollectionCategory = .uploads
-                collectionInitialCategory = .uploads
-                collectionResetToken &+= 1
-            case .none:
-                break
+            Task { @MainActor in
+                let action = await collectionStore.pickupPendingShareExtensionImportsAsync(handoffUrl: rawUrl)
+                openSharedImports(action, wasMushafOpen: wasMushafOpen)
             }
         case let .widgetAction(command):
             widgetSyncBridge.execute(command: command)
@@ -2712,6 +3081,53 @@ public struct BayaanRootView: View {
             showMushafModal = true
             #endif
         case .unknown:
+            break
+        }
+    }
+
+    private func openSharedImports(_ action: ShareExtensionPostImportActionModel, wasMushafOpen: Bool) {
+        if case .none = action { return }
+        // An Uploads list still mounted may have taken the count during the await, and the new token
+        // below rebuilds it on iPad: hand the count to the list that stays.
+        collectionStore.pendingShareExtensionAction = action
+        switch action {
+        case let .openOrganizeSheet(uploadId):
+            selectedTab = .collection
+            selectedTabletCollectionCategory = .uploads
+            collectionInitialCategory = .uploads
+            collectionResetToken &+= 1
+            if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
+                let presentOrganize: @MainActor () -> Void = {
+                    sheetCoordinator.present(
+                        .organizeRecitation(
+                            upload: upload,
+                            onSaved: nil,
+                            onDeleted: {
+                                player.purgeDeletedUploads(
+                                    uploadIds: [upload.id],
+                                    filePaths: [collectionStore.localURL(for: upload).path]
+                                )
+                            }
+                        ),
+                        replaceActive: true
+                    )
+                }
+                if wasMushafOpen {
+                    // Allow UIKit to finish dismissing Mushaf `.fullScreenCover` before presenting `.sheet`.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(350))
+                        presentOrganize()
+                    }
+                } else {
+                    presentOrganize()
+                }
+            }
+        case .navigateToUploadsList:
+            selectedTab = .collection
+            selectedTabletCollectionCategory = .uploads
+            collectionInitialCategory = .uploads
+            collectionResetToken &+= 1
+        case .none:
             break
         }
     }
@@ -2734,6 +3150,7 @@ public struct BayaanRootView: View {
             || showMushafModal
             || showAdhkarModal
             || showRecitersModal
+            || coveredReciter != nil
 
         // Layer 1: AppKeyCommands (`base: true`) — `components/keyboard/AppKeyCommands.tsx:20-73`
         let appBaseCommands: [BayaanKeyBinding] = [
@@ -2804,6 +3221,8 @@ public struct BayaanRootView: View {
                     showMushafModal = false
                 } else if showAdhkarModal {
                     showAdhkarModal = false
+                } else if coveredReciter != nil {
+                    coveredReciter = nil
                 } else if showRecitersModal {
                     showRecitersModal = false
                 }
@@ -2905,11 +3324,8 @@ public struct BayaanRootView: View {
                     menu: .playback,
                     enabled: hasTrack
                 ) {
-                    if player.isFollowAlongAvailable {
-                        player.followAlongEnabled.toggle()
-                    } else {
-                        sheetCoordinator.present(.followAlong())
-                    }
+                    // The player runs its button's action: relock, toggle, or say why it cannot.
+                    followAlongKeyPresses &+= 1
                 },
             ]
             registry.setLayer(
@@ -2986,6 +3402,7 @@ public struct BayaanRootView: View {
         playerDismissCleanupTask?.cancel()
         playerDismissCleanupTask = nil
         playerMorphState.openOnQueue = onQueue
+        unparkPlayerSurface()
         showFullPlayer = true
         if !animated {
             playerMorphState.isSurfaceMounted = true
@@ -3019,8 +3436,9 @@ public struct BayaanRootView: View {
         playerDismissCleanupTask = nil
         showFullPlayer = false
         if immediate {
+            forgetReaderUnderPlayer()
             playerMorphState.progress = 0.0
-            playerMorphState.isSurfaceMounted = false
+            unmountPlayerSurface()
             return
         }
         withAnimation(morphAnimation) {
@@ -3030,8 +3448,82 @@ public struct BayaanRootView: View {
         playerDismissCleanupTask = Task { @MainActor in
             try? await Task.sleep(for: cleanupDelay)
             guard !Task.isCancelled, !showFullPlayer else { return }
-            playerMorphState.isSurfaceMounted = false
+            parkPlayerSurface()
+            if readerUnderPlayer {
+                showMushafModal = true
+            }
         }
+    }
+
+    private var keepsParkedPlayer: Bool {
+        !showMushafModal && (player.mainPlayerTrack != nil || player.currentTrackSummary != nil)
+    }
+
+    private var parkedPlayerInputs: ParkedPlayerInputs {
+        ParkedPlayerInputs(
+            language: engine.currentLanguage(),
+            settings: try? engine.getAppSettings(),
+            displayOptions: FullPlayerView.loadPersistedDisplayOptions(from: engine),
+            bookmarks: collectionStore.flatBookmarks,
+            highlights: collectionStore.highlights,
+            notes: collectionStore.notes
+        )
+    }
+
+    /// RN never unmounts the player (`PlayerSurface/index.tsx`), so a closed one stays mounted and
+    /// keeps its list position, queue view and iPad pane.
+    private func parkPlayerSurface() {
+        guard playerMorphState.isSurfaceMounted, keepsParkedPlayer else {
+            unmountPlayerSurface()
+            return
+        }
+        // A swipe that opens nothing also ends here, with the player still parked.
+        guard !playerMorphState.isParked else { return }
+        playerMorphState.inputsWhenParked = parkedPlayerInputs
+        playerMorphState.isParked = true
+    }
+
+    /// Call before the parked player is shown again.
+    private func unparkPlayerSurface() {
+        guard playerMorphState.isParked else { return }
+        if playerMorphState.inputsWhenParked != parkedPlayerInputs {
+            playerMorphState.generation &+= 1
+        }
+        playerMorphState.isParked = false
+    }
+
+    private func unmountPlayerSurface() {
+        playerMorphState.isSurfaceMounted = false
+        playerMorphState.isParked = false
+    }
+
+    private func discardParkedPlayer() {
+        guard !showFullPlayer else { return }
+        unmountPlayerSurface()
+    }
+
+    private func openPlayerFromLink() {
+        player.restorePersistedSessionIfNeeded()
+        // As `expandPlayerSheet`: without a track there is no player, e.g. a widget on an empty queue.
+        guard player.currentTrackSummary != nil || player.mainPlayerTrack != nil else { return }
+        if player.currentTrackSummary == nil {
+            player.activateMainPlayer()
+        }
+        let opensAdhkar = player.activeChannel == .adhkar || player.currentTrackSummary?.source == .adhkar
+        if showMushafModal && !opensAdhkar {
+            // The reader's cover hides the player. RN leaves the reader under it.
+            readerUnderPlayer = true
+            mushafSheetCoordinator.dismissAll()
+            showMushafModal = false
+        }
+        openFullPlayer(onQueue: false, animated: false)
+    }
+
+    /// Call when the player closes to show something else than the reader it covered.
+    private func forgetReaderUnderPlayer() {
+        guard readerUnderPlayer else { return }
+        readerUnderPlayer = false
+        settingsStore.lastScreenWasMushaf = false
     }
 
     private func handleInteractivePlayerDragChanged(translationY: CGFloat, fullHeight: CGFloat) {
@@ -3080,6 +3572,7 @@ public struct BayaanRootView: View {
         guard !showFullPlayer, player.isMainPlayerActive else { return }
         playerDismissCleanupTask?.cancel()
         playerDismissCleanupTask = nil
+        unparkPlayerSurface()
         if !playerMorphState.isSurfaceMounted {
             playerMorphState.openOnQueue = false
             playerMorphState.isSurfaceMounted = true
@@ -3140,7 +3633,12 @@ public struct BayaanRootView: View {
         openVerse(request.verseKey, savedRewayah: request.rewayahId)
     }
 
-    private func openVerse(_ verseKey: VerseKey, savedRewayah: RewayahId?) {
+    /// Opens the first page of a surah without marking a verse.
+    private func openSurah(_ surahId: UInt16) {
+        openVerse(VerseKey(surah: surahId, ayah: 1), savedRewayah: nil, asSurahStart: true)
+    }
+
+    private func openVerse(_ verseKey: VerseKey, savedRewayah: RewayahId?, asSurahStart: Bool = false) {
         if !showMushafModal {
             transientDeepLinkTheme = nil
             transientDeepLinkRewayah = nil
@@ -3155,7 +3653,12 @@ public struct BayaanRootView: View {
         }
         mushafDeepLinkTarget = MushafDeepLinkTarget(
             page: resolvedPage,
-            verseKey: verseKey,
+            verseKey: RootLinks.readerVerse(
+                verseKey,
+                asSurahStart: asSurahStart,
+                page: resolvedPage,
+                readingMode: settingsStore.readingMode
+            ),
             focusWord: nil,
             rewayahHint: savedRewayah
         )
@@ -3317,12 +3820,17 @@ private struct BayaanPlayerMorphOverlayHost<Content: View>: View {
                     isInteractiveOpen: isInteractiveOpen
                 ) {
                     content(fullSize, morphState.openOnQueue)
+                        .id(morphState.generation)
+                        .environment(\.bayaanPlayerIsParked, morphState.isParked)
                 }
             }
             .ignoresSafeArea()
             .zIndex(2000)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("bayaan_full_player_surface")
+            .opacity(morphState.isParked ? 0 : 1)
+            .allowsHitTesting(!morphState.isParked)
+            .accessibilityHidden(morphState.isParked)
         }
     }
 }

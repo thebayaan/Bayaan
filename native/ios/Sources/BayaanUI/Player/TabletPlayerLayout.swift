@@ -221,7 +221,7 @@ public struct TabletPlayerLayout: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            theme.background
+            theme.readingSurface.background
                 .ignoresSafeArea()
 
             // Single stable HStack tree across the 900pt threshold:
@@ -350,6 +350,7 @@ public struct TabletPlayerLayout: View {
                         showPlayed: $showPlayedInQueue,
                         onGoToReciter: onGoToReciter
                     )
+                    .environment(\.bayaanTheme, theme.readingSurface)
                     .frame(maxWidth: TabletPlayerMetrics.readingColumnMax)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .reciters:
@@ -1274,13 +1275,7 @@ private struct TabletPlayerReciterPane: View {
     /// The rule playback uses, so that Download never fetches a second copy of a file that already plays.
     private func isDownloaded(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) -> Bool {
         guard let executor = player.downloadExecutor else { return false }
-        return BayaanAudioURLResolver.resolveOfflineSurahURL(
-            surah: surah.id,
-            reciterId: reciter.id,
-            rewayatId: stream.id,
-            unkeyedRewayatId: reciter.rewayat.first?.id,
-            documentsDirectory: executor.documentsDirectory
-        ) != nil
+        return executor.localSurahAudioURLIfDownloaded(reciterId: reciter.id, rewayatId: stream.id, surah: surah.id) != nil
     }
 
     /// Through the tracker of the reciter page: it reports offline taps, and failures after the pane has closed.
@@ -2366,6 +2361,7 @@ private struct TabletTextPaneView: View {
                     followAlongUserScrolled = true
                 }
             )
+            .environment(\.bayaanTheme, theme.readingSurface)
             .padding(.horizontal, BayaanScale.ms(20))
             .frame(maxWidth: TabletPlayerMetrics.readingColumnMax + BayaanScale.ms(40))
             .frame(maxWidth: .infinity, maxHeight: .infinity)

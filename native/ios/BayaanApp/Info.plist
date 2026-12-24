@@ -13,6 +13,12 @@
     <string>$(BAYAAN_API_URL)</string>
     <key>BayaanApiKey</key>
     <string>$(BAYAAN_API_KEY)</string>
+    <key>BAYAAN_POSTHOG_API_KEY</key>
+    <string>$(BAYAAN_POSTHOG_API_KEY)</string>
+    <key>BAYAAN_SENTRY_DSN</key>
+    <string>$(BAYAAN_SENTRY_DSN)</string>
+    <key>BAYAAN_ANALYTICS_ENABLED</key>
+    <string>$(BAYAAN_ANALYTICS_ENABLED)</string>
     <key>BAYAAN_CATALOG_VERSION_ENDPOINT</key>
     <string>$(BAYAAN_CATALOG_VERSION_ENDPOINT)</string>
     <key>BAYAAN_KILLSWITCH_URL</key>

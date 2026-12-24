@@ -71,6 +71,89 @@ final class ListeningRootTests: XCTestCase {
         })
     }
 
+    // MARK: - Go to Reciter
+
+    func testGoToReciterStaysInTheTabOnShow() {
+        func place(
+            shown: String? = nil,
+            isHomeTab: Bool = false,
+            homeHasRoute: Bool = false,
+            isPageOnShow: Bool = true
+        ) -> RootReciterPlacement {
+            RootReciterPlacement.resolve(
+                "reciter",
+                shownReciterId: shown,
+                isHomeTab: isHomeTab,
+                homeHasRoute: homeHasRoute,
+                isPageOnShow: isPageOnShow
+            )
+        }
+        XCTAssertEqual(place(), .tabStack)
+        XCTAssertEqual(place(shown: "another"), .tabStack)
+        XCTAssertEqual(place(shown: "reciter", isPageOnShow: false), .alreadyShown)
+        XCTAssertEqual(place(isPageOnShow: false), .sheet, "A pushed playlist stays open underneath")
+        XCTAssertEqual(place(isHomeTab: true, isPageOnShow: false), .homeRoute)
+        XCTAssertEqual(place(isHomeTab: true, homeHasRoute: true), .aboveHomeRoute)
+        XCTAssertEqual(place(isHomeTab: true, homeHasRoute: true, isPageOnShow: false), .sheet)
+        XCTAssertEqual(place(shown: "reciter", isHomeTab: true, homeHasRoute: true), .alreadyShown)
+    }
+
+    // MARK: - Share card opened outside the verse sheet
+
+    private func openListeningRootData() throws -> UniFfiBayaanEngine {
+        let dataDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_listening_root_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        _ = try engine.hydrateBackground(cancel: nil)
+        return engine
+    }
+
+    @MainActor
+    func testShareCardOfAHafsVerseHoldsTheRewayahsVerses() throws {
+        let engine = try openListeningRootData()
+        let verseKey = BayaanCoreModels.VerseKey(surah: 1, ayah: 7)
+        func card(_ rewayah: BayaanCoreModels.RewayahId) -> StudioShareCardInput {
+            BayaanRootView.verseShareCardInput(
+                engine: engine,
+                verseKey: verseKey,
+                rewayah: rewayah,
+                script: .madani1421,
+                language: .en,
+                translationIds: []
+            )
+        }
+
+        // Warsh reads Hafs 1:7 as two verses, 1:6 and 1:7.
+        let warsh = card(.warsh)
+        XCTAssertEqual(warsh.verses.map(\.verseKey), ["1:6", "1:7"])
+        XCTAssertEqual(
+            warsh.verses.map(\.text).joined(separator: " "),
+            try engine.verseShareText(rewayah: .warsh, verseKey: verseKey)
+        )
+        XCTAssertEqual(warsh.anchorKey, "1:7:1")
+        XCTAssertEqual(warsh.linkSurah, 1)
+        XCTAssertEqual(warsh.linkAyah, 7)
+        XCTAssertTrue(warsh.verseRefText.hasSuffix(" 1:6-7"), warsh.verseRefText)
+        XCTAssertTrue(warsh.linkRefText.hasSuffix(" 1:6"), warsh.linkRefText)
+
+        let hafs = card(.hafs)
+        XCTAssertEqual(hafs.verses.map(\.verseKey), ["1:7"])
+        XCTAssertEqual(hafs.anchorKey, "1:7")
+        XCTAssertTrue(hafs.verseRefText.hasSuffix(" 1:7"), hafs.verseRefText)
+    }
+
     // MARK: - Swipe up on the mini player
 
     func testPlayerFollowsTheFingerOnASwipeUp() {
@@ -96,5 +179,68 @@ final class ListeningRootTests: XCTestCase {
         XCTAssertTrue(opens(-100, -1_600), "A flick opens it early")
         XCTAssertFalse(opens(-500, 800), "Thrown back down")
         XCTAssertFalse(opens(0, 0), "A swipe the system cancels closes it")
+    }
+
+    // MARK: - Analytics
+
+    func testSurahDownloadEventsCarryRNProperties() {
+        func spec(_ kind: BayaanCoreModels.DownloadAssetKind) -> BayaanCoreModels.DownloadSpecModel {
+            BayaanCoreModels.DownloadSpecModel(
+                taskId: "surah:reciter-1:002",
+                kind: kind,
+                url: "https://example.com/002.mp3",
+                partPath: "/tmp/002.part",
+                finalPath: "/tmp/002.mp3",
+                relativePath: "002.mp3",
+                expectedBytes: nil,
+                expectedSha256: nil,
+                allowCellular: true,
+                metadataJson: #"{"reciter_id":"reciter-1","rewayat_id":null,"surah":2}"#
+            )
+        }
+        XCTAssertEqual(
+            BayaanRootView.surahDownloadProperties(spec(.surahAudio)),
+            ["surah_id": .int(2), "reciter_id": "reciter-1"]
+        )
+        XCTAssertNil(BayaanRootView.surahDownloadProperties(spec(.translation)))
+    }
+
+    @MainActor
+    func testWidgetEventKeepsItsNumbersAndItsOwnDay() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let store = AppSettingsStore(engine: engine, initialSystemIsDark: false)
+        store.analyticsConsent = true
+        let analytics = BayaanAnalyticsPolicyCoordinator(
+            settingsStore: store,
+            buildAnalyticsEnabled: true,
+            initialLifecycleState: .background,
+            postHogTransport: { _ in throw URLError(.notConnectedToInternet) }
+        )
+        analytics.syncConsentToSDK()
+
+        let suiteName = "bayaan.tests.listening-root.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent(suiteName, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: container)
+        }
+        let bridge = BayaanWidgetSyncBridge(
+            engine: engine,
+            appGroupSuiteName: suiteName,
+            overrideContainerURL: container
+        )
+        bridge.sendPendingEvents(to: analytics)
+
+        let name = "adhkar_session_completed"
+        let queued = #"[{"name":"adhkar_session_completed","props":{"count":7},"completedAtMs":1797426000000}]"#
+        defaults.set(queued, forKey: BayaanWidgetAppGroup.pendingEventsKey)
+        _ = bridge.drainPendingEvents()
+
+        let sent = try XCTUnwrap(analytics.postHogClient.queuedEvents.first { $0.event == name })
+        XCTAssertEqual(sent.properties["count"], .int(7))
+        XCTAssertEqual(sent.properties["source"], "widget")
+        XCTAssertEqual(sent.timestampISO8601, "2026-12-16T13:00:00.000Z")
     }
 }

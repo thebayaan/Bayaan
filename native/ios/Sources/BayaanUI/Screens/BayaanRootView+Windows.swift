@@ -2,8 +2,9 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// The root views that are on screen, in the order they opened. iPadOS can show several, and they
-/// share the keyboard registry and the widget bridge, so when one closes another must take over.
+/// The root views that are on screen, in the order they opened. A new start-up attempt replaces the
+/// root view, and the old one may close after the new one has registered; the new one then takes over
+/// the keyboard registry and the widget bridge.
 @MainActor
 @Observable
 final class RootWindowTracker {

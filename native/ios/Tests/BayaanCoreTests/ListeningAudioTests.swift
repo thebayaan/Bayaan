@@ -841,6 +841,9 @@ final class ListeningAudioTests: XCTestCase {
         )
         XCTAssertEqual(lockScreenTitles(backend).last, "\(ikhlas.name) · 112:2")
         player.audioBackendDidBecomeReady(durationMs: 16_000)
+        // Rust ignores positions until the start seek has landed.
+        player.audioBackendDidUpdatePosition(ms: 4_100, durationMs: 16_000)
+        player.audioBackendDidUpdatePosition(ms: 4_200, durationMs: 16_000)
 
         backend.recordedEffects.removeAll()
         backend.simulatedPositionMs = 8_100
@@ -857,6 +860,12 @@ final class ListeningAudioTests: XCTestCase {
         engine.setLanguage(.ar)
         player.audioBackendDidUpdatePosition(ms: 12_100, durationMs: 16_000)
         XCTAssertEqual(lockScreenTitles(backend).last, "\(ikhlas.nameArabic) · 112:4")
+
+        // Skipping while paused moves the verse before the player reports the new position.
+        engine.setLanguage(.en)
+        _ = try player.mushafPause()
+        _ = try player.mushafPreviousVerse()
+        XCTAssertEqual(lockScreenTitles(backend).last, "\(ikhlas.name) · 112:3")
     }
 
     @MainActor
@@ -1018,5 +1027,98 @@ final class ListeningAudioTests: XCTestCase {
         player.playSurah(try engine.surah(number: 112), reciterId: "duri-reciter", rewayahId: "rw-duri")
         player.loadLiveTimestamps(rewayahId: "rw-duri", surah: 112, reciterRewayahName: stream.displayName)
         XCTAssertEqual(player.activeReciterRewayahNameForTimings, stream.rawName)
+    }
+
+    // MARK: - Uploads
+
+    @MainActor
+    private func playUpload(_ upload: UserUploadRecord) throws -> BayaanCoreModels.AudioTrack {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let documents = try makeTempDir()
+        let folder = documents.appendingPathComponent("user-recitations", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([0]).write(to: folder.appendingPathComponent(upload.localPath))
+        let (player, _) = try makePlayer(engine: engine, documentsDirectory: documents)
+
+        XCTAssertTrue(player.playUploadedRecitation(upload))
+        return try XCTUnwrap(player.playbackState.currentTrack)
+    }
+
+    @MainActor
+    func testATaggedUploadPlaysUnderItsSurahNameAndItsRecitersStream() throws {
+        let track = try playUpload(UserUploadRecord(
+            id: "tagged",
+            localPath: "tagged.m4a",
+            originalFilename: "voice 12.m4a",
+            reciterId: "abdul-basit",
+            surahNumber: 36,
+            rewayah: "Hafs A'n Assem",
+            style: "Murattal",
+            uploadType: .surah,
+            createdAtMs: 0,
+            updatedAtMs: 0
+        ))
+
+        XCTAssertEqual(track.title, try makeEngineWithTimings().surah(number: 36).name)
+        XCTAssertEqual(track.reciterId, "abdul-basit")
+        XCTAssertEqual(track.rewayahId, "rw-hafs")
+    }
+
+    @MainActor
+    func testAnUnorganizedUploadPlaysWithoutItsFileExtension() throws {
+        let track = try playUpload(UserUploadRecord(
+            id: "untagged",
+            localPath: "untagged.m4a",
+            originalFilename: "voice.m4a",
+            customReciterId: "my-teacher",
+            createdAtMs: 0,
+            updatedAtMs: 0
+        ))
+
+        XCTAssertEqual(track.title, "voice")
+        XCTAssertEqual(track.artist, "My Recitations")
+        XCTAssertNil(track.reciterId, "A custom reciter has no page in the catalogue")
+    }
+
+    // MARK: - Recent cards and resume positions
+
+    @MainActor
+    func testAClearedRecentCardDoesNotComeBack() throws {
+        var config = BayaanFFI.defaultEngineConfig()
+        config.userDbPath = try makeTempDir().appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: config)
+        let defaults = try makeDefaults()
+        let (player, _) = try makePlayer(engine: engine, defaults: defaults)
+        player.loadQueue(source: .main, tracks: [mainTrack()])
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+
+        // The engine notes the track in the player (`dismissedKey`), so its reports make no new card.
+        _ = try engine.clearListeningHistory()
+        player.dispatch(.seekTo(positionMs: 60_000))
+        player.flushListeningProgress(synchronous: true)
+        XCTAssertTrue(try engine.listListeningHistory(limit: 10).isEmpty)
+
+        // The next launch restores the same track.
+        let relaunchedEngine = try UniFfiBayaanEngine(config: config)
+        let (relaunched, _) = try makePlayer(engine: relaunchedEngine, defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        relaunched.flushListeningProgress(synchronous: true)
+        XCTAssertTrue(try relaunchedEngine.listListeningHistory(limit: 10).isEmpty)
+
+        relaunched.loadQueue(source: .main, tracks: [mainTrack()])
+        relaunched.flushListeningProgress(synchronous: true)
+        XCTAssertEqual(try relaunchedEngine.listListeningHistory(limit: 10).count, 1)
+    }
+
+    @MainActor
+    func testARewayahDoesNotResumeAtThePositionOfAnotherOne() throws {
+        let engine = try makeEngineWithTimings()
+        let (player, _) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [mainTrack()], startPositionMs: 90_000)
+
+        XCTAssertEqual(player.savedPositionMs(for: mainTrack()), 90_000)
+        XCTAssertEqual(player.savedPositionMs(for: mainTrack(id: "other", rewayahId: "rw-other")), 0)
+        XCTAssertEqual(player.savedPositionMs(for: mainTrack(id: "any", rewayahId: nil)), 90_000)
     }
 }

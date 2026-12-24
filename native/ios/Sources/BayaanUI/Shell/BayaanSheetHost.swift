@@ -159,7 +159,7 @@ public enum BayaanRegisteredSheetRequest {
     case mushafReciterPicker(
         surahNumber: UInt16 = 1,
         selectedRewayatId: String? = nil,
-        onSelectReciter: ((CatalogReciter) -> Void)? = nil
+        onSelectReciter: ((CatalogReciter, CatalogRewayatStream) -> Void)? = nil
     )
     // 24. mushaf-repeat-options
     case mushafRepeatOptions(
@@ -168,7 +168,7 @@ public enum BayaanRegisteredSheetRequest {
         toAyah: UInt16? = nil
     )
     // 25. follow-along
-    case followAlong(onJumpToVerse: ((VerseKey) -> Void)? = nil)
+    case followAlong
     // 26. recitation-intro
     case recitationIntro(
         controller: IosRecitationController,
@@ -502,6 +502,7 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
     public let onJumpToVerse: (VerseKey) -> Void
     public let onOpenMushafStore: () -> MushafReaderStore
     public let onSyncThemeMode: (BayaanThemeMode) -> Void
+    public let networkMonitor: NetworkStatusMonitor?
 
     public init(
         coordinator: BayaanSheetCoordinator,
@@ -513,7 +514,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         onNavigateToReciter: @escaping (String) -> Void,
         onJumpToVerse: @escaping (VerseKey) -> Void,
         onOpenMushafStore: @escaping () -> MushafReaderStore,
-        onSyncThemeMode: @escaping (BayaanThemeMode) -> Void
+        onSyncThemeMode: @escaping (BayaanThemeMode) -> Void,
+        networkMonitor: NetworkStatusMonitor? = nil
     ) {
         self.coordinator = coordinator
         self.engine = engine
@@ -525,6 +527,7 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         self.onJumpToVerse = onJumpToVerse
         self.onOpenMushafStore = onOpenMushafStore
         self.onSyncThemeMode = onSyncThemeMode
+        self.networkMonitor = networkMonitor
     }
 
     public func body(content: Content) -> some View {
@@ -544,6 +547,13 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 }
             ) { presented in
                 sheetContent(for: presented.request)
+                    .overlay(alignment: .top) {
+                        if let networkMonitor {
+                            NetworkStatusToastOverlayView(monitor: networkMonitor, language: language)
+                                .padding(.top, 8)
+                                .padding(.horizontal, 16)
+                        }
+                    }
                     .environment(\.bayaanTheme, theme)
                     .environment(\.bayaanPalette, palette)
                     .environment(\.bayaanSystemColorScheme, systemColorScheme)
@@ -1783,7 +1793,7 @@ public struct BayaanMushafReciterPickerSheetView: View {
 
     public let engine: any BayaanEngineProtocol
     public let selectedRewayatId: String?
-    public let onSelect: (CatalogReciter) -> Void
+    public let onSelect: (CatalogReciter, CatalogRewayatStream) -> Void
 
     private struct PickerRow: Identifiable {
         let id: String
@@ -1799,7 +1809,7 @@ public struct BayaanMushafReciterPickerSheetView: View {
     public init(
         engine: any BayaanEngineProtocol,
         selectedRewayatId: String?,
-        onSelect: @escaping (CatalogReciter) -> Void
+        onSelect: @escaping (CatalogReciter, CatalogRewayatStream) -> Void
     ) {
         self.engine = engine
         self.selectedRewayatId = selectedRewayatId
@@ -1823,39 +1833,41 @@ public struct BayaanMushafReciterPickerSheetView: View {
         return rewayahLabel.isEmpty ? styleLabel : "\(rewayahLabel) · \(styleLabel)"
     }
 
+    /// One row per rewayah with verse timings (`MushafReciterPickerSheet.tsx`); every rewayah when none has them.
+    static func offeredStreams(
+        in source: [CatalogReciter],
+        matching query: String,
+        engine: any BayaanEngineProtocol
+    ) -> [(reciter: CatalogReciter, stream: CatalogRewayatStream)] {
+        let timestamped = source.filter(\.hasFollowAlongTimestamps)
+        let pool = timestamped.isEmpty ? source : timestamped
+        var offered: [(reciter: CatalogReciter, stream: CatalogRewayatStream)] = []
+        for reciter in BayaanCustomReciterPickerSheetView.reciters(in: pool, matching: query, engine: engine) {
+            let streams = timestamped.isEmpty ? reciter.rewayat : reciter.rewayat.filter(\.hasTimestamps)
+            offered += streams.map { (reciter: reciter, stream: $0) }
+        }
+        return offered
+    }
+
     @MainActor
     private func refreshRows() {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // NEVER pass `selectedRewayatId` (a stream UUID!) as `rewayahFilter` — that filtered out every other reciter!
         let reciters = (try? engine.searchReciters(
-            query: trimmed.isEmpty ? nil : trimmed,
+            query: nil,
             rewayahFilter: nil,
             styleFilter: nil,
             favoritesOnly: false
         )) ?? []
 
-        // Prefer reciters with verse-by-verse follow-along timestamps (`MushafReciterPickerSheet.tsx`),
-        // falling back to all matched reciters if metadata hasn't marked timestamps yet.
-        let timestamped = reciters.filter(\.hasFollowAlongTimestamps)
-        let pool = timestamped.isEmpty ? reciters : timestamped
-
-        var rows: [PickerRow] = []
-        for reciter in pool {
-            let name = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
-            let streams = reciter.rewayat.isEmpty ? [] : reciter.rewayat
-            for stream in streams {
-                rows.append(
-                    PickerRow(
-                        id: "\(reciter.id)|\(stream.id)",
-                        reciter: reciter,
-                        stream: stream,
-                        displayName: name,
-                        subtitle: streamSubtitle(stream)
-                    )
-                )
-            }
+        cachedRows = Self.offeredStreams(in: reciters, matching: query, engine: engine).map { offer in
+            PickerRow(
+                id: "\(offer.reciter.id)|\(offer.stream.id)",
+                reciter: offer.reciter,
+                stream: offer.stream,
+                displayName: M5Formatting.reciterDisplayName(offer.reciter, engine: engine, language: language),
+                subtitle: streamSubtitle(offer.stream)
+            )
         }
-        cachedRows = rows
     }
 
     public var body: some View {
@@ -1959,13 +1971,12 @@ public struct BayaanMushafReciterPickerSheetView: View {
                     } else {
                         LazyVStack(spacing: BayaanScale.ms(6)) {
                             ForEach(cachedRows) { row in
-                                let isSelected = selectedRewayatId != nil
-                                    && (row.stream.id == selectedRewayatId || row.stream.slug == selectedRewayatId || row.reciter.id == selectedRewayatId)
+                                let isSelected = row.stream.id == selectedRewayatId
                                 Button {
                                     #if os(iOS)
                                     BayaanHaptics.impact(.light)
                                     #endif
-                                    onSelect(row.reciter)
+                                    onSelect(row.reciter, row.stream)
                                     dismiss()
                                 } label: {
                                     HStack(spacing: BayaanScale.ms(12)) {
