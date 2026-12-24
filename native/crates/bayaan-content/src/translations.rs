@@ -243,7 +243,7 @@ fn is_corruption(e: &rusqlite::Error) -> bool {
 
 /// Renames a damaged database to `<path>.corrupt`, replacing an earlier one. The WAL files go
 /// first so that a new database can never pick up the old log.
-fn set_corrupt_db_aside(path: &Path) -> BayaanResult<()> {
+pub(crate) fn set_corrupt_db_aside(path: &Path) -> BayaanResult<()> {
     let sibling = |suffix: &str| {
         let mut name = path.as_os_str().to_owned();
         name.push(suffix);

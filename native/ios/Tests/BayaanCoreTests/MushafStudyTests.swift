@@ -104,7 +104,23 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
                         wordId: g.wordId
                     )
                 },
-                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan)
+                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan),
+                // @ai-start
+                fallbackGlyphs: line.fallbackGlyphs.map { g in
+                    PositionedGlyphModel(
+                        glyphId: g.glyphId,
+                        cluster: g.cluster,
+                        xAdvance: g.xAdvance,
+                        yAdvance: g.yAdvance,
+                        xOffset: g.xOffset,
+                        yOffset: g.yOffset,
+                        x: g.x,
+                        y: g.y,
+                        wordId: g.wordId
+                    )
+                },
+                fallbackFontFamily: line.fallbackFontFamily
+                // @ai-end
             )
         }
         return ShapedPageModel(

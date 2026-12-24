@@ -467,6 +467,8 @@ public final class MushafReaderStore {
     @ObservationIgnored private var verseUnitSurahs: Set<UInt16> = []
     private var bookmarkedBand: MushafVerseBand = .empty
     private var highlightedBands: [String: MushafVerseBand] = [:]
+    /// The verses `verseUnits` was built from.
+    @ObservationIgnored private var shownUnits: [VerseUnitModel] = []
 
     // MARK: - Surah Asked For
 
@@ -475,7 +477,8 @@ public final class MushafReaderStore {
 
     // MARK: - Recent Reads
 
-    /// The places to return to, the one being read first.
+    /// The places to return to, the one being read first. Rust keeps the list, as `store/mushafSettingsStore.ts`
+    /// does: turning pages moves the first place, a jump starts a new one that leaves the old place behind it.
     public private(set) var recentReads: [MushafRecentRead] = []
     /// The reader opening is a jump of its own; the pages after it move that place.
     @ObservationIgnored private var hasOpenedRecentRead = false
@@ -1086,7 +1089,7 @@ public final class MushafReaderStore {
         }
 
         followShownRewayah()
-        recentReads = storedRecentReads().places
+        showRecentReads(try? engine.listRecentReads())
 
         if !hasRegisteredZoomBridge {
             hasRegisteredZoomBridge = true
@@ -1887,11 +1890,21 @@ public final class MushafReaderStore {
             }
             verseUnits = MushafShownVerses(rewayah: rewayah, units: units)
             verseUnitSurahs = read
+            shownUnits = units
         }
-        bookmarkedBand = verseUnits.bookmarked((try? engine.listFlatBookmarks()) ?? [])
-        highlightedBands = verseUnits.highlighted(
-            surahs.flatMap { (try? engine.annotatedHighlightsForSurah($0)) ?? [] }
-        )
+        // Rust decides which verses a stored row marks and which colour each shows.
+        let marks = surahs.flatMap { (try? engine.unitAnnotationsForSurah(rewayah: rewayah, surah: $0)) ?? [] }
+        bookmarkedBand = savedBand(marks.filter { !$0.bookmarkRowKeys.isEmpty })
+        let coloured = marks.compactMap { mark in mark.highlightColor.map { (color: $0.rawValue, mark: mark) } }
+        highlightedBands = Dictionary(grouping: coloured, by: \.color).mapValues { savedBand($0.map(\.mark)) }
+    }
+
+    private func savedBand(_ marks: [UnitAnnotationMarksModel]) -> MushafVerseBand {
+        guard rewayah != .hafs else {
+            return MushafVerseBand(verseKeys: Set(marks.compactMap { try? VerseKey.parse($0.unitKey) }))
+        }
+        let keys = Set(marks.map(\.unitKey))
+        return MushafVerseBand(units: shownUnits.filter { keys.contains($0.key) })
     }
 
     // MARK: - Recent Reads (`store/mushafSettingsStore.ts`)
@@ -1901,54 +1914,46 @@ public final class MushafReaderStore {
         guard recentReads.indices.contains(index) else { return }
         let page = recentReads[index].page
         guard (1...totalPages).contains(page) else { return }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        editRecentReads { $0.resume(at: index, timestamp: now) }
+        showRecentReads(try? engine.resumeRecentRead(index: UInt32(index), nowMs: Self.nowMs()))
         jumpNonce &+= 1
         onPageSettled(page)
     }
 
     public func clearRecentReads() {
-        editRecentReads { $0 = MushafRecentReads(json: nil) }
+        try? engine.clearRecentReads()
+        showRecentReads(try? engine.listRecentReads())
     }
 
     /// A jump leaves the place being read behind as its own entry.
     private func startRecentRead(page: UInt16) {
         guard let place = recentPlace(page: page) else { return }
         hasOpenedRecentRead = true
-        editRecentReads { $0.start(at: place) }
+        showRecentReads(try? engine.startRecentRead(surahId: place.surahId, page: place.page, nowMs: Self.nowMs()))
     }
 
     private func moveRecentRead(to page: UInt16) {
         guard let place = recentPlace(page: page) else { return }
-        editRecentReads { $0.turn(to: place) }
+        showRecentReads(try? engine.updateActiveRead(surahId: place.surahId, page: place.page, nowMs: Self.nowMs()))
     }
 
     /// `nil` until the surahs are loaded.
-    private func recentPlace(page: UInt16) -> MushafRecentRead? {
+    private func recentPlace(page: UInt16) -> (surahId: UInt16, page: UInt16)? {
         let clamped = min(max(1, page), totalPages)
         guard let surah = MushafMetadata.primarySurahForPage(clamped, surahs: surahs, script: script) else {
             return nil
         }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        return MushafRecentRead(surahId: surah.id, page: clamped, timestamp: now)
+        return (surah.id, clamped)
     }
 
-    /// Read again for each change: another reader store may have written it.
-    private func storedRecentReads() -> MushafRecentReads {
-        MushafRecentReads(json: (try? engine.getPreference(key: MushafRecentReads.prefKey)) ?? nil)
+    /// `nil`, a failed read or write, keeps what is shown.
+    private func showRecentReads(_ reads: [RecentReadModel]?) {
+        if let reads, recentReads != reads {
+            recentReads = reads
+        }
     }
 
-    private func editRecentReads(_ edit: (inout MushafRecentReads) -> Void) {
-        let stored = storedRecentReads()
-        var reads = stored
-        edit(&reads)
-        if reads != stored, let json = reads.json {
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
-            try? engine.setPreference(key: MushafRecentReads.prefKey, value: json, updatedAtMs: now)
-        }
-        if recentReads != reads.places {
-            recentReads = reads.places
-        }
+    private static func nowMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
     }
 
     // MARK: - Navigation & Search Result Highlight Flash
@@ -2829,6 +2834,7 @@ public final class MushafReaderStore {
         )
         let canceller = MushafOperationCanceller()
         readingListCanceller = canceller
+        let engine = self.engine
 
         readingListTask = Task.detached(priority: .userInitiated) { [weak self] in
             if Task.isCancelled || canceller.isCancelled { return }
@@ -2836,7 +2842,8 @@ public final class MushafReaderStore {
                 page: pageNumber,
                 key: key,
                 dataSource: ds,
-                canceller: canceller
+                canceller: canceller,
+                verseUnits: { (try? engine.rewayahVerseUnitsForSurah(rewayah: key.rewayah, surah: $0)) ?? [] }
             ) else { return }
             if Task.isCancelled { return }
             await MainActor.run { [weak self] in
