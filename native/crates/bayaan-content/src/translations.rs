@@ -6,11 +6,11 @@
 //! parallel queries, and PR #589 smart language catalog ranking.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use bayaan_models::{BayaanError, BayaanResult, LanguageCode, TextDirection, VerseKey};
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_data::{AVAILABLE_TRANSLATIONS, BUNDLED_TRANSLATIONS};
@@ -132,6 +132,9 @@ const _: fn() = || {
 
 impl TranslationEngine {
     /// Opens (or creates) `translations.db` at `path` in WAL mode.
+    ///
+    /// A file that is not a database, or is corrupt, is moved to `<path>.corrupt` and replaced by
+    /// an empty one, so that the bundled editions can be imported again.
     pub fn open(path: impl AsRef<Path>) -> BayaanResult<Self> {
         let path_ref = path.as_ref();
         if let Some(parent) = path_ref.parent()
@@ -141,14 +144,17 @@ impl TranslationEngine {
                 message: format!("failed to create directory '{}': {e}", parent.display()),
             })?;
         }
-        let conn = Connection::open_with_flags(
-            path_ref,
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-                | OpenFlags::SQLITE_OPEN_CREATE
-                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
+        let conn = match open_initialized(path_ref) {
+            Err(e) if is_corruption(&e) => {
+                set_corrupt_db_aside(path_ref)?;
+                open_initialized(path_ref)
+            }
+            opened => opened,
+        }
         .map_err(map_db)?;
-        Self::from_connection(conn)
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
     }
 
     /// Opens an in-memory [`TranslationEngine`] (ideal for unit tests).
@@ -159,58 +165,7 @@ impl TranslationEngine {
 
     /// Initializes schema & FTS5 index on an existing SQLite connection.
     pub fn from_connection(conn: Connection) -> BayaanResult<Self> {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA busy_timeout = 5000;
-
-             CREATE TABLE IF NOT EXISTS translation_metadata (
-                identifier TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                english_name TEXT NOT NULL,
-                language TEXT NOT NULL,
-                direction TEXT NOT NULL DEFAULT 'ltr',
-                downloaded_at INTEGER NOT NULL,
-                verse_count INTEGER NOT NULL DEFAULT 0
-             );
-
-             CREATE TABLE IF NOT EXISTS translations (
-                identifier TEXT NOT NULL,
-                verse_key TEXT NOT NULL,
-                surah_number INTEGER NOT NULL,
-                ayah_number INTEGER NOT NULL,
-                text TEXT NOT NULL,
-                plain_text TEXT NOT NULL DEFAULT '',
-                footnotes_json TEXT,
-                PRIMARY KEY (identifier, verse_key)
-             );
-
-             CREATE INDEX IF NOT EXISTS idx_translations_surah
-                ON translations (identifier, surah_number, ayah_number);
-
-             CREATE VIRTUAL TABLE IF NOT EXISTS translations_fts USING fts5(
-                identifier UNINDEXED,
-                verse_key UNINDEXED,
-                surah_number UNINDEXED,
-                ayah_number UNINDEXED,
-                plain_text,
-                tokenize = 'unicode61 remove_diacritics 2'
-             );",
-        )
-        .map_err(map_db)?;
-
-        // Backwards-compatible additive columns for legacy RN `translations.db` files
-        if !col_exists(&conn, "translations", "plain_text")? {
-            conn.execute_batch(
-                "ALTER TABLE translations ADD COLUMN plain_text TEXT NOT NULL DEFAULT '';",
-            )
-            .map_err(map_db)?;
-        }
-        if !col_exists(&conn, "translations", "footnotes_json")? {
-            conn.execute_batch("ALTER TABLE translations ADD COLUMN footnotes_json TEXT;")
-                .map_err(map_db)?;
-        }
-
+        init_schema(&conn).map_err(map_db)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -1355,16 +1310,112 @@ fn lock_conn(mutex: &Mutex<Connection>) -> BayaanResult<std::sync::MutexGuard<'_
     })
 }
 
-fn col_exists(conn: &Connection, table: &str, col: &str) -> BayaanResult<bool> {
+fn col_exists(conn: &Connection, table: &str, col: &str) -> rusqlite::Result<bool> {
     let sql = format!("PRAGMA table_info(\"{}\")", table.replace('"', "\"\""));
-    let mut stmt = conn.prepare(&sql).map_err(map_db)?;
-    let rows = stmt
-        .query_map([], |r| r.get::<_, String>(1))
-        .map_err(map_db)?;
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
     for r in rows {
-        if r.map_err(map_db)? == col {
+        if r? == col {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+fn open_initialized(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    init_schema(&conn)?;
+    Ok(conn)
+}
+
+fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;
+
+         CREATE TABLE IF NOT EXISTS translation_metadata (
+            identifier TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            english_name TEXT NOT NULL,
+            language TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'ltr',
+            downloaded_at INTEGER NOT NULL,
+            verse_count INTEGER NOT NULL DEFAULT 0
+         );
+
+         CREATE TABLE IF NOT EXISTS bundled_sources (
+            identifier TEXT PRIMARY KEY,
+            sha256 TEXT NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS translations (
+            identifier TEXT NOT NULL,
+            verse_key TEXT NOT NULL,
+            surah_number INTEGER NOT NULL,
+            ayah_number INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            plain_text TEXT NOT NULL DEFAULT '',
+            footnotes_json TEXT,
+            PRIMARY KEY (identifier, verse_key)
+         );
+
+         CREATE INDEX IF NOT EXISTS idx_translations_surah
+            ON translations (identifier, surah_number, ayah_number);
+
+         CREATE VIRTUAL TABLE IF NOT EXISTS translations_fts USING fts5(
+            identifier UNINDEXED,
+            verse_key UNINDEXED,
+            surah_number UNINDEXED,
+            ayah_number UNINDEXED,
+            plain_text,
+            tokenize = 'unicode61 remove_diacritics 2'
+         );",
+    )?;
+
+    // Backwards-compatible additive columns for legacy RN `translations.db` files
+    if !col_exists(conn, "translations", "plain_text")? {
+        conn.execute_batch(
+            "ALTER TABLE translations ADD COLUMN plain_text TEXT NOT NULL DEFAULT '';",
+        )?;
+    }
+    if !col_exists(conn, "translations", "footnotes_json")? {
+        conn.execute_batch("ALTER TABLE translations ADD COLUMN footnotes_json TEXT;")?;
+    }
+
+    Ok(())
+}
+
+fn is_corruption(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+    )
+}
+
+/// Renames a damaged database to `<path>.corrupt`, replacing an earlier one. The WAL files go
+/// first so that a new database can never pick up the old log.
+fn set_corrupt_db_aside(path: &Path) -> BayaanResult<()> {
+    let sibling = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    for suffix in ["-wal", "-shm", ""] {
+        let from = sibling(suffix);
+        match std::fs::rename(&from, sibling(&format!(".corrupt{suffix}"))) {
+            Err(e) if !(suffix.starts_with('-') && e.kind() == std::io::ErrorKind::NotFound) => {
+                return Err(BayaanError::IoError {
+                    message: format!("failed to set aside '{}': {e}", from.display()),
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

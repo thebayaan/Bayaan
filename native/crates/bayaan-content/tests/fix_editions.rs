@@ -140,6 +140,42 @@ fn search_splits_the_query_like_the_index() {
     }
 }
 
+// ── Damaged translations.db (f09-6) ─────────────────────────────────────────
+
+#[test]
+fn damaged_translations_db_is_set_aside_and_recreated() {
+    let dir = temp_dir("damaged");
+    let db = dir.join("translations.db");
+    std::fs::write(&db, vec![b'x'; 8192]).expect("junk");
+    std::fs::write(dir.join("translations.db-wal"), b"junk").expect("junk wal");
+
+    let engine = TranslationEngine::open(&db).expect("recovers");
+    assert!(engine.installed_edition_ids().expect("ids").is_empty());
+    let aside = std::fs::read(dir.join("translations.db.corrupt")).expect("set aside");
+    assert_eq!(aside, vec![b'x'; 8192]);
+    engine
+        .import_saheeh_json_str(r#"{"1:1":{"t":"text"}}"#, 1)
+        .expect("import");
+    drop(engine);
+
+    // A healthy database is left alone.
+    let engine = TranslationEngine::open(&db).expect("reopen");
+    let rows = engine
+        .get_verse_translations(key(1, 1), &["saheeh"])
+        .expect("verse");
+    assert_eq!(rows[0].text, "text");
+}
+
+#[test]
+fn other_open_errors_do_not_move_the_file() {
+    let dir = temp_dir("not_a_file");
+    let db = dir.join("translations.db");
+    std::fs::create_dir(&db).expect("directory");
+    assert!(TranslationEngine::open(&db).is_err());
+    assert!(db.is_dir());
+    assert!(!dir.join("translations.db.corrupt").exists());
+}
+
 // ── Partial tafseer downloads (c11-2) ───────────────────────────────────────
 
 fn tafseer_meta(id: &str) -> TafseerEditionMeta {
