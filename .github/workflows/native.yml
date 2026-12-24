@@ -76,6 +76,25 @@ jobs:
           echo "android=$(has "$shared|^native/android/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "ios=$(has "$shared|^native/ios/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+  # Reads the sources of all three layers in seconds, so it runs on every change.
+  audit:
+    name: Zero-RN source audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: iOS
+        run: ./scripts/audit-zero-rn.sh
+
+      - name: Android
+        if: success() || failure()
+        run: ./scripts/audit-android-zero-rn.sh --source-only
+
   rust:
     name: Rust core (fmt, clippy, test, bindings)
     needs: changes
@@ -126,12 +145,6 @@ jobs:
       - name: Lean mobile build
         if: success() || failure()
         run: cargo check -p bayaan-ffi --no-default-features --lib
-
-      - name: Zero-RN source audits
-        if: success() || failure()
-        run: |
-          ./scripts/audit-zero-rn.sh
-          ./scripts/audit-android-zero-rn.sh --source-only
 
   android:
     name: Android (unit tests, lint)

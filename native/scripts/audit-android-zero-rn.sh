@@ -235,6 +235,7 @@ EXPECTED_COMPILE_SDK = 36
 EXPECTED_TARGET_SDK = 36
 MIN_VERSION_CODE = 2906
 MIN_OKHTTP_VERSION = (4, 12, 1)
+OKHTTP_USER_AGENT_RE = re.compile(r"^okhttp/\d+\.\d+")
 PAGE_SIZE_16KB = 16384  # 0x4000
 
 REQUIRED_ABIS = ("arm64-v8a", "x86_64")
@@ -790,6 +791,26 @@ def parse_semver(version: str) -> tuple[int, ...] | None:
     if not m:
         return None
     return (int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0))
+
+
+def strip_trailing_line_comment(line: str) -> str:
+    """Drop a trailing `// comment`, but keep a `//` inside a string literal or a URL."""
+    in_string = False
+    idx = 0
+    while idx < len(line):
+        char = line[idx]
+        if in_string and char == "\\":
+            idx += 2
+            continue
+        if not in_string and line.startswith("'\"'", idx):
+            idx += 3
+            continue
+        if char == '"':
+            in_string = not in_string
+        elif not in_string and line.startswith("//", idx) and (idx == 0 or line[idx - 1] != ":"):
+            return line[:idx]
+        idx += 1
+    return line
 
 
 def parse_resolved_okhttp_versions(gradle_deps_text: str) -> list[str]:
@@ -2066,7 +2087,7 @@ def audit_repo_source_tree(
                     continue
                 if line.startswith("//") or line.startswith("*"):
                     continue
-                code_part = line.split("//", 1)[0]
+                code_part = strip_trailing_line_comment(line)
 
                 if FORBIDDEN_KOTLIN_IMPORT_RE.search(code_part):
                     import_hits.append(f"{rel}:{lineno}: {code_part[:120]}")
@@ -2259,6 +2280,7 @@ def _audit_dex_in_zip(
     py_hits: list[str] = []
     dex_str_hits: list[str] = []
     dexdump_hits: list[str] = []
+    okhttp_user_agents: set[str] = set()
 
     if require_sdk_tools and dexdump_bin is None:
         rec.fail(f"{label}: dexdump not found on PATH / ANDROID_SDK_ROOT (--require-sdk-tools)")
@@ -2277,6 +2299,8 @@ def _audit_dex_in_zip(
                 if forbidden_re.search(desc):
                     py_hits.append(f"{info.filename}: {desc}")
             for s in str_pool:
+                if OKHTTP_USER_AGENT_RE.match(s):
+                    okhttp_user_agents.add(s)
                 if s in ALLOWED_DEX_STRINGS:
                     continue
                 if forbidden_str_re.search(s):
@@ -2304,6 +2328,8 @@ def _audit_dex_in_zip(
                             if forbidden_re.search(desc_m.group(0)):
                                 dexdump_hits.append(f"{info.filename}: {stripped}")
                                 break
+
+    _check_packaged_okhttp_version(rec, label, okhttp_user_agents)
 
     if not py_hits:
         rec.pass_(f"{label}: DEX class/type scan CLEAN across {len(dex_entries)} DEX file(s)")
@@ -2353,19 +2379,23 @@ def _audit_dex_in_zip(
     return dex_sizes
 
 
-def _check_okhttp_version_in_archive(rec: AuditRecorder, zf: zipfile.ZipFile, label: str) -> None:
-    for cand in (
-        "META-INF/com.squareup.okhttp3_okhttp.version",
-        "base/root/META-INF/com.squareup.okhttp3_okhttp.version",
-    ):
-        if cand in zf.namelist():
-            ver_str = zf.read(cand).decode("utf-8", errors="replace").strip()
-            ver = parse_semver(ver_str)
-            if ver is not None and ver >= MIN_OKHTTP_VERSION:
-                rec.pass_(f"{label}: packaged {cand} == {ver_str} (>= 4.12.1)")
-            else:
-                rec.fail(f"{label}: packaged {cand} == {ver_str!r} violates OkHttp >= 4.12.1 floor")
-            return
+def _check_packaged_okhttp_version(rec: AuditRecorder, label: str, user_agents: set[str]) -> None:
+    """OkHttp ships no version file, but its default user agent `okhttp/<version>` is in the DEX."""
+    if not user_agents:
+        rec.fail(
+            f"{label}: no `okhttp/<version>` constant in the DEX string pool, "
+            "so the packaged OkHttp version cannot be verified"
+        )
+        return
+    too_old = sorted(
+        agent
+        for agent in user_agents
+        if (parse_semver(agent.removeprefix("okhttp/")) or (0, 0, 0)) < MIN_OKHTTP_VERSION
+    )
+    if too_old:
+        rec.fail(f"{label}: packaged OkHttp violates the >= 4.12.1 floor", too_old)
+    else:
+        rec.pass_(f"{label}: packaged OkHttp is {', '.join(sorted(user_agents))} (>= 4.12.1)")
 
 
 def audit_release_apk(
@@ -2489,8 +2519,6 @@ def audit_release_apk(
         else:
             rec.info(f"{label}: skipped bundled legal licenses check (--skip-bundled-assets)")
 
-        _check_okhttp_version_in_archive(rec, zf, label)
-
         dex_sizes = _audit_dex_in_zip(
             rec, zf, label, re.compile(r"^classes\d*\.dex$"), allow_recitation=allow_recitation, verify_r8_survival=True, dexdump_bin=dexdump_bin, require_sdk_tools=require_sdk_tools
         )
@@ -2556,8 +2584,6 @@ def audit_release_aab(
             _audit_bundled_licenses_in_zip(rec, zf, label, prefix="base/")
         else:
             rec.info(f"{label}: skipped bundled legal licenses check (--skip-bundled-assets)")
-
-        _check_okhttp_version_in_archive(rec, zf, label)
 
         dex_sizes = _audit_dex_in_zip(
             rec, zf, label, re.compile(r"^base/dex/classes\d*\.dex$"), allow_recitation=allow_recitation, verify_r8_survival=True, dexdump_bin=dexdump_bin, require_sdk_tools=require_sdk_tools
