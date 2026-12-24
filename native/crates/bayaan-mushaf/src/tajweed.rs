@@ -982,7 +982,9 @@ fn extract_base_clusters(chars: &[char]) -> Vec<BaseCluster> {
                 '\u{0653}' => has_maddah = true,
                 '\u{0670}' => has_superscript_alef = true,
                 '\u{06DF}' | '\u{06E0}' => has_rounded_zero = true,
-                '\u{06E2}' | '\u{06ED}' => has_small_meem = true,
+                mark @ ('\u{06E2}' | '\u{06ED}') if !is_open_tanween_mark(chars[i - 1], mark) => {
+                    has_small_meem = true
+                }
                 '\u{0654}' | '\u{0655}' => has_hamza_mark = true,
                 _ => {}
             }
@@ -1074,6 +1076,11 @@ fn apply_tafkhim(chars: &[char], per_char: &mut [Option<TajweedRule>], override_
         for j in (i + 1)..tashkeel_end {
             if is_waqf_mark(chars[j]) {
                 per_char[j] = None;
+            } else if matches!(chars[j], '\u{06E2}' | '\u{06ED}')
+                && !is_open_tanween_mark(chars[j - 1], chars[j])
+            {
+                // An iqlab meem keeps its aligned rule, as in `TajweedAlignmentService.ts`.
+                continue;
             } else if override_existing || per_char[j].is_none() {
                 per_char[j] = Some(TajweedRule::Tafkhim);
             }
@@ -1379,31 +1386,9 @@ impl TajweedEngine {
             return Vec::new();
         }
         match line.line_type {
-            MushafLineType::SurahName => Vec::new(),
-            MushafLineType::Basmallah => {
-                let basmala = crate::shaper::BASMALLAH_TEXT;
-                if self.has_qpc_data() {
-                    let mut out = Vec::new();
-                    let mut byte_off = 0usize;
-                    let mut char_off = 0usize;
-                    let fatiha_1 = VerseKey { surah: 1, ayah: 1 };
-                    for (idx, word) in basmala.split(' ').enumerate() {
-                        let spans = self.analyze_word(fatiha_1, (idx as u16) + 1, word, config);
-                        for mut sp in spans {
-                            sp.start_byte += byte_off;
-                            sp.end_byte += byte_off;
-                            sp.start_char += char_off;
-                            sp.end_char += char_off;
-                            out.push(sp);
-                        }
-                        byte_off += word.len() + 1;
-                        char_off += word.chars().count() + 1;
-                    }
-                    out
-                } else {
-                    analyze_text_tajweed(basmala, config)
-                }
-            }
+            // Only ayah lines carry word slots (`getLineWordSpans`), so a page's surah-opening
+            // basmala stays in the text colour.
+            MushafLineType::SurahName | MushafLineType::Basmallah => Vec::new(),
             MushafLineType::Ayah => {
                 if self.has_qpc_data() {
                     let mut out = Vec::new();
@@ -1770,6 +1755,15 @@ fn is_tashkeel(ch: char) -> bool {
             | '\u{06E8}'
             | '\u{06EA}'..='\u{06ED}'
             | '\u{08F0}'..='\u{08F2}'
+    )
+}
+
+/// Word-by-word Uthmani text writes open tanween as fathatan/dammatan + `U+06ED` or
+/// kasratan + `U+06E2`; every other use of these two marks is an iqlab meem.
+fn is_open_tanween_mark(prev: char, mark: char) -> bool {
+    matches!(
+        (prev, mark),
+        ('\u{064B}' | '\u{064C}', '\u{06ED}') | ('\u{064D}', '\u{06E2}')
     )
 }
 
@@ -2464,4 +2458,93 @@ mod tests {
             "37:130 unsplit must map token 3 via dk_to_qpc_tajweed_positions [3,4] to emit ِي, got {spans_unsplit:?}"
         );
     }
+
+    // @ai-start
+    fn rules_by_char(text: &str, spans: &[TajweedSpan]) -> Vec<Option<TajweedRule>> {
+        let mut rules = vec![None; text.chars().count()];
+        for span in spans {
+            rules[span.start_char..span.end_char].fill(Some(span.rule));
+        }
+        rules
+    }
+
+    #[test]
+    fn iqlab_meem_after_heavy_letter_keeps_its_color() {
+        let cfg = TajweedConfig::default();
+
+        // 2:19:18, 2:176:13 (short vowel + small meem)
+        for (vowel, meem) in [('\u{064F}', '\u{06E2}'), ('\u{0650}', '\u{06ED}')] {
+            let text = format!("\u{0642}{vowel}{meem}");
+            let segments = parse_qpc_tajweed_markup(&format!("<rule class=iqlab>{text}</rule>"));
+            assert_eq!(
+                rules_by_char(&text, &align_word_tajweed(&text, &segments, &cfg)),
+                [
+                    Some(TajweedRule::Tafkhim),
+                    Some(TajweedRule::Tafkhim),
+                    Some(TajweedRule::Iqlab)
+                ],
+            );
+        }
+
+        // The open-tanween mark of the word-by-word text keeps the letter's colour.
+        let open = "\u{0642}\u{064C}\u{06ED}";
+        let segments = parse_qpc_tajweed_markup("\u{0642}\u{064C}");
+        assert_eq!(
+            rules_by_char(open, &align_word_tajweed(open, &segments, &cfg)),
+            [Some(TajweedRule::Tafkhim); 3],
+        );
+    }
+
+    #[test]
+    fn analyzer_separates_open_tanween_from_iqlab_meem() {
+        let cfg = TajweedConfig::default();
+
+        // 2:2:6-7: fathatan + U+06ED before lam is idgham without ghunnah.
+        let open = "\u{0647}\u{064F}\u{062F}\u{064B}\u{06ED}\u{0649} \u{0644}\u{0651}\u{0650}\u{0644}\u{0652}\u{0645}\u{064F}\u{062A}\u{0651}\u{064E}\u{0642}\u{0650}\u{064A}\u{0646}\u{064E}";
+        let rules = rules_by_char(open, &analyze_text_tajweed(open, &cfg));
+        assert_eq!(rules[2..6], [Some(TajweedRule::IdghamWithoutGhunnah); 4]);
+        assert!(!rules.contains(&Some(TajweedRule::Iqlab)));
+
+        // Kasratan + U+06E2 with nothing after it carries no nun rule.
+        let final_open = "\u{0644}\u{064D}\u{06E2}";
+        assert!(analyze_text_tajweed(final_open, &cfg).is_empty());
+
+        // The opposite pairings, and short vowel + meem, remain iqlab.
+        for marks in [
+            "\u{064D}\u{06ED}",
+            "\u{064B}\u{06E2}",
+            "\u{064C}\u{06E2}",
+            "\u{064F}\u{06E2}",
+        ] {
+            let text = format!("\u{0629}{marks} \u{0628}\u{0650}");
+            let rules = rules_by_char(&text, &analyze_text_tajweed(&text, &cfg));
+            assert_eq!(rules[..3], [Some(TajweedRule::Iqlab); 3], "{text}");
+        }
+    }
+
+    #[test]
+    fn page_basmala_line_has_no_tajweed_spans() {
+        let line = MushafLine {
+            page_number: 50,
+            line_number: 1,
+            line_type: MushafLineType::Basmallah,
+            is_centered: true,
+            surah_number: Some(3),
+            first_word_id: None,
+            last_word_id: None,
+            words: Vec::new(),
+        };
+        let cfg = TajweedConfig::default();
+        let qpc = TajweedEngine::from_qpc_json_str(
+            r#"{"1:1:1": {"word_index": 1, "location": "1:1:1", "text": "<rule class=ham_wasl>ٱ</rule>للَّهِ"}}"#,
+        )
+        .expect("parse QPC JSON");
+        assert!(qpc.analyze_line(&line, &cfg).is_empty());
+        assert!(
+            TajweedEngine::new_algorithmic()
+                .analyze_line(&line, &cfg)
+                .is_empty()
+        );
+    }
+    // @ai-end
 }

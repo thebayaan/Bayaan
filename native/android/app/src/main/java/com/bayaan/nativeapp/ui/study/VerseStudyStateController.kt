@@ -20,6 +20,9 @@ import com.bayaan.nativeapp.core.model.VerseNote
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
+import com.bayaan.nativeapp.share.HafsVersePart
+import com.bayaan.nativeapp.share.RewayahVerse
+import com.bayaan.nativeapp.share.RewayahVerseText
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 
 /**
  * All drill-in screens inside Bayaan's `origin/develop@e7495f2e` `VerseActionsSheet`:
@@ -90,8 +94,13 @@ enum class VerseSheetScreen(
 @Immutable
 data class VerseStudyUiState(
     val verseKey: VerseKey,
+    /** The selected verses as Hafs keys: stored rows, playback and lookups. */
     val selectionVerseKeys: List<VerseKey> = listOf(verseKey),
     val rewayah: RewayahId = RewayahId.HAFS,
+    /** The selected verses in [rewayah]'s own numbering, when the caller knows them. */
+    val unitKeys: List<String> = emptyList(),
+    /** The selected verses of a non-Hafs [rewayah]; empty until resolved, or when they cannot be. */
+    val rewayahVerses: List<RewayahVerse> = emptyList(),
     val wordStudyOnly: Boolean = false,
     val activeScreen: VerseSheetScreen = VerseSheetScreen.MENU,
     val wordStudyTab: WordStudyInternalTab = WordStudyInternalTab.WORDS,
@@ -99,6 +108,9 @@ data class VerseStudyUiState(
     val wordStudyFromWbw: Boolean = false,
     val returnScreenAfterDetail: VerseSheetScreen? = null,
     val arabicText: String = "",
+    /** The selected verses for copy and share, each with its own marker. */
+    val copyArabicText: String = "",
+    val arabicTajweed: TajweedSpanSet = TajweedSpanSet(),
     val verseArabicByKey: Map<VerseKey, String> = emptyMap(),
     val verseTransliteration: String = "",
     val highlightSwatches: List<HighlightSwatchOption> = StudyHighlightPalette.defaults,
@@ -110,12 +122,17 @@ data class VerseStudyUiState(
     val isLoadingTranslations: Boolean = false,
     // 2. Tafseer
     val tafseer: RichVerseTafseer? = null,
+    /** Every distinct passage of the selected verse's Hafs parts. */
+    val tafseerPassages: List<RichVerseTafseer> = emptyList(),
     val availableTafaseer: List<TafseerEdition> = emptyList(),
     val selectedTafseerId: String = "169",
     val tafseerLoaded: Boolean = false,
     val isLoadingTafseer: Boolean = false,
     // 3 & 4. Word Study ('words' & lazy 'books'), WBW, Gharib, Rasm, Readings (Qira'at)
     val wbwWords: List<WbwWord> = emptyList(),
+    val wordTajweed: Map<Int, TajweedSpanSet> = emptyMap(),
+    /** The Hafs verse the word screens show, when the reader picked one of several. */
+    val wordVerseKey: VerseKey? = null,
     val wordStudy: WordStudyBundle? = null,
     val wordStudyWordsTab: WordStudyWordsTabData? = null,
     val wordStudyBooksTab: WordStudyBooksTabData? = null,
@@ -145,6 +162,11 @@ data class VerseStudyUiState(
     val sharedPhrasesLoaded: Boolean = false,
     val isLoadingSharedPhrases: Boolean = false,
     val similarArabicPreviews: Map<VerseKey, String> = emptyMap(),
+    val previewTajweed: Map<VerseKey, TajweedSpanSet> = emptyMap(),
+    /** Phrase text by phrase id, read from each phrase's own source verse. */
+    val sharedPhraseTexts: Map<Long, String> = emptyMap(),
+    /** Another rewayah's text of the results could not be read. */
+    val rewayahTextFailed: Boolean = false,
     // 8. Ayah Themes (strictly from Rust themesForVerse)
     val ayahThemes: List<AyahThemePassage> = emptyList(),
     val ayahThemesLoaded: Boolean = false,
@@ -167,8 +189,17 @@ data class VerseStudyUiState(
     val effectiveSelectionKeys: List<VerseKey>
         get() = selectionVerseKeys.distinct().ifEmpty { listOf(verseKey) }
 
+    /**
+     * More than one verse is selected, counted in the shown rewayah: one verse that joins several
+     * Hafs verses is not a range.
+     */
     val isRange: Boolean
-        get() = effectiveSelectionKeys.size > 1
+        get() = when {
+            rewayah == RewayahId.HAFS -> effectiveSelectionKeys.size > 1
+            rewayahVerses.isNotEmpty() -> rewayahVerses.size > 1
+            unitKeys.isNotEmpty() -> unitKeys.size > 1
+            else -> effectiveSelectionKeys.size > 1
+        }
 
     val selectionStartVerse: VerseKey
         get() = effectiveSelectionKeys.first()
@@ -176,8 +207,47 @@ data class VerseStudyUiState(
     val selectionEndVerse: VerseKey
         get() = effectiveSelectionKeys.last()
 
+    /** Every Hafs verse holding words of the selection: translations, tafsir and word data use them. */
+    val studyVerseKeys: List<VerseKey>
+        get() = if (rewayahVerses.isEmpty()) {
+            effectiveSelectionKeys
+        } else {
+            rewayahVerses.flatMap { it.hafsKeys }.distinct().map(::hafsVerseKey)
+        }
+
+    /** The Hafs verse whose words the word screens show. */
+    val activeWordVerse: VerseKey
+        get() = studyVerseKeys.let { keys ->
+            wordVerseKey?.takeIf { it in keys } ?: verseKey.takeIf { it in keys } ?: keys.first()
+        }
+
+    /**
+     * The Hafs verse similar verses and shared phrases are looked up for: they apply only to one
+     * verse that is exactly one whole Hafs verse.
+     */
+    val qulVerseKey: VerseKey?
+        get() = when {
+            isRange -> null
+            rewayah == RewayahId.HAFS -> verseKey
+            else -> rewayahVerses.singleOrNull()?.wholeHafsKey?.let(::hafsVerseKey)
+        }
+
+    /** First and last cited verse of the first surah, in the shown rewayah's numbering, or null. */
+    val citedVerses: Pair<VerseKey, VerseKey>?
+        get() {
+            val keys = if (rewayah == RewayahId.HAFS) {
+                effectiveSelectionKeys
+            } else {
+                rewayahVerses.map { VerseKey(it.surah, it.ayah) }
+            }
+            val first = keys.firstOrNull() ?: return null
+            return first to keys.last { it.surah == first.surah }
+        }
+
+    /** The selection in the shown rewayah's numbering; blank while its verses cannot be named. */
     val rangeLabel: String
         get() {
+            if (rewayah != RewayahId.HAFS) return RewayahVerseText.rangeLabel(rewayahVerses)
             val keys = effectiveSelectionKeys
             if (keys.size <= 1) return verseKey.asKeyString()
             val first = keys.first()
@@ -187,6 +257,20 @@ data class VerseStudyUiState(
             } else {
                 "${first.asKeyString()} – ${last.asKeyString()}"
             }
+        }
+
+    val hasPreviousVerse: Boolean
+        get() = if (rewayahVerses.isEmpty()) {
+            VerseStudyStateController.adjacentVerseKey(verseKey, -1) != null
+        } else {
+            rewayahVerses.first().let { it.surah > 1 || it.ayah > 1 }
+        }
+
+    val hasNextVerse: Boolean
+        get() = if (rewayahVerses.isEmpty()) {
+            VerseStudyStateController.adjacentVerseKey(verseKey, 1) != null
+        } else {
+            rewayahVerses.last().let { it.surah < 114 || it.ayah < it.surahVerseCount }
         }
 
     val confirmedRasmNotes: List<RasmNote>
@@ -224,10 +308,11 @@ data class VerseStudyUiState(
  * Every study query flows strictly through Rust via [BayaanRepository] with flat 1-tap bookmarks.
  */
 class VerseStudyStateController(
-    initialVerseKey: VerseKey,
+    private val initialVerseKey: VerseKey,
     initialWordPosition: Int? = null,
     initialSelectedTranslationIds: List<String> = emptyList(),
     initialSelectionVerseKeys: List<VerseKey> = listOf(initialVerseKey),
+    private val initialUnitKeys: List<String> = emptyList(),
     initialRewayah: RewayahId? = null,
     initialScreen: VerseSheetScreen? = null,
     wordStudyOnly: Boolean = false,
@@ -251,10 +336,13 @@ class VerseStudyStateController(
         else -> VerseSheetScreen.MENU
     }
 
+    private val initialSelection = initialSelectionVerseKeys.distinct().ifEmpty { listOf(initialVerseKey) }
+
     private val _state = MutableStateFlow(
         VerseStudyUiState(
             verseKey = initialVerseKey,
-            selectionVerseKeys = initialSelectionVerseKeys.distinct().ifEmpty { listOf(initialVerseKey) },
+            selectionVerseKeys = initialSelection,
+            unitKeys = initialUnitKeys,
             rewayah = resolvedRewayah,
             wordStudyOnly = wordStudyOnly,
             activeScreen = resolvedInitialScreen,
@@ -335,17 +423,35 @@ class VerseStudyStateController(
         cancelAll()
 
         val handle = acquireToken(SLOT_HUB)
-        val selectionKeys = _state.value.effectiveSelectionKeys.let { keys ->
-            if (verseKey in keys) keys else listOf(verseKey)
+        val previous = _state.value
+        val selectionKeys: List<VerseKey>
+        val unitKeys: List<String>
+        when (verseKey) {
+            in previous.effectiveSelectionKeys -> {
+                selectionKeys = previous.effectiveSelectionKeys
+                unitKeys = previous.unitKeys
+            }
+            initialVerseKey -> {
+                selectionKeys = initialSelection
+                unitKeys = initialUnitKeys
+            }
+            else -> {
+                selectionKeys = listOf(verseKey)
+                unitKeys = emptyList()
+            }
         }
-        val isRange = selectionKeys.size > 1
-        val wordStudyOnly = _state.value.wordStudyOnly
+        val sameVerses = previous.rewayah == rewayah &&
+            previous.effectiveSelectionKeys == selectionKeys &&
+            previous.unitKeys == unitKeys
+        val wordStudyOnly = previous.wordStudyOnly
 
         _state.update { current ->
             current.copy(
                 verseKey = verseKey,
                 selectionVerseKeys = selectionKeys,
+                unitKeys = unitKeys,
                 rewayah = rewayah,
+                rewayahVerses = if (sameVerses) current.rewayahVerses else emptyList(),
                 isLoadingHub = true,
                 translationsLoaded = false,
                 tafseerLoaded = false,
@@ -362,19 +468,34 @@ class VerseStudyStateController(
                 wordStudyBooksTab = null,
                 wordStudy = null,
                 wbwWords = emptyList(),
+                wordTajweed = emptyMap(),
+                wordVerseKey = null,
                 rewayahReadings = emptyList(),
                 similarMatches = emptyList(),
                 sharedPhraseGroups = emptyList(),
+                sharedPhraseTexts = emptyMap(),
                 similarArabicPreviews = emptyMap(),
+                previewTajweed = emptyMap(),
+                rewayahTextFailed = false,
                 ayahThemes = emptyList(),
                 translations = emptyList(),
                 tafseer = null,
+                tafseerPassages = emptyList(),
+                copyArabicText = if (sameVerses) current.copyArabicText else "",
+                arabicTajweed = TajweedSpanSet(),
             )
         }
 
         try {
+            val selection = resolveSelection()
+            if (handle.isCancelled) return
+            val copyText = copyTextOf(selection, handle.ffiToken)
+            // Another rewayah's verses are their units' own words. Words no verse holds (the
+            // unnumbered basmala, studied in Word Study only) are read as the Hafs verse's slots.
+            val readsHafsKeys = rewayah == RewayahId.HAFS || wordStudyOnly
+            val qulVerse = selection.qulVerseKey.takeUnless { wordStudyOnly }
             coroutineScope {
-                val arabicDeferred = selectionKeys.map { vk ->
+                val arabicDeferred = selectionKeys.filter { readsHafsKeys }.map { vk ->
                     async {
                         vk to gateway.getVerseArabicText(vk, script, rewayah, handle.ffiToken)
                     }
@@ -384,24 +505,20 @@ class VerseStudyStateController(
                 val bookmarksDef = async { repository.observeBookmarks().first() }
                 val highlightsDef = async { repository.observeHighlights().first() }
                 val similarGateDef = async {
-                    if (!wordStudyOnly && !isRange) {
-                        gateway.hasSimilarVerses(verseKey, handle.ffiToken)
-                    } else {
-                        false
-                    }
+                    qulVerse != null && gateway.hasSimilarVerses(qulVerse, handle.ffiToken)
                 }
                 val phrasesGateDef = async {
-                    if (!wordStudyOnly && !isRange) {
-                        gateway.hasSharedPhrases(verseKey, handle.ffiToken)
-                    } else {
-                        false
-                    }
+                    qulVerse != null && gateway.hasSharedPhrases(qulVerse, handle.ffiToken)
                 }
 
                 val arabicByKey = arabicDeferred.awaitAll().toMap()
-                val joinedArabic = selectionKeys
-                    .mapNotNull { arabicByKey[it]?.takeIf { t -> t.isNotBlank() } }
-                    .joinToString(" ")
+                val joinedArabic = if (readsHafsKeys) {
+                    selectionKeys
+                        .mapNotNull { arabicByKey[it]?.takeIf { t -> t.isNotBlank() } }
+                        .joinToString(" ")
+                } else {
+                    selection.rewayahVerses.joinToString(" ") { it.text }
+                }
                 val swatches = paletteDef.await()
                 val loadedNote = noteDef.await()
                 val allBookmarks = bookmarksDef.await()
@@ -420,6 +537,7 @@ class VerseStudyStateController(
                         selectionVerseKeys = selectionKeys,
                         rewayah = rewayah,
                         arabicText = joinedArabic,
+                        copyArabicText = copyText,
                         verseArabicByKey = arabicByKey,
                         highlightSwatches = swatches,
                         existingNote = loadedNote,
@@ -429,8 +547,19 @@ class VerseStudyStateController(
                         annotationsHydrated = true,
                         hasSimilarVerses = hasSimilar,
                         hasSharedPhrases = hasPhrases,
+                        // A verse that starts inside a Hafs verse opens Word Study on its own first word.
+                        selectedWordPosition = current.selectedWordPosition
+                            ?: selection.rewayahVerses.firstOrNull()?.firstWordPosition?.takeIf { it > 1 },
                         isLoadingHub = false,
                     )
+                }
+
+                if (rewayah == RewayahId.HAFS) {
+                    val tajweed = gateway.getVerseTajweed(
+                        selectionKeys.map { it to arabicByKey[it].orEmpty() },
+                        handle.ffiToken,
+                    )
+                    if (!handle.isCancelled) _state.update { it.copy(arabicTajweed = tajweed) }
                 }
             }
 
@@ -444,6 +573,56 @@ class VerseStudyStateController(
         } finally {
             releaseToken(SLOT_HUB, handle)
             _state.update { it.copy(isLoadingHub = false) }
+        }
+    }
+
+    /**
+     * Names the selected verses in a non-Hafs rewayah's own numbering, once per selection. Screens
+     * call it too, so that none loads for the bare Hafs keys while the hub is still loading.
+     */
+    private suspend fun resolveSelection(): VerseStudyUiState {
+        val snapshot = _state.value
+        if (snapshot.rewayah == RewayahId.HAFS || snapshot.rewayahVerses.isNotEmpty() || snapshot.wordStudyOnly) {
+            return snapshot
+        }
+        val verses = gateway.getRewayahVerses(
+            rewayah = snapshot.rewayah,
+            unitKeys = snapshot.unitKeys,
+            hafsKeys = snapshot.effectiveSelectionKeys,
+        )
+        return _state.updateAndGet { current ->
+            val sameSelection = current.rewayah == snapshot.rewayah &&
+                current.unitKeys == snapshot.unitKeys &&
+                current.effectiveSelectionKeys == snapshot.effectiveSelectionKeys
+            if (sameSelection) current.copy(rewayahVerses = verses) else current
+        }
+    }
+
+    private suspend fun copyTextOf(selection: VerseStudyUiState, cancel: FfiCancellationToken?): String =
+        RewayahVerseText.joinVerseTexts(
+            if (selection.rewayah == RewayahId.HAFS) {
+                selection.effectiveSelectionKeys.map {
+                    gateway.getMarkedVerseText(it, selection.rewayah, cancel)
+                }
+            } else {
+                selection.rewayahVerses.map { it.text }
+            },
+        )
+
+    /** Makes sure copy and share have the selected verses' text, also right after the sheet opens. */
+    suspend fun ensureCopyTextLoaded() {
+        if (_state.value.copyArabicText.isNotBlank()) return
+        val selection = resolveSelection()
+        val text = copyTextOf(selection, null)
+        _state.update { current ->
+            if (current.effectiveSelectionKeys == selection.effectiveSelectionKeys &&
+                current.unitKeys == selection.unitKeys &&
+                current.rewayah == selection.rewayah
+            ) {
+                current.copy(copyArabicText = text)
+            } else {
+                current
+            }
         }
     }
 
@@ -487,12 +666,18 @@ class VerseStudyStateController(
 
     /** Sub-screen 1: Multi-edition Translations (lazily & cancellably loaded). */
     suspend fun ensureTranslationsLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.translationsLoaded || snapshot.isLoadingTranslations)) return
         val handle = acquireToken(SLOT_TRANSLATION)
         _state.update { it.copy(isLoadingTranslations = true) }
         try {
-            val keys = snapshot.effectiveSelectionKeys
+            val keys = snapshot.studyVerseKeys
+            val divided = RewayahVerseText.hafsParts(snapshot.rewayahVerses).associateBy(HafsVersePart::hafsKey)
+            val noteFor = { vk: VerseKey ->
+                divided[vk.asKeyString()]?.let {
+                    RewayahVerseText.dividedVerseNote(it, gateway.rewayahShortLabel(snapshot.rewayah, false))
+                }
+            }
             val editionIds = snapshot.selectedTranslationIds
             coroutineScope {
                 val catalogDef = async {
@@ -503,7 +688,7 @@ class VerseStudyStateController(
                     }
                 }
                 val transDef = async {
-                    VerseTranslationAggregator.aggregate(keys, editionIds) { vk, ids ->
+                    VerseTranslationAggregator.aggregate(keys, editionIds, noteFor) { vk, ids ->
                         gateway.getParallelTranslations(vk, ids, handle.ffiToken)
                     }
                 }
@@ -529,12 +714,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 2: Tafseer (114-chapter / verse editions with AST sections). */
     suspend fun ensureTafseerLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.tafseerLoaded || snapshot.isLoadingTafseer)) return
         val handle = acquireToken(SLOT_TAFSEER)
         _state.update { it.copy(isLoadingTafseer = true) }
         try {
-            val key = snapshot.verseKey
+            val keys = if (snapshot.isRange) listOf(snapshot.verseKey) else snapshot.studyVerseKeys
             val tafseerId = snapshot.selectedTafseerId
             coroutineScope {
                 val catalogDef = async {
@@ -544,14 +729,18 @@ class VerseStudyStateController(
                         gateway.getAvailableTafaseer(handle.ffiToken)
                     }
                 }
-                val tafDef = async { gateway.getVerseTafseer(key, tafseerId, handle.ffiToken) }
+                val tafDef = keys.map { key ->
+                    async { gateway.getVerseTafseer(key, tafseerId, handle.ffiToken) }
+                }
                 val catalog = catalogDef.await()
-                val loaded = tafDef.await()
+                val loaded = tafDef.awaitAll().filterNotNull()
+                    .distinctBy { Triple(it.surahNumber, it.fromAyah, it.toAyah) }
                 if (handle.isCancelled) return@coroutineScope
                 _state.update { current ->
                     current.copy(
                         availableTafaseer = catalog,
-                        tafseer = loaded,
+                        tafseer = loaded.firstOrNull(),
+                        tafseerPassages = loaded,
                         tafseerLoaded = true,
                         isLoadingTafseer = false,
                     )
@@ -567,7 +756,7 @@ class VerseStudyStateController(
 
     /** Sub-screen 3a: Word by Word (Hafs tokens + transliteration + gloss). */
     suspend fun ensureWbwLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.wbwLoaded || snapshot.isLoadingWbw)) return
         if (!force && snapshot.wordStudyWordsLoaded && snapshot.wbwWords.isNotEmpty()) {
             _state.update { it.copy(wbwLoaded = true) }
@@ -576,10 +765,10 @@ class VerseStudyStateController(
         val handle = acquireToken(SLOT_WBW)
         _state.update { it.copy(isLoadingWbw = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.activeWordVerse
             coroutineScope {
                 val wbwDef = async { gateway.getWbwWords(key, activeLanguage, handle.ffiToken) }
-                val irabDef = async { gateway.getIrabForVerse(key, handle.ffiToken) }
+                val irabDef = async { gateway.getIrabForVerse(key, activeLanguage, handle.ffiToken) }
                 val translitDef = async {
                     if (snapshot.rewayah == RewayahId.HAFS) {
                         gateway.getVerseTransliteration(key, handle.ffiToken)
@@ -590,6 +779,11 @@ class VerseStudyStateController(
                 val loadedWbw = wbwDef.await()
                 val loadedIrab = irabDef.await()
                 val loadedTranslit = translitDef.await()
+                val loadedTajweed = if (snapshot.rewayah == RewayahId.HAFS) {
+                    gateway.getWordTajweed(loadedWbw, handle.ffiToken)
+                } else {
+                    emptyMap()
+                }
                 if (handle.isCancelled) return@coroutineScope
                 _state.update { current ->
                     val existingBundle = current.wordStudy
@@ -603,6 +797,7 @@ class VerseStudyStateController(
                     )
                     current.copy(
                         wbwWords = loadedWbw,
+                        wordTajweed = loadedTajweed,
                         wordStudy = updatedBundle,
                         verseTransliteration = loadedTranslit.ifBlank { current.verseTransliteration },
                         selectedWordPosition = current.selectedWordPosition ?: loadedWbw.firstOrNull()?.position,
@@ -621,12 +816,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 3b: Word Study `'words'` tab (WBW + I'rab + Gharib + Rasm + Readings in one Rust call). */
     suspend fun ensureWordStudyWordsLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.wordStudyWordsLoaded || snapshot.isLoadingWordStudyWords)) return
         val handle = acquireToken(SLOT_WORDS_TAB)
         _state.update { it.copy(isLoadingWordStudyWords = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.activeWordVerse
             coroutineScope {
                 val wordsTabDef = async {
                     gateway.getWordStudyWordsTab(key, activeLanguage, handle.ffiToken)
@@ -656,6 +851,11 @@ class VerseStudyStateController(
                 val readings = tab.rewayahReadings.ifEmpty {
                     gateway.getVerseReadings(key, handle.ffiToken)
                 }
+                val tajweed = if (snapshot.rewayah == RewayahId.HAFS) {
+                    gateway.getWordTajweed(resolvedWbw, handle.ffiToken)
+                } else {
+                    emptyMap()
+                }
                 if (handle.isCancelled) return@coroutineScope
 
                 _state.update { current ->
@@ -673,6 +873,7 @@ class VerseStudyStateController(
                     )
                     current.copy(
                         wbwWords = resolvedWbw,
+                        wordTajweed = tajweed,
                         wordStudyWordsTab = tab.copy(wbwWords = resolvedWbw, rewayahReadings = readings),
                         wordStudy = bundle,
                         rewayahReadings = readings,
@@ -703,12 +904,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 4: Word Study `'books'` tab (Classical I'rab Books — loaded lazily on tab switch!). */
     suspend fun ensureWordStudyBooksLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.wordStudyBooksLoaded || snapshot.isLoadingWordStudyBooks)) return
         val handle = acquireToken(SLOT_BOOKS_TAB)
         _state.update { it.copy(isLoadingWordStudyBooks = true) }
         try {
-            val keys = snapshot.effectiveSelectionKeys
+            val keys = snapshot.studyVerseKeys
             val booksTab = gateway.getWordStudyBooksTab(keys, handle.ffiToken)
             if (handle.isCancelled) return
             _state.update { current ->
@@ -739,12 +940,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 5: Gharib al-Quran (rare vocabulary via Rust `gharibForVerse`). */
     suspend fun ensureGharibLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.gharibLoaded || snapshot.isLoadingGharib)) return
         val handle = acquireToken(SLOT_GHARIB)
         _state.update { it.copy(isLoadingGharib = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.activeWordVerse
             coroutineScope {
                 val entriesDef = async { gateway.getGharibForVerse(key, handle.ffiToken) }
                 val sourcesDef = async {
@@ -788,12 +989,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 6: Rasm al-Uthmani (orthography via Rust `rasmForVerse` with UTF-16 marks). */
     suspend fun ensureRasmLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.rasmLoaded || snapshot.isLoadingRasm)) return
         val handle = acquireToken(SLOT_RASM)
         _state.update { it.copy(isLoadingRasm = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.activeWordVerse
             coroutineScope {
                 val notesDef = async { gateway.getRasmForVerse(key, handle.ffiToken) }
                 val sourcesDef = async {
@@ -840,30 +1041,34 @@ class VerseStudyStateController(
         minScore: Int = 0,
         force: Boolean = false,
     ) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.similarLoaded || snapshot.isLoadingSimilar)) return
         val handle = acquireToken(SLOT_SIMILAR)
         _state.update { it.copy(isLoadingSimilar = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.qulVerseKey ?: snapshot.verseKey
             val rewayah = snapshot.rewayah
             val matches = gateway.getSimilarVerseMatches(key, minScore, handle.ffiToken)
                 .filter { it.matchedVerseKey != key }
             if (handle.isCancelled) return
 
             val previews = loadArabicPreviewsCancellably(
-                keys = matches.take(25).map { it.matchedVerseKey },
+                keys = matches.map { it.matchedVerseKey },
                 existing = _state.value.similarArabicPreviews,
                 rewayah = rewayah,
                 handle = handle,
+                withMarkers = true,
             )
             if (handle.isCancelled) return
 
             _state.update { current ->
+                val shown = current.similarArabicPreviews + previews
                 current.copy(
                     similarMatches = matches,
                     hasSimilarVerses = matches.isNotEmpty(),
-                    similarArabicPreviews = current.similarArabicPreviews + previews,
+                    similarArabicPreviews = shown,
+                    rewayahTextFailed = rewayah != RewayahId.HAFS &&
+                        matches.isNotEmpty() && matches.none { it.matchedVerseKey in shown },
                     similarLoaded = true,
                     isLoadingSimilar = false,
                 )
@@ -878,23 +1083,23 @@ class VerseStudyStateController(
 
     /** Sub-screen 7b: DISTINCT Shared Phrases (`'phrases'` via Rust `studySharedPhrases` Mutashabihat). */
     suspend fun ensureSharedPhrasesLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.sharedPhrasesLoaded || snapshot.isLoadingSharedPhrases)) return
         val handle = acquireToken(SLOT_PHRASES)
         _state.update { it.copy(isLoadingSharedPhrases = true) }
         try {
-            val key = snapshot.verseKey
+            val key = snapshot.qulVerseKey ?: snapshot.verseKey
             val rewayah = snapshot.rewayah
-            val (groups, loadedWbw) = coroutineScope {
-                val groupsDef = async { gateway.getSharedPhrases(key, handle.ffiToken) }
-                val wbwDef = async {
-                    if (snapshot.wbwWords.isEmpty() && rewayah == RewayahId.HAFS) {
-                        gateway.getWbwWords(key, activeLanguage, handle.ffiToken)
-                    } else {
-                        snapshot.wbwWords
-                    }
-                }
-                groupsDef.await() to wbwDef.await()
+            val groups = gateway.getSharedPhrases(key, handle.ffiToken)
+            // A phrase's word range counts in its own source verse, which is rarely the open one.
+            val phraseTexts = groups.associate { group ->
+                group.phraseId to gateway.getPhraseText(
+                    sourceVerseKey = group.sourceVerseKey,
+                    from = group.sourceFrom,
+                    to = group.sourceTo,
+                    rewayah = rewayah,
+                    cancel = handle.ffiToken,
+                )
             }
             if (handle.isCancelled) return
 
@@ -903,21 +1108,27 @@ class VerseStudyStateController(
                 .map { it.matchedVerseKey }
                 .filter { it != key }
                 .distinct()
-                .take(30)
+                .take(INITIAL_PHRASE_PREVIEWS)
             val previews = loadArabicPreviewsCancellably(
                 keys = previewKeys,
                 existing = _state.value.similarArabicPreviews,
                 rewayah = rewayah,
                 handle = handle,
+                withMarkers = true,
             )
+            val tajweed = previewTajweedOf(previews, rewayah, handle)
             if (handle.isCancelled) return
 
             _state.update { current ->
+                val shown = current.similarArabicPreviews + previews
                 current.copy(
-                    wbwWords = current.wbwWords.ifEmpty { loadedWbw },
                     sharedPhraseGroups = groups,
+                    sharedPhraseTexts = phraseTexts,
                     hasSharedPhrases = groups.any { g -> g.matches.any { it.matchedVerseKey != key } },
-                    similarArabicPreviews = current.similarArabicPreviews + previews,
+                    similarArabicPreviews = shown,
+                    previewTajweed = current.previewTajweed + tajweed,
+                    rewayahTextFailed = rewayah != RewayahId.HAFS &&
+                        previewKeys.isNotEmpty() && previewKeys.none { it in shown },
                     sharedPhrasesLoaded = true,
                     isLoadingSharedPhrases = false,
                 )
@@ -930,14 +1141,59 @@ class VerseStudyStateController(
         }
     }
 
+    private suspend fun previewTajweedOf(
+        previews: Map<VerseKey, String>,
+        rewayah: RewayahId,
+        handle: CancellationHandle,
+    ): Map<VerseKey, TajweedSpanSet> = if (rewayah == RewayahId.HAFS) {
+        previews.mapValues { (key, text) -> gateway.getVerseTajweed(listOf(key to text), handle.ffiToken) }
+    } else {
+        emptyMap()
+    }
+
+    /** Loads the text of matches beyond the first loaded ones, when their rows are opened. */
+    suspend fun ensureSimilarPreviews(keys: List<VerseKey>) {
+        val snapshot = _state.value
+        val missing = keys.distinct().filter { it !in snapshot.similarArabicPreviews }
+        if (missing.isEmpty()) return
+        // One slot per row, so that opening a second row does not cancel the first.
+        val slot = "$SLOT_SIMILAR_PREVIEW:${missing.first().asKeyString()}"
+        val handle = acquireToken(slot)
+        try {
+            val loaded = loadArabicPreviewsCancellably(
+                keys = missing,
+                existing = snapshot.similarArabicPreviews,
+                rewayah = snapshot.rewayah,
+                handle = handle,
+                withMarkers = true,
+            )
+            val tajweed = previewTajweedOf(loaded, snapshot.rewayah, handle)
+            if (!handle.isCancelled && loaded.isNotEmpty()) {
+                _state.update {
+                    it.copy(
+                        similarArabicPreviews = it.similarArabicPreviews + loaded,
+                        previewTajweed = it.previewTajweed + tajweed,
+                    )
+                }
+            }
+        } finally {
+            releaseToken(slot, handle)
+        }
+    }
+
     /** Sub-screen 8: Ayah Themes (strictly from Rust `themesForVerse` — ZERO hardcoded catalog). */
     suspend fun ensureAyahThemesLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.ayahThemesLoaded || snapshot.isLoadingAyahThemes)) return
         val handle = acquireToken(SLOT_THEMES)
         _state.update { it.copy(isLoadingAyahThemes = true) }
         try {
-            val themes = gateway.getThemesForVerse(snapshot.verseKey, handle.ffiToken)
+            val themeVerse = if (snapshot.rewayah == RewayahId.HAFS) {
+                snapshot.verseKey
+            } else {
+                snapshot.studyVerseKeys.first()
+            }
+            val themes = gateway.getThemesForVerse(themeVerse, snapshot.rewayah, handle.ffiToken)
                 .filter { it.themeTitle.isNotBlank() }
             if (handle.isCancelled) return
             _state.update { current ->
@@ -957,12 +1213,12 @@ class VerseStudyStateController(
 
     /** Sub-screen 9: Qira'at / 8 Rewayat Differences (strictly from Rust `mushafVerseReadings`). */
     suspend fun ensureReadingsLoaded(force: Boolean = false) {
-        val snapshot = _state.value
+        val snapshot = resolveSelection()
         if (!force && (snapshot.readingsLoaded || snapshot.isLoadingReadings)) return
         val handle = acquireToken(SLOT_READINGS)
         _state.update { it.copy(isLoadingReadings = true) }
         try {
-            val readings = gateway.getVerseReadings(snapshot.verseKey, handle.ffiToken)
+            val readings = gateway.getVerseReadings(snapshot.activeWordVerse, handle.ffiToken)
             if (handle.isCancelled) return
             _state.update { current ->
                 current.copy(
@@ -1159,6 +1415,7 @@ class VerseStudyStateController(
 
     /** Sub-screen 11: Copy & Verse Context — ensures translation + Hafs transliteration are loaded. */
     suspend fun ensureCopyContextLoaded() {
+        ensureCopyTextLoaded()
         ensureTranslationsLoaded()
         val snapshot = _state.value
         if (snapshot.rewayah == RewayahId.HAFS && snapshot.verseTransliteration.isBlank()) {
@@ -1182,12 +1439,17 @@ class VerseStudyStateController(
         existing: Map<VerseKey, String>,
         rewayah: RewayahId,
         handle: CancellationHandle,
+        withMarkers: Boolean = false,
     ): Map<VerseKey, String> {
         val out = linkedMapOf<VerseKey, String>()
         for (vk in keys.distinct()) {
             if (handle.isCancelled) break
             if (vk in existing) continue
-            val text = gateway.getVerseArabicText(vk, activeScript, rewayah, handle.ffiToken)
+            val text = if (withMarkers) {
+                gateway.getMarkedVerseText(vk, rewayah, handle.ffiToken)
+            } else {
+                gateway.getVerseArabicText(vk, activeScript, rewayah, handle.ffiToken)
+            }
             if (text.isNotBlank()) {
                 out[vk] = text
             }
@@ -1300,6 +1562,37 @@ class VerseStudyStateController(
         _state.update { it.copy(selectedWordPosition = position, wordStudyShowAll = false) }
     }
 
+    /** Shows the words of another Hafs verse of the selection in the word screens. */
+    suspend fun selectWordVerse(verseKey: VerseKey) {
+        val current = _state.value
+        if (verseKey == current.activeWordVerse || verseKey !in current.studyVerseKeys) return
+        for (slot in listOf(SLOT_WBW, SLOT_WORDS_TAB, SLOT_GHARIB, SLOT_RASM, SLOT_READINGS)) {
+            activeTokens.remove(slot)?.close()
+        }
+        _state.update {
+            it.copy(
+                wordVerseKey = verseKey,
+                selectedWordPosition = null,
+                wbwWords = emptyList(),
+                wordTajweed = emptyMap(),
+                wordStudy = null,
+                wordStudyWordsTab = null,
+                rewayahReadings = emptyList(),
+                wbwLoaded = false,
+                wordStudyWordsLoaded = false,
+                gharibLoaded = false,
+                rasmLoaded = false,
+                readingsLoaded = false,
+                isLoadingWbw = false,
+                isLoadingWordStudyWords = false,
+                isLoadingGharib = false,
+                isLoadingRasm = false,
+                isLoadingReadings = false,
+            )
+        }
+        loadActiveScreenIfNeeded()
+    }
+
     /** Steps current word in reading order (+1 = Next Word / physical Left; -1 = Prev Word / physical Right). */
     fun stepWord(delta: Int): WbwWord? {
         val current = _state.value
@@ -1351,12 +1644,14 @@ class VerseStudyStateController(
     }
 
     suspend fun stepToAdjacentVerse(delta: Int): VerseKey? {
-        val current = _state.value.verseKey
-        val next = adjacentVerseKey(current, delta) ?: return null
+        val snapshot = resolveSelection()
+        if (snapshot.rewayahVerses.isNotEmpty()) return stepToAdjacentRewayahVerse(snapshot, delta)
+        val next = adjacentVerseKey(snapshot.verseKey, delta) ?: return null
         _state.update {
             it.copy(
                 verseKey = next,
                 selectionVerseKeys = listOf(next),
+                unitKeys = emptyList(),
                 selectedWordPosition = null,
             )
         }
@@ -1367,6 +1662,31 @@ class VerseStudyStateController(
             language = activeLanguage,
         )
         return next
+    }
+
+    /** Steps by the rewayah's own verses, from the end of the selection the reader moves towards. */
+    private suspend fun stepToAdjacentRewayahVerse(snapshot: VerseStudyUiState, delta: Int): VerseKey? {
+        val from = if (delta > 0) snapshot.rewayahVerses.last() else snapshot.rewayahVerses.first()
+        val next = gateway.getAdjacentRewayahVerse(snapshot.rewayah, from, delta) ?: return null
+        val hafsKeys = next.hafsKeys.map(::hafsVerseKey)
+        val verseKey = hafsKeys.first()
+        _state.update {
+            it.copy(
+                verseKey = verseKey,
+                selectionVerseKeys = hafsKeys,
+                unitKeys = listOf(next.key),
+                rewayahVerses = listOf(next),
+                copyArabicText = "",
+                selectedWordPosition = null,
+            )
+        }
+        loadForVerse(
+            verseKey = verseKey,
+            script = activeScript,
+            rewayah = snapshot.rewayah,
+            language = activeLanguage,
+        )
+        return verseKey
     }
 
     // ── Annotations (Flat 1-Tap Bookmarks, 5 Pastel Highlights, Multi-Verse Notes) ─
@@ -1459,26 +1779,29 @@ class VerseStudyStateController(
 
     // ── Clipboard, ShareCardPresenter Seam, Word Audio & Tajweed Helpers ──────
 
+    /** The copied text, or blank while the selected verses cannot be named in their rewayah. */
     fun formatForClipboard(
         preset: CopyFormatPreset,
-        rewayah: RewayahId = _state.value.rewayah,
         isArabicUi: Boolean = false,
     ): String {
         val current = _state.value
-        val endAyah = current.effectiveSelectionKeys
-            .lastOrNull { it.surah == current.selectionStartVerse.surah }
-            ?.ayah ?: current.selectionStartVerse.ayah
+        val (first, last) = current.citedVerses ?: return ""
         return VerseClipboardFormatter.formatPreset(
             preset = preset,
-            verseKey = current.selectionStartVerse,
-            arabicText = current.arabicText,
+            verseKey = first,
+            arabicText = current.copyArabicText,
             translationText = current.primaryTranslationText,
-            rewayah = rewayah,
-            ayahEnd = endAyah,
-            rewayahLabel = gateway.rewayahShortLabel(rewayah, isArabicUi),
+            rewayah = current.rewayah,
+            ayahEnd = last.ayah,
+            rewayahLabel = gateway.rewayahShortLabel(current.rewayah, isArabicUi),
         )
     }
 
+    /**
+     * The share request names its verses by Hafs keys; [ShareCardPresentationRequest.arabicText]
+     * holds exactly the selected verses with their own markers, which tell the share card which
+     * verses of another rewayah they are.
+     */
     fun makeShareCardRequest(readingThemeId: String, isArabicUi: Boolean = false): ShareCardPresentationRequest {
         val current = _state.value
         val start = current.selectionStartVerse
@@ -1499,7 +1822,7 @@ class VerseStudyStateController(
             surahName = surahName,
             ayahStart = start.ayah,
             ayahEnd = end,
-            arabicText = current.arabicText,
+            arabicText = current.copyArabicText.ifBlank { current.arabicText },
             translationText = cleanTranslation,
             rewayah = current.rewayah,
             readingThemeId = readingThemeId,
@@ -1519,28 +1842,6 @@ class VerseStudyStateController(
             isAyahEnd = isAyahEnd,
         )
 
-    fun verseTajweedSpans(
-        verseKey: VerseKey = _state.value.verseKey,
-        text: String = _state.value.arabicText,
-        isDarkMode: Boolean,
-    ): List<TajweedColorSpan> = gateway.getVerseTajweedSpans(
-        verseKey = verseKey,
-        text = text,
-        isDarkMode = isDarkMode,
-        rewayah = _state.value.rewayah,
-    )
-
-    fun wordTajweedSpans(
-        word: WbwWord,
-        isDarkMode: Boolean,
-    ): List<TajweedColorSpan> = gateway.getWordTajweedSpans(
-        verseKey = word.verseKey,
-        wordPosition = word.position,
-        text = word.textUthmani ?: word.textIndoPak.orEmpty(),
-        isDarkMode = isDarkMode,
-        rewayah = _state.value.rewayah,
-    )
-
     fun rewayahShortLabel(rewayah: RewayahId, isArabicUi: Boolean): String =
         gateway.rewayahShortLabel(rewayah, isArabicUi)
 
@@ -1556,10 +1857,12 @@ class VerseStudyStateController(
         private const val SLOT_READINGS = "readings"
         private const val SLOT_SIMILAR = "similar"
         private const val SLOT_PHRASES = "phrases"
+        private const val SLOT_SIMILAR_PREVIEW = "similar_preview"
         private const val SLOT_THEMES = "themes"
         private const val SLOT_ROOT = "root"
         private const val SLOT_ROOT_PREVIEW = "root_preview"
         private const val SLOT_COPY = "copy"
+        private const val INITIAL_PHRASE_PREVIEWS = 30
 
         fun adjacentVerseKey(current: VerseKey, delta: Int): VerseKey? {
             if (delta == 0) return current

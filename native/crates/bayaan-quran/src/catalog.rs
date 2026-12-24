@@ -1760,7 +1760,7 @@ pub fn juz_start_page(juz: u8) -> BayaanResult<u16> {
 }
 
 /// Returns the canonical display label for `juz` (`1..=30`), matching `data/juzData.ts`:
-/// Juz 30 uses `"Juz 'Amma"` (EN) / `"جزء عمّ"` (AR).
+/// Juz 30 uses `"Juz 'Amma"` (EN) / `"جزء عمّ"` (AR), and Arabic numbers use Arabic-Indic digits.
 pub fn juz_display_name(juz: u8, arabic: bool) -> String {
     if juz == 30 {
         if arabic {
@@ -1769,7 +1769,12 @@ pub fn juz_display_name(juz: u8, arabic: bool) -> String {
             "Juz 'Amma".to_owned()
         }
     } else if arabic {
-        format!("الجزء {juz}")
+        let digits: String = juz
+            .to_string()
+            .bytes()
+            .filter_map(|b| char::from_u32(0x0660 + u32::from(b - b'0')))
+            .collect();
+        format!("الجزء {digits}")
     } else {
         format!("Juz {juz}")
     }

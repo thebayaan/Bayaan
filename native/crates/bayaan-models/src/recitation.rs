@@ -121,6 +121,7 @@ pub struct RecitationTakePeek {
     pub ayah: u16,
     /// `"word" | "ayah"`.
     pub kind: String,
+    #[serde(alias = "at")]
     pub at_ms: i64,
 }
 
@@ -130,8 +131,11 @@ pub struct RecitationTakeStall {
     pub surah: u16,
     pub ayah: u16,
     /// 0-based word index in Tilawa segmentation.
+    #[serde(alias = "wordIndex")]
     pub word_index: u16,
+    #[serde(alias = "ms")]
     pub duration_ms: u64,
+    #[serde(alias = "at")]
     pub at_ms: i64,
 }
 
@@ -142,6 +146,7 @@ pub struct RecitationTakeStall {
 /// the word's own judgment row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct RecitationWordResult {
+    #[serde(default)]
     pub take_id: String,
     pub surah: u16,
     pub ayah: u16,
@@ -150,13 +155,18 @@ pub struct RecitationWordResult {
     pub result: RecitationWordResultKind,
     pub kind: Option<RecitationMistakeKind>,
     pub hidden: bool,
+    #[serde(alias = "at")]
     pub at_ms: i64,
     /// Primary-key discriminator (`true` iff this row represents an `'added'` mark before `word`).
+    #[serde(default)]
     pub added: bool,
 }
 
 /// Complete persisted recitation take (`TakeRecord`, events only — never audio).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+// Serializes with the field names below; also deserializes the React Native
+// `TakeRecord` JSON that the `recitation-log.db` import stores unchanged.
+#[serde(from = "RecitationTakePayload")]
 pub struct RecitationTakeRecord {
     pub id: String,
     pub purpose: RecitationPurpose,
@@ -170,6 +180,81 @@ pub struct RecitationTakeRecord {
     pub peeks: Vec<RecitationTakePeek>,
     pub stalls: Vec<RecitationTakeStall>,
     pub words: Vec<RecitationWordResult>,
+}
+
+/// Stored take payload in either the native or the React Native shape.
+#[derive(Deserialize)]
+struct RecitationTakePayload {
+    id: String,
+    purpose: RecitationPurpose,
+    #[serde(alias = "startedAt")]
+    started_at_ms: i64,
+    #[serde(alias = "endedAt")]
+    ended_at_ms: i64,
+    hidden: bool,
+    #[serde(alias = "stopReason")]
+    stop_reason: String,
+    expected_json: Option<String>,
+    expected: Option<RnExpectedPassage>,
+    ayat: Vec<RecitationTakeAyah>,
+    flags: Vec<RecitationTakeFlag>,
+    peeks: Vec<RecitationTakePeek>,
+    stalls: Vec<RecitationTakeStall>,
+    /// Absent on React Native takes saved before word results existed.
+    #[serde(default)]
+    words: Vec<RecitationWordResult>,
+}
+
+/// `ExpectedPassage` as React Native stores it in `TakeRecord.expected`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RnExpectedPassage {
+    surah: u16,
+    ayah: u16,
+    ayah_end: Option<u16>,
+}
+
+impl RnExpectedPassage {
+    fn to_json(&self) -> String {
+        let Self {
+            surah,
+            ayah,
+            ayah_end,
+        } = self;
+        match ayah_end {
+            Some(end) => format!(r#"{{"surah":{surah},"ayah":{ayah},"ayahEnd":{end}}}"#),
+            None => format!(r#"{{"surah":{surah},"ayah":{ayah}}}"#),
+        }
+    }
+}
+
+impl From<RecitationTakePayload> for RecitationTakeRecord {
+    fn from(payload: RecitationTakePayload) -> Self {
+        let mut words = payload.words;
+        // React Native words carry neither the take id nor the `added` discriminator.
+        for word in &mut words {
+            if word.take_id.is_empty() {
+                word.take_id.clone_from(&payload.id);
+            }
+            word.added |= word.kind == Some(RecitationMistakeKind::Added);
+        }
+        Self {
+            id: payload.id,
+            purpose: payload.purpose,
+            started_at_ms: payload.started_at_ms,
+            ended_at_ms: payload.ended_at_ms,
+            hidden: payload.hidden,
+            stop_reason: payload.stop_reason,
+            expected_json: payload
+                .expected_json
+                .or_else(|| payload.expected.map(|passage| passage.to_json())),
+            ayat: payload.ayat,
+            flags: payload.flags,
+            peeks: payload.peeks,
+            stalls: payload.stalls,
+            words,
+        }
+    }
 }
 
 /// Summary row for listing recent takes (`TakeSummary`).

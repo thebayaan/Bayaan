@@ -1992,8 +1992,11 @@ fn shape_ayah_line_with_font<'a>(
     if diff > 0.0 && should_justify {
         is_widened = true;
         // Step 1: initial space elasticity (matches JustificationService.ts lines 186–204).
-        let max_stretch_simple = default_space_width * 0.5;
-        let max_stretch_aya = default_space_width * 2.0;
+        // The budget is based on the fixed SPACEWIDTH, not the font's own space, which is
+        // twice as wide in the IndoPak font.
+        let elastic_space_width = DK_SPACEWIDTH * scale_dk;
+        let max_stretch_simple = elastic_space_width * 0.5;
+        let max_stretch_aya = elastic_space_width * 2.0;
         let max_stretch = max_stretch_simple * (analyzed.simple_space_count as f32)
             + max_stretch_aya * (analyzed.aya_space_count as f32);
 
@@ -3354,4 +3357,39 @@ mod tests {
             base_tilka_w
         );
     }
+
+    // @ai-start
+    #[test]
+    fn indopak_space_elasticity_matches_the_fixed_space_width() {
+        let dir = assets_mushaf_dir();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut registry = FontRegistry::new();
+        registry.load_from_assets_dir(&dir);
+        let reader = MushafReader::open_assets_dir(&dir).expect("open mushaf reader");
+        let page = reader
+            .load_page(MushafScript::Madani1421, RewayahId::Hafs, 3)
+            .expect("load p.3");
+        let metrics = digital_khatt_metrics(390.0, 844.0);
+        let shaped = shape_page_with_role_and_basmala(
+            &page,
+            &registry,
+            MushafFontRole::IndoPak,
+            None,
+            390.0,
+            844.0,
+            &metrics,
+        )
+        .expect("shape IndoPak p.3");
+
+        let line8 = shaped
+            .lines
+            .iter()
+            .find(|l| l.line_number == 8)
+            .expect("page 3 line 8");
+        assert!(line8.stretch.kashida_expansions_applied > 0);
+        assert!((line8.width - line8.stretch.desired_width).abs() < 0.5);
+    }
+    // @ai-end
 }

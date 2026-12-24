@@ -12,6 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use bayaan_content::build_surah_audio_url;
 use bayaan_models::{BayaanError, BayaanResult, RewayahId, VerseKey};
 use bayaan_quran::surah as surah_catalog_meta;
 
@@ -251,8 +252,13 @@ pub struct MushafPlaybackController {
     active: bool,
     paused: bool,
     buffering: bool,
-    pending_keep_paused: bool,
+    /// `true` once the host holds the current surah's audio; `false` while its timings or
+    /// set-level vote are outstanding and the host still holds the previous item (if any).
+    audio_loaded: bool,
     pending_target_last_entry: bool,
+    /// `true` until the surah the session starts with is activated: only there is a repeat
+    /// refused for lack of verse tracking. Later surahs without it are recited untracked.
+    starting: bool,
     rewayat_id: String,
     reciter_id: Option<String>,
     reciter_name: String,
@@ -273,7 +279,7 @@ pub struct MushafPlaybackController {
     duration_ms: u64,
     position_ms: u64,
     timestamps: Vec<MushafAyahTiming>,
-    pending_vote_timings: Option<(u16, u16, bool, bool, Vec<MushafAyahTiming>)>,
+    pending_vote_timings: Option<(u16, u16, bool, Vec<MushafAyahTiming>)>,
     numbering: Option<TimingNumbering>,
     numbering_mode: TimingNumberingMode,
     timing_set_class: Option<(String, TimingSetClass)>,
@@ -300,8 +306,9 @@ impl MushafPlaybackController {
             active: false,
             paused: false,
             buffering: false,
-            pending_keep_paused: false,
+            audio_loaded: false,
             pending_target_last_entry: false,
+            starting: false,
             rewayat_id: String::new(),
             reciter_id: None,
             reciter_name: String::new(),
@@ -383,8 +390,8 @@ impl MushafPlaybackController {
     }
 
     /// Returns `true` when the session is currently awaiting timestamps or a set-level numbering vote.
-    pub fn is_loading(&self) -> bool {
-        self.active && (self.timestamps.is_empty() || self.pending_vote_timings.is_some())
+    pub const fn is_loading(&self) -> bool {
+        self.active && !self.audio_loaded
     }
 
     /// Returns `true` when the session is actively running (active and not paused).
@@ -633,11 +640,10 @@ impl MushafPlaybackController {
         if !self.active || self.rewayat_id != rewayat_id {
             return Vec::new();
         }
-        if let Some((surah, target_ayah, keep_paused, target_last_entry, timings)) =
+        if let Some((surah, target_ayah, target_last_entry, timings)) =
             self.pending_vote_timings.take()
             && surah == self.current_surah
         {
-            self.pending_keep_paused = keep_paused;
             self.pending_target_last_entry = target_last_entry;
             return self.activate_surah_with_timings(surah, target_ayah, timings);
         }
@@ -699,11 +705,12 @@ impl MushafPlaybackController {
         let max_ayah = ayah_count_for_surah(surah);
         let start_ayah = config.start_ayah.clamp(1, max_ayah);
 
+        let outgoing_audible = self.begin_surah_load();
         self.active = true;
         self.paused = false;
         self.buffering = false;
-        self.pending_keep_paused = false;
         self.pending_target_last_entry = false;
+        self.starting = true;
         self.rewayat_id = config.rewayat_id;
         self.reciter_id = config.reciter_id.and_then(|id| {
             let trimmed = id.trim();
@@ -751,15 +758,9 @@ impl MushafPlaybackController {
         {
             effects.extend(self.activate_surah_with_timings(surah, start_ayah, ts));
         } else {
-            effects.push(MushafPlayerEffect::FetchTimestamps {
-                rewayat_id: self.rewayat_id.clone(),
-                surah,
-                cdn_url: format!(
-                    "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
-                    self.rewayat_id, surah
-                ),
-            });
+            effects.push(self.fetch_current_surah_timestamps());
         }
+        self.pause_outgoing_if_waiting(outgoing_audible, &mut effects);
         effects
     }
 
@@ -783,8 +784,6 @@ impl MushafPlaybackController {
         mut timings: Vec<MushafAyahTiming>,
     ) -> Vec<MushafPlayerEffect> {
         timings.sort_by_key(|t| (t.start_ms, t.ayah));
-        let keep_paused = self.pending_keep_paused;
-        self.pending_keep_paused = false;
         let target_last_entry = self.pending_target_last_entry;
         self.pending_target_last_entry = false;
         self.pending_vote_timings = None;
@@ -835,8 +834,7 @@ impl MushafPlaybackController {
                         )
                     })
                     .collect();
-                self.pending_vote_timings =
-                    Some((surah, target_ayah, keep_paused, target_last_entry, timings));
+                self.pending_vote_timings = Some((surah, target_ayah, target_last_entry, timings));
                 return vec![MushafPlayerEffect::FetchTimingVoteSamples {
                     rewayat_id: self.rewayat_id.clone(),
                     surahs,
@@ -868,8 +866,9 @@ impl MushafPlaybackController {
             &verse_map,
         );
 
-        // Enforce `mushafPlayerStore.ts`: refuse verse/range repeat on an untracked surah.
-        if numbering.mode() == TimingNumberingMode::Disabled
+        // Enforce `mushafPlayerStore.ts`: refuse to start a verse/range repeat on an untracked surah.
+        if std::mem::take(&mut self.starting)
+            && numbering.mode() == TimingNumberingMode::Disabled
             && (self.verse_repeat_count != 1 || self.range_repeat_count != 1)
         {
             let mut fx = self.stop();
@@ -910,8 +909,7 @@ impl MushafPlaybackController {
         self.current_ayah = resolved_entry_ayah;
         self.numbering = Some(numbering);
 
-        let clean_server = self.server_url.trim_end_matches('/');
-        if clean_server.is_empty() {
+        if self.server_url.trim_end_matches('/').is_empty() {
             self.active = false;
             return vec![
                 MushafPlayerEffect::EmitError {
@@ -925,23 +923,23 @@ impl MushafPlaybackController {
             ];
         }
 
-        let url = format!("{clean_server}/{surah:03}.mp3");
+        let url = build_surah_audio_url(&self.server_url, &self.rewayat_id, surah);
+        // Verse 1 too starts at its own entry, after any isti'adha / basmala intro.
         let seek_ms = if self.numbering_mode == TimingNumberingMode::Disabled {
             0
-        } else if resolved_entry_ayah > 1 {
+        } else {
             self.timing_for_ayah(resolved_entry_ayah)
                 .map(|t| t.start_ms)
                 .unwrap_or(0)
-        } else {
-            0
         };
         self.position_ms = seek_ms;
         if seek_ms > 0 {
             self.arm_seek_settle(seek_ms, None);
         }
 
-        self.paused = keep_paused;
-        let state_label = if keep_paused { "paused" } else { "playing" };
+        self.audio_loaded = true;
+        // The live flag decides: the user may have paused or resumed while the timings loaded.
+        let state_label = if self.paused { "paused" } else { "playing" };
 
         let mut effects = vec![MushafPlayerEffect::LoadSurahAudio {
             url,
@@ -951,7 +949,7 @@ impl MushafPlaybackController {
             rate: self.rate,
             reciter_name: self.reciter_name.clone(),
             reciter_id: self.reciter_id.clone(),
-            auto_play: !keep_paused,
+            auto_play: !self.paused,
         }];
         effects.push(MushafPlayerEffect::EmitState {
             playback_state: state_label.to_owned(),
@@ -1052,7 +1050,7 @@ impl MushafPlaybackController {
 
         // 2. Check end of current verse loop unit for verse repeat OR range end
         let (loop_start_ayah, loop_end_ayah) = self.verse_loop_unit(self.current_ayah);
-        if let Some(cur) = self.timing_for_ayah(self.current_ayah)
+        if let Some(cur) = self.last_timing_for_ayah(self.current_ayah)
             && cur.end_ms > cur.start_ms
             && position_ms
                 >= cur
@@ -1155,7 +1153,12 @@ impl MushafPlaybackController {
             return Vec::new();
         }
         self.verse_play_count = 1;
-        let keep_paused = self.paused;
+
+        if self.in_basmala_intro
+            && let Some(first) = self.timestamps.iter().find(|t| t.ayah != 0)
+        {
+            return self.jump_to_ayah_in_current_surah(first.ayah);
+        }
 
         // Enforce active A-B range end before advancing past it (`mushafPlayerStore.ts:951-973`).
         if let Some(end) = self.range_end {
@@ -1172,7 +1175,6 @@ impl MushafPlaybackController {
                             let start_entry = self.resolved_range_start_entry(start.ayah);
                             return self.jump_to_ayah_in_current_surah(start_entry);
                         }
-                        self.pending_keep_paused = keep_paused;
                         let local = local_lookup(&self.rewayat_id, start.surah);
                         return self.transition_to_surah_with_timings(
                             start.surah,
@@ -1190,7 +1192,6 @@ impl MushafPlaybackController {
             self.jump_to_ayah_in_current_surah(self.current_ayah + 1)
         } else if self.current_surah < 114 {
             let next_surah = self.current_surah + 1;
-            self.pending_keep_paused = keep_paused;
             let local = local_lookup(&self.rewayat_id, next_surah);
             self.transition_to_surah_with_timings(next_surah, 1, local)
         } else {
@@ -1214,12 +1215,15 @@ impl MushafPlaybackController {
         {
             return Vec::new();
         }
+        // No verse precedes the intro (`MushafAudioService.ts` seekToPreviousAyah).
+        if self.in_basmala_intro {
+            return Vec::new();
+        }
         self.verse_play_count = 1;
         // Enforce active A-B range start so manual Previous never escapes earlier than
         // `range_start` or crosses into `current_surah - 1` (`MINOR-6`).
         if let Some(start) = self.range_start {
             if self.current_surah < start.surah {
-                self.pending_keep_paused = self.paused;
                 let local = local_lookup(&self.rewayat_id, start.surah);
                 return self.transition_to_surah_with_timings(start.surah, start.ayah, local);
             }
@@ -1235,7 +1239,6 @@ impl MushafPlaybackController {
         } else if self.current_surah > 1 {
             let prev_surah = self.current_surah - 1;
             let last_ayah = ayah_count_for_surah(prev_surah);
-            self.pending_keep_paused = self.paused;
             self.pending_target_last_entry = true;
             let local = local_lookup(&self.rewayat_id, prev_surah);
             self.transition_to_surah_with_timings(prev_surah, last_ayah, local)
@@ -1256,7 +1259,8 @@ impl MushafPlaybackController {
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
-        if !self.active {
+        // While loading, the item that ended belongs to the previous surah.
+        if !self.active || self.is_loading() {
             return Vec::new();
         }
 
@@ -1315,7 +1319,6 @@ impl MushafPlaybackController {
                         return fx;
                     }
                     self.paused = false;
-                    self.pending_keep_paused = false;
                     let local = local_lookup(&self.rewayat_id, start.surah);
                     return self.transition_to_surah_with_timings(start.surah, start.ayah, local);
                 }
@@ -1326,7 +1329,6 @@ impl MushafPlaybackController {
         // 3. Default: advance to next surah offline via local_lookup before CDN fallback.
         if self.current_surah < 114 {
             self.paused = false;
-            self.pending_keep_paused = false;
             self.verse_play_count = 1;
             let next_surah = self.current_surah + 1;
             let local = local_lookup(&self.rewayat_id, next_surah);
@@ -1338,7 +1340,8 @@ impl MushafPlaybackController {
 
     pub fn set_rate(&mut self, rate: f32) -> Vec<MushafPlayerEffect> {
         self.rate = clamp_playback_speed(rate);
-        if self.active && !self.paused {
+        // While loading, the new rate goes out with `LoadSurahAudio`.
+        if self.is_running() && self.audio_loaded {
             vec![MushafPlayerEffect::SetRate { rate: self.rate }]
         } else {
             Vec::new()
@@ -1363,8 +1366,10 @@ impl MushafPlaybackController {
 
     /// Records an external OS pause (headphones unplugged, call, another app) without re-sending
     /// a redundant `PausePlayer` command.
+    ///
+    /// Ignored while loading: it concerns the previous surah's item, not the one being loaded.
     pub fn on_external_pause(&mut self) -> Vec<MushafPlayerEffect> {
-        if !self.active || self.paused {
+        if !self.active || self.paused || self.is_loading() {
             return Vec::new();
         }
         self.paused = true;
@@ -1381,6 +1386,22 @@ impl MushafPlaybackController {
             return Vec::new();
         }
         self.paused = false;
+        if self.is_loading() {
+            // The host still holds the previous surah's item, which must not sound again. It may
+            // also have dropped the timings while another channel played, so ask for them again
+            // (hosts replace a fetch still in flight).
+            if let Some((_, _, target_last_entry, _)) = self.pending_vote_timings.take() {
+                self.pending_target_last_entry = target_last_entry;
+            }
+            return vec![
+                MushafPlayerEffect::EmitState {
+                    playback_state: "loading".to_owned(),
+                    surah: self.current_surah,
+                    ayah: self.current_ayah,
+                },
+                self.fetch_current_surah_timestamps(),
+            ];
+        }
         vec![
             MushafPlayerEffect::ResumePlayer,
             MushafPlayerEffect::SetRate { rate: self.rate },
@@ -1397,8 +1418,9 @@ impl MushafPlaybackController {
         self.active = false;
         self.paused = false;
         self.buffering = false;
-        self.pending_keep_paused = false;
+        self.audio_loaded = false;
         self.pending_target_last_entry = false;
+        self.starting = false;
         self.range_start = None;
         self.range_end = None;
         self.verse_play_count = 1;
@@ -1448,7 +1470,7 @@ impl MushafPlaybackController {
             .into_iter()
             .next()
             .unwrap_or_else(|| format!("{}:{clamped}", self.current_surah));
-        vec![
+        let mut effects = vec![
             MushafPlayerEffect::SeekToMs {
                 position_ms: seek_ms,
                 surah: self.current_surah,
@@ -1459,7 +1481,11 @@ impl MushafPlaybackController {
                 ayah: clamped,
                 verse_key: primary_key,
             },
-        ]
+        ];
+        if std::mem::take(&mut self.in_basmala_intro) {
+            effects.push(MushafPlayerEffect::EmitBasmalaIntro { surah: 0 });
+        }
+        effects
     }
 
     fn max_entry_ayah_for_current_surah(&self) -> u16 {
@@ -1534,6 +1560,8 @@ impl MushafPlaybackController {
     ) -> Vec<MushafPlayerEffect> {
         let surah = surah.clamp(1, 114);
         let target_ayah = target_ayah.clamp(1, ayah_count_for_surah(surah));
+        let outgoing_audible = self.begin_surah_load();
+        self.starting = false;
         self.current_surah = surah;
         self.current_ayah = target_ayah;
         self.pending_target_ayah = target_ayah;
@@ -1556,16 +1584,43 @@ impl MushafPlaybackController {
         {
             effects.extend(self.activate_surah_with_timings(surah, target_ayah, timings));
         } else {
-            effects.push(MushafPlayerEffect::FetchTimestamps {
-                rewayat_id: self.rewayat_id.clone(),
-                surah,
-                cdn_url: format!(
-                    "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
-                    self.rewayat_id, surah
-                ),
-            });
+            effects.push(self.fetch_current_surah_timestamps());
         }
+        self.pause_outgoing_if_waiting(outgoing_audible, &mut effects);
         effects
+    }
+
+    fn fetch_current_surah_timestamps(&self) -> MushafPlayerEffect {
+        MushafPlayerEffect::FetchTimestamps {
+            rewayat_id: self.rewayat_id.clone(),
+            surah: self.current_surah,
+            cdn_url: format!(
+                "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
+                self.rewayat_id, self.current_surah
+            ),
+        }
+    }
+
+    /// Marks the host's current item as outgoing. Returns `true` when it is still sounding.
+    fn begin_surah_load(&mut self) -> bool {
+        let outgoing_audible = self.is_running() && self.audio_loaded;
+        self.audio_loaded = false;
+        outgoing_audible
+    }
+
+    /// Silences the outgoing item, ahead of the fetch effect, when the new surah cannot load yet.
+    ///
+    /// Must stay absent when `LoadSurahAudio` is in the same batch: hosts read a `PausePlayer`
+    /// beside it as "load paused".
+    fn pause_outgoing_if_waiting(
+        &self,
+        outgoing_audible: bool,
+        effects: &mut Vec<MushafPlayerEffect>,
+    ) {
+        if outgoing_audible && self.is_loading() {
+            let before_fetch = effects.len().saturating_sub(1);
+            effects.insert(before_fetch, MushafPlayerEffect::PausePlayer);
+        }
     }
 
     fn effective_end_margin_ms(t: MushafAyahTiming) -> u64 {
@@ -1638,6 +1693,17 @@ impl MushafPlaybackController {
         self.timestamps.iter().find(|t| t.ayah == ayah).copied()
     }
 
+    /// Last entry of `ayah`'s first run of consecutive entries: a verse recited twice in a row has
+    /// two entries with its number, and it ends with the second.
+    fn last_timing_for_ayah(&self, ayah: u16) -> Option<MushafAyahTiming> {
+        self.timestamps
+            .iter()
+            .skip_while(|t| t.ayah != ayah)
+            .take_while(|t| t.ayah == ayah)
+            .last()
+            .copied()
+    }
+
     fn find_ayah_at_ms(&self, position_ms: u64) -> Option<MushafAyahTiming> {
         let first = self.timestamps.first()?;
         if position_ms < first.start_ms {
@@ -1705,7 +1771,12 @@ mod tests {
                 .any(|e| matches!(e, MushafPlayerEffect::LoadSurahAudio { .. }))
         );
 
-        // Basmala intro before 4000ms
+        // @ai-start
+        // The seek to verse 1 lands first.
+        assert!(ctrl.tick(4_000).is_empty());
+        assert!(ctrl.tick(4_100).is_empty());
+        // @ai-end
+        // Back in the Basmala intro before 4000ms
         let intro = ctrl.tick(1000);
         assert!(matches!(
             intro.first(),
@@ -1818,7 +1889,7 @@ mod tests {
             MushafPlayerEffect::LoadSurahAudio {
                 surah: 2,
                 ayah: 1,
-                seek_ms: 0,
+                seek_ms: 4_000,
                 ..
             }
         )));
@@ -2308,6 +2379,11 @@ mod tests {
             },
             Some(short_timings),
         );
+        // @ai-start
+        // The seek to verse 1 lands first.
+        assert!(ctrl.tick(145).is_empty());
+        assert!(ctrl.tick(195).is_empty());
+        // @ai-end
         // Pass 1 end at 535 ms -> seeks back to 140 ms (verse_play_count 1 -> 2).
         let rep1 = ctrl.tick(535);
         assert!(matches!(
@@ -2473,4 +2549,381 @@ mod tests {
             }
         )));
     }
+
+    // @ai-start
+    fn even_timings(ayahs: u16) -> Vec<MushafAyahTiming> {
+        (1..=ayahs)
+            .map(|ayah| MushafAyahTiming {
+                ayah,
+                start_ms: u64::from(ayah - 1) * 5_000,
+                end_ms: u64::from(ayah) * 5_000,
+            })
+            .collect()
+    }
+
+    fn session_config(
+        surah: u16,
+        range: Option<((u16, u16), (u16, u16))>,
+        rewayah: &str,
+    ) -> MushafPlaybackConfig {
+        let endpoint = |(surah, ayah)| MushafVerseEndpoint { surah, ayah };
+        MushafPlaybackConfig {
+            rewayat_id: "rw".to_owned(),
+            reciter_id: None,
+            reciter_name: "Reciter".to_owned(),
+            server_url: "https://s.example/x/".to_owned(),
+            surah,
+            start_ayah: 1,
+            range_start: range.map(|(a, _)| endpoint(a)),
+            range_end: range.map(|(_, b)| endpoint(b)),
+            verse_repeat: 1,
+            range_repeat: 1,
+            rate: 1.0,
+            reciter_rewayah_name: Some(rewayah.to_owned()),
+            mushaf_rewayah: RewayahId::Hafs,
+        }
+    }
+
+    const HAFS: &str = "Hafs A'n Assem";
+    const SHUBAH: &str = "Shu'bah A'n Assem";
+
+    fn loaded_auto_play(effects: &[MushafPlayerEffect]) -> Option<bool> {
+        effects.iter().find_map(|e| match e {
+            MushafPlayerEffect::LoadSurahAudio { auto_play, .. } => Some(*auto_play),
+            _ => None,
+        })
+    }
+
+    /// Plays surah 113 and steps past its last verse, so surah 114 waits for a fetch.
+    fn stepping_into_unfetched_114(
+        paused: bool,
+    ) -> (MushafPlaybackController, Vec<MushafPlayerEffect>) {
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(
+            session_config(113, Some(((113, 1), (114, 6))), HAFS),
+            Some(even_timings(5)),
+        );
+        if paused {
+            ctrl.pause();
+        }
+        let mut fx = Vec::new();
+        for _ in 0..5 {
+            fx = ctrl.next_verse();
+        }
+        assert_eq!(ctrl.current_surah(), 114);
+        assert!(ctrl.is_loading());
+        (ctrl, fx)
+    }
+
+    #[test]
+    fn pause_while_timings_load_is_kept_when_they_arrive() {
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(session_config(114, None, HAFS), None);
+        ctrl.pause();
+        let fx = ctrl.provide_timestamps("rw", 114, even_timings(6));
+        assert_eq!(loaded_auto_play(&fx), Some(false));
+        assert!(ctrl.is_paused());
+    }
+
+    #[test]
+    fn pause_while_timing_vote_is_pending_is_kept_when_it_completes() {
+        // Seven entries fit both the Warsh and the Hafs count of Al-Fatihah.
+        let mut ctrl = MushafPlaybackController::new();
+        let fx = ctrl.start(
+            session_config(1, None, "Warsh A'n Nafi'"),
+            Some(even_timings(7)),
+        );
+        assert!(
+            fx.iter()
+                .any(|e| matches!(e, MushafPlayerEffect::FetchTimingVoteSamples { .. })),
+            "{fx:?}"
+        );
+        assert!(ctrl.is_loading());
+        ctrl.pause();
+        let fx = ctrl.complete_timing_vote("rw", TimingSetClass::Hafs);
+        assert_eq!(loaded_auto_play(&fx), Some(false));
+        assert!(ctrl.is_paused());
+    }
+
+    #[test]
+    fn resume_while_timings_load_plays_the_new_surah_only() {
+        let (mut ctrl, _) = stepping_into_unfetched_114(true);
+        let fx = ctrl.resume();
+        assert!(
+            matches!(
+                fx.as_slice(),
+                [
+                    MushafPlayerEffect::EmitState { playback_state, surah: 114, ayah: 1 },
+                    MushafPlayerEffect::FetchTimestamps { surah: 114, .. },
+                ] if playback_state == "loading"
+            ),
+            "{fx:?}"
+        );
+        assert!(ctrl.set_rate(1.5).is_empty());
+        let fx = ctrl.provide_timestamps("rw", 114, even_timings(6));
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        assert!(!ctrl.is_paused());
+        assert!(
+            fx.iter().any(
+                |e| matches!(e, MushafPlayerEffect::LoadSurahAudio { rate, .. } if *rate == 1.5)
+            )
+        );
+    }
+
+    #[test]
+    fn resume_during_a_timing_vote_reloads_and_keeps_the_last_verse_target() {
+        // Previous from 2:1 targets the last entry of Al-Fatihah, whose seven entries need a vote.
+        let mut ctrl = MushafPlaybackController::new();
+        let mut config = session_config(2, None, "Warsh A'n Nafi'");
+        config.mushaf_rewayah = RewayahId::Warsh;
+        ctrl.start(config, None);
+        ctrl.provide_timestamps("rw", 2, even_timings(285));
+        ctrl.previous_verse();
+        ctrl.provide_timestamps("rw", 1, even_timings(7));
+        assert_eq!(ctrl.current_surah(), 1);
+        assert!(ctrl.is_loading());
+        ctrl.pause();
+        let fx = ctrl.resume();
+        assert!(
+            fx.iter()
+                .any(|e| matches!(e, MushafPlayerEffect::FetchTimestamps { surah: 1, .. }))
+        );
+        assert!(
+            ctrl.complete_timing_vote("rw", TimingSetClass::Riwayah)
+                .is_empty()
+        );
+        let fx = ctrl.provide_timestamps("rw", 1, even_timings(7));
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        assert_eq!(ctrl.current_ayah(), 7);
+    }
+
+    #[test]
+    fn external_pause_of_the_previous_surah_does_not_pause_the_loading_one() {
+        let (mut ctrl, _) = stepping_into_unfetched_114(false);
+        assert!(ctrl.on_external_pause().is_empty());
+        let fx = ctrl.provide_timestamps("rw", 114, even_timings(6));
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+    }
+
+    #[test]
+    fn waiting_for_timings_pauses_the_previous_surah_and_ignores_its_end() {
+        let (mut ctrl, fx) = stepping_into_unfetched_114(false);
+        assert!(matches!(
+            fx.as_slice(),
+            [
+                MushafPlayerEffect::EmitState { .. },
+                MushafPlayerEffect::PausePlayer,
+                MushafPlayerEffect::FetchTimestamps { surah: 114, .. },
+            ]
+        ));
+        assert!(!ctrl.is_paused());
+        assert!(ctrl.on_surah_ended().is_empty());
+        assert!(ctrl.is_active());
+        assert_eq!(ctrl.current_surah(), 114);
+
+        // A paused player needs no second pause.
+        let (_, fx) = stepping_into_unfetched_114(true);
+        assert!(!fx.contains(&MushafPlayerEffect::PausePlayer));
+    }
+
+    #[test]
+    fn starting_an_unfetched_surah_pauses_the_running_one() {
+        let mut ctrl = MushafPlaybackController::new();
+        let fx = ctrl.start(session_config(113, None, HAFS), Some(even_timings(5)));
+        assert!(!fx.contains(&MushafPlayerEffect::PausePlayer));
+        let fx = ctrl.start(session_config(114, None, HAFS), None);
+        assert!(fx.contains(&MushafPlayerEffect::PausePlayer));
+        assert!(!ctrl.is_paused());
+        // Nothing of this session sounds yet, so a further start has nothing to pause.
+        let fx = ctrl.start(session_config(112, None, HAFS), None);
+        assert!(!fx.contains(&MushafPlayerEffect::PausePlayer));
+    }
+
+    #[test]
+    fn audio_loaded_without_timings_still_resumes_and_advances() {
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(session_config(113, None, HAFS), None);
+        let fx = ctrl.provide_timestamps("rw", 113, Vec::new());
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        ctrl.pause();
+        assert!(ctrl.resume().contains(&MushafPlayerEffect::ResumePlayer));
+        ctrl.on_surah_ended();
+        assert_eq!(ctrl.current_surah(), 114);
+    }
+
+    #[test]
+    fn replaced_recordings_load_with_their_version_query() {
+        let url_for = |surah: u16| {
+            let mut ctrl = MushafPlaybackController::new();
+            let mut config = session_config(surah, None, HAFS);
+            config.rewayat_id = "4b4c0de9-da86-4ba1-a674-c51e17db05ff".to_owned();
+            ctrl.start(config, Some(even_timings(ayah_count_for_surah(surah))))
+                .into_iter()
+                .find_map(|e| match e {
+                    MushafPlayerEffect::LoadSurahAudio { url, .. } => Some(url),
+                    _ => None,
+                })
+        };
+        assert_eq!(
+            url_for(113).as_deref(),
+            Some("https://s.example/x/113.mp3?v=2")
+        );
+        assert_eq!(url_for(1).as_deref(), Some("https://s.example/x/001.mp3"));
+    }
+
+    fn entries(list: &[(u16, u64, u64)]) -> Vec<MushafAyahTiming> {
+        list.iter()
+            .map(|&(ayah, start_ms, end_ms)| MushafAyahTiming {
+                ayah,
+                start_ms,
+                end_ms,
+            })
+            .collect()
+    }
+
+    fn loaded(effects: &[MushafPlayerEffect]) -> Option<(u16, u16, u64)> {
+        effects.iter().find_map(|e| match e {
+            MushafPlayerEffect::LoadSurahAudio {
+                surah,
+                ayah,
+                seek_ms,
+                ..
+            } => Some((*surah, *ayah, *seek_ms)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_repeated_range_recites_a_later_surah_without_verse_tracking() {
+        // Surah 112 lacks verse 3, so its verses cannot be told apart.
+        let lookup = |_: &str, surah: u16| match surah {
+            111 | 113 => Some(even_timings(5)),
+            _ => Some(entries(&[
+                (1, 0, 2_000),
+                (2, 2_000, 4_000),
+                (4, 4_000, 6_000),
+            ])),
+        };
+        let mut config = session_config(111, Some(((111, 5), (113, 2))), SHUBAH);
+        config.start_ayah = 5;
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start_with_lookup(config, lookup);
+        ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(ctrl.verse_play_count(), 2);
+
+        let fx = ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(loaded(&fx), Some((112, 0, 0)), "{fx:?}");
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Disabled);
+
+        // Recited once, then the range goes on with verse repeats.
+        let fx = ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(loaded(&fx), Some((113, 1, 0)), "{fx:?}");
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Hafs);
+        assert_eq!(ctrl.verse_repeat_count(), 2);
+    }
+
+    #[test]
+    fn starting_a_repeat_without_verse_tracking_is_refused_even_after_a_timing_vote() {
+        let refused = |fx: &[MushafPlayerEffect]| {
+            fx.iter().any(|e| {
+                matches!(e, MushafPlayerEffect::EmitError { message }
+                    if message == VERSE_TIMING_UNAVAILABLE_ERROR)
+            })
+        };
+        let mut config = session_config(112, None, SHUBAH);
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        assert!(refused(&ctrl.start(config, Some(even_timings(3)))));
+        assert!(!ctrl.is_active());
+
+        let mut config = session_config(1, None, "Warsh A'n Nafi'");
+        config.verse_repeat = 2;
+        ctrl.start(config, Some(even_timings(7)));
+        assert!(ctrl.is_loading());
+        assert!(refused(
+            &ctrl.complete_timing_vote("rw", TimingSetClass::Unknown)
+        ));
+        assert!(!ctrl.is_active());
+    }
+
+    #[test]
+    fn playback_from_verse_1_starts_at_the_verse_without_a_basmala_flash() {
+        let mut ctrl = MushafPlaybackController::new();
+        let fx = ctrl.start(session_config(2, None, HAFS), Some(sample_timings()));
+        assert_eq!(loaded(&fx), Some((2, 1, 4_000)));
+        assert_eq!(ctrl.position_ms(), 4_000);
+        // The old position is still reported until the seek lands.
+        assert!(ctrl.tick(0).is_empty());
+        assert!(!ctrl.snapshot().in_basmala_intro);
+    }
+
+    #[test]
+    fn next_in_the_basmala_intro_goes_to_verse_1_and_previous_does_nothing() {
+        let mut ctrl = MushafPlaybackController::new();
+        let mut config = session_config(2, Some(((2, 1), (2, 3))), HAFS);
+        config.start_ayah = 3;
+        ctrl.start(config, Some(sample_timings()));
+        ctrl.tick(15_000);
+        ctrl.tick(15_100);
+        // Scrubbed back before verse 1.
+        assert_eq!(
+            ctrl.tick(500),
+            vec![MushafPlayerEffect::EmitBasmalaIntro { surah: 2 }]
+        );
+        assert!(ctrl.previous_verse().is_empty());
+        let fx = ctrl.next_verse();
+        assert!(
+            matches!(
+                fx.as_slice(),
+                [
+                    MushafPlayerEffect::SeekToMs {
+                        position_ms: 4_000,
+                        surah: 2,
+                        ayah: 1
+                    },
+                    MushafPlayerEffect::EmitAyah { ayah: 1, .. },
+                    MushafPlayerEffect::EmitBasmalaIntro { surah: 0 },
+                ]
+            ),
+            "{fx:?}"
+        );
+        assert!(!ctrl.snapshot().in_basmala_intro);
+    }
+
+    #[test]
+    fn a_verse_recited_twice_in_a_row_ends_with_its_second_recitation() {
+        let timings = entries(&[
+            (1, 0, 2_000),
+            (2, 2_000, 6_000),
+            (3, 6_000, 8_000),
+            (3, 8_000, 10_000),
+            (4, 10_000, 12_000),
+        ]);
+        let mut config = session_config(112, Some(((112, 3), (112, 3))), HAFS);
+        config.start_ayah = 3;
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(config, Some(timings));
+        for pass in 1..=2 {
+            for position in [6_050, 6_200, 7_980, 8_500] {
+                assert!(ctrl.tick(position).is_empty(), "pass {pass}, {position} ms");
+            }
+            let fx = ctrl.tick(9_980);
+            if pass == 1 {
+                assert!(matches!(
+                    fx.first(),
+                    Some(MushafPlayerEffect::SeekToMs {
+                        position_ms: 6_000,
+                        ayah: 3,
+                        ..
+                    })
+                ));
+            } else {
+                assert!(fx.contains(&MushafPlayerEffect::StopPlayer));
+            }
+        }
+    }
+    // @ai-end
 }
