@@ -29,7 +29,10 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
 
     private var activePrimarySource: AudioSourceKind?
     private var activePrimaryURL: URL?
-    private var activePrimaryStartMs: UInt64 = 0
+    private var startSeek = PrimaryStartSeek()
+    private var playConfirmTask: Task<Void, Never>?
+    /// The track of the item in the primary player, for its lock-screen artwork.
+    private(set) var loadedPrimaryTrack: AudioTrack?
     private var lastKnownPositionMs: UInt64 = 0
     private var loadGeneration: UInt64 = 0
     private var hasRetriedCurrentLoad = false
@@ -45,8 +48,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     var carMode = false
     var adhkarTrackControls: TrackControlsModel?
     var currentRepeatMode: RepeatMode = .off
-    private var lastLockScreenMetadata: LockScreenMetadata?
-    private var lastCapabilities: RemoteCapabilities = RemoteCapabilities()
+    var lastLockScreenMetadata: LockScreenMetadata?
+    var lastCapabilities: RemoteCapabilities = RemoteCapabilities()
     var nowPlayingGeneration: UInt64 = 0
     var artworkTask: Task<Void, Never>?
     /// `true` while this backend has attached targets on `MPRemoteCommandCenter.nextTrackCommand`
@@ -70,6 +73,9 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     /// First catalogue rewayah of a reciter, which is what a download saved without a rewayah holds.
     var unkeyedRewayatId: ((_ reciterId: String) -> String?)?
     var recordedDownload: (@MainActor (_ track: AudioTrack) -> URL?)?
+    /// The stream of a catalogue track whose downloaded file is gone.
+    var catalogueStream: (@MainActor (_ track: AudioTrack) -> URL?)?
+    var reciterEnglishName: (@MainActor (_ reciterId: String) -> String?)?
 
     public init(
         audioSessionCoordinator: BayaanAudioSessionCoordinator = .shared,
@@ -81,6 +87,16 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         self.bundledDataRoots = bundledDataRoots
         primaryPlayer.automaticallyWaitsToMinimizeStalling = true
         installPlaybackObservers()
+        observerCleanup.sessionCoordinator = audioSessionCoordinator
+        observerCleanup.activityProbeToken = audioSessionCoordinator.addActivityProbe { [weak self] in
+            self?.isProducingSound ?? false
+        }
+    }
+
+    private var isProducingSound: Bool {
+        isPrimaryPlaybackActive
+            || primaryPlayer.timeControlStatus != .paused
+            || ambientPlayer.timeControlStatus != .paused
     }
 
     private final class ObserverCleanupBox: @unchecked Sendable {
@@ -93,6 +109,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         var sessionCoordinator: BayaanAudioSessionCoordinator?
         var sessionListenerToken: UUID?
         var transitionListenerToken: UUID?
+        var activityProbeToken: UUID?
 
         func detachTimeObserver() {
             if let player, let timeToken {
@@ -136,6 +153,9 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             }
             if let sessionCoordinator, let transitionListenerToken {
                 sessionCoordinator.removeTransitionListener(transitionListenerToken)
+            }
+            if let sessionCoordinator, let activityProbeToken {
+                sessionCoordinator.removeActivityProbe(activityProbeToken)
             }
         }
     }
@@ -321,22 +341,18 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 wasPlayingBeforeInterruption = false
                 desiredPlaybackRate = clampedRate
             }
-            guard let url = BayaanAudioURLResolver.resolvePlayableURL(
-                for: track,
-                unkeyedRewayatId: track.reciterId.flatMap { unkeyedRewayatId?($0) },
-                recordedDownload: recordedDownload?(track),
-                documentsDirectory: documentsDirectory,
-                bundledDataRoots: bundledDataRoots
-            ) else {
+            guard let url = playableURL(for: track) else {
                 if source != .ambient {
                     isPrimaryPlaybackActive = false
+                    unloadPrimaryItem()
                     delegate?.audioBackendDidEncounterError("Invalid audio URL: \(track.url)")
                 }
                 return
             }
             if source != .ambient {
                 activePrimaryURL = url
-                activePrimaryStartMs = startPositionMs
+                loadedPrimaryTrack = track
+                startSeek = PrimaryStartSeek(startMs: startPositionMs)
                 lastKnownPositionMs = startPositionMs
                 isAwaitingInitialSeekForPlay = startPositionMs > 0
             }
@@ -355,7 +371,11 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                     let target = CMTime(value: Int64(startPositionMs), timescale: 1000)
                     player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
                 }
-                player.playImmediately(atRate: clampedRate)
+                if source == .ambient {
+                    player.playImmediately(atRate: clampedRate)
+                } else {
+                    startPrimaryPlayback(rate: clampedRate)
+                }
             }
 
         case let .loadPaused(source, track, startPositionMs, playbackRate):
@@ -373,19 +393,17 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 wasPlayingBeforeInterruption = false
                 desiredPlaybackRate = clampedRate
             }
-            guard let url = BayaanAudioURLResolver.resolvePlayableURL(
-                for: track,
-                unkeyedRewayatId: track.reciterId.flatMap { unkeyedRewayatId?($0) },
-                recordedDownload: recordedDownload?(track),
-                documentsDirectory: documentsDirectory,
-                bundledDataRoots: bundledDataRoots
-            ) else {
+            guard let url = playableURL(for: track) else {
+                if source != .ambient {
+                    unloadPrimaryItem()
+                }
                 return
             }
             if source != .ambient {
                 activePrimarySource = source
                 activePrimaryURL = url
-                activePrimaryStartMs = startPositionMs
+                loadedPrimaryTrack = track
+                startSeek = PrimaryStartSeek(startMs: startPositionMs)
                 lastKnownPositionMs = startPositionMs
             }
             let item = AVPlayerItem(url: url)
@@ -420,7 +438,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 wasPlayingBeforeInterruption = false
                 let player = playerFor(source)
                 // If a cold-launch restored paused item failed while offline (or was purged),
-                // transparently reload it from `activePrimaryURL` at `lastKnownPositionMs` when Play is tapped.
+                // transparently reload it from `activePrimaryURL` where it was left when Play is tapped.
                 if (player.currentItem == nil || player.currentItem?.status == .failed),
                    let reloadURL = activePrimaryURL
                 {
@@ -429,22 +447,31 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                     hasConfirmedPlayingForCurrentLoad = false
                     failureRetryTask?.cancel()
                     failureRetryTask = nil
-                    activePrimaryStartMs = lastKnownPositionMs
-                    isAwaitingInitialSeekForPlay = lastKnownPositionMs > 0
+                    let reloadMs = startSeek.reloadMs(lastKnownMs: lastKnownPositionMs)
+                    startSeek = PrimaryStartSeek(startMs: reloadMs)
+                    lastKnownPositionMs = reloadMs
+                    isAwaitingInitialSeekForPlay = reloadMs > 0
                     let item = AVPlayerItem(url: reloadURL)
                     item.audioTimePitchAlgorithm = .timeDomain
                     observePrimaryItemStatus(item, generation: loadGeneration)
                     player.replaceCurrentItem(with: item)
-                    if lastKnownPositionMs > 0 {
+                    if reloadMs > 0 {
                         player.pause()
                     } else {
-                        player.playImmediately(atRate: desiredPlaybackRate)
+                        startPrimaryPlayback(rate: desiredPlaybackRate)
                     }
-                } else if isAwaitingInitialSeekForPlay && activePrimaryStartMs > 0 {
-                    // Initial seek is still pending `.readyToPlay`; let the ready handler start playback.
+                } else if startSeek.pendingMs != nil {
+                    // Not at its start position yet; the seek's completion starts playback.
+                    isAwaitingInitialSeekForPlay = true
                     player.pause()
+                } else if AudioPlaybackDecisions.isItemFinished(
+                    lastKnownMs: lastKnownPositionMs,
+                    playerSeconds: player.currentTime().seconds,
+                    durationSeconds: player.currentItem?.duration.seconds ?? .nan
+                ) {
+                    reportCurrentItemFinished(generation: loadGeneration)
                 } else {
-                    player.playImmediately(atRate: desiredPlaybackRate)
+                    startPrimaryPlayback(rate: desiredPlaybackRate)
                 }
             } else {
                 playerFor(source).play()
@@ -453,9 +480,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         case let .seekToMs(source, positionMs):
             if source != .ambient {
                 lastKnownPositionMs = positionMs
-                if isAwaitingInitialSeekForPlay {
-                    activePrimaryStartMs = positionMs
-                }
+                startSeek.userSeek(toMs: positionMs)
             }
             let target = CMTime(value: Int64(positionMs), timescale: 1000)
             playerFor(source).seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -471,6 +496,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 failureRetryTask?.cancel()
                 failureRetryTask = nil
                 activePrimaryURL = nil
+                loadedPrimaryTrack = nil
+                startSeek = PrimaryStartSeek()
                 lastKnownPositionMs = 0
                 itemStatusObservation?.invalidate()
                 itemStatusObservation = nil
@@ -523,8 +550,71 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
 
     public func currentPositionMs() -> UInt64 {
         let seconds = primaryPlayer.currentTime().seconds
-        guard seconds.isFinite && seconds >= 0 else { return 0 }
-        return UInt64(seconds * 1000.0)
+        guard seconds.isFinite && seconds >= 0 else { return startSeek.position(playerMs: 0) }
+        return startSeek.position(playerMs: UInt64(seconds * 1000.0))
+    }
+
+    /// Where `source`'s item is still heading, so the lock screen does not count up from 0:00 meanwhile.
+    func pendingStartMs(for source: AudioSourceKind) -> UInt64? {
+        source == activePrimarySource ? startSeek.pendingMs : nil
+    }
+
+    private func playableURL(for track: AudioTrack) -> URL? {
+        BayaanAudioURLResolver.resolvePlayableURL(
+            for: track,
+            unkeyedRewayatId: track.reciterId.flatMap { unkeyedRewayatId?($0) },
+            recordedDownload: recordedDownload?(track),
+            catalogueStream: { self.catalogueStream?(track) },
+            documentsDirectory: documentsDirectory,
+            bundledDataRoots: bundledDataRoots
+        )
+    }
+
+    /// A track that cannot be loaded must not leave the previous one to be resumed in its place.
+    private func unloadPrimaryItem() {
+        activePrimaryURL = nil
+        loadedPrimaryTrack = nil
+        startSeek = PrimaryStartSeek()
+        lastKnownPositionMs = 0
+        primaryPlayer.replaceCurrentItem(with: nil)
+    }
+
+    private func startPrimaryPlayback(rate: Float) {
+        primaryPlayer.playImmediately(atRate: rate)
+        confirmPlaybackStarted()
+    }
+
+    private func confirmPlaybackStarted() {
+        playConfirmTask?.cancel()
+        let generation = loadGeneration
+        playConfirmTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: AudioPlaybackDecisions.playingConfirmMs * 1_000_000)
+            guard !Task.isCancelled, let self, self.loadGeneration == generation else { return }
+            let player = self.primaryPlayer
+            guard AudioPlaybackDecisions.isPlayRefused(
+                isPlaybackActive: self.isPrimaryPlaybackActive,
+                isAwaitingStartSeek: self.isAwaitingInitialSeekForPlay,
+                isPlayerPaused: player.timeControlStatus == .paused,
+                // Still loading, or failed: the status observer deals with those.
+                isItemNotReady: player.currentItem.map { $0.status != .readyToPlay } ?? false,
+                isAtEnd: Self.isAtAudioEnd(
+                    currentSeconds: player.currentTime().seconds,
+                    durationSeconds: player.currentItem?.duration.seconds ?? .nan
+                ),
+                isMicCapture: self.audioSessionCoordinator.currentMode == .micCapture
+            ) else { return }
+            self.isPrimaryPlaybackActive = false
+            self.delegate?.audioBackendDidPauseExternally()
+        }
+    }
+
+    /// Reported after the current effects, which the finished item's successor must not interleave with.
+    private func reportCurrentItemFinished(generation: UInt64) {
+        Task { @MainActor [weak self] in
+            guard let self, self.loadGeneration == generation, self.isPrimaryPlaybackActive else { return }
+            self.isPrimaryPlaybackActive = false
+            self.delegate?.audioBackendDidFinishCurrentItem()
+        }
     }
 
     /// The lock screen can show a paused track while the player is empty or still holds another source's item.
@@ -566,10 +656,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                     let durationMs: UInt64? = (durationSec.isFinite && durationSec > 0)
                         ? UInt64(durationSec * 1000.0)
                         : nil
-                    if self.activePrimaryStartMs > 0 {
-                        let startMs = self.activePrimaryStartMs
-                        self.activePrimaryStartMs = 0
-                        let shouldStartAfterSeek = self.isAwaitingInitialSeekForPlay && self.isPrimaryPlaybackActive
+                    if let startMs = self.startSeek.pendingMs {
                         let observedItemId = ObjectIdentifier(observedItem)
                         let target = CMTime(value: Int64(startMs), timescale: 1000)
                         self.primaryPlayer.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
@@ -578,22 +665,31 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                                       self.loadGeneration == generation,
                                       self.primaryPlayer.currentItem.map(ObjectIdentifier.init) == observedItemId
                                 else { return }
+                                // Read here, not before the seek: Play or Pause may have been tapped since.
+                                let shouldStart = self.isAwaitingInitialSeekForPlay && self.isPrimaryPlaybackActive
+                                self.startSeek.landed()
                                 self.isAwaitingInitialSeekForPlay = false
-                                if shouldStartAfterSeek && self.isPrimaryPlaybackActive {
+                                if shouldStart {
                                     self.lastPlayCommandUptimeNs = DispatchTime.now().uptimeNanoseconds
-                                    self.primaryPlayer.playImmediately(atRate: self.desiredPlaybackRate)
+                                    self.startPrimaryPlayback(rate: self.desiredPlaybackRate)
                                 }
+                                self.republishLockScreen(atMs: self.lastKnownPositionMs)
                             }
                         }
                     } else {
                         self.isAwaitingInitialSeekForPlay = false
                         if self.isPrimaryPlaybackActive && abs(self.primaryPlayer.rate - self.desiredPlaybackRate) > 0.01 {
                             self.primaryPlayer.rate = self.desiredPlaybackRate
+                            self.confirmPlaybackStarted()
                         }
                     }
                     self.delegate?.audioBackendDidBecomeReady(durationMs: durationMs)
                 case .failed:
                     self.isAwaitingInitialSeekForPlay = false
+                    // Nothing the broken item still reports may move the position.
+                    let failedAtMs = self.startSeek.reloadMs(lastKnownMs: self.lastKnownPositionMs)
+                    self.startSeek = PrimaryStartSeek(startMs: failedAtMs)
+                    self.lastKnownPositionMs = failedAtMs
                     let shouldSurfaceFailure = self.isPrimaryPlaybackActive
                         && self.audioSessionCoordinator.currentMode != .micCapture
                     guard shouldSurfaceFailure else {
@@ -605,7 +701,6 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                     // never clobber playback state.
                     if !self.hasRetriedCurrentLoad, let retryURL = self.activePrimaryURL {
                         self.hasRetriedCurrentLoad = true
-                        let startMs = self.activePrimaryStartMs
                         let rate = self.desiredPlaybackRate
                         self.failureRetryTask?.cancel()
                         self.failureRetryTask = Task { @MainActor [weak self] in
@@ -618,14 +713,17 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                             else { return }
                             let retryItem = AVPlayerItem(url: retryURL)
                             retryItem.audioTimePitchAlgorithm = .timeDomain
-                            self.activePrimaryStartMs = startMs
+                            // Read after the wait: the user may have sought during it.
+                            let startMs = self.startSeek.reloadMs(lastKnownMs: self.lastKnownPositionMs)
+                            self.startSeek = PrimaryStartSeek(startMs: startMs)
+                            self.lastKnownPositionMs = startMs
                             self.isAwaitingInitialSeekForPlay = startMs > 0
                             self.observePrimaryItemStatus(retryItem, generation: generation)
                             self.primaryPlayer.replaceCurrentItem(with: retryItem)
                             if startMs > 0 {
                                 self.primaryPlayer.pause()
                             } else {
-                                self.primaryPlayer.playImmediately(atRate: rate)
+                                self.startPrimaryPlayback(rate: rate)
                             }
                         }
                         return
@@ -658,6 +756,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 guard let self else { return }
                 let seconds = time.seconds
                 guard seconds.isFinite && seconds >= 0 else { return }
+                // A new item sits at 0:00 until its start seek lands, and an emptied player ticks there too.
+                guard self.startSeek.pendingMs == nil, self.primaryPlayer.currentItem != nil else { return }
                 let ms = UInt64(seconds * 1000.0)
                 self.lastKnownPositionMs = ms
                 let durationSec = self.primaryPlayer.currentItem?.duration.seconds ?? .nan
@@ -753,7 +853,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     private func rebuildPlayersAfterMediaServicesReset() {
         let wasPlaying = isPrimaryPlaybackActive
         let resumeURL = activePrimaryURL
-        let resumePosMs = max(lastKnownPositionMs, activePrimaryStartMs)
+        let resumePosMs = startSeek.reloadMs(lastKnownMs: lastKnownPositionMs)
         let rate = desiredPlaybackRate
 
         itemStatusObservation?.invalidate()
@@ -776,7 +876,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         if let resumeURL {
             loadGeneration &+= 1
             hasConfirmedPlayingForCurrentLoad = false
-            activePrimaryStartMs = resumePosMs
+            startSeek = PrimaryStartSeek(startMs: resumePosMs)
+            lastKnownPositionMs = resumePosMs
             let shouldPlayAfterReset = wasPlaying && audioSessionCoordinator.currentMode != .micCapture
             isAwaitingInitialSeekForPlay = shouldPlayAfterReset && resumePosMs > 0
             let item = AVPlayerItem(url: resumeURL)
@@ -788,7 +889,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 if resumePosMs > 0 {
                     freshPrimary.pause()
                 } else {
-                    freshPrimary.playImmediately(atRate: rate)
+                    startPrimaryPlayback(rate: rate)
                 }
             } else {
                 if resumePosMs > 0 {
@@ -816,6 +917,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             let itemId = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
             Task { @MainActor in
                 if let itemId, let cur = self.primaryPlayer.currentItem, ObjectIdentifier(cur) == itemId {
+                    // Silent from here unless the delegate starts something again.
+                    self.isPrimaryPlaybackActive = false
                     self.delegate?.audioBackendDidFinishCurrentItem()
                 }
             }

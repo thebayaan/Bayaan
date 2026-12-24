@@ -18,12 +18,14 @@ extension AVFoundationAudioBackend {
         artworkTask?.cancel()
         artworkTask = nil
 
+        let startingAtMs = pendingStartMs(for: metadata.source)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: metadata.title,
             MPMediaItemPropertyArtist: metadata.artist,
             MPMediaItemPropertyAlbumTitle: metadata.album,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(metadata.positionMs) / 1000.0,
-            MPNowPlayingInfoPropertyPlaybackRate: metadata.isPlaying ? Double(metadata.playbackRate) : 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(startingAtMs ?? metadata.positionMs) / 1000.0,
+            MPNowPlayingInfoPropertyPlaybackRate: metadata.isPlaying && startingAtMs == nil
+                ? Double(metadata.playbackRate) : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(metadata.playbackRate),
         ]
         if metadata.durationMs > 0 {
@@ -33,7 +35,8 @@ extension AVFoundationAudioBackend {
             info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
         }
 
-        if let cachedArtwork = resolveImmediateArtwork(for: metadata) {
+        let artworkUrl = lockScreenArtworkURL(for: metadata)
+        if let cachedArtwork = resolveImmediateArtwork(for: metadata, artworkUrl: artworkUrl) {
             info[MPMediaItemPropertyArtwork] = cachedArtwork
         }
 
@@ -42,7 +45,7 @@ extension AVFoundationAudioBackend {
 
         // Load remote or uncached bundled artwork asynchronously, updating ONLY if generation still matches.
         if info[MPMediaItemPropertyArtwork] == nil,
-           let artworkUrl = metadata.artworkUrl,
+           let artworkUrl,
            isLoadableArtworkURL(artworkUrl) {
             let cacheKey = artworkUrl as NSString
             artworkTask = Task { @MainActor [weak self] in
@@ -132,23 +135,52 @@ extension AVFoundationAudioBackend {
         return lower.hasPrefix("https://") || lower.hasPrefix("http://") || lower.hasPrefix("file://")
     }
 
-    private func resolveImmediateArtwork(for metadata: LockScreenMetadata) -> MPMediaItemArtwork? {
-        if let rawUrl = metadata.artworkUrl,
-           let cached = artworkCache.object(forKey: rawUrl as NSString) {
-            return cached
+    /// The track's own picture, else the bundled photo of its reciter, found by the English name the
+    /// photos are filed under (`LockScreenService.ts` `loadBundledArtwork`). RN sets none for verse audio.
+    private func lockScreenArtworkURL(for metadata: LockScreenMetadata) -> String? {
+        if let own = metadata.artworkUrl, isLoadableArtworkURL(own) { return own }
+        guard metadata.source == .main, let track = loadedPrimaryTrack, track.source == .main else { return nil }
+        let englishName = track.reciterId.flatMap { reciterEnglishName?($0) }
+        return BayaanAssetResolver.shared
+            .reciterPortraitURL(id: track.reciterId, name: englishName ?? track.artist)?
+            .absoluteString
+    }
+
+    private func resolveImmediateArtwork(
+        for metadata: LockScreenMetadata,
+        artworkUrl: String?
+    ) -> MPMediaItemArtwork? {
+        if let artworkUrl {
+            return artworkCache.object(forKey: artworkUrl as NSString)
         }
-        if metadata.source == .adhkar {
-            if let img = BayaanAssetResolver.shared.adhkarImage(named: metadata.album, maxPixelSize: 360) {
-                let art = Self.makeMediaItemArtwork(img)
-                artworkCache.setObject(art, forKey: "adhkar:\(metadata.album)" as NSString)
-                return art
-            }
-        } else if let img = BayaanAssetResolver.shared.cachedReciterPortrait(name: metadata.artist, maxPixelSize: 360) {
-            let art = Self.makeMediaItemArtwork(img)
-            artworkCache.setObject(art, forKey: "reciter:\(metadata.artist)" as NSString)
-            return art
-        }
-        return nil
+        // Saved adhkar and lists without an illustration show the app icon (`adhkarArtwork.ts`).
+        guard metadata.source == .adhkar else { return nil }
+        let key = "adhkar:app-icon" as NSString
+        if let cached = artworkCache.object(forKey: key) { return cached }
+        guard let icon = BayaanPlatformImage(named: "bayaan-icon") else { return nil }
+        let artwork = Self.makeMediaItemArtwork(icon)
+        artworkCache.setObject(artwork, forKey: key)
+        return artwork
+    }
+
+    /// Restarts the lock-screen clock where the audio really is, once a start seek has landed.
+    func republishLockScreen(atMs positionMs: UInt64) {
+        guard let shown = lastLockScreenMetadata, pendingStartMs(for: shown.source) == nil,
+              shown.source == loadedPrimaryTrack?.source
+        else { return }
+        let updated = LockScreenMetadata(
+            source: shown.source,
+            title: shown.title,
+            artist: shown.artist,
+            album: shown.album,
+            artworkUrl: shown.artworkUrl,
+            durationMs: shown.durationMs,
+            positionMs: positionMs,
+            isPlaying: shown.isPlaying,
+            playbackRate: shown.playbackRate
+        )
+        lastLockScreenMetadata = updated
+        publishNowPlaying(metadata: updated, capabilities: lastCapabilities)
     }
 
     private func loadArtworkAsync(urlString: String) async -> MPMediaItemArtwork? {
