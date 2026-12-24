@@ -262,7 +262,9 @@ fn playback_failure_notices_follow_the_app_language() {
         .expect("mushaf load failed");
     assert_eq!(only_notice(&mushaf), failure);
 
-    // The older entry point returns no notices, but its event carries them.
+    // The older entry point returns no notices, but its event carries them. The track is loaded
+    // again first: a player that was not asked to play fails silently.
+    load_main(&engine, vec![track("t1", "rec-1", "hafs", 1)]);
     engine
         .audio_on_load_failed(AudioSourceKind::Main, "offline".to_owned())
         .expect("legacy load failed");
