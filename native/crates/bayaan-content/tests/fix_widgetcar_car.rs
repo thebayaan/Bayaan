@@ -599,10 +599,9 @@ fn android_auto_artist_hint_never_empties_a_search() -> TestResult {
     Ok(())
 }
 
-/// The players look for an upload card's id in the newest 20 history rows and play the newest row
-/// when it is not there, so an older upload must not get a card.
+/// An upload keeps its card however many surahs were played since: the players find it by its id.
 #[test]
-fn upload_cards_stay_within_the_rows_the_players_read() -> TestResult {
+fn an_upload_keeps_its_recent_card_after_a_long_sitting() -> TestResult {
     let has_upload_card = |newer_rows: u16| -> Result<bool, Box<dyn Error>> {
         let mut recent_tracks = vec![recent_upload("up-1", "a", 1)];
         recent_tracks
@@ -626,8 +625,7 @@ fn upload_cards_stay_within_the_rows_the_players_read() -> TestResult {
         Ok(cards.contains(&"recent:upload:up-1"))
     };
     assert!(has_upload_card(19)?);
-    assert!(!has_upload_card(20)?);
-    assert!(!has_upload_card(24)?);
+    assert!(has_upload_card(114)?);
     Ok(())
 }
 
