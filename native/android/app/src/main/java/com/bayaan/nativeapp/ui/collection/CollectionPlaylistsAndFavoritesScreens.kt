@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -557,17 +558,21 @@ fun PlaylistDetailScreen(
     onOpenReciter: (String) -> Unit,
     modifier: Modifier = Modifier,
     onRankReciters: (suspend (query: String, candidates: List<FfiCatalogReciter>) -> List<FfiCatalogReciter>)? = null,
+    isLoadingTracks: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val bottomChrome = LocalFloatingChromeBottomPadding.current
+    val rowTabletInset = collectionRowTabletInset()
+    val rowShape = if (isCollectionTablet()) CollectionTabletRowShape else RectangleShape
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val surahGlyphFont = rememberSurahNamesGlyphFontFamily()
 
     val playlist = state.playlists.firstOrNull { it.id == playlistId }
     var isDeleting by remember(playlistId) { mutableStateOf(false) }
-    var workingTracks by remember(playlistId) { mutableStateOf(tracks) }
+    // Keyed by isLoadingTracks: the first list frame needs the tracks, or its scroll position is lost.
+    var workingTracks by remember(playlistId, isLoadingTracks) { mutableStateOf(tracks) }
     var pendingReorderIds by remember(playlistId) { mutableStateOf<List<String>?>(null) }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -640,6 +645,16 @@ fun PlaylistDetailScreen(
                 },
             )
         }
+        return
+    }
+
+    if (isLoadingTracks) {
+        CollectionLoadingScaffold(
+            title = playlist.name,
+            showBack = showBack,
+            onBack = onBack,
+            modifier = modifier,
+        )
         return
     }
 
@@ -811,11 +826,13 @@ fun PlaylistDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .zIndex(if (isDragging) 2f else 0f)
+                                .padding(horizontal = rowTabletInset)
                                 .graphicsLayer {
+                                    shape = rowShape
                                     translationY = if (isDragging) dragOffsetY else 0f
                                     shadowElevation = if (isDragging) 10f else 0f
                                 }
-                                .background(if (isDragging) colors.card else Color.Transparent),
+                                .background(if (isDragging) colors.card else Color.Transparent, rowShape),
                         ) {
                             CollectionTrackRow(
                                 surahNumber = track.surahNumber,
@@ -831,6 +848,7 @@ fun PlaylistDetailScreen(
                                 surahGlyphFont = surahGlyphFont,
                                 showSurahNumberPrefix = !track.isUpload,
                                 reciterLookupName = track.reciterLookupName,
+                                tabletInset = 0.dp,
                                 leadingSlot = {
                                     Box(
                                         modifier = Modifier
