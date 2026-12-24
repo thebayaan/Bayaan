@@ -342,13 +342,7 @@ public struct MushafSettingsSheetView: View {
     }
 
     private func localizedRewayahShortLabel(_ id: RewayahId) -> String {
-        if isRTL {
-            if let ar = availableTaxonomyEntries.first(where: { $0.bundledId == id })?.shortNameArabic, !ar.isEmpty {
-                return ar
-            }
-            return store.localizedShortRewayahLabel(id)
-        }
-        return MushafMetadata.shortRewayahLabel(id)
+        store.localizedShortRewayahLabel(id)
     }
 
     private var isHafs: Bool {
@@ -1638,7 +1632,7 @@ public struct MushafSettingsSheetView: View {
                 HStack(spacing: 10) {
                     Button(t("settings:mushafSettings.fallback.retry", fallback: "Try again")) {
                         store.clearRewayahFallback()
-                        store.setRewayah(failedRewayah)
+                        store.chooseRewayah(failedRewayah)
                     }
                     .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
                     .foregroundStyle(theme.background)
@@ -1865,7 +1859,7 @@ public struct MushafSettingsSheetView: View {
                     if let bundledId = entry.bundledId {
                         let selected = store.rewayah == bundledId
                         Button {
-                            store.setRewayah(bundledId)
+                            store.chooseRewayah(bundledId)
                         } label: {
                             HStack(spacing: BayaanScale.ms(12)) {
                                 monochromeRadio(selected: selected, disabled: false, theme: theme)
