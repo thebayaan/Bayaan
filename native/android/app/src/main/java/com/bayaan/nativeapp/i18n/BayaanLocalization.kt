@@ -150,7 +150,7 @@ interface RustI18nBridge {
     fun formatNumber(value: Long): String
 
     /** Replaces the ASCII digits in [text] with the active language's digits. */
-    fun localizeDigits(text: String): String
+    fun localizeDigits(text: String): String = text.replace(Regex("[0-9]")) { formatNumber(it.value.toLong()) }
     fun languageConfigs(): List<FfiLanguageConfig>
     fun supportedLanguages(): List<LanguageCode>
 }

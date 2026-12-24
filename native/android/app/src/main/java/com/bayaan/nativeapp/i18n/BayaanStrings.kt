@@ -15,7 +15,7 @@ interface StringResolver {
     fun translateWith(key: String, params: Map<String, String>): String
     fun translatePlural(key: String, count: Long, params: Map<String, String>): String
     fun formatNumber(value: Long): String
-    fun localizeDigits(text: String): String
+    fun localizeDigits(text: String): String = text.replace(Regex("[0-9]")) { formatNumber(it.value.toLong()) }
 }
 
 /**
