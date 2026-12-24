@@ -2,6 +2,10 @@ import Foundation
 
 #if DEBUG
 extension PreviewBayaanEngine {
+    public func verseUnitTexts(rewayah: RewayahId, unitKeys: [String]) throws -> [String] {
+        unitKeys.map { _ in "" }
+    }
+
     public func listTranslationCatalog(language _: LanguageCode?) throws -> [TranslationCatalogEntryModel] {
         [
             TranslationCatalogEntryModel(

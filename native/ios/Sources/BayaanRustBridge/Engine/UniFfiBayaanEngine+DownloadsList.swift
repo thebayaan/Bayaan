@@ -15,6 +15,20 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func findDownloadForPlayback(
+        reciterId: String,
+        surahNumber: UInt16,
+        rewayatId: String?
+    ) throws -> BayaanCoreModels.DownloadedSurahModel? {
+        try mapError {
+            try rawEngine.findDownloadForPlayback(
+                reciterId: reciterId,
+                surahNumber: surahNumber,
+                rewayatId: rewayatId
+            )?.toCoreModel()
+        }
+    }
+
     @discardableResult
     public func removeDownloadedSurah(
         reciterId: String,

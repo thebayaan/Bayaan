@@ -64,6 +64,7 @@ mod planner_inputs;
 mod qcf;
 mod queue;
 mod quran;
+mod recent_reads;
 mod recitation_log;
 mod reciters;
 mod rn_legacy;

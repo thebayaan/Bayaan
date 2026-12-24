@@ -245,9 +245,10 @@ class ExoPlayerAmbientBackend(
  *   zero OS audio-focus requests.
  * - Single-sound parity matching `origin/develop` `ambientStore.ts` (`DEFAULT_VOLUME = 0.30f`,
  *   `500ms` / `25ms` fade curves).
- * - Honors `pauseWithMain` (default `true`): pauses hardware output alongside primary playback
- *   without losing the user's chosen sound and fades back in when primary playback resumes. Queue
- *   completion and sleep-timer expiry fade out first, then hold the sound the same way.
+ * - Honors `pauseWithMain` (default `true`): pauses hardware output alongside Quran or Mushaf
+ *   playback without losing the user's chosen sound and fades back in when it resumes. Queue
+ *   completion and sleep-timer expiry fade out first, then hold the sound the same way. The sound
+ *   does not follow adhkar playback: it waits while adhkar play.
  * - Cleanly stops preview sampling when `AmbientMixerSheet` dismisses while primary audio is idle.
  * - Respects exclusive Tilawa `MicActive` gating (`isPausedForMic`) and transient OS focus ducking.
  */
@@ -504,8 +505,9 @@ class AmbientAudioMixer(
     }
 
     /**
-     * Synchronizes ambient playback with primary Quran / Mushaf / Adhkar playback
-     * (`ExpoAudioProvider.tsx:646-700`):
+     * Synchronizes ambient playback with Quran and Mushaf playback
+     * (`ExpoAudioProvider.tsx:646-700`). The caller reports adhkar as not playing, so a sound that
+     * pauses with the recitation also waits while they play:
      * - Queue end (`primaryDidEnd == true`): fades ambient out, ready to resume with the next play.
      * - Primary playing: if paused-with-main, resumes ambient with a smooth fade-in.
      * - Primary paused/idle & `pauseWithMain == true`: pauses hardware output without

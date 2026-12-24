@@ -33,7 +33,8 @@ pub use folding::{
 pub use fuzzy::{damerau_levenshtein, max_edits_for};
 pub use keyboard::swap_keyboard_layout;
 pub use navigation::{
-    NavigationCommand, parse_navigation_command, parse_navigation_command_for_script,
+    NavigationCommand, VerseResolver, parse_navigation_command,
+    parse_navigation_command_for_script, parse_navigation_command_with,
 };
 pub use search::{
     QURAN_QUERY_MAX_LENGTH, QURAN_QUERY_MAX_TOKENS, normalize_quran_query, normalize_search_text,

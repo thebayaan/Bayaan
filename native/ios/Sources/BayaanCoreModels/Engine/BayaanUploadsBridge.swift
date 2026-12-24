@@ -4,6 +4,9 @@ import Foundation
 public protocol BayaanUploadsBridge: AnyObject, Sendable {
     func listCustomReciters() throws -> [CustomReciterRecord]
 
+    /// Custom reciters whose name matches `query`, best first.
+    func searchCustomReciters(query: String, limit: UInt32) throws -> [CustomReciterRecord]
+
     func upsertCustomReciter(_ reciter: CustomReciterRecord) throws
 
     @discardableResult

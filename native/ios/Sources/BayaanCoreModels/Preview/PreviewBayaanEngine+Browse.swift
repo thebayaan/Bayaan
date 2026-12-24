@@ -182,6 +182,17 @@ extension PreviewBayaanEngine {
         return capped.map { CatalogSearchHitReciterModel(reciterId: $0.id, score: 1.0) }
     }
 
+    public func rankRecitersWithin(
+        query: String,
+        reciterIds: [String],
+        cancel: (any EngineCancellationToken)?
+    ) throws -> [String] {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return reciterIds }
+        return try rankReciters(query: query, limit: nil, cancel: cancel)
+            .map(\.reciterId)
+            .filter(reciterIds.contains)
+    }
+
     public func searchUniversalCatalog(
         query: String,
         cancel: (any EngineCancellationToken)?
@@ -220,6 +231,12 @@ extension PreviewBayaanEngine {
     public func swappedQuranQuery(_ query: String, catalogHitCount: UInt32) -> String? {
         nil
     }
+
+    public func replaceRecitersFromApiPages(_ pages: [String]) throws -> UInt32 { 0 }
+
+    public func defaultReciter() throws -> CatalogReciter? { nil }
+
+    public func defaultReciterRewayatId(forSurah surah: UInt16, preferredRewayatId: String?) throws -> String? { nil }
 
     public func reciterBySlug(slug: String) throws -> CatalogReciter? {
         try listRecitersSortedByName(arabic: false).first(where: { $0.slug == slug || $0.id == slug })

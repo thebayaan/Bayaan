@@ -118,6 +118,33 @@ impl BayaanEngine {
             .collect())
     }
 
+    /// The ids of `reciter_ids` that match `query`, best first (RN `rankReciters(query, within)`).
+    ///
+    /// Use this for a list that holds only some reciters, such as the favourites. Ranking the whole
+    /// catalogue first can leave nothing: its retries for a missing word or the wrong keyboard stop
+    /// at a match outside the list.
+    #[uniffi::method(default(cancel = None))]
+    pub fn rank_reciters_within(
+        &self,
+        query: String,
+        reciter_ids: Vec<String>,
+        cancel: Option<Arc<FfiCancellationToken>>,
+    ) -> Result<Vec<String>, BayaanError> {
+        check_cancelled(&cancel)?;
+        self.ensure_reciters()?;
+        let guard = read_lock(&self.reciters, "reciters")?;
+        let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
+            name: "reciters-fallback.json".to_owned(),
+        })?;
+        let within: Vec<_> = reciter_ids
+            .iter()
+            .filter_map(|id| catalog.get(id))
+            .collect();
+        let flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
+        let hits = catalog.rank_reciters_within(&query, &within, flag)?;
+        Ok(hits.into_iter().map(|r| r.id.clone()).collect())
+    }
+
     /// Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
     #[uniffi::method(default(cancel = None))]
     pub fn search_universal_catalog(

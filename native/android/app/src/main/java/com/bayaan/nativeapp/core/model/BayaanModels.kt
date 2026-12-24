@@ -565,6 +565,10 @@ data class Bookmark(
     val label: String?,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** `S:A`, or `S:A:W` for a verse unit that starts inside a Hafs verse. */
+    val anchor: String = verseKey.asKeyString(),
 )
 
 @Immutable
@@ -575,6 +579,12 @@ data class VerseNote(
     val tags: List<String>,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** Where it starts, as [Bookmark.anchor]. */
+    val anchor: String = verseKey.asKeyString(),
+    /** Every verse or verse unit it covers, each as [Bookmark.anchor]. */
+    val anchors: List<String> = listOf(anchor),
 )
 
 @Immutable
@@ -586,6 +596,10 @@ data class VerseHighlight(
     val colorHex: String,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** As [Bookmark.anchor]. */
+    val anchor: String = verseKey.asKeyString(),
 )
 
 // ── Audio & Reciters (bayaan-models::audio) ───────────────────────────────────

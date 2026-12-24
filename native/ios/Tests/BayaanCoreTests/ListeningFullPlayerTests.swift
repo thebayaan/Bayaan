@@ -6,6 +6,21 @@ import BayaanRustBridge
 import Foundation
 import XCTest
 
+@MainActor
+private final class FullPlayerSeekBackend: AudioExecutionBackend {
+    var effects: [AudioEffect] = []
+
+    func execute(effect: AudioEffect) {
+        effects.append(effect)
+    }
+
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+
+    func currentPositionMs() -> UInt64 {
+        0
+    }
+}
+
 final class ListeningFullPlayerTests: XCTestCase {
     private func makeTempDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
@@ -148,6 +163,95 @@ final class ListeningFullPlayerTests: XCTestCase {
         XCTAssertTrue(isLoading(PlayerVerseRows.Load.failed(key: "2|warsh").current(for: "3|warsh")))
     }
 
+    func testAFailedLoadShowsNoRows() throws {
+        let engine = try makeBundledEngine()
+        let load = PlayerVerseRows.load(engine: engine, studyService: nil, surah: 115, rewayah: .warsh)
+        guard case let .failed(key) = load else {
+            return XCTFail("expected a failed load")
+        }
+        XCTAssertEqual(key, "115|warsh")
+    }
+
+    // MARK: - Shared translations
+
+    func testASharedTranslationShowsOnceWithItsNoteUnderBothRows() throws {
+        let engine = try makeBundledEngine()
+        let rows = try loadedRows(engine, surah: 1, rewayah: .warsh).verses
+        XCTAssertEqual(rows.count, 8)
+        XCTAssertTrue(rows[0].isUnnumberedBasmala)
+        XCTAssertEqual(rows[6].unitKey, "1:6")
+        XCTAssertEqual(rows[6].words.count, 4)
+        XCTAssertEqual(rows[7].words.count, 5)
+
+        let holders = PlayerVerseRows.translationHolders(of: rows)
+        let end = BayaanCoreModels.VerseKey(surah: 1, ayah: 7)
+        XCTAssertEqual(holders[end], ["1:6", "1:7"])
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[6], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [end], dividedKey: end, dividedBetween: ["1:6", "1:7"])]
+        )
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[7], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [], dividedKey: end, dividedBetween: ["1:6", "1:7"])]
+        )
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[1], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [BayaanCoreModels.VerseKey(surah: 1, ayah: 2)])]
+        )
+    }
+
+    func testARowHoldingTheEndOfOneVerseKeepsTheNextTranslationAfterItsNote() {
+        let rows = [
+            row("2:1", hafsKeys: ["2:1"], anchor: "2:1", words: [word(2, 1, 1)]),
+            row("2:2", hafsKeys: ["2:1", "2:2"], anchor: "2:1:2", words: [word(2, 1, 2), word(2, 2, 1)]),
+        ]
+        let holders = PlayerVerseRows.translationHolders(of: rows)
+        let first = BayaanCoreModels.VerseKey(surah: 2, ayah: 1)
+        let second = BayaanCoreModels.VerseKey(surah: 2, ayah: 2)
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[1], holders: holders),
+            [
+                PlayerVerseRows.TranslationPart(keys: [], dividedKey: first, dividedBetween: ["2:1", "2:2"]),
+                PlayerVerseRows.TranslationPart(keys: [second]),
+            ]
+        )
+    }
+
+    @MainActor
+    func testSaheehStandsInForAnEditionThatIsNotOnTheDevice() throws {
+        let engine = try makeBundledEngine()
+        let view = PlayerQuranView(
+            surahNumber: 1,
+            activeAyah: nil,
+            followAlongLocked: false,
+            showTranslation: true,
+            activeTranslationIds: ["not-downloaded"],
+            engine: engine,
+            onTapVerse: {},
+            onTapAyahPlay: { _ in }
+        )
+        let records = view.resolveTranslationRecords(for: [BayaanCoreModels.VerseKey(surah: 1, ayah: 7)])
+        XCTAssertEqual(records.map(\.editionName), ["Saheeh International"])
+        XCTAssertFalse(records.first?.rawHtml.isEmpty ?? true)
+    }
+
+    func testAPlayerVerseIsSavedUnderItsOwnHafsAnchor() throws {
+        let engine = try makeBundledEngine()
+        func anchors(surah: UInt16, unit: String) throws -> [String] {
+            let rows = try loadedRows(engine, surah: surah, rewayah: .warsh).verses
+            let row = try XCTUnwrap(rows.first { $0.unitKey == unit })
+            let payload = PlayerVerseRows.studyPayload(for: row, rewayah: .warsh)
+            return VerseAnnotationAnchors(
+                unitKeys: payload.unitKeys,
+                hafsKeys: payload.hafsKeys,
+                rewayah: payload.rewayah,
+                units: { (try? engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: $0)) ?? [] }
+            ).anchors
+        }
+        XCTAssertEqual(try anchors(surah: 2, unit: "2:5"), ["2:6"])
+        XCTAssertEqual(try anchors(surah: 1, unit: "1:7"), ["1:7:5"])
+    }
+
     // MARK: - Word by word
 
     func testGlossesOfAMergedVerseComeFromEachWordsOwnHafsVerse() throws {
@@ -184,6 +288,132 @@ final class ListeningFullPlayerTests: XCTestCase {
         XCTAssertEqual(hub.unitKeys, ["1:6"])
         XCTAssertNil(hub.wordPosition)
         XCTAssertEqual(hub.initialScreen, .hub)
+    }
+
+    func testTheHafsNoticeNamesTheVersesOfARowThatIsNotExactlyOne() {
+        func keys(_ rows: [PlayerRewayahVerseModel], _ index: Int) -> String? {
+            PlayerVerseRows.wordByWordHafsKeys(of: rows[index], holders: PlayerVerseRows.translationHolders(of: rows))
+        }
+        XCTAssertEqual(keys(warshFatihaEnd, 0), "1:7")
+        XCTAssertEqual(keys(warshFatihaEnd, 1), "1:7")
+        let merged = [row("2:1", hafsKeys: ["2:1", "2:2"], anchor: "2:1", words: [word(2, 1, 1), word(2, 2, 1)])]
+        XCTAssertEqual(keys(merged, 0), "2:1, 2:2")
+        let same = [row("2:5", hafsKeys: ["2:5"], anchor: "2:5", words: [word(2, 5, 1)])]
+        XCTAssertNil(keys(same, 0))
+        let renumbered = [row("2:5", hafsKeys: ["2:6"], anchor: "2:6", words: [word(2, 6, 1)])]
+        XCTAssertEqual(keys(renumbered, 0), "2:6")
+    }
+
+    @MainActor
+    func testWordByWordCaptionsFollowTheReadingAids() throws {
+        let engine = try makeBundledEngine()
+        func style(_ rewayah: BayaanCoreModels.RewayahId) -> PlayerTextStyle {
+            PlayerTextStyle.load(engine: engine, rewayah: rewayah, tajweedEnabled: false)
+        }
+        XCTAssertTrue(style(.hafs).wordMeaning)
+        XCTAssertFalse(style(.hafs).wordTransliteration)
+
+        _ = try engine.updateReadingAidsForLanguage(
+            .en,
+            patch: ReadingAidsPatchModel(wbwShowTranslation: false, wbwShowTransliteration: true)
+        )
+        XCTAssertFalse(style(.hafs).wordMeaning)
+        XCTAssertFalse(style(.warsh).wordMeaning)
+        XCTAssertTrue(style(.hafs).wordTransliteration)
+        // The transliteration spells the Hafs reading.
+        XCTAssertFalse(style(.warsh).wordTransliteration)
+
+        let verseKey = BayaanCoreModels.VerseKey(surah: 1, ayah: 1)
+        let words = engine.wbwForVerse(verseKey: verseKey, language: .en)
+        let spelled = PlayerVerseRows.glosses(for: words, field: \.transliteration) { _ in words }
+        let first = try XCTUnwrap(words.first)
+        XCTAssertFalse(first.transliteration.isEmpty)
+        XCTAssertEqual(
+            spelled[PlayerVerseRows.WordSlot(verseKey: verseKey, position: first.position)],
+            first.transliteration
+        )
+    }
+
+    // MARK: - Play from Here
+
+    @MainActor
+    func testPlayFromHereSeeksThePlayingRecitation() throws {
+        let backend = FullPlayerSeekBackend()
+        let player = BayaanAudioPlayer(
+            engine: try UniFfiBayaanEngine.inMemory(),
+            backend: backend,
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        let tracks = [UInt16(112), 113].map { (surah: UInt16) -> BayaanCoreModels.AudioTrack in
+            return BayaanCoreModels.AudioTrack(
+                id: "from-here-\(surah)",
+                source: .main,
+                title: "Surah \(surah)",
+                subtitle: "",
+                artist: "Reciter X",
+                url: "https://example.invalid/x/\(surah).mp3",
+                durationMs: 90_000,
+                surah: surah,
+                reciterId: "reciter-x",
+                rewayahId: BayaanAudioPlayer.defaultRewayahId
+            )
+        }
+        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: false)
+
+        let third = BayaanCoreModels.VerseKey(surah: 112, ayah: 3)
+        let payload = VerseSelectionPayload(verseKey: third, unitKeys: ["112:3"], hafsKeys: [third])
+        func seeks() -> [UInt64] {
+            backend.effects.compactMap { effect in
+                if case let .seekToMs(_, position) = effect { return position }
+                return nil
+            }
+        }
+
+        // No timings yet: nothing moves and Follow Along is to be offered.
+        backend.effects.removeAll()
+        XCTAssertFalse(FullPlayerView.playFromHere(third, payload: payload, player: player))
+        XCTAssertEqual(seeks(), [])
+        XCTAssertNotEqual(player.playbackState.status, .playing)
+
+        player.applyCdnTimestampsJson(
+            rewayahId: BayaanAudioPlayer.defaultRewayahId,
+            surah: 112,
+            json: """
+            {"ayahs":[
+                {"ayah_number":1,"timestamp_from":0,"timestamp_to":4200},
+                {"ayah_number":2,"timestamp_from":4200,"timestamp_to":8900},
+                {"ayah_number":3,"timestamp_from":8900,"timestamp_to":12400},
+                {"ayah_number":4,"timestamp_from":12400,"timestamp_to":17000}
+            ]}
+            """
+        )
+        // A verse the timings do not reach says why, and the paused recitation stays paused.
+        let untimed = BayaanCoreModels.VerseKey(surah: 112, ayah: 9)
+        backend.effects.removeAll()
+        XCTAssertTrue(
+            FullPlayerView.playFromHere(untimed, payload: VerseSelectionPayload(verseKey: untimed), player: player)
+        )
+        XCTAssertEqual(seeks(), [])
+        XCTAssertNotEqual(player.playbackState.status, .playing)
+        XCTAssertNotNil(player.activeNotice)
+
+        backend.effects.removeAll()
+        XCTAssertTrue(FullPlayerView.playFromHere(third, payload: payload, player: player))
+        XCTAssertEqual(seeks().last, 8900)
+        XCTAssertEqual(player.playbackState.status, .playing)
+        XCTAssertEqual(player.playbackState.currentTrack?.id, "from-here-112")
+        XCTAssertEqual(player.playbackState.currentTrack?.reciterId, "reciter-x")
+        XCTAssertEqual(player.playbackState.queueLen, 2)
+
+        // The player has moved on since the sheet was opened.
+        let other = BayaanCoreModels.VerseKey(surah: 2, ayah: 3)
+        backend.effects.removeAll()
+        XCTAssertTrue(
+            FullPlayerView.playFromHere(other, payload: VerseSelectionPayload(verseKey: other), player: player)
+        )
+        XCTAssertEqual(seeks(), [])
+        XCTAssertEqual(player.playbackState.currentTrack?.id, "from-here-112")
+        XCTAssertEqual(player.activeNotice?.message, "The player is now on another surah.")
     }
 
     // MARK: - Annotation marks
@@ -482,19 +712,14 @@ final class ListeningFullPlayerTests: XCTestCase {
     // MARK: - Learn About Surah
 
     func testSurahInfoShowsTheBundledArticle() throws {
+        struct Entry: Decodable {
+            let text: String
+        }
         let json = try Data(contentsOf: try bundledDataDir().appendingPathComponent("data/surahInfo.json"))
-        for surah: UInt16 in 1...114 {
-            XCTAssertFalse(PlayerSurahArticle.blocks(surah: surah, json: json).isEmpty, "\(surah)")
+        let entries = try JSONDecoder().decode([String: Entry].self, from: json)
+        for surah in 1...114 {
+            XCTAssertFalse(SurahEssayParser.parse(entries["\(surah)"]?.text ?? "").isEmpty, "\(surah)")
         }
-        let baqarah = PlayerSurahArticle.blocks(surah: 2, json: json)
-        XCTAssertEqual(baqarah.first, .heading("Name"))
-        let length = baqarah.reduce(0) { total, block in
-            switch block {
-            case let .heading(text), let .paragraph(text), let .quranQuote(text): total + text.count
-            }
-        }
-        XCTAssertGreaterThan(length, 5_000)
-        XCTAssertTrue(PlayerSurahArticle.blocks(surah: 115, json: json).isEmpty)
     }
 
     // MARK: - Follow Along

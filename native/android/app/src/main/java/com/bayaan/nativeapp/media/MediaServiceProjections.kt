@@ -14,12 +14,8 @@ import com.bayaan.nativeapp.media.car.CarArtworkProvider
  * The ayah for the car's "Ayah X of Y" label, or `null` when the recitation has no usable ayah
  * timestamps or no ayah has started yet. Never the track's own ayah: whole-surah tracks carry 1.
  */
-internal fun carLabelAyah(state: PlayerUiState): Int? = state.activeVerseKey?.ayah?.takeIf {
-    state.activeChannel == FfiAudioChannel.MAIN &&
-        state.isFollowAlongAvailable &&
-        !state.isInBasmalaIntro &&
-        state.activeMappedAyah != null
-}
+internal fun carLabelAyah(state: PlayerUiState): Int? =
+    state.recitedAyah.takeIf { state.activeChannel == FfiAudioChannel.MAIN }
 
 /** Whether [event] may change the loved state that the session's heart button shows. */
 internal fun changesLovedTracks(event: FfiEngineEvent): Boolean =

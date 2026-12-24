@@ -2,6 +2,14 @@ import Foundation
 
 #if DEBUG
 extension PreviewBayaanEngine {
+    public func findDownloadForPlayback(
+        reciterId: String,
+        surahNumber: UInt16,
+        rewayatId: String?
+    ) throws -> DownloadedSurahModel? {
+        nil
+    }
+
     public func downloadPlanQcfFont(page: UInt16, documentsDir: String) throws -> DownloadPlanModel {
         let finalPath = "\(documentsDir)/qcf-fonts/p\(page)-v4.ttf"
         let spec = DownloadSpecModel(
