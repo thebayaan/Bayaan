@@ -3,24 +3,31 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import UniformTypeIdentifiers
 import XCTest
 
 final class ParityUploadsTests: XCTestCase {
     private func upload(
         title: String = "voice_012",
         surahId: UInt16? = nil,
+        startAyah: UInt16? = nil,
+        endAyah: UInt16? = nil,
         rewayah: String = "hafs",
         reciterId: String? = nil,
         customReciterId: String? = nil,
         style: String? = nil,
         type: UserUploadTypeKind? = nil,
         category: UserUploadCategoryKind? = nil,
+        recordingType: UploadRecordingTypeKind? = nil,
+        durationMs: UInt64? = nil,
         originalFilename: String = "voice_012.m4a"
     ) -> UserAudioUpload {
         UserAudioUpload(
             id: "u1",
             title: title,
             surahId: surahId,
+            startAyah: startAyah,
+            endAyah: endAyah,
             rewayahId: rewayah,
             localFilename: "u1.m4a",
             fileSizeBytes: 1,
@@ -29,8 +36,128 @@ final class ParityUploadsTests: XCTestCase {
             customReciterId: customReciterId,
             style: style,
             uploadType: type,
-            category: category
+            category: category,
+            recordingType: recordingType,
+            durationMs: durationMs
         )
+    }
+
+    private func makeEngine() throws -> (engine: UniFfiBayaanEngine, directory: URL) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_uploads_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let engine = try UniFfiBayaanEngine(userDbPath: directory.appendingPathComponent("user.db").path)
+        engine.setLanguage(.en)
+        return (engine, directory)
+    }
+
+    func testUploadRowSubtitleSaysWhatIsMissing() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func subtitle(_ upload: UserAudioUpload, _ reciter: String? = nil) -> String {
+            UploadRowText.subtitle(upload, reciterName: reciter, engine: engine, language: .en)
+        }
+
+        XCTAssertEqual(subtitle(upload()), "Untagged")
+        XCTAssertEqual(subtitle(upload(durationMs: 192_000)), "Untagged · 3:12")
+        XCTAssertEqual(subtitle(upload(), "Imam Ahmed"), "Imam Ahmed · Untagged")
+        XCTAssertEqual(subtitle(upload(type: .surah), "Imam Ahmed"), "Imam Ahmed")
+        XCTAssertEqual(subtitle(upload(surahId: 2, type: .surah)), "voice_012")
+        XCTAssertEqual(
+            subtitle(upload(title: "Friday Lecture", type: .other, originalFilename: "\(UUID().uuidString).m4a")),
+            "Friday Lecture"
+        )
+    }
+
+    func testUploadRowRewayahLineIsOnlyForSurahs() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func line(_ upload: UserAudioUpload) -> String? {
+            UploadRowText.rewayahLine(upload, engine: engine, language: .en)
+        }
+
+        XCTAssertNil(line(upload(style: "murattal", type: .other, category: .lecture)))
+        XCTAssertNil(line(upload()))
+        XCTAssertNil(line(upload(rewayah: "", style: "murattal", type: .surah)))
+        XCTAssertNotNil(line(upload(surahId: 2, type: .surah)), "Hafs is shown too")
+        XCTAssertEqual(line(upload(surahId: 2, style: "murattal", type: .surah))?.hasSuffix(" · Murattal"), true)
+    }
+
+    func testUploadOptionsSubtitleListsEveryDetail() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func subtitle(_ upload: UserAudioUpload, _ reciter: String? = nil) -> String {
+            UploadRowText.optionsSubtitle(upload, reciterName: reciter, engine: engine, language: .en)
+        }
+
+        let salah = upload(
+            surahId: 2,
+            startAyah: 255,
+            endAyah: 257,
+            type: .surah,
+            recordingType: .salah,
+            durationMs: 192_000
+        )
+        XCTAssertEqual(subtitle(salah, "Imam Ahmed"), "Imam Ahmed · Verses 255-257 · Salah · 3:12")
+        XCTAssertEqual(subtitle(upload(surahId: 2, startAyah: 255, type: .surah)), "Verse 255")
+        XCTAssertEqual(subtitle(upload()), "Untagged")
+        XCTAssertEqual(subtitle(upload(type: .other, category: .lecture)), "Lecture")
+    }
+
+    @MainActor
+    func testUploadRowLeavesOutAReciterWithoutAName() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: directory)
+        XCTAssertNil(
+            UploadRowText.reciterName(upload(), catalogReciter: nil, store: store, language: .en)
+        )
+        XCTAssertNil(
+            UploadRowText.reciterName(
+                upload(customReciterId: "deleted"),
+                catalogReciter: nil,
+                store: store,
+                language: .en
+            )
+        )
+    }
+
+    func testAudioPickerOffersOnlyTheTypesRnAccepts() throws {
+        func isOffered(_ fileExtension: String) throws -> Bool {
+            let type = try XCTUnwrap(UTType(filenameExtension: fileExtension))
+            return BayaanUploadMetadataOptions.importContentTypes.contains { type.conforms(to: $0) }
+        }
+
+        XCTAssertFalse(BayaanUploadMetadataOptions.importContentTypes.contains(.audio))
+        for fileExtension in ["mp3", "m4a", "wav", "aac"] {
+            XCTAssertTrue(try isOffered(fileExtension), fileExtension)
+        }
+        XCTAssertFalse(try isOffered("mid"))
+    }
+
+    func testOrganizeSurahLabelUsesTheAppsDigits() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let surah = try engine.surah(number: 18)
+        XCTAssertEqual(OrganizeSearch.surahLabel(surah, engine: engine, language: .en), "18. \(surah.name)")
+        engine.setLanguage(.ar)
+        XCTAssertTrue(OrganizeSearch.surahLabel(surah, engine: engine, language: .ar).hasPrefix("١٨. "))
+    }
+
+    func testOrganizeSearchFindsCustomReciters() {
+        let reciters = ["Imam Ahmed Khalil", "Ahmed", "José", "أَحْمَد"].map {
+            CustomReciterRecord(id: $0, name: $0, createdAtMs: 0)
+        }
+        func names(_ query: String) -> [String] {
+            OrganizeSearch.customReciters(reciters, matching: query).map(\.name)
+        }
+
+        XCTAssertEqual(names("ahmed"), ["Ahmed", "Imam Ahmed Khalil"], "A full match comes first")
+        XCTAssertEqual(names(" khalil  imam "), ["Imam Ahmed Khalil"])
+        XCTAssertEqual(names("jose"), ["José"])
+        XCTAssertEqual(names("احمد"), ["أَحْمَد"])
+        XCTAssertEqual(names("  "), [])
+        XCTAssertEqual(names("Yusuf"), [])
     }
 
     func testOrganizeDraftKeepsUntaggedUploadUntagged() {

@@ -657,11 +657,11 @@ public final class BayaanDownloadExecutor {
 
     // MARK: - Task Control
 
+    /// A file that is already being verified is left to finish, as in Rust.
     public func pause(taskId: String) {
         pendingTransferQueue.removeAll { $0 == taskId }
         pendingResumeAfterPause.remove(taskId)
         lifecycle.setRetryTask(nil, for: taskId)
-        lifecycle.setCommitTask(nil, for: taskId)
         if let active = activeURLTasks.removeValue(forKey: taskId) {
             removeSessionTaskMappings(
                 forTaskId: taskId,

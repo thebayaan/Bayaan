@@ -24,6 +24,9 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
 
     private let lock = NSLock()
     private var rustEngine: BayaanFFI.FfiHifzEngine?
+    /// Its own lock, because `lock` is held while the reference is parsed and the identify index is
+    /// built, and the reader sets the page on the main actor.
+    private let pageLock = NSLock()
     private var pendingMushafPage: UInt16?
     private var passageWords: [HifzPassageWord] = []
     private var passageTextByCoord: [WordCoordKey: String] = [:]
@@ -45,9 +48,6 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
         lock.withLock {
             do {
                 let engine = try BayaanFFI.FfiHifzEngine.newFromRefJson(path: path)
-                if let page = self.pendingMushafPage {
-                    try? engine.setCurrentMushafPage(page: page)
-                }
                 self.rustEngine = engine
                 self._lastErrorMessage = nil
                 return true
@@ -63,9 +63,6 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
         lock.withLock {
             do {
                 let engine = try BayaanFFI.FfiHifzEngine.newFromRefBytes(bytes: bytes)
-                if let page = self.pendingMushafPage {
-                    try? engine.setCurrentMushafPage(page: page)
-                }
                 self.rustEngine = engine
                 self._lastErrorMessage = nil
                 return true
@@ -587,17 +584,21 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
     }
 
     public func setCurrentMushafPage(_ page: UInt16) {
-        lock.withLock {
-            self.pendingMushafPage = page
-            try? rustEngine?.setCurrentMushafPage(page: page)
-        }
+        pageLock.withLock { pendingMushafPage = page }
     }
 
     public func checkAutoPageTurn(script: BayaanCoreModels.MushafScript) -> HifzAutoPageTurn? {
         lock.withLock {
-            guard let engine = rustEngine,
-                  let turn = try? engine.checkAutoPageTurn(script: Self.toFfiScript(script))
-            else {
+            guard let engine = rustEngine else { return nil }
+            // The only Rust call that reads the page.
+            let page: UInt16? = pageLock.withLock {
+                defer { pendingMushafPage = nil }
+                return pendingMushafPage
+            }
+            if let page {
+                try? engine.setCurrentMushafPage(page: page)
+            }
+            guard let turn = try? engine.checkAutoPageTurn(script: Self.toFfiScript(script)) else {
                 return nil
             }
             return HifzAutoPageTurn(
@@ -2242,6 +2243,21 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         }
     }
 
+    /// Arabic passage titles by the first verse of the passage; `FfiAyahTheme` carries only the English one.
+    private static let arabicThemeTitles: [String: String] = {
+        struct Catalog: Decodable {
+            let themes: [String: String]
+        }
+        guard let url = Bundle.main.resourceURL?
+            .appendingPathComponent("bayaan_data/data/quran-themes.ar.json"),
+            let data = try? Data(contentsOf: url),
+            let catalog = try? JSONDecoder().decode(Catalog.self, from: data)
+        else {
+            return [:]
+        }
+        return catalog.themes
+    }()
+
     public func getAyahTheme(verseKey: BayaanCoreModels.VerseKey) -> AyahThemeInfo {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         if let first = try? rustEngine.rawEngine.themesForVerse(verseKey: ffiKey).first {
@@ -2254,14 +2270,19 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             } else {
                 related = [verseKey]
             }
+            let arabicTitle = rustEngine.currentLanguage() == .ar
+                ? Self.arabicThemeTitles["\(first.surahNumber):\(first.ayahFrom)"]
+                : nil
+            // The keywords exist in English only.
+            let keywords = arabicTitle == nil ? first.keywords : []
             return AyahThemeInfo(
                 verseKey: verseKey,
-                themeTitle: first.theme,
-                summary: first.keywords.joined(separator: " · "),
+                themeTitle: arabicTitle ?? first.theme,
+                summary: keywords.joined(separator: " · "),
                 surahId: first.surahNumber,
                 ayahFrom: first.ayahFrom,
                 ayahTo: first.ayahTo,
-                tags: first.keywords,
+                tags: keywords,
                 relatedVerses: related
             )
         }
@@ -2396,7 +2417,22 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
     }
 
     public func resolveRewayahSlug(_ input: String) -> RewayahTaxonomyEntryModel? {
-        rustEngine.rawEngine.resolveRewayahSlug(input: input).map(Self.mapTaxonomyEntry)
+        if let entry = rustEngine.rawEngine.resolveRewayahSlug(input: input) {
+            return Self.mapTaxonomyEntry(entry)
+        }
+        // A reciter option carries the catalogue id of the recording instead of a slug.
+        let reciters = try? rustEngine.searchReciters(
+            query: nil,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        )
+        guard let recording = reciters?.flatMap(\.rewayat).first(where: { $0.id == input }),
+              let slug = rustEngine.resolveRewayatTeacherStudent(rawName: recording.rawName)?.canonicalRewayahId
+        else {
+            return nil
+        }
+        return rustEngine.rawEngine.resolveRewayahSlug(input: slug).map(Self.mapTaxonomyEntry)
     }
 
     public func loadPageForRenderer(
@@ -3156,7 +3192,10 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
                 arabicSnippet: h.snippet ?? "",
                 translationSnippet: "",
                 pageNumber: page,
-                score: h.score
+                score: h.score,
+                matches: h.matches.map {
+                    BayaanCoreModels.SearchMatchSpanModel(position: $0.position, length: $0.length)
+                }
             )
         }
         return RootSearchHitsModel(root: root, lemmas: lemmas, hits: hits)
@@ -3569,10 +3608,22 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         )
     }
 
+    /// The Digital Khatt slot of «ما» in the three verses where Digital Khatt writes «بعد ما» as two
+    /// slots and the word-by-word data as one word (`utils/quranWordPositions.ts`). The two number
+    /// their words alike everywhere else.
+    private static let splitWordSlots: [BayaanCoreModels.VerseKey: UInt16] = [
+        BayaanCoreModels.VerseKey(surah: 2, ayah: 181): 4,
+        BayaanCoreModels.VerseKey(surah: 8, ayah: 6): 5,
+        BayaanCoreModels.VerseKey(surah: 13, ayah: 37): 9,
+    ]
+
+    /// The readings are stored by Digital Khatt slot and shown by word-by-word position.
     private static func mapWordReadingSlot(_ s: BayaanFFI.FfiWordReadingSlot) -> WordReadingSlotModel {
-        WordReadingSlotModel(
-            verseKey: BayaanCoreModels.VerseKey(surah: s.verseKey.surah, ayah: s.verseKey.ayah),
-            position: s.position,
+        let verseKey = BayaanCoreModels.VerseKey(surah: s.verseKey.surah, ayah: s.verseKey.ayah)
+        let isAfterSplit = splitWordSlots[verseKey].map { s.position >= $0 } ?? false
+        return WordReadingSlotModel(
+            verseKey: verseKey,
+            position: isAfterSplit ? s.position - 1 : s.position,
             wordId: s.wordId,
             texts: s.texts,
             groups: s.groups.map { g in

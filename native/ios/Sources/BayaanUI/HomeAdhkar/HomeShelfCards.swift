@@ -116,15 +116,19 @@ public struct HomeFollowAlongBadgeView: View {
         self.engine = engine
     }
 
-    public var body: some View {
-        let fg: Color = onDarkImage ? Color.white.opacity(0.92) : theme.textSecondary
-        let label = BayaanLocalizedText.t(
+    static func label(engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanLocalizedText.t(
             engine,
             "collection:followAlongBadge",
             language: language,
             en: "Follow Along",
             ar: "المتابعة مع التلاوة"
         )
+    }
+
+    public var body: some View {
+        let fg: Color = onDarkImage ? Color.white.opacity(0.92) : theme.textSecondary
+        let label = Self.label(engine: engine, language: language)
         HStack(spacing: BayaanScale.ms(3)) {
             BayaanIconView(.locate, size: BayaanScale.ms(9), color: fg)
             Text(label)
@@ -184,21 +188,17 @@ public struct HomeReciterPortraitView: View {
         "\(slug ?? "")|\(reciterId ?? "")|\(name ?? "")|\(maxPixelSize)"
     }
 
+    /// The catalogue's photo. It wins over the bundled one (`ReciterImage.tsx`).
+    static func catalogPhotoURL(_ imageUrl: String?) -> URL? {
+        guard let imageUrl, !imageUrl.isEmpty else { return nil }
+        return URL(string: imageUrl)
+    }
+
     public var body: some View {
         ZStack {
             theme.text.opacity(theme.isDarkMode ? 0.08 : 0.06)
 
-            if let bundledImage {
-                #if os(iOS)
-                Image(uiImage: bundledImage)
-                    .resizable()
-                    .scaledToFill()
-                #elseif os(macOS)
-                Image(nsImage: bundledImage)
-                    .resizable()
-                    .scaledToFill()
-                #endif
-            } else if let imageUrl, !imageUrl.isEmpty, let url = URL(string: imageUrl) {
+            if let url = Self.catalogPhotoURL(imageUrl) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case let .success(image):
@@ -206,11 +206,11 @@ public struct HomeReciterPortraitView: View {
                             .resizable()
                             .scaledToFill()
                     default:
-                        placeholderIcon
+                        bundledPhotoOrIcon
                     }
                 }
             } else {
-                placeholderIcon
+                bundledPhotoOrIcon
             }
         }
         .clipped()
@@ -231,6 +231,23 @@ public struct HomeReciterPortraitView: View {
                 name: name,
                 maxPixelSize: maxPixelSize
             )
+        }
+    }
+
+    @ViewBuilder
+    private var bundledPhotoOrIcon: some View {
+        if let bundledImage {
+            #if os(iOS)
+            Image(uiImage: bundledImage)
+                .resizable()
+                .scaledToFill()
+            #elseif os(macOS)
+            Image(nsImage: bundledImage)
+                .resizable()
+                .scaledToFill()
+            #endif
+        } else {
+            placeholderIcon
         }
     }
 
@@ -382,6 +399,23 @@ private struct HomeRecentCardAccessibility: ViewModifier {
     }
 }
 
+/// An observer on the playback clock, kept with the clock it was added to: a card loses its
+/// `timeClock` in the same update that makes it stop being the current one.
+@MainActor
+struct HomeClockAttachment {
+    let clock: PlaybackTimeClock
+    private let token: UUID
+
+    init(to clock: PlaybackTimeClock, observer: @escaping @MainActor (UInt64, UInt64) -> Void) {
+        self.clock = clock
+        token = clock.addObserver(observer)
+    }
+
+    func detach() {
+        clock.removeObserver(token)
+    }
+}
+
 public struct HomeRecentReciterCardView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -405,7 +439,7 @@ public struct HomeRecentReciterCardView: View {
 
     @State private var livePositionMs: UInt64?
     @State private var liveDurationMs: UInt64?
-    @State private var clockToken: UUID?
+    @State private var clockAttachment: HomeClockAttachment?
 
     public init(
         entry: ListeningHistoryRecord,
@@ -635,8 +669,11 @@ public struct HomeRecentReciterCardView: View {
                 liveDurationMs = timeClock.durationMs
             }
         }
-        guard clockToken == nil else { return }
-        clockToken = timeClock.addObserver { posMs, durMs in
+        if let clockAttachment {
+            guard clockAttachment.clock !== timeClock else { return }
+            clockAttachment.detach()
+        }
+        clockAttachment = HomeClockAttachment(to: timeClock) { posMs, durMs in
             let prevPos = livePositionMs ?? 0
             let delta = posMs >= prevPos ? (posMs - prevPos) : (prevPos - posMs)
             let durChanged = durMs > 0 && durMs != (liveDurationMs ?? 0)
@@ -650,14 +687,30 @@ public struct HomeRecentReciterCardView: View {
     }
 
     private func detachClock() {
-        if let token = clockToken {
-            timeClock?.removeObserver(token)
-            clockToken = nil
-        }
+        clockAttachment?.detach()
+        clockAttachment = nil
     }
 }
 
 // MARK: - Adhkar Session Card in Continue Listening (`components/adhkar/AdhkarSessionCard.tsx` 1:1)
+
+/// One zone of the card as a VoiceOver button, in place of the loose texts inside it.
+private struct AdhkarSessionZoneAccessibility: ViewModifier {
+    let label: String
+    var hint = ""
+    let identifier: String
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityHint(Text(verbatim: hint))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+            .accessibilityIdentifier(identifier)
+    }
+}
 
 public struct AdhkarSessionCardView: View {
     @Environment(\.bayaanTheme) private var theme
@@ -708,6 +761,22 @@ public struct AdhkarSessionCardView: View {
             return theme.isDarkMode ? set.darkKey : set.lightKey
         }
         return "\(session.listId)-\(theme.isDarkMode ? "dark" : "light")"
+    }
+
+    private var openHint: String {
+        BayaanLocalizedText.t(
+            engine,
+            "home:adhkar.openPlaying",
+            language: language,
+            en: "Open the playing dhikr",
+            ar: "فتح الذكر قيد التشغيل"
+        )
+    }
+
+    private func toggleLabel(isActive: Bool) -> String {
+        isActive
+            ? BayaanLocalizedText.t(engine, "home:adhkar.pause", language: language, en: "Pause adhkar", ar: "إيقاف الأذكار مؤقتًا")
+            : BayaanLocalizedText.t(engine, "home:adhkar.play", language: language, en: "Play adhkar", ar: "تشغيل الأذكار")
     }
 
     public var body: some View {
@@ -774,6 +843,14 @@ public struct AdhkarSessionCardView: View {
             .onTapGesture {
                 onOpenSession()
             }
+            .modifier(
+                AdhkarSessionZoneAccessibility(
+                    label: "\(session.listTitle), \(positionText)",
+                    hint: openHint,
+                    identifier: "home_adhkar_session_open",
+                    action: onOpenSession
+                )
+            )
             .padding(.bottom, BayaanScale.ms(4))
 
             // Distinct rounded `playbackZone` container matching `recentCardStyles.ts:50-92`
@@ -835,6 +912,13 @@ public struct AdhkarSessionCardView: View {
             .onTapGesture {
                 onTogglePlayPause()
             }
+            .modifier(
+                AdhkarSessionZoneAccessibility(
+                    label: toggleLabel(isActive: isActive),
+                    identifier: "home_adhkar_session_toggle",
+                    action: onTogglePlayPause
+                )
+            )
         }
         .padding(padding)
         .frame(width: cardWidth, alignment: .leading)
@@ -911,6 +995,15 @@ public struct HomeBrowseReciterCardView: View {
 
     private var rewayatSubtitle: String {
         M5Formatting.browseReciterCardSubtitle(reciter, engine: engine, language: language)
+    }
+
+    /// What the card shows under the name.
+    private var spokenDetails: String {
+        var parts = [rewayatSubtitle]
+        if reciter.hasFollowAlongTimestamps {
+            parts.append(HomeFollowAlongBadgeView.label(engine: engine, language: language))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     public var body: some View {
@@ -1015,6 +1108,7 @@ public struct HomeBrowseReciterCardView: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
+        .accessibilityValue(Text(verbatim: spokenDetails))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home_reciter_card_\(reciter.id)")
     }
@@ -1081,6 +1175,10 @@ public struct HomeCircularReciterCardView: View {
             en: "Reciter",
             ar: "القارئ"
         )
+        // What the card shows under the name.
+        let spokenDetail: String = reciter.hasFollowAlongTimestamps
+            ? HomeFollowAlongBadgeView.label(engine: engine, language: language)
+            : reciterRoleLabel
         VStack(spacing: BayaanScale.ms(6)) {
             HomeReciterPortraitView(
                 reciterId: reciter.id,
@@ -1140,6 +1238,7 @@ public struct HomeCircularReciterCardView: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
+        .accessibilityValue(Text(verbatim: spokenDetail))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home_circular_reciter_\(reciter.id)")
     }
@@ -1374,7 +1473,7 @@ public struct HomeRewayatCardView: View {
             .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace, cornerRadius: radius)
         }
         .buttonStyle(BayaanHomeHeroPressStyle())
-        .accessibilityLabel("\(nameLabel), \(countLabel)")
+        .accessibilityLabel("\(teacherRaw), \(nameLabel), \(countLabel)")
         .accessibilityIdentifier("home_rewayah_card_\(rewayah.slug)")
     }
 }

@@ -1649,32 +1649,190 @@ public final class UserCollectionStore {
     }
 
     public func audioTrack(for queueItem: DownloadQueueItemModel) -> AudioTrack {
+        catalogAudioTrack(
+            id: "dl-\(queueItem.id)",
+            surah: queueItem.surahNumber,
+            reciterId: queueItem.reciterId,
+            reciter: try? engine.reciter(id: queueItem.reciterId),
+            rewayahId: playableRewayahId(
+                reciterId: queueItem.reciterId,
+                rewayatId: queueItem.rewayatId,
+                surah: queueItem.surahNumber
+            ),
+            url: URL(fileURLWithPath: queueItem.resolvedLocalPath).absoluteString,
+            localPath: queueItem.resolvedLocalPath
+        )
+    }
+
+    /// The track of a playlist row, or nil when it has nothing to play: its upload was deleted, or
+    /// its reciter or rewayah left the catalogue.
+    public func audioTrack(for item: PlaylistTrackItem) -> AudioTrack? {
+        savedRowTrack(
+            id: item.id,
+            surah: item.surahId,
+            reciterId: item.reciterId,
+            rewayatId: item.rewayahId,
+            remoteUrl: item.audioUrl,
+            uploadId: item.userRecitationId
+        )
+    }
+
+    /// The track of a Loved row, or nil as for a playlist row.
+    public func audioTrack(for track: LovedTrack) -> AudioTrack? {
+        savedRowTrack(
+            id: track.id,
+            surah: track.surahId,
+            reciterId: track.reciterId,
+            rewayatId: track.rewayahId,
+            remoteUrl: track.audioUrl,
+            uploadId: track.userRecitationId
+        )
+    }
+
+    private func savedRowTrack(
+        id: String,
+        surah: UInt16,
+        reciterId: String,
+        rewayatId: String,
+        remoteUrl: String,
+        uploadId: String?
+    ) -> AudioTrack? {
+        // An upload never falls back to the catalogue recording of its surah.
+        if let uploadId, !uploadId.isEmpty {
+            guard let upload = uploads.first(where: { $0.id == uploadId }) else { return nil }
+            return audioTrack(for: upload)
+        }
+        guard let reciter = try? engine.reciter(id: reciterId) else { return nil }
+        let rewayahId = Self.playableStream(in: reciter, rewayatId: rewayatId, surah: surah)?.id
+            ?? (rewayatId.isEmpty ? nil : rewayatId)
+        let playableUrl = ReciterDetailView.trackURL(remote: remoteUrl.isEmpty ? nil : remoteUrl) {
+            BayaanAudioURLResolver.resolveOfflineSurahURL(
+                surah: surah,
+                reciterId: reciterId,
+                rewayatId: rewayahId,
+                unkeyedRewayatId: reciter.rewayat.first?.id,
+                documentsDirectory: documentsDirectory
+            )
+        }
+        guard let url = playableUrl else { return nil }
+        return catalogAudioTrack(
+            id: id,
+            surah: surah,
+            reciterId: reciterId,
+            reciter: reciter,
+            rewayahId: rewayahId,
+            url: url
+        )
+    }
+
+    private func catalogAudioTrack(
+        id: String,
+        surah: UInt16,
+        reciterId: String,
+        reciter: CatalogReciter?,
+        rewayahId: String?,
+        url: String,
+        localPath: String? = nil
+    ) -> AudioTrack {
         let language = engine.currentLanguage()
-        let surahName = (try? engine.surah(number: queueItem.surahNumber))
+        let surahName = (try? engine.surah(number: surah))
             .map { M5Formatting.surahDisplayName($0, language: language) }
-            ?? "Surah \(queueItem.surahNumber)"
-        let reciter = try? engine.reciter(id: queueItem.reciterId)
+            ?? "Surah \(surah)"
         let reciterName = reciter
             .map { M5Formatting.reciterDisplayName($0, engine: engine, language: language) }
-            ?? queueItem.reciterId
+            ?? reciterId
         // The player finds portraits by artist name, which only matches the English one.
-        let portraitUrl = reciter.flatMap {
+        let bundledPortrait = reciter.flatMap {
             BayaanAssetResolver.shared.reciterPortraitURL(slug: $0.slug, id: $0.id, name: $0.name)
-        }
-        let fileURL = URL(fileURLWithPath: queueItem.resolvedLocalPath)
+        }?.absoluteString
+        // A downloaded surah can play offline, where only the bundled portrait loads.
+        let artworkUrl = localPath == nil
+            ? reciter?.imageUrl ?? bundledPortrait
+            : bundledPortrait ?? reciter?.imageUrl
         return AudioTrack(
-            id: "dl-\(queueItem.id)",
+            id: id,
             source: .main,
             title: surahName,
             subtitle: reciterName,
             artist: reciterName,
-            artworkUrl: portraitUrl?.absoluteString ?? reciter?.imageUrl,
-            url: fileURL.absoluteString,
-            surah: queueItem.surahNumber,
-            localPath: queueItem.resolvedLocalPath,
-            reciterId: queueItem.reciterId,
-            rewayahId: queueItem.rewayatId.isEmpty ? nil : queueItem.rewayatId
+            artworkUrl: artworkUrl,
+            url: url,
+            surah: surah,
+            localPath: localPath,
+            reciterId: reciterId,
+            rewayahId: rewayahId
         )
+    }
+
+    // MARK: - Saved Rows (playlists and Loved)
+
+    /// The stream a saved recitation plays: its saved rewayah, or, when it was saved without one,
+    /// the reciter's first that has the surah (`rewayatForSurah.ts`).
+    static func playableStream(
+        in reciter: CatalogReciter,
+        rewayatId: String?,
+        surah: UInt16
+    ) -> CatalogRewayatStream? {
+        if let rewayatId, !rewayatId.isEmpty {
+            return reciter.rewayat.first { $0.id == rewayatId || $0.slug == rewayatId }
+        }
+        return reciter.rewayat.first { $0.surahList.isEmpty || $0.surahList.contains(surah) }
+            ?? reciter.rewayat.first
+    }
+
+    /// `rewayatId`, or the id of the stream that plays when none was saved. Only for playing and
+    /// showing: the saved value stays, because rows are matched and removed by it.
+    public func playableRewayahId(reciterId: String, rewayatId: String?, surah: UInt16) -> String? {
+        if let rewayatId, !rewayatId.isEmpty { return rewayatId }
+        guard let reciter = try? engine.reciter(id: reciterId) else { return nil }
+        return Self.playableStream(in: reciter, rewayatId: nil, surah: surah)?.id
+    }
+
+    /// The rows a playlist shows. The others stay saved, because their reciter can come back.
+    func listedItems(of playlist: UserPlaylist) -> [PlaylistTrackItem] {
+        listedRows(playlist.items, reciterId: { $0.reciterId }, uploadId: { $0.userRecitationId })
+    }
+
+    /// The rows Loved shows, by the same rule as a playlist.
+    var listedLovedTracks: [LovedTrack] {
+        listedRows(lovedTracks, reciterId: { $0.reciterId }, uploadId: { $0.userRecitationId })
+    }
+
+    /// Leaves out catalogue rows whose reciter left the catalogue. Upload rows stay even when their
+    /// file was deleted, so that they can be removed.
+    private func listedRows<Row>(
+        _ rows: [Row],
+        reciterId: (Row) -> String,
+        uploadId: (Row) -> String?
+    ) -> [Row] {
+        var isKnown: [String: Bool] = [:]
+        return rows.filter { row in
+            if let upload = uploadId(row), !upload.isEmpty { return true }
+            let id = reciterId(row)
+            if let known = isKnown[id] { return known }
+            let known = (try? engine.reciter(id: id)) != nil
+            isKnown[id] = known
+            return known
+        }
+    }
+
+    /// `rows` as a queue that starts at the row `startId`, or at the first one. Rows without a track
+    /// are left out. Nil when none is left, or when the tapped row is one of them: starting another
+    /// row would play something the user did not tap.
+    static func playbackQueue<Row: Identifiable>(
+        _ rows: [Row],
+        startingAt startId: Row.ID? = nil,
+        track: (Row) -> AudioTrack?
+    ) -> (tracks: [AudioTrack], startIndex: Int)? {
+        var tracks: [AudioTrack] = []
+        var start: Int? = startId == nil ? 0 : nil
+        for row in rows {
+            guard let rowTrack = track(row) else { continue }
+            if let startId, row.id == startId { start = tracks.count }
+            tracks.append(rowTrack)
+        }
+        guard let startIndex = start, !tracks.isEmpty else { return nil }
+        return (tracks, startIndex)
     }
 
     // MARK: - Private Rust Loaders
@@ -1721,6 +1879,19 @@ public final class UserCollectionStore {
         return reciterId
     }
 
+    /// The stream address of a saved row that has no upload record, or "" when it cannot play. A row
+    /// that names an upload has lost it, and must not play the reciter's recording instead.
+    private func savedRowRemoteUrl(
+        reciterId: String,
+        rewayatId: String?,
+        surah: UInt16,
+        uploadId: String?
+    ) -> String {
+        if let uploadId, !uploadId.isEmpty { return "" }
+        let rewayahId = playableRewayahId(reciterId: reciterId, rewayatId: rewayatId, surah: surah)
+        return (try? engine.buildSurahAudioUrl(reciterId: reciterId, rewayahId: rewayahId, surah: surah)) ?? ""
+    }
+
     private func loadPlaylistsFromEngine() {
         let records = (try? engine.listPlaylists()) ?? []
         let surahsById = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0.name) })
@@ -1737,7 +1908,12 @@ public final class UserCollectionStore {
                     url = localURL(for: upload).absoluteString
                 } else {
                     surahName = surahsById[t.surahNumber] ?? "Surah \(t.surahNumber)"
-                    url = (try? engine.buildSurahAudioUrl(reciterId: t.reciterId, rewayahId: t.rewayatId, surah: t.surahNumber)) ?? ""
+                    url = savedRowRemoteUrl(
+                        reciterId: t.reciterId,
+                        rewayatId: t.rewayatId,
+                        surah: t.surahNumber,
+                        uploadId: t.userRecitationId
+                    )
                 }
                 let reciterName = resolveReciterDisplayName(
                     reciterId: t.reciterId,
@@ -1785,11 +1961,12 @@ public final class UserCollectionStore {
                 url = localURL(for: upload).absoluteString
                 surahTitle = upload.title
             } else {
-                url = (try? engine.buildSurahAudioUrl(
+                url = savedRowRemoteUrl(
                     reciterId: reciterId,
-                    rewayahId: rewayahId.isEmpty ? nil : rewayahId,
-                    surah: f.surahNumber
-                )) ?? ""
+                    rewayatId: rewayahId,
+                    surah: f.surahNumber,
+                    uploadId: f.userRecitationId
+                )
                 surahTitle = surahsById[f.surahNumber] ?? "Surah \(f.surahNumber)"
             }
             let reciterName = resolveReciterDisplayName(

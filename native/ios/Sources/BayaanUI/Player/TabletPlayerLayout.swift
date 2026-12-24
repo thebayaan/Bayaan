@@ -105,6 +105,10 @@ public struct TabletPlayerLayout: View {
     public let onOpenVerseStudy: (VerseSelectionPayload) -> Void
     public let onGoToReciter: ((String) -> Void)?
     public let onDismiss: (() -> Void)?
+    /// Vertical translation of a drag down that closes the player under the finger.
+    public let onInteractiveDragChanged: ((CGFloat) -> Void)?
+    /// Vertical translation and velocity (pt/s) at the end of that drag.
+    public let onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)?
     public let activeTranslationIds: [String]
     public let tajweedEnabled: Bool
 
@@ -113,6 +117,15 @@ public struct TabletPlayerLayout: View {
     @State private var selectedReciterRewayahId: String?
     @State private var showAmbientPopover: Bool = false
     @State private var showDisplayPopover: Bool = false
+    /// Measured, as the card grows with the text size; starts at its height at the default size.
+    @State private var transportCardHeight: CGFloat = 220
+    @State private var isColumnAtTop = true
+    @State private var dismissDragPhase: DismissDragPhase = .undecided
+    @GestureState private var isDismissDragging = false
+
+    private enum DismissDragPhase {
+        case undecided, following, rejected
+    }
 
     public init(
         player: BayaanAudioPlayer,
@@ -134,6 +147,8 @@ public struct TabletPlayerLayout: View {
         onOpenVerseStudy: @escaping (VerseSelectionPayload) -> Void,
         onGoToReciter: ((String) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil,
+        onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
+        onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         activeTranslationIds: [String] = ["saheeh"],
         tajweedEnabled: Bool = false
     ) {
@@ -156,6 +171,8 @@ public struct TabletPlayerLayout: View {
         self.onOpenVerseStudy = onOpenVerseStudy
         self.onGoToReciter = onGoToReciter
         self.onDismiss = onDismiss
+        self.onInteractiveDragChanged = onInteractiveDragChanged
+        self.onInteractiveDragEnded = onInteractiveDragEnded
         self.activeTranslationIds = activeTranslationIds
         self.tajweedEnabled = tajweedEnabled
     }
@@ -226,6 +243,11 @@ public struct TabletPlayerLayout: View {
             if !expanded {
                 floatingTransportCard
                     .frame(width: floatingCardWidth)
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        transportCardHeight = newHeight
+                    }
                     .padding(.bottom, pageMargin)
             }
 
@@ -238,12 +260,50 @@ public struct TabletPlayerLayout: View {
                 Spacer()
             }
         }
+        .onChange(of: isDismissDragging) { _, dragging in
+            // A drag the system cancels never reaches `onEnded`.
+            if !dragging { endDismissDrag(translationY: 0, velocityY: 0) }
+        }
+    }
+
+    // MARK: - Drag Down to Close (`usePlayerDismissGesture`)
+
+    /// The first movement decides: a drag that starts sideways, as on the scrubber, never closes the player.
+    static func isDismissDrag(_ translation: CGSize) -> Bool {
+        translation.height > 0 && translation.height > abs(translation.width)
+    }
+
+    /// Global coordinates, because the player moves with the finger.
+    private func dismissDrag(canStart: Bool = true) -> some Gesture {
+        DragGesture(minimumDistance: 16, coordinateSpace: .global)
+            .updating($isDismissDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                var phase = dismissDragPhase
+                if phase == .undecided {
+                    phase = canStart && Self.isDismissDrag(value.translation) ? .following : .rejected
+                    dismissDragPhase = phase
+                }
+                guard phase == .following else { return }
+                onInteractiveDragChanged?(value.translation.height)
+            }
+            .onEnded { value in
+                endDismissDrag(translationY: value.translation.height, velocityY: value.velocity.height)
+            }
+    }
+
+    private func endDismissDrag(translationY: CGFloat, velocityY: CGFloat) {
+        let wasFollowing = dismissDragPhase == .following
+        dismissDragPhase = .undecided
+        if wasFollowing { onInteractiveDragEnded?(translationY, velocityY) }
     }
 
     // MARK: - Trailing Switchable Pane Container (Preserved Across 900pt Breakpoint)
 
     private var paneContainer: some View {
-        let bottomClearance: CGFloat = expanded ? 28 : 230
+        // The player surface ignores the safe area, so the home indicator (20pt on iPad) is kept clear here.
+        let bottomClearance: CGFloat = expanded ? 20 : transportCardHeight + pageMargin
 
         return VStack(spacing: 0) {
             // 52pt Top Bar: [CloseButton if medium] | [PaneSwitcher] | [ReadingTools if Text]
@@ -269,6 +329,8 @@ public struct TabletPlayerLayout: View {
             .frame(height: TabletPlayerMetrics.topBarHeight)
             .padding(.horizontal, pageMargin)
             .padding(.top, 6)
+            .contentShape(Rectangle())
+            .highPriorityGesture(dismissDrag())
 
             // Pane Body capped to 680pt reading column (`READING_COLUMN_MAX`)
             Group {
@@ -279,7 +341,7 @@ public struct TabletPlayerLayout: View {
                     PlayerQueueListView(
                         player: player,
                         topInset: 8,
-                        bottomInset: bottomClearance,
+                        bottomInset: bottomClearance + 24,
                         showPlayed: $showPlayedInQueue,
                         onGoToReciter: onGoToReciter
                     )
@@ -418,17 +480,47 @@ public struct TabletPlayerLayout: View {
 
     // MARK: - Leading `NowPlayingColumn` (>= 900pt)
 
+    /// `nil` when there is no page to open, as for an upload tagged with the user's own reciter.
+    private var openableReciterId: String? {
+        guard hasReciter, onGoToReciter != nil,
+              let track = player.currentTrackSummary,
+              let reciterId = track.reciterId
+        else { return nil }
+        if track.id.hasPrefix("upload-"), (try? engine.reciter(id: reciterId)) == nil { return nil }
+        return reciterId
+    }
+
+    private func goToCurrentReciter() {
+        guard let reciterId = openableReciterId else { return }
+        onGoToReciter?(reciterId)
+    }
+
     private var nowPlayingColumn: some View {
         let track = player.currentTrackSummary
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let resolvedChip = rewayahChipLabel(for: track)
         let canSwitchReciter = supportsSurahControls
+        let canOpenReciter = openableReciterId != nil
         let displayTitle = track.map {
             BayaanPlayerStudyL10n.localizedTrackTitle($0, engine: engine, language: language)
         } ?? tr("common:status.empty", en: "Nothing here yet", ar: "لا يوجد شيء هنا بعد")
         let displayArtist = track.map {
             BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language)
         } ?? tr("sheets:selectReciter.title", en: "Select Reciter", ar: "اختيار القارئ")
+        let artworkLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.nowPlaying",
+            params: [
+                TranslationParam(key: "title", value: displayTitle),
+                TranslationParam(key: "artist", value: displayArtist),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{title}}, {{artist}}",
+            ar: "{{title}}، {{artist}}"
+        )
+        let openReciterHint = canOpenReciter
+            ? tr("player:a11y.openReciter", en: "Opens the reciter's profile", ar: "يفتح صفحة القارئ")
+            : ""
 
         return VStack(spacing: 0) {
             HStack {
@@ -438,6 +530,8 @@ public struct TabletPlayerLayout: View {
             .frame(height: TabletPlayerMetrics.topBarHeight)
             .padding(.horizontal, pageMargin)
             .padding(.top, 6)
+            .contentShape(Rectangle())
+            .highPriorityGesture(dismissDrag())
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -445,12 +539,7 @@ public struct TabletPlayerLayout: View {
 
                     if artSize >= 96 {
                         Button {
-                            guard supportsSurahControls,
-                                  let rid = track?.reciterId,
-                                  !rid.isEmpty,
-                                  let goToReciter = onGoToReciter
-                            else { return }
-                            goToReciter(rid)
+                            goToCurrentReciter()
                         } label: {
                             PlayerReciterArtwork(
                                 track: track,
@@ -464,7 +553,9 @@ public struct TabletPlayerLayout: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .disabled(!supportsSurahControls || (track?.reciterId ?? "").isEmpty || onGoToReciter == nil)
+                        .disabled(!canOpenReciter)
+                        .accessibilityLabel(artworkLabel)
+                        .accessibilityHint(openReciterHint)
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 22)
                     }
@@ -478,8 +569,7 @@ public struct TabletPlayerLayout: View {
                                 .lineLimit(2)
 
                             Button {
-                                guard canSwitchReciter else { return }
-                                onOpenReciterSwitcher()
+                                goToCurrentReciter()
                             } label: {
                                 Text(displayArtist)
                                     .font(BayaanFont.ui(size: 15, weight: .medium, language: language))
@@ -487,8 +577,9 @@ public struct TabletPlayerLayout: View {
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
-                            .disabled(!canSwitchReciter)
-                            .accessibilityIdentifier("player_reciter_switcher_button")
+                            .disabled(!canOpenReciter)
+                            .accessibilityHint(openReciterHint)
+                            .accessibilityIdentifier("player_reciter_name_button")
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -512,6 +603,7 @@ public struct TabletPlayerLayout: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSwitchReciter)
+                        .accessibilityIdentifier("player_reciter_switcher_button")
                         .padding(.top, 8)
                     }
 
@@ -542,7 +634,15 @@ public struct TabletPlayerLayout: View {
                 }
                 .padding(.horizontal, pageMargin)
                 .frame(minHeight: max(360, windowSize.height - TabletPlayerMetrics.topBarHeight - 36))
+                .onGeometryChange(for: Bool.self) { geo in
+                    geo.frame(in: .scrollView).minY > -1
+                } action: { atTop in
+                    isColumnAtTop = atTop
+                }
             }
+            // Pulled down from its top, the column closes the player instead of bouncing.
+            .scrollDisabled(dismissDragPhase == .following)
+            .simultaneousGesture(dismissDrag(canStart: isColumnAtTop))
         }
     }
 
@@ -574,12 +674,7 @@ public struct TabletPlayerLayout: View {
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
                 Button {
-                    guard supportsSurahControls,
-                          let rid = track?.reciterId,
-                          !rid.isEmpty,
-                          let goToReciter = onGoToReciter
-                    else { return }
-                    goToReciter(rid)
+                    goToCurrentReciter()
                 } label: {
                     HStack(spacing: 12) {
                         PlayerReciterArtwork(track: track, size: 64, cornerRadius: 10)
@@ -603,8 +698,11 @@ public struct TabletPlayerLayout: View {
                 loveCircleButton(isLoved: isLoved)
                 moreOptionsCircleButton
             }
+            // High priority so that a drag cancels the button it started on.
+            .highPriorityGesture(dismissDrag())
 
             scrubberView
+                .simultaneousGesture(dismissDrag())
 
             if wrapTools {
                 VStack(spacing: 8) {
@@ -621,6 +719,8 @@ public struct TabletPlayerLayout: View {
                         }
                     }
                 }
+                .contentShape(Rectangle())
+                .highPriorityGesture(dismissDrag())
             } else {
                 HStack(spacing: 8) {
                     HStack(spacing: 8) {
@@ -635,6 +735,8 @@ public struct TabletPlayerLayout: View {
                         ambientToolControl
                     }
                 }
+                .contentShape(Rectangle())
+                .highPriorityGesture(dismissDrag())
             }
         }
         .padding(.horizontal, 16)
@@ -852,7 +954,7 @@ public struct TabletPlayerLayout: View {
     }
 
     private var ambientToolControl: some View {
-        let hasSelectedSound = player.ambientMixer.isMasterEnabled || player.ambientMixer.preferredTrack != nil
+        let hasSelectedSound = player.ambientMixer.selectedTrack != nil
         return tabletToolButton(
             selected: hasSelectedSound,
             accessibilityLabel: tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"),
@@ -1488,7 +1590,7 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
 }
 
 @MainActor
-internal final class BayaanNativeScrubberUIView: UIView {
+internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDelegate {
     private let labelsOnTop: Bool
     private let labelFontSize: CGFloat
 
@@ -1554,6 +1656,7 @@ internal final class BayaanNativeScrubberUIView: UIView {
         addSubview(remainingLabel)
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
         trackContainer.addGestureRecognizer(pan)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -1702,6 +1805,13 @@ internal final class BayaanNativeScrubberUIView: UIView {
         onSeekCommit?(target)
     }
 
+    /// Only sideways drags scrub; a vertical one scrolls or closes the player.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: trackContainer)
+        return abs(velocity.x) > abs(velocity.y)
+    }
+
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         guard durationMs > 0 else { return }
         let target = targetMs(forPointX: gesture.location(in: trackContainer).x)
@@ -1711,13 +1821,17 @@ internal final class BayaanNativeScrubberUIView: UIView {
             scrubPositionMs = target
             layoutTrackLayers()
             refreshLabels(force: true)
-        case .ended, .cancelled, .failed:
+        case .ended:
             scrubPositionMs = target
             livePositionMs = target
             isScrubbing = false
             layoutTrackLayers()
             refreshLabels(force: true)
             onSeekCommit?(target)
+        case .cancelled, .failed:
+            isScrubbing = false
+            layoutTrackLayers()
+            refreshLabels(force: true)
         default:
             break
         }
@@ -1870,7 +1984,7 @@ private struct TabletTextPaneView: View {
                 activeTranslationIds: activeTranslationIds,
                 tajweedEnabled: tajweedEnabled,
                 topInset: 12,
-                bottomInset: bottomInset,
+                bottomInset: bottomInset + BayaanScale.vs(60),
                 horizontalPadding: 0,
                 engine: engine,
                 onTapVerse: {

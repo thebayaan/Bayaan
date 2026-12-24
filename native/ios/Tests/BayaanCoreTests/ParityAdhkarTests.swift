@@ -395,4 +395,38 @@ final class ParityAdhkarTests: XCTestCase {
         restored.hydrateIfNeeded(engine: engine)
         XCTAssertEqual(restored.session?.positionSec ?? 0, 7, accuracy: 0.1)
     }
+
+    func testAdhkarLinkOpensTheListTheHubOrTheEmptyScreen() throws {
+        let engine = try openEngine()
+        let categories = try engine.adhkarBentoInterleaved(section: .main)
+        let morning = try XCTUnwrap(categories.first { $0.id == "morning-adhkar" })
+        func entry(_ id: String?, saved: Bool = false, in categories: [AdhkarSuperCategoryModel]) -> AdhkarDestination? {
+            .entry(categoryId: id, openSaved: saved, dhikrId: "76", openReader: false, categories: categories)
+        }
+
+        XCTAssertEqual(
+            entry("morning-adhkar", in: categories),
+            .category(morning, initialDhikrId: "76", openReader: false)
+        )
+        XCTAssertEqual(entry("saved", in: []), .saved(initialDhikrId: "76", openReader: false))
+        XCTAssertEqual(entry(nil, saved: true, in: categories), .saved(initialDhikrId: "76", openReader: false))
+        XCTAssertNil(entry(nil, in: categories))
+        XCTAssertEqual(entry("old-list", in: categories), .notFound)
+        // Until the catalogue loads, a valid link must not say that the list is gone.
+        XCTAssertNil(entry("morning-adhkar", in: []))
+    }
+
+    func testAdhkarAnalyticsEventsMatchReactNative() {
+        let opened = AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "Morning Adhkar")
+        XCTAssertEqual(opened.name, "adhkar_session_started")
+        XCTAssertEqual(opened.properties, ["category": "Morning Adhkar"])
+        XCTAssertEqual(
+            AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "").properties,
+            ["category": "morning-adhkar"]
+        )
+
+        let completed = AdhkarAnalyticsEvent.tasbeehCompleted(dhikrId: "76", targetCount: 33)
+        XCTAssertEqual(completed.name, "tasbeeh_completed")
+        XCTAssertEqual(completed.properties, ["category": "76", "count": "33"])
+    }
 }

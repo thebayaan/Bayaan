@@ -199,6 +199,7 @@ public final class AppSettingsStore {
 
     public var allahHighlight: AllahHighlightStyle {
         didSet {
+            rememberAllahNamePalette(allahHighlight == .none ? oldValue : allahHighlight)
             guard !isHydrating else { return }
             persist(AppSettingsPatchModel(setAllahNameHighlight: true, allahNameHighlightColor: allahHighlight))
         }
@@ -1185,6 +1186,23 @@ public final class AppSettingsStore {
         try? engine.setPreference(key: key, value: value, updatedAtMs: nowMs)
     }
 
+    /// The Allah-name colour to show when the highlight is turned on. The saved setting holds only
+    /// `none` while it is off (`showAllahNameHighlight` and its colour are separate in RN).
+    public var lastAllahNamePalette: AllahNameHighlightPalette? {
+        AllahNameHighlightPalette(rawValue: allahHighlight.rawValue)
+            ?? (try? engine.getPreference(key: PrefKeys.allahNamePalette))
+                .flatMap(AllahNameHighlightPalette.init(rawValue:))
+    }
+
+    private func rememberAllahNamePalette(_ style: AllahHighlightStyle) {
+        guard style != .none else { return }
+        let saved = try? engine.getPreference(key: PrefKeys.allahNamePalette)
+        guard saved != style.rawValue else { return }
+        // Not `persistPreference`: this also runs during a refresh, and a preference has no echo event to skip.
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: PrefKeys.allahNamePalette, value: style.rawValue, updatedAtMs: nowMs)
+    }
+
     private func persistMushafSession() {
         recordSelfWrite()
         let clampedPage = max(1, min(mushafScript.totalPages, lastReadPage))
@@ -1203,6 +1221,7 @@ public final class AppSettingsStore {
         static let appearanceMode = "ui.themeAppearanceMode"
         static let activeReadingThemeId = "ui.activeReadingThemeId"
         static let accentColor = "ui.accentColor"
+        static let allahNamePalette = "ui.allahNamePalette"
         static let readingMode = "ui.mushafReadingMode"
         static let scrollDirection = "ui.mushafScrollDirection"
         static let wbwEnabled = "ui.wbwEnabled"

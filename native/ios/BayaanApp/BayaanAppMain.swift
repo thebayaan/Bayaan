@@ -597,6 +597,8 @@ final class BayaanAppCoordinator {
             }
             if domainSet.contains(.lovedTracks) {
                 runtime.player.refreshLovedTracksFromEngine()
+                // Redraws the heart on the CarPlay Now Playing screen.
+                runtime.carController.notifyPlaybackChanged()
             }
             if domainSet.contains(.recitationLog) {
                 runtime.hifzController.refreshRecitationHistory()
@@ -779,8 +781,8 @@ final class BayaanAppCoordinator {
         if controller.activeMode != .none || controller.uiState.phase.isTakeActive { return true }
         let identify = controller.identifyState.status
         let practice = controller.practiceState.status
-        return identify == .loading || identify == .listening
-            || practice == .loading || practice == .listening
+        return identify == .loading || identify == .listening || identify == .paused
+            || practice == .loading || practice == .listening || practice == .paused
     }
 
     nonisolated private static func runDownloadOrphanSweep(
@@ -800,9 +802,8 @@ final class BayaanAppCoordinator {
         ) else {
             return
         }
-        // The plan lists the temporary file of every background transfer, running or orphaned. Asked
-        // after the plan is made, so a transfer that starts later is not in it. Fonts do not use the
-        // background session.
+        // Rust lists no temporary file while a background transfer is unfinished. Asked again here for
+        // one that started while the plan was being made. Fonts do not use the background session.
         let mayHaveLiveTransfer = await MainActor.run {
             downloadExecutor.tasks.values.contains { $0.kind != .qcfFont && !$0.state.isTerminal }
         }
@@ -936,37 +937,25 @@ final class BayaanAppCoordinator {
         let preferredLang = resolveColdLaunchPreferredLanguage()
 
         // Phase 1 Non-Blocking Cold Launch: openFast opens ONLY UserDb + embedded en/ar locales.
-        if let bundledAssets = bundledAssetsURL?.path,
-           fm.fileExists(atPath: bundledAssets),
-           let engine = try? UniFfiBayaanEngine.openFast(
-            bundledAssets,
+        // It fails only when user.db cannot be opened. That error must reach the caller: an in-memory
+        // engine would show an empty library, lose what the user adds, and make every uploaded
+        // recitation look like an orphan to the launch sweep.
+        let assetsPath = [bundledAssetsURL?.path, extractedAssetsURL.path]
+            .compactMap { $0 }
+            .first { fm.fileExists(atPath: $0) }
+        if let assetsPath {
+            return try UniFfiBayaanEngine.openFast(
+                assetsPath,
+                userDbPath: userDbPath,
+                initialLanguage: preferredLang,
+                memoryTier: memoryTier
+            )
+        }
+        return try UniFfiBayaanEngine(
             userDbPath: userDbPath,
             initialLanguage: preferredLang,
             memoryTier: memoryTier
-           ) {
-            return engine
-        }
-
-        let extractedAssets = extractedAssetsURL.path
-        if fm.fileExists(atPath: extractedAssets),
-           let engine = try? UniFfiBayaanEngine.openFast(
-            extractedAssets,
-            userDbPath: userDbPath,
-            initialLanguage: preferredLang,
-            memoryTier: memoryTier
-           ) {
-            return engine
-        }
-
-        if let engine = try? UniFfiBayaanEngine(
-            userDbPath: userDbPath,
-            initialLanguage: preferredLang,
-            memoryTier: memoryTier
-        ) {
-            return engine
-        }
-
-        return try UniFfiBayaanEngine.inMemory()
+        )
     }
 }
 

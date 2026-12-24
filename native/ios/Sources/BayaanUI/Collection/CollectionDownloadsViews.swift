@@ -20,9 +20,8 @@ public struct CollectionDownloadsView: View {
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
     public let onOpenVerse: ((VerseKey) -> Void)?
 
-    @State private var showRemoveAllConfirm: Bool = false
-    @State private var pendingRemoveReciterId: String?
-    @State private var pendingRemoveDownload: DownloadedSurahModel?
+    @State private var removal = DownloadRemovalPrompt()
+    @State private var openedReciterId: String?
     @State private var playlistPickerTrack: PlaylistTrackItem?
     @State private var surahInfoTarget: SurahMeta?
 
@@ -50,41 +49,13 @@ public struct CollectionDownloadsView: View {
         )
     }
 
-    private var activeTransferTasks: [DownloadStatusModel] {
-        downloadExecutor.tasks.values
-            .filter { $0.kind == .surahAudio && $0.state != .completed && $0.state != .cancelled }
-            .sorted { $0.taskId < $1.taskId }
-    }
-
     private var totalDownloadedCount: Int {
         collectionStore.downloadedSurahs.count
     }
 
-    private var pendingRemoveReciterDisplayName: String {
-        guard let rid = pendingRemoveReciterId else { return "" }
-        let reciter = try? engine.reciter(id: rid)
-        return (try? engine.reciterDisplayName(reciterId: rid, arabic: language == .ar))
-            ?? reciter?.name
-            ?? rid
-    }
-
-    private func localizedTransferState(_ state: DownloadTaskState) -> String {
-        switch state {
-        case .pending:
-            return CollectionCategoryKind.t(engine, "common:status.loading", fallback: "Loading…", arFallback: "جارٍ التحميل…", language: language)
-        case .downloading:
-            return CollectionCategoryKind.t(engine, "common:status.downloading", fallback: "Downloading…", arFallback: "جارٍ التنزيل…", language: language)
-        case .paused:
-            return CollectionCategoryKind.t(engine, "common:actions.pause", fallback: "Pause", arFallback: "إيقاف مؤقت", language: language)
-        case .verifying:
-            return CollectionCategoryKind.t(engine, "common:status.loading", fallback: "Loading…", arFallback: "جارٍ التحميل…", language: language)
-        case .completed:
-            return CollectionCategoryKind.t(engine, "common:status.downloaded", fallback: "Downloaded", arFallback: "تم التنزيل", language: language)
-        case .failed:
-            return CollectionCategoryKind.t(engine, "sheets:playlistContext.failedTitle", fallback: "Download Failed", arFallback: "فشل التنزيل", language: language)
-        case .cancelled:
-            return CollectionCategoryKind.t(engine, "common:actions.cancel", fallback: "Cancel", arFallback: "إلغاء", language: language)
-        }
+    /// Read only while nothing is downloaded: the tasks change with every progress event.
+    private var hasActiveTransfers: Bool {
+        downloadExecutor.tasks.values.contains(where: DownloadTransferItem.isActiveSurahTransfer)
     }
 
     private var headerOptionsModel: OptionsMenuModel {
@@ -104,7 +75,7 @@ public struct CollectionDownloadsView: View {
                     systemImage: "trash",
                     isDestructive: true
                 ) {
-                    showRemoveAllConfirm = true
+                    removal.request(.all)
                 },
             ]
         ).buildMenuModel()
@@ -112,7 +83,7 @@ public struct CollectionDownloadsView: View {
 
     public var body: some View {
         Group {
-            if totalDownloadedCount == 0 && activeTransferTasks.isEmpty {
+            if totalDownloadedCount == 0 && !hasActiveTransfers {
                 CollectionMaxWidthContainer {
                     CollectionEmptyStateView(
                         title: CollectionCategoryKind.t(
@@ -140,34 +111,14 @@ public struct CollectionDownloadsView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     CollectionMaxWidthContainer {
                         VStack(spacing: 0) {
-                            // Centered Hero Icon + Play / Shuffle / Options (STRICTLY NO storage bar!)
-                            CollectionHeroHeader(
-                                title: titleText,
-                                subtitle: collectionDownloadedSurahsLabel(
-                                    count: totalDownloadedCount,
-                                    engine: engine,
-                                    language: language
-                                ),
-                                optionsMenuModel: totalDownloadedCount > 0 ? headerOptionsModel : nil,
-                                onPhoneOptionsFallback: sheetCoordinator != nil && totalDownloadedCount > 0
-                                    ? { sheetCoordinator?.present(.downloadOptions(model: headerOptionsModel)) }
-                                    : nil,
-                                onPlayAll: { playAllDownloads() },
-                                onShuffle: { shuffleAllDownloads() },
-                                actionsDisabled: totalDownloadedCount == 0
-                            ) {
-                                BayaanIconView(.download, size: BayaanScale.ms(30), color: theme.text)
-                            }
-
-                            // Active in-flight download tasks from `BayaanDownloadExecutor`
-                            if !activeTransferTasks.isEmpty {
-                                activeTransfersSection
-                            }
+                            heroHeader
 
                             // Grouped rows from Rust `engine.groupDownloadsForView()`:
                             // - >=2 downloads for reciter -> `ReciterDownloadsListItemView` (drill-in)
                             // - 1 download for reciter -> `CollectionTrackRow` (`TrackItem`)
                             LazyVStack(spacing: 0) {
+                                DownloadTransfersSection(engine: engine, downloadExecutor: downloadExecutor)
+
                                 ForEach(collectionStore.groupedDownloads) { row in
                                     switch row {
                                     case let .reciterGroup(group):
@@ -206,249 +157,51 @@ public struct CollectionDownloadsView: View {
                 .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
                 .environment(\.bayaanLanguage, language)
         }
-        .confirmationDialog(
-            CollectionCategoryKind.t(
-                engine,
-                "collection:downloadsScreen.removeAllTitle",
-                fallback: "Remove All Downloads?",
-                arFallback: "إزالة كل التنزيلات؟",
-                language: language
-            ),
-            isPresented: $showRemoveAllConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "collection:downloadsScreen.removeAll",
-                    fallback: "Remove All Downloads",
-                    arFallback: "إزالة كل التنزيلات",
-                    language: language
-                ),
-                role: .destructive
-            ) {
-                for task in activeTransferTasks {
-                    downloadExecutor.cancel(taskId: task.taskId)
-                }
-                _ = collectionStore.deleteAllDownloads()
-            }
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.cancel",
-                    fallback: "Cancel",
-                    arFallback: "إلغاء",
-                    language: language
-                ),
-                role: .cancel
-            ) {}
-        } message: {
-            Text(
-                CollectionCategoryKind.t(
-                    engine,
-                    "collection:downloadsScreen.removeAllConfirm",
-                    fallback: "This deletes every downloaded surah from this device. You can download them again later.",
-                    arFallback: "سيؤدي هذا إلى حذف جميع السور المنزّلة من هذا الجهاز. يمكنك تنزيلها مرة أخرى لاحقًا.",
-                    language: language
-                )
-            )
-        }
-        .confirmationDialog(
-            CollectionCategoryKind.t(
-                engine,
-                "collection:downloadsScreen.removeAllTitle",
-                fallback: "Remove All Downloads?",
-                arFallback: "إزالة كل التنزيلات؟",
-                language: language
-            ),
-            isPresented: Binding(
-                get: { pendingRemoveReciterId != nil },
-                set: { if !$0 { pendingRemoveReciterId = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "collection:downloadsScreen.removeAll",
-                    fallback: "Remove All Downloads",
-                    arFallback: "إزالة كل التنزيلات",
-                    language: language
-                ),
-                role: .destructive
-            ) {
-                if let rid = pendingRemoveReciterId {
-                    _ = collectionStore.deleteReciterDownloads(reciterId: rid)
-                }
-                pendingRemoveReciterId = nil
-            }
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.cancel",
-                    fallback: "Cancel",
-                    arFallback: "إلغاء",
-                    language: language
-                ),
-                role: .cancel
-            ) { pendingRemoveReciterId = nil }
-        } message: {
-            Text(
-                CollectionCategoryKind.tWith(
-                    engine,
-                    "collection:downloadsScreen.removeReciterConfirm",
-                    params: [TranslationParam(key: "reciter", value: pendingRemoveReciterDisplayName)],
-                    fallback: "This deletes every downloaded surah by {{reciter}} from this device. You can download them again later.",
-                    arFallback: "سيؤدي هذا إلى حذف جميع السور المنزّلة للقارئ {{reciter}} من هذا الجهاز. يمكنك تنزيلها مرة أخرى لاحقًا.",
-                    language: language
-                )
-            )
-        }
-        .confirmationDialog(
-            CollectionCategoryKind.t(
-                engine,
-                "sheets:downloadOptions.removeTitle",
-                fallback: "Remove Download",
-                arFallback: "حذف التنزيل",
-                language: language
-            ),
-            isPresented: Binding(
-                get: { pendingRemoveDownload != nil },
-                set: { if !$0 { pendingRemoveDownload = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.remove",
-                    fallback: "Remove",
-                    arFallback: "إزالة",
-                    language: language
-                ),
-                role: .destructive
-            ) {
-                if let dl = pendingRemoveDownload {
-                    _ = collectionStore.deleteDownloadedSurah(
-                        reciterId: dl.reciterId,
-                        rewayatId: dl.rewayatId,
-                        surahNumber: dl.surahNumber
-                    )
-                }
-                pendingRemoveDownload = nil
-            }
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.cancel",
-                    fallback: "Cancel",
-                    arFallback: "إلغاء",
-                    language: language
-                ),
-                role: .cancel
-            ) { pendingRemoveDownload = nil }
-        } message: {
-            Text(
-                CollectionCategoryKind.t(
-                    engine,
-                    "sheets:downloadOptions.removeMessage",
-                    fallback: "Are you sure you want to remove this download?",
-                    arFallback: "هل أنت متأكد من حذف هذا التنزيل؟",
-                    language: language
-                )
+        .navigationDestination(item: $openedReciterId) { reciterId in
+            ReciterDownloadsDetailView(
+                reciterId: reciterId,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
+                onOpenVerse: onOpenVerse
             )
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_downloads_screen")
     }
 
-    // MARK: - Active Transfers Section
-
-    private var activeTransfersSection: some View {
-        VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
-            Text(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:status.downloading",
-                    fallback: "Downloading…",
-                    arFallback: "جارٍ التنزيل…",
-                    language: language
-                )
-            )
-                .bayaanTextStyle(size: BayaanScale.ms(11), weight: .semibold, language: language, tracking: 0.8)
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, BayaanScale.ms(18))
-                .padding(.top, BayaanScale.ms(8))
-
-            ForEach(activeTransferTasks, id: \.taskId) { task in
-                let fraction: Double = {
-                    guard let total = task.bytesTotal, total > 0 else { return 0 }
-                    return min(1.0, max(0.0, Double(task.bytesDone) / Double(total)))
-                }()
-                let percentText = CollectionCategoryKind.tWith(
-                    engine,
-                    "sheets:percent",
-                    params: [TranslationParam(key: "value", value: "\(Int((fraction * 100).rounded()))")],
-                    fallback: "{{value}}%",
-                    arFallback: "{{value}}٪",
-                    language: language
-                )
-                HStack(spacing: BayaanScale.ms(12)) {
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(4)) {
-                        Text(URL(fileURLWithPath: task.finalPath).lastPathComponent)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
-                            .foregroundStyle(theme.text)
-                            .lineLimit(1)
-
-                        ProgressView(value: fraction)
-                            .tint(theme.text)
-
-                        Text("\(localizedTransferState(task.state)) · \(percentText)")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-
-                    HStack(spacing: BayaanScale.ms(8)) {
-                        if task.state == .downloading {
-                            Button {
-                                downloadExecutor.pause(taskId: task.taskId)
-                            } label: {
-                                Image(systemName: "pause.circle")
-                                    .font(.system(size: BayaanScale.ms(20)))
-                                    .foregroundStyle(theme.text)
-                            }
-                            .buttonStyle(.plain)
-                        } else if task.state == .paused || task.state == .failed {
-                            Button {
-                                downloadExecutor.resume(taskId: task.taskId)
-                            } label: {
-                                Image(systemName: "arrow.clockwise.circle")
-                                    .font(.system(size: BayaanScale.ms(20)))
-                                    .foregroundStyle(theme.text)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Button {
-                            downloadExecutor.cancel(taskId: task.taskId)
-                        } label: {
-                            Image(systemName: "xmark.circle")
-                                .font(.system(size: BayaanScale.ms(20)))
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, BayaanScale.ms(14))
-                .padding(.vertical, BayaanScale.ms(10))
-                .background(
-                    theme.text.opacity(0.04),
-                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                )
-                .padding(.horizontal, BayaanScale.ms(16))
-            }
+    /// Centered Hero Icon + Play / Shuffle / Options (STRICTLY NO storage bar!)
+    private var heroHeader: some View {
+        let menu = totalDownloadedCount > 0 ? headerOptionsModel : nil
+        return CollectionHeroHeader(
+            title: titleText,
+            subtitle: collectionDownloadedSurahsLabel(
+                count: totalDownloadedCount,
+                engine: engine,
+                language: language
+            ),
+            optionsMenuModel: menu,
+            onPhoneOptionsFallback: menu.flatMap { phoneOptions($0) },
+            onPlayAll: { playAllDownloads() },
+            onShuffle: { shuffleAllDownloads() },
+            actionsDisabled: totalDownloadedCount == 0
+        ) {
+            BayaanIconView(.download, size: BayaanScale.ms(30), color: theme.text)
         }
-        .padding(.bottom, BayaanScale.ms(12))
+        .modifier(
+            DownloadRemovalDialog(target: .all, prompt: removal, engine: engine) {
+                for task in downloadExecutor.tasks.values where DownloadTransferItem.isActiveSurahTransfer(task) {
+                    downloadExecutor.cancel(taskId: task.taskId)
+                }
+                _ = collectionStore.deleteAllDownloads()
+            }
+        )
+    }
+
+    private func phoneOptions(_ menu: OptionsMenuModel) -> (() -> Void)? {
+        guard let sheetCoordinator else { return nil }
+        return { removal.presentOptions(menu, on: sheetCoordinator) }
     }
 
     // MARK: - Multi-Download Reciter Group Row (`ReciterDownloadsListItem.tsx`)
@@ -482,7 +235,7 @@ public struct CollectionDownloadsView: View {
                     let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: group.reciterId)
                     let tracks = queue.map { collectionStore.audioTrack(for: $0) }
                     if !tracks.isEmpty {
-                        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
+                        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
                     }
                 },
                 CollectionOptionItem(
@@ -497,22 +250,17 @@ public struct CollectionDownloadsView: View {
                     systemImage: "trash",
                     isDestructive: true
                 ) {
-                    pendingRemoveReciterId = group.reciterId
+                    removal.request(.reciter(id: group.reciterId))
                 },
             ]
         ).buildMenuModel()
 
         return HStack(spacing: 0) {
-            NavigationLink {
-                ReciterDownloadsDetailView(
-                    reciterId: group.reciterId,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    onOpenVerse: onOpenVerse
-                )
-            } label: {
+            DownloadsGroupOpenButton(
+                menu: groupMenu,
+                onPhoneOptions: phoneOptions(groupMenu),
+                onOpen: { openedReciterId = group.reciterId }
+            ) {
                 HStack(spacing: BayaanScale.ms(12)) {
                     CollectionReciterImageView(
                         reciterId: group.reciterId,
@@ -542,7 +290,6 @@ public struct CollectionDownloadsView: View {
                 .padding(.leading, BayaanScale.ms(18))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
             OptionsMenuView(
                 model: groupMenu,
@@ -555,9 +302,7 @@ public struct CollectionDownloadsView: View {
                     language: language
                 ),
                 accessibilityIdentifier: "reciter_downloads_options_\(group.reciterId)",
-                onPhoneFallback: sheetCoordinator != nil
-                    ? { sheetCoordinator?.present(.downloadOptions(model: groupMenu)) }
-                    : nil
+                onPhoneFallback: phoneOptions(groupMenu)
             ) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: BayaanScale.ms(16), weight: .medium))
@@ -565,6 +310,16 @@ public struct CollectionDownloadsView: View {
                     .frame(width: BayaanScale.ms(44), height: BayaanScale.ms(50))
                     .contentShape(Rectangle())
             }
+            .modifier(
+                DownloadRemovalDialog(
+                    target: .reciter(id: group.reciterId),
+                    prompt: removal,
+                    engine: engine,
+                    reciterName: reciterName
+                ) {
+                    _ = collectionStore.deleteReciterDownloads(reciterId: group.reciterId)
+                }
+            )
             .padding(.trailing, BayaanScale.ms(10))
         }
         .accessibilityElement(children: .contain)
@@ -581,16 +336,11 @@ public struct CollectionDownloadsView: View {
             ?? reciter?.name
             ?? download.reciterId
         let rewayat = reciter?.rewayat.first(where: { $0.id == download.rewayatId })
-        let rewayatLabel = rewayat.map { rw in
-            let rewName = collectionRewayahEntryDisplayName(
-                slug: rw.slug,
-                rawFallback: rw.displayName,
-                engine: engine,
-                language: language
-            )
-            let styleName = collectionRecitationStyleDisplayName(rw.rawStyle, engine: engine, language: language)
-            return "\(rewName) • \(styleName)"
+        let rewayatLabel = rewayat.map {
+            collectionRewayatRowLabel($0, engine: engine, language: language)
         }
+        // The engine answers below; this read makes the row follow changes to Loved.
+        _ = collectionStore.lovedTracks
         let isLoved = collectionStore.isLovedRecitation(
             surahNumber: download.surahNumber,
             reciterId: download.reciterId,
@@ -599,8 +349,11 @@ public struct CollectionDownloadsView: View {
         let fileURL = collectionStore.documentsDirectory.appendingPathComponent(
             URL(fileURLWithPath: download.localPath).lastPathComponent
         )
-        let isCurrent = player.currentTrackSummary?.surah == download.surahNumber
-            && player.currentTrackSummary?.reciterId == download.reciterId
+        let isCurrent = DownloadRowPlayback.isCurrent(
+            download,
+            track: player.currentTrackSummary,
+            firstRewayatId: reciter?.rewayat.first?.id
+        )
 
         let menu = buildDownloadTrackOptionsMenu(
             download: download,
@@ -622,7 +375,7 @@ public struct CollectionDownloadsView: View {
                     reciterId: download.reciterId,
                     rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
                 )
-                player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+                player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, allowAutoResume: false)
             },
             onAddToCollection: {
                 let item = PlaylistTrackItem(
@@ -640,7 +393,7 @@ public struct CollectionDownloadsView: View {
                 }
             },
             onRemove: {
-                pendingRemoveDownload = download
+                removal.request(.surah(downloadId: download.id))
             }
         )
 
@@ -654,10 +407,9 @@ public struct CollectionDownloadsView: View {
             rewayatLabel: rewayatLabel,
             isDownloaded: true,
             isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
             optionsMenuModel: menu,
-            onPhoneOptionsFallback: sheetCoordinator != nil
-                ? { sheetCoordinator?.present(.downloadOptions(model: menu)) }
-                : nil,
+            onPhoneOptionsFallback: phoneOptions(menu),
             accessibilityId: "collection_download_track_\(download.reciterId)_\(download.surahNumber)"
         ) {
             let track = AudioTrack(
@@ -673,8 +425,21 @@ public struct CollectionDownloadsView: View {
                 reciterId: download.reciterId,
                 rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
             )
-            player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+            player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, allowAutoResume: false)
         }
+        .modifier(
+            DownloadRemovalDialog(
+                target: .surah(downloadId: download.id),
+                prompt: removal,
+                engine: engine
+            ) {
+                _ = collectionStore.deleteDownloadedSurah(
+                    reciterId: download.reciterId,
+                    rewayatId: download.rewayatId,
+                    surahNumber: download.surahNumber
+                )
+            }
+        )
     }
 
     private func buildDownloadTrackOptionsMenu(
@@ -774,14 +539,14 @@ public struct CollectionDownloadsView: View {
         let queue = collectionStore.buildDownloadsPlayAllQueue()
         let tracks = queue.map { collectionStore.audioTrack(for: $0) }
         guard !tracks.isEmpty else { return }
-        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
+        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
     }
 
     private func shuffleAllDownloads() {
         let queue = collectionStore.buildDownloadsShuffleQueue(reciterId: nil)
         let tracks = queue.map { collectionStore.audioTrack(for: $0) }
         guard !tracks.isEmpty else { return }
-        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
+        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
     }
 }
 
@@ -800,8 +565,7 @@ public struct ReciterDownloadsDetailView: View {
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
     public let onOpenVerse: ((VerseKey) -> Void)?
 
-    @State private var showRemoveAllConfirm: Bool = false
-    @State private var pendingRemoveDownload: DownloadedSurahModel?
+    @State private var removal = DownloadRemovalPrompt()
     @State private var playlistPickerTrack: PlaylistTrackItem?
     @State private var surahInfoTarget: SurahMeta?
 
@@ -831,15 +595,23 @@ public struct ReciterDownloadsDetailView: View {
             ?? reciterId
     }
 
+    /// Runs a query, so the body reads it once.
     private var sortedDownloads: [DownloadedSurahModel] {
-        collectionStore.downloadsForReciterSorted(reciterId)
+        // The engine sorts and filters; this read makes the screen follow downloads that finish or go.
+        _ = collectionStore.downloadedSurahs
+        return collectionStore.downloadsForReciterSorted(reciterId)
     }
 
-    private var headerOptionsModel: OptionsMenuModel {
+    private func phoneOptions(_ menu: OptionsMenuModel) -> (() -> Void)? {
+        guard let sheetCoordinator else { return nil }
+        return { removal.presentOptions(menu, on: sheetCoordinator) }
+    }
+
+    private func headerOptionsModel(downloadCount: Int) -> OptionsMenuModel {
         CollectionOptionsPayload(
             title: reciterDisplayName,
             subtitle: collectionDownloadedSurahsLabel(
-                count: sortedDownloads.count,
+                count: downloadCount,
                 engine: engine,
                 language: language
             ),
@@ -856,139 +628,22 @@ public struct ReciterDownloadsDetailView: View {
                     systemImage: "trash",
                     isDestructive: true
                 ) {
-                    showRemoveAllConfirm = true
+                    removal.request(.reciter(id: reciterId))
                 },
             ]
         ).buildMenuModel()
     }
 
     public var body: some View {
+        let downloads = sortedDownloads
         ScrollView(.vertical, showsIndicators: false) {
             CollectionMaxWidthContainer {
                 VStack(spacing: 0) {
-                    // Exact `ReciterDownloadsHeader.tsx`: 80x80 r6 tappable portrait + title + subtitle + action buttons
-                    VStack(spacing: 0) {
-                        if let reciter {
-                            NavigationLink {
-                                ReciterDetailView(
-                                    reciter: reciter,
-                                    engine: engine,
-                                    player: player,
-                                    collectionStore: collectionStore,
-                                    downloadExecutor: downloadExecutor,
-                                    onOpenSurahInMushaf: { surahId in
-                                        onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
-                                    }
-                                )
-                            } label: {
-                                headerIdentityBlock
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            headerIdentityBlock
-                        }
-
-                        Text(
-                            collectionDownloadedSurahsLabel(
-                                count: sortedDownloads.count,
-                                engine: engine,
-                                language: language
-                            )
-                        )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                            .foregroundStyle(theme.text)
-                            .padding(.bottom, BayaanScale.ms(8))
-                    }
-                    .padding(.top, BayaanScale.ms(16))
-                    .padding(.bottom, BayaanScale.ms(10))
-                    .padding(.horizontal, BayaanScale.ms(20))
-
-                    // Action Buttons (Options / Play / Shuffle)
-                    HStack(spacing: BayaanScale.ms(16)) {
-                        OptionsMenuView(
-                            model: headerOptionsModel,
-                            trigger: .tap,
-                            accessibilityLabel: CollectionCategoryKind.t(
-                                engine,
-                                "home:surahItem.moreOptions",
-                                fallback: "More options",
-                                arFallback: "خيارات إضافية",
-                                language: language
-                            ),
-                            accessibilityIdentifier: "reciter_downloads_detail_options",
-                            onPhoneFallback: sheetCoordinator != nil
-                                ? { sheetCoordinator?.present(.downloadOptions(model: headerOptionsModel)) }
-                                : nil
-                        ) {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: BayaanScale.ms(18), weight: .semibold))
-                                .foregroundStyle(theme.text)
-                                .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
-                                .background(
-                                    theme.textSecondary.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                )
-                        }
-
-                        Button {
-                            let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: reciterId)
-                            let tracks = queue.map { collectionStore.audioTrack(for: $0) }
-                            if !tracks.isEmpty {
-                                player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
-                            }
-                        } label: {
-                            BayaanIconView(.play, size: BayaanScale.ms(16), color: theme.background)
-                                .padding(.leading, BayaanScale.ms(3))
-                                .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
-                                .background(
-                                    theme.text,
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                )
-                        }
-                        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
-                        .disabled(sortedDownloads.isEmpty)
-                        .opacity(sortedDownloads.isEmpty ? 0.4 : 1.0)
-                        .accessibilityLabel(CollectionCategoryKind.t(
-                            engine,
-                            "collection:downloadsScreen.playAll",
-                            fallback: "Play All",
-                            arFallback: "تشغيل الكل",
-                            language: language
-                        ))
-                        .accessibilityIdentifier("reciter_downloads_play_all")
-
-                        Button {
-                            let queue = collectionStore.buildDownloadsShuffleQueue(reciterId: reciterId)
-                            let tracks = queue.map { collectionStore.audioTrack(for: $0) }
-                            if !tracks.isEmpty {
-                                player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
-                            }
-                        } label: {
-                            BayaanIconView(.shuffle, size: BayaanScale.ms(20), color: theme.text)
-                                .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
-                                .background(
-                                    theme.textSecondary.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                )
-                        }
-                        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
-                        .disabled(sortedDownloads.isEmpty)
-                        .opacity(sortedDownloads.isEmpty ? 0.4 : 1.0)
-                        .accessibilityLabel(CollectionCategoryKind.t(
-                            engine,
-                            "common:actions.shuffle",
-                            fallback: "Shuffle",
-                            arFallback: "تشغيل عشوائي",
-                            language: language
-                        ))
-                        .accessibilityIdentifier("reciter_downloads_shuffle")
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                    .padding(.top, BayaanScale.ms(4))
-                    .padding(.bottom, BayaanScale.ms(12))
+                    identityHeader(downloadCount: downloads.count)
+                    actionButtons(downloadCount: downloads.count)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(sortedDownloads) { download in
+                        ForEach(downloads) { download in
                             downloadRow(download)
                         }
                     }
@@ -1015,111 +670,143 @@ public struct ReciterDownloadsDetailView: View {
                 .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
                 .environment(\.bayaanLanguage, language)
         }
-        .confirmationDialog(
-            CollectionCategoryKind.t(
-                engine,
-                "collection:downloadsScreen.removeAllTitle",
-                fallback: "Remove All Downloads?",
-                arFallback: "إزالة كل التنزيلات؟",
-                language: language
-            ),
-            isPresented: $showRemoveAllConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "collection:downloadsScreen.removeAll",
-                    fallback: "Remove All Downloads",
-                    arFallback: "إزالة كل التنزيلات",
-                    language: language
-                ),
-                role: .destructive
-            ) {
-                _ = collectionStore.deleteReciterDownloads(reciterId: reciterId)
-                dismiss()
-            }
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.cancel",
-                    fallback: "Cancel",
-                    arFallback: "إلغاء",
-                    language: language
-                ),
-                role: .cancel
-            ) {}
-        } message: {
-            Text(
-                CollectionCategoryKind.tWith(
-                    engine,
-                    "collection:downloadsScreen.removeReciterConfirm",
-                    params: [TranslationParam(key: "reciter", value: reciterDisplayName)],
-                    fallback: "This deletes every downloaded surah by {{reciter}} from this device. You can download them again later.",
-                    arFallback: "سيؤدي هذا إلى حذف جميع السور المنزّلة للقارئ {{reciter}} من هذا الجهاز. يمكنك تنزيلها مرة أخرى لاحقًا.",
-                    language: language
-                )
-            )
-        }
-        .confirmationDialog(
-            CollectionCategoryKind.t(
-                engine,
-                "sheets:downloadOptions.removeTitle",
-                fallback: "Remove Download",
-                arFallback: "حذف التنزيل",
-                language: language
-            ),
-            isPresented: Binding(
-                get: { pendingRemoveDownload != nil },
-                set: { if !$0 { pendingRemoveDownload = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.remove",
-                    fallback: "Remove",
-                    arFallback: "إزالة",
-                    language: language
-                ),
-                role: .destructive
-            ) {
-                if let dl = pendingRemoveDownload {
-                    _ = collectionStore.deleteDownloadedSurah(
-                        reciterId: dl.reciterId,
-                        rewayatId: dl.rewayatId,
-                        surahNumber: dl.surahNumber
-                    )
-                }
-                pendingRemoveDownload = nil
-                if sortedDownloads.isEmpty {
-                    dismiss()
-                }
-            }
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "common:actions.cancel",
-                    fallback: "Cancel",
-                    arFallback: "إلغاء",
-                    language: language
-                ),
-                role: .cancel
-            ) { pendingRemoveDownload = nil }
-        } message: {
-            Text(
-                CollectionCategoryKind.t(
-                    engine,
-                    "sheets:downloadOptions.removeMessage",
-                    fallback: "Are you sure you want to remove this download?",
-                    arFallback: "هل أنت متأكد من حذف هذا التنزيل؟",
-                    language: language
-                )
-            )
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reciter_downloads_detail_screen_\(reciterId)")
+    }
+
+    /// `ReciterDownloadsHeader.tsx`: 80x80 r6 tappable portrait + title + subtitle.
+    private func identityHeader(downloadCount: Int) -> some View {
+        VStack(spacing: 0) {
+            if let reciter {
+                NavigationLink {
+                    ReciterDetailView(
+                        reciter: reciter,
+                        engine: engine,
+                        player: player,
+                        collectionStore: collectionStore,
+                        downloadExecutor: downloadExecutor,
+                        onOpenSurahInMushaf: { surahId in
+                            onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
+                        }
+                    )
+                } label: {
+                    headerIdentityBlock
+                }
+                .buttonStyle(.plain)
+            } else {
+                headerIdentityBlock
+            }
+
+            Text(
+                collectionDownloadedSurahsLabel(
+                    count: downloadCount,
+                    engine: engine,
+                    language: language
+                )
+            )
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                .foregroundStyle(theme.text)
+                .padding(.bottom, BayaanScale.ms(8))
+        }
+        .padding(.top, BayaanScale.ms(16))
+        .padding(.bottom, BayaanScale.ms(10))
+        .padding(.horizontal, BayaanScale.ms(20))
+    }
+
+    /// Options / Play / Shuffle.
+    private func actionButtons(downloadCount: Int) -> some View {
+        let menu = headerOptionsModel(downloadCount: downloadCount)
+        return HStack(spacing: BayaanScale.ms(16)) {
+            OptionsMenuView(
+                model: menu,
+                trigger: .tap,
+                accessibilityLabel: CollectionCategoryKind.t(
+                    engine,
+                    "home:surahItem.moreOptions",
+                    fallback: "More options",
+                    arFallback: "خيارات إضافية",
+                    language: language
+                ),
+                accessibilityIdentifier: "reciter_downloads_detail_options",
+                onPhoneFallback: phoneOptions(menu)
+            ) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: BayaanScale.ms(18), weight: .semibold))
+                    .foregroundStyle(theme.text)
+                    .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
+                    .background(
+                        theme.textSecondary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+            }
+            .modifier(
+                DownloadRemovalDialog(
+                    target: .reciter(id: reciterId),
+                    prompt: removal,
+                    engine: engine,
+                    reciterName: reciterDisplayName
+                ) {
+                    _ = collectionStore.deleteReciterDownloads(reciterId: reciterId)
+                    dismiss()
+                }
+            )
+
+            Button {
+                let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: reciterId)
+                let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+                if !tracks.isEmpty {
+                    player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
+                }
+            } label: {
+                BayaanIconView(.play, size: BayaanScale.ms(16), color: theme.background)
+                    .padding(.leading, BayaanScale.ms(3))
+                    .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
+                    .background(
+                        theme.text,
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+            }
+            .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
+            .disabled(downloadCount == 0)
+            .opacity(downloadCount == 0 ? 0.4 : 1.0)
+            .accessibilityLabel(CollectionCategoryKind.t(
+                engine,
+                "collection:downloadsScreen.playAll",
+                fallback: "Play All",
+                arFallback: "تشغيل الكل",
+                language: language
+            ))
+            .accessibilityIdentifier("reciter_downloads_play_all")
+
+            Button {
+                let queue = collectionStore.buildDownloadsShuffleQueue(reciterId: reciterId)
+                let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+                if !tracks.isEmpty {
+                    player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
+                }
+            } label: {
+                BayaanIconView(.shuffle, size: BayaanScale.ms(20), color: theme.text)
+                    .frame(width: BayaanScale.ms(42), height: BayaanScale.ms(42))
+                    .background(
+                        theme.textSecondary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+            }
+            .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
+            .disabled(downloadCount == 0)
+            .opacity(downloadCount == 0 ? 0.4 : 1.0)
+            .accessibilityLabel(CollectionCategoryKind.t(
+                engine,
+                "common:actions.shuffle",
+                fallback: "Shuffle",
+                arFallback: "تشغيل عشوائي",
+                language: language
+            ))
+            .accessibilityIdentifier("reciter_downloads_shuffle")
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.top, BayaanScale.ms(4))
+        .padding(.bottom, BayaanScale.ms(12))
     }
 
     private var headerIdentityBlock: some View {
@@ -1147,26 +834,24 @@ public struct ReciterDownloadsDetailView: View {
         let surah = try? engine.surah(number: download.surahNumber)
         let surahName = language == .ar ? (surah?.nameArabic ?? "سورة \(download.surahNumber)") : (surah?.name ?? "Surah \(download.surahNumber)")
         let rewayat = reciter?.rewayat.first(where: { $0.id == download.rewayatId })
-        let rewayatLabel = rewayat.map { rw in
-            let rewName = collectionRewayahEntryDisplayName(
-                slug: rw.slug,
-                rawFallback: rw.displayName,
-                engine: engine,
-                language: language
-            )
-            let styleName = collectionRecitationStyleDisplayName(rw.rawStyle, engine: engine, language: language)
-            return "\(rewName) • \(styleName)"
+        let rewayatLabel = rewayat.map {
+            collectionRewayatRowLabel($0, engine: engine, language: language)
         }
         let fileURL = collectionStore.documentsDirectory.appendingPathComponent(
             URL(fileURLWithPath: download.localPath).lastPathComponent
         )
+        // The engine answers below; this read makes the row follow changes to Loved.
+        _ = collectionStore.lovedTracks
         let isLoved = collectionStore.isLovedRecitation(
             surahNumber: download.surahNumber,
             reciterId: download.reciterId,
             rewayatId: download.rewayatId.isEmpty ? nil : download.rewayatId
         )
-        let isCurrent = player.currentTrackSummary?.surah == download.surahNumber
-            && player.currentTrackSummary?.reciterId == download.reciterId
+        let isCurrent = DownloadRowPlayback.isCurrent(
+            download,
+            track: player.currentTrackSummary,
+            firstRewayatId: reciter?.rewayat.first?.id
+        )
 
         let playFromHere: () -> Void = {
             let queue = collectionStore.buildReciterDownloadsQueueFromTrack(
@@ -1176,7 +861,7 @@ public struct ReciterDownloadsDetailView: View {
             )
             let tracks = queue.map { collectionStore.audioTrack(for: $0) }
             if !tracks.isEmpty {
-                player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
+                player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
             }
         }
 
@@ -1268,7 +953,7 @@ public struct ReciterDownloadsDetailView: View {
                     systemImage: "trash",
                     isDestructive: true
                 ) {
-                    pendingRemoveDownload = download
+                    removal.request(.surah(downloadId: download.id))
                 },
             ]
         ).buildMenuModel()
@@ -1283,12 +968,27 @@ public struct ReciterDownloadsDetailView: View {
             rewayatLabel: rewayatLabel,
             isDownloaded: true,
             isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
             optionsMenuModel: menu,
-            onPhoneOptionsFallback: sheetCoordinator != nil
-                ? { sheetCoordinator?.present(.downloadOptions(model: menu)) }
-                : nil,
+            onPhoneOptionsFallback: phoneOptions(menu),
             accessibilityId: "reciter_download_row_\(download.surahNumber)",
             onPress: playFromHere
+        )
+        .modifier(
+            DownloadRemovalDialog(
+                target: .surah(downloadId: download.id),
+                prompt: removal,
+                engine: engine
+            ) {
+                _ = collectionStore.deleteDownloadedSurah(
+                    reciterId: download.reciterId,
+                    rewayatId: download.rewayatId,
+                    surahNumber: download.surahNumber
+                )
+                if sortedDownloads.isEmpty {
+                    dismiss()
+                }
+            }
         )
     }
 }

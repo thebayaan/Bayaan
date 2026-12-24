@@ -249,10 +249,7 @@ public struct AmbientMixerPanelContent: View {
     }
 
     private var activeSound: AmbientSoundTrack? {
-        if mixer.isMasterEnabled {
-            return mixer.activeTracks.first ?? mixer.preferredTrack
-        }
-        return mixer.preferredTrack
+        mixer.selectedTrack
     }
 
     /// Enforces strictly single active ambient sound matching `AmbientSoundsPanel.tsx:63-68`,
