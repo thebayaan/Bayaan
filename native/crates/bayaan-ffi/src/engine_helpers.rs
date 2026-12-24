@@ -398,7 +398,7 @@ pub(crate) fn build_home_feed(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(10)?
+        .list_recent_listening_cards(10)?
         .into_iter()
         .map(Into::into)
         .collect();
@@ -728,7 +728,7 @@ pub(crate) fn build_car_snapshot_document(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    let history = user_db.list_listening_history(50)?;
+    let history = user_db.list_recent_listening_cards(50)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
     let playlists = user_db.list_playlists()?;
@@ -819,7 +819,7 @@ pub(crate) fn build_car_snapshot(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(6)?
+        .list_recent_listening_cards(6)?
         .into_iter()
         .map(Into::into)
         .collect();
@@ -951,7 +951,7 @@ pub(crate) fn build_widget_bundle_snapshot(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    let history = user_db.list_listening_history(50)?;
+    let history = user_db.list_recent_listening_cards(50)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
     let playlists = user_db.list_playlists()?;
