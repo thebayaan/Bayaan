@@ -383,6 +383,10 @@ interface BayaanRepository {
 
     suspend fun getVerseTransliteration(verseKey: VerseKey): String
 
+    /** The transliteration with its underline and bold tags. */
+    suspend fun getVerseTransliterationMarkup(verseKey: VerseKey): String =
+        getVerseTransliteration(verseKey)
+
     suspend fun prefetchMushafNeighbors(
         script: MushafScript,
         rewayah: RewayahId,

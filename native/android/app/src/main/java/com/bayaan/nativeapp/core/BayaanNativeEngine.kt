@@ -248,6 +248,7 @@ interface BayaanNativeEngine : NativeUserDataStore {
     ): FfiReadingPageProjection?
     fun getVerseArabicText(rewayah: RewayahId, verseKey: VerseKey): String
     fun getVerseTransliteration(verseKey: VerseKey): String
+    fun getVerseTransliterationMarkup(verseKey: VerseKey): String
 
     fun prefetchMushafPages(pageNumber: Int, script: MushafScript, rewayah: RewayahId): List<Int>
     fun prefetchMushafNeighbors(script: MushafScript, rewayah: RewayahId, currentPage: Int): Int
