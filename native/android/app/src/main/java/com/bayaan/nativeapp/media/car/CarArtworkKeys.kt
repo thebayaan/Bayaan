@@ -24,6 +24,9 @@ sealed class ArtworkKey {
     data class Asset(val encoded: String) : ArtworkKey()
     data class Tile(val encoded: String) : ArtworkKey()
 
+    /** A reciter portrait shipped with the app, found by [slug] in [CarReciterImages]. */
+    data class Reciter(val slug: String) : ArtworkKey()
+
     /** [name] is strictly one of [CarArtworkKeys.ICON_NAMES]; [hex] (RRGGBB) only for `"playlist"`. */
     data class Icon(
         val name: String,
@@ -63,6 +66,7 @@ object CarArtworkKeys {
 
     private val payloadPattern = Regex("^[A-Za-z0-9_-]{1,2048}$")
     private val surahKeyPattern = Regex("^surah-([0-9]{1,3})(-light)?$")
+    private val reciterKeyPattern = Regex("^reciter-(?=.{1,128}$)([a-z0-9]+(?:-[a-z0-9]+)*)$")
     private val drawableNamePattern = Regex("^[A-Za-z0-9_]{1,128}$")
     private val iconKeyPattern = Regex(
         "^icon-(loved|playlists|downloads|uploads|reciters|random|playlist)(?:-(light)|-([0-9A-Fa-f]{6}))?$",
@@ -110,6 +114,9 @@ object CarArtworkKeys {
             ?: return "icon-$name"
         return "icon-$name-${color.uppercase(Locale.US)}"
     }
+
+    /** Content key for a bundled reciter portrait (`"reciter-{slug}"`), or `null` for a malformed slug. */
+    fun reciterKey(slug: String): String? = "reciter-$slug".takeIf(reciterKeyPattern::matches)
 
     /** Builds the validated content-provider key for a Rust [FfiCarArtwork]. */
     fun keyFor(artwork: FfiCarArtwork, isLight: Boolean = false): String? {
@@ -170,6 +177,10 @@ object CarArtworkKeys {
             if (id !in 1..114 || digits != id.toString()) return null
             val isLight = m.groupValues[2].isNotEmpty()
             return ArtworkKey.Surah(surahId = id, isLight = isLight)
+        }
+
+        reciterKeyPattern.matchEntire(key)?.let { m ->
+            return ArtworkKey.Reciter(slug = m.groupValues[1])
         }
 
         val dash = key.indexOf('-')

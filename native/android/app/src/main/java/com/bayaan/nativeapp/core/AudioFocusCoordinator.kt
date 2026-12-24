@@ -146,7 +146,7 @@ internal fun resolveAndroidAudioSessionMode(
 
 /**
  * Returns `true` when [transition] actively requires Android OS audio focus (playing, buffering,
- * loading, Mushaf unpaused playback, word clip, ambient playback, or mic capture).
+ * loading, Mushaf unpaused playback, word clip, an ambient sound that starts, or mic capture).
  *
  * Used to re-acquire `AUDIOFOCUS_GAIN` after a permanent `AUDIOFOCUS_LOSS` when playback later
  * resumes or starts even though Rust's `sessionMode` remained `PLAYBACK` (`R1-MAJOR-1`).
@@ -216,10 +216,9 @@ internal fun transitionNeedsActiveAudioFocus(transition: FfiUnifiedAudioTransiti
     ) {
         return true
     }
-    if (transition.activeChannel == FfiAudioChannel.WORD && transition.wordState != null) {
-        return true
-    }
-    return transition.ambientMixer.tracks.any { it.playing }
+    // Ambient sound starts through a SetAmbientTrack effect or with the recitation's own effects. Rust
+    // counts it as playing while it only waits for a paused recitation, which needs no focus.
+    return transition.activeChannel == FfiAudioChannel.WORD && transition.wordState != null
 }
 
 /**
