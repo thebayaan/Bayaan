@@ -823,6 +823,30 @@ public enum TabletSearchScope: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// What the All scope lists beside and under the top result, which is not listed again
+/// (RN `topSurahs` and `shelfReciters`).
+struct TabletAllScopeRows {
+    let surahs: [SurahMeta]
+    let reciters: [CatalogReciter]
+    /// Whether "See all" holds more than is listed here.
+    let hasMoreSurahs: Bool
+    let hasMoreReciters: Bool
+
+    init(top: UnifiedCatalogHitModel?, surahHits: [SurahMeta], reciterHits: [CatalogReciter]) {
+        var topSurahId: UInt16?
+        var topReciterId: String?
+        switch top {
+        case let .surah(surahId, _): topSurahId = surahId
+        case let .reciter(reciterId, _): topReciterId = reciterId
+        case nil: break
+        }
+        surahs = Array(surahHits.filter { $0.id != topSurahId }.prefix(4))
+        reciters = Array(reciterHits.filter { $0.id != topReciterId }.prefix(12))
+        hasMoreSurahs = surahHits.count > surahs.count
+        hasMoreReciters = reciterHits.count > reciters.count
+    }
+}
+
 /// Exact 1:1 port of `TabletSearchResults.tsx` for iPad layouts (bypassed when rendering root outcomes).
 public struct TabletSearchResultsView: View {
     @Environment(\.bayaanTheme) private var theme
@@ -990,18 +1014,20 @@ public struct TabletSearchResultsView: View {
 
     @ViewBuilder
     private func allScopeBody(twoColumn: Bool) -> some View {
-        // Top Result + Top 4 Surahs
+        let rows = TabletAllScopeRows(top: catalogHits.first, surahHits: surahHits, reciterHits: reciterHits)
+
+        // Top Result + the next 4 Surahs
         if let firstHit = catalogHits.first {
-            if twoColumn && !surahHits.isEmpty {
+            if twoColumn && !rows.surahs.isEmpty {
                 HStack(alignment: .top, spacing: BayaanScale.ms(20)) {
                     topResultCard(for: firstHit)
                         .frame(maxWidth: 340)
                     VStack(alignment: .leading, spacing: 0) {
                         sectionHeaderRow(
                             language == .ar ? "السور" : "Surahs",
-                            moreScope: surahHits.count > 4 ? .surahs : nil
+                            moreScope: rows.hasMoreSurahs ? .surahs : nil
                         )
-                        ForEach(Array(surahHits.prefix(4))) { surah in
+                        ForEach(rows.surahs) { surah in
                             tabletSurahRow(surah)
                         }
                     }
@@ -1012,13 +1038,13 @@ public struct TabletSearchResultsView: View {
                 VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
                     topResultCard(for: firstHit)
                         .padding(.horizontal, BayaanScale.ms(24))
-                    if !surahHits.isEmpty {
+                    if !rows.surahs.isEmpty {
                         sectionHeaderRow(
                             language == .ar ? "السور" : "Surahs",
-                            moreScope: surahHits.count > 4 ? .surahs : nil
+                            moreScope: rows.hasMoreSurahs ? .surahs : nil
                         )
                         .padding(.horizontal, BayaanScale.ms(24))
-                        ForEach(Array(surahHits.prefix(4))) { surah in
+                        ForEach(rows.surahs) { surah in
                             tabletSurahRow(surah)
                         }
                     }
@@ -1026,28 +1052,28 @@ public struct TabletSearchResultsView: View {
             }
         }
 
+        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` switches to `.ayahs` scope)
+        if hasAyahs {
+            ayahsListBody(maxItems: 4, isAllScopePreview: true)
+        }
+
         // Reciters horizontal shelf (up to 12 tiles @ms(104))
-        if !reciterHits.isEmpty {
+        if !rows.reciters.isEmpty {
             VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                 sectionHeaderRow(
                     language == .ar ? "القراء" : "Reciters",
-                    moreScope: reciterHits.count > 12 ? .reciters : nil
+                    moreScope: rows.hasMoreReciters ? .reciters : nil
                 )
                 .padding(.horizontal, BayaanScale.ms(24))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: BayaanScale.ms(14)) {
-                        ForEach(Array(reciterHits.prefix(12))) { reciter in
+                        ForEach(rows.reciters) { reciter in
                             tabletReciterTile(reciter)
                         }
                     }
                     .padding(.horizontal, BayaanScale.ms(24))
                 }
             }
-        }
-
-        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` switches to `.ayahs` scope)
-        if hasAyahs {
-            ayahsListBody(maxItems: 4, isAllScopePreview: true)
         }
     }
 

@@ -338,6 +338,38 @@ final class ParitySearchTests: XCTestCase {
         XCTAssertEqual(quraysh([2, 3], units: units[106] ?? []), "Quraysh 106:4 · Warsh")
     }
 
+    // MARK: iPad All scope
+
+    func testSearchAllScopeListsTheTopResultOnce() throws {
+        let engine = try openEngine()
+        let surahs = try ([2, 9] as [UInt16]).map { try engine.surah(number: $0) }
+        let reciters = ["a", "b"].map { CatalogReciter(id: $0, name: $0, slug: $0, rewayat: []) }
+        func rows(_ top: UnifiedCatalogHitModel?, _ surahHits: [SurahMeta]) -> TabletAllScopeRows {
+            TabletAllScopeRows(top: top, surahHits: surahHits, reciterHits: reciters)
+        }
+
+        let surahOnTop = rows(.surah(surahId: 2, score: 0), surahs)
+        XCTAssertEqual(surahOnTop.surahs.map(\.id), [9])
+        XCTAssertEqual(surahOnTop.reciters.map(\.id), ["a", "b"])
+        XCTAssertTrue(surahOnTop.hasMoreSurahs)
+        XCTAssertFalse(surahOnTop.hasMoreReciters)
+
+        XCTAssertTrue(rows(.surah(surahId: 2, score: 0), [surahs[0]]).surahs.isEmpty)
+
+        let reciterOnTop = rows(.reciter(reciterId: "a", score: 0), surahs)
+        XCTAssertEqual(reciterOnTop.reciters.map(\.id), ["b"])
+        XCTAssertEqual(reciterOnTop.surahs.map(\.id), [2, 9])
+        XCTAssertFalse(reciterOnTop.hasMoreSurahs)
+    }
+
+    func testSearchAllScopeListsFourSurahsAfterTheTopResult() throws {
+        let engine = try openEngine()
+        let surahs = try ([1, 2, 3, 4, 5, 6] as [UInt16]).map { try engine.surah(number: $0) }
+        let rows = TabletAllScopeRows(top: .surah(surahId: 1, score: 0), surahHits: surahs, reciterHits: [])
+        XCTAssertEqual(rows.surahs.map(\.id), [2, 3, 4, 5])
+        XCTAssertTrue(rows.hasMoreSurahs)
+    }
+
     // MARK: iPad surah result options
 
     @MainActor
