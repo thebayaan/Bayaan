@@ -145,8 +145,8 @@ public struct PlayerOptionsPayload {
             )
         }
 
-        // 3. Add to Loved / Remove from Loved
-        if !(reciterId ?? "").isEmpty && surah != nil || track != nil {
+        // 3. Add to Loved / Remove from Loved. Loving needs a reciter and a surah.
+        if surah != nil, !(reciterId ?? "").isEmpty {
             primaryEntries.append(
                 OptionsMenuEntry(
                     id: "love",
