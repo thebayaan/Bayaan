@@ -524,6 +524,20 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(arabic.artworkUrl, english.artworkUrl)
     }
 
+    @MainActor
+    func testPlaylistRowSubtitleNamesThePlaylist() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        engine.setLanguage(.en)
+        let english = playlistRowSubtitle(count: 5, engine: engine, language: .en)
+        XCTAssertTrue(english.hasPrefix("Playlist • "), english)
+        XCTAssertFalse(english.contains("{{"), english)
+
+        engine.setLanguage(.ar)
+        let arabic = playlistRowSubtitle(count: 5, engine: engine, language: .ar)
+        XCTAssertTrue(arabic.hasPrefix("قائمة تشغيل • "), arabic)
+    }
+
     // MARK: - Playing row and downloads
 
     @MainActor

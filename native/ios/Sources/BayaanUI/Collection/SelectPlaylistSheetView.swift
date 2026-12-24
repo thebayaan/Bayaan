@@ -253,7 +253,7 @@ public struct SelectPlaylistSheetView: View {
                                         Text(playlist.name)
                                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                                             .foregroundStyle(theme.text)
-                                        Text(collectionSurahCountLabel(count: playlist.items.count, engine: engine))
+                                        Text(playlistRowSubtitle(count: playlist.items.count, engine: engine, language: language))
                                             .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                                             .foregroundStyle(theme.textSecondary)
                                     }
