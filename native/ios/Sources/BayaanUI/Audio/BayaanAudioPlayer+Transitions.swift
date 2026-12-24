@@ -339,6 +339,8 @@ extension BayaanAudioPlayer {
             if holdsOtherSource(than: source) { return nil }
 
         case let .seekToMs(source, _):
+            // The target of the 15-second buttons is stale once anything else seeks.
+            pendingSeekTargetMs = nil
             if holdsOtherSource(than: source) { return nil }
 
         case let .setPlaybackRate(source, _):
@@ -571,8 +573,12 @@ extension BayaanAudioPlayer {
         // issued an explicit ambient stop/pause/set/mic effect on this transition.
         if !sawExplicitAmbientEffect && !transition.micActive {
             let nowPrimaryPlaying = isPrimaryPlayingState(transition)
-            let primaryEnded = transition.playbackState.status == .ended
-            let primaryPaused = transition.playbackState.status == .paused
+            let status = AudioPlaybackDecisions.ambientPrimaryStatus(
+                channel: transition.activeChannel,
+                status: transition.playbackState.status
+            )
+            let primaryEnded = status == .ended
+            let primaryPaused = status == .paused
                 || (transition.activeChannel == .mushaf && transition.mushafState.active && transition.mushafState.paused)
                 || (transition.activeChannel == .idle && previousPrimaryPlaying)
             if primaryEnded {
@@ -592,9 +598,11 @@ extension BayaanAudioPlayer {
         if transition.activeChannel == .mushaf && transition.mushafState.active {
             return !transition.mushafState.paused
         }
-        return transition.playbackState.status == .playing
-            || transition.playbackState.status == .buffering
-            || transition.playbackState.status == .loading
+        let status = AudioPlaybackDecisions.ambientPrimaryStatus(
+            channel: transition.activeChannel,
+            status: transition.playbackState.status
+        )
+        return status == .playing || status == .buffering || status == .loading
     }
 
     private func executeMushafPlayerEffect(

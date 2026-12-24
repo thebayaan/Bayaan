@@ -159,7 +159,10 @@ public enum BayaanAudioURLResolver {
         documentsDirectory: URL = defaultDocumentsDirectory(),
         bundledDataRoots: [URL] = defaultBundledDataRoots()
     ) -> URL? {
-        let hasVersionedRemoteOverride = track.url.contains("?v=") || track.url.contains("&v=")
+        let address = track.url.hasPrefix("http")
+            ? currentVersion(of: track.url, catalogue: catalogueStream())
+            : track.url
+        let hasVersionedRemoteOverride = address.contains("?v=") || address.contains("&v=")
 
         // 1. Explicit localPath (uploads or pre-resolved local downloads)
         if let localPath = track.localPath, !localPath.isEmpty, !hasVersionedRemoteOverride,
@@ -200,18 +203,25 @@ public enum BayaanAudioURLResolver {
         if let upload = resolveUploadedRecitationURL(localPath: track.url, documentsDirectory: documentsDirectory) {
             return upload
         }
-        let own = track.url.hasPrefix("/") ? URL(fileURLWithPath: track.url) : URL(string: track.url)
+        let own = address.hasPrefix("/") ? URL(fileURLWithPath: address) : URL(string: address)
         let isGone = own.map {
             $0.scheme == nil || ($0.isFileURL && !FileManager.default.fileExists(atPath: $0.path))
         } ?? true
         return isGone ? catalogueStream() ?? own : own
     }
 
-    /// The catalogue stream of a track whose own address is a file, for when that file is gone.
+    /// A saved queue keeps the address it was built with, and the file behind it can have been replaced
+    /// since, which only shows as a new `?v=` (`trackUrl.ts`). Another path is another recording.
+    private static func currentVersion(of saved: String, catalogue: URL?) -> String {
+        func file(_ address: String) -> Substring { address.prefix { $0 != "?" } }
+        guard let current = catalogue?.absoluteString, file(current) == file(saved) else { return saved }
+        return current
+    }
+
+    /// The address the catalogue gives a Quran track now.
     public static func catalogueStreamURL(for track: AudioTrack, engine: any BayaanEngineProtocol) -> URL? {
         guard track.source == .main,
               !track.id.hasPrefix("upload-"),
-              !track.url.hasPrefix("http"),
               let surah = track.surah,
               let reciterId = track.reciterId, !reciterId.isEmpty,
               let reciter = try? engine.reciter(id: reciterId),

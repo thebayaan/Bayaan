@@ -19,6 +19,26 @@ private final class ListeningQueueBackend: AudioExecutionBackend {
 
     func currentPositionMs() -> UInt64 { simulatedPositionMs }
 
+    var rates: [Float] {
+        recordedEffects.compactMap { effect in
+            switch effect {
+            case let .loadAndPlay(_, _, _, rate), let .loadPaused(_, _, _, rate): rate
+            case let .setPlaybackRate(_, rate): rate
+            default: nil
+            }
+        }
+    }
+
+    func interrupts(_ source: BayaanCoreModels.AudioSourceKind) -> Bool {
+        recordedEffects.contains { effect in
+            switch effect {
+            case let .stop(stopped): stopped == source
+            case let .pause(paused): paused == source
+            default: false
+            }
+        }
+    }
+
     var loads: [(trackId: String, startPositionMs: UInt64, playing: Bool)] {
         recordedEffects.compactMap { effect in
             switch effect {
@@ -39,6 +59,10 @@ final class ListeningAudioQueueTests: XCTestCase {
     [{"id": "rec", "name": "Reciter", "name_arabic": "قارئ", "slug": "rec", "rewayat": [
         {"id": "rw-hafs", "name": "Hafs A'n Assem", "style": "Murattal",
          "server": "https://server7.mp3quran.net/rec", "surah_list": [1, 2, 18, 36], "surah_total": 4}
+    ]},
+    {"id": "partial", "name": "Partial", "name_arabic": "قارئ", "slug": "partial", "rewayat": [
+        {"id": "rw-partial", "name": "Hafs A'n Assem", "style": "Murattal",
+         "server": "https://server7.mp3quran.net/partial", "surah_list": [1, 112], "surah_total": 2}
     ]}]
     """
 
@@ -276,6 +300,297 @@ final class ListeningAudioQueueTests: XCTestCase {
         player.flushListeningProgress(synchronous: true)
 
         XCTAssertTrue(try history(engine).isEmpty)
+    }
+
+    // MARK: - Reciter choice
+
+    @MainActor
+    func testADefaultReciterWithoutTheSurahGivesWayToTheNext() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "partial"))
+        let (player, _) = try makePlayer(engine: engine)
+
+        XCTAssertEqual(player.resolvePreferredReciter(forSurah: 112, preferTimestamps: true).reciterId, "partial")
+        XCTAssertEqual(
+            player.resolvePreferredReciter(forSurah: 36, preferTimestamps: true).reciterId,
+            BayaanAudioPlayer.defaultReciterId
+        )
+        let asked = player.resolvePreferredReciter(explicitReciterId: "partial", forSurah: 36)
+        XCTAssertEqual(asked.reciterId, "partial")
+    }
+
+    // MARK: - Seeking
+
+    @MainActor
+    func testA15SecondTapStartsFromTheClockOnceTheLastSeekIsOver() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, backend) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [track("t1")], startPositionMs: 60_000)
+        backend.simulatedPositionMs = 60_000
+
+        player.skipForward15()
+        player.skipForward15()
+        XCTAssertEqual(player.playbackState.positionMs, 90_000, "Taps in flight add up")
+
+        // A drag of the slider.
+        player.dispatch(.seekTo(positionMs: 300_000))
+        backend.simulatedPositionMs = 300_000
+        player.skipForward15()
+        XCTAssertEqual(player.playbackState.positionMs, 315_000)
+
+        // The seek lands and the audio goes on.
+        backend.simulatedPositionMs = 315_100
+        player.audioBackendDidUpdatePosition(ms: 315_100, durationMs: nil)
+        backend.simulatedPositionMs = 317_500
+        player.audioBackendDidUpdatePosition(ms: 317_500, durationMs: nil)
+        player.skipBackward15()
+        XCTAssertEqual(player.playbackState.positionMs, 302_500)
+    }
+
+    // MARK: - Loved
+
+    @MainActor
+    func testAnUnloveElsewhereEmptiesThePlayersHeart() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, _) = try makePlayer(engine: engine)
+        let queue = [track("t1"), track("t2", surah: 36)]
+        player.loadQueue(source: .main, tracks: queue)
+        player.toggleLoveCurrentTrack()
+        player.jumpToQueueIndex(1)
+
+        _ = try engine.toggleLovedRecitation(
+            surahNumber: 2, reciterId: "rec", rewayatId: "rw-hafs", userRecitationId: nil, nowMs: 2
+        )
+        player.refreshLovedTracksFromEngine()
+
+        XCTAssertFalse(player.isTrackLoved(queue[0]))
+        XCTAssertFalse(player.isTrackLoved("t1"))
+    }
+
+    // MARK: - Speed and repeat
+
+    @MainActor
+    func testTheFirstSurahAddedToAnEmptyPlayerTakesTheSavedSpeedAndRepeat() throws {
+        for addsNext in [false, true] {
+            let engine = try UniFfiBayaanEngine.inMemory()
+            let (player, backend) = try makePlayer(engine: engine)
+            player.setPlaybackRate(1.5)
+            player.dispatch(.setRepeatMode(mode: .all))
+            backend.recordedEffects.removeAll()
+
+            if addsNext {
+                player.playNext(track("t1"))
+            } else {
+                player.addToQueue([track("t1")])
+            }
+
+            XCTAssertEqual(player.currentPlaybackRate, 1.5)
+            XCTAssertEqual(player.currentRepeatMode, .all)
+            XCTAssertEqual(backend.rates.last, 1.5)
+        }
+    }
+
+    @MainActor
+    func testASpeedChosenWhileAdhkarPlaysSurvivesARelaunch() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (player, _) = try makePlayer(engine: engine, defaults: defaults)
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.setPlaybackRate(1.5)
+        try startDhikr(player)
+        player.setPlaybackRate(1.0)
+
+        let fresh = try UniFfiBayaanEngine.inMemory()
+        let (relaunched, _) = try makePlayer(engine: fresh, defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.currentPlaybackRate, 1.0)
+        XCTAssertEqual(try fresh.getAppSettings().playbackSpeed, 1.0)
+    }
+
+    // MARK: - Clear Cache
+
+    @MainActor
+    func testClearCacheEmptiesThePlayingQuranPlayer() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (player, backend) = try makePlayer(engine: engine, defaults: defaults)
+        player.loadQueue(source: .main, tracks: [track("t1"), track("t2")])
+        player.setPlaybackRate(1.5)
+        player.dispatch(.setRepeatMode(mode: .one))
+
+        player.resetPlayerCacheState()
+
+        XCTAssertNil(player.mainPlayerTrack)
+        XCTAssertNil(player.currentTrackSummary)
+        XCTAssertTrue(player.queueTracks.isEmpty)
+        XCTAssertEqual(player.currentPlaybackStatus, .idle)
+        XCTAssertEqual(player.currentRepeatMode, .off)
+        XCTAssertEqual(player.currentPlaybackRate, 1.0)
+        XCTAssertNil(defaults.data(forKey: "test.listeningAudioQueue"))
+
+        backend.recordedEffects.removeAll()
+        player.loadQueue(source: .main, tracks: [track("t3"), track("t4")])
+        XCTAssertEqual(player.currentRepeatMode, .off)
+        XCTAssertEqual(player.playbackState.repeatMode, .off)
+        XCTAssertEqual(player.currentPlaybackRate, 1.0)
+        XCTAssertEqual(backend.rates.last, 1.0)
+        player.audioBackendDidFinishCurrentItem()
+        XCTAssertEqual(player.currentTrackSummary?.id, "t4")
+    }
+
+    @MainActor
+    func testClearCacheLeavesAdhkarPlaying() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (player, backend) = try makePlayer(engine: engine, defaults: defaults)
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.dispatch(.setRepeatMode(mode: .one))
+        try startDhikr(player)
+        player.audioBackendDidBecomeReady(durationMs: 10_000)
+        backend.simulatedPositionMs = 4_000
+        player.audioBackendDidUpdatePosition(ms: 4_000, durationMs: nil)
+        let session = player.adhkarSession
+        let status = player.playbackState.status
+        backend.recordedEffects.removeAll()
+
+        player.resetPlayerCacheState()
+
+        XCTAssertEqual(player.activeChannel, .adhkar)
+        XCTAssertEqual(player.playbackState.status, status)
+        XCTAssertEqual(player.playbackState.positionMs, 4_000)
+        XCTAssertEqual(player.effectiveDurationMs, 10_000)
+        XCTAssertNotNil(session)
+        XCTAssertEqual(player.adhkarSession, session)
+        XCTAssertFalse(backend.interrupts(.adhkar))
+        XCTAssertNil(player.mainPlayerTrack)
+        XCTAssertNil(defaults.data(forKey: "test.listeningAudioQueue"))
+
+        player.loadQueue(source: .main, tracks: [track("t2")])
+        XCTAssertEqual(player.playbackState.repeatMode, .off)
+    }
+
+    @MainActor
+    func testClearCacheLeavesTheReaderPlaying() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let (player, backend) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.setPlaybackRate(1.5)
+        player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1), surahName: "Al-Baqarah", reciterId: "rec")
+        let reader = player.mushafState
+        XCTAssertTrue(reader.active)
+        backend.recordedEffects.removeAll()
+
+        player.resetPlayerCacheState()
+
+        XCTAssertEqual(player.activeChannel, .mushaf)
+        XCTAssertEqual(player.mushafState, reader)
+        XCTAssertFalse(backend.interrupts(.mushaf))
+        XCTAssertNil(player.mainPlayerTrack)
+        XCTAssertEqual(try engine.getAppSettings().playbackSpeed, 1.0)
+    }
+
+    // MARK: - Finished recitations
+
+    @MainActor
+    func testASurahHeardToItsEndIsSavedAsCompleteAndStartsOver() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, backend) = try makePlayer(engine: engine)
+        let surah = track("rec-rw-hafs-2")
+        player.loadQueue(source: .main, tracks: [surah])
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+        backend.simulatedPositionMs = 600_000
+
+        player.audioBackendDidFinishCurrentItem()
+        player.flushListeningProgress(synchronous: true)
+
+        XCTAssertEqual(try history(engine).map(\.positionMs), [600_000])
+        XCTAssertEqual(try history(engine).map(\.durationMs), [600_000])
+        XCTAssertEqual(player.savedPositionMs(for: surah), 0)
+
+        let (relaunched, later) = try makePlayer(engine: engine)
+        XCTAssertEqual(relaunched.savedPositionMs(for: surah), 0)
+        relaunched.loadQueue(source: .main, tracks: [surah], allowAutoResume: true)
+        XCTAssertEqual(later.loads.last?.startPositionMs, 0)
+    }
+
+    @MainActor
+    func testTheFullLengthOnACardIsNoPlaceToResume() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let surah = track("rec-rw-hafs-2")
+        for (saved, started) in [(UInt64(15_000), UInt64(0)), (6_000, 6_000)] {
+            try engine.recordListeningHistory(
+                ListeningHistoryRecord(
+                    id: "rec-rw-hafs-2",
+                    reciterId: "rec",
+                    rewayatId: "rw-hafs",
+                    surahNumber: 2,
+                    positionMs: saved,
+                    durationMs: 15_000,
+                    updatedAtMs: Int64(saved)
+                ),
+                incrementPlays: false
+            )
+            let (player, backend) = try makePlayer(engine: engine)
+            player.loadQueue(source: .main, tracks: [surah], startPositionMs: saved)
+            XCTAssertEqual(backend.loads.last?.startPositionMs, started)
+            _ = try engine.clearListeningHistory()
+        }
+    }
+
+    // MARK: - Upload labels
+
+    @MainActor
+    func testAnUntaggedUploadIsLabelledInTheAppsLanguage() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        engine.setLanguage(.ar)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp3")
+        try Data([0]).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        let (player, _) = try makePlayer(engine: engine)
+        let upload = UserUploadRecord(
+            id: "plain",
+            localPath: file.path,
+            originalFilename: "plain.mp3",
+            rewayah: nil,
+            createdAtMs: 1,
+            updatedAtMs: 1
+        )
+
+        XCTAssertTrue(player.playUploadedRecitation(upload, reciterName: ""))
+
+        XCTAssertEqual(player.currentTrackSummary?.artist, "تلاواتي")
+        XCTAssertEqual(player.currentTrackSummary?.subtitle, "ملف مرفوع")
+    }
+
+    // MARK: - Ambient sound
+
+    @MainActor
+    func testTheAmbientSoundPausesAfterAFailedLoadAndStaysPausedUnderAdhkar() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, backend) = try makePlayer(engine: engine)
+        player.ambientMixer.toggleTrack(.rain)
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+        XCTAssertTrue(player.ambientMixer.isMasterEnabled)
+        XCTAssertFalse(player.ambientMixer.isPausedWithMain)
+
+        player.audioBackendDidEncounterError("offline")
+        XCTAssertEqual(player.currentPlaybackStatus, .error)
+        XCTAssertTrue(player.ambientMixer.isPausedWithMain)
+
+        player.loadQueue(source: .main, tracks: [track("t2")])
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+        XCTAssertFalse(player.ambientMixer.isPausedWithMain)
+
+        try startDhikr(player)
+        player.audioBackendDidBecomeReady(durationMs: 10_000)
+        backend.simulatedPositionMs = 4_000
+        player.audioBackendDidUpdatePosition(ms: 4_000, durationMs: nil)
+        XCTAssertEqual(player.activeChannel, .adhkar)
+        XCTAssertEqual(player.currentPlaybackStatus, .playing)
+        XCTAssertTrue(player.ambientMixer.isPausedWithMain)
     }
 
     // MARK: - Loved uploads

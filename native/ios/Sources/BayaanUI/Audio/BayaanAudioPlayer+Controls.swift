@@ -78,10 +78,18 @@ extension BayaanAudioPlayer {
         } else {
             clamped = UInt64(unclamped)
         }
+        dispatch(.seekTo(positionMs: clamped))
+        // Set after the seek, which forgets the target of any earlier one.
         pendingSeekTargetMs = clamped
         pendingSeekAtMs = nowMs
         pendingSeekTrackId = trackId
-        dispatch(.seekTo(positionMs: clamped))
+    }
+
+    /// The seek has landed, so the player's clock is right again (`seekBy.ts`).
+    func settlePendingSeek(atMs ms: UInt64) {
+        if let target = pendingSeekTargetMs, ms >= target, ms - target < 1_000 {
+            pendingSeekTargetMs = nil
+        }
     }
 
     public func skipForward15() {
@@ -94,8 +102,13 @@ extension BayaanAudioPlayer {
 
     public func refreshLovedTracksFromEngine() {
         persistedLovedSurahs = (try? engine.listFavoriteSurahs()) ?? []
-        if let current = playbackState.currentTrack {
-            syncLovedIDForTrack(current)
+        // Any track may have been loved or unloved elsewhere, so nothing remembered from before counts.
+        var loved: Set<String> = []
+        if let current = playbackState.currentTrack, isPersistedLoved(track: current) {
+            loved.insert(current.id)
+        }
+        if lovedTrackIDs != loved {
+            lovedTrackIDs = loved
         }
     }
 
