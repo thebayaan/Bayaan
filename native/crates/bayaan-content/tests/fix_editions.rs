@@ -133,3 +133,71 @@ fn tafseer_saved_before_the_completeness_column_stays_installed() {
     let engine = TafseerEngine::from_connection(conn).expect("engine");
     assert_state(&engine, "16", EditionInstallState::Installed);
 }
+
+// ── Tafseer inline spacing (c11-3, and-079#2) and newlines (c11-4) ──────────
+
+/// Returns each paragraph as the apps draw it: its span texts back to back.
+fn drawn_paragraphs(html: &str) -> Vec<String> {
+    let parsed = sanitize_tafseer_html(html);
+    let drawn: Vec<String> = parsed
+        .sections
+        .iter()
+        .map(|section| match section {
+            TafseerSectionNode::Heading { text, .. } => text.clone(),
+            TafseerSectionNode::Paragraph { spans } => {
+                assert!(spans.iter().all(|s| !s.text.trim().is_empty()));
+                spans.iter().map(|s| s.text.as_str()).collect()
+            }
+        })
+        .collect();
+    assert_eq!(parsed.plain_text, drawn.join("\n\n"));
+    drawn
+}
+
+#[test]
+fn tafseer_spans_keep_the_spaces_between_words() {
+    for (html, expected) in [
+        (
+            r#"<p>اللہ <span class="saw"> صلی اللہ علیہ وسلم </span> نے</p>"#,
+            "اللہ صلی اللہ علیہ وسلم نے",
+        ),
+        (r#"<p>A<span class="blue"> b:</span>c</p>"#, "A b:c"),
+        (r#"<p>A <span class="blue">b</span> c</p>"#, "A b c"),
+        (
+            r#"<p> <span class="blue"> x</span> <span class="red">y </span> </p>"#,
+            "x y",
+        ),
+        (r#"<p>a<span class="blue"> </span>b</p>"#, "a b"),
+        (r#"<p>a <span class="blue">b c </p>"#, "a b c"),
+        (
+            r#"<p>(<span class="reference">Bukhari 4474</span>).</p>"#,
+            "(Bukhari 4474).",
+        ),
+        // Inline tags and nested spans add no space; a line break does.
+        (
+            r#"<p>{<b>a</b>} (<span class="x"><span class="y">b</span></span>).<br/>c</p>"#,
+            "{a} (b). c",
+        ),
+    ] {
+        assert_eq!(drawn_paragraphs(html), [expected], "{html}");
+    }
+
+    let html = r#"<p><span class="blue">x</span> <span class="red">y</span></p>"#;
+    let TafseerSectionNode::Paragraph { spans } = &sanitize_tafseer_html(html).sections[0] else {
+        panic!("paragraph");
+    };
+    let kinds: Vec<TafseerSpanKind> = spans.iter().map(|s| s.kind).collect();
+    assert_eq!(kinds, [TafseerSpanKind::Narrator, TafseerSpanKind::Hadith]);
+}
+
+#[test]
+fn tafseer_without_block_tags_keeps_its_lines() {
+    assert_eq!(
+        drawn_paragraphs(
+            "Title\nLine  one - <span class=\"saw\">pbuh</span> - end \r\n\n<span>Line</span>\n two\n"
+        ),
+        ["Title\nLine one - pbuh - end\nLine\ntwo"]
+    );
+    // Next to block tags a newline is only source formatting.
+    assert_eq!(drawn_paragraphs("<p>a\r\n  b</p>\n<p>c</p>"), ["a b", "c"]);
+}

@@ -1256,14 +1256,10 @@ pub fn sanitize_tafseer_html(html: &str) -> SanitizedTafseer {
                 }
             }
             TafseerSectionNode::Paragraph { spans } => {
-                let joined: String = spans
-                    .iter()
-                    .map(|s| s.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let cleaned = collapse_ws(&joined);
-                if !cleaned.is_empty() {
-                    plain_lines.push(cleaned);
+                // Spans carry their own spacing, exactly as the apps draw them.
+                let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+                if !text.is_empty() {
+                    plain_lines.push(text);
                 }
             }
         }
@@ -1277,12 +1273,17 @@ pub fn sanitize_tafseer_html(html: &str) -> SanitizedTafseer {
 
 /// Parses sanitized tafseer HTML into structured headings & styled inline paragraphs
 /// matching `Bayaan/utils/tafseerHtmlParser.ts`.
+///
+/// Concatenating a paragraph's span texts gives its text: a space next to a span boundary stays
+/// in one of the two spans. HTML without block tags (Kurdish edition 804) is laid out with raw
+/// newlines, so those are kept as `\n`; next to block tags a newline is only source formatting.
 pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
     let trimmed = html.trim();
     if trimmed.is_empty() {
         return Vec::new();
     }
 
+    let keep_newlines = find_next_block_tag(trimmed).is_none();
     let mut nodes: Vec<TafseerSectionNode> = Vec::new();
     let mut cursor = 0usize;
 
@@ -1295,7 +1296,7 @@ pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
 
         // Any loose content before this block tag
         let before = &rest[..open_rel];
-        push_inline_paragraph(&mut nodes, before);
+        push_inline_paragraph(&mut nodes, before, keep_newlines);
 
         let after_open = &rest[content_start_rel..];
         if let Some(close_rel) = find_ignore_ascii_case(after_open, close_tag) {
@@ -1304,18 +1305,18 @@ pub fn parse_tafseer_sections(html: &str) -> Vec<TafseerSectionNode> {
                 "h1" => push_heading(&mut nodes, 1, inner),
                 "h2" => push_heading(&mut nodes, 2, inner),
                 "h3" => push_heading(&mut nodes, 3, inner),
-                _ => push_inline_paragraph(&mut nodes, inner),
+                _ => push_inline_paragraph(&mut nodes, inner, keep_newlines),
             }
             cursor += content_start_rel + close_rel + close_tag.len();
         } else {
             // Unclosed tag — treat remainder gracefully as plain content
-            push_inline_paragraph(&mut nodes, after_open);
+            push_inline_paragraph(&mut nodes, after_open, keep_newlines);
             cursor = trimmed.len();
         }
     }
 
     if cursor < trimmed.len() {
-        push_inline_paragraph(&mut nodes, &trimmed[cursor..]);
+        push_inline_paragraph(&mut nodes, &trimmed[cursor..], keep_newlines);
     }
 
     nodes
@@ -1371,15 +1372,23 @@ fn push_heading(nodes: &mut Vec<TafseerSectionNode>, level: u8, inner_html: &str
     }
 }
 
-fn push_inline_paragraph(nodes: &mut Vec<TafseerSectionNode>, html: &str) {
-    let spans = parse_inline_spans(html);
+fn push_inline_paragraph(nodes: &mut Vec<TafseerSectionNode>, html: &str, keep_newlines: bool) {
+    let spans = parse_inline_spans(html, keep_newlines);
     if !spans.is_empty() {
         nodes.push(TafseerSectionNode::Paragraph { spans });
     }
 }
 
-fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
+fn parse_inline_spans(html: &str, keep_newlines: bool) -> Vec<TafseerInlineSpan> {
     let mut spans: Vec<TafseerInlineSpan> = Vec::new();
+    let mut push = |kind: TafseerSpanKind, piece: &str| {
+        let text = decode_html_entities(&strip_all_tags(piece));
+        push_span(
+            &mut spans,
+            kind,
+            &collapse_ws_keep_edges(&text, keep_newlines),
+        );
+    };
     let mut cursor = 0usize;
 
     while cursor < html.len() {
@@ -1387,15 +1396,7 @@ fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
         let Some(span_rel) = find_ignore_ascii_case(rest, "<span") else {
             break;
         };
-
-        let before = &rest[..span_rel];
-        let before_clean = collapse_ws(&decode_html_entities(&strip_all_tags(before)));
-        if !before_clean.is_empty() {
-            spans.push(TafseerInlineSpan {
-                kind: TafseerSpanKind::Text,
-                text: before_clean,
-            });
-        }
+        push(TafseerSpanKind::Text, &rest[..span_rel]);
 
         let from_span = &rest[span_rel..];
         let Some(gt_rel) = from_span.find('>') else {
@@ -1403,42 +1404,52 @@ fn parse_inline_spans(html: &str) -> Vec<TafseerInlineSpan> {
             break;
         };
         let open_tag = &from_span[..gt_rel];
-        let class_name = extract_class_attr(open_tag).unwrap_or_default();
+        let kind = classify_span_class(&extract_class_attr(open_tag).unwrap_or_default());
         let after_open = &from_span[gt_rel + 1..];
 
         if let Some(close_rel) = find_ignore_ascii_case(after_open, "</span>") {
-            let inner = &after_open[..close_rel];
-            let content = collapse_ws(&decode_html_entities(&strip_all_tags(inner)));
-            if !content.is_empty() {
-                spans.push(TafseerInlineSpan {
-                    kind: classify_span_class(&class_name),
-                    text: content,
-                });
-            }
+            push(kind, &after_open[..close_rel]);
             cursor += span_rel + gt_rel + 1 + close_rel + "</span>".len();
         } else {
-            let content = collapse_ws(&decode_html_entities(&strip_all_tags(after_open)));
-            if !content.is_empty() {
-                spans.push(TafseerInlineSpan {
-                    kind: classify_span_class(&class_name),
-                    text: content,
-                });
-            }
+            push(kind, after_open);
             cursor = html.len();
         }
     }
 
     if cursor < html.len() {
-        let tail = collapse_ws(&decode_html_entities(&strip_all_tags(&html[cursor..])));
-        if !tail.is_empty() {
-            spans.push(TafseerInlineSpan {
-                kind: TafseerSpanKind::Text,
-                text: tail,
-            });
-        }
+        push(TafseerSpanKind::Text, &html[cursor..]);
     }
 
+    if let Some(last) = spans.last_mut() {
+        last.text.truncate(last.text.trim_end().len());
+    }
     spans
+}
+
+/// Appends a [`collapse_ws_keep_edges`] piece, keeping exactly one whitespace character between
+/// two words on either side of a span boundary and none at the start of the paragraph.
+fn push_span(spans: &mut Vec<TafseerInlineSpan>, kind: TafseerSpanKind, piece: &str) {
+    let body = piece.trim_start();
+    let leading = piece.chars().next().filter(|c| c.is_whitespace());
+    let mut text = piece;
+    match spans.last_mut() {
+        None => text = body,
+        Some(prev) if prev.text.ends_with([' ', '\n']) => {
+            if leading == Some('\n') {
+                prev.text.pop();
+                prev.text.push('\n');
+            }
+            text = body;
+        }
+        Some(prev) if body.is_empty() => prev.text.extend(leading),
+        Some(_) => {}
+    }
+    if !body.is_empty() {
+        spans.push(TafseerInlineSpan {
+            kind,
+            text: text.to_owned(),
+        });
+    }
 }
 
 fn classify_span_class(class_name: &str) -> TafseerSpanKind {
@@ -1507,27 +1518,56 @@ fn strip_script_and_style_blocks(html: &str) -> String {
     out
 }
 
+/// Tags that only style text: RN drops them without adding a space, so `(<b>x</b>)` stays tight.
+const INLINE_TAGS: [&str; 12] = [
+    "span", "b", "strong", "i", "em", "u", "a", "sup", "sub", "small", "font", "mark",
+];
+
+/// Removes every tag. A tag that is not in [`INLINE_TAGS`] (`<br>`, `<div>`) leaves a space.
 fn strip_all_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
-    let mut in_tag = false;
-    for ch in html.chars() {
-        match ch {
-            '<' => {
-                in_tag = true;
-                out.push(' ');
-            }
-            '>' => {
-                in_tag = false;
-            }
-            _ if !in_tag => out.push(ch),
-            _ => {}
+    let mut rest = html;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt + 1..];
+        let (tag, tail) = after.split_once('>').unwrap_or((after, ""));
+        let name = tag
+            .trim_start_matches('/')
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .next()
+            .unwrap_or_default();
+        if !INLINE_TAGS.iter().any(|t| t.eq_ignore_ascii_case(name)) {
+            out.push(' ');
         }
+        rest = tail;
     }
+    out.push_str(rest);
     out
 }
 
 fn collapse_ws(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Collapses each whitespace run to one space without trimming the ends. With `keep_newlines`, a
+/// run that contains a newline becomes one `\n` instead.
+fn collapse_ws_keep_edges(s: &str, keep_newlines: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut run: Option<char> = None;
+    for ch in s.chars() {
+        if ch.is_whitespace() {
+            if keep_newlines && ch == '\n' {
+                run = Some('\n');
+            } else {
+                run.get_or_insert(' ');
+            }
+        } else {
+            out.extend(run.take());
+            out.push(ch);
+        }
+    }
+    out.extend(run);
+    out
 }
 
 // ── Private Helpers ─────────────────────────────────────────────────────────
