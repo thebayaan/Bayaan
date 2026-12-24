@@ -1344,7 +1344,9 @@ impl DownloadCoordinator {
     ///   `Documents/recitation/`, `Documents/recitation/v1/`, `Documents/downloads/`, and
     ///   `Caches/downloads/` EXCEPT any `.part` currently owned by an active non-terminal download
     ///   in this coordinator
-    /// - Sweeps orphaned iOS `Caches/com.apple.nsurlsessiond/Downloads/*/CFNetworkDownload_*.tmp`
+    /// - Sweeps orphaned iOS `Caches/com.apple.nsurlsessiond/Downloads/*/CFNetworkDownload_*.tmp`,
+    ///   but only while no background transfer is unfinished: live and paused transfers keep their
+    ///   data in that folder under names that cannot be told apart from orphans
     /// - Never touches `<documents_dir>/bayaan_data/` or protected cache entries (`IR-AND-002`)
     /// - Emits all 6 `PROTECTED_CACHE_ENTRIES` so cache-clearing never touches live session/Sentry/Car/Android caches
     pub fn plan_orphan_sweep(
@@ -1369,14 +1371,19 @@ impl DownloadCoordinator {
         caches_dir: Option<&Path>,
         bundled_assets_dir: Option<&Path>,
     ) -> BayaanResult<OrphanSweepPlan> {
-        let active_parts: HashSet<String> = {
+        let (active_parts, session_in_use) = {
             let guard = self.lock()?;
-            guard
-                .tasks
-                .values()
-                .filter(|t| !t.status.state.is_terminal())
-                .map(|t| t.spec.part_path.clone())
-                .collect()
+            let mut parts: HashSet<String> = HashSet::new();
+            let mut session_in_use = false;
+            for t in guard.tasks.values() {
+                if t.status.state.is_terminal() {
+                    continue;
+                }
+                parts.insert(t.spec.part_path.clone());
+                // iOS sends QCF fonts through the foreground session, which does not use the folder.
+                session_in_use |= t.spec.kind != DownloadKind::QcfFont;
+            }
+            (parts, session_in_use)
         };
 
         let excluded_dirs = build_excluded_asset_dirs(documents_dir, bundled_assets_dir);
@@ -1415,7 +1422,8 @@ impl DownloadCoordinator {
         // 5. Optional caches_dir: iOS CFNetwork orphans + Android `caches_dir/downloads` `.part` staging (`IR-AND-002`).
         if let Some(cache_root) = caches_dir {
             let session_root = cache_root.join(IOS_URLSESSION_DOWNLOADS_SUBDIR);
-            if !is_path_in_excluded_dirs(&session_root, &excluded_dirs)
+            if !session_in_use
+                && !is_path_in_excluded_dirs(&session_root, &excluded_dirs)
                 && let Ok(bundle_dirs) = std::fs::read_dir(&session_root)
             {
                 for bundle_entry in bundle_dirs.flatten() {
