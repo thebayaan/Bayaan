@@ -366,6 +366,28 @@ final class ParityAdhkarTests: XCTestCase {
     }
 
     @MainActor
+    func testNamesOfAllahAreTintedInAPassage() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let text = "قُلْ هُوَ ٱللَّهُ أَحَدٌ"
+        let spans = engine.allahNameSpans(in: text)
+        XCTAssertFalse(spans.isEmpty)
+        let tinted = AdhkarQuranTextStyle.tinted(text, names: spans, color: .red)
+        XCTAssertEqual(String(tinted.characters), text)
+        let names = tinted.runs.filter { $0.foregroundColor != nil }
+            .map { String(tinted[$0.range].characters) }
+        XCTAssertEqual(names.count, 1)
+        XCTAssertTrue(names[0].unicodeScalars.contains("\u{0647}"))
+        XCTAssertFalse(names[0].contains(" "))
+
+        let settings = AdhkarLayoutSettingsStore()
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(setAllahNameHighlight: true, allahNameHighlightColor: .rose)
+        )
+        settings.refreshQuranStyle(engine: engine)
+        XCTAssertEqual(settings.quranStyle.allahNames, .rose)
+    }
+
+    @MainActor
     func testReaderClearsTheMiniPlayerOnlyWhereItCoversTheText() {
         let covered = AdhkarReaderMetrics.bottomSpace(isMiniPlayerVisible: true, miniPlayerCoversContent: true)
         XCTAssertEqual(covered, 108)

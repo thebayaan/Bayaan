@@ -204,6 +204,31 @@ impl BayaanEngine {
             }))
     }
 
+    /// Like [`Self::resolve_reciter_for_system_playlist`], with a featured reciter chosen by
+    /// `seed`: RN offers another one each time a playlist is opened
+    /// (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen, or
+    /// the reciter changes while the user is looking at it.
+    pub fn resolve_reciter_for_system_playlist_seeded(
+        &self,
+        playlist_id: String,
+        seed: i64,
+    ) -> Result<Option<FfiResolvedPlaylistReciter>, BayaanError> {
+        let Some(spec) = system_playlist_by_id(&playlist_id) else {
+            return Ok(None);
+        };
+        self.ensure_reciters()?;
+        let guard = read_lock(&self.reciters, "reciters")?;
+        let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
+            name: "reciters-fallback.json".to_owned(),
+        })?;
+        Ok(catalog
+            .resolve_reciter_for_playlist_seeded(spec.surah_ids, seed)
+            .map(|(reciter, rewayah)| FfiResolvedPlaylistReciter {
+                reciter: reciter.clone().into(),
+                rewayah: rewayah.clone().into(),
+            }))
+    }
+
     /// Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
     pub fn remap_merged_reciter_json(&self, json: String) -> String {
         remap_merged_reciter_json(&json)

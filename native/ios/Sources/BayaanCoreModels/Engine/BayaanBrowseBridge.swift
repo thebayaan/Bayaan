@@ -133,6 +133,10 @@ public protocol BayaanBrowseBridge: AnyObject, Sendable {
 
     func resolveReciterForSystemPlaylist(playlistId: String) throws -> ResolvedPlaylistReciterModel?
 
+    /// The same with a featured reciter picked by `seed`, another one each time a playlist is opened.
+    /// Keep one seed for as long as the screen is open.
+    func resolveReciterForSystemPlaylist(playlistId: String, seed: Int64) throws -> ResolvedPlaylistReciterModel?
+
     func remapMergedReciterJson(_ json: String) -> String
 
     func searchHistoryEntries(scope: String) throws -> [SearchHistoryEntryModel]

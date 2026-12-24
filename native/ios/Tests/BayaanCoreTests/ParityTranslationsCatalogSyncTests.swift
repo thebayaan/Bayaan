@@ -222,7 +222,7 @@ final class ParityTranslationsCatalogSyncTests: XCTestCase {
         XCTAssertEqual(server.requests.map(\.url), [killswitchUrl, killswitchUrl, killswitchUrl])
     }
 
-    func testKillswitchStillCoversAVersionPollWithoutAnApiKey() async throws {
+    func testVersionPollWithoutAnApiKeyAsksNoKillswitch() async throws {
         let server = Server()
         let clock = Clock()
         let service = makeService(
@@ -231,10 +231,10 @@ final class ParityTranslationsCatalogSyncTests: XCTestCase {
         )
         server.respond = { _ in CatalogSyncHTTPResponse(statusCode: 200, body: #"{"useBackendApi": false}"#) }
         let outcome = await service.syncNow()
-        XCTAssertFalse(outcome.backendEnabled)
+        XCTAssertTrue(outcome.backendEnabled, "Without a key there is no API to switch off")
         clock.advance(60_000)
         _ = await service.syncNow()
-        XCTAssertEqual(server.requests.map(\.url), [killswitchUrl])
+        XCTAssertEqual(server.requests.map(\.url), [versionUrl])
     }
 
     func testBlankAndUnexpandedSettingsCountAsOff() async throws {

@@ -1121,4 +1121,154 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertEqual(player.savedPositionMs(for: mainTrack(id: "other", rewayahId: "rw-other")), 0)
         XCTAssertEqual(player.savedPositionMs(for: mainTrack(id: "any", rewayahId: nil)), 90_000)
     }
+
+    // MARK: - Play from Here and failed timings
+
+    @MainActor
+    private func seeks(_ backend: ListeningAudioRecordingBackend) -> [UInt64] {
+        backend.recordedEffects.compactMap { effect in
+            if case let .seekToMs(_, positionMs) = effect { return positionMs }
+            return nil
+        }
+    }
+
+    @MainActor
+    func testAVerseThatCannotBeMatchedToTheTimingsIsNotSoughtTo() throws {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "duri-reciter", "name": "Duri Reciter", "slug": "duri-reciter", "rewayat": [
+            {"id": "rw-duri", "name": "Aldori A'n Abi Amr", "style": "murattal",
+             "server": "https://example.com/duri", "surah_total": 114}
+        ]}]
+        """)
+        let (player, backend) = try makePlayer(engine: engine)
+        player.playSurah(try engine.surah(number: 112), reciterId: "duri-reciter", rewayahId: "rw-duri")
+        // Seven entries are neither count of this surah.
+        player.applyCdnTimestampsJson(rewayahId: "rw-duri", surah: 112, json: timingsJson(surah: 112, ayahs: 7))
+        XCTAssertEqual(player.currentSurahMapping?.mode, .disabled)
+        backend.recordedEffects.removeAll()
+
+        player.seekToAyah(3)
+        player.seekToRewayahUnit("112:3", rewayah: .duri, fallbackHafsAyah: 3)
+
+        XCTAssertEqual(seeks(backend), [])
+        XCTAssertEqual(player.activeNotice?.title, "Can't start at this verse")
+        XCTAssertEqual(player.activeNotice?.preset, .error)
+
+        player.loadQueue(source: .main, tracks: [mainTrack(surah: 112)])
+        player.applyCdnTimestampsJson(rewayahId: "rw-main", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        backend.recordedEffects.removeAll()
+        player.seekToAyah(3)
+        XCTAssertEqual(seeks(backend), [8_000])
+    }
+
+    @MainActor
+    func testTimingsThatFailedToLoadAreRequestedAgain() async throws {
+        let (player, _) = try makePlayerWithTimingsServer(body: nil)
+        player.loadQueue(source: .main, tracks: [mainTrack(surah: 112)])
+        try await waitUntil { player.failedTimestampsRequest != nil }
+
+        player.seekToAyah(3)
+        XCTAssertEqual(
+            player.activeNotice?.message,
+            "Couldn't load the verse timings. Check your internet connection and try again."
+        )
+        // Saying so also asks again.
+        player.seekToAyah(3)
+        XCTAssertEqual(player.activeNotice?.title, "Preparing verse timing")
+        try await waitUntil { player.failedTimestampsRequest != nil }
+
+        // A page that is not a timing file is a failure as well.
+        ListeningAudioTimingsProtocol.body = "<html></html>"
+        player.retryFailedTimestampsIfNeeded()
+        XCTAssertNil(player.failedTimestampsRequest)
+        try await waitUntil { player.failedTimestampsRequest != nil }
+        XCTAssertNotNil(player.failedTimestampsRequest)
+
+        ListeningAudioTimingsProtocol.body = timingsJson(surah: 112, ayahs: 4)
+        player.retryFailedTimestampsIfNeeded()
+        try await waitUntil { player.currentSurahTimestamps.count == 4 }
+        XCTAssertNil(player.failedTimestampsRequest)
+    }
+
+    // MARK: - Downloads and uploads
+
+    @MainActor
+    func testTheFileNamedByADownloadRecordPlays() throws {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let documents = try makeTempDir()
+        let fileName = "001_merged-reciter_rw-hafs.mp3"
+        try Data("mp3".utf8).write(to: documents.appendingPathComponent(fileName))
+        try engine.upsertDownloadedSurah(DownloadedSurahModel(
+            reciterId: "abdul-basit",
+            rewayatId: "rw-hafs",
+            surahNumber: 1,
+            localPath: fileName,
+            fileSizeBytes: 3,
+            downloadedAtMs: 0
+        ))
+        let executor = BayaanDownloadExecutor(
+            engine: engine,
+            documentsDirectory: documents,
+            cachesDirectory: try makeTempDir(),
+            dataSession: URLSession(configuration: .ephemeral)
+        )
+        let (player, _) = try makePlayer(engine: engine, documentsDirectory: documents, downloadExecutor: executor)
+
+        player.playSurah(try engine.surah(number: 1), reciterId: "abdul-basit", rewayahId: "rw-hafs")
+
+        let localPath = try XCTUnwrap(player.playbackState.currentTrack?.localPath)
+        XCTAssertEqual((localPath as NSString).lastPathComponent, fileName)
+    }
+
+    func testAnUploadWithoutItsFileDoesNotPlayTheCatalogueDownload() throws {
+        let documents = try makeTempDir()
+        let download = documents.appendingPathComponent("002_rec_rw-main.mp3")
+        try Data("mp3".utf8).write(to: download)
+
+        func resolve(_ id: String) -> String? {
+            BayaanAudioURLResolver.resolvePlayableURL(
+                for: mainTrack(id: id),
+                recordedDownload: download,
+                documentsDirectory: documents,
+                bundledDataRoots: []
+            )?.lastPathComponent
+        }
+
+        XCTAssertEqual(resolve("catalogue"), "002_rec_rw-main.mp3")
+        XCTAssertEqual(resolve("upload-gone"), "upload-gone.mp3")
+    }
+
+    @MainActor
+    func testAnEstimatedDurationDoesNotReplaceTheMeasuredOne() async throws {
+        let engine = try makeEngineWithTimings()
+        let (player, _) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [mainTrack()])
+        player.audioBackendDidBecomeReady(durationMs: 700_000)
+        player.flushListeningProgress(synchronous: true)
+
+        player.loadQueue(source: .main, tracks: [mainTrack()])
+
+        try await waitUntil { (try? engine.listListeningHistory(limit: 1).first?.playCount) == 2 }
+        XCTAssertEqual(try engine.listListeningHistory(limit: 1).first?.durationMs, 700_000)
+    }
+
+    @MainActor
+    func testAShubahRecitationIsShownInShubah() throws {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "shubah-reciter", "name": "Shubah Reciter", "slug": "shubah-reciter", "rewayat": [
+            {"id": "rw-shubah", "name": "Shu'bah A'n Assem", "style": "murattal",
+             "server": "https://example.com/shubah", "surah_total": 114}
+        ]}]
+        """)
+        let (player, _) = try makePlayer(engine: engine)
+        player.playSurah(try engine.surah(number: 112), reciterId: "shubah-reciter", rewayahId: "rw-shubah")
+
+        let resolved = player.resolvedRewayah(for: player.playbackState.currentTrack)
+
+        XCTAssertEqual(resolved.rewayah, .shubah)
+        XCTAssertFalse(resolved.isFallback)
+    }
 }

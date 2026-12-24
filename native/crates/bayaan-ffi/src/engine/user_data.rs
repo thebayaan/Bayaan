@@ -9,8 +9,9 @@ use crate::engine::{
     default_reading_aids_for_lang, load_reading_aids_for_lang, save_reading_aids_patch_for_lang,
 };
 use crate::types::{
-    FfiAppSettingsPatch, FfiAppSettingsSnapshot, FfiMushafSessionState, FfiReadingAidsPatch,
-    FfiReadingAidsSettings, FfiStorageBreakdown, FfiStoragePaths, FfiUserDataDomain,
+    FfiAppSettingsPatch, FfiAppSettingsSnapshot, FfiLocalTimeContext, FfiMushafSessionState,
+    FfiReadingAidsPatch, FfiReadingAidsSettings, FfiStorageBreakdown, FfiStoragePaths,
+    FfiUserDataDomain,
 };
 use crate::user_v2_types::FfiPreferenceEntry;
 
@@ -205,6 +206,20 @@ impl BayaanEngine {
             .set_preference(&key, &next.to_string(), current_unix_ms())?;
         self.emit_user_data_changed(vec![FfiUserDataDomain::Analytics]);
         Ok(next)
+    }
+
+    /// Adds the time a player spent playing `surah` to the total of the local day in `time`, which
+    /// the car Home's "On repeat" section counts. It stays on the device, so it does not depend on
+    /// the analytics consent. Emits no event.
+    pub fn analytics_record_surah_listening(
+        &self,
+        surah: u16,
+        listened_ms: u64,
+        time: FfiLocalTimeContext,
+    ) -> Result<(), BayaanError> {
+        let date_ymd = time.to_model()?.date_ymd();
+        self.user_db
+            .record_surah_listening(&date_ymd, surah, listened_ms)
     }
 
     /// Computes categorized on-disk storage usage across `Documents/`, `SQLite/`, and `Caches/`.
