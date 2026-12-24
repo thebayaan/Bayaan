@@ -271,6 +271,16 @@ impl UserDb {
         read_user_meta(&conn, key)
     }
 
+    /// Whether the upgrade could not read the old app's file `source`, so that its data is missing
+    /// here. A record that cannot be read counts as skipped.
+    pub(crate) fn upgrade_skipped_source(&self, source: &str) -> BayaanResult<bool> {
+        let Some(raw) = self.get_migration_meta(SKIPPED_SOURCES_META_KEY)? else {
+            return Ok(false);
+        };
+        Ok(serde_json::from_str::<BTreeMap<String, String>>(&raw)
+            .map_or(true, |skipped| skipped.contains_key(source)))
+    }
+
     /// Upserts a key into `user_meta`.
     pub fn set_migration_meta(&self, key: &str, value: &str) -> BayaanResult<()> {
         let conn = lock_mutex(&self.conn, "user")?;

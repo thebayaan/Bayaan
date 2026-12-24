@@ -32,8 +32,13 @@ extension BayaanRootView {
         openVerse(verseKey, savedRewayah: nil)
     }
 
+    /// An ayah found by its text; `positions` are the 1-based positions of its matched words.
+    func openQuranHit(_ verseKey: VerseKey, positions: [UInt32]) {
+        openVerse(verseKey, savedRewayah: nil, flashWords: positions.compactMap { UInt16(exactly: $0) })
+    }
+
     func openSavedVerse(_ request: SavedVerseOpenRequest) {
-        openVerse(request.verseKey, savedRewayah: request.rewayahId)
+        openVerse(request.verseKey, savedRewayah: request.rewayahId, savedAnchor: request.anchor)
     }
 
     /// Opens the first page of a surah without marking a verse.
@@ -41,7 +46,13 @@ extension BayaanRootView {
         openVerse(VerseKey(surah: surahId, ayah: 1), savedRewayah: nil, asSurahStart: true)
     }
 
-    private func openVerse(_ verseKey: VerseKey, savedRewayah: RewayahId?, asSurahStart: Bool = false) {
+    private func openVerse(
+        _ verseKey: VerseKey,
+        savedRewayah: RewayahId?,
+        savedAnchor: String? = nil,
+        flashWords: [UInt16] = [],
+        asSurahStart: Bool = false
+    ) {
         if !showMushafModal {
             transientDeepLinkTheme = nil
             transientDeepLinkRewayah = nil
@@ -54,16 +65,14 @@ extension BayaanRootView {
         if let resolvedPage {
             currentPage = resolvedPage
         }
-        mushafDeepLinkTarget = MushafDeepLinkTarget(
+        mushafDeepLinkTarget = RootLinks.readerTarget(
+            verseKey,
             page: resolvedPage,
-            verseKey: RootLinks.readerVerse(
-                verseKey,
-                asSurahStart: asSurahStart,
-                page: resolvedPage,
-                readingMode: settingsStore.readingMode
-            ),
-            focusWord: nil,
-            rewayahHint: savedRewayah
+            readingMode: settingsStore.readingMode,
+            savedRewayah: savedRewayah,
+            savedAnchor: savedAnchor,
+            flashWords: flashWords,
+            asSurahStart: asSurahStart
         )
         showMushafModal = true
     }
