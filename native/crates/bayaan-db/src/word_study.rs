@@ -3,7 +3,10 @@
 //! - `rasm-v1.db`: Imla'i vs. Uthmani Mushaf orthographic comparison (Rasm)
 //! - `matching-ayah.db`: Precomputed similar-verse pairs
 //! - `mutashabihat.db`: Recurring Quranic phrase clusters
-//! - `ayah-themes.db`: Thematic verse ranges
+//! - `ayah-themes.db`: Thematic verse ranges. RN reads the corrected `quran-themes.json`
+//!   (and its Arabic titles, `quran-themes.ar.json`) instead, because the database has no theme
+//!   for 36 verses. Here those files are used when they are staged beside the database, and the
+//!   database is the fallback.
 //!
 //! Each database is **individually optional**: if a file has not been downloaded yet,
 //! its handle stays `None` and queries against that capability return an empty `Vec`.
@@ -24,10 +27,13 @@ use crate::sqlite::{
     i64_to_u8, i64_to_u16, i64_to_u32, lock_mutex, map_sqlite_err, open_read_only,
 };
 
-/// Thematic range record decoded from `ayah-themes.db`.
+/// Thematic range record decoded from `quran-themes.json` or `ayah-themes.db`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AyahTheme {
+    /// English title.
     pub theme: String,
+    /// Arabic title from `quran-themes.ar.json`; `None` when that file has none.
+    pub theme_ar: Option<String>,
     pub surah_number: u16,
     /// Inclusive 1-based surah-relative start ayah.
     pub ayah_from: u16,
@@ -106,6 +112,8 @@ pub struct WordStudyDb {
     matching_ayah: Option<Mutex<Connection>>,
     mutashabihat: Option<Mutex<Connection>>,
     ayah_themes: Option<Mutex<ThemesHandle>>,
+    /// Passages of `quran-themes.json` by surah; `None` when only the database is available.
+    json_themes: Option<HashMap<u16, Vec<AyahTheme>>>,
 }
 
 const _: fn() = || {
@@ -114,8 +122,10 @@ const _: fn() = || {
 };
 
 impl WordStudyDb {
-    /// Opens every database whose path is `Some(...)` in strict read-only mode.
+    /// Opens every database whose path is `Some(...)` in strict read-only mode, and loads
+    /// `quran-themes.json` when it is staged beside `ayah-themes.db`.
     pub fn open(paths: WordStudyPaths) -> BayaanResult<Self> {
+        let json_themes = paths.ayah_themes.as_deref().and_then(load_json_themes);
         let conns = WordStudyConnections {
             gharib: paths.gharib.map(open_read_only).transpose()?,
             rasm: paths.rasm.map(open_read_only).transpose()?,
@@ -123,7 +133,9 @@ impl WordStudyDb {
             mutashabihat: paths.mutashabihat.map(open_read_only).transpose()?,
             ayah_themes: paths.ayah_themes.map(open_read_only).transpose()?,
         };
-        Self::from_connections(conns)
+        let mut db = Self::from_connections(conns)?;
+        db.json_themes = json_themes;
+        Ok(db)
     }
 
     /// Convenience constructor opening whichever of the 5 standard DB files exist in `dir`.
@@ -150,6 +162,7 @@ impl WordStudyDb {
             matching_ayah: conns.matching_ayah.map(Mutex::new),
             mutashabihat: conns.mutashabihat.map(Mutex::new),
             ayah_themes,
+            json_themes: None,
         })
     }
 
@@ -633,11 +646,11 @@ impl WordStudyDb {
         Ok(groups)
     }
 
-    // ── Ayah Themes (`ayah-themes.db`) ──────────────────────────────────────
+    // ── Ayah Themes (`quran-themes.json`, else `ayah-themes.db`) ────────────
 
-    /// Returns thematic ranges covering `verse_key` from `ayah-themes.db`.
+    /// Returns thematic ranges covering `verse_key`.
     ///
-    /// Automatically supports both QUL's production 1-based global ayah coordinates
+    /// The database path supports both QUL's production 1-based global ayah coordinates
     /// (`1..=6236` with `total_ayahs` span) and surah-relative `(ayah_from, ayah_to)` coordinates.
     pub fn themes_for_verse(&self, verse_key: VerseKey) -> BayaanResult<Vec<AyahTheme>> {
         verse_key.validate()?;
@@ -651,6 +664,9 @@ impl WordStudyDb {
     /// Lists all thematic ranges in `surah` (1..=114), normalized to surah-relative ayahs.
     pub fn themes_for_surah(&self, surah: u16) -> BayaanResult<Vec<AyahTheme>> {
         let max_ayah = VerseKey::max_ayah_for_surah(surah)?;
+        if let Some(json_themes) = &self.json_themes {
+            return Ok(json_themes.get(&surah).cloned().unwrap_or_default());
+        }
         let Some(mutex) = &self.ayah_themes else {
             return Ok(Vec::new());
         };
@@ -715,6 +731,7 @@ impl WordStudyDb {
 
             out.push(AyahTheme {
                 theme,
+                theme_ar: None,
                 surah_number: surah,
                 ayah_from,
                 ayah_to,
@@ -769,6 +786,75 @@ fn read_sources(conn: &Connection) -> BayaanResult<Vec<WordStudySource>> {
         });
     }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+struct ThemesFile {
+    themes: Vec<ThemesFileEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemesFileEntry {
+    theme: String,
+    surah: u16,
+    ayah_from: u16,
+    ayah_to: u16,
+    total_ayahs: u16,
+    #[serde(default)]
+    keywords: Vec<String>,
+}
+
+/// Arabic titles keyed by the first verse of each passage (`"2:133"`).
+#[derive(Deserialize)]
+struct ArabicThemesFile {
+    themes: HashMap<String, String>,
+}
+
+/// Loads `quran-themes.json` for the `ayah-themes.db` at `themes_db`, from the staged app layout
+/// (`<root>/databases` + `<root>/data`), the development layout (`<root>/db` + `<root>/catalogs`)
+/// or the same folder. `None` when there is no usable file, so that the database is used.
+fn load_json_themes(themes_db: &Path) -> Option<HashMap<u16, Vec<AyahTheme>>> {
+    let db_dir = themes_db.parent()?;
+    let staged = db_dir.parent().and_then(|root| {
+        ["data", "catalogs"]
+            .iter()
+            .find_map(|dir| read_json_themes(&root.join(dir)))
+    });
+    staged.or_else(|| read_json_themes(db_dir))
+}
+
+fn read_json_themes(dir: &Path) -> Option<HashMap<u16, Vec<AyahTheme>>> {
+    let file: ThemesFile = read_json_file(&dir.join("quran-themes.json"))?;
+    let mut arabic_titles = read_json_file::<ArabicThemesFile>(&dir.join("quran-themes.ar.json"))
+        .map(|arabic| arabic.themes)
+        .unwrap_or_default();
+
+    let mut by_surah: HashMap<u16, Vec<AyahTheme>> = HashMap::new();
+    for entry in file.themes {
+        let first = VerseKey::new(entry.surah, entry.ayah_from).ok()?;
+        let last = VerseKey::new(entry.surah, entry.ayah_to).ok()?;
+        if last < first {
+            return None;
+        }
+        let theme_ar = arabic_titles
+            .remove(&first.as_key_string())
+            .filter(|title| !title.trim().is_empty());
+        by_surah.entry(entry.surah).or_default().push(AyahTheme {
+            theme: entry.theme,
+            theme_ar,
+            surah_number: entry.surah,
+            ayah_from: entry.ayah_from,
+            ayah_to: entry.ayah_to,
+            keywords: entry.keywords,
+            total_ayahs: entry.total_ayahs,
+        });
+    }
+    (!by_surah.is_empty()).then_some(by_surah)
+}
+
+fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 fn detect_global_theme_indexing(conn: &Connection) -> BayaanResult<bool> {
