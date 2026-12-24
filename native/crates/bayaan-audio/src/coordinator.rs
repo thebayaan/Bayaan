@@ -172,6 +172,9 @@ struct PrimaryChannelState {
     status: PlaybackStatus,
     /// Tracks whether an in-flight `Loading` transition expects to auto-play once ready.
     loading_auto_play: bool,
+    /// The shared native player holds another source's audio, so Play must load the current
+    /// track again and native position/ready reports do not describe it.
+    needs_reload: bool,
     position_ms: u64,
     duration_ms: u64,
     playback_rate: f32,
@@ -185,6 +188,7 @@ impl Default for PrimaryChannelState {
             repeat: RepeatController::default(),
             status: PlaybackStatus::Idle,
             loading_auto_play: false,
+            needs_reload: false,
             position_ms: 0,
             duration_ms: 0,
             playback_rate: DEFAULT_PLAYBACK_SPEED,
@@ -201,7 +205,20 @@ impl PrimaryChannelState {
         )
     }
 
+    /// Empties the channel (`playerStore.ts::cleanup`), keeping the rate and repeat settings.
+    fn close(&mut self) {
+        self.queue.clear();
+        self.status = PlaybackStatus::Idle;
+        self.loading_auto_play = false;
+        self.needs_reload = false;
+        self.position_ms = 0;
+        self.duration_ms = 0;
+        self.error_message = None;
+    }
+
+    /// Call when a new current track is handed to the native player.
     fn sync_duration_from_current_track(&mut self) {
+        self.needs_reload = false;
         self.duration_ms = self
             .queue
             .current_track()
@@ -216,6 +233,9 @@ struct AdhkarChannelState {
     session: Option<AdhkarSession>,
     status: PlaybackStatus,
     loading_auto_play: bool,
+    /// The shared native player holds another source's audio, so Play must load the current
+    /// track again and native position/ready reports do not describe it.
+    needs_reload: bool,
     position_ms: u64,
     duration_ms: u64,
     playback_rate: f32,
@@ -229,6 +249,7 @@ impl Default for AdhkarChannelState {
             session: None,
             status: PlaybackStatus::Idle,
             loading_auto_play: false,
+            needs_reload: false,
             position_ms: 0,
             duration_ms: 0,
             playback_rate: DEFAULT_PLAYBACK_SPEED,
@@ -246,7 +267,9 @@ impl AdhkarChannelState {
         )
     }
 
+    /// Call when a new current item is handed to the native player.
     fn sync_duration_from_current_item(&mut self) {
+        self.needs_reload = false;
         self.duration_ms = self
             .session
             .as_ref()
@@ -267,6 +290,8 @@ struct PendingMushafHandoff {
 pub struct AudioCoordinator {
     /// Authoritative lock-screen owner (`Main`, `Mushaf`, or `Adhkar`; NEVER `Ambient`).
     active_source: Option<AudioSourceKind>,
+    /// `MushafPlaybackController` holds the lock screen; implies `active_source` is `None`.
+    external_owner: bool,
     main: PrimaryChannelState,
     mushaf: PrimaryChannelState,
     adhkar: AdhkarChannelState,
@@ -417,7 +442,28 @@ impl AudioCoordinator {
     /// Clears `active_source` when `MushafPlaybackController` takes over lock-screen ownership.
     pub fn relinquish_active_source_for_external_owner(&mut self) {
         self.active_source = None;
+        self.external_owner = true;
         self.pending_mushaf_handoff = None;
+    }
+
+    /// Returns `true` while `MushafPlaybackController` holds lock-screen ownership.
+    pub const fn has_external_owner(&self) -> bool {
+        self.external_owner
+    }
+
+    /// Ends external ownership once the `MushafPlaybackController` session is over.
+    pub fn release_external_owner(&mut self) {
+        self.external_owner = false;
+    }
+
+    fn claim_ownership(&mut self, source: AudioSourceKind) {
+        self.active_source = Some(source);
+        self.external_owner = false;
+    }
+
+    /// Whether a paused cue on `source` may own the lock screen: only when nothing else does.
+    fn paused_cue_may_claim(&self, source: AudioSourceKind) -> bool {
+        self.active_source == Some(source) || (self.active_source.is_none() && !self.external_owner)
     }
 
     /// Restores a paused `Main` track to lock-screen ownership when another channel (`Mushaf` or
@@ -432,7 +478,8 @@ impl AudioCoordinator {
         } else if self.main.status == PlaybackStatus::Idle {
             self.main.status = PlaybackStatus::Paused;
         }
-        self.active_source = Some(AudioSourceKind::Main);
+        self.main.needs_reload = true;
+        self.claim_ownership(AudioSourceKind::Main);
         self.pending_mushaf_handoff = None;
         let mut effects = Vec::new();
         self.push_lock_screen_update(&mut effects);
@@ -448,7 +495,8 @@ impl AudioCoordinator {
             return Vec::new();
         }
         self.set_channel_paused(source);
-        self.active_source = Some(source);
+        self.mark_needs_reload(source);
+        self.claim_ownership(source);
         self.pending_mushaf_handoff = None;
         let mut effects = Vec::new();
         self.push_lock_screen_update(&mut effects);
@@ -741,14 +789,12 @@ impl AudioCoordinator {
         };
 
         let mut effects = Vec::new();
-        let should_claim = auto_play
-            || self.active_source.is_none()
-            || self.active_source == Some(AudioSourceKind::Adhkar);
+        let should_claim = auto_play || self.paused_cue_may_claim(AudioSourceKind::Adhkar);
 
         if should_claim {
             self.pause_other_primary_if_running(AudioSourceKind::Adhkar, &mut effects);
             self.pending_mushaf_handoff = None;
-            self.active_source = Some(AudioSourceKind::Adhkar);
+            self.claim_ownership(AudioSourceKind::Adhkar);
         }
 
         self.adhkar.session = Some(session);
@@ -824,10 +870,10 @@ impl AudioCoordinator {
         if self.active_source != Some(source) {
             let prev_owner = self.active_source;
             self.pause_other_primary_if_running(source, &mut effects);
-            self.active_source = Some(source);
+            self.claim_ownership(source);
 
-            let will_enter_loading =
-                source == AudioSourceKind::Mushaf && self.mushaf.status == PlaybackStatus::Ended;
+            let will_enter_loading = source == AudioSourceKind::Mushaf
+                && (self.mushaf.status == PlaybackStatus::Ended || self.mushaf.needs_reload);
             self.pending_mushaf_handoff = if will_enter_loading {
                 prev_owner.map(|restore_source| PendingMushafHandoff { restore_source })
             } else {
@@ -1143,14 +1189,13 @@ impl AudioCoordinator {
             .clone();
 
         let mut effects = Vec::new();
-        let should_claim =
-            auto_play || self.active_source.is_none() || self.active_source == Some(source);
+        let should_claim = auto_play || self.paused_cue_may_claim(source);
         if should_claim {
             self.pause_other_primary_if_running(source, &mut effects);
             if source != AudioSourceKind::Mushaf {
                 self.pending_mushaf_handoff = None;
             }
-            self.active_source = Some(source);
+            self.claim_ownership(source);
         }
 
         let channel = self.primary_channel_mut(source);
@@ -1191,13 +1236,7 @@ impl AudioCoordinator {
         if !matches!(source, AudioSourceKind::Main | AudioSourceKind::Mushaf) {
             return Vec::new();
         }
-        let channel = self.primary_channel_mut(source);
-        channel.queue.clear();
-        channel.status = PlaybackStatus::Idle;
-        channel.loading_auto_play = false;
-        channel.position_ms = 0;
-        channel.duration_ms = 0;
-        channel.error_message = None;
+        self.primary_channel_mut(source).close();
 
         let mut effects = vec![AudioEffect::Stop { source }];
         if self.active_source == Some(source) {
@@ -1362,7 +1401,7 @@ impl AudioCoordinator {
         source: AudioSourceKind,
         duration_ms: u64,
     ) -> Vec<AudioEffect> {
-        if source == AudioSourceKind::Ambient {
+        if source == AudioSourceKind::Ambient || self.needs_reload(source) {
             return Vec::new();
         }
         let mut effects = Vec::new();
@@ -1376,8 +1415,8 @@ impl AudioCoordinator {
                     } else {
                         PlaybackStatus::Paused
                     };
-                    self.main.loading_auto_play = false;
                 }
+                self.main.loading_auto_play = false;
             }
             AudioSourceKind::Mushaf => {
                 self.mushaf.duration_ms = duration_ms;
@@ -1389,8 +1428,8 @@ impl AudioCoordinator {
                     } else {
                         PlaybackStatus::Paused
                     };
-                    self.mushaf.loading_auto_play = false;
                 }
+                self.mushaf.loading_auto_play = false;
             }
             AudioSourceKind::Adhkar => {
                 self.adhkar.duration_ms = duration_ms;
@@ -1401,8 +1440,8 @@ impl AudioCoordinator {
                     } else {
                         PlaybackStatus::Paused
                     };
-                    self.adhkar.loading_auto_play = false;
                 }
+                self.adhkar.loading_auto_play = false;
             }
             AudioSourceKind::Ambient => {}
         }
@@ -1474,6 +1513,9 @@ impl AudioCoordinator {
         source: AudioSourceKind,
         position_ms: u64,
     ) -> Vec<AudioEffect> {
+        if self.needs_reload(source) {
+            return Vec::new();
+        }
         match source {
             AudioSourceKind::Main => self.main.position_ms = position_ms,
             AudioSourceKind::Mushaf => self.mushaf.position_ms = position_ms,
@@ -1485,7 +1527,7 @@ impl AudioCoordinator {
 
     /// Handles a native player load failure on `source`.
     ///
-    /// Enforces RN #503 invariant: if `Mushaf` fails while `Loading`, restores `Main`
+    /// Enforces RN #503 invariant: if `Mushaf` fails before it is ready, restores `Main`
     /// (or the prior primary owner) cleanly into `Paused` — or falls back to `Idle` +
     /// `ClearLockScreen` when no prior owner exists.
     pub fn on_load_failed(
@@ -1506,18 +1548,22 @@ impl AudioCoordinator {
 
         match source {
             AudioSourceKind::Mushaf => {
-                let was_loading = self.mushaf.status == PlaybackStatus::Loading;
+                let handoff = self.pending_mushaf_handoff.take();
+                // Native buffering reports move the status on before the track is ever ready.
+                let never_ready = self.mushaf.status == PlaybackStatus::Loading
+                    || self.mushaf.loading_auto_play
+                    || handoff.is_some();
                 self.mushaf.loading_auto_play = false;
                 self.mushaf.error_message = Some(error_msg);
 
-                let handoff = self.pending_mushaf_handoff.take();
-                if was_loading && self.active_source == Some(AudioSourceKind::Mushaf) {
+                if never_ready && self.active_source == Some(AudioSourceKind::Mushaf) {
                     self.mushaf.status = PlaybackStatus::Idle;
                     if let Some(h) = handoff
                         && self.channel_has_track(h.restore_source)
                     {
                         self.set_channel_paused(h.restore_source);
-                        self.active_source = Some(h.restore_source);
+                        self.mark_needs_reload(h.restore_source);
+                        self.claim_ownership(h.restore_source);
                         self.push_lock_screen_update(&mut effects);
                         return effects;
                     }
@@ -1788,14 +1834,19 @@ impl AudioCoordinator {
                 let Some(track) = channel.queue.current_track().cloned() else {
                     return effects;
                 };
-                if channel.status == PlaybackStatus::Ended {
-                    channel.position_ms = 0;
+                let ended = channel.status == PlaybackStatus::Ended;
+                if ended || channel.needs_reload {
+                    if ended {
+                        channel.position_ms = 0;
+                    }
+                    channel.needs_reload = false;
                     channel.status = PlaybackStatus::Loading;
                     channel.loading_auto_play = true;
+                    channel.error_message = None;
                     effects.push(AudioEffect::LoadAndPlay {
                         source,
                         track,
-                        start_position_ms: 0,
+                        start_position_ms: channel.position_ms,
                         playback_rate: channel.playback_rate,
                     });
                 } else {
@@ -1814,17 +1865,22 @@ impl AudioCoordinator {
                 else {
                     return effects;
                 };
-                if self.adhkar.status == PlaybackStatus::Ended {
-                    if let Some(session) = self.adhkar.session.as_mut() {
-                        session.current_repeat = 1;
+                let ended = self.adhkar.status == PlaybackStatus::Ended;
+                if ended || self.adhkar.needs_reload {
+                    if ended {
+                        if let Some(session) = self.adhkar.session.as_mut() {
+                            session.current_repeat = 1;
+                        }
+                        self.adhkar.position_ms = 0;
                     }
-                    self.adhkar.position_ms = 0;
+                    self.adhkar.needs_reload = false;
                     self.adhkar.status = PlaybackStatus::Loading;
                     self.adhkar.loading_auto_play = true;
+                    self.adhkar.error_message = None;
                     effects.push(AudioEffect::LoadAndPlay {
                         source: AudioSourceKind::Adhkar,
                         track,
-                        start_position_ms: 0,
+                        start_position_ms: self.adhkar.position_ms,
                         playback_rate: self.adhkar.playback_rate,
                     });
                 } else {
@@ -1889,10 +1945,7 @@ impl AudioCoordinator {
         self.pending_mushaf_handoff = None;
         match source {
             AudioSourceKind::Main | AudioSourceKind::Mushaf => {
-                let channel = self.primary_channel_mut(source);
-                channel.status = PlaybackStatus::Idle;
-                channel.loading_auto_play = false;
-                channel.position_ms = 0;
+                self.primary_channel_mut(source).close()
             }
             AudioSourceKind::Adhkar => {
                 self.adhkar.status = PlaybackStatus::Idle;
@@ -2255,8 +2308,7 @@ impl AudioCoordinator {
 
         // RN #503 guard: a paused cue (`auto_play == false`) for a non-active source
         // NEVER steals lock-screen ownership from the active owner (especially Mushaf!).
-        let should_claim_ownership =
-            auto_play || previous_owner.is_none() || previous_owner == Some(source);
+        let should_claim_ownership = auto_play || self.paused_cue_may_claim(source);
 
         if should_claim_ownership {
             if source == AudioSourceKind::Mushaf
@@ -2273,7 +2325,7 @@ impl AudioCoordinator {
             // Pause whichever primary source was running without flashing any third channel
             // (e.g. Adhkar -> Mushaf pauses Adhkar directly and NEVER flashes Main).
             self.pause_other_primary_if_running(source, &mut effects);
-            self.active_source = Some(source);
+            self.claim_ownership(source);
         }
 
         let channel = self.primary_channel_mut(source);
@@ -2295,12 +2347,17 @@ impl AudioCoordinator {
             } else {
                 channel.status = PlaybackStatus::Paused;
                 channel.loading_auto_play = false;
-                effects.push(AudioEffect::LoadPaused {
-                    source,
-                    track,
-                    start_position_ms: 0,
-                    playback_rate: channel.playback_rate,
-                });
+                if should_claim_ownership {
+                    effects.push(AudioEffect::LoadPaused {
+                        source,
+                        track,
+                        start_position_ms: 0,
+                        playback_rate: channel.playback_rate,
+                    });
+                } else {
+                    // Loading now would replace the owner's audio in the shared player.
+                    channel.needs_reload = true;
+                }
             }
         }
 
@@ -2326,7 +2383,7 @@ impl AudioCoordinator {
         if source != AudioSourceKind::Mushaf {
             self.pending_mushaf_handoff = None;
         }
-        self.active_source = Some(source);
+        self.claim_ownership(source);
         self.push_lock_screen_update(&mut effects);
         effects
     }
@@ -2424,6 +2481,24 @@ impl AudioCoordinator {
                 self.adhkar.loading_auto_play = false;
             }
             AudioSourceKind::Ambient => {}
+        }
+    }
+
+    fn mark_needs_reload(&mut self, source: AudioSourceKind) {
+        match source {
+            AudioSourceKind::Main => self.main.needs_reload = true,
+            AudioSourceKind::Mushaf => self.mushaf.needs_reload = true,
+            AudioSourceKind::Adhkar => self.adhkar.needs_reload = true,
+            AudioSourceKind::Ambient => {}
+        }
+    }
+
+    fn needs_reload(&self, source: AudioSourceKind) -> bool {
+        match source {
+            AudioSourceKind::Main => self.main.needs_reload,
+            AudioSourceKind::Mushaf => self.mushaf.needs_reload,
+            AudioSourceKind::Adhkar => self.adhkar.needs_reload,
+            AudioSourceKind::Ambient => false,
         }
     }
 
@@ -2776,6 +2851,55 @@ mod tests {
         assert_eq!(fresh.playback_state().status, PlaybackStatus::Idle);
         assert!(fresh_fail.contains(&AudioEffect::ClearLockScreen));
     }
+
+    // @ai-start
+    #[test]
+    fn mushaf_load_failing_after_buffering_reports_restores_main() {
+        // Both platforms report buffering before a network load is ever ready.
+        for buffering_reports in [&[true][..], &[true, false][..]] {
+            let mut coord = AudioCoordinator::new();
+            let _ = coord.handle_remote_command(PlayerCommand::LoadQueue {
+                source: AudioSourceKind::Main,
+                tracks: vec![surah_track(AudioSourceKind::Main, 2, "Al-Baqarah")],
+                start_index: 0,
+                auto_play: true,
+            });
+            let _ = coord.on_track_ready(AudioSourceKind::Main, 600_000);
+            let _ = coord.handle_remote_command(PlayerCommand::LoadQueue {
+                source: AudioSourceKind::Mushaf,
+                tracks: vec![ayah_track(2, 1)],
+                start_index: 0,
+                auto_play: true,
+            });
+            for &buffering in buffering_reports {
+                let _ = coord.on_buffering(AudioSourceKind::Mushaf, buffering);
+            }
+
+            let fx = coord.on_load_failed(AudioSourceKind::Mushaf, "offline");
+            assert_eq!(coord.active_source(), Some(AudioSourceKind::Main));
+            assert_eq!(coord.playback_state().status, PlaybackStatus::Paused);
+            let (meta, _) = last_lock_screen(&fx).expect("restored Main lock screen");
+            assert_eq!(meta.source, AudioSourceKind::Main);
+        }
+    }
+
+    #[test]
+    fn mushaf_failing_after_it_was_ready_stays_in_error() {
+        let mut coord = AudioCoordinator::new();
+        let _ = coord.handle_remote_command(PlayerCommand::LoadQueue {
+            source: AudioSourceKind::Mushaf,
+            tracks: vec![ayah_track(2, 1)],
+            start_index: 0,
+            auto_play: true,
+        });
+        let _ = coord.on_buffering(AudioSourceKind::Mushaf, true);
+        let _ = coord.on_track_ready(AudioSourceKind::Mushaf, 8_000);
+        let _ = coord.on_buffering(AudioSourceKind::Mushaf, false);
+        let _ = coord.on_load_failed(AudioSourceKind::Mushaf, "decoder");
+        assert_eq!(coord.active_source(), Some(AudioSourceKind::Mushaf));
+        assert_eq!(coord.playback_state().status, PlaybackStatus::Error);
+    }
+    // @ai-end
 
     #[test]
     fn adhkar_remote_commands_advance_rewind_respect_bounds_and_repeats() {
@@ -3249,18 +3373,28 @@ mod tests {
 
         // Cue a paused Mushaf track (Main stays active), then resume Mushaf via play_source:
         // MUST emit exactly ONE UpdateLockScreen with is_playing == true (zero false->true flicker).
-        let _ = coord.cue_paused_track(AudioSourceKind::Mushaf, vec![ayah_track(2, 1)], 0);
+        // @ai-start
+        // The cue leaves the shared native player on Main, so play_source loads the track.
+        let cue_fx = coord.cue_paused_track(AudioSourceKind::Mushaf, vec![ayah_track(2, 1)], 0);
+        assert!(cue_fx.is_empty());
+        // @ai-end
         assert_eq!(coord.active_source(), Some(AudioSourceKind::Main));
 
         let resume_fx = coord.play_source(AudioSourceKind::Mushaf);
         assert_eq!(coord.active_source(), Some(AudioSourceKind::Mushaf));
-        assert_eq!(coord.playback_state().status, PlaybackStatus::Playing);
         assert!(resume_fx.contains(&AudioEffect::Pause {
             source: AudioSourceKind::Main
         }));
-        assert!(resume_fx.contains(&AudioEffect::Resume {
-            source: AudioSourceKind::Mushaf
-        }));
+        // @ai-start
+        assert_eq!(coord.playback_state().status, PlaybackStatus::Loading);
+        assert!(resume_fx.iter().any(|e| matches!(
+            e,
+            AudioEffect::LoadAndPlay {
+                source: AudioSourceKind::Mushaf,
+                ..
+            }
+        )));
+        // @ai-end
 
         let lock_screen_updates: Vec<_> = resume_fx
             .iter()
