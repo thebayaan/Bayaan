@@ -287,6 +287,7 @@ public struct TabletSettingsListView: View {
         }
         .buttonStyle(SettingsRowPressStyle(pressedColor: isSelected ? Color.clear : theme.text.opacity(0.05)))
         .accessibilityLabel(title)
+        .accessibilityHint(inSplit ? "" : description)
         .accessibilityAddTraits(item.isExternal ? [.isLink] : (isSelected ? [.isSelected] : []))
         .accessibilityIdentifier("settings_row_\(item.id)")
     }
