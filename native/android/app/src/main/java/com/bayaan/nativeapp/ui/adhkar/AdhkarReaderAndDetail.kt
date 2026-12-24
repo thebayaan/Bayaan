@@ -101,6 +101,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -963,6 +964,7 @@ fun AdhkarCategoryDetailScreen(
         superCategory.title
     }
     val isMultiCategory = bundle.categoryGroups.size > 1
+    val bottomChrome = LocalFloatingChromeBottomPadding.current
     val usePairedRows = config.screenWidthDp >= DHIKR_PAIRS_MIN_WIDTH_DP
     val horizontalPad: Dp = if (usePairedRows) {
         if (config.screenWidthDp >= 1280) 40.dp else 32.dp
@@ -1123,7 +1125,7 @@ fun AdhkarCategoryDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("adhkar_detail_list"),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp + bottomChrome),
             ) {
                 items(items = rows, key = { it.key }) { row ->
                     Box(
@@ -1134,8 +1136,8 @@ fun AdhkarCategoryDetailScreen(
                             Modifier.fillMaxWidth()
                         } else {
                             Modifier
-                                .fillMaxWidth()
                                 .widthIn(max = 720.dp)
+                                .fillMaxWidth()
                         }
                         when (row) {
                             is DetailListRow.Header -> {
@@ -1307,6 +1309,7 @@ fun SavedAdhkarScreen(
     val config = LocalConfiguration.current
     val scope = rememberCoroutineScope()
 
+    val bottomChrome = LocalFloatingChromeBottomPadding.current
     val savedTitle = bayaanString("home:adhkar.saved")
     val emptyTitle = bayaanString("home:adhkar.noSavedYet")
     val emptyHint = bayaanString("home:adhkar.noSavedHint")
@@ -1470,7 +1473,7 @@ fun SavedAdhkarScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp + bottomChrome),
                 ) {
                     items(items = rows, key = { it.key }) { row ->
                         Box(
@@ -1489,8 +1492,8 @@ fun SavedAdhkarScreen(
                                         showTranslation = uiState.layoutSettings.showTranslation,
                                         onClick = { onOpenDhikr(row.dhikr.id) },
                                         modifier = Modifier
-                                            .fillMaxWidth()
                                             .widthIn(max = 720.dp)
+                                            .fillMaxWidth()
                                             .padding(horizontal = horizontalPad)
                                             .padding(bottom = rowGap),
                                     )
@@ -1793,6 +1796,7 @@ fun DhikrReaderScreen(
                         isSaved = isSavedList,
                         artistLabel = strings.termAdhkar,
                         localizedListTitle = localizedListTitle,
+                        fallbackDhikr = dhikr,
                     )
                 },
                 onToggleRepeat = { store.toggleRepeat(listId, dhikr.id) },
@@ -1880,8 +1884,8 @@ fun DhikrReaderPage(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 720.dp)
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -2068,8 +2072,10 @@ fun DhikrReaderPage(
                                 )
                                 Text(
                                     text = instructionText,
-                                    style = Bayaan.type.style(size = 13f, weight = FontWeight.Normal, lineHeight = 20f),
+                                    style = Bayaan.type.style(size = 13f, weight = FontWeight.Normal, lineHeight = 20f)
+                                        .withContentDirection(TextAlign.Start, LocalLayoutDirection.current),
                                     color = colors.textSecondary,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
@@ -2077,7 +2083,7 @@ fun DhikrReaderPage(
                 }
             }
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(40.dp + LocalFloatingChromeBottomPadding.current))
         }
     }
 }
