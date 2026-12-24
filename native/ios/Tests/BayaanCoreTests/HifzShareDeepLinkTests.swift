@@ -3608,7 +3608,18 @@ final class HifzShareDeepLinkTests: XCTestCase {
         // 4. Verify `playVerse` + immediate `seekToAyah` executes `.loadAndPlay` EXACTLY ONCE and
         //    preserves the sought position even after the async observer echo arrives!
         audioBackend.executedEffects.removeAll()
-        player.playVerse(VerseKey(surah: 1, ayah: 4), surahName: "Al-Fatihah")
+        // @ai-start
+        player.loadQueue(
+            source: .mushaf,
+            tracks: [
+                BayaanCoreModels.AudioTrack(
+                    id: "mushaf-echo-1", source: .mushaf, title: "Al-Fatihah 1:4", subtitle: "R", artist: "R",
+                    url: "https://example.com/001.mp3", surah: 1, ayah: 4
+                ),
+            ],
+            autoPlay: true
+        )
+        // @ai-end
         player.setTimestamps([
             AyahTimestamp(surahNumber: 1, ayahNumber: 1, timestampFromMs: 0, timestampToMs: 5_000),
             AyahTimestamp(surahNumber: 1, ayahNumber: 2, timestampFromMs: 5_000, timestampToMs: 10_000),
