@@ -27,6 +27,27 @@ public enum RnUpgradeError: Error, LocalizedError, Equatable, Sendable {
             return "Upgrade migration was cancelled."
         }
     }
+
+    /// SQLite, Rust and iOS each word a full disk in their own way.
+    var isDiskFull: Bool {
+        guard case let .migrationFailed(message) = self else { return false }
+        let text = message.lowercased()
+        return ["disk is full", "disk full", "no space left", "enospc"].contains { text.contains($0) }
+    }
+
+    /// What the error screen says. The technical reason would not help the user.
+    public func userMessage(engine: any BayaanEngineProtocol) -> String {
+        let isArabic = engine.currentLanguage() == .ar
+        let key = isDiskFull ? "native:upgrade.diskFull" : "native:upgrade.failed"
+        let fallback = isDiskFull
+            ? (isArabic
+                ? "لا توجد مساحة تخزين كافية لتحديث مكتبتك. أخلِ بعض المساحة ثم أعد المحاولة."
+                : "There isn't enough free storage to update your library. Free up some space, then try again.")
+            : (isArabic
+                ? "تعذّر إكمال نقل البيانات. بياناتك السابقة محفوظة بأمان، يُرجى إعادة المحاولة."
+                : "Couldn't finish updating your library. Your previous data is safe. Please try again.")
+        return AppErrorScreen.safeText({ engine.translate(key) }, key: key, fallback: fallback)
+    }
 }
 
 /// Completed upgrade payload returned after Rust migration and verification both pass.
@@ -218,6 +239,12 @@ public final class RnUpgradeCoordinator {
 
     private nonisolated static let widgetJournalStage = "widgets_and_app_group"
 
+    /// How the last import ended when it did not simply succeed.
+    nonisolated static let importStateKey = "migration.ios_v2_import_state"
+    nonisolated static let importFailed = "failed"
+    nonisolated static let importSkipped = "skipped"
+    nonisolated static let importVerified = "verified"
+
     public private(set) var state: RnUpgradeState = .idle
     public private(set) var lastReport: RnV2FullMigrationReportModel?
     public private(set) var lastVerification: MigrationVerificationReportModel?
@@ -310,8 +337,14 @@ public final class RnUpgradeCoordinator {
     ///   synchronously transitioning `state` to `.migrating` BEFORE returning so SwiftUI frame 0 renders
     ///   `RnUpgradeProgressView` immediately rather than flashing `AppErrorScreen`.
     public func evaluateRequirement(engine: any BayaanEngineProtocol) throws -> RnUpgradeRequirement {
+        // A failure of an earlier attempt must not offer to continue if this check itself fails.
+        if case .failed = state { state = .idle }
         if try engine.isRnV2MigrationCompleted() {
             settleMigratedTasbeehQueue()
+            state = .notNeeded
+            return .notNeeded
+        }
+        if Self.importState(engine) == Self.importSkipped {
             state = .notNeeded
             return .notNeeded
         }
@@ -393,16 +426,63 @@ public final class RnUpgradeCoordinator {
             clearDrainedTransientAppGroupQueues(after: outcome)
             lastReport = outcome.report
             lastVerification = outcome.verification
+            releaseUploadCleanup(engine)
             state = .completed(outcome)
             return .success(outcome)
 
         case let .failure(error):
-            if (try? Self.hasCommittedWidgetStage(engine)) == true {
-                settleMigratedTasbeehQueue()
-            }
-            state = .failed(error.localizedDescription)
+            importDidFail(error, engine: engine)
             return .failure(error)
         }
+    }
+
+    func importDidFail(_ error: RnUpgradeError, engine: any BayaanEngineProtocol) {
+        if (try? Self.hasCommittedWidgetStage(engine)) == true {
+            settleMigratedTasbeehQueue()
+        }
+        // The next launch may open the app although recordings are missing from the library.
+        Self.saveImportState(Self.importFailed, engine)
+        try? holdUploadCleanup(engine)
+        state = .failed(error.localizedDescription)
+    }
+
+    /// Opens the app after a failed import without the data that is missing. What was imported stays and
+    /// no old file is touched. Returns `false`, and the app stays closed, when no import failed or when the
+    /// clean-up of unknown recordings cannot be put on hold, because it would delete the old recordings.
+    public func continueWithoutImport(engine: any BayaanEngineProtocol) -> Bool {
+        guard case .failed = state else { return false }
+        do {
+            try holdUploadCleanup(engine)
+        } catch {
+            state = .failed(error.localizedDescription)
+            return false
+        }
+        Self.saveImportState(Self.importSkipped, engine)
+        state = .notNeeded
+        return true
+    }
+
+    /// The clean-up runs a week after the last one, so a date that never comes stops it.
+    private func holdUploadCleanup(_ engine: any BayaanEngineProtocol) throws {
+        try engine.markUploadOrphanCheckRan(nowMs: .max)
+    }
+
+    private func releaseUploadCleanup(_ engine: any BayaanEngineProtocol) {
+        guard let saved = Self.importState(engine), saved != Self.importVerified else { return }
+        guard (try? engine.markUploadOrphanCheckRan(nowMs: Self.nowMs())) != nil else { return }
+        Self.saveImportState(Self.importVerified, engine)
+    }
+
+    private nonisolated static func importState(_ engine: any BayaanEngineProtocol) -> String? {
+        (try? engine.getPreference(key: importStateKey)) ?? nil
+    }
+
+    private nonisolated static func saveImportState(_ value: String, _ engine: any BayaanEngineProtocol) {
+        try? engine.setPreference(key: importStateKey, value: value, updatedAtMs: nowMs())
+    }
+
+    private nonisolated static func nowMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
     }
 
     /// Cancels any in-flight upgrade task cooperatively via Rust `EngineCancellationToken`.
