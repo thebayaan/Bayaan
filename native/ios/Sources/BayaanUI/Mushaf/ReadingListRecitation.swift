@@ -35,10 +35,12 @@ extension ReadingListRecitation {
     }
 }
 
-/// Which rows of the list are lit.
+/// Which rows of the list are lit, and which carry a saved mark.
 struct ReadingListBands {
     let recited: MushafVerseBand
     let selected: MushafVerseBand
+    let bookmarked: MushafVerseBand
+    private let saved: MushafVerseBands
     /// Verse whose words the player times; `nil` while the reader recites instead.
     let timedVerse: VerseKey?
 
@@ -46,16 +48,15 @@ struct ReadingListBands {
     @MainActor
     init(store: MushafReaderStore, recitedVerse: VerseKey?, rows: [VerseByVerseRowItem]) {
         recited = ReadingListRecitation(store: store, recitedVerse: recitedVerse).band(rows: rows, store: store)
-        selected = Self.selected(store: store, rows: rows)
+        // Selection and saved marks are those of the mushaf pages, which can cover a part of a Hafs verse.
+        let shown = store.verseBands
+        selected = shown.selected
+        bookmarked = shown.bookmarked
+        saved = shown
         timedVerse = recitedVerse == nil ? store.activePlayingVerse : nil
     }
 
-    @MainActor
-    private static func selected(store: MushafReaderStore, rows: [VerseByVerseRowItem]) -> MushafVerseBand {
-        let shown = ReadingListTargets.shownVerses(rows, rewayah: store.rewayah)
-        if let drag = store.activeDragSelection, !drag.isEmpty { return shown.selected(drag) }
-        guard let payload = store.activeSelectionPayload ?? store.selectedHit?.payload, !payload.wordStudyOnly
-        else { return .empty }
-        return shown.selected(unitKeys: payload.unitKeys, hafsKeys: payload.hafsKeys)
+    func highlightColor(of row: VerseByVerseRowItem) -> String? {
+        row.isUnnumberedBasmala ? nil : saved.highlightColor(unitKey: row.unitKey, verseKey: row.verseKey)
     }
 }

@@ -48,11 +48,21 @@ enum MushafReaderPlaybackRules {
     /// The reader's saved speed, else the one the RN app kept (`mushaf-player-store`), else 1.
     static func savedRate(preference: String?, migratedStore: String?) -> Float {
         if let rate = preference.flatMap({ Float($0) }) { return clampedRate(rate) }
-        guard let data = migratedStore?.data(using: .utf8),
-              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let rate = ((root["state"] as? [String: Any]) ?? root)["rate"] as? NSNumber
-        else { return 1.0 }
+        guard let rate = upgradedState(migratedStore)?["rate"] as? NSNumber else { return 1.0 }
         return clampedRate(rate.floatValue)
+    }
+
+    /// The recording the RN reader was set to (`rewayatId` in `mushaf-player-store`).
+    static func upgradedRewayatId(_ migratedStore: String?) -> String? {
+        guard let id = upgradedState(migratedStore)?["rewayatId"] as? String, !id.isEmpty else { return nil }
+        return id
+    }
+
+    private static func upgradedState(_ migratedStore: String?) -> [String: Any]? {
+        guard let data = migratedStore?.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return nil }
+        return (root["state"] as? [String: Any]) ?? root
     }
 
     /// Why a reader start ended without playing (`timingsErrorFor` in `mushafPlayerStore.ts`).
