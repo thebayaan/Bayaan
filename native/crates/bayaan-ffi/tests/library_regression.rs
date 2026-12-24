@@ -265,7 +265,8 @@ fn playback_failure_notices_follow_the_app_language() {
     let mushaf = engine
         .mushaf_player_on_load_failed("offline".to_owned())
         .expect("mushaf load failed");
-    assert_eq!(only_notice(&mushaf), failure);
+    // The reader names the exact reason itself.
+    assert!(mushaf.notices.is_empty());
 
     // The older entry point returns no notices, but its event carries them. The track is loaded
     // again first: a player that was not asked to play fails silently.
@@ -274,7 +275,7 @@ fn playback_failure_notices_follow_the_app_language() {
         .audio_on_load_failed(AudioSourceKind::Main, "offline".to_owned())
         .expect("legacy load failed");
     let observed = recorder.notices.lock().expect("notices").clone();
-    assert_eq!(observed.len(), 3);
+    assert_eq!(observed.len(), 2);
     for notice in &observed {
         assert_eq!(
             (

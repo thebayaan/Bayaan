@@ -644,18 +644,14 @@ fn ffi_503_handover_queue_shuffle_repeat_sleep_carplay_and_multithreaded_mic_str
         } if metadata.title == "Al-Fatihah"
     )));
 
-    // Mushaf load failure restores Adhkar paused cleanly and emits PlaybackFailure notice!
+    // Mushaf load failure restores Adhkar paused cleanly!
     let t_failed = engine
         .mushaf_player_on_load_failed("offline".to_owned())
         .expect("mushaf load failed");
     assert_eq!(t_failed.active_channel, FfiAudioChannel::Adhkar);
     assert_eq!(t_failed.playback_state.status, PlaybackStatus::Paused);
-    assert!(
-        t_failed
-            .notices
-            .iter()
-            .any(|n| n.kind == FfiAudioNoticeKind::PlaybackFailure)
-    );
+    // The reader shows the exact reason itself.
+    assert!(t_failed.notices.is_empty());
 
     // Track rewayah resolution & saved-rewayah fallback notice
     let resolved = engine.audio_resolve_track_rewayah(Some("Al-Kisa'i".to_owned()), None, true);
