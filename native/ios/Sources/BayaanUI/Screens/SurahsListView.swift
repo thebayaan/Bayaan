@@ -177,7 +177,7 @@ public struct SurahsListView: View {
     }
 
     private var sessionSeed: Int64 {
-        Int64(Date().timeIntervalSince1970 / 3600)
+        HomeSession.seed
     }
 
     private var heroTheme: HeroColorThemeModel {
@@ -643,6 +643,7 @@ public struct SurahsListView: View {
             isCurrentTrack: isCurrent,
             isPlaying: isPlaying,
             accessibilityIdPrefix: "surah_row",
+            pressAction: .read,
             onPress: { onOpenSurah(surah) },
             onLongPress: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) }
         ) {
