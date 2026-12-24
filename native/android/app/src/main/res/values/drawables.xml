@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose's painterResource cannot draw an adaptive icon, so the foreground is also available on its own. -->
+    <item name="ic_launcher_foreground" type="drawable">@mipmap/ic_launcher_foreground</item>
+</resources>
