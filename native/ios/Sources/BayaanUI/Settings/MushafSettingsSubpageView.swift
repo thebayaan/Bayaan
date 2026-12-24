@@ -95,6 +95,13 @@ public struct MushafSettingsSubpageView: View {
     }
 
     public var body: some View {
+        syncReadingAids(syncPageStyle(syncReadingTheme(page)))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings_subpage_mushaf_settings")
+    }
+
+    @ViewBuilder
+    private var page: some View {
         let title = settingsStore.translateLocalized(
             "settings:layout.mushafSettings",
             fallback: settingsStore.language == .ar ? "إعدادات المصحف" : "Mushaf Settings"
@@ -119,98 +126,111 @@ public struct MushafSettingsSubpageView: View {
             language: settingsStore.language,
             hideBackButton: hideBackButtonInSplit
         )
-        .onChange(of: store.readingThemeId) { _, next in
-            if let mapped = BayaanReadingTheme(rawValue: next.rawValue) {
-                settingsStore.readingTheme = mapped
-                themeMode = mapped.themeMode
+    }
+
+    /// Two-way sync of theme, layout, rewayah and reading mode with `AppSettingsStore`.
+    private func syncReadingTheme<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.readingThemeId) { _, next in
+                if let mapped = BayaanReadingTheme(rawValue: next.rawValue) {
+                    settingsStore.readingTheme = mapped
+                    themeMode = mapped.themeMode
+                }
             }
-        }
-        .onChange(of: settingsStore.readingTheme) { _, next in
-            if let mapped = ReadingThemeId.fromId(next.rawValue), store.readingThemeId != mapped {
-                store.readingThemeId = mapped
+            .onChange(of: settingsStore.readingTheme) { _, next in
+                if let mapped = ReadingThemeId.fromId(next.rawValue), store.readingThemeId != mapped {
+                    store.readingThemeId = mapped
+                }
             }
-        }
-        .onChange(of: store.renderer) { _, nextRenderer in
-            let next = nextRenderer.settingsScript
-            script = next
-            settingsStore.mushafScript = next
-        }
-        .onChange(of: store.rewayah) { _, next in
-            rewayah = next
-            settingsStore.rewayah = next
-        }
-        .onChange(of: store.tajweedEnabled) { _, next in
-            settingsStore.tajweedEnabled = next
-        }
-        .onChange(of: store.showRewayahDiffs) { _, next in
-            settingsStore.rewayahDiffsEnabled = next
-        }
-        .onChange(of: store.readingMode) { _, next in
-            if settingsStore.readingMode != next {
-                settingsStore.readingMode = next
+            .onChange(of: store.renderer) { _, nextRenderer in
+                let next = nextRenderer.settingsScript
+                script = next
+                settingsStore.mushafScript = next
             }
-        }
-        .onChange(of: store.pageDesign) { _, next in
-            if settingsStore.pageDesign != next {
-                settingsStore.pageDesign = next
+            .onChange(of: store.rewayah) { _, next in
+                rewayah = next
+                settingsStore.rewayah = next
             }
-        }
-        .onChange(of: store.fontScale) { _, next in
-            if abs(settingsStore.arabicFontScale - next) > 0.005 {
-                settingsStore.arabicFontScale = next
+            .onChange(of: store.tajweedEnabled) { _, next in
+                settingsStore.tajweedEnabled = next
             }
-        }
-        .onChange(of: store.arabicTextWeight) { _, next in
-            if settingsStore.arabicTextWeight != next {
-                settingsStore.arabicTextWeight = next
+            .onChange(of: store.showRewayahDiffs) { _, next in
+                settingsStore.rewayahDiffsEnabled = next
             }
-        }
-        .onChange(of: store.showThemes) { _, next in
-            if settingsStore.showThemes != next {
-                settingsStore.showThemes = next
+            .onChange(of: store.readingMode) { _, next in
+                if settingsStore.readingMode != next {
+                    settingsStore.readingMode = next
+                }
             }
-        }
-        .onChange(of: store.wbwInlineEnabled) { _, next in
-            if settingsStore.wbwEnabled != next {
-                settingsStore.wbwEnabled = next
+    }
+
+    /// Two-way sync of page design, text size, weight and page themes.
+    private func syncPageStyle<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.pageDesign) { _, next in
+                if settingsStore.pageDesign != next {
+                    settingsStore.pageDesign = next
+                }
             }
-        }
-        .onChange(of: store.showTranslationsInVerseMode) { _, next in
-            if settingsStore.readingAids.showTranslation != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(showTranslation: next))
+            .onChange(of: store.fontScale) { _, next in
+                if abs(settingsStore.arabicFontScale - next) > 0.005 {
+                    settingsStore.arabicFontScale = next
+                }
             }
-        }
-        .onChange(of: store.showTransliterationInVerseMode) { _, next in
-            if settingsStore.readingAids.showTransliteration != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(showTransliteration: next))
+            .onChange(of: store.arabicTextWeight) { _, next in
+                if settingsStore.arabicTextWeight != next {
+                    settingsStore.arabicTextWeight = next
+                }
             }
-        }
-        .onChange(of: store.wbwShowTranslation) { _, next in
-            if settingsStore.readingAids.wbwShowTranslation != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTranslation: next))
+            .onChange(of: store.showThemes) { _, next in
+                if settingsStore.showThemes != next {
+                    settingsStore.showThemes = next
+                }
             }
-        }
-        .onChange(of: store.wbwShowTransliteration) { _, next in
-            if settingsStore.readingAids.wbwShowTransliteration != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTransliteration: next))
+    }
+
+    /// Sync of word by word, translation and Allah name highlighting.
+    private func syncReadingAids<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.wbwInlineEnabled) { _, next in
+                if settingsStore.wbwEnabled != next {
+                    settingsStore.wbwEnabled = next
+                }
             }
-        }
-        .onChange(of: settingsStore.language) { _, _ in
-            store.reloadReadingAidsForCurrentLanguage()
-        }
-        .onChange(of: store.allahNameHighlightEnabled) { _, enabled in
-            settingsStore.allahHighlight = enabled
-                ? (AllahHighlightStyle(rawValue: store.allahNamePalette.rawValue) ?? .gold)
-                : .none
-        }
-        .onChange(of: store.allahNamePalette) { _, palette in
-            if store.allahNameHighlightEnabled,
-               let mapped = AllahHighlightStyle(rawValue: palette.rawValue)
-            {
-                settingsStore.allahHighlight = mapped
+            .onChange(of: store.showTranslationsInVerseMode) { _, next in
+                if settingsStore.readingAids.showTranslation != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(showTranslation: next))
+                }
             }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("settings_subpage_mushaf_settings")
+            .onChange(of: store.showTransliterationInVerseMode) { _, next in
+                if settingsStore.readingAids.showTransliteration != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(showTransliteration: next))
+                }
+            }
+            .onChange(of: store.wbwShowTranslation) { _, next in
+                if settingsStore.readingAids.wbwShowTranslation != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTranslation: next))
+                }
+            }
+            .onChange(of: store.wbwShowTransliteration) { _, next in
+                if settingsStore.readingAids.wbwShowTransliteration != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTransliteration: next))
+                }
+            }
+            .onChange(of: settingsStore.language) { _, _ in
+                store.reloadReadingAidsForCurrentLanguage()
+            }
+            .onChange(of: store.allahNameHighlightEnabled) { _, enabled in
+                settingsStore.allahHighlight = enabled
+                    ? (AllahHighlightStyle(rawValue: store.allahNamePalette.rawValue) ?? .gold)
+                    : .none
+            }
+            .onChange(of: store.allahNamePalette) { _, palette in
+                if store.allahNameHighlightEnabled,
+                   let mapped = AllahHighlightStyle(rawValue: palette.rawValue)
+                {
+                    settingsStore.allahHighlight = mapped
+                }
+            }
     }
 }

@@ -915,7 +915,7 @@ public struct BayaanRootView: View {
 
     private func withRootLifecycleAndSheets<Content: View>(_ base: Content) -> some View {
         let withMushaf = withMushafPresentation(base)
-        return withMushaf
+        let withSheets = withMushaf
             .modifier(
                 BayaanRootSheetHostModifier(
                     coordinator: sheetCoordinator,
@@ -1024,6 +1024,7 @@ public struct BayaanRootView: View {
                         .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
                 }
             }
+        let withChromeSync = withSheets
             .onChange(of: selectedTab) { _, _ in
                 #if os(iOS)
                 if language.isRTL {
@@ -1071,6 +1072,7 @@ public struct BayaanRootView: View {
                 }
                 #endif
             }
+        let withOverlaySync = withChromeSync
             .onChange(of: sheetCoordinator.hasActiveSheet) { _, isActive in
                 syncKeyboardShortcutLayers()
                 #if os(iOS)
@@ -1124,6 +1126,7 @@ public struct BayaanRootView: View {
                 }
                 #endif
             }
+        let withPlaybackSync = withOverlaySync
             .onChange(of: player.currentPlaybackStatus) { _, _ in
                 widgetSyncBridge.scheduleSync(changedKinds: [.continueListening, .listeningAccessory, .bayaanNow])
                 carController.notifyPlaybackChanged()
@@ -1151,6 +1154,7 @@ public struct BayaanRootView: View {
             .onChange(of: player.currentQueueLen) { _, _ in
                 syncKeyboardShortcutLayers()
             }
+        let withReadingSync = withPlaybackSync
             .onChange(of: currentPage) { _, newPage in
                 if showMushafModal {
                     settingsStore.lastReadPage = newPage
@@ -1163,6 +1167,7 @@ public struct BayaanRootView: View {
             .onChange(of: osColorScheme) { _, newScheme in
                 settingsStore.syncReadingThemeForSystemAppearance(systemIsDark: newScheme == .dark)
             }
+        let withStartup = withReadingSync
             .onAppear {
                 #if os(iOS)
                 BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
@@ -1222,6 +1227,7 @@ public struct BayaanRootView: View {
                     whatsNewController.evaluateOnLaunch()
                 }
             }
+        let withSceneSync = withStartup
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .inactive || newPhase == .background {
                     player.flushListeningProgress()
@@ -1243,6 +1249,7 @@ public struct BayaanRootView: View {
                 BayaanKeyCommandRegistry.shared.removeLayer(.reader)
                 BayaanKeyCommandRegistry.shared.removeLayer(.player)
             }
+        return withSceneSync
             .onChange(of: hydrationRevision) { _, _ in
                 AdhkarLayoutSettingsStore.shared.resetAndRehydrate(engine: engine, language: settingsStore.language)
                 AdhkarPlaybackCoordinator.shared.resetAndRehydrate(engine: engine)

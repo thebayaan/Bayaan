@@ -369,7 +369,7 @@ public struct MushafReaderView: View {
         _ content: V,
         marks: [RecitationMistakeSelection]
     ) -> some View {
-        let base = content
+        let withLifecycle = content
             .onAppear {
                 handleReaderAppear()
             }
@@ -390,6 +390,7 @@ public struct MushafReaderView: View {
             .onChange(of: store.orientationLock) { _, nextLock in
                 BayaanOrientationPolicy.shared.setMushafOrientationLock(nextLock)
             }
+        let withKeyboardSync = withLifecycle
             .onChange(of: isDualSpreadVisible) { _, _ in
                 syncReaderKeyboardLayer()
             }
@@ -405,6 +406,7 @@ public struct MushafReaderView: View {
             .onChange(of: sheetCoordinator?.hasActiveSheet ?? false) { _, _ in
                 syncReaderKeyboardLayer()
             }
+        let base = withKeyboardSync
             .onChange(of: store.selectedHit?.id) { _, _ in
                 if let hit = store.selectedHit, let coordinator = sheetCoordinator {
                     presentVerseActionsThroughCoordinator(hit: hit, coordinator: coordinator)
@@ -432,7 +434,7 @@ public struct MushafReaderView: View {
                 }
             }
 
-        return base
+        let withPageSync = base
             .onChange(of: currentPage) { _, externalPage in
                 if store.currentPage != externalPage {
                     store.onPageSettled(externalPage)
@@ -457,6 +459,7 @@ public struct MushafReaderView: View {
                     script = activeScript
                 }
             }
+        let withSettingsSync = withPageSync
             .onChange(of: rewayah) { _, nextRewayah in
                 if store.rewayah != nextRewayah {
                     store.setRewayah(nextRewayah)
@@ -495,6 +498,7 @@ public struct MushafReaderView: View {
             .onChange(of: store.readingMode) { _, nextMode in
                 onReadingModeChanged?(nextMode)
             }
+        let withRecitationSettings = withSettingsSync
             .onChange(of: isFullPlayerPresented) { _, _ in
                 syncReaderKeyboardLayer()
             }
@@ -509,6 +513,7 @@ public struct MushafReaderView: View {
             .onChange(of: store.recitationMistakeHaptics) { _, enabled in
                 hifzController?.setMistakeHapticsEnabled(enabled)
             }
+        let withRecitationEvents = withRecitationSettings
             .onChange(of: hifzController?.uiState.showSummarySheet ?? false) { _, shouldShow in
                 if shouldShow {
                     store.openRecitationSummary(initialTab: .currentTake)
@@ -534,6 +539,7 @@ public struct MushafReaderView: View {
                     recitationAnnouncer.reset()
                 }
             }
+        return withRecitationEvents
             .onChange(of: player.playbackState.currentTrack?.id) { _, _ in
                 observeActiveTrackRewayahChange()
                 store.syncMushafContinuationTimestampsIfNeeded()
