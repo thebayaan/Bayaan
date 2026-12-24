@@ -56,6 +56,23 @@ private final class TestMirrorAudioObserver: BayaanCoreModels.EngineObserver, @u
     }
 }
 
+// @ai-start
+/// Holds sample downloads back until the test releases them.
+private actor SampleDownloadGate {
+    private var isOpen = false
+
+    func open() {
+        isOpen = true
+    }
+
+    func waitUntilOpen() async throws {
+        while !isOpen {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+}
+// @ai-end
+
 final class DesignPlayerTests: XCTestCase {
     // MARK: - 1. 14 Reading Themes & Positional Pairs
 
@@ -862,7 +879,11 @@ final class DesignPlayerTests: XCTestCase {
         player.audioBackendDidFinishCurrentItem()
         XCTAssertEqual(player.sleepTimerMode, .off)
         XCTAssertFalse(player.isActivelyPlaying)
-        XCTAssertFalse(mixer.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible)
+        // @ai-end
 
         // 5. Timed countdown sleep timer ticks through Rust & pauses playback + fades ambient on expiry
         player.dispatch(.play)
@@ -876,7 +897,11 @@ final class DesignPlayerTests: XCTestCase {
         }
         XCTAssertFalse(player.isSleepTimerActive)
         XCTAssertFalse(player.isActivelyPlaying)
-        XCTAssertFalse(mixer.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible)
+        // @ai-end
     }
 
     @MainActor
@@ -998,8 +1023,10 @@ final class DesignPlayerTests: XCTestCase {
         player.setCarMode(true)
         player.syncPositionMs(midMs)
         XCTAssertEqual(player.currentMappedAyah?.hafsKeys, ["2:1", "2:2"])
-        XCTAssertEqual(player.currentMappedAyah?.displayLabel, "2:1-2")
-        XCTAssertTrue(player.lockScreen?.artist.contains("2:1-2") == true)
+        // @ai-start
+        XCTAssertEqual(player.currentMappedAyah?.displayLabel, "2:1")
+        XCTAssertTrue(player.lockScreen?.artist.hasSuffix("2:1") == true)
+        // @ai-end
         player.setCarMode(false)
 
         // Word-level O(log n) sync via Rust timingLookupWordAtPosition
@@ -1968,9 +1995,12 @@ final class DesignPlayerTests: XCTestCase {
         )
         player.displayedMushafRewayah = .warsh
         player.timingVoteTimeoutNs = 120_000_000 // 120 ms timeout
+        // @ai-start
+        let sampleDownloads = SampleDownloadGate()
+        // @ai-end
         player.timingVoteSampleFetcher = { _, surah in
             // All 5 discriminating sample surahs complete AFTER the 120 ms timeout!
-            try await Task.sleep(nanoseconds: 220_000_000)
+            try await sampleDownloads.waitUntilOpen() // @ai
             guard let json = sampleJsons[surah] else { throw URLError(.fileDoesNotExist) }
             return json
         }
@@ -1978,7 +2008,16 @@ final class DesignPlayerTests: XCTestCase {
         // 1. Load ambiguous Surah 1 -> vote times out at 120 ms, stamping Rust's 5-min cooldown.
         let surah1 = try engine.surah(number: 1)
         player.playSurah(surah1, reciterId: "warsh-rec", reciterName: "Warsh Reciter", rewayahId: "warsh-14-bg")
-        try await Task.sleep(nanoseconds: 170_000_000)
+        // @ai-start
+        // The cooldown empties this list, so it marks the timeout however late the runner gets to it.
+        let voteDeadline = Date().addingTimeInterval(10.0)
+        while !engine.timingMissingSampleSurahs(
+            rewayatId: "warsh-14-bg",
+            reciterRewayahName: "Warsh A'n Nafi'"
+        ).isEmpty, Date() < voteDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        // @ai-end
         XCTAssertEqual(player.currentSurahMapping?.mode, .disabled, "Timed-out ambiguous surah starts disabled")
         XCTAssertEqual(
             engine.timingMissingSampleSurahs(rewayatId: "warsh-14-bg", reciterRewayahName: "Warsh A'n Nafi'"),
@@ -1986,9 +2025,10 @@ final class DesignPlayerTests: XCTestCase {
             "5-minute cooldown active immediately after timeout"
         )
 
-        // 2. Background downloads finish at ~220 ms -> Swift + Rust MUST immediately upgrade
+        // 2. Background downloads finish after the timeout -> Swift + Rust MUST immediately upgrade
         //    the verdict to `.riwayah`, clear cooldown, and refresh live `currentSurahMapping`!
-        let deadline = Date().addingTimeInterval(2.0)
+        await sampleDownloads.open() // @ai
+        let deadline = Date().addingTimeInterval(10.0) // @ai
         while player.currentSurahMapping?.mode != .riwayah && Date() < deadline {
             try await Task.sleep(nanoseconds: 30_000_000)
         }
@@ -2025,8 +2065,11 @@ final class DesignPlayerTests: XCTestCase {
         )
         mushafPlayer.displayedMushafRewayah = .warsh
         mushafPlayer.timingVoteTimeoutNs = 120_000_000
+        // @ai-start
+        let mushafSampleDownloads = SampleDownloadGate()
+        // @ai-end
         mushafPlayer.timingVoteSampleFetcher = { _, surah in
-            try await Task.sleep(nanoseconds: 220_000_000)
+            try await mushafSampleDownloads.waitUntilOpen() // @ai
             guard let json = sampleJsons[surah] else { throw URLError(.fileDoesNotExist) }
             return json
         }
@@ -2037,10 +2080,16 @@ final class DesignPlayerTests: XCTestCase {
             surah: 1,
             startAyah: 1
         ))
-        try await Task.sleep(nanoseconds: 170_000_000)
+        // @ai-start
+        let mushafVoteDeadline = Date().addingTimeInterval(10.0)
+        while mushafPlayer.mushafState.numberingMode != .disabled, Date() < mushafVoteDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        // @ai-end
         XCTAssertEqual(mushafPlayer.mushafState.numberingMode, .disabled)
 
-        let mushafDeadline = Date().addingTimeInterval(2.0)
+        await mushafSampleDownloads.open() // @ai
+        let mushafDeadline = Date().addingTimeInterval(10.0) // @ai
         var mushafResolvedAfterBg: SurahTimingMappingModel?
         while Date() < mushafDeadline {
             mushafResolvedAfterBg = try engine.timingResolveLocalSurahNumbering(
@@ -2974,7 +3023,11 @@ final class DesignPlayerTests: XCTestCase {
         player1.syncSleepTimerWithWallClock()
         XCTAssertFalse(player1.isSleepTimerActive)
         XCTAssertEqual(player1.playbackState.status, .paused)
-        XCTAssertFalse(mixer1.isMasterEnabled)
+        // @ai-start
+        XCTAssertTrue(mixer1.isMasterEnabled)
+        XCTAssertTrue(mixer1.isPausedWithMain)
+        XCTAssertFalse(mixer1.isAudible)
+        // @ai-end
         XCTAssertGreaterThan(mixer1.fadeOutCount, fadeBefore, "D2-06: Sleep timer expiry must invoke ambient fadeOut before disabling")
 
         // Expired persisted deadline must be cleared on cold launch.

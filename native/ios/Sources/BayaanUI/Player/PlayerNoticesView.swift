@@ -51,6 +51,11 @@ public struct AudioNoticeToastBanner: View {
         }
     }
 
+    static func accessibilityText(for notice: AudioNoticeModel, language: LanguageCode) -> String {
+        guard let message = notice.message, !message.isEmpty else { return notice.title }
+        return notice.title + (language == .ar ? "، " : ", ") + message
+    }
+
     public var body: some View {
         // Native iOS SPIndicator / burnt top pill toast (`VISUAL_SPEC_M2_M3_M4.json:1632-1654`)
         Button {
@@ -97,9 +102,9 @@ public struct AudioNoticeToastBanner: View {
             .shadow(color: Color.black.opacity(theme.isDarkMode ? 0.35 : 0.12), radius: 12, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(notice.title)
+        .accessibilityLabel(Self.accessibilityText(for: notice, language: language))
         .accessibilityHint(
-            notice.kind == .playbackFailure
+            notice.kind == .playbackFailure && onRetry != nil
                 ? (language == .ar ? "اضغط لإعادة محاولة التشغيل" : "Tap to retry playback")
                 : (language == .ar ? "اضغط للإغلاق" : "Tap to dismiss")
         )
@@ -154,7 +159,7 @@ public struct PlayerNoticesOverlayHost: View {
             if let notice = displayedNotice {
                 AudioNoticeToastBanner(
                     notice: notice,
-                    onRetry: notice.kind == .playbackFailure ? { retryPlayback() } : nil,
+                    onRetry: notice.kind == .playbackFailure && canRetryPlayback ? { retryPlayback() } : nil,
                     onDismiss: { dismissCurrentNotice() }
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -174,15 +179,18 @@ public struct PlayerNoticesOverlayHost: View {
         }
     }
 
-    private func retryPlayback() {
+    /// A failed Mushaf session has already ended and handed playback back to the source it interrupted,
+    /// so playing then would start other audio. As in RN, that notice only informs.
+    var canRetryPlayback: Bool {
+        player.playbackState.status == .error
+    }
+
+    /// Reloads the failed track at the position it reached.
+    func retryPlayback() {
         player.dismissActiveNotice()
         player.dismissPlaybackFailure()
-        let idx = Int(player.playbackState.queueIndex)
-        if player.queueTracks.indices.contains(idx) {
-            player.jumpToQueueIndex(idx, autoPlay: true)
-        } else {
-            player.dispatch(.play)
-        }
+        guard canRetryPlayback else { return }
+        player.dispatch(.play)
     }
 
     private func dismissCurrentNotice() {

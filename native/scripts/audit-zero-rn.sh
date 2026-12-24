@@ -339,7 +339,7 @@ EXPO_ENV_HITS="$(
     "${REPO_ROOT}/ios/BayaanWidgets" \
     "${REPO_ROOT}/ios/ShareExtension" \
     "${REPO_ROOT}/ios/Sources" \
-    --exclude-dir="bayaan_data" | grep -vE ":[[:space:]]*(//|/\*|\*)" || true
+    --exclude-dir="bayaan_data" | grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)" || true
 )"
 
 if [[ -z "${EXPO_ENV_HITS}" ]]; then
@@ -546,12 +546,20 @@ PY
       echo "${BUNDLE_JS_FILES}" >&2
     fi
 
-    # Required legal license texts bundled alongside followerConstants.npl.json (`F-TL-06`)
-    for req_license in "NPL-1.2.txt" "quran-asr-small-MIT.txt"; do
-      if [[ -s "${APP_PATH}/bayaan_data/licenses/${req_license}" ]]; then
-        pass "Bundled legal license present: bayaan_data/licenses/${req_license}"
+    # Every notice stage-ios-assets.sh requires must reach the bundle unchanged (`F-TL-06`)
+    for req_license in \
+      "GPL-3.0.txt" \
+      "NPL-1.2.txt" \
+      "NoorBayan-Quranic-MIT.txt" \
+      "quran-asr-small-MIT.txt" \
+      "quranic-arabic-corpus-notice.txt"; do
+      bundled_license="${APP_PATH}/bayaan_data/licenses/${req_license}"
+      if [[ ! -s "${bundled_license}" ]]; then
+        fail "Missing required legal license in bundle: ${bundled_license}"
+      elif cmp -s "${REPO_ROOT}/licenses/${req_license}" "${bundled_license}"; then
+        pass "Bundled legal license matches the repository copy: bayaan_data/licenses/${req_license}"
       else
-        fail "Missing required legal license in bundle: ${APP_PATH}/bayaan_data/licenses/${req_license}"
+        fail "Bundled legal license differs from licenses/${req_license}: ${bundled_license}"
       fi
     done
 

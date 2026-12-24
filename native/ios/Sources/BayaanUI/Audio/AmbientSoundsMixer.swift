@@ -178,7 +178,7 @@ public struct AmbientPreset: Hashable, Sendable, Identifiable {
 /// `CROSSFADE_DURATION_MS = 2500`, `PRE_BUFFER_TIME_S = 6.0`) to eliminate MP3 encoder padding clicks
 /// while keeping RAM footprint minimal.
 @MainActor
-private final class SeamlessAmbientLoopPlayer {
+final class SeamlessAmbientLoopPlayer {
     static let preBufferSeconds: TimeInterval = 6.0
     static let crossfadeWindowSeconds: TimeInterval = 3.0
     static let crossfadeDurationSeconds: TimeInterval = 2.5
@@ -188,7 +188,7 @@ private final class SeamlessAmbientLoopPlayer {
     private var standby: AVAudioPlayer
     private var isCrossfading = false
     private var crossfadeStartTime: TimeInterval = 0
-    private var targetGain: Float = 0
+    private(set) var targetGain: Float = 0
 
     init?(url: URL) {
         guard let p1 = try? AVAudioPlayer(contentsOf: url),
@@ -289,7 +289,10 @@ private final class SeamlessAmbientLoopPlayer {
         }
     }
 
+    /// Clears `targetGain` too: `tickCrossfade()` runs for every cached loop while any sound plays,
+    /// and restarts a silent one that still has a gain.
     func pause() {
+        targetGain = 0
         primary.pause()
         standby.pause()
         primary.volume = 0
@@ -298,6 +301,7 @@ private final class SeamlessAmbientLoopPlayer {
     }
 
     func stop() {
+        targetGain = 0
         primary.stop()
         standby.stop()
         primary.currentTime = 0
@@ -554,7 +558,7 @@ public final class AmbientSoundsMixer {
                     syncHardware()
                 } else if isMasterEnabled && !isFadingOut {
                     // Non-mic pause (e.g., sleep timer expiry) smoothly fades out active ambient
-                    // instead of hard-cutting `isMasterEnabled = false` before `fadeOut` can run.
+                    // instead of cutting it hard.
                     fadeOut(durationMs: Self.defaultFadeDurationMs, disableAfter: false)
                 }
             case .stopAllAmbient:
@@ -774,7 +778,7 @@ public final class AmbientSoundsMixer {
             return
         }
         if isPrimaryPlaying {
-            if isPausedWithMain && isMasterEnabled && !activeTracks.isEmpty {
+            if (isPausedWithMain || isFadingOut) && isMasterEnabled && !activeTracks.isEmpty {
                 isPausedWithMain = false
                 for track in activeTracks {
                     mirrorTrackToRust(channel(for: track))
@@ -793,12 +797,16 @@ public final class AmbientSoundsMixer {
     }
 
     /// Smoothly fades out active ambient tracks (used by sleep-timer expiry and queue completion).
+    /// Unless `disableAfter`, the sound stays selected and ends paused with main, so the next
+    /// playback resumes it (`AmbientAudioService.ts` `fadeOut`).
     /// Completes synchronously when `enableAudioHardware == false` for deterministic unit testing.
     public func fadeOut(
         durationMs: Int = AmbientSoundsMixer.defaultFadeDurationMs,
         stepMs: Int = AmbientSoundsMixer.defaultFadeStepMs,
         disableAfter: Bool = false
     ) {
+        // The coordinator and the player can both report the same pause.
+        if !disableAfter && (isFadingOut || isPausedWithMain) { return }
         cancelFadeTask()
         guard isMasterEnabled && !activeTracks.isEmpty else {
             if disableAfter {
@@ -815,7 +823,8 @@ public final class AmbientSoundsMixer {
                 clearAllChannelsLocally(clearPreferred: true)
                 mirrorStopAllToRust()
             } else {
-                isMasterEnabled = false
+                isPausedWithMain = true
+                fadeMultiplier = 1.0
             }
             syncHardware()
             return
@@ -838,7 +847,7 @@ public final class AmbientSoundsMixer {
                 self.clearAllChannelsLocally()
                 self.mirrorStopAllToRust()
             } else {
-                self.isMasterEnabled = false
+                self.isPausedWithMain = true
             }
             self.fadeMultiplier = 1.0
             self.syncHardware()

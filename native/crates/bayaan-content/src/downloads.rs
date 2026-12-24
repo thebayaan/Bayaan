@@ -21,7 +21,9 @@ use bayaan_models::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::reciters::{build_surah_audio_url, offline_surah_filename, timestamps_cdn_url};
+use crate::reciters::{
+    build_surah_audio_url, canonical_reciter_id, offline_surah_filename, timestamps_cdn_url,
+};
 use crate::tafseer::quran_com_chapter_tafseer_url;
 use crate::translations::alquran_cloud_download_url;
 
@@ -75,6 +77,9 @@ pub const PROGRESS_MIN_INTERVAL_MS: i64 = 100;
 
 /// Minimum percentage delta (`2%` = `200` bps) that bypasses the 100 ms progress coalesce window.
 pub const PROGRESS_MIN_DELTA_BPS: u64 = 200;
+
+/// `on_failed` error code a host reports when a committed file could not be imported.
+const IMPORT_FAILED_ERROR_CODE: &str = "import_failed";
 
 /// Static pinned specification for an immutable versioned model/reference asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -487,14 +492,24 @@ pub fn plan_translation_download(
     })
 }
 
+/// Page size requested for a tafseer chapter. The longest surah has 286 ayahs, so every chapter
+/// arrives whole in one response; the API default is 10 records per page.
+const TAFSEER_CHAPTER_PER_PAGE: u16 = 300;
+
 /// Builds a single-chapter Quran.com v4 tafseer JSON download plan.
+///
+/// The one spec asks for the whole chapter, because a host may import its body as the complete
+/// surah. `page=1` stays in the URL exactly once: iOS rewrites it to follow `next_page`.
 pub fn plan_tafseer_chapter_download(
     documents_dir: &Path,
     edition_id: &str,
     surah: u16,
 ) -> BayaanResult<DownloadPlan> {
     let safe_id = sanitize_path_token(edition_id)?;
-    let url = quran_com_chapter_tafseer_url(edition_id, surah, 1)?;
+    let mut url = quran_com_chapter_tafseer_url(edition_id, surah, 1)?;
+    if !url.contains("per_page=") {
+        url.push_str(&format!("&per_page={TAFSEER_CHAPTER_PER_PAGE}"));
+    }
     let relative_path = format!("downloads/tafseer/{safe_id}/{surah:03}.json");
     let final_path = documents_dir.join(&relative_path);
     let part_path = part_staging_path(&final_path);
@@ -809,6 +824,8 @@ struct TrackedDownload {
     generation: u64,
     spec: DownloadSpec,
     status: DownloadStatus,
+    /// The commit that set `Verifying` ended in an I/O error, so nothing is verifying any more.
+    commit_errored: bool,
     last_emitted_ms: i64,
     last_emitted_bps: u64,
 }
@@ -890,6 +907,7 @@ impl DownloadCoordinator {
                 generation,
                 spec,
                 status: status.clone(),
+                commit_errored: false,
                 last_emitted_ms: i64::MIN / 2,
                 last_emitted_bps: 0,
             },
@@ -981,6 +999,12 @@ impl DownloadCoordinator {
     /// If `cancel()` ran before or concurrently while the coordinator mutex was released for
     /// filesystem I/O, this method never resurrects the task to `Completed`, cleans up any
     /// newly committed file on disk, and returns the `Cancelled` status with a non-commit action.
+    /// Only a cancel, a terminal failure or a newer enqueue discards the file; a pause, resume or
+    /// late transfer callback that lands during verification does not. A verification that fails
+    /// after the transfer was started again leaves the new transfer alone.
+    ///
+    /// On an I/O error the task stays `Verifying` until the host reports it with
+    /// [`Self::on_failed`], or the user pauses or cancels it.
     pub fn on_completed(
         &self,
         task_id: &str,
@@ -1020,6 +1044,7 @@ impl DownloadCoordinator {
                     )
                 } else {
                     tracked.status.state = DownloadState::Verifying;
+                    tracked.commit_errored = false;
                     tracked.status.updated_at_ms = now_ms;
                     (
                         state,
@@ -1069,10 +1094,17 @@ impl DownloadCoordinator {
         let commit_result = commit_fn(&spec);
 
         let mut guard = self.lock()?;
-        let still_verifying_same_gen = guard.tasks.get(task_id).is_some_and(|t| {
-            t.generation == expected_gen && t.status.state == DownloadState::Verifying
+        let committed = matches!(
+            commit_result,
+            Ok(DownloadCommitAction::CommitAtomicRename { .. }
+                | DownloadCommitAction::AlreadyComplete { .. })
+        );
+        let still_live_same_gen = guard.tasks.get(task_id).is_some_and(|t| {
+            t.generation == expected_gen
+                && (t.status.state == DownloadState::Verifying
+                    || (committed && !t.status.state.is_terminal()))
         });
-        if !still_verifying_same_gen {
+        if !still_live_same_gen {
             let active_owns_path = guard.active_by_final_path.contains_key(&spec.final_path);
             let newer_completed_same_path = guard.tasks.values().any(|t| {
                 t.spec.final_path == spec.final_path
@@ -1117,11 +1149,12 @@ impl DownloadCoordinator {
             ));
         }
 
-        let action = commit_result?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
+        tracked.commit_errored = commit_result.is_err();
+        let action = commit_result?;
         match &action {
             DownloadCommitAction::CommitAtomicRename { verified_bytes, .. }
             | DownloadCommitAction::AlreadyComplete { verified_bytes, .. } => {
@@ -1153,6 +1186,10 @@ impl DownloadCoordinator {
     }
 
     /// Records a platform transfer failure and evaluates exponential retry/backoff policy.
+    ///
+    /// Failures reported for a terminal task are ignored, with one exception: a host that imports
+    /// a committed file (translation or tafseer JSON) and cannot use it reports
+    /// `import_failed`, which moves a `Completed` task to `Failed` without a retry.
     pub fn on_failed(
         &self,
         task_id: &str,
@@ -1167,6 +1204,23 @@ impl DownloadCoordinator {
                 .tasks
                 .get_mut(task_id)
                 .ok_or_else(|| not_found_task(task_id))?;
+            if tracked.status.state == DownloadState::Completed
+                && error_code == IMPORT_FAILED_ERROR_CODE
+            {
+                // The destination path was already released when the task completed.
+                tracked.status.state = DownloadState::Failed;
+                tracked.status.bytes_done = 0;
+                tracked.status.retry_after_ms = None;
+                tracked.status.error_code = Some(error_code.to_owned());
+                tracked.status.error_message = Some(error_message.to_owned());
+                tracked.status.updated_at_ms = now_ms;
+                return Ok((
+                    DownloadRetryDecision::GiveUp {
+                        reason: error_message.to_owned(),
+                    },
+                    tracked.status.clone(),
+                ));
+            }
             if tracked.status.state.is_terminal() {
                 let reason = tracked
                     .status
@@ -1215,21 +1269,25 @@ impl DownloadCoordinator {
         Ok((decision, status))
     }
 
-    /// Pauses an active or pending download.
+    /// Pauses an active or pending download. A download that is already being verified has
+    /// nothing left to pause, so it keeps its `Verifying` status and completes, unless its commit
+    /// already ended in an I/O error.
     pub fn pause(&self, task_id: &str, now_ms: i64) -> BayaanResult<DownloadStatus> {
         let mut guard = self.lock()?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
-        if !tracked.status.state.is_terminal() {
+        let verifying = tracked.status.state == DownloadState::Verifying && !tracked.commit_errored;
+        if !tracked.status.state.is_terminal() && !verifying {
             tracked.status.state = DownloadState::Paused;
             tracked.status.updated_at_ms = now_ms;
         }
         Ok(tracked.status.clone())
     }
 
-    /// Resumes a paused download back to `Pending`.
+    /// Resumes a paused download back to `Pending` with a fresh retry budget: `attempt` counts
+    /// starts, and a start that ended in a pause was not a failure.
     pub fn resume(&self, task_id: &str, now_ms: i64) -> BayaanResult<DownloadStatus> {
         let mut guard = self.lock()?;
         let tracked = guard
@@ -1238,6 +1296,10 @@ impl DownloadCoordinator {
             .ok_or_else(|| not_found_task(task_id))?;
         if tracked.status.state == DownloadState::Paused {
             tracked.status.state = DownloadState::Pending;
+            tracked.status.attempt = 0;
+            tracked.status.retry_after_ms = None;
+            tracked.status.error_code = None;
+            tracked.status.error_message = None;
             tracked.status.updated_at_ms = now_ms;
         }
         Ok(tracked.status.clone())
@@ -1301,7 +1363,9 @@ impl DownloadCoordinator {
     ///   `Documents/recitation/`, `Documents/recitation/v1/`, `Documents/downloads/`, and
     ///   `Caches/downloads/` EXCEPT any `.part` currently owned by an active non-terminal download
     ///   in this coordinator
-    /// - Sweeps orphaned iOS `Caches/com.apple.nsurlsessiond/Downloads/*/CFNetworkDownload_*.tmp`
+    /// - Sweeps orphaned iOS `Caches/com.apple.nsurlsessiond/Downloads/*/CFNetworkDownload_*.tmp`,
+    ///   but only while no background transfer is unfinished: live and paused transfers keep their
+    ///   data in that folder under names that cannot be told apart from orphans
     /// - Never touches `<documents_dir>/bayaan_data/` or protected cache entries (`IR-AND-002`)
     /// - Emits all 6 `PROTECTED_CACHE_ENTRIES` so cache-clearing never touches live session/Sentry/Car/Android caches
     pub fn plan_orphan_sweep(
@@ -1326,14 +1390,19 @@ impl DownloadCoordinator {
         caches_dir: Option<&Path>,
         bundled_assets_dir: Option<&Path>,
     ) -> BayaanResult<OrphanSweepPlan> {
-        let active_parts: HashSet<String> = {
+        let (active_parts, session_in_use) = {
             let guard = self.lock()?;
-            guard
-                .tasks
-                .values()
-                .filter(|t| !t.status.state.is_terminal())
-                .map(|t| t.spec.part_path.clone())
-                .collect()
+            let mut parts: HashSet<String> = HashSet::new();
+            let mut session_in_use = false;
+            for t in guard.tasks.values() {
+                if t.status.state.is_terminal() {
+                    continue;
+                }
+                parts.insert(t.spec.part_path.clone());
+                // iOS sends QCF fonts through the foreground session, which does not use the folder.
+                session_in_use |= t.spec.kind != DownloadKind::QcfFont;
+            }
+            (parts, session_in_use)
         };
 
         let excluded_dirs = build_excluded_asset_dirs(documents_dir, bundled_assets_dir);
@@ -1372,7 +1441,8 @@ impl DownloadCoordinator {
         // 5. Optional caches_dir: iOS CFNetwork orphans + Android `caches_dir/downloads` `.part` staging (`IR-AND-002`).
         if let Some(cache_root) = caches_dir {
             let session_root = cache_root.join(IOS_URLSESSION_DOWNLOADS_SUBDIR);
-            if !is_path_in_excluded_dirs(&session_root, &excluded_dirs)
+            if !session_in_use
+                && !is_path_in_excluded_dirs(&session_root, &excluded_dirs)
                 && let Ok(bundle_dirs) = std::fs::read_dir(&session_root)
             {
                 for bundle_entry in bundle_dirs.flatten() {
@@ -1866,6 +1936,8 @@ pub fn reconcile_downloaded_surah_path(stored_path: &str) -> String {
 /// - Exact `(reciter_id, surah_number, rewayat_id)` match always satisfies playback.
 /// - A legacy download recorded with `rewayat_id == ""` satisfies playback ONLY when
 ///   `rewayat_id` equals the reciter's `first_catalog_rewayat_id` (or when `rewayat_id` is empty).
+///
+/// Merged reciter ids are resolved first, so either id of a merged reciter matches.
 pub fn download_matches_for_playback(
     download: &DownloadedSurah,
     reciter_id: &str,
@@ -1873,7 +1945,9 @@ pub fn download_matches_for_playback(
     rewayat_id: &str,
     first_catalog_rewayat_id: Option<&str>,
 ) -> bool {
-    if download.reciter_id != reciter_id || download.surah_number != surah_number {
+    if canonical_reciter_id(&download.reciter_id) != canonical_reciter_id(reciter_id)
+        || download.surah_number != surah_number
+    {
         return false;
     }
     let dl_rw = download.rewayat_id.trim();
@@ -1889,9 +1963,40 @@ pub fn download_matches_for_playback(
     false
 }
 
+/// The download that plays `(reciter_id, surah_number, rewayat_id)`, or `None` when it has to be
+/// streamed (`utils/audioUtils.ts::findDownloadForPlayback`): the row recorded for exactly that
+/// rewayah, otherwise one that [`download_matches_for_playback`] allows.
+///
+/// `first_catalog_rewayat_id` is the reciter's first rewayah in catalogue order, never the first
+/// of a list re-sorted for display. Play the row's own `local_path`: files downloaded before two
+/// reciters were merged keep the old id in their name, so a name rebuilt from ids misses them.
+pub fn find_download_for_playback<'a>(
+    downloads: &'a [DownloadedSurah],
+    reciter_id: &str,
+    surah_number: u16,
+    rewayat_id: Option<&str>,
+    first_catalog_rewayat_id: Option<&str>,
+) -> Option<&'a DownloadedSurah> {
+    let req_rw = rewayat_id.unwrap_or("").trim();
+    let find = |first: Option<&str>| {
+        downloads
+            .iter()
+            .find(|d| download_matches_for_playback(d, reciter_id, surah_number, req_rw, first))
+    };
+    find(None).or_else(|| find(first_catalog_rewayat_id))
+}
+
+/// Orders downloads oldest first, the order `downloadStore.ts::addDownload` appends them in.
+/// The database lists them newest first.
+fn oldest_first(downloads: &[DownloadedSurah]) -> Vec<&DownloadedSurah> {
+    let mut ordered: Vec<&DownloadedSurah> = downloads.iter().collect();
+    ordered.sort_by_key(|d| (d.downloaded_at_ms, d.surah_number));
+    ordered
+}
+
 /// Groups downloaded surahs for the Collection -> Downloads root screen using exact
 /// `origin/develop` (`downloads.tsx:308-336`) rules:
-/// - Preserves first-seen reciter order from `downloads`.
+/// - Lists reciters by their oldest download, whatever the input order.
 /// - Reciters with exactly `1` downloaded surah produce [`DownloadsListRow::SingleTrack`].
 /// - Reciters with `>= 2` downloaded surahs produce [`DownloadsListRow::ReciterGroup`] whose
 ///   inner `downloads` are sorted ascending by `surah_number` (`ReciterDownloadsList.tsx:152-155`).
@@ -1899,7 +2004,7 @@ pub fn group_downloads_for_view(downloads: &[DownloadedSurah]) -> Vec<DownloadsL
     let mut reciter_order: Vec<&str> = Vec::new();
     let mut by_reciter: HashMap<&str, Vec<DownloadedSurah>> = HashMap::new();
 
-    for dl in downloads {
+    for dl in oldest_first(downloads) {
         let rid = dl.reciter_id.as_str();
         if !by_reciter.contains_key(rid) {
             reciter_order.push(rid);
@@ -1974,13 +2079,13 @@ fn to_queue_item(download: &DownloadedSurah, documents_dir: &Path) -> DownloadQu
 }
 
 /// Builds the "Play All" queue for the root Downloads screen (`downloads.tsx:483-508`),
-/// preserving the input order and resolving every container-safe file path.
+/// oldest download first whatever the input order, resolving every container-safe file path.
 pub fn build_downloads_play_all_queue(
     downloads: &[DownloadedSurah],
     documents_dir: &Path,
 ) -> Vec<DownloadQueueItem> {
-    downloads
-        .iter()
+    oldest_first(downloads)
+        .into_iter()
         .map(|d| to_queue_item(d, documents_dir))
         .collect()
 }
@@ -2100,11 +2205,50 @@ pub fn plan_delete_reciter_downloads(
 
 /// Plans deletion of ALL downloads across every reciter
 /// (`DownloadsScreen` / `StorageScreen` -> "Remove All Downloads").
+///
+/// Also plans surah files in the documents root that no row records. Older Android builds left
+/// such partial files behind; the storage screen counts them as downloads, and nothing else
+/// removes them. Files with any other name, and files in subdirectories, are left alone.
 pub fn plan_delete_all_downloads(
     downloads: &[DownloadedSurah],
     documents_dir: &Path,
 ) -> DownloadDeletePlan {
-    build_delete_plan(downloads.to_vec(), documents_dir)
+    let mut plan = build_delete_plan(downloads.to_vec(), documents_dir);
+    let planned: HashSet<&str> = plan.paths_to_delete.iter().map(String::as_str).collect();
+    let mut unrecorded: Vec<(String, u64)> = std::fs::read_dir(documents_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(is_surah_filename))
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((path_to_string(&entry.path()), meta.len()))
+        })
+        .filter(|(path, _)| !planned.contains(path.as_str()))
+        .collect();
+    unrecorded.sort();
+    for (path, bytes) in unrecorded {
+        plan.paths_to_delete.push(path);
+        plan.reclaimed_bytes = plan.reclaimed_bytes.saturating_add(bytes);
+    }
+    plan
+}
+
+/// True for the name [`offline_surah_filename`] gives a downloaded surah:
+/// `{001..=114}_{reciterId}[_{rewayatId}].mp3`.
+fn is_surah_filename(name: &str) -> bool {
+    let Some((number, ids)) = name
+        .strip_suffix(".mp3")
+        .and_then(|stem| stem.split_once('_'))
+    else {
+        return false;
+    };
+    number.len() == 3
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && number
+            .parse::<u16>()
+            .is_ok_and(|surah| (1..=114).contains(&surah))
+        && !ids.is_empty()
 }
 
 fn build_delete_plan(records: Vec<DownloadedSurah>, documents_dir: &Path) -> DownloadDeletePlan {
@@ -2657,14 +2801,17 @@ mod m7_downloads_tests {
             dl("mishary", "hafs", 1, "001_mishary_hafs.mp3", 500, 50),
         ];
 
-        // Root Play All preserves input order & normalizes legacy file:// paths.
+        // @ai-start
+        // Root Play All runs oldest first & normalizes legacy file:// paths.
         let play_all = build_downloads_play_all_queue(&downloads, docs);
         assert_eq!(play_all.len(), 4);
-        assert_eq!(play_all[0].relative_path, "036_mishary_hafs.mp3");
+        assert_eq!(play_all[0].relative_path, "001_mishary_hafs.mp3");
+        assert_eq!(play_all[3].relative_path, "036_mishary_hafs.mp3");
         assert_eq!(
-            play_all[0].resolved_local_path,
+            play_all[3].resolved_local_path,
             "/app/Documents/036_mishary_hafs.mp3"
         );
+        // @ai-end
 
         // Reciter Play All sorts ascending by surah.
         let rec_all = build_reciter_downloads_play_all_queue(&downloads, "mishary", docs);
@@ -2934,6 +3081,88 @@ mod m7_downloads_tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // @ai-start
+    #[test]
+    fn on_completed_concurrent_pause_or_preemption_keeps_the_file() {
+        for (page, preempted) in [(44, false), (45, true)] {
+            let dir = make_temp_dir(&format!("pause_verify_{page}"));
+            let plan = plan_qcf_font_download(&dir, page).expect("plan");
+            let spec = plan.specs[0].clone();
+            let payload = b"verified-qcf-font-payload";
+            std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+                .expect("mkdir qcf");
+            std::fs::write(&spec.part_path, payload).expect("write part");
+
+            let coord = DownloadCoordinator::new();
+            coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+            coord.mark_started(&spec.task_id, 1_010).expect("start");
+            let (action, status) = coord
+                .on_completed_with_commit(&spec.task_id, 1_100, |s| {
+                    let committed = commit_staged_file_atomic(s, None)?;
+                    let paused = coord.pause(&s.task_id, 1_050)?;
+                    assert_eq!(paused.state, DownloadState::Verifying);
+                    if preempted {
+                        // Android requeues a preempted worker, which starts the task again.
+                        coord.resume(&s.task_id, 1_060)?;
+                        coord.mark_started(&s.task_id, 1_070)?;
+                    }
+                    Ok(committed)
+                })
+                .expect("complete");
+
+            assert!(matches!(
+                action,
+                DownloadCommitAction::CommitAtomicRename { .. }
+            ));
+            assert_eq!(status.state, DownloadState::Completed);
+            assert_eq!(
+                std::fs::read(&spec.final_path).expect("final file"),
+                payload
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn failed_verification_leaves_a_restarted_transfer_alone() {
+        let dir = make_temp_dir("restart_verify");
+        let plan = plan_qcf_font_download(&dir, 46).expect("plan");
+        let spec = plan.specs[0].clone();
+        std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+            .expect("mkdir qcf");
+        std::fs::write(&spec.part_path, b"first transfer").expect("write part");
+
+        let coord = DownloadCoordinator::new();
+        coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+        coord.mark_started(&spec.task_id, 1_010).expect("start");
+        let (action, status) = coord
+            .on_completed_with_commit(&spec.task_id, 1_100, |s| {
+                // The second worker gets HTTP 416 for the full `.part` and deletes it.
+                coord.mark_started(&s.task_id, 1_050)?;
+                std::fs::remove_file(&s.part_path).expect("reset part");
+                let failed = commit_staged_file_atomic(s, None)?;
+                std::fs::write(&s.part_path, b"second transfer").expect("write part");
+                Ok(failed)
+            })
+            .expect("first worker");
+        assert!(matches!(
+            action,
+            DownloadCommitAction::DeleteCorruptAndFail { .. }
+        ));
+        assert_eq!(status.state, DownloadState::Downloading);
+
+        let (_, done) = coord
+            .on_completed(&spec.task_id, None, 1_200)
+            .expect("second worker");
+        assert_eq!(done.state, DownloadState::Completed);
+        assert_eq!(
+            std::fs::read(&spec.final_path).expect("final file"),
+            b"second transfer"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // @ai-end
 
     #[test]
     fn on_completed_concurrent_cancel_before_rename_keeps_cancelled_and_handles_barrier_race() {

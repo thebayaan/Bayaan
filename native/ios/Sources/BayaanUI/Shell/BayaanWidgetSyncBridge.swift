@@ -84,15 +84,6 @@ public struct BayaanAdhkarSessionLiveActivityPayload: Hashable, Codable, Sendabl
     public let isPlaying: Bool
     public let deepLink: String
 
-    public init(from model: AdhkarSessionActivityStateModel) {
-        self.listTitle = model.listTitle
-        self.preview = model.preview
-        self.position = model.position
-        self.total = model.total
-        self.isPlaying = model.isPlaying
-        self.deepLink = model.deepLink
-    }
-
     public init(
         listTitle: String,
         preview: String,
@@ -116,7 +107,15 @@ public struct BayaanAdhkarSessionLiveActivityPayload: Hashable, Codable, Sendabl
 public protocol BayaanLiveActivityDriver: AnyObject {
     func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?)
     func updateAdhkarSession(_ payload: BayaanAdhkarSessionLiveActivityPayload?)
+    /// Ends the adhkar activity now but leaves it on screen until `dismissAt`.
+    func endAdhkarSession(dismissAt: Date)
     func endAllActivities()
+}
+
+public extension BayaanLiveActivityDriver {
+    func endAdhkarSession(dismissAt _: Date) {
+        updateAdhkarSession(nil)
+    }
 }
 
 /// Default driver persisting the latest Live Activity payloads into the shared App Group container
@@ -464,6 +463,10 @@ public final class BayaanWidgetSyncBridge {
     }
 
     private var needsAnotherCommandDrain: Bool = false
+    /// A paused adhkar activity ends this long after the pause (`ADHKAR_PAUSED_END_MS`).
+    static let adhkarPausedEndMs: Int64 = 15 * 60 * 1_000
+    private var isAdhkarActivityLive: Bool = false
+    private var adhkarActivityExpiryTask: Task<Void, Never>?
     @ObservationIgnored private let observerBox = WidgetNotificationObserverBox()
 
     public init(
@@ -493,8 +496,13 @@ public final class BayaanWidgetSyncBridge {
         observerBox.stopObserving()
     }
 
+    /// Also handles commands queued before the observers existed: iOS can launch the app in the
+    /// background for a widget or Siri intent, and that intent posts its notification only once.
     public func startObserving() {
         observerBox.startObserving(bridge: self)
+        Task { @MainActor [weak self] in
+            await self?.drainQueuedCommandsAsync()
+        }
     }
 
     public func stopObserving() {
@@ -542,6 +550,7 @@ public final class BayaanWidgetSyncBridge {
         lifecycleTask = nil
         artworkPrefetchTask?.cancel()
         artworkPrefetchTask = nil
+        endPausedAdhkarActivityForBackground()
 
         syncGeneration &+= 1
         let targetGeneration = syncGeneration
@@ -844,11 +853,7 @@ public final class BayaanWidgetSyncBridge {
             liveActivityDriver.updateNowPlaying(nil)
         }
 
-        if let adhkar = liveActivities.adhkarSession {
-            liveActivityDriver.updateAdhkarSession(BayaanAdhkarSessionLiveActivityPayload(from: adhkar))
-        } else {
-            liveActivityDriver.updateAdhkarSession(nil)
-        }
+        syncAdhkarLiveActivity()
     }
 
     public func syncLiveActivitiesFromLiveStores() {
@@ -881,21 +886,75 @@ public final class BayaanWidgetSyncBridge {
             liveActivityDriver.updateNowPlaying(nil)
         }
 
-        if let session = AdhkarPlaybackCoordinator.shared.session,
-           let current = AdhkarPlaybackCoordinator.shared.currentItem
-        {
-            let payload = BayaanAdhkarSessionLiveActivityPayload(
-                listTitle: session.listTitle,
-                preview: current.preview,
-                position: session.index + 1,
-                total: UInt32(max(1, session.items.count)),
-                isPlaying: session.status == .playing,
-                deepLink: "bayaan://adhkar-playing"
-            )
-            liveActivityDriver.updateAdhkarSession(payload)
-        } else {
-            liveActivityDriver.updateAdhkarSession(nil)
+        syncAdhkarLiveActivity()
+    }
+
+    /// Adhkar activity policy of `planAdhkarActivity.ts`; `nil` means no activity. It starts only
+    /// while a dhikr is playing, and a paused one ends when Quran audio starts or after 15 minutes.
+    static func adhkarActivityPayload(
+        session: AdhkarPlaybackSessionModel?,
+        isLive: Bool,
+        otherSourceActive: Bool,
+        nowMs: Int64
+    ) -> BayaanAdhkarSessionLiveActivityPayload? {
+        guard let session, session.items.indices.contains(Int(session.index)) else { return nil }
+        let isPaused = session.status == .paused
+        if isLive {
+            let pausedTooLong = nowMs - session.lastActiveAtMs >= adhkarPausedEndMs
+            if isPaused, otherSourceActive || pausedTooLong { return nil }
+        } else if session.status != .playing {
+            return nil
         }
+        return BayaanAdhkarSessionLiveActivityPayload(
+            listTitle: session.listTitle,
+            preview: session.items[Int(session.index)].preview,
+            position: session.index + 1,
+            total: UInt32(session.items.count),
+            isPlaying: !isPaused,
+            deepLink: "bayaan://adhkar-playing"
+        )
+    }
+
+    /// Reads the session from `AdhkarPlaybackCoordinator`, which clears it on stop and at the end of
+    /// the list; the audio engine keeps its last adhkar queue after both.
+    private func syncAdhkarLiveActivity() {
+        let session = AdhkarPlaybackCoordinator.shared.session
+        let channel = player?.activeChannel
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        let payload = Self.adhkarActivityPayload(
+            session: session,
+            isLive: isAdhkarActivityLive,
+            otherSourceActive: channel == .main || channel == .mushaf,
+            nowMs: nowMs
+        )
+        isAdhkarActivityLive = payload != nil
+        liveActivityDriver.updateAdhkarSession(payload)
+
+        adhkarActivityExpiryTask?.cancel()
+        adhkarActivityExpiryTask = nil
+        guard payload != nil, let session, session.status == .paused else { return }
+        let remainingMs = max(0, session.lastActiveAtMs + Self.adhkarPausedEndMs - nowMs)
+        adhkarActivityExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(remainingMs))
+            guard !Task.isCancelled else { return }
+            self?.syncAdhkarLiveActivity()
+        }
+    }
+
+    /// The expiry task does not run in a suspended app, so a paused activity is ended on the way to
+    /// the background and ActivityKit removes it when the 15 minutes are over.
+    private func endPausedAdhkarActivityForBackground() {
+        guard isAdhkarActivityLive,
+              let session = AdhkarPlaybackCoordinator.shared.session,
+              session.status == .paused
+        else { return }
+        adhkarActivityExpiryTask?.cancel()
+        adhkarActivityExpiryTask = nil
+        isAdhkarActivityLive = false
+        let dismissAtMs = session.lastActiveAtMs + Self.adhkarPausedEndMs
+        liveActivityDriver.endAdhkarSession(
+            dismissAt: Date(timeIntervalSince1970: Double(dismissAtMs) / 1000.0)
+        )
     }
 
     // MARK: - Drain Pending Widget Tasbeeh (`drainPendingWidgetTasbeehDetailed`)
@@ -1050,6 +1109,9 @@ public final class BayaanWidgetSyncBridge {
             return
         }
         isDrainingCommands = true
+        var takenThroughMs: Int64 = 0
+        var didExecute = false
+        var forceContinueListeningReload = false
 
         repeat {
             needsAnotherCommandDrain = false
@@ -1069,44 +1131,76 @@ public final class BayaanWidgetSyncBridge {
                 return ExtractedWidgetCommands(rawJson: raw, handledThrough: handled)
             } ?? nil
 
-            guard let extracted else { continue }
-            let currentMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000.0)
-            let plan = await Task.detached(priority: .utility) {
-                engineRef.planWidgetCommandDrain(
-                    commandsJson: extracted.rawJson,
-                    nowMs: currentMs,
-                    maxAgeMs: BayaanWidgetAppGroup.commandMaxAgeMs
-                )
-            }.value
+            if let extracted {
+                let currentMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000.0)
+                let plan = await Task.detached(priority: .utility) {
+                    engineRef.planWidgetCommandDrain(
+                        commandsJson: extracted.rawJson,
+                        nowMs: currentMs,
+                        maxAgeMs: BayaanWidgetAppGroup.commandMaxAgeMs
+                    )
+                }.value
 
-            for command in plan.commands {
-                execute(command: command)
+                for command in plan.commands {
+                    execute(command: command)
+                }
+                lastCommandsExecutedCount += plan.commands.count
+                takenThroughMs = max(takenThroughMs, plan.handledThroughMs)
+                didExecute = didExecute || !plan.commands.isEmpty
+                forceContinueListeningReload = forceContinueListeningReload || plan.forceContinueListeningReload
             }
-            lastCommandsExecutedCount += plan.commands.count
 
-            let nextWatermark = max(extracted.handledThrough, plan.handledThroughMs)
-            if nextWatermark > extracted.handledThrough {
+            if didExecute {
+                await waitForBackgroundPlaybackStart()
+            }
+            // Another drain request ends the wait early, so go round again before any intent may
+            // return: the request can be for a command that was already taken.
+            if needsAnotherCommandDrain { continue }
+
+            if takenThroughMs > 0 {
+                let watermark = Double(takenThroughMs)
                 _ = await Self.withQueueLockAsync(
                     suiteName: suiteName,
                     overrideContainerURL: overrideContainer
                 ) {
                     guard let defaults = UserDefaults(suiteName: suiteName) else { return }
                     let current = defaults.double(forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
-                    if Double(nextWatermark) > current {
-                        defaults.set(Double(nextWatermark), forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
+                    if watermark > current {
+                        defaults.set(watermark, forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
                     }
                 }
-            }
-
-            if plan.forceContinueListeningReload {
-                let cascade = engine.widgetExpandReloadCascades(kinds: [.continueListening])
-                scheduleSync(changedKinds: cascade.widgets, delayMilliseconds: 0)
-            } else if !plan.commands.isEmpty {
-                scheduleSync(delayMilliseconds: 150)
             }
         } while needsAnotherCommandDrain
 
         isDrainingCommands = false
+        if forceContinueListeningReload {
+            let cascade = engine.widgetExpandReloadCascades(kinds: [.continueListening])
+            scheduleSync(changedKinds: cascade.widgets, delayMilliseconds: 0)
+        } else if didExecute {
+            scheduleSync(delayMilliseconds: 150)
+        }
+    }
+
+    /// The watermark lets the waiting intent return, and iOS may then suspend an app that it
+    /// launched in the background, so hold the watermark until the audio has started.
+    private func waitForBackgroundPlaybackStart() async {
+        #if os(iOS) && canImport(UIKit)
+        let deadline = Date().addingTimeInterval(8)
+        let startPositionMs = player?.timeClock.positionMs
+        while Date() < deadline, !Task.isCancelled, !needsAnotherCommandDrain {
+            guard UIApplication.shared.applicationState != .active, let player else { return }
+            switch player.currentPlaybackStatus {
+            case .loading, .buffering:
+                break
+            case .playing where player.timeClock.positionMs == startPositionMs:
+                // A resume reads as playing at once, before the restored track has loaded.
+                break
+            default:
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        #endif
     }
 
     /// Re-entrant drain of `widgets.commandQueue` using bounded non-blocking POSIX `flock` and Rust's
@@ -1179,17 +1273,31 @@ public final class BayaanWidgetSyncBridge {
         switch command {
         case let .setPlayback(playing):
             if playing {
+                restoreSavedSessionIfIdle(player)
                 player.dispatch(.play)
             } else {
                 player.dispatch(.pause)
             }
 
         case let .playTrack(surahId, reciterId, rewayatId, ayah):
+            let reciter: CatalogReciter?
+            if let reciterId, !reciterId.isEmpty {
+                guard let named = try? engine.reciter(id: reciterId) else { return }
+                reciter = named
+            } else {
+                reciter = defaultCommandReciter()
+            }
+            // RN resumes only a recent with the command's own rewayah; one that names none
+            // (Quick Surah, Siri) matches just the old entries saved without it.
+            let resumes = rewayatId?.isEmpty == false
+                || listeningHistory(reciterId: reciter?.id)
+                .contains { $0.surahNumber == surahId && $0.rewayatId?.isEmpty != false }
             playSurahTrack(
                 surahId: surahId,
-                reciterId: reciterId,
+                reciter: reciter,
                 rewayatId: rewayatId,
                 ayah: ayah,
+                fromStart: !resumes,
                 player: player
             )
 
@@ -1200,11 +1308,13 @@ public final class BayaanWidgetSyncBridge {
             playWidgetPlaylist(playlistId: playlistId, itemId: itemId, player: player)
 
         case let .startBedtime(surahId, reciterId, sleepMinutes, ambient):
+            let chosen = reciterId.flatMap { try? engine.reciter(id: $0) }
             playSurahTrack(
                 surahId: surahId,
-                reciterId: reciterId,
+                reciter: chosen ?? defaultCommandReciter(),
                 rewayatId: nil,
                 ayah: nil,
+                fromStart: true,
                 player: player
             )
             if sleepMinutes > 0 {
@@ -1218,25 +1328,14 @@ public final class BayaanWidgetSyncBridge {
             }
 
         case let .playAdhkar(superId, dhikrId):
-            if let dhikrId, !dhikrId.isEmpty {
-                AdhkarPlaybackCoordinator.shared.pressCard(
-                    listId: superId,
-                    dhikrId: dhikrId,
-                    engine: engine,
-                    player: player
-                )
-            } else {
-                AdhkarPlaybackCoordinator.shared.pressPlayAll(
-                    listId: superId,
-                    engine: engine,
-                    player: player
-                )
-            }
+            playAdhkarFromWidget(listId: superId, dhikrId: dhikrId, player: player)
 
         case let .setAdhkarPlayback(playing):
             let store = AdhkarPlaybackCoordinator.shared
+            restoreSavedSessionIfIdle(player)
+            store.bindGlobalPlayer(player, engine: engine)
             if let session = store.session {
-                let isCurrentlyPlaying = session.status == .playing
+                let isCurrentlyPlaying = session.status != .paused
                 if isCurrentlyPlaying != playing {
                     store.toggle(engine: engine, player: player)
                 }
@@ -1249,56 +1348,124 @@ public final class BayaanWidgetSyncBridge {
 
     // MARK: - Playback Execution Helpers (Thin Delegation to Rust + BayaanAudioPlayer)
 
+    /// Without a window nothing else restores the saved Quran session, and the root view cannot do
+    /// it later once adhkar audio is loaded.
+    private func restoreSavedSessionIfIdle(_ player: BayaanAudioPlayer) {
+        guard player.playbackState.currentTrack == nil, player.playbackState.activeSource == nil else { return }
+        player.restorePersistedSessionIfNeeded()
+    }
+
+    /// The catalog surahs heard from a reciter, newest first.
+    private func listeningHistory(reciterId: String?) -> [ListeningHistoryRecord] {
+        guard let reciterId else { return [] }
+        let history = (try? engine.listListeningHistory(limit: 200)) ?? []
+        return history.filter { $0.reciterId == reciterId && !$0.isUserUpload && $0.surahNumber != nil }
+    }
+
+    /// The reciter of a command that names none: the user's default, else the built-in one.
+    private func defaultCommandReciter() -> CatalogReciter? {
+        let savedId = (try? engine.getAppSettings())?.defaultReciterId?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let savedId, !savedId.isEmpty, let saved = try? engine.reciter(id: savedId) {
+            return saved
+        }
+        return try? engine.reciter(id: BayaanAudioPlayer.defaultReciterId)
+    }
+
+    /// `rewayatForSurah` in `handleWidgetCommand.ts`: the fullest rewayah that has the surah, as a
+    /// reciter's first one can hold a few surahs in another reading (Mishary's has 6). A command
+    /// with an ayah carries a Hafs verse number, so it prefers a Hafs one.
+    static func rewayahForCommand(
+        _ reciter: CatalogReciter,
+        surah: UInt16,
+        rewayatId: String?,
+        hasAyah: Bool
+    ) -> CatalogRewayatStream? {
+        if let rewayatId, let exact = reciter.rewayat.first(where: { $0.id == rewayatId }) {
+            return exact
+        }
+        let withSurah = reciter.rewayat.filter { $0.surahList.contains(surah) }
+        let hafs = hasAyah ? withSurah.filter { $0.slug == "hafs" } : []
+        return fullestRewayah(hafs.isEmpty ? withSurah : hafs) ?? reciter.rewayat.first
+    }
+
+    /// The first of the largest; `max(by:)` would return the last.
+    private static func fullestRewayah(_ rewayat: [CatalogRewayatStream]) -> CatalogRewayatStream? {
+        guard var best = rewayat.first else { return nil }
+        for candidate in rewayat.dropFirst() where candidate.surahTotal > best.surahTotal {
+            best = candidate
+        }
+        return best
+    }
+
+    /// A `nil` reciter means the catalog is not available.
     private func playSurahTrack(
         surahId: UInt16,
-        reciterId: String?,
+        reciter: CatalogReciter?,
         rewayatId: String?,
         ayah: UInt16?,
+        fromStart: Bool,
         player: BayaanAudioPlayer
     ) {
         let clampedSurah = max(UInt16(1), min(UInt16(114), surahId))
         guard let surah = try? engine.surah(number: clampedSurah) else { return }
 
-        let resolvedReciter: CatalogReciter? = {
-            if let reciterId, !reciterId.isEmpty,
-               let exact = try? engine.reciter(id: reciterId)
-            {
-                return exact
-            }
-            return try? engine.reciter(id: BayaanAudioPlayer.defaultReciterId)
-        }()
-
-        let chosenReciterId = resolvedReciter?.id ?? reciterId ?? BayaanAudioPlayer.defaultReciterId
-        let chosenReciterName = resolvedReciter?.name ?? BayaanAudioPlayer.defaultReciterName
-        let chosenRewayah = resolvedReciter?.rewayat.first(where: {
-            if let rewayatId, !rewayatId.isEmpty { return $0.id == rewayatId }
-            return $0.surahList.contains(clampedSurah)
-        }) ?? resolvedReciter?.rewayat.first
-
-        let chosenRewayahId = chosenRewayah?.id ?? rewayatId ?? BayaanAudioPlayer.defaultRewayahId
-        let chosenServer = chosenRewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer
+        let rewayah = reciter.flatMap {
+            Self.rewayahForCommand($0, surah: clampedSurah, rewayatId: rewayatId, hasAyah: ayah != nil)
+        }
+        // Ayah 1 plays from the start; without an ayah the player resumes a saved position.
+        let startAyah = ayah ?? (fromStart ? UInt16(1) : nil)
 
         player.playSurah(
             surah,
-            reciterId: chosenReciterId,
-            reciterName: chosenReciterName,
-            rewayahId: chosenRewayahId,
-            audioBaseUrl: chosenServer,
-            rewayahSubtitle: chosenRewayah?.displayName,
-            seekToAyah: ayah
+            reciterId: reciter?.id ?? BayaanAudioPlayer.defaultReciterId,
+            reciterName: reciter?.name ?? BayaanAudioPlayer.defaultReciterName,
+            rewayahId: rewayah?.id ?? BayaanAudioPlayer.defaultRewayahId,
+            audioBaseUrl: rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer,
+            rewayahSubtitle: rewayah?.displayName,
+            seekToAyah: startAyah
         )
     }
 
+    /// Plays the reciter's last surah, else Al-Fatihah, from the start.
     private func playReciterDefaultSurah(reciterId: String, player: BayaanAudioPlayer) {
-        let reciter = try? engine.reciter(id: reciterId)
-        let firstAvailable = reciter?.rewayat.first?.surahList.first ?? 1
+        guard let reciter = try? engine.reciter(id: reciterId) else { return }
+        var surahId = listeningHistory(reciterId: reciter.id).first?.surahNumber ?? 1
+        // Some reciters have no recording of Al-Fatihah.
+        if !reciter.rewayat.contains(where: { $0.surahList.contains(surahId) }) {
+            surahId = Self.fullestRewayah(reciter.rewayat)?.surahList.first ?? surahId
+        }
         playSurahTrack(
-            surahId: firstAvailable,
-            reciterId: reciterId,
-            rewayatId: reciter?.rewayat.first?.id,
+            surahId: surahId,
+            reciter: reciter,
+            rewayatId: nil,
             ayah: nil,
+            fromStart: true,
             player: player
         )
+    }
+
+    /// `widgetPlayEvents` in `widgetPlay.ts`: always plays, never pauses. Starts the whole list, or
+    /// resumes it, at the widget's dhikr; a dhikr without audio starts from the next one that has it.
+    private func playAdhkarFromWidget(listId: String, dhikrId: String?, player: BayaanAudioPlayer) {
+        let store = AdhkarPlaybackCoordinator.shared
+        restoreSavedSessionIfIdle(player)
+        store.bindGlobalPlayer(player, engine: engine)
+        guard let items = (try? engine.adhkarBuildPlayAllQueueForSuperCategory(listId))?.items else { return }
+        let requested = items.firstIndex(where: { $0.dhikrId == dhikrId }) ?? 0
+        guard let target = items.dropFirst(requested).first(where: \.playable) else { return }
+
+        if let session = store.session, session.mode == .all, session.listId == listId {
+            // Play All on this list would toggle it.
+            if session.status == .paused {
+                store.toggle(engine: engine, player: player)
+            }
+        } else {
+            store.pressPlayAll(listId: listId, engine: engine, player: player)
+        }
+        if store.currentItem?.dhikrId != target.dhikrId {
+            store.onReaderSwiped(listId: listId, dhikrId: target.dhikrId, engine: engine, player: player)
+        }
     }
 
     private func playWidgetPlaylist(playlistId: String, itemId: String?, player: BayaanAudioPlayer) {
@@ -1306,23 +1473,19 @@ public final class BayaanWidgetSyncBridge {
         guard let playlist = playlists.first(where: { $0.id == playlistId }) else { return }
         let items = (try? engine.listPlaylistTracks(playlistId: playlist.id)) ?? []
         guard !items.isEmpty else { return }
+        let hasUploads = items.contains { $0.userRecitationId?.isEmpty == false }
+        let uploads = hasUploads ? ((try? engine.listUserUploads()) ?? []) : []
 
         var tracks: [AudioTrack] = []
         tracks.reserveCapacity(items.count)
 
         var startIndex = 0
-        for (idx, item) in items.enumerated() {
+        for item in items {
+            guard let track = makePlaylistTrack(item, uploads: uploads) else { continue }
             if let itemId, item.id == itemId {
                 startIndex = tracks.count
             }
-            if let track = makeAudioTrack(
-                surahId: item.surahNumber,
-                reciterId: item.reciterId,
-                rewayatId: item.rewayatId,
-                itemIndex: idx
-            ) {
-                tracks.append(track)
-            }
+            tracks.append(track)
         }
         guard !tracks.isEmpty else { return }
 
@@ -1332,45 +1495,82 @@ public final class BayaanWidgetSyncBridge {
             let tail = Array(tracks[..<startIndex])
             tracks = head + tail
         }
-        player.playPlaylist(tracks: tracks, startIndex: 0, autoPlay: true)
+        // RN plays the first track from its start, not from a saved position.
+        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
     }
 
-    private func makeAudioTrack(
-        surahId: UInt16,
-        reciterId: String?,
-        rewayatId: String?,
-        itemIndex _: Int
-    ) -> AudioTrack? {
-        guard let surah = try? engine.surah(number: surahId) else { return nil }
-        let reciter = reciterId.flatMap { try? engine.reciter(id: $0) }
-            ?? (try? engine.reciter(id: BayaanAudioPlayer.defaultReciterId))
-        let chosenReciterId = reciter?.id ?? reciterId ?? BayaanAudioPlayer.defaultReciterId
-        let chosenReciterName = reciter?.name ?? BayaanAudioPlayer.defaultReciterName
-        let rewayah = reciter?.rewayat.first(where: {
-            if let rewayatId, !rewayatId.isEmpty { return $0.id == rewayatId }
-            return $0.surahList.contains(surahId)
-        }) ?? reciter?.rewayat.first
-        let chosenRewayahId = rewayah?.id ?? rewayatId ?? BayaanAudioPlayer.defaultRewayahId
-        let serverUrl = rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer
+    /// `trackForItem` in `contentCommands.ts`: `nil` when the item's upload or reciter is gone, so
+    /// the item is skipped and never played by someone else.
+    private func makePlaylistTrack(_ item: PlaylistTrackRecord, uploads: [UserUploadRecord]) -> AudioTrack? {
+        if let uploadId = item.userRecitationId, !uploadId.isEmpty {
+            guard let upload = uploads.first(where: { $0.id == uploadId }) else { return nil }
+            return makeUploadTrack(upload)
+        }
+        return makeCatalogTrack(surahId: item.surahNumber, reciterId: item.reciterId, rewayatId: item.rewayatId)
+    }
+
+    private func makeUploadTrack(_ upload: UserUploadRecord) -> AudioTrack? {
+        guard let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(localPath: upload.localPath) else {
+            return nil
+        }
+        let surahName = upload.surahNumber.flatMap { try? engine.surah(number: $0) }?.name
+        let artist = uploadArtist(upload)
+        return AudioTrack(
+            id: "upload-\(upload.id)",
+            source: .main,
+            title: upload.title ?? surahName ?? upload.originalFilename,
+            subtitle: artist,
+            artist: artist,
+            url: fileURL.absoluteString,
+            durationMs: upload.durationMs,
+            surah: upload.surahNumber,
+            ayah: upload.startVerse,
+            localPath: fileURL.path,
+            reciterId: upload.reciterId ?? upload.customReciterId,
+            rewayahId: upload.rewayah
+        )
+    }
+
+    private func uploadArtist(_ upload: UserUploadRecord) -> String {
+        let language = engine.currentLanguage()
+        if let reciterId = upload.reciterId, let reciter = try? engine.reciter(id: reciterId) {
+            return M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+        }
+        if let customId = upload.customReciterId,
+           let custom = ((try? engine.listCustomReciters()) ?? []).first(where: { $0.id == customId })
+        {
+            return custom.name
+        }
+        return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
+    }
+
+    private func makeCatalogTrack(surahId: UInt16, reciterId: String, rewayatId: String?) -> AudioTrack? {
+        guard let surah = try? engine.surah(number: surahId),
+              let reciter = try? engine.reciter(id: reciterId),
+              let rewayah = reciter.rewayat.first(where: { $0.id == rewayatId })
+              ?? reciter.rewayat.first(where: { $0.surahList.contains(surahId) })
+              ?? reciter.rewayat.first
+        else { return nil }
+        let serverUrl = rewayah.serverUrl
         let urlString = (try? engine.buildSurahAudioUrlFromServer(
             serverUrl: serverUrl,
-            rewayatId: chosenRewayahId,
+            rewayatId: rewayah.id,
             surah: surah.id
         )) ?? "\(serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/\(String(format: "%03d", surah.id)).mp3"
 
         return AudioTrack(
-            id: "\(chosenReciterId)-\(chosenRewayahId)-\(surah.id)",
+            id: "\(reciter.id)-\(rewayah.id)-\(surah.id)",
             source: .main,
             title: surah.name,
-            subtitle: rewayah?.displayName ?? surah.nameArabic,
-            artist: chosenReciterName,
+            subtitle: rewayah.displayName,
+            artist: reciter.name,
             url: urlString,
             durationMs: UInt64(surah.versesCount) * 8_000,
             surah: surah.id,
             ayah: 1,
             localPath: nil,
-            reciterId: chosenReciterId,
-            rewayahId: chosenRewayahId
+            reciterId: reciter.id,
+            rewayahId: rewayah.id
         )
     }
 

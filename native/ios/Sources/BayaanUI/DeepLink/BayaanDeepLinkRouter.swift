@@ -23,7 +23,8 @@ public enum BayaanDeepLinkDestination: Hashable, Sendable {
     case quran(surah: Int, ayah: Int? = nil)
     /// `mushaf/{page}` or `mushaf?page=N`. `nil` page resumes where the reader left off.
     case mushaf(page: Int? = nil, edition: String? = nil)
-    /// `adhkar`, `adhkar/{superId}`, `adhkar/{superId}/{dhikrId}`, or `adhkar/{superId}?dhikr={dhikrId}`.
+    /// `adhkar`, `adhkar/{superId}`, `adhkar/{superId}/{dhikrId}`, or `adhkar/{superId}?dhikr={dhikrId}`
+    /// (`BayaanResolvedDeepLink.focusesDhikrInList` tells the last two apart).
     case adhkar(category: String? = nil, dhikrId: String? = nil)
     /// `bayaan://adhkar-playing` (Lock Screen / Live Activity tap opening the active Adhkar reader).
     case adhkarPlaying
@@ -93,6 +94,13 @@ public struct BayaanResolvedDeepLink: Hashable, Sendable {
     public let reusesSingleMushafInstance: Bool
     public let cancelsColdMushafRestore: Bool
     public let isDevOnly: Bool
+
+    /// `adhkar/{superId}?dhikr={dhikrId}` (the Adhkar widget) opens the list at that dhikr;
+    /// `adhkar/{superId}/{dhikrId}` opens the dhikr itself.
+    public var focusesDhikrInList: Bool {
+        guard case let .adhkarCategory(_, focusDhikrId) = rustParsed?.route else { return false }
+        return focusDhikrId != nil
+    }
 
     public init(
         destination: BayaanDeepLinkDestination,

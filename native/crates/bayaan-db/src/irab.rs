@@ -39,13 +39,22 @@ pub struct IrabBook {
 }
 
 /// Classical i'rab book with its ordered, deduplicated passages across one or more verses
-/// (Word Study `'books'` tab — matches `mergeBookPassages` in `WordStudyContent.tsx`).
+/// (Word Study `'books'` tab).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrabBookPassages {
     pub book_id: u32,
     pub book_name_ar: String,
     pub author_ar: String,
     pub passages: Vec<IrabPassage>,
+}
+
+/// Book passages and the verses, of those asked for, that they discuss
+/// (`VerseBooksGroup` in `services/irab/irabFormat.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IrabVerseBooksGroup {
+    /// In the order given.
+    pub verse_keys: Vec<VerseKey>,
+    pub books: Vec<IrabBookPassages>,
 }
 
 struct IrabInner {
@@ -275,7 +284,8 @@ impl IrabDb {
     }
 
     /// Aggregates and deduplicates classical i'rab book passages across `verse_keys`,
-    /// grouped by canonical `book_id` order (`WordStudyContent.tsx` `'books'` tab).
+    /// grouped by canonical `book_id` order. It does not say which verses a passage discusses;
+    /// [`Self::book_passage_groups_for_verses`] does.
     pub fn book_passages_for_verses(
         &self,
         verse_keys: &[VerseKey],
@@ -303,6 +313,60 @@ impl IrabDb {
         }
 
         Ok(by_book.into_values().collect())
+    }
+
+    /// Returns the book passages of `verse_keys` with each passage once, in the group of exactly
+    /// the verses that have it (`mergeBookPassages` in `services/irab/irabFormat.ts`).
+    ///
+    /// Groups, books and passages keep the order they first appear in, verse by verse. A verse
+    /// with no passage of its own makes no group.
+    pub fn book_passage_groups_for_verses(
+        &self,
+        verse_keys: &[VerseKey],
+    ) -> BayaanResult<Vec<IrabVerseBooksGroup>> {
+        let mut verses_of: HashMap<u32, Vec<VerseKey>> = HashMap::new();
+        let mut passages = Vec::new();
+        for &verse_key in verse_keys {
+            for passage in self.passages_for_verse(verse_key)? {
+                let verses = verses_of.entry(passage.id).or_default();
+                if verses.is_empty() {
+                    passages.push(passage);
+                }
+                if !verses.contains(&verse_key) {
+                    verses.push(verse_key);
+                }
+            }
+        }
+
+        let mut groups: Vec<IrabVerseBooksGroup> = Vec::new();
+        for passage in passages {
+            let verses = verses_of.remove(&passage.id).unwrap_or_default();
+            let group_at = groups
+                .iter()
+                .position(|group| group.verse_keys == verses)
+                .unwrap_or_else(|| {
+                    groups.push(IrabVerseBooksGroup {
+                        verse_keys: verses,
+                        books: Vec::new(),
+                    });
+                    groups.len() - 1
+                });
+            let books = &mut groups[group_at].books;
+            let book_at = books
+                .iter()
+                .position(|book| book.book_id == passage.book_id)
+                .unwrap_or_else(|| {
+                    books.push(IrabBookPassages {
+                        book_id: passage.book_id,
+                        book_name_ar: passage.book_name_ar.clone(),
+                        author_ar: passage.author_ar.clone(),
+                        passages: Vec::new(),
+                    });
+                    books.len() - 1
+                });
+            books[book_at].passages.push(passage);
+        }
+        Ok(groups)
     }
 }
 

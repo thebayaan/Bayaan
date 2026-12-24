@@ -378,13 +378,15 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         application.activateSceneSession(for: activationRequest, errorHandler: nil)
     }
 
+    /// The handlers are `@Sendable` so that they do not inherit this class's `@MainActor` isolation:
+    /// `BGTaskScheduler` calls them on a background queue, where Swift 6 traps an isolated closure.
     private func registerBackgroundTasks() {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.audioBackgroundTaskIdentifier,
             using: nil
-        ) { task in
+        ) { @Sendable task in
             let gate = BackgroundRefreshCompletionGate(bgTask: task)
-            task.expirationHandler = {
+            task.expirationHandler = { @Sendable in
                 gate.complete(success: false)
             }
             gate.complete(success: true)
@@ -392,9 +394,9 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.widgetRefreshBackgroundTaskIdentifier,
             using: nil
-        ) { task in
+        ) { @Sendable task in
             let gate = BackgroundRefreshCompletionGate(bgTask: task)
-            task.expirationHandler = {
+            task.expirationHandler = { @Sendable in
                 gate.complete(success: false)
             }
             let work = Task { @MainActor in
