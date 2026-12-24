@@ -5,6 +5,7 @@ import com.bayaan.core.models.DownloadCommitAction
 import com.bayaan.core.models.DownloadKind
 import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
+import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -66,6 +67,7 @@ class DownloadControlTest {
         scheduler: DownloadWorkScheduler = RecordingScheduler(),
         onSurahDownloadStarted: ((surahId: Int, reciterId: String) -> Unit)? = null,
         onEngineCall: () -> Unit = {},
+        hasNoNetwork: () -> Boolean = { false },
     ): BayaanDownloadExecutor {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         return BayaanDownloadExecutor(
@@ -80,6 +82,7 @@ class DownloadControlTest {
             ioDispatcher = dispatcher,
             scope = CoroutineScope(SupervisorJob() + dispatcher),
             onSurahDownloadStarted = onSurahDownloadStarted,
+            hasNoNetwork = hasNoNetwork,
         )
     }
 
@@ -299,6 +302,60 @@ class DownloadControlTest {
             executor.close()
         }
     }
+
+    // @ai-start
+    @Test
+    fun aSurahStartedWithoutANetworkFailsAtOnceAndCanBeStartedAgain() = runTest {
+        val docsDir = tempFolder.newFolder("offline")
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("offline_session"),
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine
+            val reciterId = engine.engine.listRecitersSortedByName(false).first().id
+            val scheduler = RecordingScheduler()
+            val started = CopyOnWriteArrayList<String>()
+            var offline = true
+            val executor = executor(
+                engine,
+                docsDir,
+                scheduler,
+                onSurahDownloadStarted = { _, id -> started += id },
+                hasNoNetwork = { offline },
+            )
+            val failed = CopyOnWriteArrayList<String?>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                executor.failures.collect { failed += it.errorCode }
+            }
+
+            val refused = executor.enqueueSurah(reciterId, rewayatId = null, surah = 1).single()
+
+            assertEquals(DownloadState.FAILED, refused.state)
+            assertEquals(DownloadState.FAILED, executor.tasks.value[refused.taskId]?.state)
+            assertEquals(listOf<String?>("offline"), failed.toList())
+            assertEquals(
+                engine.engine.translate("sheets:options.downloadOfflineHint"),
+                executor.tasks.value[refused.taskId]?.errorMessage,
+            )
+            assertTrue("No work may wait for a network", scheduler.enqueued.isEmpty())
+            assertTrue(started.isEmpty())
+
+            executor.resume(refused.taskId)
+
+            assertEquals(DownloadState.FAILED, executor.tasks.value[refused.taskId]?.state)
+            assertEquals(listOf<String?>("offline", "offline"), failed.toList())
+            assertTrue("A retry may not wait for a network either", scheduler.enqueued.isEmpty())
+
+            offline = false
+            val accepted = executor.enqueueSurah(reciterId, rewayatId = null, surah = 1).single()
+
+            assertEquals(DownloadState.PENDING, accepted.state)
+            assertEquals(1, scheduler.enqueued.size)
+            assertEquals(1, started.size)
+            executor.close()
+        }
+    }
+    // @ai-end
 
     @Test
     fun onlyFinalFailuresAreReported() = runTest {

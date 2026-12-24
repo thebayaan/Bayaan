@@ -16,6 +16,8 @@ class PlaybackListenTracker(
     events: ListenSessionEvents,
     onMeaningfulListen: (ListenTrack) -> Unit,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** The catalogue's English name: events name a reciter alike in every app language. */
+    private val englishReciterName: (reciterId: String) -> String? = { null },
 ) {
     private val session = ListenSession(events, nowMs)
     private val meaningful = MeaningfulListenTracker(onMeaningfulListen)
@@ -101,7 +103,8 @@ class PlaybackListenTracker(
         return ListenTrack(
             surahId = surahId,
             reciterId = reciterId.orEmpty(),
-            reciterName = artist,
+            // The player's track carries the name in the app's language.
+            reciterName = reciterId?.let(englishReciterName) ?: artist,
             rewayahId = rewayahId.orEmpty(),
         )
     }

@@ -101,7 +101,6 @@ import com.bayaan.core.ffi.wordAudioUrl as ffiWordAudioUrl
 import com.bayaan.core.models.AudioSourceKind as FfiAudioSourceKind
 import com.bayaan.core.models.AudioTrack as FfiAudioTrack
 import com.bayaan.core.models.BayaanException
-import com.bayaan.core.models.Bookmark as FfiBookmark
 import com.bayaan.core.models.DownloadPlan
 import com.bayaan.core.models.GharibEntry as FfiGharibEntry
 import com.bayaan.core.models.IrabEntry as FfiIrabEntry
@@ -332,6 +331,17 @@ class UniFfiBayaanNativeEngine(
         } else {
             runCatching { engine.surah(surahId.toUShort()).toAppModel() }.getOrNull()
         }
+
+    override fun searchSurahs(query: String): List<SurahMeta> =
+        runCatching {
+            engine.searchSurahs(query, null, null).mapNotNull { getSurah(it.surahId.toInt()) }
+        }.onFailure { err -> Log.w(TAG, "searchSurahs failed", err) }
+            .getOrDefault(emptyList())
+
+    override fun rankReciterIds(query: String): List<String> =
+        runCatching { engine.rankReciters(query, null, null).map { it.reciterId } }
+            .onFailure { err -> Log.w(TAG, "rankReciters failed", err) }
+            .getOrDefault(emptyList())
 
     override fun getPageForVerse(verseKey: VerseKey, script: MushafScript): Int =
         engine.pageForVerse(script.toFfi(), verseKey.toFfi()).toInt()
@@ -1830,8 +1840,21 @@ class UniFfiBayaanNativeEngine(
 
     // ── WAL-Mode UserDb Persistence ───────────────────────────────────────────
 
+    // The plain note and highlight records leave out the rewayah and the verse-unit keys.
+    private fun List<FfiVerseNote>.withStoredKeys(): List<VerseNote> {
+        if (isEmpty()) return emptyList()
+        val stored = engine.listMultiVerseNotes().associateBy { it.id }
+        return map { it.toAppModel(stored[it.id]) }
+    }
+
+    private fun List<FfiVerseHighlight>.withStoredAnchors(): List<VerseHighlight> {
+        if (isEmpty()) return emptyList()
+        val stored = engine.listAnnotatedHighlights().associateBy { it.id }
+        return map { it.toAppModel(stored[it.id]) }
+    }
+
     override fun listBookmarks(): List<Bookmark> =
-        runCatching { engine.listBookmarks().map { it.toAppModel() } }
+        runCatching { engine.listFlatBookmarks().map { it.toAppModel() } }
             .onFailure { err -> Log.w(TAG, "UserDb listBookmarks failed", err) }
             .getOrDefault(emptyList())
 
@@ -1883,7 +1906,7 @@ class UniFfiBayaanNativeEngine(
             .getOrDefault(false)
 
     override fun listNotes(): List<VerseNote> =
-        runCatching { engine.listNotes().map { it.toAppModel() } }
+        runCatching { engine.listNotes().withStoredKeys() }
             .onFailure { err -> Log.w(TAG, "UserDb listNotes failed", err) }
             .getOrDefault(emptyList())
 
@@ -1920,12 +1943,12 @@ class UniFfiBayaanNativeEngine(
             .getOrDefault(false)
 
     override fun getNote(id: String): VerseNote? =
-        runCatching { engine.getNote(id)?.toAppModel() }
+        runCatching { engine.getNote(id)?.toAppModel(engine.getMultiVerseNote(id)) }
             .onFailure { err -> Log.w(TAG, "UserDb getNote failed for $id", err) }
             .getOrNull()
 
     override fun notesForVerse(verseKey: VerseKey): List<VerseNote> =
-        runCatching { engine.notesForVerse(verseKey.toFfi()).map { it.toAppModel() } }
+        runCatching { engine.notesForVerse(verseKey.toFfi()).withStoredKeys() }
             .onFailure { err -> Log.w(TAG, "UserDb notesForVerse failed for $verseKey", err) }
             .getOrDefault(emptyList())
 
@@ -1935,9 +1958,9 @@ class UniFfiBayaanNativeEngine(
             .getOrDefault(false)
 
     override fun listAllHighlights(): List<VerseHighlight> = runCatching {
-        FfiHighlightColor.entries.flatMap { color ->
-            engine.highlightsByColor(color).map { it.toAppModel() }
-        }.distinctBy { it.id }
+        FfiHighlightColor.entries.flatMap { color -> engine.highlightsByColor(color) }
+            .distinctBy { it.id }
+            .withStoredAnchors()
     }.onFailure { err ->
         Log.w(TAG, "UserDb listAllHighlights failed", err)
     }.getOrDefault(emptyList())
@@ -1951,7 +1974,11 @@ class UniFfiBayaanNativeEngine(
             val color = highlight.colorHex.toFfiHighlightColorOrNull()
             if (color == null || highlight.wordFrom != null || highlight.wordTo != null) {
                 engine.upsertHighlight(highlight.toFfi(), null)
-                return@runCatching highlight
+                // This table write stores neither.
+                return@runCatching highlight.copy(
+                    rewayah = RewayahId.HAFS,
+                    anchor = highlight.verseKey.asKeyString(),
+                )
             }
             val saved = engine.upsertAnnotatedHighlight(
                 FfiAnnotatedHighlight(
@@ -1966,21 +1993,23 @@ class UniFfiBayaanNativeEngine(
                     updatedAtMs = highlight.updatedAtMs,
                 ),
             )
-            // One verse has one colour here, but earlier versions could store a second highlight for
-            // it, or one on a part of it (`S:A:W`), which would still be painted.
+            // Earlier versions could store a second highlight for one anchor. With no anchor the
+            // whole Hafs verse takes the colour, so those on a part of it (`S:A:W`) go too; an anchor
+            // names one verse unit, and the other units keep theirs.
             val verse = highlight.verseKey.toFfi()
-            val isPartOfVerse = anchor != null && anchor != highlight.verseKey.asKeyString()
-            if (!isPartOfVerse) {
-                engine.highlightsForSurah(verse.surah)
-                    .filter {
-                        it.verseKey == verse && it.id != saved.id && it.wordFrom == null && it.wordTo == null
-                    }
-                    .forEach { engine.deleteHighlight(it.id) }
-            }
+            engine.highlightsForSurah(verse.surah)
+                .filter {
+                    it.verseKey == verse && it.id != saved.id && it.wordFrom == null && it.wordTo == null
+                }
+                .withStoredAnchors()
+                .filter { anchor == null || it.anchor == saved.verseKey }
+                .forEach { engine.deleteHighlight(it.id) }
             highlight.copy(
                 id = saved.id,
                 createdAtMs = saved.createdAtMs,
                 updatedAtMs = saved.updatedAtMs,
+                rewayah = saved.rewayahId.toAppModel(),
+                anchor = saved.verseKey,
             )
         }.onFailure { err ->
             Log.w(TAG, "UserDb upsertHighlight failed for ${highlight.id}", err)
@@ -1988,7 +2017,7 @@ class UniFfiBayaanNativeEngine(
 
     override fun highlightsForSurah(surah: Int): List<VerseHighlight> =
         runCatching {
-            engine.highlightsForSurah(surah.coerceIn(1, TOTAL_SURAHS).toUShort()).map { it.toAppModel() }
+            engine.highlightsForSurah(surah.coerceIn(1, TOTAL_SURAHS).toUShort()).withStoredAnchors()
         }.onFailure { err ->
             Log.w(TAG, "UserDb highlightsForSurah failed for surah=$surah", err)
         }.getOrDefault(emptyList())
@@ -2647,24 +2676,32 @@ internal fun AudioCommand.toFfiOrNull(): FfiPlayerCommand? = when (this) {
     else -> null
 }
 
-private fun FfiBookmark.toAppModel(): Bookmark = Bookmark(
+private fun FfiFlatBookmark.toAppModel(): Bookmark = Bookmark(
     id = id,
-    verseKey = verseKey.toAppModel(),
+    verseKey = VerseKey(surahNumber.toInt(), ayahNumber.toInt()),
     pageNumber = pageNumber?.toInt(),
-    folderId = folderId,
     label = label,
     createdAtMs = createdAtMs,
     updatedAtMs = updatedAtMs,
+    rewayah = rewayahId.toAppModel(),
+    anchor = verseKey,
 )
 
-private fun FfiVerseNote.toAppModel(): VerseNote = VerseNote(
-    id = id,
-    verseKey = verseKey.toAppModel(),
-    body = body,
-    tags = tags,
-    createdAtMs = createdAtMs,
-    updatedAtMs = updatedAtMs,
-)
+private fun FfiVerseNote.toAppModel(stored: FfiMultiVerseNote?): VerseNote {
+    val key = verseKey.toAppModel()
+    val anchor = stored?.verseKey ?: key.asKeyString()
+    return VerseNote(
+        id = id,
+        verseKey = key,
+        body = body,
+        tags = tags,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        rewayah = stored?.rewayahId?.toAppModel() ?: RewayahId.HAFS,
+        anchor = anchor,
+        anchors = stored?.verseKeys?.ifEmpty { null } ?: listOf(anchor),
+    )
+}
 
 private fun String.toFfiHighlightColorOrNull(): FfiHighlightColor? = when (uppercase()) {
     "#FFF3B0" -> FfiHighlightColor.YELLOW
@@ -2685,15 +2722,20 @@ private fun VerseHighlight.toFfi(): FfiVerseHighlight = FfiVerseHighlight(
     updatedAtMs = updatedAtMs,
 )
 
-private fun FfiVerseHighlight.toAppModel(): VerseHighlight = VerseHighlight(
-    id = id,
-    verseKey = verseKey.toAppModel(),
-    wordFrom = wordFrom?.toInt(),
-    wordTo = wordTo?.toInt(),
-    colorHex = colorHex,
-    createdAtMs = createdAtMs,
-    updatedAtMs = updatedAtMs,
-)
+private fun FfiVerseHighlight.toAppModel(stored: FfiAnnotatedHighlight?): VerseHighlight {
+    val key = verseKey.toAppModel()
+    return VerseHighlight(
+        id = id,
+        verseKey = key,
+        wordFrom = wordFrom?.toInt(),
+        wordTo = wordTo?.toInt(),
+        colorHex = colorHex,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        rewayah = stored?.rewayahId?.toAppModel() ?: RewayahId.HAFS,
+        anchor = stored?.verseKey ?: key.asKeyString(),
+    )
+}
 
 private fun FfiTextDirection.toAppModel(): TextDirection = when (this) {
     FfiTextDirection.LTR -> TextDirection.LTR

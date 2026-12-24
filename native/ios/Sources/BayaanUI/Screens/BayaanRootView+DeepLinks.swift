@@ -90,6 +90,12 @@ extension BayaanRootView {
         ) {
             return
         }
+        if RootLinks.isUnknownRecitation(
+            resolved.destination,
+            hasReciter: { resolvedCatalogReciter(idOrSlug: $0).found }
+        ) {
+            return
+        }
         // Dismiss any active root modal sheets so incoming deep links never collide or hide behind stale overlays (`D4-02`).
         sheetCoordinator.dismissAll()
         showAdhkarModal = false

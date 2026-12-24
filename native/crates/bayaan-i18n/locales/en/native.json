@@ -13,5 +13,22 @@
   },
   "verseUnits": {
     "sharedTranslation": "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
+  },
+  "playlistColors": {
+    "indigo": "Indigo",
+    "purple": "Purple",
+    "pink": "Pink",
+    "red": "Red",
+    "orange": "Orange",
+    "yellow": "Yellow",
+    "green": "Green",
+    "cyan": "Cyan",
+    "blue": "Blue",
+    "lime": "Lime",
+    "amber": "Amber",
+    "emerald": "Emerald"
+  },
+  "car": {
+    "playWith": "Play with {{name}}"
   }
 }

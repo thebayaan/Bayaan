@@ -23,6 +23,18 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func mushafPlayerProvideCachedTimestamps(
+        rewayatId: String,
+        surah: UInt16
+    ) throws -> BayaanCoreModels.UnifiedAudioTransition? {
+        try mapError {
+            try engine.mushafPlayerProvideCachedTimestamps(
+                rewayatId: rewayatId,
+                surah: surah
+            )?.toCoreModel()
+        }
+    }
+
     public func m4MushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Bool
@@ -161,7 +173,15 @@ extension UniFfiBayaanEngine {
                     hafsKeys: v.hafsKeys,
                     hafsAnchor: v.hafsAnchor,
                     arabicText: v.arabicText,
-                    words: words
+                    words: words,
+                    translationParts: v.translationParts.map {
+                        BayaanCoreModels.ReadingTranslationPartModel(
+                            hafsKey: $0.hafsKey,
+                            ownedHere: $0.ownedHere,
+                            shared: $0.shared,
+                            note: $0.note
+                        )
+                    }
                 )
             }
         }

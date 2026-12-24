@@ -9,7 +9,10 @@ use bayaan_db::{
     LocalTimestampCacheDb, SearchDb, TimestampsDb, clear_rn_readonly_pool,
     rn_readonly_pool_open_count,
 };
-use bayaan_models::{BayaanError, MushafScript, NumberingSystem, PageLayout, RewayahId, VerseKey};
+use bayaan_models::{
+    BayaanError, MushafLine, MushafLineType, MushafScript, NumberingSystem, PageLayout, RewayahId,
+    VerseKey,
+};
 use bayaan_mushaf::{
     AutoScrollConfig, MushafEngine, MushafEvictionReport, PageMetrics, TajweedConfig,
     digital_khatt_metrics, find_allah_name_spans, has_ayah_marker, prefetch_pages,
@@ -32,6 +35,41 @@ use super::{
     BayaanEngine, NORMALIZED_VIEWPORT_HEIGHT, NORMALIZED_VIEWPORT_WIDTH, check_cancelled,
     read_lock, write_lock,
 };
+
+/// The text of `line` that Allah-name spans index: the one the shaper draws.
+pub(super) fn allah_name_line_text(
+    engine: &MushafEngine,
+    rewayah: RewayahId,
+    line: &MushafLine,
+) -> String {
+    // A basmallah line holds no words: the shaper draws the rewayah's basmala there.
+    if line.line_type == MushafLineType::Basmallah {
+        return engine.rewayah_basmala_text(rewayah, line.surah_number);
+    }
+    line.words
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Metrics for shaping edge to edge across `line_width`. Callers pass the inner line width
+/// (`contentWidth - 2 * dkMargin`), so no padding comes off it again. Without a font size of the
+/// caller's, it is `line_width / 18`, as `SkiaPage.tsx` sizes a line.
+pub(super) fn line_metrics(line_width: f32, height: f32, font_size: Option<f32>) -> PageMetrics {
+    let font_size = font_size
+        .filter(|size| size.is_finite() && *size > 0.0)
+        .unwrap_or(line_width / 18.0);
+    PageMetrics {
+        font_size,
+        min_word_gap: (font_size * 0.08).max(1.5),
+        preferred_word_gap: (font_size * 0.16).max(3.0),
+        padding_horizontal: 0.0,
+        padding_top: 0.0,
+        padding_bottom: 0.0,
+        ..digital_khatt_metrics(line_width, height)
+    }
+}
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -350,19 +388,7 @@ impl BayaanEngine {
             NORMALIZED_VIEWPORT_WIDTH
         };
         let height_px = safe_w * 1.55;
-        let mut metrics = digital_khatt_metrics(safe_w, height_px);
-        if font_size_px.is_finite() && font_size_px > 0.0 {
-            // Callers passing explicit `width_px` and `font_size_px` (iOS/Android Mushaf canvases)
-            // already pass the exact inner line width (`contentWidth - 2 * dkMargin`).
-            // Zero out internal padding so Rust shapes 1:1 edge-to-edge across `safe_w`
-            // instead of double-subtracting horizontal margins.
-            metrics.padding_horizontal = 0.0;
-            metrics.padding_top = 0.0;
-            metrics.padding_bottom = 0.0;
-            metrics.font_size = font_size_px;
-            metrics.min_word_gap = (font_size_px * 0.08).max(1.5);
-            metrics.preferred_word_gap = (font_size_px * 0.16).max(3.0);
-        }
+        let metrics = line_metrics(safe_w, height_px, Some(font_size_px));
 
         let shaped = engine.shape_page_arc(script, rewayah, page, safe_w, height_px, &metrics)?;
         check_cancelled(&cancel)?;
@@ -468,12 +494,7 @@ impl BayaanEngine {
         let layout = engine.get_page(script, rewayah, page)?;
         let mut out = Vec::new();
         for line in &layout.lines {
-            let line_text = line
-                .words
-                .iter()
-                .map(|w| w.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let line_text = allah_name_line_text(engine, rewayah, line);
             for span in find_allah_name_spans(&line_text) {
                 out.push(span.into());
             }

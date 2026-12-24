@@ -299,6 +299,24 @@ public struct SleepTimerPresetsModel: Hashable, Codable, Sendable {
     }
 }
 
+/// How the translation of one Hafs verse is shown on a reading row (`FfiReadingTranslationPart` mirror).
+public struct ReadingTranslationPartModel: Hashable, Codable, Sendable {
+    public let hafsKey: String
+    /// The first row holding this Hafs verse. A list shows its translation under this row only.
+    public let ownedHere: Bool
+    /// The rewayah divides this Hafs verse between rows.
+    public let shared: Bool
+    /// Shown under every row holding a shared verse.
+    public let note: String?
+
+    public init(hafsKey: String, ownedHere: Bool, shared: Bool, note: String? = nil) {
+        self.hafsKey = hafsKey
+        self.ownedHere = ownedHere
+        self.shared = shared
+        self.note = note
+    }
+}
+
 /// One verse row projected by Rust in a rewayah's native numbering (`FfiReadingVerse` mirror)
 /// for `PlayerQuranView` non-Hafs rendering (Warsh, Qalun, Al-Duri, Al-Susi, Al-Bazzi, Qunbul, Shu'bah).
 public struct PlayerRewayahVerseModel: Hashable, Codable, Sendable, Identifiable {
@@ -313,6 +331,8 @@ public struct PlayerRewayahVerseModel: Hashable, Codable, Sendable, Identifiable
     public let hafsAnchor: String?
     public let arabicText: String
     public let words: [WbwWord]
+    /// The Hafs translations this row draws on, in reading order.
+    public let translationParts: [ReadingTranslationPartModel]
 
     public init(
         verseKey: VerseKey,
@@ -324,7 +344,8 @@ public struct PlayerRewayahVerseModel: Hashable, Codable, Sendable, Identifiable
         hafsKeys: [String],
         hafsAnchor: String?,
         arabicText: String,
-        words: [WbwWord]
+        words: [WbwWord],
+        translationParts: [ReadingTranslationPartModel] = []
     ) {
         self.verseKey = verseKey
         self.rowKey = rowKey
@@ -336,6 +357,7 @@ public struct PlayerRewayahVerseModel: Hashable, Codable, Sendable, Identifiable
         self.hafsAnchor = hafsAnchor
         self.arabicText = arabicText
         self.words = words
+        self.translationParts = translationParts
     }
 }
 

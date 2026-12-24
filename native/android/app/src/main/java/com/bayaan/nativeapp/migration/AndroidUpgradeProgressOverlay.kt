@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -88,7 +90,10 @@ fun AndroidUpgradeProgressOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 320.dp),
+            // Large text on a short screen must not push the way out of a failed upgrade off it.
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -190,11 +195,18 @@ fun AndroidUpgradeProgressOverlay(
                             colors = ButtonDefaults.textButtonColors(contentColor = secondaryInk),
                         ) {
                             Text(
-                                text = bayaanString("common:actions.continue"),
+                                text = bayaanString("native:upgrade.continueWithoutOldData"),
                                 style = type.style(size = 14f, weight = FontWeight.SemiBold),
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
                             )
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = bayaanString("native:upgrade.continueHint"),
+                            style = type.style(size = 12f, weight = FontWeight.Normal, lineHeight = 17f),
+                            color = secondaryInk,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
 
@@ -226,7 +238,7 @@ internal fun localizedFailureMessage(
         failure = failure,
         isArabic = isArabic,
         formatNumber = { value -> strings.formatNumber(value) },
-        unexpectedErrorFallback = strings.get("content:errors.unexpected"),
+        translate = { key -> strings.get(key) },
     )
 }
 
@@ -242,14 +254,14 @@ internal fun localizedMigrationFailureMessage(
     failure = failure,
     isArabic = strings.language == LanguageCode.AR || strings.isRtl,
     formatNumber = { value -> strings.formatNumber(value) },
-    unexpectedErrorFallback = strings.get("content:errors.unexpected"),
+    translate = { key -> strings.get(key) },
 )
 
 private inline fun localizedMigrationFailureMessage(
     failure: AndroidUpgradeFailure,
     isArabic: Boolean,
     formatNumber: (Long) -> String,
-    unexpectedErrorFallback: String,
+    translate: (String) -> String,
 ): String = when (failure) {
     is AndroidUpgradeFailure.Cancelled -> {
         val completed = formatNumber(failure.completedStages.toLong())
@@ -283,15 +295,18 @@ private inline fun localizedMigrationFailureMessage(
             "Could not verify migrated data. Your previous data is safe — please try again."
         }
     }
-    is AndroidUpgradeFailure.MigrationFailed -> {
-        if (isArabic) {
-            "تعذّر إكمال نقل البيانات. بياناتك السابقة محفوظة بأمان، يرجى إعادة المحاولة."
-        } else {
-            // failure.message is raw exception text, for logs only.
-            unexpectedErrorFallback
-        }
-    }
+    is AndroidUpgradeFailure.MigrationFailed ->
+        // The raw exception text only picks the message; it is never shown.
+        translate(if (isDiskFull(failure)) "native:upgrade.diskFull" else "native:upgrade.failed")
 }
+
+/** How SQLite (`SQLITE_FULL`) and the OS (`ENOSPC`) word a full disk. */
+private val DISK_FULL_MARKERS = listOf("disk is full", "disk full", "no space left", "enospc")
+
+private fun isDiskFull(failure: AndroidUpgradeFailure.MigrationFailed): Boolean =
+    listOfNotNull(failure.message, failure.cause?.message).any { text ->
+        DISK_FULL_MARKERS.any { marker -> text.contains(marker, ignoreCase = true) }
+    }
 
 /**
  * Exhaustive EN/AR localized label mapper for all 24 Rust `FfiCategoryVerification.category`

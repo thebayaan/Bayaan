@@ -29,6 +29,20 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func describeSavedVerse(
+        rewayah: BayaanCoreModels.RewayahId,
+        verseKeys: [String]
+    ) throws -> BayaanCoreModels.SavedVerseDescription {
+        try mapError {
+            let saved = try rawEngine.describeSavedVerse(rewayah: rewayah.toFfi(), verseKeys: verseKeys)
+            return BayaanCoreModels.SavedVerseDescription(
+                unitKeys: saved.unitKeys,
+                label: saved.label,
+                text: saved.text
+            )
+        }
+    }
+
     public func flatBookmarksForSurah(_ surah: UInt16) throws -> [BayaanCoreModels.FlatBookmarkModel] {
         try mapError {
             try rawEngine.flatBookmarksForSurah(surah: surah).map { $0.toCoreModel() }
@@ -134,6 +148,23 @@ extension UniFfiBayaanEngine {
                 notes: b.notes.map { $0.toCoreModel() },
                 highlights: b.highlights.map { $0.toCoreModel() }
             )
+        }
+    }
+
+    public func unitAnnotationsForSurah(
+        rewayah: BayaanCoreModels.RewayahId,
+        surah: UInt16
+    ) throws -> [BayaanCoreModels.UnitAnnotationMarksModel] {
+        try mapError {
+            try rawEngine.unitAnnotationsForSurah(rewayah: rewayah.toFfi(), surah: surah).map {
+                BayaanCoreModels.UnitAnnotationMarksModel(
+                    unitKey: $0.unitKey,
+                    bookmarkRowKeys: $0.bookmarkRowKeys,
+                    highlightRowKeys: $0.highlightRowKeys,
+                    highlightColor: $0.highlightColor?.toCoreModel(),
+                    noteIds: $0.noteIds
+                )
+            }
         }
     }
 

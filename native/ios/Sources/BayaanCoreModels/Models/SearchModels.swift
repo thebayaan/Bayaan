@@ -166,17 +166,22 @@ public struct UniversalSearchResultModel: Hashable, Codable, Sendable {
     public let quranOutcome: QuranSearchOutcomeModel
     public let swappedQuranQuery: String?
     public let isQuranQuery: Bool
+    /// The Quran text search could not run, so `quranOutcome` is empty without having looked:
+    /// show a load failure rather than "No results".
+    public let quranSearchFailed: Bool
 
     public init(
         catalogHits: [UnifiedCatalogHitModel],
         quranOutcome: QuranSearchOutcomeModel,
         swappedQuranQuery: String?,
-        isQuranQuery: Bool
+        isQuranQuery: Bool,
+        quranSearchFailed: Bool = false
     ) {
         self.catalogHits = catalogHits
         self.quranOutcome = quranOutcome
         self.swappedQuranQuery = swappedQuranQuery
         self.isQuranQuery = isQuranQuery
+        self.quranSearchFailed = quranSearchFailed
     }
 }
 

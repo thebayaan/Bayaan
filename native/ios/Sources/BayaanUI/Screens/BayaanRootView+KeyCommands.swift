@@ -111,7 +111,7 @@ extension BayaanRootView {
                     selectTabFromKey(.surahs)
                 },
                 BayaanKeyBinding(key: .cmd3, title: tabTitle(for: .search), menu: .go) {
-                    openSearchFromKey()
+                    selectTabFromKey(.search)
                 },
                 BayaanKeyBinding(key: .cmd4, title: tabTitle(for: .adhkar), menu: .go) {
                     selectTabFromKey(.adhkar)

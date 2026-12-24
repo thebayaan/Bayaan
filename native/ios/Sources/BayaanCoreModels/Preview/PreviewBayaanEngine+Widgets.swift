@@ -102,6 +102,8 @@ extension PreviewBayaanEngine {
         WidgetArtworkRequestsModel()
     }
 
+    public func widgetRewayatId(forSurah surah: UInt16, reciterId: String?, hasAyah: Bool) throws -> String? { nil }
+
     public func widgetDefaultArtworkSurahIds() -> [UInt16] {
         [1, 18, 36, 56, 67]
     }

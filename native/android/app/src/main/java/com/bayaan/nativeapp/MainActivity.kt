@@ -69,6 +69,7 @@ import com.bayaan.nativeapp.share.ShareCardTheme
 import com.bayaan.nativeapp.share.ShareTranslation
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
 import com.bayaan.nativeapp.ui.adhkar.AdhkarScreen
+import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.browse.BrowseAllScreen
 import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
 import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
@@ -789,6 +790,7 @@ class MainActivity : AppCompatActivity() {
                             NetworkStatusObserver(
                                 isBackendDisrupted = apiDisrupted,
                                 onReconnect = {
+                                    retryFailedTimestamps(app)
                                     if (app.nativeEngine.isHydrated.value) {
                                         app.catalogSyncService.scheduleReconnectSync()
                                     }
@@ -813,6 +815,11 @@ class MainActivity : AppCompatActivity() {
             // warm-resume analytics while cold-boot RN v2 migration is running or failed.
             return
         }
+        // The restore at launch checks this too, but a process that stays alive never restores again.
+        runCatching { AdhkarSessionRuntime.existingForBridge(app.playerBridge)?.dropStaleSession() }
+        // Offline, another attempt would only fail again.
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        if (connectivity?.activeNetwork != null) retryFailedTimestamps(app)
         runCatching { BayaanWidgetSyncManager.ensureRuntimeObserverRegistered(app) }
         if (isWarmStart) {
             runCatching {
@@ -828,6 +835,10 @@ class MainActivity : AppCompatActivity() {
                 runCatching { BayaanWidgetSyncManager.syncAsync(app) }
             }
         }
+    }
+
+    private fun retryFailedTimestamps(app: BayaanApplication) {
+        (app.playerBridge as? BayaanPlaybackController)?.retryFailedTimestamps()
     }
 
     /** Opens the reader where [surahId] starts; only a verse the user asked for is flashed. */
