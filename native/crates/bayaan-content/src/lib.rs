@@ -103,8 +103,8 @@ pub use downloads::{
     plan_qcf_font_download, plan_surah_download, plan_tafseer_chapter_download,
     plan_tilawa_asset_download, plan_tilawa_v1_bundle, plan_timestamps_download,
     plan_translation_download, qcf_v4_cdn_url, qcf_v4_relative_path,
-    reconcile_downloaded_surah_path, resolve_documents_relative_path, sha256_hex_bytes,
-    sha256_hex_file, should_poll_catalog, verify_staged_file,
+    reconcile_downloaded_surah_path, records_with_files_gone, resolve_documents_relative_path,
+    sha256_hex_bytes, sha256_hex_file, should_poll_catalog, verify_staged_file,
 };
 pub use qcf_fonts::{
     QCF_MIN_VALID_FONT_BYTES, QCF_TYPEFACE_LRU_CAPACITY, QcfCacheStats, QcfFontCacheVariant,
