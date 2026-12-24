@@ -947,6 +947,7 @@ fun AdhkarCategoryDetailScreen(
     onBack: () -> Unit,
     onOpenDhikr: (dhikrId: String) -> Unit,
     modifier: Modifier = Modifier,
+    focusDhikrId: String? = null,
 ) {
     val colors = Bayaan.colors
     val context = LocalContext.current
@@ -1007,17 +1008,16 @@ fun AdhkarCategoryDetailScreen(
         if (activeDhikrId == null) {
             null
         } else {
-            rows.indexOfFirst { row ->
-                when (row) {
-                    is DetailListRow.SingleCard -> row.dhikr.id == activeDhikrId
-                    is DetailListRow.PairedCards -> row.left.id == activeDhikrId || row.right?.id == activeDhikrId
-                    is DetailListRow.Header -> false
-                }
-            }.takeIf { it >= 0 }
+            detailRowIndexOf(rows, activeDhikrId)
         }
     }
 
-    val listState = rememberLazyListState()
+    // Only the first composition uses the link's dhikr: a saved scroll position wins on return.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = remember(rows, focusDhikrId) {
+            focusDhikrId?.let { detailRowIndexOf(rows, it) } ?: 0
+        },
+    )
     val jumpDirection by remember(activeRowIndex) {
         derivedStateOf {
             val target = activeRowIndex ?: return@derivedStateOf null
@@ -1223,6 +1223,16 @@ fun AdhkarCategoryDetailScreen(
     }
 }
 
+/** Index of the row that holds [dhikrId] (single card or either half of a pair), or null. */
+private fun detailRowIndexOf(rows: List<DetailListRow>, dhikrId: String): Int? =
+    rows.indexOfFirst { row ->
+        when (row) {
+            is DetailListRow.SingleCard -> row.dhikr.id == dhikrId
+            is DetailListRow.PairedCards -> row.left.id == dhikrId || row.right?.id == dhikrId
+            is DetailListRow.Header -> false
+        }
+    }.takeIf { it >= 0 }
+
 private fun buildCategoryDetailRows(
     groups: List<FfiAdhkarCategoryGroup>,
     isMultiCategory: Boolean,
@@ -1348,13 +1358,7 @@ fun SavedAdhkarScreen(
         if (activeDhikrId == null) {
             null
         } else {
-            rows.indexOfFirst { row ->
-                when (row) {
-                    is DetailListRow.SingleCard -> row.dhikr.id == activeDhikrId
-                    is DetailListRow.PairedCards -> row.left.id == activeDhikrId || row.right?.id == activeDhikrId
-                    is DetailListRow.Header -> false
-                }
-            }.takeIf { it >= 0 }
+            detailRowIndexOf(rows, activeDhikrId)
         }
     }
 
@@ -1631,7 +1635,7 @@ fun DhikrReaderScreen(
         ?.let { it.items.getOrNull(it.index.toInt())?.dhikrId }
 
     var pendingProgrammaticPage by remember(listId) { mutableStateOf<Int?>(null) }
-    var lastFollowedDhikrId by remember(listId) { mutableStateOf(activeSessionDhikrId) }
+    var lastFollowedDhikrId by rememberSaveable(listId) { mutableStateOf(activeSessionDhikrId) }
 
     // Report strictly manual user swipes to Rust session reducer (skip initial mount & programmatic auto-scrolls)
     LaunchedEffect(pagerState, listId, items) {

@@ -30,12 +30,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -51,7 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -91,8 +93,10 @@ import com.bayaan.nativeapp.widget.WidgetCommandDispatcherRegistry
 import com.bayaan.nativeapp.widget.WidgetEngineLocator
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -272,6 +276,8 @@ fun BayaanNavHost(
     enableColdMushafRestore: Boolean = true,
     hasIncomingLaunchIntent: Boolean = false,
     onRouteChanged: ((String?) -> Unit)? = null,
+    /** Never called: a link's `theme` only styles the web page, it does not change the app's setting. */
+    @Suppress("UNUSED_PARAMETER")
     onDeepLinkThemeHint: ((FfiDeepLinkThemeHint) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -288,7 +294,26 @@ fun BayaanNavHost(
     var collectionDestination by remember { mutableStateOf<CollectionDestination>(CollectionDestination.Hub) }
     var collectionNavNonce by rememberSaveable { mutableLongStateOf(0L) }
     var coldRestoreEvaluated by rememberSaveable { mutableStateOf(false) }
+    var settingsNavNonce by rememberSaveable { mutableLongStateOf(0L) }
     var persistLastScreenReady by remember { mutableStateOf(false) }
+    var showReadingSettings by remember { mutableStateOf(false) }
+    // Set by a player link that found no track: the previous session may still be loading.
+    var awaitingRestoredPlayer by remember { mutableStateOf(false) }
+    // Section on show inside Collection, once the screen reports it.
+    var visibleCollectionDestination by remember { mutableStateOf<CollectionDestination?>(null) }
+    // Collection shows a playlist that was opened from Home, not by the user in Collection.
+    var collectionShowsHomePlaylist by rememberSaveable { mutableStateOf(false) }
+    val tabStacks = rememberTabStackNavigator(navController)
+
+    val hasCurrentTrack = playerUiState.currentTrack != null
+    val fullPlayerVisible = showFullPlayer && hasCurrentTrack
+    LaunchedEffect(hasCurrentTrack, showFullPlayer) {
+        // Otherwise the next track would open the player by itself.
+        if (!hasCurrentTrack) showFullPlayer = false
+    }
+    LaunchedEffect(fullPlayerVisible) {
+        if (!fullPlayerVisible) showReadingSettings = false
+    }
 
     val navigateToMushafPageWithWord: (Int, VerseKey?, Int?) -> Unit = remember(navController) {
         { page, verse, wordPosition ->
@@ -321,30 +346,54 @@ fun BayaanNavHost(
         }
     }
 
-    val selectTab: (String) -> Unit = remember(navController) {
+    val showCollectionAt: (CollectionDestination) -> Unit = remember {
+        { destination ->
+            collectionDestination = destination
+            collectionShowsHomePlaylist = destination is CollectionDestination.PlaylistDetail
+            visibleCollectionDestination = null
+            collectionNavNonce += 1L
+        }
+    }
+
+    val selectTab: (String) -> Unit = remember(tabStacks, showCollectionAt) {
         { route ->
             if (BayaanRoutes.isTopLevel(route)) {
+                if (route == BayaanRoutes.COLLECTION &&
+                    collectionShowsHomePlaylist &&
+                    tabStacks.ownerTab() != BayaanRoutes.COLLECTION
+                ) {
+                    tabStacks.forgetTab(BayaanRoutes.COLLECTION)
+                    showCollectionAt(CollectionDestination.Hub)
+                }
+                // Collection saves its own stack. A past link must not decide where it starts anew.
+                if (route == BayaanRoutes.COLLECTION) collectionDestination = CollectionDestination.Hub
+                tabStacks.selectTab(route)
                 lastSelectedTab = route
-                if (route == BayaanRoutes.HOME) {
-                    val popped = navController.popBackStack(
-                        route = BayaanRoutes.HOME,
-                        inclusive = false,
-                        saveState = true,
-                    )
-                    if (!popped && navController.currentDestination?.route != BayaanRoutes.HOME) {
-                        navController.navigate(BayaanRoutes.HOME) {
-                            popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
-                            launchSingleTop = true
-                        }
+            }
+        }
+    }
+
+    // A press on the tab on show returns to its first screen, also from the sub-screens that
+    // Collection and Settings keep inside their single route.
+    val onTabPress: (String) -> Unit = remember(tabStacks, selectTab, showCollectionAt) {
+        { route ->
+            val alreadyOnTab = tabStacks.ownerTab() == route
+            selectTab(route)
+            if (alreadyOnTab) {
+                when (route) {
+                    BayaanRoutes.COLLECTION -> if (visibleCollectionDestination != CollectionDestination.Hub) {
+                        showCollectionAt(CollectionDestination.Hub)
                     }
-                } else {
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    BayaanRoutes.SETTINGS -> settingsNavNonce += 1L
                 }
             }
+        }
+    }
+
+    val collectionDestinationObserver: (CollectionDestination) -> Unit = remember {
+        { destination ->
+            visibleCollectionDestination = destination
+            if (destination !is CollectionDestination.PlaylistDetail) collectionShowsHomePlaylist = false
         }
     }
 
@@ -408,12 +457,12 @@ fun BayaanNavHost(
         }
     }
 
-    val openCollectionDestination: (CollectionDestination) -> Unit = remember(selectTab) {
+    val openCollectionDestination: (CollectionDestination) -> Unit = remember(tabStacks, showCollectionAt) {
         { destination ->
             showFullPlayer = false
-            collectionDestination = destination
-            collectionNavNonce += 1L
-            selectTab(BayaanRoutes.COLLECTION)
+            showCollectionAt(destination)
+            tabStacks.openTabAtRoot(BayaanRoutes.COLLECTION)
+            lastSelectedTab = BayaanRoutes.COLLECTION
         }
     }
 
@@ -455,6 +504,9 @@ fun BayaanNavHost(
             openCollectionDestination = openCollectionDestination,
             openShareCard = { verse, end ->
                 navController.navigate(BayaanRoutes.shareCard(verse, end)) { launchSingleTop = true }
+            },
+            openPlayerReadingSettings = {
+                if (showFullPlayer) showReadingSettings = true
             },
         )
     }
@@ -500,8 +552,8 @@ fun BayaanNavHost(
                         navigateToMushafPage(restoredPage.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES), null)
                     }
                 }
-                persistLastScreenReady = true
             }
+            persistLastScreenReady = true
         }
     }
 
@@ -510,7 +562,6 @@ fun BayaanNavHost(
         withContext(Dispatchers.Main.immediate) {
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
-                    target.themeHint?.let { hint -> onDeepLinkThemeHint?.invoke(hint) }
                     target.rewayah?.let { rw ->
                         runCatching {
                             repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
@@ -521,7 +572,6 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.QuranVerse -> {
-                    target.themeHint?.let { hint -> onDeepLinkThemeHint?.invoke(hint) }
                     target.rewayah?.let { rw ->
                         runCatching {
                             repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
@@ -531,7 +581,11 @@ fun BayaanNavHost(
                     navigateToMushafPageWithWord(
                         page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
                         target.verseKey,
-                        target.wordPosition,
+                        // With a non-Hafs rewayah the word is part of the verse's address,
+                        // not a request to study it (`utils/shareUtils.ts`).
+                        target.wordPosition.takeIf {
+                            target.rewayah == null || target.rewayah == RewayahId.HAFS
+                        },
                     )
                     onDeepLinkConsumed()
                 }
@@ -607,23 +661,23 @@ fun BayaanNavHost(
                 is DeepLinkTarget.Tab -> {
                     showFullPlayer = false
                     selectTab(target.route)
+                    // A link to Home means Home itself, not a page that was left open over it.
+                    if (target.route == BayaanRoutes.HOME &&
+                        navController.currentDestination?.route != BayaanRoutes.HOME
+                    ) {
+                        selectTab(BayaanRoutes.HOME)
+                    }
                     onDeepLinkConsumed()
                 }
                 DeepLinkTarget.OpenPlayer -> {
-                    val hasActivePlayback = playerUiState.currentTrack != null || miniPlayerState.isVisible
-                    if (hasActivePlayback) {
+                    if (playerUiState.currentTrack != null) {
                         openFullPlayerOnQueue = false
                         showFullPlayer = true
                     } else {
                         showFullPlayer = false
-                        val popped = navController.popBackStack(
-                            route = BayaanRoutes.HOME,
-                            inclusive = false,
-                            saveState = false,
-                        )
-                        if (!popped && navController.currentDestination?.route != BayaanRoutes.HOME) {
-                            selectTab(BayaanRoutes.HOME)
-                        }
+                        tabStacks.goToHomeRoot()
+                        lastSelectedTab = BayaanRoutes.HOME
+                        awaitingRestoredPlayer = true
                     }
                     onDeepLinkConsumed()
                 }
@@ -632,9 +686,27 @@ fun BayaanNavHost(
         }
     }
 
+    LaunchedEffect(awaitingRestoredPlayer) {
+        if (!awaitingRestoredPlayer) return@LaunchedEffect
+        val restored = withTimeoutOrNull(RESTORED_PLAYER_WAIT_MS) {
+            snapshotFlow { playerUiState }.first { it.currentTrack != null && !it.isLoadingTrack }
+        }
+        // A restored session is paused. A playing track was just started by the user.
+        if (restored != null &&
+            !restored.isActivelyPlaying &&
+            navController.currentDestination?.route == BayaanRoutes.HOME
+        ) {
+            openFullPlayerOnQueue = false
+            showFullPlayer = true
+        }
+        awaitingRestoredPlayer = false
+    }
+
     // Notify host immediately on destination changes (synchronously as NavHost attaches/navigates).
-    DisposableEffect(navController, onRouteChanged) {
+    DisposableEffect(navController, tabStacks, onRouteChanged) {
         val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
+            tabStacks.onDestinationChanged(destination)
+            if (destination.route != BayaanRoutes.HOME) awaitingRestoredPlayer = false
             onRouteChanged?.invoke(destination.route)
         }
         navController.addOnDestinationChangedListener(listener)
@@ -668,7 +740,7 @@ fun BayaanNavHost(
 
     // Level 5 Back priority: any non-Home top-level tab root returns cleanly to Home before Level 6 backgrounding.
     BackHandler(
-        enabled = !showFullPlayer &&
+        enabled = !fullPlayerVisible &&
             BayaanRoutes.isTopLevel(currentRoute) &&
             currentRoute != BayaanRoutes.HOME,
     ) {
@@ -731,6 +803,8 @@ fun BayaanNavHost(
     CompositionLocalProvider(
         LocalBayaanRepository provides repository,
         LocalFloatingChromeBottomPadding provides contentBottom,
+        LocalBayaanNavActions provides navActions,
+        LocalCollectionDestinationObserver provides collectionDestinationObserver,
     ) {
         Box(
             modifier = modifier
@@ -745,7 +819,7 @@ fun BayaanNavHost(
                     BayaanTabletSidebar(
                         items = tabItems,
                         selectedKey = activeSidebarKey,
-                        onSelect = { item -> selectTab(item.key) },
+                        onSelect = { item -> onTabPress(item.key) },
                         labelled = labelledRail,
                         widthDp = widthDp,
                         canToggleCollapse = canExpandRail && onToggleSidebarCollapsed != null,
@@ -771,7 +845,8 @@ fun BayaanNavHost(
                 ) {
                     BayaanNavGraph(
                         navController = navController,
-                        scope = destinationScope,
+                        destinationScope = destinationScope,
+                        settingsNavNonce = settingsNavNonce,
                         screens = screens,
                     )
                 }
@@ -797,9 +872,7 @@ fun BayaanNavHost(
                         BayaanBottomTabBar(
                             items = tabItems,
                             selectedKey = tabs.firstOrNull { it.route == currentRoute }?.route,
-                            onSelect = { item ->
-                                if (item.key != currentRoute) selectTab(item.key)
-                            },
+                            onSelect = { item -> onTabPress(item.key) },
                             modifier = Modifier.testTag("bayaan_bottom_tab_bar"),
                         )
                     }
@@ -809,7 +882,7 @@ fun BayaanNavHost(
             // Level 3 Back priority fallback for custom player slots; real `FullPlayerSheet`
             // registers its own inner `BackHandler` (LIFO priority) stepping through
             // verseSheet -> sheet -> queue -> immersive -> onDismiss.
-            BackHandler(enabled = showFullPlayer) {
+            BackHandler(enabled = fullPlayerVisible) {
                 showFullPlayer = false
             }
 
@@ -817,8 +890,12 @@ fun BayaanNavHost(
                 "player:queue.nowPlaying",
                 fallback = "Now Playing",
             )
+            // Keeps the last track on screen while the player slides out after the queue is dismissed.
+            val lastPlayerState = remember { arrayOf(playerUiState) }
+            if (hasCurrentTrack) lastPlayerState[0] = playerUiState
+            val shownPlayerState = lastPlayerState[0]
             AnimatedVisibility(
-                visible = showFullPlayer,
+                visible = fullPlayerVisible,
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
@@ -827,17 +904,25 @@ fun BayaanNavHost(
             ) {
                 val dismiss: () -> Unit = { showFullPlayer = false }
                 if (fullPlayerWithQueueSlot != null) {
-                    fullPlayerWithQueueSlot(playerUiState, playerActions, openFullPlayerOnQueue, dismiss)
+                    fullPlayerWithQueueSlot(shownPlayerState, playerActions, openFullPlayerOnQueue, dismiss)
                 } else if (fullPlayerSlot != null) {
-                    fullPlayerSlot(playerUiState, playerActions, dismiss)
+                    fullPlayerSlot(shownPlayerState, playerActions, dismiss)
                 } else {
                     FullPlayerSheet(
-                        state = playerUiState,
+                        state = shownPlayerState,
                         actions = playerActions,
                         onDismiss = dismiss,
                         startWithQueue = openFullPlayerOnQueue,
+                        onMushafLayoutPress = navActions.openPlayerReadingSettings,
                     )
                 }
+            }
+
+            if (fullPlayerVisible && showReadingSettings) {
+                PlayerReadingSettingsSheet(
+                    repository = repository,
+                    onDismiss = { showReadingSettings = false },
+                )
             }
         }
     }
@@ -846,9 +931,14 @@ fun BayaanNavHost(
 @Composable
 private fun BayaanNavGraph(
     navController: NavHostController,
-    scope: BayaanDestinationScope,
+    destinationScope: BayaanDestinationScope,
+    settingsNavNonce: Long,
     screens: BayaanScreenSlots,
 ) {
+    // Read as state inside each destination, so a new nonce reaches the screen on show even
+    // when the route stays the same.
+    val scope by rememberUpdatedState(destinationScope)
+    val currentSettingsNonce by rememberUpdatedState(settingsNavNonce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val strings = LocalBayaanStrings.current
 
@@ -861,7 +951,9 @@ private fun BayaanNavGraph(
         composable(BayaanRoutes.SURAHS) { screens.surahs(scope) }
         composable(BayaanRoutes.SEARCH) { screens.search(scope) }
         composable(BayaanRoutes.COLLECTION) { screens.collection(scope) }
-        composable(BayaanRoutes.SETTINGS) { screens.settings(scope) }
+        composable(BayaanRoutes.SETTINGS) {
+            key(currentSettingsNonce) { screens.settings(scope) }
+        }
 
         composable(BayaanRoutes.RECITERS) {
             val slot = screens.reciters
@@ -1119,6 +1211,9 @@ private fun UnavailableDestination(
         )
     }
 }
+
+/** How long a player link that found no track waits for the previous session to load. */
+private const val RESTORED_PLAYER_WAIT_MS: Long = 5_000L
 
 private const val ADHKAR_SESSION_PREF_KEY: String = "adhkar-session-v1"
 

@@ -1216,7 +1216,10 @@ fn ios_full_sandbox_migration_mmkv_v4_async_storage_overflow_golden_sqlite_app_g
     assert_eq!(report.download_sizes_recomputed, 2);
     assert_eq!(report.khatmah_plans_imported, 1);
     assert_eq!(report.widget_pending_tasbeeh_drained, 1);
-    assert_eq!(report.widget_pending_events_drained, 1);
+    // @ai-start
+    // Queued events are left for the live widget sync, which sends them.
+    assert_eq!(report.widget_pending_events_drained, 0);
+    // @ai-end
     assert_eq!(report.share_handoffs_imported, 1);
     assert!(report.reciter_merges_applied > 0);
     assert!(report.search_history_imported >= 4);
@@ -1690,11 +1693,13 @@ fn android_ir_and_001_full_sandbox_rkstorage_mmkv_v4_eight_sqlite_widgets_xml_an
             .drainable_keys
             .contains(&"adhkarSession".to_owned())
     );
+    // @ai-start
     assert!(
-        classified
+        !classified
             .drainable_keys
             .contains(&"pendingEvents".to_owned())
     );
+    // @ai-end
 
     assert!(engine.has_android_rn_v2_legacy_data(request.clone()));
 
@@ -1716,7 +1721,10 @@ fn android_ir_and_001_full_sandbox_rkstorage_mmkv_v4_eight_sqlite_widgets_xml_an
     assert_eq!(report.downloads_imported, 2);
     assert_eq!(report.download_sizes_recomputed, 2);
     assert_eq!(report.widget_pending_tasbeeh_drained, 1);
-    assert_eq!(report.widget_pending_events_drained, 1);
+    // @ai-start
+    // Queued events are left for the live widget sync, which sends them.
+    assert_eq!(report.widget_pending_events_drained, 0);
+    // @ai-end
     assert!(report.reciter_merges_applied > 0);
 
     // Observer events emitted cleanly
@@ -2175,14 +2183,6 @@ fn all_four_mushaf_renderers_cleared_tafseer_null_and_live_content_verification_
             engine.migrate_ios_rn_v2(paths.clone(), None),
             "migrate guard",
         )?;
-        assert!(
-            must_ok(
-                engine.verify_ios_rn_v2_migration(paths.clone()),
-                "verify ok"
-            )?
-            .passed
-        );
-
         // Delete live translation -> verification MUST fail!
         assert!(must_ok(
             engine.delete_downloaded_translation("en.pickthall".to_owned()),
@@ -2204,6 +2204,29 @@ fn all_four_mushaf_renderers_cleared_tafseer_null_and_live_content_verification_
             "expected live translations.db mismatch, got: {:?}",
             failed.mismatches
         );
+
+        // @ai-start
+        // A first import that verifies, on a device of its own: from then on a missing edition
+        // is one the user deleted.
+        let engine = open_engine_with_db(&sb.path().join("verified").join("user_v4.db"))?;
+        must_ok(engine.migrate_ios_rn_v2(paths.clone(), None), "migrate")?;
+        assert!(
+            must_ok(
+                engine.verify_ios_rn_v2_migration(paths.clone()),
+                "verify ok"
+            )?
+            .passed
+        );
+        assert!(must_ok(
+            engine.delete_downloaded_translation("en.pickthall".to_owned()),
+            "delete verified translation"
+        )?);
+        let still_ok = must_ok(
+            engine.verify_ios_rn_v2_migration(paths.clone()),
+            "verify after delete",
+        )?;
+        assert!(still_ok.passed, "{:?}", still_ok.mismatches);
+        // @ai-end
 
         // Idempotency guarantee: re-running migrate_ios_rn_v2 does NOT resurrect a post-upgrade delete!
         must_ok(engine.migrate_ios_rn_v2(paths, None), "rerun migrate")?;

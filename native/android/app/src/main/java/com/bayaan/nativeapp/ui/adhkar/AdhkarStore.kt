@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -106,6 +107,8 @@ data class AdhkarUiState(
     val favoriteIds: Set<String> = emptySet(),
     val favoriteOrder: List<String> = emptyList(),
     val countsByKey: Map<String, Int> = emptyMap(),
+    /** Local day (`yyyy-MM-dd`) that [countsByKey] belongs to; always updated together with it. */
+    val countsDayYmd: String = "",
     val heroTheme: FfiHeroColorTheme? = null,
     val layoutSettings: AdhkarLayoutSettings = AdhkarLayoutSettings(),
     val session: FfiAdhkarPlaybackSession? = null,
@@ -114,6 +117,10 @@ data class AdhkarUiState(
     val hasLoadError: Boolean = false,
 ) {
     val savedCount: Int get() = favoriteOrder.size
+
+    /** Counts of [dayYmd]: a new day starts from zero. */
+    internal fun countsOn(dayYmd: String): Map<String, Int> =
+        if (countsDayYmd == dayYmd) countsByKey else emptyMap()
 
     /**
      * Per-dhikr repeat state matching `develop-ref/components/adhkar/AdhkarAudioControls.tsx:85-101`
@@ -163,6 +170,10 @@ object AdhkarSessionRuntime {
         coordinator.ensureObservingPlayer()
         return coordinator
     }
+
+    /** The coordinator already bound to [playerBridge], or null. Never creates one. */
+    fun existingForBridge(playerBridge: PlayerBridge): AdhkarPlaybackCoordinator? =
+        synchronized(coordinators) { coordinators[playerBridge] }
 
     /** Clears all active coordinators (strictly for deterministic unit tests). */
     fun clearForTesting() {
@@ -254,10 +265,12 @@ class AdhkarPlaybackCoordinator(
      */
     suspend fun hydrateSessionIfNeeded(): FfiAdhkarPlaybackSession? {
         if (sessionHydrationCompleted && categoriesHydrated) {
+            dropStaleSession()
             return _session.value
         }
         return hydrationMutex.withLock {
             if (sessionHydrationCompleted && categoriesHydrated) {
+                dropStaleSession()
                 return@withLock _session.value
             }
             withContext(ioDispatcher) {
@@ -287,9 +300,32 @@ class AdhkarPlaybackCoordinator(
                         }
                     }
                 }
+                dropStaleSession()
                 synchronized(stateLock) { _session.value }
             }
         }
+    }
+
+    /**
+     * Ends the live session when it is paused and expired (`sessionPersistence.ts:180-185`), e.g. a
+     * Morning session paused at 7:00 and seen again in the evening. Call it on foreground return.
+     */
+    fun dropStaleSession(nowMs: Long = clockMs()) {
+        val dropped = synchronized(stateLock) {
+            val current = _session.value ?: return
+            if (current.status != FfiAdhkarPlaybackStatus.PAUSED) return
+            val expired = runCatching {
+                backend.isSessionExpired(
+                    listId = current.listId,
+                    lastActiveAtMs = current.lastActiveAtMs,
+                    tzOffsetSeconds = AdhkarLocalTime.tzOffsetSeconds(nowMs),
+                    nowMs = nowMs,
+                )
+            }.getOrDefault(false)
+            if (!expired) return
+            stopLocked()
+        }
+        finishStop(dropped)
     }
 
     /** True ONLY when the Adhkar audio channel is actively playing or loading in Media3. */
@@ -426,17 +462,23 @@ class AdhkarPlaybackCoordinator(
      *   (never hijacks or stops active Quran / Mushaf playback!).
      */
     fun stopSession() {
-        val previous = synchronized(stateLock) {
-            val prev = _session.value
-            reduceLocked(FfiAdhkarSessionEvent.Stop)
-            sessionHydrationCompleted = true
-            lastDispatchedTrackToken = 0uL
-            lastSkipResumeToken = 0uL
-            lastAdhkarPositionToken = 0uL
-            lastAdhkarPositionMs = 0L
-            lastAdhkarDurationMs = 0L
-            prev
-        }
+        finishStop(synchronized(stateLock) { stopLocked() })
+    }
+
+    /** Clears the live session and returns the one that was stopped. */
+    private fun stopLocked(): FfiAdhkarPlaybackSession? {
+        val previous = _session.value
+        reduceLocked(FfiAdhkarSessionEvent.Stop)
+        sessionHydrationCompleted = true
+        lastDispatchedTrackToken = 0uL
+        lastSkipResumeToken = 0uL
+        lastAdhkarPositionToken = 0uL
+        lastAdhkarPositionMs = 0L
+        lastAdhkarDurationMs = 0L
+        return previous
+    }
+
+    private fun finishStop(previous: FfiAdhkarPlaybackSession?) {
         persistSessionAsync(null, clockMs())
         if (previous != null && playerBridge.uiState.value.activeSource == AudioSourceKind.ADHKAR) {
             playerBridge.dispatch(AudioCommand.Stop)
@@ -1080,6 +1122,7 @@ class AdhkarStore(
                     favoriteIds = favorites.toSet(),
                     favoriteOrder = favorites,
                     countsByKey = counts,
+                    countsDayYmd = time.localYmd,
                     heroTheme = heroTheme,
                     layoutSettings = layout,
                     session = restoredSession,
@@ -1095,10 +1138,17 @@ class AdhkarStore(
                     val preserveOptimistic =
                         current.allCategories.isNotEmpty() &&
                             (pendingLocalMutations.get() > 0 || localMutationSeq.get() != seqBefore)
+                    val keepCounts = if (current.countsDayYmd == hydrated.countsDayYmd) {
+                        preserveOptimistic
+                    } else {
+                        // Midnight passed while loading: the state already holds the new day.
+                        current.countsDayYmd == AdhkarLocalTime.now(clockMs()).localYmd
+                    }
                     hydrated.copy(
                         favoriteIds = if (preserveOptimistic) current.favoriteIds else hydrated.favoriteIds,
                         favoriteOrder = if (preserveOptimistic) current.favoriteOrder else hydrated.favoriteOrder,
-                        countsByKey = if (preserveOptimistic) current.countsByKey else hydrated.countsByKey,
+                        countsByKey = if (keepCounts) current.countsByKey else hydrated.countsByKey,
+                        countsDayYmd = if (keepCounts) current.countsDayYmd else hydrated.countsDayYmd,
                         layoutSettings = if (preserveOptimistic) current.layoutSettings else hydrated.layoutSettings,
                         session = coordinator.session.value,
                         armedRepeatDhikrIds = coordinator.armedRepeatDhikrIds.value,
@@ -1176,8 +1226,7 @@ class AdhkarStore(
     }
 
     /** Loads full [FfiDhikrEntry] items for every favorited dhikr ID in Rust `UserDb` order and pre-resolves Quran passages. */
-    fun loadSavedAdhkar(): List<FfiDhikrEntry> {
-        val ids = _state.value.favoriteOrder
+    fun loadSavedAdhkar(ids: List<String> = _state.value.favoriteOrder): List<FfiDhikrEntry> {
         if (ids.isEmpty()) return emptyList()
         return runCatching {
             val byId = backend.getAdhkarByIds(ids).associateBy { it.id }
@@ -1188,8 +1237,8 @@ class AdhkarStore(
     }
 
     /** Off-main loader for Saved Adhkar so `UserDb` / catalog reads never block Main. */
-    suspend fun loadSavedAdhkarAsync(): List<FfiDhikrEntry> =
-        withContext(ioDispatcher) { loadSavedAdhkar() }
+    suspend fun loadSavedAdhkarAsync(ids: List<String> = _state.value.favoriteOrder): List<FfiDhikrEntry> =
+        withContext(ioDispatcher) { loadSavedAdhkar(ids) }
 
     /** Resolves canonical Rust count key (`"morning-adhkar:<id>"`, `"evening-adhkar:<id>"`, or `"<id>"`). */
     fun countKeyFor(dhikrId: String, superCategoryId: String?): String =
@@ -1199,6 +1248,35 @@ class AdhkarStore(
     fun countFor(dhikrId: String, superCategoryId: String?): Int {
         val key = countKeyFor(dhikrId, superCategoryId)
         return _state.value.countsByKey[key] ?: 0
+    }
+
+    /** Foreground return: drops an expired paused session and yesterday's Tasbeeh counts. */
+    fun onResume() {
+        coordinator.dropStaleSession()
+        refreshCountsForToday()
+    }
+
+    /** Replaces counts of an earlier day with today's persisted ones (off-main read). */
+    fun refreshCountsForToday() {
+        val time = AdhkarLocalTime.now(clockMs())
+        val before = _state.value
+        if (!before.isLoaded || before.countsDayYmd == time.localYmd) return
+        _state.update { current ->
+            current.copy(countsByKey = current.countsOn(time.localYmd), countsDayYmd = time.localYmd)
+        }
+        storeScope.launch(ioDispatcher) {
+            val loaded = runCatching { backend.getAdhkarDailySummary(time) }.getOrNull()
+                ?.entries?.associate { it.dhikrKey to it.count.toInt() }
+                ?: return@launch
+            _state.update { current ->
+                // A tap made meanwhile wins over the loaded count.
+                if (current.countsDayYmd == time.localYmd) {
+                    current.copy(countsByKey = loaded + current.countsByKey)
+                } else {
+                    current
+                }
+            }
+        }
     }
 
     /**
@@ -1213,12 +1291,15 @@ class AdhkarStore(
         val nowMs = clockMs()
         val time = AdhkarLocalTime.now(nowMs)
         val key = countKeyFor(dhikrId, superCategoryId)
-        val optimisticCount = (_state.value.countsByKey[key] ?: 0) + 1
         val token = localMutationSeq.incrementAndGet()
         pendingLocalMutations.incrementAndGet()
-        _state.update { current ->
-            current.copy(countsByKey = current.countsByKey + (key to optimisticCount))
-        }
+        val optimisticCount = _state.updateAndGet { current ->
+            val counts = current.countsOn(time.localYmd)
+            current.copy(
+                countsByKey = counts + (key to (counts[key] ?: 0) + 1),
+                countsDayYmd = time.localYmd,
+            )
+        }.countsByKey.getValue(key)
         storeScope.launch(ioDispatcher) {
             try {
                 val entry = userDataMutex.withLock {
@@ -1233,7 +1314,11 @@ class AdhkarStore(
                 }
                 if (entry != null && localMutationSeq.get() == token) {
                     _state.update { current ->
-                        current.copy(countsByKey = current.countsByKey + (key to entry.count.toInt()))
+                        if (current.countsDayYmd == time.localYmd) {
+                            current.copy(countsByKey = current.countsByKey + (key to entry.count.toInt()))
+                        } else {
+                            current
+                        }
                     }
                 }
                 notifyWidgetIfApplicable(superCategoryId, time.localYmd)
@@ -1252,7 +1337,10 @@ class AdhkarStore(
         localMutationSeq.incrementAndGet()
         pendingLocalMutations.incrementAndGet()
         _state.update { current ->
-            current.copy(countsByKey = current.countsByKey + (key to 0))
+            current.copy(
+                countsByKey = current.countsOn(time.localYmd) + (key to 0),
+                countsDayYmd = time.localYmd,
+            )
         }
         storeScope.launch(ioDispatcher) {
             try {

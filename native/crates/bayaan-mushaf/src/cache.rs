@@ -730,7 +730,11 @@ pub fn estimate_shaped_page_bytes(shaped: &ShapedPage) -> usize {
         if let Some(ref fam) = line.font_family {
             bytes += fam.capacity();
         }
+        if let Some(ref fam) = line.fallback_font_family {
+            bytes += fam.capacity();
+        }
         bytes += line.glyphs.capacity() * size_of::<PositionedGlyph>();
+        bytes += line.fallback_glyphs.capacity() * size_of::<PositionedGlyph>();
         bytes += line.stretch.char_features.capacity() * size_of::<CharFeatureAssignment>();
         bytes += line.words.capacity() * size_of::<ShapedWordRun>();
         for word in &line.words {

@@ -295,6 +295,8 @@ impl MushafFont {
     }
 
     /// Shapes a single Arabic string into positioned glyphs at `font_size` (origin `x = 0.0`).
+    ///
+    /// Characters the font has no glyph for are left out.
     pub fn shape_text_rtl(
         &self,
         text: &str,
@@ -304,7 +306,200 @@ impl MushafFont {
         let Some(mut session) = self.start_session() else {
             return Vec::new();
         };
-        session.shape_text_rtl(text, font_size, features)
+        let mut glyphs = session.shape_text_rtl(text, font_size, features);
+        glyphs.retain(|g| g.glyph_id != 0);
+        glyphs
+    }
+}
+
+/// How a mark the line font may lack is laid out (see [`MARK_MODELS`]).
+struct MarkModel {
+    missing: char,
+    /// Mark of the same kind that the line font has. It is shaped in place of
+    /// `missing`, so the line font's own anchors, stacking and reserved widths
+    /// decide where the mark goes.
+    model: char,
+    /// Width and height of the model's ink above and right of its origin, in 1/1000 em.
+    /// Written down because `ttf-parser` cannot read the outlines of this font (CFF2
+    /// without a variation store).
+    model_ink: (f32, f32),
+    /// The mark hangs below its letter: align the tops of the ink, not the bottoms.
+    below: bool,
+    /// The character takes its own slot in the line instead of sitting on a letter.
+    spacing: bool,
+    /// Extra displacement from the model's place, in 1/1000 em (`+y` up).
+    nudge: (f32, f32),
+    /// Lift over a fatha written before the mark, in 1/1000 em, for a model that the
+    /// line font anchors to the letter whether or not a fatha is there already.
+    lift_over_fatha: f32,
+}
+
+impl MarkModel {
+    const fn above(missing: char, model: char, model_ink: (f32, f32)) -> Self {
+        Self {
+            missing,
+            model,
+            model_ink,
+            below: false,
+            spacing: false,
+            nudge: (0.0, 0.0),
+            lift_over_fatha: 0.0,
+        }
+    }
+}
+
+/// The marks of the Hafs words that `DigitalKhattIndoPak.otf` has no glyph for.
+///
+/// Every model has the joining type and the bidi class of the character it stands
+/// for, so the letters around it join as they would around the character itself.
+const MARK_MODELS: [MarkModel; 8] = [
+    // Small waw: small yeh is the other spacing letter of the same kind.
+    MarkModel {
+        spacing: true,
+        ..MarkModel::above('\u{06E5}', '\u{06E6}', (538.0, 378.0))
+    },
+    // Waqf sign "qaf-lam-alef maksura": "sad-lam-alef maksura".
+    MarkModel::above('\u{06D7}', '\u{06D6}', (373.0, 309.0)),
+    // Rectangular zero and filled dot: small high rounded zero. The dot also follows a
+    // fatha (12:11), over which the font puts a madda 224 units higher.
+    MarkModel::above('\u{06E0}', '\u{06DF}', (191.0, 230.0)),
+    MarkModel {
+        lift_over_fatha: 224.0,
+        ..MarkModel::above('\u{06EC}', '\u{06DF}', (191.0, 230.0))
+    },
+    // Small high yeh over a tatweel. The font leaves its small high noon
+    // unanchored there, and anchors the rounded zero.
+    MarkModel::above('\u{06E7}', '\u{06DF}', (191.0, 230.0)),
+    // Dot and small seen below: kasra.
+    MarkModel {
+        below: true,
+        ..MarkModel::above('\u{065C}', '\u{0650}', (258.0, 226.0))
+    },
+    MarkModel {
+        below: true,
+        ..MarkModel::above('\u{06E3}', '\u{0650}', (258.0, 226.0))
+    },
+    // Small high waw (17:7 only). The superscript alef opens the seen for it;
+    // the waw itself sits beside the damma, right above the stroke.
+    MarkModel {
+        nudge: (-230.0, -383.0),
+        ..MarkModel::above('\u{08F3}', '\u{0670}', (106.0, 283.0))
+    },
+];
+
+/// Madda, the one mark that stacks on a small waw.
+const MADDA: char = '\u{0653}';
+const FATHA: char = '\u{064E}';
+
+/// A [`MarkModel`] measured for one line font and one fallback font, in the
+/// line font's design units (`+y` up).
+struct MeasuredModel {
+    missing: char,
+    model: char,
+    model_glyph: u32,
+    madda_glyph: Option<u32>,
+    /// Added to the model's advance to reserve the fallback glyph's own width.
+    advance_delta: i32,
+    /// From the model's origin to the fallback glyph's origin.
+    offset: (i32, i32),
+    /// Displacement of a madda that the line font stacked on the model.
+    madda_shift: (i32, i32),
+    lift_over_fatha: i32,
+}
+
+impl MeasuredModel {
+    /// Returns `None` when the line font has the character itself, or when either
+    /// font cannot supply its part.
+    fn measure(rule: &MarkModel, line: &TtfFace<'_>, fallback: &TtfFace<'_>) -> Option<Self> {
+        if line.glyph_index(rule.missing).is_some() {
+            return None;
+        }
+        let model_glyph = line.glyph_index(rule.model)?;
+        let glyph = fallback.glyph_index(rule.missing)?;
+        let ink = fallback.glyph_bounding_box(glyph)?;
+        let upem = f32::from(line.units_per_em());
+        let scale = upem / f32::from(fallback.units_per_em().max(1));
+
+        let model_center = rule.model_ink.0 * 0.5 * upem / 1000.0;
+        let model_top = rule.model_ink.1 * upem / 1000.0;
+        let center = (f32::from(ink.x_min) + f32::from(ink.x_max)) * 0.5 * scale;
+        let (mut dx, mut dy) = if rule.spacing {
+            (0.0, 0.0)
+        } else if rule.below {
+            (
+                model_center - center,
+                model_top - f32::from(ink.y_max) * scale,
+            )
+        } else {
+            (model_center - center, -f32::from(ink.y_min) * scale)
+        };
+        dx += rule.nudge.0 * upem / 1000.0;
+        dy += rule.nudge.1 * upem / 1000.0;
+
+        let advance_delta = if rule.spacing {
+            f32::from(fallback.glyph_hor_advance(glyph)?) * scale
+                - f32::from(line.glyph_hor_advance(model_glyph)?)
+        } else {
+            0.0
+        };
+        Some(Self {
+            missing: rule.missing,
+            model: rule.model,
+            model_glyph: u32::from(model_glyph.0),
+            madda_glyph: line.glyph_index(MADDA).map(|gid| u32::from(gid.0)),
+            advance_delta: advance_delta.round() as i32,
+            offset: (dx.round() as i32, dy.round() as i32),
+            madda_shift: (
+                (center + dx - model_center).round() as i32,
+                (f32::from(ink.y_max) * scale + dy - model_top).round() as i32,
+            ),
+            lift_over_fatha: (rule.lift_over_fatha * upem / 1000.0).round() as i32,
+        })
+    }
+}
+
+/// One shaped glyph after [`MushafShaperSession::place`], in design units.
+struct PlacedGlyph {
+    /// `0` marks the slot of a character the line font lacks; [`split_fallback_glyphs`]
+    /// takes these out of the finished line.
+    glyph_id: u32,
+    x_advance: i32,
+    x_offset: i32,
+    y_offset: i32,
+}
+
+/// Moves the slots of characters the line font lacks from the line's and its words'
+/// glyphs to [`ShapedLine::fallback_glyphs`], with the glyph ids of `fallback`.
+/// Without a fallback font (or a glyph in it) the slots are dropped.
+fn split_fallback_glyphs(line: &mut ShapedLine, fallback: Option<&MushafFont>) {
+    if line.glyphs.iter().all(|g| g.glyph_id != 0) {
+        return;
+    }
+    for word in &mut line.words {
+        word.glyphs.retain(|g| g.glyph_id != 0);
+    }
+    let (kept, slots): (Vec<_>, Vec<_>) = std::mem::take(&mut line.glyphs)
+        .into_iter()
+        .partition(|g| g.glyph_id != 0);
+    line.glyphs = kept;
+
+    let Some(font) = fallback else {
+        return;
+    };
+    let Ok(face) = TtfFace::parse(&font.bytes, font.face_index) else {
+        return;
+    };
+    let chars: Vec<char> = line.text.chars().collect();
+    line.fallback_glyphs = slots
+        .into_iter()
+        .filter_map(|mut slot| {
+            let ch = *chars.get(slot.cluster as usize)?;
+            slot.glyph_id = face.glyph_index(ch)?.0;
+            Some(slot)
+        })
+        .collect();
+    if !line.fallback_glyphs.is_empty() {
+        line.fallback_font_family = Some(font.metrics.family_name.clone());
     }
 }
 
@@ -318,6 +513,13 @@ struct MushafShaperSession<'a> {
     arabic_lang: Option<Language>,
     buffer: Option<UnicodeBuffer>,
     rb_features_scratch: Vec<Feature>,
+    /// Font that draws the characters `font` lacks.
+    fallback: Option<&'a MushafFont>,
+    /// Models for the characters `font` lacks (empty for a font that has them all).
+    models: Vec<MeasuredModel>,
+    /// `(cluster, index into models, follows a fatha)` of the characters replaced in the
+    /// current buffer.
+    replaced: Vec<(u32, usize, bool)>,
 }
 
 impl<'a> MushafShaperSession<'a> {
@@ -329,7 +531,68 @@ impl<'a> MushafShaperSession<'a> {
             arabic_lang: Language::from_str("ar").ok(),
             buffer: Some(UnicodeBuffer::new()),
             rb_features_scratch: Vec::with_capacity(16),
+            fallback: None,
+            models: Vec::new(),
+            replaced: Vec::new(),
         })
+    }
+
+    /// Reserves room for the characters `font` lacks, sized for `fallback`'s glyphs.
+    fn with_fallback(mut self, fallback: Option<&'a MushafFont>) -> Self {
+        self.fallback = fallback;
+        if let Some(font) = fallback
+            && let Ok(face) = TtfFace::parse(&font.bytes, font.face_index)
+        {
+            self.models = MARK_MODELS
+                .iter()
+                .filter_map(|rule| MeasuredModel::measure(rule, &self.face, &face))
+                .collect();
+        }
+        self
+    }
+
+    /// Final glyph id, advance and offsets of one shaped glyph of `text`.
+    #[inline]
+    fn place(
+        &self,
+        text: &str,
+        info: &rustybuzz::GlyphInfo,
+        pos: &rustybuzz::GlyphPosition,
+    ) -> PlacedGlyph {
+        let mut placed = PlacedGlyph {
+            glyph_id: info.glyph_id,
+            x_advance: pos.x_advance,
+            x_offset: pos.x_offset,
+            y_offset: pos.y_offset,
+        };
+        if info.glyph_id == 0 {
+            // No model for this character: give it the width of its fallback glyph,
+            // never the width of the line font's "missing glyph" box.
+            placed.x_advance = text
+                .chars()
+                .nth(info.cluster as usize)
+                .and_then(|ch| self.fallback?.glyph_advance_em(ch))
+                .map_or(0, |em| {
+                    (em * f32::from(self.font.metrics.units_per_em)).round() as i32
+                });
+            return placed;
+        }
+        for &(cluster, model_idx, after_fatha) in &self.replaced {
+            let model = &self.models[model_idx];
+            if info.cluster == cluster && info.glyph_id == model.model_glyph {
+                placed.glyph_id = 0;
+                placed.x_advance += model.advance_delta;
+                placed.x_offset += model.offset.0;
+                placed.y_offset += model.offset.1;
+                if after_fatha {
+                    placed.y_offset += model.lift_over_fatha;
+                }
+            } else if info.cluster == cluster + 1 && Some(info.glyph_id) == model.madda_glyph {
+                placed.x_offset += model.madda_shift.0;
+                placed.y_offset += model.madda_shift.1;
+            }
+        }
+        placed
     }
 
     #[inline]
@@ -341,8 +604,18 @@ impl<'a> MushafShaperSession<'a> {
             buffer.set_language(lang.clone());
         }
         buffer.set_cluster_level(BufferClusterLevel::Characters);
+        self.replaced.clear();
+        let mut after_fatha = false;
         for (char_idx, ch) in text.chars().enumerate() {
-            buffer.add(ch, char_idx as u32);
+            let model_idx = self.models.iter().position(|m| m.missing == ch);
+            if let Some(idx) = model_idx {
+                self.replaced.push((char_idx as u32, idx, after_fatha));
+            }
+            after_fatha = ch == FATHA;
+            buffer.add(
+                model_idx.map_or(ch, |idx| self.models[idx].model),
+                char_idx as u32,
+            );
         }
         buffer
     }
@@ -373,8 +646,12 @@ impl<'a> MushafShaperSession<'a> {
         let buffer = self.prepare_buffer(text);
         let glyph_buffer = self.shape_buffer(features, buffer);
         let mut total_advance = 0_i32;
-        for pos in glyph_buffer.glyph_positions() {
-            total_advance += pos.x_advance;
+        for (info, pos) in glyph_buffer
+            .glyph_infos()
+            .iter()
+            .zip(glyph_buffer.glyph_positions())
+        {
+            total_advance += self.place(text, info, pos).x_advance;
         }
         self.buffer = Some(glyph_buffer.clear());
         let scale = font_size / f32::from(self.font.metrics.units_per_em);
@@ -382,6 +659,8 @@ impl<'a> MushafShaperSession<'a> {
     }
 
     /// Shapes a single Arabic string into positioned glyphs at `font_size` (origin `x = 0.0`).
+    ///
+    /// A character the font lacks yields a glyph with id 0 at its fallback glyph's place.
     fn shape_text_rtl(
         &mut self,
         text: &str,
@@ -403,12 +682,13 @@ impl<'a> MushafShaperSession<'a> {
         let mut pen_x = 0.0_f32;
         let mut out = Vec::with_capacity(infos.len());
         for (info, pos) in infos.iter().zip(positions.iter()) {
-            let x_adv = pos.x_advance as f32 * scale;
+            let placed = self.place(text, info, pos);
+            let x_adv = placed.x_advance as f32 * scale;
             let y_adv = pos.y_advance as f32 * scale;
-            let x_off = pos.x_offset as f32 * scale;
-            let y_off = pos.y_offset as f32 * scale;
+            let x_off = placed.x_offset as f32 * scale;
+            let y_off = placed.y_offset as f32 * scale;
             out.push(PositionedGlyph {
-                glyph_id: info.glyph_id as u16,
+                glyph_id: placed.glyph_id as u16,
                 cluster: info.cluster,
                 x_advance: x_adv,
                 y_advance: y_adv,
@@ -885,6 +1165,11 @@ pub struct ShapedLine {
     pub words: Vec<ShapedWordRun>,
     /// All positioned glyphs for the line in visual LTR draw order (empty if `!is_shaped`).
     pub glyphs: Vec<PositionedGlyph>,
+    /// Glyphs of the characters `font_family` has no glyph for, positioned like `glyphs`.
+    /// Their ids belong to `fallback_font_family`; draw them at `effective_font_size`.
+    pub fallback_glyphs: Vec<PositionedGlyph>,
+    /// Family name of the font owning `fallback_glyphs` (`None` when there are none).
+    pub fallback_font_family: Option<String>,
 }
 
 /// Complete shaped page snapshot pairing positioned glyph runs with deterministic [`PageGeometry`].
@@ -1532,6 +1817,9 @@ fn match_subwords_for_kashida(
 
 /// Shapes and justifies a single Mushaf line, with graceful fallback to unshaped
 /// text runs when `font` is `None`.
+///
+/// Only `font` is at hand here, so characters it lacks are left out; [`shape_page`] draws
+/// them from the Madani font.
 #[allow(clippy::too_many_arguments)]
 pub fn shape_mushaf_line(
     line: &MushafLine,
@@ -1619,7 +1907,8 @@ fn shape_mushaf_line_with_session<'a>(
         1.0
     };
 
-    match line.line_type {
+    let fallback = shaper.as_ref().and_then(|session| session.fallback);
+    let mut shaped_line = match line.line_type {
         MushafLineType::SurahName => ShapedLine {
             line_number: line.line_number,
             line_type: MushafLineType::SurahName,
@@ -1640,6 +1929,8 @@ fn shape_mushaf_line_with_session<'a>(
             stretch: neutral_stretch_metrics(content_width, line_width_ratio, metrics.font_size),
             words: Vec::new(),
             glyphs: Vec::new(),
+            fallback_glyphs: Vec::new(),
+            fallback_font_family: None,
         },
         MushafLineType::Basmallah if page_number <= 2 => {
             // Pages 1–2 render Basmallah as a justified narrow line (no `basm` ligature),
@@ -1708,7 +1999,9 @@ fn shape_mushaf_line_with_session<'a>(
             line_height,
             metrics,
         ),
-    }
+    };
+    split_fallback_glyphs(&mut shaped_line, fallback);
+    shaped_line
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1807,6 +2100,8 @@ fn shape_basmala_line<'a>(
             },
             words: Vec::new(),
             glyphs,
+            fallback_glyphs: Vec::new(),
+            fallback_font_family: None,
         }
     } else {
         let est_width = (content_width * 0.62).min(content_width);
@@ -1831,6 +2126,8 @@ fn shape_basmala_line<'a>(
             stretch: neutral_stretch_metrics(content_width, 1.0, metrics.font_size),
             words: Vec::new(),
             glyphs: Vec::new(),
+            fallback_glyphs: Vec::new(),
+            fallback_font_family: None,
         }
     }
 }
@@ -1884,6 +2181,8 @@ fn shape_ayah_line<'a>(
             stretch: neutral_stretch_metrics(desired_width, line_width_ratio, metrics.font_size),
             words: Vec::new(),
             glyphs: Vec::new(),
+            fallback_glyphs: Vec::new(),
+            fallback_font_family: None,
         };
     }
 
@@ -2324,6 +2623,8 @@ fn shape_ayah_line_with_font<'a>(
         },
         words: shaped_words,
         glyphs: all_glyphs,
+        fallback_glyphs: Vec::new(),
+        fallback_font_family: None,
     }
 }
 
@@ -2434,6 +2735,8 @@ fn build_unshaped_fallback_line(
         },
         words: shaped_words,
         glyphs: Vec::new(),
+        fallback_glyphs: Vec::new(),
+        fallback_font_family: None,
     }
 }
 
@@ -2548,7 +2851,10 @@ pub fn shape_page_with_role_and_basmala(
     let font = fonts
         .font_for_role_with_fallback(preferred_role)
         .map(Arc::as_ref);
-    let mut shaper_session = font.and_then(MushafFont::start_session);
+    let fallback_font = fonts.get(MushafFontRole::DigitalKhattV2).map(Arc::as_ref);
+    let mut shaper_session = font
+        .and_then(MushafFont::start_session)
+        .map(|session| session.with_fallback(fallback_font));
 
     let mut ordered_lines: Vec<&MushafLine> = page.lines.iter().collect();
     ordered_lines.sort_by_key(|l| l.line_number);

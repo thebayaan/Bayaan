@@ -75,6 +75,15 @@ final class StudyViewsRegressionTests: XCTestCase {
         XCTAssertEqual(unit.standardRuns, [MarkedTextRun(text: "كُلَّمَا", marked: false)])
     }
 
+    /// 2:124 word 3 leaves out two different letters; each has its own line.
+    func testRasmKeepsTwoNotesOfOneKind() {
+        let units = RasmWordUnit.units(from: [
+            note(.hadhf, standard: "ا", from: 3, to: 3, imlaei: "إِبْرَاهِيمَ", mark: (6, 7)),
+            note(.hadhf, standard: "ي", from: 3, to: 3, imlaei: "إِبْرَاهِيمَ", mark: (9, 10)),
+        ])
+        XCTAssertEqual(units.map { $0.notes.map(\.standard) }, [["ا", "ي"]])
+    }
+
     func testMarkedRunsMergeAndClampRanges() {
         XCTAssertEqual(
             MarkedTextRun.runs(of: "abcdef", marks: [(4, 99), (1, 3), (2, 4), (5, 5)]),
@@ -158,6 +167,26 @@ final class StudyViewsRegressionTests: XCTestCase {
         )
         _ = try engine.hydrateBackground(cancel: nil)
         return engine
+    }
+
+    // MARK: - Root search ayahs in another rewayah
+
+    func testRootSearchNamesTheRewayahsOwnVerse() throws {
+        let engine = try openEngine()
+        func label(_ surah: UInt16, _ ayah: UInt16, position: UInt32) throws -> [String?] {
+            let reference = MushafSearchVerses.hitReference(
+                verseKey: VerseKey(surah: surah, ayah: ayah),
+                position: position,
+                rewayah: .warsh,
+                units: try engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: surah)
+            )
+            return [reference.key, reference.rewayah?.rawValue]
+        }
+        let warsh = RewayahId.warsh.rawValue
+        XCTAssertEqual(try label(2, 285, position: 1), ["2:284", warsh])
+        XCTAssertEqual(try label(1, 7, position: 2), ["1:6", warsh])
+        XCTAssertEqual(try label(1, 7, position: 6), ["1:7", warsh])
+        XCTAssertEqual(try label(1, 1, position: 1), ["1:1", RewayahId.hafs.rawValue])
     }
 
     // MARK: - Root search, 30 ayahs at a time
@@ -250,6 +279,67 @@ final class StudyViewsRegressionTests: XCTestCase {
         let group = WordReadingGroupModel(kind: .differs, text: "x", members: [.warsh])
         XCTAssertEqual(MemberReadingLine.lines(of: group, in: reading([group], own: [(.warsh, "x")])), [])
         XCTAssertEqual(MemberReadingLine.lines(of: group, in: reading([group], own: [(.warsh, "y")])).count, 1)
+    }
+
+    /// 1:7 word 7: Bazzi reads the word with silah; the added marks are coloured.
+    func testSilahMarksAreMarkedInTheReadersOwnText() throws {
+        let group = WordReadingGroupModel(kind: .asHafs, text: "عَلَيْهِمْ", members: [.hafs, .bazzi])
+        let slot = silahReading(group, member: .bazzi, text: "عَلَيْهِمُۥ", silah: [9, 10])
+
+        let line = try XCTUnwrap(MemberReadingLine.lines(of: group, in: slot).first)
+        XCTAssertEqual(line.rewayah, .bazzi)
+        XCTAssertEqual(line.runs.map(\.text), ["عَلَيْهِم", "\u{064F}\u{06E5}"])
+        XCTAssertEqual(line.runs.map(\.marked), [false, true])
+
+        let shared = MemberReadingLine.groupLine(of: group, in: slot)
+        XCTAssertEqual(shared.rewayah, .hafs)
+        XCTAssertEqual(shared.runs, [MarkedTextRun(text: "عَلَيْهِمْ", marked: false)])
+    }
+
+    /// The group's text belongs to its first member: that reader's font, and silah only if it is theirs.
+    func testGroupTextBelongsToItsFirstMember() {
+        let group = WordReadingGroupModel(kind: .differs, text: "عَلَيْهِمُۥ", members: [.qunbul, .warsh])
+        let own = silahReading(group, member: .qunbul, text: "عَلَيْهِمُۥ", silah: [9, 10])
+        XCTAssertEqual(
+            MemberReadingLine.groupLine(of: group, in: own),
+            MemberReadingLine(rewayah: .qunbul, text: "عَلَيْهِمُۥ", silahIndices: [9, 10])
+        )
+        let otherMember = silahReading(group, member: .warsh, text: "عَلَيْهِمُۥ", silah: [9, 10])
+        XCTAssertEqual(MemberReadingLine.groupLine(of: group, in: otherMember).silahIndices, [])
+        let otherText = silahReading(group, member: .qunbul, text: "عَلَيْهُمُۥ", silah: [9, 10])
+        XCTAssertEqual(MemberReadingLine.groupLine(of: group, in: otherText).silahIndices, [])
+    }
+
+    private func silahReading(
+        _ group: WordReadingGroupModel,
+        member: RewayahId,
+        text: String,
+        silah: [UInt16]
+    ) -> WordReadingSlotModel {
+        WordReadingSlotModel(
+            verseKey: Self.verse100,
+            position: 1,
+            wordId: 1,
+            texts: [group.text],
+            groups: [group],
+            memberOverrides: [
+                MemberReadingOverrideModel(
+                    rewayah: member,
+                    ownText: text,
+                    silahIndices: silah,
+                    verseEndOverride: nil,
+                    wordCountOverride: nil
+                ),
+            ],
+            unnumberedBasmalaMembers: []
+        )
+    }
+
+    // MARK: - Verses of a tafseer passage
+
+    func testTafseerNamesTheVersesOfAGroupedPassageOnly() {
+        XCTAssertEqual(TafseerPassageRange.label(surah: 112, fromAyah: 1, toAyah: 4), "112:1 – 112:4")
+        XCTAssertNil(TafseerPassageRange.label(surah: 2, fromAyah: 2, toAyah: 2))
     }
 
     // MARK: - Caption of the i'rab books

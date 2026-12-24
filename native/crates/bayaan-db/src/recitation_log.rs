@@ -13,10 +13,12 @@ use std::collections::HashMap;
 
 use bayaan_models::{
     BayaanError, BayaanResult, RecitationAnalyticsSummary, RecitationAyahHistoryRow,
-    RecitationMistakeKind, RecitationPurpose, RecitationShownFlag, RecitationTakeRecord,
+    RecitationMistakeKind, RecitationPurpose, RecitationShownFlag, RecitationTakeAyah,
+    RecitationTakeFlag, RecitationTakePeek, RecitationTakeRecord, RecitationTakeStall,
     RecitationTakeSummary, RecitationWordResult, RecitationWordResultKind, VerseKey,
 };
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
 
 use crate::sqlite::{i64_to_u16, i64_to_u32, lock_mutex, map_sqlite_err};
 use crate::user::UserDb;
@@ -148,6 +150,120 @@ fn tally_ayat(take: &RecitationTakeRecord) -> Vec<AyahTally> {
         .into_iter()
         .filter_map(|key| map.remove(&key))
         .collect()
+}
+
+// ── React Native payloads (`services/recitation/take.ts`) ───────────────────
+
+/// `TakeRecord` as `RecitationLogDatabase.recordTake` saved it. The import keeps that JSON as it
+/// was, so it is decoded here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RnTake {
+    id: String,
+    purpose: RecitationPurpose,
+    started_at: i64,
+    ended_at: i64,
+    hidden: bool,
+    expected: Option<serde_json::Value>,
+    stop_reason: String,
+    ayat: Vec<RecitationTakeAyah>,
+    flags: Vec<RecitationTakeFlag>,
+    peeks: Vec<RnPeek>,
+    stalls: Vec<RnStall>,
+    /// Absent on takes saved before word results.
+    #[serde(default)]
+    words: Vec<RnWord>,
+}
+
+#[derive(Deserialize)]
+struct RnPeek {
+    surah: u16,
+    ayah: u16,
+    kind: String,
+    at: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RnStall {
+    surah: u16,
+    ayah: u16,
+    word_index: u16,
+    ms: u64,
+    at: i64,
+}
+
+#[derive(Deserialize)]
+struct RnWord {
+    surah: u16,
+    ayah: u16,
+    word: u16,
+    result: RecitationWordResultKind,
+    kind: Option<RecitationMistakeKind>,
+    hidden: bool,
+    at: i64,
+}
+
+impl From<RnTake> for RecitationTakeRecord {
+    fn from(take: RnTake) -> Self {
+        let take_id = take.id.clone();
+        Self {
+            id: take.id,
+            purpose: take.purpose,
+            started_at_ms: take.started_at,
+            ended_at_ms: take.ended_at,
+            hidden: take.hidden,
+            stop_reason: take.stop_reason,
+            expected_json: take.expected.map(|v| v.to_string()),
+            ayat: take.ayat,
+            flags: take.flags,
+            peeks: take
+                .peeks
+                .into_iter()
+                .map(|p| RecitationTakePeek {
+                    surah: p.surah,
+                    ayah: p.ayah,
+                    kind: p.kind,
+                    at_ms: p.at,
+                })
+                .collect(),
+            stalls: take
+                .stalls
+                .into_iter()
+                .map(|s| RecitationTakeStall {
+                    surah: s.surah,
+                    ayah: s.ayah,
+                    word_index: s.word_index,
+                    duration_ms: s.ms,
+                    at_ms: s.at,
+                })
+                .collect(),
+            words: take
+                .words
+                .into_iter()
+                .map(|w| RecitationWordResult {
+                    take_id: take_id.clone(),
+                    surah: w.surah,
+                    ayah: w.ayah,
+                    word: w.word,
+                    result: w.result,
+                    kind: w.kind,
+                    hidden: w.hidden,
+                    at_ms: w.at,
+                    added: w.kind == Some(RecitationMistakeKind::Added),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Decodes `recitation_takes.payload`, written by this app or imported from the React Native app.
+fn decode_take_payload(json: &str) -> serde_json::Result<RecitationTakeRecord> {
+    serde_json::from_str::<RecitationTakeRecord>(json).or_else(|native_err| {
+        serde_json::from_str::<RnTake>(json)
+            .map(Into::into)
+            .map_err(|_| native_err)
+    })
 }
 
 impl UserDb {
@@ -340,7 +456,7 @@ impl UserDb {
                 return Ok(None);
             };
             let record: RecitationTakeRecord =
-                serde_json::from_str(&json).map_err(|e| BayaanError::SerializationError {
+                decode_take_payload(&json).map_err(|e| BayaanError::SerializationError {
                     message: format!("failed to decode RecitationTakeRecord '{take_id}': {e}"),
                 })?;
             Ok(Some(record))
@@ -366,7 +482,7 @@ impl UserDb {
             for row in rows {
                 let json = row.map_err(map_sqlite_err)?;
                 let record: RecitationTakeRecord =
-                    serde_json::from_str(&json).map_err(|e| BayaanError::SerializationError {
+                    decode_take_payload(&json).map_err(|e| BayaanError::SerializationError {
                         message: format!("failed to decode RecitationTakeRecord: {e}"),
                     })?;
                 out.push(record);
@@ -519,7 +635,7 @@ impl UserDb {
 
         if let Some(json) = payload {
             let mut take: RecitationTakeRecord =
-                serde_json::from_str(&json).map_err(|e| BayaanError::SerializationError {
+                decode_take_payload(&json).map_err(|e| BayaanError::SerializationError {
                     message: format!("failed to decode RecitationTakeRecord '{take_id}': {e}"),
                 })?;
             for w in &mut take.words {

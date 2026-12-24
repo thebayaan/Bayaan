@@ -29,6 +29,18 @@ const val DEFAULT_UPLOAD_REWAYAH: String = "Hafs A'n Assem"
 /** Default recitation style stored when organizing an upload (`origin/develop` parity). */
 const val DEFAULT_UPLOAD_STYLE: String = "murattal"
 
+/** Longest custom upload title accepted by Rust `organizeUserUpload` (RN title input `maxLength`). */
+const val UPLOAD_TITLE_MAX_LEN: Int = 100
+
+/**
+ * Caps [raw] at [UPLOAD_TITLE_MAX_LEN] UTF-16 units without splitting a surrogate pair. Rust counts
+ * Unicode scalars, so a capped title is always within its limit.
+ */
+internal fun capUploadTitle(raw: String): String {
+    val capped = raw.take(UPLOAD_TITLE_MAX_LEN)
+    return if (capped.length < raw.length && capped.last().isHighSurrogate()) capped.dropLast(1) else capped
+}
+
 /** Resolves `<filesDir>/user-recitations/`. */
 fun userRecitationsDir(filesDir: File): File = File(filesDir, USER_RECITATIONS_SUBDIR)
 
@@ -312,6 +324,16 @@ data class UserUpload(
     companion object {
         fun trackIdFor(uploadId: String): String = "upload-$uploadId"
 
+        private fun legacyTrackIdFor(uploadId: String): String = "upload:$uploadId"
+
+        /** Every player track id that can refer to [uploadId]: canonical and legacy `upload:<id>`. */
+        internal fun trackIdsFor(uploadId: String): Set<String> =
+            setOf(trackIdFor(uploadId), legacyTrackIdFor(uploadId))
+
+        /** True when the player track [trackId] plays the upload [uploadId]. */
+        fun isTrackFor(trackId: String?, uploadId: String): Boolean =
+            trackId != null && trackId in trackIdsFor(uploadId)
+
         fun fromFfi(ffi: FfiUserUpload): UserUpload = UserUpload(
             id = ffi.id,
             localPath = ffi.localPath,
@@ -332,6 +354,26 @@ data class UserUpload(
             createdAtMs = ffi.createdAtMs,
             updatedAtMs = ffi.updatedAtMs,
         )
+    }
+}
+
+/**
+ * Queue indices to remove, in order, so that no track of [uploadIds] stays in [queue]. Each index is
+ * valid once the ones before it are removed. The current track goes last, so that the player moves on
+ * at most once and only to a track that stays.
+ */
+internal fun queueIndicesToRemove(
+    queue: List<AudioTrack>,
+    currentIndex: Int,
+    uploadIds: Set<String>,
+): List<Int> {
+    val trackIds = uploadIds.flatMapTo(HashSet(), UserUpload::trackIdsFor)
+    val matches = queue.indices.filter { queue[it].id in trackIds }
+    val others = matches.filter { it != currentIndex }.sortedDescending()
+    return if (currentIndex in matches) {
+        others + (currentIndex - others.count { it < currentIndex })
+    } else {
+        others
     }
 }
 
@@ -358,7 +400,7 @@ data class UploadOrganizeDraft(
      */
     fun toFfiUpdate(resolvedCustomReciterId: String? = customReciterId): FfiUserUploadOrganizeUpdate {
         val isSurah = uploadType == UploadType.SURAH
-        val cleanTitle = title.trim()
+        val cleanTitle = capUploadTitle(title.trim()).trim()
         val cleanRewayah = rewayah?.trim()?.takeIf { it.isNotEmpty() }
         val cleanStyle = style?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -438,7 +480,9 @@ data class UploadOrganizeDraft(
                 startVerse = if (isSurah) upload.startVerse else null,
                 endVerse = if (isSurah) upload.endVerse else null,
                 title = if (!isSurah) {
-                    (upload.title ?: upload.originalFilename.substringBeforeLast('.')).trim()
+                    capUploadTitle(
+                        (upload.title ?: upload.originalFilename.substringBeforeLast('.')).trim(),
+                    ).trim()
                 } else {
                     ""
                 },
@@ -502,8 +546,15 @@ object UploadValidator {
         "mp4",
         "caf",
         "aiff",
+        "aif",
+        "amr",
+        "3gp",
+        "3ga",
+        "m4b",
+        "oga",
+        "mka",
+        "weba",
     )
-    const val MAX_SIZE_BYTES: Long = 500L * 1024L * 1024L
 
     fun extensionOf(fileName: String): String =
         fileName.substringAfterLast('.', "").trim().lowercase()
@@ -514,7 +565,6 @@ object UploadValidator {
             return UploadValidation.Invalid("Unsupported file type. Use mp3, m4a, wav, aac, ogg or flac")
         }
         if (sizeBytes <= 0L) return UploadValidation.Invalid("File is empty")
-        if (sizeBytes > MAX_SIZE_BYTES) return UploadValidation.Invalid("File is larger than 500 MB")
         return UploadValidation.Valid
     }
 }

@@ -29,6 +29,7 @@ public struct QCFPageRenderModel: Equatable {
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands
+    public let playingBasmalaSurah: UInt16?
     public let themeZebraVerses: Set<VerseKey>
     public let allahNameHighlightEnabled: Bool
     public let allahNameColor: Color
@@ -72,6 +73,7 @@ public struct QCFPageRenderModel: Equatable {
         highlightsByVerse: [VerseKey: VerseHighlight] = [:],
         bookmarkedVerses: Set<VerseKey> = [],
         verseBands: MushafVerseBands? = nil,
+        playingBasmalaSurah: UInt16? = nil,
         themeZebraVerses: Set<VerseKey> = [],
         allahNameHighlightEnabled: Bool = false,
         allahNameColor: Color = .clear,
@@ -109,6 +111,7 @@ public struct QCFPageRenderModel: Equatable {
             highlightsByVerse: highlightsByVerse,
             bookmarkedVerses: bookmarkedVerses
         )
+        self.playingBasmalaSurah = playingBasmalaSurah
         self.themeZebraVerses = themeZebraVerses
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
         self.allahNameColor = allahNameColor
@@ -1118,6 +1121,16 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 }
 
             case .basmallah:
+                // The whole line is lit while the reciter reads the opening basmala (`QCFPage.tsx`).
+                if let surah = model.playingBasmalaSurah, line.surahNumber == surah {
+                    let rect = CGRect(
+                        x: snapshot.lineLeft,
+                        y: line.yTop + line.height * 0.04,
+                        width: snapshot.lineWidth,
+                        height: line.height * 0.92
+                    )
+                    fillRoundedRect(ctx: ctx, rect: rect, radius: 4, color: UIColor(theme.activeVerseFill).cgColor)
+                }
                 drawBasmala(
                     ctx: ctx,
                     text: model.basmalaText,

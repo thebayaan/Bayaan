@@ -1491,8 +1491,28 @@ public struct WordReadingsSectionView: View {
         )
     }
 
+    /// The renderer chosen in the Mushaf settings.
+    private var savedRenderer: MushafRenderer {
+        guard let settings = try? engine?.getAppSettings() else { return .dkV2 }
+        return MushafRenderer.from(script: settings.mushafScript)
+    }
+
+    /// A reading in the mushaf font of its rewayah, with the silah marks in the mushaf's silah colour
+    /// (`ReadingText.tsx`). The Uthmani font lacks marks that these texts use.
+    private func readingText(_ line: MemberReadingLine, renderer: MushafRenderer, size: CGFloat) -> some View {
+        var text = AttributedString()
+        for run in line.runs {
+            var piece = AttributedString(run.text)
+            piece.foregroundColor = run.marked ? TajweedRule.silahColor : themeSpec.text
+            text.append(piece)
+        }
+        return Text(text)
+            .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: line.rewayah, size: size))
+            .multilineTextAlignment(.leading)
+    }
+
     /// A member's own spelling, smaller than the group's text.
-    private func memberLine(_ line: MemberReadingLine) -> some View {
+    private func memberLine(_ line: MemberReadingLine, renderer: MushafRenderer) -> some View {
         let name = BayaanPlayerStudyL10n.shortRewayah(line.rewayah, engine: engine, language: language)
         let label = BayaanPlayerStudyL10n.tWith(
             "sheets:wordReadings.memberA11y",
@@ -1509,11 +1529,7 @@ public struct WordReadingsSectionView: View {
             Text(name)
                 .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-            Text(line.text)
-                // The Uthmani font lacks marks that these texts use.
-                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: line.rewayah, size: 18))
-                .foregroundStyle(themeSpec.text)
-                .multilineTextAlignment(.leading)
+            readingText(line, renderer: renderer, size: 19)
                 .environment(\.layoutDirection, .rightToLeft)
         }
         .padding(.top, 4)
@@ -1527,6 +1543,7 @@ public struct WordReadingsSectionView: View {
         let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
         let notReadLabel = tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ")
         let clusterSep = tr("sheets:wordReadings.clusterSeparator", en: " · ", ar: " · ")
+        let renderer = savedRenderer
 
         VStack(alignment: .leading, spacing: 8) {
             Text(language == .ar ? titleText : titleText.uppercased())
@@ -1567,10 +1584,7 @@ public struct WordReadingsSectionView: View {
                                     .italic()
                                     .foregroundStyle(themeSpec.textSecondary)
                             } else {
-                                Text(group.text)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 22, weight: .medium))
-                                    .foregroundStyle(themeSpec.text)
-                                    .multilineTextAlignment(.leading)
+                                readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
@@ -1580,7 +1594,7 @@ public struct WordReadingsSectionView: View {
                                 .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
 
                             ForEach(MemberReadingLine.lines(of: group, in: slot), id: \.rewayah) { line in
-                                memberLine(line)
+                                memberLine(line, renderer: renderer)
                             }
                         }
                     }

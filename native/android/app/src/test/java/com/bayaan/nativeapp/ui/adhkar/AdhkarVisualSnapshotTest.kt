@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,6 +49,8 @@ import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
 import com.bayaan.core.ffi.FfiAdhkarPlaybackSession
 import com.bayaan.core.ffi.FfiAdhkarPlaybackStatus
 import com.bayaan.core.ffi.FfiAdhkarSuperCategory
+import com.bayaan.core.ffi.FfiDhikrEntry
+import com.bayaan.core.ffi.FfiHeroColorTheme
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
@@ -1223,4 +1228,217 @@ class AdhkarVisualSnapshotTest {
             composeRule.onAllNodesWithTag("dhikr_reader_screen").assertCountEquals(0)
         }
     }
+
+    // @ai-start
+    private fun morningIds(store: AdhkarStore): List<String> =
+        store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }.map { it.id }
+
+    @Composable
+    private fun ScreenUnderTest(
+        session: StagedRustSession,
+        store: AdhkarStore,
+        bridge: PlayerBridge,
+        i18n: BayaanLocalizationController,
+        fontProvider: LocaleFontProvider,
+        backend: AdhkarBackend = store.backend,
+        initialCategoryId: String? = null,
+        initialDhikrId: String? = null,
+        focusDhikrInList: Boolean = false,
+    ) {
+        val theme = session.repository.getReadingThemeCatalog().defaultLight
+        AdhkarSnapshotShell(session, i18n, fontProvider, theme, LanguageCode.EN) {
+            AdhkarScreen(
+                repository = session.repository,
+                playerBridge = bridge,
+                onNavigateBack = {},
+                initialCategoryId = initialCategoryId,
+                initialDhikrId = initialDhikrId,
+                focusDhikrInList = focusDhikrInList,
+                backend = backend,
+                assetsRootDir = session.assetsDir,
+                ioDispatcher = Dispatchers.Unconfined,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    private fun clickTag(tag: String) {
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun backFromReaderKeepsListScrollAndReopenedCategoryStartsAtTop() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_scroll_kept", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val ids = morningIds(store)
+            composeRule.setContent { ScreenUnderTest(session, store, bridge, i18n, fontProvider) }
+            composeRule.waitForIdle()
+            clickTag("adhkar_bento_card_morning-adhkar")
+
+            val late = "dhikr_list_card_${ids[ids.size - 3]}"
+            composeRule.onNodeWithTag("adhkar_detail_list").performScrollToNode(hasTestTag(late))
+            clickTag(late)
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+            clickTag("adhkar_back_button")
+            composeRule.onNodeWithTag(late).assertIsDisplayed()
+
+            clickTag("adhkar_back_button")
+            clickTag("adhkar_bento_card_morning-adhkar")
+            composeRule.onNodeWithTag("dhikr_list_card_${ids[0]}").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun dhikrUnsavedInTheReaderIsGoneFromTheSavedListOnBack() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_saved_back", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val ids = morningIds(store).take(2)
+            ids.forEach { session.nativeEngine.engine.toggleFavoriteDhikr(it, 1_760_000_000_000L) }
+            var savedLoads = 0
+            val counting = object : AdhkarBackend by store.backend {
+                override fun getAdhkarByIds(ids: List<String>): List<FfiDhikrEntry> {
+                    savedLoads += 1
+                    return store.backend.getAdhkarByIds(ids)
+                }
+            }
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                ScreenUnderTest(
+                    session, store, bridge, i18n, fontProvider,
+                    backend = counting,
+                    initialCategoryId = "saved",
+                )
+            }
+            composeRule.waitForIdle()
+            clickTag("dhikr_list_card_${ids[0]}")
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("adhkar_audio_controls_${ids[0]}").assertExists()
+            session.nativeEngine.engine.toggleFavoriteDhikr(ids[0], 1_760_000_001_000L)
+            composeRule.waitForIdle()
+
+            // The restored reader still shows the dhikr that is no longer saved.
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("adhkar_audio_controls_${ids[0]}").assertExists()
+
+            val loadsBeforeBack = savedLoads
+            clickTag("adhkar_back_button")
+            composeRule.onNodeWithTag("saved_adhkar_screen").assertIsDisplayed()
+            assertEquals("Back must not load the list again", loadsBeforeBack, savedLoads)
+            composeRule.onAllNodesWithTag("dhikr_list_card_${ids[0]}").assertCountEquals(0)
+            composeRule.onNodeWithTag("dhikr_list_card_${ids[1]}").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun openReaderSurvivesSavedInstanceStateRestoreWithoutRerunningTheDeepLink() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_restore", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val ids = morningIds(store)
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                ScreenUnderTest(session, store, bridge, i18n, fontProvider, initialCategoryId = "morning-adhkar")
+            }
+            composeRule.waitForIdle()
+            val late = ids[ids.size - 3]
+            composeRule.onNodeWithTag("adhkar_detail_list")
+                .performScrollToNode(hasTestTag("dhikr_list_card_$late"))
+            clickTag("dhikr_list_card_$late")
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("adhkar_audio_controls_$late").assertExists()
+            clickTag("adhkar_back_button")
+            composeRule.onNodeWithTag("adhkar_category_detail_morning-adhkar").assertIsDisplayed()
+            composeRule.onNodeWithTag("dhikr_list_card_$late").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun hubSessionPillOpensTheReaderAboveItsList() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_pill_back", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            store.pressPlayAll(listId = "morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            composeRule.setContent { ScreenUnderTest(session, store, bridge, i18n, fontProvider) }
+            composeRule.waitForIdle()
+            clickTag("adhkar_session_player")
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+            clickTag("adhkar_back_button")
+            composeRule.onNodeWithTag("adhkar_category_detail_morning-adhkar").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun savedHeroUsesOneSeedPerProcess() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_hero_seed", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val seeds = mutableListOf<Long>()
+            val recording = object : AdhkarBackend by store.backend {
+                override fun pickHeroTheme(sessionSeed: Long): FfiHeroColorTheme {
+                    seeds += sessionSeed
+                    return store.backend.pickHeroTheme(sessionSeed)
+                }
+            }
+            val visit = mutableIntStateOf(0)
+            composeRule.setContent {
+                key(visit.intValue) {
+                    ScreenUnderTest(session, store, bridge, i18n, fontProvider, backend = recording)
+                }
+            }
+            composeRule.waitForIdle()
+            val firstVisit = seeds.size
+            visit.intValue = 1
+            composeRule.waitForIdle()
+            assertTrue(firstVisit > 0 && seeds.size > firstVisit)
+            assertEquals(setOf(ADHKAR_HERO_SEED), seeds.toSet())
+        }
+    }
+
+    @Test
+    fun focusLinkOpensTheListAtTheDhikr() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_focus_link", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val ids = morningIds(store)
+            val late = ids[ids.size - 3]
+            composeRule.setContent {
+                ScreenUnderTest(
+                    session, store, bridge, i18n, fontProvider,
+                    initialCategoryId = "morning-adhkar",
+                    initialDhikrId = late,
+                    focusDhikrInList = true,
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("adhkar_category_detail_morning-adhkar").assertIsDisplayed()
+            composeRule.onNodeWithTag("dhikr_list_card_$late").assertIsDisplayed()
+
+            // A saved scroll position wins over the link when the reader closes.
+            composeRule.onNodeWithTag("adhkar_detail_list")
+                .performScrollToNode(hasTestTag("dhikr_list_card_${ids[0]}"))
+            clickTag("dhikr_list_card_${ids[0]}")
+            clickTag("adhkar_back_button")
+            composeRule.onNodeWithTag("dhikr_list_card_${ids[0]}").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun dhikrLinkWithoutFocusFlagOpensTheReader() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_reader_link", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val late = morningIds(store).last()
+            composeRule.setContent {
+                ScreenUnderTest(
+                    session, store, bridge, i18n, fontProvider,
+                    initialCategoryId = "morning-adhkar",
+                    initialDhikrId = late,
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+        }
+    }
+    // @ai-end
 }
