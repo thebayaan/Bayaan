@@ -37,7 +37,9 @@ use std::io::{Read, Write};
 
 use bayaan_models::{BayaanError, BayaanResult};
 
-pub use irab::{IrabBook, IrabBookPassages, IrabDb, PASSAGES_ENCODING_DEFLATE_RAW};
+pub use irab::{
+    IrabBook, IrabBookPassages, IrabDb, IrabVerseBooksGroup, PASSAGES_ENCODING_DEFLATE_RAW,
+};
 pub use rn_annotations::{
     ALL_CANONICAL_REWAYAH_SLUGS, REWAYAH_PERSISTED_ID_MIGRATIONS, RN_ANNOTATIONS_TABLES,
     RN_BOOKMARK_TINT_RGBA, RN_HIGHLIGHT_COLORS, RnAnnotationChanges, RnAnnotationsDb,
