@@ -1412,8 +1412,9 @@ class RustVerseStudyGateway(
         checkNotCancelled(cancel)
         RewayahVerseText.phraseText(
             slots = verseSlots(sourceVerseKey, rewayah),
-            from = from,
-            to = to,
+            // The phrases count words as the word-by-word data does, which joins two slots in some verses.
+            from = slotPositionsOf(sourceVerseKey, from).first(),
+            to = slotPositionsOf(sourceVerseKey, to).last(),
             isHafs = rewayah == RewayahId.HAFS,
         )
     }

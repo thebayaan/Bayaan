@@ -172,6 +172,21 @@ class RewayahVerseStudyTest {
         warsh.close()
     }
 
+    // @ai-start
+    @Test
+    fun aSharedPhraseAfterJoinedWordsQuotesItsOwnWords() = withRepository("joined-phrase") { session ->
+        val gateway = RustVerseStudyGateway(session.repository)
+        // Phrase 15774 is words 10 to 13 of 2:181, whose third word fills two slots of the mushaf.
+        val source = VerseKey(2, 181)
+        val group = gateway.getSharedPhrases(source).single { it.phraseId == 15774L }
+        assertEquals(source, group.sourceVerseKey)
+        assertEquals(10 to 13, group.sourceFrom to group.sourceTo)
+        val lastWords = session.repository.loadHafsWords(listOf(source)).getValue(source)
+            .filter { !it.isAyahEnd }.takeLast(4).joinToString(" ") { it.text }
+        assertEquals(lastWords, gateway.getPhraseText(source, group.sourceFrom, group.sourceTo, RewayahId.HAFS))
+    }
+    // @ai-end
+
     @Test
     fun everySimilarVerseHasItsText() = withRepository("similar") { session ->
         val sheet = controller(session.repository, RewayahId.HAFS, listOf(VerseKey(55, 13)))
