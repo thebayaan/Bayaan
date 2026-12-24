@@ -289,7 +289,7 @@ WIDGET_RECEIVER_CLASSES: tuple[str, ...] = (
     "bayaannow.BayaanNowReceiver",
 )
 UPGRADE_WIDGET_PACKAGE = "expo.modules.bayaanwidgets"
-WIDGET_RECEIVER_PACKAGE = "com.bayaan.nativeapp.widget"
+WIDGET_RECEIVER_PACKAGE = UPGRADE_WIDGET_PACKAGE
 REQUIRED_GLANCE_WIDGET_RECEIVERS: tuple[str, ...] = tuple(
     f"{WIDGET_RECEIVER_PACKAGE}.{name}" for name in WIDGET_RECEIVER_CLASSES
 )

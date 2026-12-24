@@ -8,12 +8,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
-import com.bayaan.nativeapp.widget.adhkar.AdhkarReceiver
 import com.bayaan.nativeapp.widget.adhkar.AdhkarWidget
-import com.bayaan.nativeapp.widget.bayaannow.BayaanNowReceiver
 import com.bayaan.nativeapp.widget.bayaannow.BayaanNowWidget
-import com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightReceiver
 import com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightWidget
+import expo.modules.bayaanwidgets.adhkar.AdhkarReceiver
+import expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver
+import expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

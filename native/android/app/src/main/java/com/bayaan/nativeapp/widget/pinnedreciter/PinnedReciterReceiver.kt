@@ -5,7 +5,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.bayaan.nativeapp.widget.WidgetStorage
 
-class PinnedReciterReceiver : GlanceAppWidgetReceiver() {
+open class PinnedReciterReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PinnedReciterWidget()
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
