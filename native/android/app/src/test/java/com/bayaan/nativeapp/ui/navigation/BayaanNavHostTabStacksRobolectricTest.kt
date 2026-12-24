@@ -117,7 +117,7 @@ class BayaanNavHostTabStacksRobolectricTest {
         search = { Tagged("screen_search") },
         collection = { scope ->
             key(scope.collectionNavNonce) {
-                remember { collectionMounts += 1 }
+                remember { ++collectionMounts }
                 collectionShown.add(scope.collectionDestination)
                 val observer = LocalCollectionDestinationObserver.current
                 LaunchedEffect(observer) {
