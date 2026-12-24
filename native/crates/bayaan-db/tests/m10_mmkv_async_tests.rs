@@ -1157,7 +1157,10 @@ fn build_full_31_key_fixture() -> BTreeMap<String, String> {
     // ── All 14 Raw / Legacy AsyncStorage Keys ──
     kv.insert(
         KEY_MUSHAF_SEARCH_HISTORY.to_owned(),
-        json!(["الرحمن", "الكهف"]).to_string(),
+        // @ai-start
+        json!([{"type": "surah", "label": "Al-Kahf", "surahId": 18, "timestamp": 1_760_000_000_000_i64}])
+            .to_string(),
+        // @ai-end
     );
     kv.insert(
         KEY_RECENT_SEARCHES.to_owned(),
@@ -1366,10 +1369,14 @@ fn all_31_keys_round_trip_identically_across_ios_and_android() {
     );
 
     // Spot-check all 12 non-cache raw keys
+    // @ai-start
     assert_eq!(
-        p.mushaf_search_history.as_deref(),
-        Some(&["الرحمن".to_owned(), "الكهف".to_owned()][..])
+        p.mushaf_search_history,
+        Some(vec![
+            json!({"type": "surah", "label": "Al-Kahf", "surahId": 18, "timestamp": 1_760_000_000_000_i64})
+        ])
     );
+    // @ai-end
     // Legacy string entry in recentSearches was filtered out, keeping only object entry!
     assert_eq!(p.recent_searches.as_ref().expect("recentSearches").len(), 1);
     let adhkar_sess = p.adhkar_session_v1.as_ref().expect("adhkar-session-v1");
