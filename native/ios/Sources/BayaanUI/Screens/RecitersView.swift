@@ -120,6 +120,20 @@ public struct BrowseReciterCardView: View {
     }
 }
 
+// MARK: - Catalogue Revision
+
+private struct BayaanCatalogRevisionKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    /// Goes up when the reciter catalogue changes, so that lists already on screen reload.
+    var bayaanCatalogRevision: Int {
+        get { self[BayaanCatalogRevisionKey.self] }
+        set { self[BayaanCatalogRevisionKey.self] = newValue }
+    }
+}
+
 // MARK: - Browse All 224+ Reciters View (`develop-ref/components/browse/BrowseReciters.tsx` + `FilterModal.tsx` 1:1)
 
 /// Exact 1:1 port of `BrowseReciters.tsx` + `FilterModal.tsx`:
@@ -132,6 +146,7 @@ public struct BrowseReciterCardView: View {
 public struct BrowseAllRecitersView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     public let engine: any BayaanEngineProtocol
@@ -225,6 +240,11 @@ public struct BrowseAllRecitersView: View {
         }
     }
 
+    private struct CatalogLoadKey: Equatable {
+        let language: LanguageCode
+        let revision: Int
+    }
+
     private var activeFilterCount: Int {
         var count = selectedStyles.count + selectedRewayatChipKeys.count
         if sortBy != .alphabetical { count += 1 }
@@ -280,15 +300,7 @@ public struct BrowseAllRecitersView: View {
 
                     Spacer()
 
-                    Button {
-                        clearAllFilters()
-                    } label: {
-                        Text(language == .ar ? "مسح الكل" : "Clear all")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                            .foregroundStyle(theme.text)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("browse_reciters_clear_all")
+                    clearAllButton
                 }
                 .padding(.horizontal, BayaanScale.ms(16))
                 .padding(.vertical, BayaanScale.ms(4))
@@ -333,7 +345,7 @@ public struct BrowseAllRecitersView: View {
                 onApply: { recomputeFilteredReciters() }
             )
         }
-        .task(id: language) {
+        .task(id: CatalogLoadKey(language: language, revision: catalogRevision)) {
             await loadCatalogMetadataAndReciters()
         }
         .onChange(of: searchQuery) { _, _ in
@@ -422,6 +434,7 @@ public struct BrowseAllRecitersView: View {
                 }
             }
             .padding(.horizontal, BayaanScale.ms(12) + 1)
+            .frame(maxWidth: isTablet ? 480 : nil)
             .frame(height: BayaanScale.ms(40))
             .background(
                 theme.text.opacity(0.04),
@@ -432,6 +445,8 @@ public struct BrowseAllRecitersView: View {
                     .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
             )
             .padding(.vertical, BayaanScale.ms(4))
+            // The field takes its full width before the count spreads over what is left.
+            .layoutPriority(isTablet ? 1 : 0)
 
             Button {
                 showFilterModal = true
@@ -462,9 +477,66 @@ public struct BrowseAllRecitersView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(language == .ar ? "تصفية" : "Filters")
             .accessibilityIdentifier("browse_reciters_filter_button")
+
+            if isTablet {
+                tabletCountAndClear
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .padding(.horizontal, isTablet ? 24 : BayaanScale.ms(16))
         .padding(.vertical, BayaanScale.ms(6))
+    }
+
+    /// iPad: the count ends the search row, with Clear All beside it (`BrowseReciters.tsx` `tabletCount`).
+    private var tabletCountAndClear: some View {
+        HStack(spacing: 4) {
+            if hasLoadedReciters {
+                Text(reciterCountLabel)
+                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("browse_reciters_count")
+            }
+
+            if hasAnyActiveFilter {
+                clearAllButton
+                    .padding(.horizontal, BayaanScale.ms(8))
+                    .padding(.vertical, BayaanScale.ms(4))
+            }
+        }
+        .fixedSize()
+    }
+
+    private var reciterCountLabel: String {
+        let count = displayedReciters.count
+        return BayaanLocalizedText.tPlural(
+            engine,
+            "home:browse.reciterCount",
+            count: Int64(count),
+            language: language,
+            en: count == 1 ? "1 reciter" : "\(count) reciters",
+            ar: M5Formatting.recitersFoundLabel(count, engine: engine, language: .ar)
+        )
+    }
+
+    private var clearAllButton: some View {
+        Button {
+            clearAllFilters()
+        } label: {
+            Text(
+                BayaanLocalizedText.t(
+                    engine,
+                    "home:browse.clearAll",
+                    language: language,
+                    en: "Clear All",
+                    ar: "مسح الكل"
+                )
+            )
+            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+            .foregroundStyle(theme.text)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("browse_reciters_clear_all")
     }
 
     // MARK: - Canonical 10-Qira'at Teacher -> Student Horizontal Chip Strip (`BrowseReciters.tsx:867-897`)
@@ -895,14 +967,14 @@ private struct BrowseRecitersFilterSheet: View {
                         }
                     }
 
-                    // 2. Recitation Styles (Murattal, Mojawwad, Mu'allim)
+                    // 2. Recitation Styles (`FilterModal.tsx:47-51`: Mojawwad / Molim / Murattal)
                     VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                         sectionHeader(language == .ar ? "أسلوب التلاوة" : "Recitation Style")
                         HStack(spacing: BayaanScale.ms(8)) {
-                            ForEach([RecitationStyleKind.murattal, .mojawwad, .muallim]) { style in
+                            ForEach([RecitationStyleKind.mojawwad, .muallim, .murattal]) { style in
                                 let active = draftStyles.contains(style)
                                 toggleChip(
-                                    title: style.displayName,
+                                    title: M5Formatting.localizedRecitationStyle(style, engine: engine, language: language),
                                     active: active,
                                     id: "filter_style_\(style.rawValue)"
                                 ) {
@@ -1009,27 +1081,45 @@ private struct BrowseRecitersFilterSheet: View {
 
 // MARK: - Reciter Portrait Image Components (Preserved Public API)
 
+/// A decoded portrait and the reciter it shows. SwiftUI keeps the state of a view that is given
+/// another reciter, so the image counts only for its own key.
+struct LoadedReciterPortrait {
+    let key: String
+    let image: BayaanPlatformImage?
+
+    func image(for key: String) -> BayaanPlatformImage? {
+        self.key == key ? image : nil
+    }
+}
+
 public struct ReciterPortraitFillView: View {
     @Environment(\.bayaanTheme) private var theme
     public let name: String
     public let slug: String?
     public let imageUrl: String?
 
-    @State private var decodedImage: BayaanPlatformImage?
+    @State private var portrait: LoadedReciterPortrait
 
     public init(name: String, slug: String? = nil, imageUrl: String? = nil) {
         self.name = name
         self.slug = slug
         self.imageUrl = imageUrl
-        self._decodedImage = State(
-            initialValue: BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360)
+        self._portrait = State(
+            initialValue: LoadedReciterPortrait(
+                key: Self.lookupKey(slug: slug, name: name),
+                image: BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360)
+            )
         )
     }
 
+    private static func lookupKey(slug: String?, name: String) -> String {
+        "\(slug ?? "")|\(name)"
+    }
+
     public var body: some View {
-        let lookupKey = "\(slug ?? "")|\(name)"
+        let lookupKey = Self.lookupKey(slug: slug, name: name)
         ZStack {
-            if let localImage = decodedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360) {
+            if let localImage = portrait.image(for: lookupKey) ?? BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360) {
                 #if os(iOS)
                 Image(uiImage: localImage)
                     .resizable()
@@ -1053,9 +1143,10 @@ public struct ReciterPortraitFillView: View {
             }
         }
         .task(id: lookupKey) {
-            if decodedImage == nil {
-                decodedImage = await BayaanAssetResolver.shared.loadReciterPortraitAsync(slug: slug, name: name, maxPixelSize: 360)
-            }
+            guard portrait.image(for: lookupKey) == nil else { return }
+            let loaded = await BayaanAssetResolver.shared.loadReciterPortraitAsync(slug: slug, name: name, maxPixelSize: 360)
+            guard !Task.isCancelled else { return }
+            portrait = LoadedReciterPortrait(key: lookupKey, image: loaded)
         }
     }
 
@@ -1076,15 +1167,18 @@ public struct ReciterAvatarView: View {
     public let imageUrl: String?
     public let size: CGFloat
 
-    @State private var decodedImage: BayaanPlatformImage?
+    @State private var portrait: LoadedReciterPortrait
 
     public init(name: String, imageUrl: String?, size: CGFloat) {
         self.name = name
         self.imageUrl = imageUrl
         self.size = size
         let px = max(120, Int(size * 3))
-        self._decodedImage = State(
-            initialValue: BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px)
+        self._portrait = State(
+            initialValue: LoadedReciterPortrait(
+                key: name,
+                image: BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px)
+            )
         )
     }
 
@@ -1096,7 +1190,7 @@ public struct ReciterAvatarView: View {
     public var body: some View {
         let px = max(120, Int(size * 3))
         Group {
-            if let localImage = decodedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px) {
+            if let localImage = portrait.image(for: name) ?? BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px) {
                 #if os(iOS)
                 Image(uiImage: localImage)
                     .resizable()
@@ -1122,9 +1216,10 @@ public struct ReciterAvatarView: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .task(id: name) {
-            if decodedImage == nil {
-                decodedImage = await BayaanAssetResolver.shared.loadReciterPortraitAsync(name: name, maxPixelSize: px)
-            }
+            guard portrait.image(for: name) == nil else { return }
+            let loaded = await BayaanAssetResolver.shared.loadReciterPortraitAsync(name: name, maxPixelSize: px)
+            guard !Task.isCancelled else { return }
+            portrait = LoadedReciterPortrait(key: name, image: loaded)
         }
     }
 

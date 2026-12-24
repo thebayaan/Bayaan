@@ -296,7 +296,13 @@ public final class UserCollectionStore {
     public var pendingShareExtensionAction: ShareExtensionPostImportActionModel = .none
 
     private let searchScope = "quran"
-    private var isShareImportRunning: Bool = false
+    /// The upload whose size set `largeFileWarningFilename`, so deleting it clears the warning.
+    private var largeFileWarningUploadId: String?
+    /// The latest share pickup. A pickup that arrives meanwhile waits for it, so no share is dropped.
+    @ObservationIgnored private var shareImportTask: Task<ShareExtensionPostImportActionModel, Never>?
+    /// The orphan sweep must not touch a file that is copied but not in `user_uploads` yet.
+    @ObservationIgnored private var audioImportsInFlight = 0
+    @ObservationIgnored private var audioImportsStarted = 0
 
     /// Set when creating a playlist from the Add to Collection sheet failed, so that sheet can say so when it reopens.
     var hasPendingCreatePlaylistFailure = false
@@ -315,29 +321,18 @@ public final class UserCollectionStore {
         try? FileManager.default.createDirectory(at: self.uploadsDirectory, withIntermediateDirectories: true)
         self.systemPlaylists = engine.listSystemPlaylistsLocalized()
         refreshFromEngine()
+        // Players find a portrait by the Arabic artist name only after the catalogue is registered.
+        if let reciters = try? engine.listRecitersSortedByName(arabic: false) {
+            BayaanAssetResolver.shared.registerReciters(reciters)
+        }
     }
 
     // MARK: - Reload from Rust `UserDb`
 
     public func refreshFromEngine(at time: LocalTimeContext = .now()) {
-        bookmarks = engine.listBookmarks()
-        flatBookmarks = (try? engine.listFlatBookmarks()) ?? bookmarks.map {
-            FlatBookmarkModel(
-                id: $0.id,
-                verseKey: $0.verseKey.keyString,
-                surahNumber: $0.verseKey.surah,
-                ayahNumber: $0.verseKey.ayah,
-                pageNumber: $0.pageNumber,
-                label: $0.label,
-                rewayahId: .hafs,
-                createdAtMs: $0.createdAtMs,
-                updatedAtMs: $0.createdAtMs
-            )
-        }
+        loadBookmarksFromEngine()
         highlights = (try? engine.listAnnotatedHighlights()) ?? []
-        notes = ((try? engine.listMultiVerseNotes()) ?? []).filter {
-            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        loadNotesFromEngine()
         // Load custom reciters & uploads BEFORE playlists and loved tracks so upload URLs & titles resolve on cold launch!
         loadCustomRecitersFromEngine()
         loadUploadsFromEngine()
@@ -365,29 +360,14 @@ public final class UserCollectionStore {
         var reloadedLoved = false
 
         if domains.contains(.bookmarks) {
-            bookmarks = engine.listBookmarks()
-            flatBookmarks = (try? engine.listFlatBookmarks()) ?? bookmarks.map {
-                FlatBookmarkModel(
-                    id: $0.id,
-                    verseKey: $0.verseKey.keyString,
-                    surahNumber: $0.verseKey.surah,
-                    ayahNumber: $0.verseKey.ayah,
-                    pageNumber: $0.pageNumber,
-                    label: $0.label,
-                    rewayahId: .hafs,
-                    createdAtMs: $0.createdAtMs,
-                    updatedAtMs: $0.createdAtMs
-                )
-            }
+            loadBookmarksFromEngine()
             needsCounts = true
         }
         if domains.contains(.highlights) {
             highlights = (try? engine.listAnnotatedHighlights()) ?? []
         }
         if domains.contains(.notes) {
-            notes = ((try? engine.listMultiVerseNotes()) ?? []).filter {
-                !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
+            loadNotesFromEngine()
             needsCounts = true
         }
         if domains.contains(.uploads) {
@@ -428,6 +408,19 @@ public final class UserCollectionStore {
         if needsCounts {
             refreshCollectionCounts()
         }
+    }
+
+    /// A failed read keeps the rows on screen; an empty list would look like lost data.
+    private func loadBookmarksFromEngine() {
+        guard let rows = try? engine.listFlatBookmarks() else { return }
+        flatBookmarks = rows
+        bookmarks = engine.listBookmarks()
+    }
+
+    /// Keeps the rows on screen when the read fails, like `loadBookmarksFromEngine()`.
+    private func loadNotesFromEngine() {
+        guard let rows = try? engine.listMultiVerseNotes() else { return }
+        notes = rows.filter { !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     public func refreshCollectionCounts() {
@@ -506,20 +499,7 @@ public final class UserCollectionStore {
     }
 
     private func reloadBookmarksFromEngine() {
-        bookmarks = engine.listBookmarks()
-        flatBookmarks = (try? engine.listFlatBookmarks()) ?? bookmarks.map {
-            FlatBookmarkModel(
-                id: $0.id,
-                verseKey: $0.verseKey.keyString,
-                surahNumber: $0.verseKey.surah,
-                ayahNumber: $0.verseKey.ayah,
-                pageNumber: $0.pageNumber,
-                label: $0.label,
-                rewayahId: .hafs,
-                createdAtMs: $0.createdAtMs,
-                updatedAtMs: $0.createdAtMs
-            )
-        }
+        loadBookmarksFromEngine()
         refreshCollectionCounts()
     }
 
@@ -604,9 +584,7 @@ public final class UserCollectionStore {
     }
 
     public func reloadNotesFromEngine() {
-        notes = ((try? engine.listMultiVerseNotes()) ?? []).filter {
-            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        loadNotesFromEngine()
         refreshCollectionCounts()
     }
 
@@ -1036,8 +1014,12 @@ public final class UserCollectionStore {
 
     @discardableResult
     public func deleteAllDownloads() -> DownloadDeleteReportModel {
-        let report = (try? engine.deleteAllDownloadsAndFiles(documentsDir: documentsDirectory.path))
-            ?? DownloadDeleteReportModel()
+        let report: DownloadDeleteReportModel
+        do {
+            report = try engine.deleteAllDownloadsAndFiles(documentsDir: documentsDirectory.path)
+        } catch {
+            report = DownloadDeleteReportModel(errors: [error.localizedDescription])
+        }
         loadDownloadsFromEngine()
         refreshCollectionCounts()
         return report
@@ -1049,48 +1031,97 @@ public final class UserCollectionStore {
         let uploadId: String
         let filename: String
         let originalFilename: String
-        let resolvedTitle: String
+        let title: String?
         let fileSizeBytes: UInt64
         let durationMs: UInt64?
     }
 
     /// Performs large audio file copy + `AVAudioFile` duration probing strictly off `@MainActor`,
     /// hopping back only to persist metadata into Rust `UserDb` and refresh observable state.
+    /// Pass `originalFilename` when the file at `sourceURL` does not carry its real name.
     @discardableResult
     public func importAudioFileAsync(
         from sourceURL: URL,
         title: String? = nil,
-        reciterId: String? = nil
+        reciterId: String? = nil,
+        originalFilename: String? = nil
     ) async throws -> UserAudioUpload {
-        let targetDir = uploadsDirectory
-        let staged = try await Task.detached(priority: .userInitiated) {
-            try Self.stageAudioFileOffMain(
-                from: sourceURL,
-                uploadsDirectory: targetDir,
-                title: title
-            )
-        }.value
+        beginAudioImport()
+        defer { audioImportsInFlight -= 1 }
+        let staged = try await stageAudioFile(from: sourceURL, title: title, originalFilename: originalFilename)
         return try commitStagedAudioImport(staged, reciterId: reciterId)
+    }
+
+    /// Imports picked files one after another off `@MainActor`, reloading the uploads once at the
+    /// end. A file that fails does not stop the others; `lastError` is the last failure.
+    public func importAudioFilesAsync(
+        from sourceURLs: [URL],
+        reciterId: String? = nil
+    ) async -> (imported: [UserAudioUpload], lastError: (any Error)?) {
+        beginAudioImport()
+        defer { audioImportsInFlight -= 1 }
+        largeFileWarningFilename = nil
+        var importedIds: [String] = []
+        var lastError: (any Error)?
+        for url in sourceURLs {
+            do {
+                let staged = try await stageAudioFile(from: url, title: nil, originalFilename: nil)
+                try persistStagedAudioImport(staged, reciterId: reciterId, nowMs: Self.nowMs())
+                importedIds.append(staged.uploadId)
+            } catch {
+                lastError = error
+            }
+        }
+        loadUploadsFromEngine()
+        refreshCollectionCounts()
+        let imported = importedIds.compactMap { id in uploads.first(where: { $0.id == id }) }
+        return (imported, lastError)
     }
 
     @discardableResult
     public func importAudioFile(
         from sourceURL: URL,
         title: String? = nil,
-        reciterId: String? = nil
+        reciterId: String? = nil,
+        originalFilename: String? = nil
     ) throws -> UserAudioUpload {
+        beginAudioImport()
+        defer { audioImportsInFlight -= 1 }
         let staged = try Self.stageAudioFileOffMain(
             from: sourceURL,
             uploadsDirectory: uploadsDirectory,
-            title: title
+            title: title,
+            originalFilename: originalFilename
         )
         return try commitStagedAudioImport(staged, reciterId: reciterId)
+    }
+
+    private func beginAudioImport() {
+        audioImportsStarted += 1
+        audioImportsInFlight += 1
+    }
+
+    private func stageAudioFile(
+        from sourceURL: URL,
+        title: String?,
+        originalFilename: String?
+    ) async throws -> StagedAudioImport {
+        let targetDir = uploadsDirectory
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.stageAudioFileOffMain(
+                from: sourceURL,
+                uploadsDirectory: targetDir,
+                title: title,
+                originalFilename: originalFilename
+            )
+        }.value
     }
 
     private nonisolated static func stageAudioFileOffMain(
         from sourceURL: URL,
         uploadsDirectory: URL,
-        title: String?
+        title: String?,
+        originalFilename: String?
     ) throws -> StagedAudioImport {
         let access = sourceURL.startAccessingSecurityScopedResource()
         defer {
@@ -1112,30 +1143,27 @@ public final class UserCollectionStore {
         let attrs = try fm.attributesOfItem(atPath: dest.path)
         let size = (attrs[.size] as? UInt64) ?? 0
         let durationMs = probeAudioDurationMsSync(url: dest)
-        let resolvedTitle = title ?? sourceURL.deletingPathExtension().lastPathComponent
         return StagedAudioImport(
             uploadId: uploadId,
             filename: filename,
-            originalFilename: sourceURL.lastPathComponent,
-            resolvedTitle: resolvedTitle,
+            originalFilename: originalFilename ?? sourceURL.lastPathComponent,
+            title: title,
             fileSizeBytes: size,
             durationMs: durationMs
         )
     }
 
-    private func commitStagedAudioImport(
+    private func persistStagedAudioImport(
         _ staged: StagedAudioImport,
-        reciterId: String?
-    ) throws -> UserAudioUpload {
-        if engine.uploadRequiresLargeFileWarning(fileSizeBytes: staged.fileSizeBytes) {
-            largeFileWarningFilename = staged.originalFilename
-        }
-        let nowMs = Self.nowMs()
+        reciterId: String?,
+        nowMs: Int64
+    ) throws {
         let record = UserUploadRecord(
             id: staged.uploadId,
             localPath: staged.filename,
             originalFilename: staged.originalFilename,
-            title: staged.resolvedTitle,
+            // Without a title of its own an upload is shown under its file name.
+            title: staged.title,
             reciterId: reciterId,
             customReciterId: nil,
             surahNumber: nil,
@@ -1152,6 +1180,18 @@ public final class UserCollectionStore {
             updatedAtMs: nowMs
         )
         try engine.upsertUserUpload(record)
+        if engine.uploadRequiresLargeFileWarning(fileSizeBytes: staged.fileSizeBytes) {
+            largeFileWarningFilename = staged.originalFilename
+            largeFileWarningUploadId = staged.uploadId
+        }
+    }
+
+    private func commitStagedAudioImport(
+        _ staged: StagedAudioImport,
+        reciterId: String?
+    ) throws -> UserAudioUpload {
+        let nowMs = Self.nowMs()
+        try persistStagedAudioImport(staged, reciterId: reciterId, nowMs: nowMs)
         loadUploadsFromEngine()
         refreshCollectionCounts()
         let fallbackReciterName: String = {
@@ -1163,7 +1203,7 @@ public final class UserCollectionStore {
         }()
         return uploads.first(where: { $0.id == staged.uploadId }) ?? UserAudioUpload(
             id: staged.uploadId,
-            title: staged.resolvedTitle,
+            title: Self.uploadTitle(staged.title, originalFilename: staged.originalFilename),
             reciterName: fallbackReciterName,
             localFilename: staged.filename,
             fileSizeBytes: staged.fileSizeBytes,
@@ -1247,7 +1287,10 @@ public final class UserCollectionStore {
     @discardableResult
     public func deleteUploadsCascade(ids: [String]) -> UploadDeletionCascadeReportModel {
         let localSnapshot = Dictionary(uniqueKeysWithValues: uploads.map { ($0.id, $0.localFilename) })
-        let report = (try? engine.deleteUserUploadsCascade(uploadIds: ids)) ?? UploadDeletionCascadeReportModel()
+        // After a failed delete the rows remain, so their files must stay too.
+        guard let report = try? engine.deleteUserUploadsCascade(uploadIds: ids) else {
+            return UploadDeletionCascadeReportModel()
+        }
         let fm = FileManager.default
         let pathsToRemove = report.filePathsToDelete.isEmpty
             ? ids.compactMap { localSnapshot[$0] }
@@ -1257,6 +1300,7 @@ public final class UserCollectionStore {
             try? fm.removeItem(at: fileURL)
         }
         loadUploadsFromEngine()
+        clearLargeFileWarningIfDeleted()
         loadLovedTracksFromEngine()
         loadPlaylistsFromEngine()
         loadListeningHistoryFromEngine()
@@ -1267,7 +1311,9 @@ public final class UserCollectionStore {
     @discardableResult
     public func deleteAllUploadsCascade() -> UploadDeletionCascadeReportModel {
         let allFilenames = uploads.map(\.localFilename)
-        let report = (try? engine.deleteAllUserUploadsCascade()) ?? UploadDeletionCascadeReportModel()
+        guard let report = try? engine.deleteAllUserUploadsCascade() else {
+            return UploadDeletionCascadeReportModel()
+        }
         let fm = FileManager.default
         let pathsToRemove = report.filePathsToDelete.isEmpty ? allFilenames : report.filePathsToDelete
         for rel in pathsToRemove {
@@ -1275,11 +1321,18 @@ public final class UserCollectionStore {
             try? fm.removeItem(at: fileURL)
         }
         loadUploadsFromEngine()
+        clearLargeFileWarningIfDeleted()
         loadLovedTracksFromEngine()
         loadPlaylistsFromEngine()
         loadListeningHistoryFromEngine()
         refreshCollectionCounts()
         return report
+    }
+
+    private func clearLargeFileWarningIfDeleted() {
+        guard let id = largeFileWarningUploadId, !uploads.contains(where: { $0.id == id }) else { return }
+        largeFileWarningFilename = nil
+        largeFileWarningUploadId = nil
     }
 
     public func localURL(for upload: UserAudioUpload) -> URL {
@@ -1289,17 +1342,21 @@ public final class UserCollectionStore {
     /// Runs Rust's 7-day orphan file sweep inside `Documents/user-recitations/` off the main thread.
     public func runUploadOrphanCheckIfDue() {
         let nowMs = Self.nowMs()
-        guard (try? engine.shouldRunUploadOrphanCheck(nowMs: nowMs)) == true else { return }
+        guard audioImportsInFlight == 0,
+              (try? engine.shouldRunUploadOrphanCheck(nowMs: nowMs)) == true
+        else { return }
+        let importsStartedBefore = audioImportsStarted
         let engineRef = self.engine
         let docsPath = self.documentsDirectory.path
-        Task.detached(priority: .utility) {
-            if let report = try? engineRef.detectOrphanUploadFiles(documentsDir: docsPath) {
-                let fm = FileManager.default
-                for path in report.orphanPaths {
-                    try? fm.removeItem(atPath: path)
-                }
-                try? engineRef.markUploadOrphanCheckRan(nowMs: nowMs)
+        Task.detached(priority: .utility) { [weak self] in
+            guard let report = try? engineRef.detectOrphanUploadFiles(documentsDir: docsPath) else { return }
+            // The scan may have seen the copy of an import that began meanwhile. Try again next time.
+            guard await self?.audioImportsStarted == importsStartedBefore else { return }
+            let fm = FileManager.default
+            for path in report.orphanPaths {
+                try? fm.removeItem(atPath: path)
             }
+            try? engineRef.markUploadOrphanCheckRan(nowMs: nowMs)
         }
     }
 
@@ -1314,128 +1371,121 @@ public final class UserCollectionStore {
         return !pending.isEmpty
     }
 
-    /// Asynchronous off-main ShareExtension audio pickup: performs all file copies, `AVAudioFile`
-    /// probes, and App Group staging cleanup in `Task.detached(priority: .userInitiated)` so large
-    /// shared audio files never stall `@MainActor`.
+    /// How many files the last share brought in, or nil. Reading it clears it, so the screen that
+    /// lists the uploads announces a share once.
+    public func takeShareImportCount() -> Int? {
+        let count: Int
+        switch pendingShareExtensionAction {
+        case .openOrganizeSheet:
+            count = 1
+        case let .navigateToUploadsList(importedCount):
+            count = Int(importedCount)
+        case .none:
+            return nil
+        }
+        pendingShareExtensionAction = .none
+        return count
+    }
+
+    /// Asynchronous off-main ShareExtension audio pickup: file copies and `AVAudioFile` probes run
+    /// detached so large shared audio files never stall `@MainActor`. Pickups run one after another,
+    /// and each returns the action for the files that it imported itself.
     @discardableResult
     public func pickupPendingShareExtensionImportsAsync(
         handoffUrl: String? = nil
     ) async -> ShareExtensionPostImportActionModel {
-        guard !isShareImportRunning else { return .none }
-        isShareImportRunning = true
-        defer { isShareImportRunning = false }
+        let previous = shareImportTask
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            return await self.importPendingShares(handoffUrl: handoffUrl)
+        }
+        shareImportTask = task
+        let action = await task.value
+        if shareImportTask == task {
+            shareImportTask = nil
+        }
+        return action
+    }
 
+    private func importPendingShares(handoffUrl: String?) async -> ShareExtensionPostImportActionModel {
         let engineRef = self.engine
-        let uploadsDir = self.uploadsDirectory
         let appGroup = Self.shareExtensionAppGroup
         let defaultsKey = Self.shareExtensionDefaultsKey
         let nowMs = Self.nowMs()
+        let pending = await Task.detached(priority: .userInitiated) {
+            Self.takePendingShareHandoffs(
+                engine: engineRef,
+                handoffUrl: handoffUrl,
+                appGroup: appGroup,
+                defaultsKey: defaultsKey,
+                nowMs: nowMs
+            )
+        }.value
 
-        let result: (staged: [StagedAudioImport], processedHandoffIds: [String]) =
-            await Task.detached(priority: .userInitiated) {
-                if let suite = UserDefaults(suiteName: appGroup) {
-                    let rawPayload: String? = {
-                        if let data = suite.data(forKey: defaultsKey) {
-                            return String(data: data, encoding: .utf8)
-                        }
-                        return suite.string(forKey: defaultsKey)
-                    }()
-                    if let rawPayload, !rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        if let handoff = try? engineRef.parseShareExtensionHandoff(
-                            handoffUrl: handoffUrl,
-                            payloadJson: rawPayload
-                        ) {
-                            let handoffId = handoff.nonce ?? "share-\(nowMs)-\(UUID().uuidString.prefix(8))"
-                            _ = try? engineRef.recordShareExtensionHandoff(
-                                id: handoffId,
-                                handoff: handoff,
-                                receivedAtMs: nowMs
-                            )
-                        }
-                        suite.removeObject(forKey: defaultsKey)
-                    }
-                }
-
-                let pending = (try? engineRef.listPendingShareExtensionHandoffs()) ?? []
-                let fm = FileManager.default
-                let appGroupDir = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-                var stagedItems: [StagedAudioImport] = []
-                var processedIds: [String] = []
-
-                for record in pending {
-                    for media in record.handoff.audioFiles {
-                        let candidateURL: URL = {
-                            if media.path.hasPrefix("file://"), let parsed = URL(string: media.path) {
-                                return parsed
-                            }
-                            if media.path.hasPrefix("/") {
-                                return URL(fileURLWithPath: media.path)
-                            }
-                            if let appGroupDir {
-                                return appGroupDir.appendingPathComponent(media.path)
-                            }
-                            return URL(fileURLWithPath: media.path)
-                        }()
-                        guard fm.fileExists(atPath: candidateURL.path) else { continue }
-                        let title = media.fileName.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
-                        if let staged = try? Self.stageAudioFileOffMain(
-                            from: candidateURL,
-                            uploadsDirectory: uploadsDir,
-                            title: title
-                        ) {
-                            stagedItems.append(staged)
-                            if let appGroupDir,
-                               candidateURL.standardizedFileURL.path.hasPrefix(appGroupDir.standardizedFileURL.path)
-                            {
-                                try? fm.removeItem(at: candidateURL)
-                            }
-                        }
-                    }
-                    processedIds.append(record.id)
-                }
-                return (stagedItems, processedIds)
-            }.value
-
+        if !pending.isEmpty { largeFileWarningFilename = nil }
         var importedIds: [String] = []
-        for staged in result.staged {
-            if let uploaded = try? commitStagedAudioImport(staged, reciterId: nil) {
-                importedIds.append(uploaded.id)
+        for record in pending {
+            for file in sharedAudioFiles(in: record) {
+                if let uploaded = try? await importAudioFileAsync(from: file.url, originalFilename: file.name) {
+                    importedIds.append(uploaded.id)
+                    Self.removeAppGroupCopy(at: file.url)
+                }
             }
+            _ = try? engine.markShareExtensionHandoffProcessed(id: record.id, processedAtMs: Self.nowMs())
         }
-        let finishedAtMs = Self.nowMs()
-        for handoffId in result.processedHandoffIds {
-            _ = try? engine.markShareExtensionHandoffProcessed(id: handoffId, processedAtMs: finishedAtMs)
-        }
-
-        let action = engine.shareExtensionPostImportAction(importedUploadIds: importedIds)
-        if case .none = action {} else {
-            pendingShareExtensionAction = action
-        }
-        return action
+        return finishShareImport(importedIds: importedIds)
     }
 
     /// Picks up pending iOS ShareExtension audio handoffs staged in the App Group
     /// (`group.com.bayaan.app`, key `bayaanShareKey`), persists the handoff & uploads
     /// in Rust `UserDb`, copies files into `Documents/user-recitations/`, cleans up the
     /// transient App Group staging files, and computes the Rust post-import action.
+    /// Blocks the main thread while it copies; prefer `pickupPendingShareExtensionImportsAsync`.
     @discardableResult
     public func pickupPendingShareExtensionImports(
         handoffUrl: String? = nil
     ) -> ShareExtensionPostImportActionModel {
-        guard !isShareImportRunning else { return .none }
-        isShareImportRunning = true
-        defer { isShareImportRunning = false }
-
+        guard shareImportTask == nil else {
+            // The running pickup may have read the mailbox already, so look again after it.
+            Task { await pickupPendingShareExtensionImportsAsync(handoffUrl: handoffUrl) }
+            return .none
+        }
+        let pending = Self.takePendingShareHandoffs(
+            engine: engine,
+            handoffUrl: handoffUrl,
+            appGroup: Self.shareExtensionAppGroup,
+            defaultsKey: Self.shareExtensionDefaultsKey,
+            nowMs: Self.nowMs()
+        )
+        if !pending.isEmpty { largeFileWarningFilename = nil }
         var importedIds: [String] = []
-        let nowMs = Self.nowMs()
+        for record in pending {
+            for file in sharedAudioFiles(in: record) {
+                if let uploaded = try? importAudioFile(from: file.url, originalFilename: file.name) {
+                    importedIds.append(uploaded.id)
+                    Self.removeAppGroupCopy(at: file.url)
+                }
+            }
+            _ = try? engine.markShareExtensionHandoffProcessed(id: record.id, processedAtMs: Self.nowMs())
+        }
+        return finishShareImport(importedIds: importedIds)
+    }
 
-        // 1. Read transient App Group ShareExtension IPC mailbox if present (read & clear immediately).
-        if let suite = UserDefaults(suiteName: Self.shareExtensionAppGroup) {
+    /// Moves the App Group mailbox into Rust `UserDb` (read & clear immediately) and returns every
+    /// handoff that is not processed yet.
+    private nonisolated static func takePendingShareHandoffs(
+        engine: any BayaanEngineProtocol,
+        handoffUrl: String?,
+        appGroup: String,
+        defaultsKey: String,
+        nowMs: Int64
+    ) -> [ShareExtensionHandoffRecordModel] {
+        if let suite = UserDefaults(suiteName: appGroup) {
             let rawPayload: String? = {
-                if let data = suite.data(forKey: Self.shareExtensionDefaultsKey) {
+                if let data = suite.data(forKey: defaultsKey) {
                     return String(data: data, encoding: .utf8)
                 }
-                return suite.string(forKey: Self.shareExtensionDefaultsKey)
+                return suite.string(forKey: defaultsKey)
             }()
             if let rawPayload, !rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let handoff = try? engine.parseShareExtensionHandoff(
@@ -1449,41 +1499,42 @@ public final class UserCollectionStore {
                         receivedAtMs: nowMs
                     )
                 }
-                suite.removeObject(forKey: Self.shareExtensionDefaultsKey)
+                suite.removeObject(forKey: defaultsKey)
             }
         }
+        return (try? engine.listPendingShareExtensionHandoffs()) ?? []
+    }
 
-        // 2. Process all unprocessed handoffs persisted in Rust `UserDb`.
-        let pending = (try? engine.listPendingShareExtensionHandoffs()) ?? []
+    /// The staged files of a handoff that still exist, with their real names: the share extension
+    /// stages each one under a random name.
+    private func sharedAudioFiles(in record: ShareExtensionHandoffRecordModel) -> [(url: URL, name: String)] {
         let fm = FileManager.default
         let appGroupDir = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.shareExtensionAppGroup)
-
-        for record in pending {
-            for media in record.handoff.audioFiles {
-                let candidateURL: URL = {
-                    if media.path.hasPrefix("file://"), let parsed = URL(string: media.path) {
-                        return parsed
-                    }
-                    if media.path.hasPrefix("/") {
-                        return URL(fileURLWithPath: media.path)
-                    }
-                    if let appGroupDir {
-                        return appGroupDir.appendingPathComponent(media.path)
-                    }
-                    return URL(fileURLWithPath: media.path)
-                }()
-                guard fm.fileExists(atPath: candidateURL.path) else { continue }
-                let title = media.fileName.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
-                if let uploaded = try? importAudioFile(from: candidateURL, title: title) {
-                    importedIds.append(uploaded.id)
-                    if let appGroupDir, candidateURL.standardizedFileURL.path.hasPrefix(appGroupDir.standardizedFileURL.path) {
-                        try? fm.removeItem(at: candidateURL)
-                    }
+        return record.handoff.audioFiles.compactMap { media in
+            let url: URL = {
+                if media.path.hasPrefix("file://"), let parsed = URL(string: media.path) {
+                    return parsed
                 }
-            }
-            _ = try? engine.markShareExtensionHandoffProcessed(id: record.id, processedAtMs: Self.nowMs())
+                if !media.path.hasPrefix("/"), let appGroupDir {
+                    return appGroupDir.appendingPathComponent(media.path)
+                }
+                return URL(fileURLWithPath: media.path)
+            }()
+            guard fm.fileExists(atPath: url.path) else { return nil }
+            let name = (media.fileName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (url: url, name: name.isEmpty ? engine.translate("common:app.sharedAudio") : name)
         }
+    }
 
+    private static func removeAppGroupCopy(at url: URL) {
+        let fm = FileManager.default
+        guard let appGroupDir = fm.containerURL(forSecurityApplicationGroupIdentifier: shareExtensionAppGroup),
+              url.standardizedFileURL.path.hasPrefix(appGroupDir.standardizedFileURL.path)
+        else { return }
+        try? fm.removeItem(at: url)
+    }
+
+    private func finishShareImport(importedIds: [String]) -> ShareExtensionPostImportActionModel {
         let action = engine.shareExtensionPostImportAction(importedUploadIds: importedIds)
         if case .none = action {} else {
             pendingShareExtensionAction = action

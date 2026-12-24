@@ -861,7 +861,8 @@ public struct VerseByVerseView: View {
                     store.openWordStudyFromReadingList(
                         verseKey: verseKey,
                         wordPosition: position,
-                        isUnnumberedBasmala: false
+                        isUnnumberedBasmala: false,
+                        rewayahUnitKeys: unitKeys
                     )
                 },
                 onLongPressRow: {
@@ -918,7 +919,8 @@ public struct VerseByVerseView: View {
                             store.openWordStudyFromReadingList(
                                 verseKey: tapped.verseKey,
                                 wordPosition: tapped.position,
-                                isUnnumberedBasmala: false
+                                isUnnumberedBasmala: false,
+                                rewayahUnitKeys: unitKeys
                             )
                         }
                     )

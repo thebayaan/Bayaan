@@ -1454,7 +1454,8 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             batchPositions.removeAll(keepingCapacity: true)
         }
 
-        for g in line.glyphs {
+        // Glyph 0 means the font lacks the character; the IndoPak font draws it as a question mark.
+        for g in line.glyphs where g.glyphId != 0 {
             if let wid = g.wordId, hiddenWordIds.contains(wid) {
                 continue
             }
