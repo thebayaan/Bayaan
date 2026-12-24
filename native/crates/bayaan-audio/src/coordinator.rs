@@ -447,6 +447,11 @@ impl AudioCoordinator {
             .is_some()
     }
 
+    /// Status of the `Adhkar` channel. An ended session stays loaded, so that Play can replay it.
+    pub fn adhkar_status(&self) -> PlaybackStatus {
+        self.adhkar.status
+    }
+
     /// Pauses any actively running coordinator source WITHOUT emitting an outgoing
     /// `UpdateLockScreen` (used during atomic cross-channel handover to `Mushaf` / `Word` /
     /// `MicActive` so zero stale lock-screen frame flashes before the new owner publishes).

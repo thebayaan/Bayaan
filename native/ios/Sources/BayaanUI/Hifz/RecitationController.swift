@@ -589,7 +589,12 @@ public struct HifzUiState: Sendable {
     public var lastTakeId: String? = nil
     public var judgeStats: HifzJudgeStats = HifzJudgeStats()
     public var statusText: String = "Tap microphone to recite"
-    public var errorMessage: String?
+    public var errorMessage: String? = nil {
+        didSet { isPermissionError = false }
+    }
+    /// `errorMessage` says that microphone access is off, which only Settings can change. Set it after
+    /// the message.
+    public var isPermissionError: Bool = false
     public var showModelDownloadSheet: Bool = false
     public var showSummarySheet: Bool = false
     public var isJudgeEnabled: Bool = false
@@ -828,6 +833,9 @@ public final class IosRecitationController {
     public nonisolated static let defaultIdleUnloadSeconds: TimeInterval = 300.0
     public nonisolated static let watchdogPollNs: UInt64 = 1_000_000_000
     public nonisolated static let identifyTimeoutMs: UInt64 = 20_000
+    /// The search's own timer alone ends it: Rust counts the audio heard, which would cut short the
+    /// fresh `identifyTimeoutMs` given after a pause.
+    nonisolated static let identifyEngineTimeoutMs = UInt64.max
     public nonisolated static let practiceTimeoutMs: UInt64 = 25_000
     public nonisolated static let practiceMaxMs: UInt64 = 180_000
     public nonisolated static let practiceCompleteGraceMs: UInt64 = 1_200
@@ -889,6 +897,8 @@ public final class IosRecitationController {
     private var watchdogTask: Task<Void, Never>?
     private var practiceGraceTask: Task<Void, Never>?
     private var identifyTimeoutTask: Task<Void, Never>?
+    /// How long Which Ayah listens without a match; shorter in tests.
+    var identifyListenLimitMs: UInt64 = IosRecitationController.identifyTimeoutMs
     private var practiceMaxTask: Task<Void, Never>?
     private var isMushafOnScreen: Bool = false
     /// Changes when a start that waits for a model download is no longer wanted.
@@ -1067,17 +1077,9 @@ public final class IosRecitationController {
         if let capErr = error as? HifzAudioCaptureError {
             switch capErr {
             case .permissionDenied:
-                return RecitationL10n.identifyErrorMessage(
-                    .permission,
-                    engine: appEngine,
-                    language: activeLanguage
-                )
+                return text(of: .micOff)
             case .invalidHardwareFormat, .converterUnavailable, .engineStartFailed:
-                return localized(
-                    "reader:recitation.errorMicSilent",
-                    en: "The microphone stopped. Tap the mic to start again.",
-                    ar: "توقف الميكروفون. اضغط على الميكروفون للبدء من جديد."
-                )
+                return text(of: .micSilent)
             }
         }
         return RecitationL10n.identifyErrorMessage(
@@ -1085,6 +1087,10 @@ public final class IosRecitationController {
             engine: appEngine,
             language: activeLanguage
         )
+    }
+
+    private func text(of notice: HifzReaderNotice) -> String {
+        localized(notice.key, en: notice.en, ar: notice.ar)
     }
 
     private func localizedModelDownloadErrorMessage(_ error: Error) -> String {
@@ -1260,11 +1266,8 @@ public final class IosRecitationController {
                     self.resumeAudioAfterFailedStart()
                     self.uiState.phase = .error
                     self.uiState.lifecycleState = .error
-                    self.uiState.errorMessage = RecitationL10n.identifyErrorMessage(
-                        .permission,
-                        engine: self.appEngine,
-                        language: self.activeLanguage
-                    )
+                    self.uiState.errorMessage = self.text(of: .micOff)
+                    self.uiState.isPermissionError = true
                     return
                 }
             }
@@ -1467,6 +1470,9 @@ public final class IosRecitationController {
             uiState.phase = .error
             uiState.lifecycleState = .error
             uiState.errorMessage = localizedAudioCaptureErrorMessage(error)
+            if case .permissionDenied? = error as? HifzAudioCaptureError {
+                uiState.isPermissionError = true
+            }
         }
     }
 
@@ -1663,6 +1669,9 @@ public final class IosRecitationController {
         let hasContent = !summaryPayload.ayat.isEmpty || !summaryPayload.marks.isEmpty || !summaryPayload.flags.isEmpty
         if checkMistakesForTake && reason.triggersSummary && hasContent {
             uiState.showSummarySheet = true
+        }
+        if let notice = HifzReaderNotice.afterStop(reason) {
+            uiState.errorMessage = text(of: notice)
         }
     }
 
@@ -2321,7 +2330,7 @@ public final class IosRecitationController {
                 let ok = engineRef.startIdentifySession(
                     hintSurah: hint?.surah,
                     hintAyah: hint?.ayah,
-                    timeoutMs: IosRecitationController.identifyTimeoutMs,
+                    timeoutMs: IosRecitationController.identifyEngineTimeoutMs,
                     engineVersion: .v1
                 )
                 if ok {
@@ -2376,6 +2385,7 @@ public final class IosRecitationController {
             identifyState.status = .listening
             identifyState.micOn = true
             startIdentifyTimeoutTimer()
+            startWatchdogTimer()
         } catch {
             Self.logger.error("Which-Ayah audio capture failed: \(error.localizedDescription, privacy: .public)")
             activeMode = .none
@@ -2425,6 +2435,7 @@ public final class IosRecitationController {
     }
 
     private func beginStopIdentifySync() {
+        stopWatchdogTimer()
         identifyTimeoutTask?.cancel()
         identifyTimeoutTask = nil
         activeMode = .none
@@ -2657,6 +2668,7 @@ public final class IosRecitationController {
             practiceState.status = .listening
             practiceState.attempt = max(1, resolvedAttempt)
             startPracticeMaxTimer()
+            startWatchdogTimer()
         } catch {
             Self.logger.error("Practice audio capture failed: \(error.localizedDescription, privacy: .public)")
             activeMode = .none
@@ -2712,6 +2724,7 @@ public final class IosRecitationController {
     }
 
     private func beginStopPracticeSync() {
+        stopWatchdogTimer()
         practiceGraceTask?.cancel()
         practiceGraceTask = nil
         practiceMaxTask?.cancel()
@@ -3380,6 +3393,8 @@ public final class IosRecitationController {
                     ar: "متوقف مؤقتًا حتى ينتهي الاتصال أو الصوت…"
                 )
             case .identify:
+                identifyTimeoutTask?.cancel()
+                identifyTimeoutTask = nil
                 identifyState.status = .paused
             case .practice:
                 practiceState.status = .paused
@@ -3402,6 +3417,10 @@ public final class IosRecitationController {
                     )
                 case .identify:
                     identifyState.status = identifyState.match == nil ? .listening : .found
+                    // The pause took the timer: a search still open listens for the full time again.
+                    if identifyState.match == nil && identifyTimeoutTask == nil {
+                        startIdentifyTimeoutTimer()
+                    }
                 case .practice:
                     practiceState.status = .listening
                 case .none:
@@ -3455,26 +3474,31 @@ public final class IosRecitationController {
         }
     }
 
+    /// Ends a session of any kind whose microphone went silent, or whose interruption never ended
+    /// (`services/recitation/sessionRunner.ts::startWatchdog`).
     private func startWatchdogTimer() {
         stopWatchdogTimer()
+        let mode = activeMode
         watchdogTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: Self.watchdogPollNs)
-                guard !Task.isCancelled, let self, self.activeMode == .followAlong else { break }
+                guard !Task.isCancelled, let self, self.activeMode == mode else { break }
                 let nowMs = self.elapsedSessionMs()
-                // Expire any pending 2-pass `secondLook` checks past `CHECK_TIMEOUT_MS = 2000`
-                // and enqueue any overdue deferred checks promoted to `quran-asr-small`.
-                let timeoutDiff = self.engine.tickJudgeTimeoutsLe(elapsedMs: nowMs)
-                self.takeWords.note(timeoutDiff.wordUpdates)
-                for req in timeoutDiff.judgeRequests {
-                    self.enqueueSecondLookRequest(req)
-                }
-                if !timeoutDiff.wordUpdates.isEmpty || !timeoutDiff.newMistakes.isEmpty {
-                    self.applyDiff(timeoutDiff, emitHaptics: true)
-                    self.publishMarks(self.engine.activeMarks())
+                if mode == .followAlong {
+                    // Expire any pending 2-pass `secondLook` checks past `CHECK_TIMEOUT_MS = 2000`
+                    // and enqueue any overdue deferred checks promoted to `quran-asr-small`.
+                    let timeoutDiff = self.engine.tickJudgeTimeoutsLe(elapsedMs: nowMs)
+                    self.takeWords.note(timeoutDiff.wordUpdates)
+                    for req in timeoutDiff.judgeRequests {
+                        self.enqueueSecondLookRequest(req)
+                    }
+                    if !timeoutDiff.wordUpdates.isEmpty || !timeoutDiff.newMistakes.isEmpty {
+                        self.applyDiff(timeoutDiff, emitHaptics: true)
+                        self.publishMarks(self.engine.activeMarks())
+                    }
                 }
                 if let reason = self.engine.checkWatchdog(nowMs: nowMs) {
-                    await self.stopFollowAlongAsync(reason: reason)
+                    self.stopActiveSessionForSystemReason(reason)
                     break
                 }
             }
@@ -3488,8 +3512,9 @@ public final class IosRecitationController {
 
     private func startIdentifyTimeoutTimer() {
         identifyTimeoutTask?.cancel()
+        let limitMs = identifyListenLimitMs
         identifyTimeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.identifyTimeoutMs * 1_000_000)
+            try? await Task.sleep(nanoseconds: limitMs * 1_000_000)
             guard !Task.isCancelled, let self, self.activeMode == .identify, self.identifyState.match == nil else {
                 return
             }

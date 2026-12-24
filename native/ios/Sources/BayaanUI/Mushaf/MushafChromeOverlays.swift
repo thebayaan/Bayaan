@@ -1036,6 +1036,7 @@ public struct MushafAudioOptionsSheetView: View {
                         guard canPlay, let range = numbering.hafsRange(from: pickedStart, to: pickedEnd)
                         else { return }
                         applySelectedReciter()
+                        saveRepeatCounts()
                         if verseRepeat != 1 || rangeRepeat != 1 {
                             store.configureAbRepeat(
                                 startVerse: range.start,
@@ -1079,6 +1080,7 @@ public struct MushafAudioOptionsSheetView: View {
         }
         .onAppear {
             store.ensureReciterCatalogLoaded()
+            seedRepeatCounts()
             seedInitialRange()
             seedInitialReciter()
         }
@@ -1113,6 +1115,21 @@ public struct MushafAudioOptionsSheetView: View {
         try? store.engine.setPreference(key: Self.reciterPrefKey, value: chosen, updatedAtMs: nowMs)
     }
 
+    /// The sheet opens on the counts last played from it (`savedVerseRepeatCount`,
+    /// `MushafPlayerOptionsSheet.tsx`), not on the running playback's, which a verse's one-off Repeat sets to Loop.
+    private func seedRepeatCounts() {
+        let saved = SavedRepeatCounts { try? store.engine.getPreference(key: $0) }
+        verseRepeat = saved.verse
+        rangeRepeat = saved.range
+    }
+
+    private func saveRepeatCounts() {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        SavedRepeatCounts(verse: verseRepeat, range: rangeRepeat).save { key, value in
+            try? store.engine.setPreference(key: key, value: value, updatedAtMs: nowMs)
+        }
+    }
+
     private func seedInitialReciter() {
         store.syncPreferredReciter()
         if let saved = try? store.engine.getPreference(key: Self.reciterPrefKey), !saved.isEmpty {
@@ -1136,8 +1153,6 @@ public struct MushafAudioOptionsSheetView: View {
            let rangeStart = store.repeatRangeStart,
            let rangeEnd = store.repeatRangeEnd {
             setRange(fromHafs: rangeStart, to: rangeEnd)
-            verseRepeat = store.verseRepeatCount
-            rangeRepeat = store.rangeRepeatCount
             return
         }
         if let active = store.activePlayingVerse {

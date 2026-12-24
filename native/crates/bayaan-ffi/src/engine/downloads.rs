@@ -17,6 +17,7 @@ use bayaan_models::{
 
 use crate::types::FfiUserDataDomain;
 
+use super::reciters::stream_for_surah;
 use super::{BayaanEngine, current_unix_ms, read_lock};
 
 #[uniffi::export]
@@ -155,6 +156,9 @@ impl BayaanEngine {
     }
 
     /// Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
+    ///
+    /// Without a `rewayat_id`, saves the rewayah that [`Self::build_surah_audio_url`] plays. Fails
+    /// when the reciter does not have the given one, or it does not have the surah.
     pub fn download_plan_surah(
         &self,
         reciter_id: String,
@@ -176,19 +180,7 @@ impl BayaanEngine {
                     entity: "reciter".to_owned(),
                     key: reciter_id.clone(),
                 })?;
-            let stream = if let Some(ref rw_id) = rewayat_id {
-                reciter
-                    .rewayat
-                    .iter()
-                    .find(|rw| rw.id == *rw_id || rw.slug == *rw_id)
-                    .or_else(|| reciter.rewayat.first())
-            } else {
-                reciter.rewayah_for_surah(surah)
-            }
-            .ok_or_else(|| BayaanError::NotFound {
-                entity: "rewayah_stream".to_owned(),
-                key: rewayat_id.clone().unwrap_or_else(|| reciter_id.clone()),
-            })?;
+            let stream = stream_for_surah(reciter, rewayat_id.as_deref(), surah)?;
             (
                 reciter.id.clone(),
                 stream.id.clone(),
@@ -345,9 +337,17 @@ impl BayaanEngine {
         Ok(status)
     }
 
-    /// Resumes a paused download back to `Pending`.
+    /// Resumes a paused download back to `Pending`, or starts a failed one over.
     pub fn download_resume(&self, task_id: String) -> Result<DownloadStatus, BayaanError> {
-        let status = self.downloads.resume(&task_id, current_unix_ms())?;
+        let now_ms = current_unix_ms();
+        let mut status = self.downloads.resume(&task_id, now_ms)?;
+        // Failed is final to the coordinator: it ignores the task's progress and throws its file
+        // away. Only a new entry can finish.
+        if status.state == DownloadState::Failed
+            && let Some(spec) = self.downloads.spec(&task_id)?
+        {
+            status = self.downloads.enqueue(spec, now_ms)?;
+        }
         self.emit_download_status(&status);
         Ok(status)
     }

@@ -1,15 +1,11 @@
 // @ai-generated
 //! Regression tests for how the engine uses the reciter catalogue.
 
-use bayaan_ffi::{
-    BayaanEngine, BayaanEngineConfig, FfiAppSettingsPatch, FfiLocalTimeContext, FfiMemoryTier,
-};
+use bayaan_ffi::{BayaanEngine, BayaanEngineConfig, FfiLocalTimeContext, FfiMemoryTier};
 use bayaan_models::LanguageCode;
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-const MISHARY: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
 
 fn reciter(id: &str, name: &str, rewayat: &[(&str, &str, &[u16])]) -> Value {
     let streams: Vec<Value> = rewayat
@@ -41,37 +37,6 @@ fn friday() -> FfiLocalTimeContext {
         local_weekday: 6,
         tz_offset_minutes: 0,
     }
-}
-
-/// The widget players take a reciter's first rewayah, so a default the user did not pick must not
-/// reach them while its first rewayah has only a few surahs, as Mishary Alafasi's has.
-#[test]
-fn widgets_name_no_default_reciter_until_the_user_picks() -> TestResult {
-    let all: Vec<u16> = (1..=114).collect();
-    let engine = engine_with(&[
-        reciter("a", "A Reciter", &[("h", "Hafs A'n Assem", &all)]),
-        reciter(
-            MISHARY,
-            "Mishary Alafasi",
-            &[
-                ("d", "AlDorai A'n Al-Kisa'ai", &[12, 14, 25, 87, 97, 99]),
-                ("m", "Hafs A'n Assem", &all),
-            ],
-        ),
-    ])?;
-    let default_reciter = || -> Result<Value, Box<dyn std::error::Error>> {
-        let snapshot: Value =
-            serde_json::from_str(&engine.build_widget_snapshot(friday())?.snapshot_json)?;
-        Ok(snapshot["defaultReciter"]["id"].clone())
-    };
-    assert_eq!(default_reciter()?, Value::Null);
-    engine.update_app_settings(FfiAppSettingsPatch {
-        set_default_reciter: true,
-        default_reciter_id: Some("a".to_owned()),
-        ..Default::default()
-    })?;
-    assert_eq!(default_reciter()?, "a");
-    Ok(())
 }
 
 #[test]

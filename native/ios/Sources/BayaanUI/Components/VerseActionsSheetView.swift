@@ -26,6 +26,7 @@ import AppKit
 ///   and binds RTL `←` (Next Word) / `→` (Previous Word) inside Word Study `'words'` mode.
 /// - Excludes unshipped RFC-018 `Community Reflections`.
 public struct VerseActionsSheetView: View {
+    @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanPalette) private var palette
     @Environment(\.bayaanLanguage) private var envLanguage
     @Environment(\.dismiss) private var dismiss
@@ -47,8 +48,18 @@ public struct VerseActionsSheetView: View {
     public let onToggleTranslationEdition: ((String) -> Void)?
     public let onReorderTranslationEdition: ((Int, Int) -> Void)?
     public let onShareVerseCard: ((VerseKey) -> Void)?
+    /// The active translations after the Translations & Tafaseer page closes.
+    public let onTranslationsChanged: (([String]) -> Void)?
+    /// Opens a root result on its matched words (Hafs verse, 1-based word positions).
+    public let onOpenVerseWords: ((VerseKey, [UInt32]) -> Void)?
 
     @State private var store: VerseStudyStore
+    /// The reader's mushaf font for the verse preview; read once, because it asks the engine.
+    @State private var previewRenderer: MushafRenderer = .dkV1
+    /// The reader's divine-name colour; `nil` when the highlight is off.
+    @State private var divineNameStyle: AllahNameHighlightPalette?
+    @State private var contentSettings: AppSettingsStore?
+    @State private var showsContentSettings = false
     @State private var cachedPreviewAttributed: AttributedString = AttributedString()
     @State private var cachedPreviewKey: String = ""
     @State private var cachedWordTajweedByPosition: [UInt16: [LineTajweedSpanModel]] = [:]
@@ -78,7 +89,9 @@ public struct VerseActionsSheetView: View {
         onRepeatRange: ((_ start: VerseKey, _ end: VerseKey) -> Void)? = nil,
         onToggleTranslationEdition: ((String) -> Void)? = nil,
         onReorderTranslationEdition: ((Int, Int) -> Void)? = nil,
-        onShareVerseCard: ((VerseKey) -> Void)? = nil
+        onShareVerseCard: ((VerseKey) -> Void)? = nil,
+        onTranslationsChanged: (([String]) -> Void)? = nil,
+        onOpenVerseWords: ((VerseKey, [UInt32]) -> Void)? = nil
     ) {
         self.verseKey = verseKey
         self.tappedWordPosition = tappedWordPosition
@@ -97,6 +110,8 @@ public struct VerseActionsSheetView: View {
         self.onToggleTranslationEdition = onToggleTranslationEdition
         self.onReorderTranslationEdition = onReorderTranslationEdition
         self.onShareVerseCard = onShareVerseCard
+        self.onTranslationsChanged = onTranslationsChanged
+        self.onOpenVerseWords = onOpenVerseWords
         self._store = State(
             initialValue: VerseStudyStore(
                 initialVerseKey: verseKey,
@@ -131,7 +146,9 @@ public struct VerseActionsSheetView: View {
         onRepeatRange: ((_ start: VerseKey, _ end: VerseKey) -> Void)? = nil,
         onToggleTranslationEdition: ((String) -> Void)? = nil,
         onReorderTranslationEdition: ((Int, Int) -> Void)? = nil,
-        onShareVerseCard: ((VerseKey) -> Void)? = nil
+        onShareVerseCard: ((VerseKey) -> Void)? = nil,
+        onTranslationsChanged: (([String]) -> Void)? = nil,
+        onOpenVerseWords: ((VerseKey, [UInt32]) -> Void)? = nil
     ) {
         self.init(
             verseKey: payload.verseKey,
@@ -157,7 +174,9 @@ public struct VerseActionsSheetView: View {
             onRepeatRange: onRepeatRange,
             onToggleTranslationEdition: onToggleTranslationEdition,
             onReorderTranslationEdition: onReorderTranslationEdition,
-            onShareVerseCard: onShareVerseCard
+            onShareVerseCard: onShareVerseCard,
+            onTranslationsChanged: onTranslationsChanged,
+            onOpenVerseWords: onOpenVerseWords
         )
     }
 
@@ -217,6 +236,13 @@ public struct VerseActionsSheetView: View {
     }
 
     public var body: some View {
+        sheetContent
+            .sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
+                contentSettingsPage
+            }
+    }
+
+    private var sheetContent: some View {
         BayaanActionSheetContainer(
             backgroundColor: themeSpec.background,
             textColor: themeSpec.text,
@@ -259,6 +285,8 @@ public struct VerseActionsSheetView: View {
             return .handled
         }
         .onAppear {
+            previewRenderer = MushafRenderer.from(script: effectiveMushafScript)
+            divineNameStyle = savedDivineNameStyle
             store.loadForVerse()
             refreshArabicPreviewCache()
             refreshWordTajweedCache()
@@ -282,6 +310,70 @@ public struct VerseActionsSheetView: View {
             BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
             BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
         }
+    }
+
+    // MARK: - Translations & Tafaseer Page
+
+    private var showsPagerScreen: Bool {
+        store.activeScreen == .translation || store.activeScreen == .tafseer
+    }
+
+    /// `nil` where nothing can be downloaded.
+    private var openContentSettingsAction: (() -> Void)? {
+        guard player.downloadExecutor != nil else { return nil }
+        return { openContentSettings() }
+    }
+
+    private func openContentSettings() {
+        #if os(iOS)
+        BayaanHaptics.impact(.light)
+        #endif
+        contentSettings = AppSettingsStore(engine: engine)
+        showsContentSettings = true
+    }
+
+    private func applyContentSettings() {
+        contentSettings = nil
+        store.reloadContentEditions()
+        onTranslationsChanged?(store.selectedTranslationIds)
+    }
+
+    @ViewBuilder
+    private var contentSettingsPage: some View {
+        if let contentSettings, let downloadExecutor = player.downloadExecutor {
+            TranslationsSettingsView(
+                settingsStore: contentSettings,
+                downloadExecutor: downloadExecutor,
+                onClose: { showsContentSettings = false }
+            )
+            .environment(\.bayaanTheme, theme)
+            .environment(\.bayaanPalette, palette)
+            .environment(\.bayaanLanguage, uiLanguage)
+            .environment(\.layoutDirection, uiLanguage.isRTL ? .rightToLeft : .leftToRight)
+            #if os(macOS)
+            .frame(minWidth: 480, minHeight: 560)
+            #endif
+        }
+    }
+
+    private func contentSettingsButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            BayaanIconView(.settings, size: BayaanScale.ms(16), color: themeSpec.text.opacity(0.5))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The 44 pt target must not make the header row taller.
+        .padding(.vertical, -10)
+        .padding(.trailing, -14)
+        .accessibilityLabel(
+            tr(
+                "sheets:verseActions.contentSettings",
+                en: "Translation and tafseer settings",
+                ar: "إعدادات الترجمة والتفسير"
+            )
+        )
+        .accessibilityIdentifier("verse_content_settings")
     }
 
     private func syncVerseActionsKeyboardLayer() {
@@ -530,7 +622,7 @@ public struct VerseActionsSheetView: View {
                         BayaanIconView(.copy, size: BayaanScale.ms(18), color: themeSpec.text)
                     }
                 ) {
-                    store.openScreen(.copy)
+                    copyAndClose()
                 }
                 cardDivider
                 menuRow(
@@ -576,12 +668,16 @@ public struct VerseActionsSheetView: View {
                 Spacer()
 
                 if !store.wordStudyOnly && store.activeScreen != .share {
-                    Text(ListeningFormatting.localizeDigits(store.rangeLabel, language: uiLanguage))
+                    Text(ListeningFormatting.localizeDigits(store.shownLabel, language: uiLanguage))
                         .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: uiLanguage))
                         .foregroundStyle(secondaryInkColor)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
                         .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
+                if showsPagerScreen, let openContentSettingsAction {
+                    contentSettingsButton(action: openContentSettingsAction)
                 }
             }
             .padding(.horizontal, BayaanScale.ms(20))
@@ -612,12 +708,17 @@ public struct VerseActionsSheetView: View {
                             arabicPreviewBox
                         }
                         drillInBody
+                        if showsPagerScreen {
+                            dividedVerseNotes
+                        }
                     }
                     .padding(.horizontal, BayaanScale.ms(20))
                     .padding(.bottom, BayaanScale.ms(16))
                 }
+                // A turned page starts at its top.
+                .id(store.pagerPage?.label)
 
-                if store.activeScreen == .translation || store.activeScreen == .tafseer {
+                if showsPagerScreen {
                     verseStepperFooter
                         .padding(.horizontal, BayaanScale.ms(20))
                         .padding(.bottom, BayaanScale.ms(14))
@@ -627,7 +728,7 @@ public struct VerseActionsSheetView: View {
     }
 
     private var shouldShowArabicPreviewBox: Bool {
-        guard !store.arabicText.isEmpty else { return false }
+        guard !store.shownArabicText.isEmpty else { return false }
         switch store.activeScreen {
         case .wordByWord, .wordStudy, .rootSearch, .share:
             return false
@@ -648,15 +749,12 @@ public struct VerseActionsSheetView: View {
         case .note:
             personalNoteSubScreen
 
-        case .copy:
-            copyVerseSubScreen
-
         case .share:
             shareVerseSubScreen
 
         case .translation:
             TranslationStudyView(
-                translations: store.translations,
+                translations: store.shownTranslations,
                 availableEditions: store.availableTranslations,
                 selectedEditionIds: store.selectedTranslationIds,
                 fontScale: store.fontScale,
@@ -682,7 +780,8 @@ public struct VerseActionsSheetView: View {
                 themeSpec: themeSpec,
                 engine: engine,
                 onSelectTafseer: { store.selectTafseerEdition($0) },
-                onFontScaleChange: { store.setFontScale($0) }
+                onFontScaleChange: { store.setFontScale($0) },
+                onOpenSettings: openContentSettingsAction
             )
 
         case .theme:
@@ -698,27 +797,7 @@ public struct VerseActionsSheetView: View {
             )
 
         case .wordByWord:
-            WordByWordStudyView(
-                verseKey: store.verseKey,
-                rewayah: store.rewayah,
-                words: store.wbwWords,
-                wordStudy: store.wordStudy,
-                language: uiLanguage,
-                tajweedEnabled: tajweedEnabled,
-                tajweedSpansByPosition: (tajweedEnabled && store.rewayah == .hafs && cachedWordTajweedKey == wordTajweedCacheKey)
-                    ? cachedWordTajweedByPosition
-                    : [:],
-                fontScale: store.fontScale,
-                themeSpec: themeSpec,
-                initialSelectedPosition: store.selectedWordPosition,
-                engine: engine,
-                onPlayWordAudio: { word in
-                    playWordClip(word)
-                },
-                onOpenWordDetail: { pos in
-                    store.openScreen(.wordStudy, wordPosition: pos, fromWbw: true)
-                }
-            )
+            wordByWordSubScreen
 
         case .rootSearch:
             RootSearchStudyView(
@@ -727,6 +806,9 @@ public struct VerseActionsSheetView: View {
                 themeSpec: themeSpec,
                 onJumpToVerse: { target in
                     jumpToRelatedVerse(target)
+                },
+                onOpenHit: { target, positions in
+                    openRootResult(target, positions: positions)
                 }
             )
 
@@ -764,7 +846,57 @@ public struct VerseActionsSheetView: View {
         }
     }
 
-    // MARK: - Sub-Screens (Highlight, Note, Copy, Share)
+    // MARK: - Sub-Screens (Word by Word, Highlight, Note, Share)
+
+    /// One verse that spans several Hafs verses shows the words of each of them.
+    @ViewBuilder
+    private var wordByWordSubScreen: some View {
+        if store.wordByWordParts.isEmpty {
+            wordByWordGrid(
+                verseKey: store.verseKey,
+                words: store.wbwWords,
+                wordStudy: store.wordStudy,
+                selected: store.selectedWordPosition
+            )
+        } else {
+            ForEach(store.wordByWordParts) { part in
+                wordByWordGrid(
+                    verseKey: part.verseKey,
+                    words: part.words,
+                    wordStudy: part.wordStudy,
+                    selected: part.verseKey == store.verseKey ? store.selectedWordPosition : nil
+                )
+            }
+        }
+    }
+
+    private func wordByWordGrid(
+        verseKey key: VerseKey,
+        words: [WbwWord],
+        wordStudy: WordStudyBundleModel?,
+        selected: UInt16?
+    ) -> some View {
+        let showsTajweed = tajweedEnabled && store.rewayah == .hafs && cachedWordTajweedKey == wordTajweedCacheKey
+        return WordByWordStudyView(
+            verseKey: key,
+            rewayah: store.rewayah,
+            words: words,
+            wordStudy: wordStudy,
+            language: uiLanguage,
+            tajweedEnabled: tajweedEnabled,
+            tajweedSpansByPosition: showsTajweed ? cachedWordTajweedByPosition : [:],
+            fontScale: store.fontScale,
+            themeSpec: themeSpec,
+            initialSelectedPosition: selected,
+            engine: engine,
+            onPlayWordAudio: { word in
+                playWordClip(word)
+            },
+            onOpenWordDetail: { position in
+                store.openWordStudy(fromWordByWord: position, of: key)
+            }
+        )
+    }
 
     private var highlightSubScreen: some View {
         VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
@@ -906,8 +1038,9 @@ public struct VerseActionsSheetView: View {
 
             VStack(spacing: BayaanScale.vs(10)) {
                 Button {
-                    _ = store.saveNote(createNew: !isEditingExisting)
-                    dismiss()
+                    if store.saveNote(createNew: !isEditingExisting) != nil {
+                        dismiss()
+                    }
                 } label: {
                     HStack(spacing: BayaanScale.ms(8)) {
                         BayaanSheetVectorIcon(
@@ -1006,41 +1139,6 @@ public struct VerseActionsSheetView: View {
         }
     }
 
-    private var copyVerseSubScreen: some View {
-        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-            Text(tr("sheets:copy.selectContent", en: "SELECT CONTENT", ar: "اختر المحتوى"))
-                .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: uiLanguage))
-                .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: uiLanguage))
-                .foregroundStyle(secondaryInkColor.opacity(0.70))
-
-            groupedCard {
-                ForEach(Array(CopyFormatPreset.allCases.enumerated()), id: \.element.id) { idx, preset in
-                    if idx > 0 { cardDivider }
-                    let previewText = store.formatForClipboard(preset: preset, language: uiLanguage)
-                    Button {
-                        copyToClipboard(previewText)
-                        dismiss()
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(preset.localizedLabel(engine: engine, language: uiLanguage))
-                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: uiLanguage))
-                                .foregroundStyle(themeSpec.text)
-                            Text(previewText)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: uiLanguage))
-                                .foregroundStyle(secondaryInkColor.opacity(0.78))
-                                .lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, BayaanScale.ms(14))
-                        .padding(.vertical, BayaanScale.ms(12))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(VerseActionRowButtonStyle(highlightColor: themeSpec.text.opacity(0.06)))
-                }
-            }
-        }
-    }
-
     private var shareVerseSubScreen: some View {
         let input = store.makeStudioShareCardInput(
             language: uiLanguage,
@@ -1065,7 +1163,13 @@ public struct VerseActionsSheetView: View {
     }
 
     private var arabicPreviewCacheKey: String {
-        "\(store.verseKey.keyString)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(store.arabicText)"
+        let divineName = divineNameStyle?.rawValue ?? ""
+        return "\(store.shownLabel)|\(store.rewayah.rawValue)|\(tajweedEnabled)|\(themeSpec.isDark)|\(divineName)|\(store.shownArabicText)"
+    }
+
+    private var savedDivineNameStyle: AllahNameHighlightPalette? {
+        guard let style = (try? engine.getAppSettings())?.allahNameHighlightColor else { return nil }
+        return AllahNameHighlightPalette(rawValue: style.rawValue)
     }
 
     private var wordTajweedCacheKey: String {
@@ -1075,7 +1179,7 @@ public struct VerseActionsSheetView: View {
     private func refreshArabicPreviewCache() {
         let key = arabicPreviewCacheKey
         guard cachedPreviewKey != key else { return }
-        guard !store.arabicText.isEmpty else {
+        guard !store.shownArabicText.isEmpty else {
             cachedPreviewAttributed = AttributedString()
             cachedPreviewKey = key
             return
@@ -1084,12 +1188,16 @@ public struct VerseActionsSheetView: View {
         let spans = showTajweed
             ? store.rustSelectionArabicTajweedSpans(darkMode: themeSpec.isDark)
             : []
+        let divineNames = divineNameStyle.map { _ in store.shownAllahNameSpans() } ?? []
         cachedPreviewAttributed = TajweedSpanRenderer.attributedString(
-            text: store.arabicText,
+            text: store.shownArabicText,
             tajweedSpans: spans,
+            allahNameSpans: divineNames,
             defaultColor: themeSpec.text,
             isDarkMode: themeSpec.isDark,
-            tajweedEnabled: showTajweed
+            tajweedEnabled: showTajweed,
+            highlightDivineNames: !divineNames.isEmpty,
+            divineNameColor: (divineNameStyle ?? .gold).color(isDark: themeSpec.isDark)
         )
         cachedPreviewKey = key
     }
@@ -1114,10 +1222,16 @@ public struct VerseActionsSheetView: View {
             if cachedPreviewKey == arabicPreviewCacheKey {
                 return Text(cachedPreviewAttributed)
             }
-            return Text(store.arabicText).foregroundColor(themeSpec.text)
+            return Text(store.shownArabicText).foregroundColor(themeSpec.text)
         }()
+        // The text comes from the mushaf's word database, so it needs the font that has all its marks.
+        let previewFont = MushafFontLoader.shared.digitalKhattReadingFont(
+            for: previewRenderer,
+            rewayah: store.rewayah,
+            size: 21
+        )
         return previewText
-            .font(MushafFontLoader.shared.arabicReadingFont(size: 21))
+            .font(previewFont)
             .lineSpacing(8)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1127,6 +1241,17 @@ public struct VerseActionsSheetView: View {
                 in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
             )
             .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    /// Notes under a translation or tafsir of a Hafs verse that the rewayah divides.
+    private var dividedVerseNotes: some View {
+        ForEach(store.pagerNotes(language: uiLanguage), id: \.self) { note in
+            Text(note)
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: uiLanguage))
+                .foregroundStyle(verseRefColor)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var verseStepperFooter: some View {
@@ -1144,11 +1269,11 @@ public struct VerseActionsSheetView: View {
                 .padding(.vertical, 5)
                 .bayaanPointerHover(cornerRadius: 8)
             }
-            .disabled(VerseStudyStore.adjacentVerseKey(current: store.verseKey, delta: -1) == nil)
+            .disabled(store.pagerPage?.hasPrevious != true)
 
             Spacer()
 
-            Text(ListeningFormatting.localizeDigits(store.verseKey.keyString, language: uiLanguage))
+            Text(ListeningFormatting.localizeDigits(store.shownLabel, language: uiLanguage))
                 .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: uiLanguage))
                 .foregroundStyle(secondaryInkColor)
 
@@ -1167,7 +1292,7 @@ public struct VerseActionsSheetView: View {
                 .padding(.vertical, 5)
                 .bayaanPointerHover(cornerRadius: 8)
             }
-            .disabled(VerseStudyStore.adjacentVerseKey(current: store.verseKey, delta: 1) == nil)
+            .disabled(store.pagerPage?.hasNext != true)
         }
         .tint(themeSpec.text)
     }
@@ -1252,6 +1377,15 @@ public struct VerseActionsSheetView: View {
         )
     }
 
+    private func openRootResult(_ target: VerseKey, positions: [UInt32]) {
+        guard let onOpenVerseWords else {
+            jumpToRelatedVerse(target)
+            return
+        }
+        dismiss()
+        onOpenVerseWords(target, positions)
+    }
+
     private func jumpToRelatedVerse(_ target: VerseKey) {
         if let onJumpToVerse {
             dismiss()
@@ -1260,6 +1394,15 @@ public struct VerseActionsSheetView: View {
             store.loadForVerse(target, rewayah: store.rewayah)
             store.openScreen(.menu)
         }
+    }
+
+    /// Copy puts the verses, their translation and the reference on the clipboard and closes the sheet.
+    private func copyAndClose() {
+        #if os(iOS)
+        BayaanHaptics.impact(.light)
+        #endif
+        copyToClipboard(store.formatForClipboard(preset: .bothWithCitation, language: uiLanguage))
+        dismiss()
     }
 
     private func copyToClipboard(_ text: String) {

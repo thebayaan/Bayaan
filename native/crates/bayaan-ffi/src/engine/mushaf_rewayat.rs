@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bayaan_models::{
-    BayaanError, MushafRenderer, MushafScript, RewayahId, all_verse_highlight_colors,
+    BayaanError, MushafLineType, MushafRenderer, MushafScript, RewayahId,
+    all_verse_highlight_colors,
 };
 use bayaan_mushaf::{
     ALLAH_NAME_HIGHLIGHT_OPTIONS, AllahNameColor, PageMetrics, TajweedConfig, all_rewayah_taxonomy,
@@ -13,13 +14,13 @@ use bayaan_mushaf::{
 };
 use bayaan_quran::is_tajweed_allowed_for_rewayah;
 
-use crate::mushaf_types::{
+use crate::types::FfiCancellationToken;
+use crate::types::{
     FfiAllahNameHighlightOption, FfiAllahNameSpan, FfiLineAllahNameSpans, FfiMushafTapHit,
     FfiPageRewayahDiffs, FfiRendererPageBundle, FfiRendererResolution, FfiRendererShapedPageBundle,
     FfiRewayahTaxonomyEntry, FfiShapedPage, FfiVerseHighlightColorSpec, FfiVerseUnitSelection,
     convert_tajweed_spans,
 };
-use crate::types::FfiCancellationToken;
 
 use super::{BayaanEngine, NORMALIZED_VIEWPORT_WIDTH, check_cancelled, read_lock};
 
@@ -192,7 +193,8 @@ impl BayaanEngine {
     }
 
     /// Computes per-line Allah/Rabb name spans paired with the resolved light/dark hex color
-    /// for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`).
+    /// for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`). The spans of a basmallah
+    /// line index the text of [`Self::get_rewayah_basmala_text`] for the surah it opens.
     pub fn get_page_allah_name_spans_colored(
         &self,
         script: MushafScript,
@@ -216,12 +218,16 @@ impl BayaanEngine {
         let layout = engine.get_page(script, rewayah, page)?;
         let mut out = Vec::new();
         for line in &layout.lines {
-            let line_text = line
-                .words
-                .iter()
-                .map(|w| w.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
+            // A basmallah line holds no words: the shaper draws the rewayah's basmala there.
+            let line_text = if line.line_type == MushafLineType::Basmallah {
+                engine.rewayah_basmala_text(rewayah, line.surah_number)
+            } else {
+                line.words
+                    .iter()
+                    .map(|w| w.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             let spans: Vec<FfiAllahNameSpan> = find_allah_name_spans(&line_text)
                 .into_iter()
                 .map(Into::into)

@@ -109,6 +109,8 @@ public struct RecitationIntroSheetView: View {
     public let onConfirmDownloadAndStart: () -> Void
     public let onNotNow: () -> Void
 
+    @State private var showRemoveModelConfirm = false
+
     public init(
         controller: IosRecitationController,
         onConfirmDownloadAndStart: @escaping () -> Void,
@@ -232,6 +234,11 @@ public struct RecitationIntroSheetView: View {
             .frame(maxWidth: .infinity)
         }
         .onDisappear { controller.cancelPendingAutoStart() }
+        .alert(removeModelTitle, isPresented: $showRemoveModelConfirm) {
+            removeModelActions
+        } message: {
+            Text(removeModelMessage)
+        }
     }
 
     private func introContent(
@@ -354,7 +361,7 @@ public struct RecitationIntroSheetView: View {
 
             if modelState.installedBytes > 0 && !modelState.isDownloading {
                 Button(role: .destructive) {
-                    controller.deleteDownloadedModels()
+                    showRemoveModelConfirm = true
                 } label: {
                     Text(
                         RecitationL10n.tr(
@@ -382,6 +389,45 @@ public struct RecitationIntroSheetView: View {
         .padding(.horizontal, BayaanScale.ms(20))
         .padding(.top, BayaanScale.ms(20))
         .padding(.bottom, BayaanScale.ms(40))
+    }
+
+    // Removing the model is confirmed first, as in `components/MushafSettingsContent.tsx::confirmRemove`.
+    private var removeModelTitle: String {
+        RecitationL10n.tr(
+            "settings:mushafSettings.recitation.removeTitle",
+            engine: resolvedEngine,
+            language: language,
+            en: "Remove recognition model?",
+            ar: "إزالة نموذج التعرّف؟"
+        )
+    }
+
+    private var removeModelMessage: String {
+        let eng = resolvedEngine
+        let size = RecitationL10n.formatNumber(HifzModelArtifact.v1TotalDownloadMB, engine: eng, language: language)
+        return RecitationL10n.tr(
+            "settings:mushafSettings.recitation.removeMessage",
+            params: [TranslationParam(key: "size", value: size)],
+            engine: eng,
+            language: language,
+            en: "Frees {{size}} MB. It downloads again the next time you tap the mic.",
+            ar: "يحرّر {{size}} ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."
+        )
+    }
+
+    @ViewBuilder
+    private var removeModelActions: some View {
+        let eng = resolvedEngine
+        Button(
+            RecitationL10n.tr("common:actions.cancel", engine: eng, language: language, en: "Cancel", ar: "إلغاء"),
+            role: .cancel
+        ) {}
+        Button(
+            RecitationL10n.tr("common:actions.remove", engine: eng, language: language, en: "Remove", ar: "إزالة"),
+            role: .destructive
+        ) {
+            controller.deleteDownloadedModels()
+        }
     }
 }
 
@@ -2012,18 +2058,14 @@ public struct WhichAyahSheetView: View {
                         .frame(height: 1)
                 }
 
-                // Body with smooth spring transitions across states (no nested ViewThatFits glitches)
-                VStack(spacing: BayaanScale.ms(16)) {
-                    if askDownloadFirst == true {
-                        introBody
-                    } else {
-                        identifyBody
+                // Body with smooth spring transitions across states. It scrolls when large text makes
+                // it taller than the sheet.
+                ViewThatFits(in: .vertical) {
+                    sheetBody
+                    ScrollView(showsIndicators: false) {
+                        sheetBody
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, BayaanScale.ms(20))
-                .padding(.top, BayaanScale.ms(20))
-                .padding(.bottom, BayaanScale.ms(16))
                 .animation(
                     reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88),
                     value: controller.identifyState.status
@@ -2061,6 +2103,20 @@ public struct WhichAyahSheetView: View {
             pulseActive = false
             controller.stopWhichAyah()
         }
+    }
+
+    private var sheetBody: some View {
+        VStack(spacing: BayaanScale.ms(16)) {
+            if askDownloadFirst == true {
+                introBody
+            } else {
+                identifyBody
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, BayaanScale.ms(20))
+        .padding(.top, BayaanScale.ms(20))
+        .padding(.bottom, BayaanScale.ms(16))
     }
 
     // MARK: - Intro (First-Time Download Consent)

@@ -330,6 +330,39 @@ fn merging_a_reciter_keeps_the_newest_position_and_the_dismissal() {
     );
 }
 
+// @ai-start
+#[test]
+fn two_loaded_tracks_can_both_stay_dismissed() {
+    // The engine notes a paused surah and the mushaf's surah before it clears the list.
+    let db = memory();
+    play(&db, &entry("A:rw:18", "A", "rw", 18, 100));
+    play(&db, &entry("B:rw:2", "B", "rw", 2, 101));
+    db.set_preference(DISMISSED, r#"["A:18","B:2"]"#, 1)
+        .expect("pref");
+    db.clear_listening_history().expect("clear");
+    for loaded in [
+        entry("B:rw:2", "B", "rw", 2, 102),
+        entry("A:rw:18", "A", "rw", 18, 103),
+    ] {
+        db.record_listening_history(&loaded, false).expect("report");
+    }
+    assert!(db.list_listening_history(10).expect("rows").is_empty());
+
+    db.remap_reciter_id("B", "C").expect("remap");
+    assert_eq!(
+        db.get_preference(DISMISSED).expect("pref").as_deref(),
+        Some(r#"["A:18","C:2"]"#)
+    );
+
+    // Another track ends it for both.
+    db.record_listening_history(&entry("D:rw:3", "D", "rw", 3, 104), false)
+        .expect("another track");
+    db.record_listening_history(&entry("A:rw:18", "A", "rw", 18, 105), false)
+        .expect("report");
+    assert_eq!(db.list_listening_history(10).expect("rows").len(), 2);
+}
+// @ai-end
+
 fn highlight(id: &str, verse: &str, words: Option<(u16, u16)>, hex: &str) -> VerseHighlight {
     VerseHighlight {
         id: id.to_owned(),

@@ -24,7 +24,7 @@ use bayaan_mushaf::{
 };
 
 use crate::audio_types::FfiTimingNumberingMode;
-use crate::mushaf_types::{FfiAllahNameSpan, FfiTajweedSpan, convert_tajweed_spans};
+use crate::types::{FfiAllahNameSpan, FfiTajweedSpan, convert_tajweed_spans};
 
 // ============================================================================
 // 1. QCF 1440 FFI Types & Stateless Functions

@@ -7,15 +7,15 @@ use bayaan_models::{
     RewayahId, SimilarVerseGroup, SimilarVerseMatch, VerseKey, WbwWord, WordStudySource,
 };
 use bayaan_mushaf::{MushafEngine, TajweedConfig, analyze_text_tajweed, word_contains_allah_name};
-use bayaan_quran::default_script_for_rewayah;
+use bayaan_quran::{default_script_for_rewayah, dk_to_qul_position};
 
 use crate::mushaf_native_ffi::{
     FfiIrabBookInfo, FfiIrabBookPassages, FfiPageThemeZebraEntry, FfiQuranRoot, FfiQuranRootLemma,
     FfiRootSearchHits, FfiSharedPhraseGroup, FfiWordReadingSlot, FfiWordStudyBooksTab,
     FfiWordStudyWordsTab,
 };
-use crate::mushaf_types::{FfiTajweedSpan, convert_tajweed_spans};
 use crate::types::FfiAyahTheme;
+use crate::types::{FfiTajweedSpan, convert_tajweed_spans};
 
 use super::{BayaanEngine, read_lock};
 
@@ -79,7 +79,7 @@ impl BayaanEngine {
         db.similar_verses_for_verse(verse_key)
     }
 
-    /// Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+    /// Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
     pub fn themes_for_verse(&self, verse_key: VerseKey) -> Result<Vec<FfiAyahTheme>, BayaanError> {
         self.ensure_word_study()?;
         let arabic = self.active_language_is_arabic()?;
@@ -177,19 +177,17 @@ impl BayaanEngine {
         engine.first_verse_on_page(script, page_number)
     }
 
+    /// Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+    /// `None` when they all read it alike.
     pub fn mushaf_word_readings(
         &self,
         verse_key: VerseKey,
         position: u16,
     ) -> Result<Option<FfiWordReadingSlot>, BayaanError> {
-        let _ = self.ensure_mushaf();
-        let guard = read_lock(&self.mushaf, "mushaf")?;
-        let Some(engine) = guard.as_ref() else {
-            return Ok(None);
-        };
-        Ok(engine
-            .read_word_readings(verse_key, position)?
-            .map(Into::into))
+        Ok(self
+            .mushaf_verse_readings(verse_key)?
+            .into_iter()
+            .find(|slot| slot.position == position))
     }
 
     pub fn search_all_roots(&self) -> Result<Vec<FfiQuranRoot>, BayaanError> {
@@ -241,7 +239,8 @@ impl BayaanEngine {
         Ok(db.root_details(&root_text)?.map(Into::into))
     }
 
-    /// Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+    /// Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+    /// theme data is staged.
     pub fn themes_for_surah(&self, surah: u16) -> Result<Vec<FfiAyahTheme>, BayaanError> {
         let _ = self.ensure_word_study();
         let arabic = self.active_language_is_arabic()?;
@@ -256,7 +255,7 @@ impl BayaanEngine {
             .collect())
     }
 
-    /// Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+    /// Computes Layer 0 `theme_zebra` verse theme indices for `page`
     /// (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
     pub fn get_page_theme_zebra_entries(
         &self,
@@ -292,16 +291,9 @@ impl BayaanEngine {
             (verses, surah_list)
         };
 
-        let _ = self.ensure_word_study();
-        let guard = read_lock(&self.word_study, "word_study")?;
-        let Some(db) = guard.as_ref() else {
-            return Ok(Vec::new());
-        };
-
-        let mut themes_by_surah: HashMap<u16, Vec<bayaan_db::AyahTheme>> = HashMap::new();
+        let mut themes_by_surah: HashMap<u16, Vec<FfiAyahTheme>> = HashMap::new();
         for s in surahs {
-            let surah_themes = db.themes_for_surah(s)?;
-            themes_by_surah.insert(s, surah_themes);
+            themes_by_surah.insert(s, self.themes_for_surah(s)?);
         }
 
         let mut out = Vec::new();
@@ -555,6 +547,9 @@ impl BayaanEngine {
     }
 
     /// Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+    ///
+    /// `position` is the word-by-word position, as in the rest of Word Study. The database counts
+    /// Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
     pub fn mushaf_verse_readings(
         &self,
         verse_key: VerseKey,
@@ -564,11 +559,17 @@ impl BayaanEngine {
         let Some(engine) = guard.as_ref() else {
             return Ok(Vec::new());
         };
-        Ok(engine
+        let mut slots: Vec<FfiWordReadingSlot> = engine
             .read_verse_readings(verse_key)?
             .into_iter()
-            .map(Into::into)
-            .collect())
+            .map(|mut slot| {
+                slot.position = dk_to_qul_position(verse_key, slot.position);
+                slot.into()
+            })
+            .collect();
+        // `بَعْدَ مَا` is one word over two slots; a reading that spans both is stored on each.
+        slots.dedup_by_key(|slot| slot.position);
+        Ok(slots)
     }
 
     /// Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.

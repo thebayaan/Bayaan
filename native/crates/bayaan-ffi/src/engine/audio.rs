@@ -1,6 +1,6 @@
 //! Audio arbitration between the main, mushaf, adhkar and ambient players and the microphone.
 
-use bayaan_audio::AdhkarItemSpec;
+use bayaan_audio::{AdhkarItemSpec, UnifiedAudioTransition};
 use bayaan_models::{
     AudioSourceKind, AudioTrack, BayaanError, LockScreenMetadata, PlaybackState, PlayerCommand,
     VerseKey,
@@ -11,7 +11,7 @@ use crate::types::{
     FfiRemoteCapabilities, FfiSleepTimerMode, FfiUnifiedAudioTransition,
 };
 
-use super::{BayaanEngine, current_unix_ms, legacy_transition_from_unified, lock_state};
+use super::{BayaanEngine, current_unix_ms, legacy_transition_from_unified, lock_state, read_lock};
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -65,9 +65,8 @@ impl BayaanEngine {
                 self.lookup_local_mushaf_timings(rw, s)
             })
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -156,10 +155,11 @@ impl BayaanEngine {
         source: AudioSourceKind,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let now_ms = current_unix_ms().max(0) as u64;
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio.on_track_ended_at(source, Some(now_ms)).into()
+            audio.on_track_ended_at(source, Some(now_ms))
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -172,10 +172,11 @@ impl BayaanEngine {
         source: AudioSourceKind,
         error_message: String,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio.on_load_failed(source, error_message).into()
+            audio.on_load_failed(source, error_message)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -354,7 +355,7 @@ impl BayaanEngine {
         let unified = self.finalize_mushaf_timing_vote_if_local(raw_unified)?;
         let legacy = legacy_transition_from_unified(&unified);
         self.emit_event(FfiEngineEvent::AudioTransition {
-            transition: unified.into(),
+            transition: self.localized_transition(unified),
         });
         Ok(legacy)
     }
@@ -461,7 +462,7 @@ impl BayaanEngine {
         };
         let legacy = legacy_transition_from_unified(&unified);
         self.emit_event(FfiEngineEvent::AudioTransition {
-            transition: unified.into(),
+            transition: self.localized_transition(unified),
         });
         Ok(legacy)
     }
@@ -478,8 +479,31 @@ impl BayaanEngine {
         };
         let legacy = legacy_transition_from_unified(&unified);
         self.emit_event(FfiEngineEvent::AudioTransition {
-            transition: unified.into(),
+            transition: self.localized_transition(unified),
         });
         Ok(legacy)
     }
 }
+
+// @ai-start
+impl BayaanEngine {
+    /// Converts a transition for the apps, with its notices in the app language. Every transition
+    /// that can carry notices goes through here, after the `audio` lock is dropped: this reads
+    /// `locales`.
+    pub(super) fn localized_transition(
+        &self,
+        transition: UnifiedAudioTransition,
+    ) -> FfiUnifiedAudioTransition {
+        let mut transition = FfiUnifiedAudioTransition::from(transition);
+        if !transition.notices.is_empty()
+            && let Ok(locales) = read_lock(&self.locales, "locales")
+        {
+            let skipped_start_verse = transition.mushaf_state.ignored_start_verse_key.is_some();
+            for notice in &mut transition.notices {
+                notice.localize(&locales, skipped_start_verse);
+            }
+        }
+        transition
+    }
+}
+// @ai-end
