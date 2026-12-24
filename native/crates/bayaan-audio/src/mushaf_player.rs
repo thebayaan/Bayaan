@@ -1122,28 +1122,7 @@ impl MushafPlaybackController {
                 && self.current_surah == end.surah
                 && self.current_ayah >= self.resolved_range_end_entry(end.ayah)
             {
-                if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
-                    if self.range_repeat_count != 0 {
-                        self.range_play_count += 1;
-                    }
-                    self.verse_play_count = 1;
-                    if let Some(start) = self.range_start {
-                        if start.surah == self.current_surah {
-                            let start_entry = self.resolved_range_start_entry(start.ayah);
-                            return self.jump_to_ayah_in_current_surah_with_trigger(
-                                start_entry,
-                                Some(position_ms),
-                            );
-                        }
-                        let local = local_lookup(&self.rewayat_id, start.surah);
-                        return self.transition_to_surah_with_timings(
-                            start.surah,
-                            start.ayah,
-                            local,
-                        );
-                    }
-                }
-                return self.stop();
+                return self.loop_or_finish_range(Some(position_ms), &mut local_lookup);
             }
         }
 
@@ -1152,6 +1131,13 @@ impl MushafPlaybackController {
             return Vec::new();
         };
         if found.ayah != self.current_ayah {
+            // An entry of no length has no end to stop at, so playback can step past the range.
+            if let Some(end) = self.range_end
+                && self.current_surah == end.surah
+                && found.ayah > self.resolved_range_end_entry(end.ayah)
+            {
+                return self.loop_or_finish_range(Some(position_ms), &mut local_lookup);
+            }
             let left_verse_unit = found.ayah < loop_start_ayah || found.ayah > loop_end_ayah;
             self.current_ayah = found.ayah;
             if left_verse_unit {
@@ -1203,24 +1189,7 @@ impl MushafPlaybackController {
                 || (self.current_surah == end.surah
                     && self.current_ayah >= self.resolved_range_end_entry(end.ayah));
             if at_or_past_end {
-                if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
-                    if self.range_repeat_count != 0 {
-                        self.range_play_count += 1;
-                    }
-                    if let Some(start) = self.range_start {
-                        if start.surah == self.current_surah {
-                            let start_entry = self.resolved_range_start_entry(start.ayah);
-                            return self.jump_to_ayah_in_current_surah(start_entry);
-                        }
-                        let local = local_lookup(&self.rewayat_id, start.surah);
-                        return self.transition_to_surah_with_timings(
-                            start.surah,
-                            start.ayah,
-                            local,
-                        );
-                    }
-                }
-                return self.stop();
+                return self.loop_or_finish_range(None, &mut local_lookup);
             }
         }
 
@@ -1485,6 +1454,33 @@ impl MushafPlaybackController {
         } else {
             vec![MushafPlayerEffect::StopPlayer]
         }
+    }
+
+    /// Returns to the start of the range for its next pass, or ends playback after the last one.
+    fn loop_or_finish_range<F>(
+        &mut self,
+        trigger_ms: Option<u64>,
+        local_lookup: &mut F,
+    ) -> Vec<MushafPlayerEffect>
+    where
+        F: FnMut(&str, u16) -> Option<SurahTimings>,
+    {
+        if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
+            if self.range_repeat_count != 0 {
+                self.range_play_count += 1;
+            }
+            self.verse_play_count = 1;
+            if let Some(start) = self.range_start {
+                if start.surah == self.current_surah {
+                    let start_entry = self.resolved_range_start_entry(start.ayah);
+                    return self
+                        .jump_to_ayah_in_current_surah_with_trigger(start_entry, trigger_ms);
+                }
+                let local = local_lookup(&self.rewayat_id, start.surah);
+                return self.transition_to_surah_with_timings(start.surah, start.ayah, local);
+            }
+        }
+        self.stop()
     }
 
     fn jump_to_ayah_in_current_surah(&mut self, ayah: u16) -> Vec<MushafPlayerEffect> {
@@ -3156,6 +3152,73 @@ mod tests {
             assert_eq!(snapshot.numbering_mode, TimingNumberingMode::Disabled);
             assert_eq!(snapshot.ignored_start_verse_key.as_deref(), skipped);
         }
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn the_range_ends_when_playback_steps_past_it_over_entries_of_no_length() {
+        // As some recordings have it: everything after 56:27 is timed at 27's end.
+        let mut timings = even_timings(27);
+        let end = u64::from(27u16) * 5_000;
+        timings.extend((28..=96).map(|ayah| MushafAyahTiming {
+            ayah,
+            start_ms: end,
+            end_ms: end,
+        }));
+        for (range_repeat, seeks_back) in [(1, false), (2, true)] {
+            let mut config = session_config(56, Some(((56, 27), (56, 30))), HAFS);
+            config.start_ayah = 27;
+            config.range_repeat = range_repeat;
+            let mut ctrl = MushafPlaybackController::new();
+            ctrl.start(config, Some(timings.clone()));
+            assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Hafs);
+            for _ in 0..3 {
+                ctrl.tick(end - 4_900);
+            }
+            // The tick lands past the end of 27 without having been inside its end margin.
+            let fx = ctrl.tick(end + 40);
+            if seeks_back {
+                assert!(
+                    matches!(
+                        fx.first(),
+                        Some(MushafPlayerEffect::SeekToMs { ayah: 27, .. })
+                    ),
+                    "{fx:?}"
+                );
+                assert_eq!(ctrl.range_play_count(), 2);
+            } else {
+                assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_range_ends_on_entering_an_entry_past_it_after_its_last_entry_of_no_length() {
+        // Verse 3 has no length and verse 4 starts where it does.
+        let timings = entries(&[
+            (1, 0, 5_000),
+            (2, 5_000, 10_000),
+            (3, 10_000, 10_000),
+            (4, 10_000, 15_000),
+            (5, 15_000, 20_000),
+        ]);
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(
+            session_config(113, Some(((113, 1), (113, 3))), HAFS),
+            Some(timings),
+        );
+        ctrl.tick(1_000);
+        let fx = ctrl.tick(5_100);
+        assert!(
+            matches!(
+                fx.first(),
+                Some(MushafPlayerEffect::EmitAyah { ayah: 2, .. })
+            ),
+            "{fx:?}"
+        );
+        let fx = ctrl.tick(10_100);
+        assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
     }
     // @ai-end
 }
