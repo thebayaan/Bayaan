@@ -73,6 +73,12 @@ struct MushafSearchHistoryItem: Codable, Hashable, Sendable {
 
     // MARK: - Reopening
 
+    /// The words of `verseKey` the search that saved this entry matched.
+    func flashWords(of verseKey: VerseKey) -> [UInt16] {
+        guard let flash, flash.verseKey == verseKey.keyString else { return [] }
+        return flash.positions.compactMap { UInt16(exactly: $0) }
+    }
+
     enum Destination: Equatable {
         /// The Hafs verse to open and flash.
         case verse(VerseKey)

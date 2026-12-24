@@ -23,7 +23,7 @@ use bayaan_mushaf::{
     patch_qcf_font_bytes, word_contains_allah_name,
 };
 
-use crate::audio_types::FfiTimingNumberingMode;
+use crate::audio_types::{FfiAudioUnitTarget, FfiTimingNumberingMode, audio_unit_range};
 use crate::types::{FfiAllahNameSpan, FfiTajweedSpan, convert_tajweed_spans};
 
 // ============================================================================
@@ -424,10 +424,24 @@ pub struct FfiMushafPlaybackRequest {
     pub mushaf_rewayah: Option<RewayahId>,
     #[uniffi(default = None)]
     pub reciter_id: Option<String>,
+    /// The verse unit to start at. It only applies when `surah` and `start_ayah` equal the
+    /// unit's `surah` and `hafs_first_ayah`.
+    #[uniffi(default = None)]
+    pub start_unit: Option<FfiAudioUnitTarget>,
+    /// First verse of a range given as verse units. With `range_end_unit`, the units replace
+    /// `range_start_*` / `range_end_*` with their Hafs verses; one unit alone is ignored. The
+    /// same unit at both ends repeats that verse alone.
+    #[uniffi(default = None)]
+    pub range_start_unit: Option<FfiAudioUnitTarget>,
+    /// Last verse of the unit range.
+    #[uniffi(default = None)]
+    pub range_end_unit: Option<FfiAudioUnitTarget>,
 }
 
-impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
-    fn from(r: FfiMushafPlaybackRequest) -> Self {
+impl TryFrom<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
+    type Error = BayaanError;
+
+    fn try_from(r: FfiMushafPlaybackRequest) -> Result<Self, BayaanError> {
         let range_start = match (r.range_start_surah, r.range_start_ayah) {
             (Some(s), Some(a)) => Some(MushafVerseEndpoint { surah: s, ayah: a }),
             _ => None,
@@ -436,7 +450,7 @@ impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
             (Some(s), Some(a)) => Some(MushafVerseEndpoint { surah: s, ayah: a }),
             _ => None,
         };
-        Self {
+        Ok(Self {
             rewayat_id: r.rewayat_id,
             reciter_id: r.reciter_id,
             reciter_name: r.reciter_name,
@@ -450,7 +464,9 @@ impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
             rate: r.rate,
             reciter_rewayah_name: r.reciter_rewayah_name,
             mushaf_rewayah: r.mushaf_rewayah.unwrap_or(RewayahId::Hafs),
-        }
+            start_unit: r.start_unit.map(TryInto::try_into).transpose()?,
+            range_units: audio_unit_range(r.range_start_unit, r.range_end_unit)?,
+        })
     }
 }
 

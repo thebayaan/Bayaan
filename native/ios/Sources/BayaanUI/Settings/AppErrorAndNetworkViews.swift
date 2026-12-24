@@ -18,6 +18,7 @@ public struct AppErrorScreen: View {
     public let retryLabel: String
     public let onRetry: (() -> Void)?
     public let continueLabel: String
+    public let continueHint: String
     /// Opens the app anyway, for a failed React Native import that keeps failing.
     public let onContinue: (() -> Void)?
 
@@ -39,10 +40,15 @@ public struct AppErrorScreen: View {
         }, key: "common:actions.tryAgain", fallback: isArabic ? "حاول مجددًا" : "Try again")
         self.onRetry = onRetry
         self.continueLabel = Self.safeText({
-            engine?.translateLocalized("common:app.continueWithoutOldData", localizeDigits: true) ?? ""
-        }, key: "common:app.continueWithoutOldData", fallback: isArabic
-            ? "المتابعة دون البيانات السابقة"
-            : "Continue without your previous data")
+            engine?.translateLocalized("native:upgrade.continueWithoutOldData", localizeDigits: true) ?? ""
+        }, key: "native:upgrade.continueWithoutOldData", fallback: isArabic
+            ? "فتح بيان دون البيانات السابقة"
+            : "Open Bayaan without the old data")
+        self.continueHint = Self.safeText({
+            engine?.translateLocalized("native:upgrade.continueHint", localizeDigits: true) ?? ""
+        }, key: "native:upgrade.continueHint", fallback: isArabic
+            ? "تبقى بياناتك السابقة على هذا الهاتف، ويمكنك استيرادها لاحقًا من الإعدادات > نقل البيانات."
+            : "Your old data stays on this phone. You can import it later in Settings > Data Migration.")
         self.onContinue = onContinue
     }
 
@@ -128,6 +134,11 @@ public struct AppErrorScreen: View {
                 .buttonStyle(.plain)
                 .padding(.top, 8)
                 .accessibilityIdentifier("app-error-screen-continue")
+
+                Text(continueHint)
+                    .font(.footnote)
+                    .foregroundStyle(secondaryColor)
+                    .multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 32)
@@ -253,6 +264,18 @@ public final class AppErrorBoundaryState {
                 )
             }
         }
+    }
+
+    /// Surfaces a failed import of the React Native data. It can always be tried again.
+    public func captureUpgradeFailure(message: String) {
+        isBootstrapFailure = true
+        activeErrorMessage = message
+    }
+
+    /// Closes the error screen because the app opens anyway.
+    public func clearFailure() {
+        isBootstrapFailure = false
+        activeErrorMessage = nil
     }
 
     public func consumeRetry(resetAction: () -> Void) {

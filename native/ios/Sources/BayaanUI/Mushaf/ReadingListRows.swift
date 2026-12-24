@@ -22,8 +22,13 @@ struct ReadingListPageContent: Equatable, Sendable {
     let rows: [VerseByVerseRowItem]
     /// Verses of the page's shaded themes; empty unless themes are shown.
     let shadedThemeVerses: Set<VerseKey>
+    /// Hafs verses whose translations each row shows, by row key: a divided verse is translated once.
+    var translationKeys: [String: [VerseKey]] = [:]
+    /// The mushaf's own text of the word-by-word words, which their grids draw: row key, then Hafs
+    /// verse, then word position.
+    var wordMushafTexts: [String: [VerseKey: [UInt16: String]]] = [:]
     /// Tajweed colours of the word-by-word words: row key, then word position. Their ranges count the
-    /// characters of `WbwWord.textUthmani`, which is spelled differently from the row's verse text.
+    /// characters of the word as drawn: its mushaf text, else `WbwWord.textUthmani`.
     var wordTajweedSpans: [String: [UInt16: [LineTajweedSpanModel]]] = [:]
     /// Rows whose word-by-word words are only a part of a Hafs verse.
     var cutWordRows: Set<String> = []
@@ -38,7 +43,8 @@ enum ReadingListRowBuilder {
         key: ReadingListContentKey,
         dataSource: any MushafStudyDataSource,
         canceller: MushafOperationCanceller,
-        pageLayout: (UInt16) -> PageLayout? = { _ in nil }
+        pageLayout: (UInt16) -> PageLayout? = { _ in nil },
+        verseUnits: (UInt16) -> [VerseUnitModel] = { _ in [] }
     ) -> ReadingListPageContent? {
         if canceller.isCancelled { return nil }
         let ranged = dataSource.getVerseByVersePageRange(
@@ -63,7 +69,18 @@ enum ReadingListRowBuilder {
         rows.reserveCapacity(projection.verses.count)
         var wordTajweedSpans: [String: [UInt16: [LineTajweedSpanModel]]] = [:]
         var cutWordRows: Set<String> = []
+        var translationKeys: [String: [VerseKey]] = [:]
+        var wordMushafTexts: [String: [VerseKey: [UInt16: String]]] = [:]
         var startedSurahs: Set<UInt16> = []
+        var unitsBySurah: [UInt16: [VerseUnitModel]] = [:]
+        // Hafs verses are never divided.
+        func units(of surah: UInt16) -> [VerseUnitModel] {
+            guard key.rewayah != .hafs else { return [] }
+            if let read = unitsBySurah[surah] { return read }
+            let read = verseUnits(surah)
+            unitsBySurah[surah] = read
+            return read
+        }
         for verse in projection.verses {
             if canceller.isCancelled { return nil }
             let surah = verse.verseKey.surah
@@ -72,6 +89,10 @@ enum ReadingListRowBuilder {
 
             if verse.isUnnumberedBasmala {
                 let basmala = VerseKey(surah: 1, ayah: 1)
+                let parts = RowTranslationParts(unitKey: nil, hafsKeys: [basmala], units: units(of: 1))
+                translationKeys[verse.rowKey] = parts.ownedKeys
+                let basmalaWords = dataSource.getWbwWords(verseKey: basmala, language: key.language)
+                wordMushafTexts[verse.rowKey] = mushafTexts(of: basmalaWords, dataSource: dataSource)
                 rows.append(
                     VerseByVerseRowItem(
                         rowKey: verse.rowKey,
@@ -80,8 +101,10 @@ enum ReadingListRowBuilder {
                         arabicText: verse.arabicText,
                         allahNameSpans: verse.allahNameSpans,
                         readingWords: verse.readingWords.filter { !$0.isAyahEnd },
-                        translations: [],
-                        wbwWords: dataSource.getWbwWords(verseKey: basmala, language: key.language),
+                        translations: translations(
+                            of: parts.ownedKeys, key: key, read: dataSource.getParallelTranslations
+                        ),
+                        wbwWords: basmalaWords,
                         isSurahStart: isSurahStart,
                         showBismillah: false,
                         isUnnumberedBasmala: true
@@ -102,8 +125,14 @@ enum ReadingListRowBuilder {
             // A rewayah's verse can be a part of a Hafs verse. A Hafs row always shows its whole verse.
             let wbwWords = key.rewayah == .hafs ? hafsWords : words(hafsWords, ofSlots: verse.readingWords)
             if wbwWords.count < hafsWords.count { cutWordRows.insert(verse.rowKey) }
-            let wordSpans = tajweedSpans(of: wbwWords, key: key, read: dataSource.getWordTajweedSpans)
+            let drawnTexts = mushafTexts(of: wbwWords, dataSource: dataSource)
+            wordMushafTexts[verse.rowKey] = drawnTexts
+            let wordSpans = tajweedSpans(
+                of: wbwWords, key: key, mushafTexts: drawnTexts, read: dataSource.getWordTajweedSpans
+            )
             if !wordSpans.isEmpty { wordTajweedSpans[verse.rowKey] = wordSpans }
+            let parts = RowTranslationParts(unitKey: verse.unitKey, hafsKeys: hafsKeys, units: units(of: surah))
+            translationKeys[verse.rowKey] = parts.ownedKeys
             rows.append(
                 VerseByVerseRowItem(
                     rowKey: verse.rowKey,
@@ -117,11 +146,14 @@ enum ReadingListRowBuilder {
                     allahNameSpans: verse.allahNameSpans,
                     readingWords: verse.readingWords.filter { !$0.isAyahEnd },
                     basmalaText: basmalaText,
-                    translations: translations(of: hafsKeys, key: key, read: dataSource.getParallelTranslations),
+                    translations: translations(
+                        of: parts.ownedKeys, key: key, read: dataSource.getParallelTranslations
+                    ),
                     wbwWords: wbwWords,
                     transliteration: transliteration(of: hafsKeys, anchor: anchor, key: key, dataSource: dataSource),
                     isSurahStart: isSurahStart,
-                    showBismillah: showBismillah
+                    showBismillah: showBismillah,
+                    sharedTranslations: parts.sharedVerses
                 )
             )
         }
@@ -145,6 +177,8 @@ enum ReadingListRowBuilder {
         return ReadingListPageContent(
             rows: rows,
             shadedThemeVerses: shaded,
+            translationKeys: translationKeys,
+            wordMushafTexts: wordMushafTexts,
             wordTajweedSpans: wordTajweedSpans,
             cutWordRows: cutWordRows,
             rewayahMarks: rewayahMarks
@@ -182,16 +216,32 @@ enum ReadingListRowBuilder {
         return words.filter { ranges[$0.verseKey]?.contains($0.position) ?? true }
     }
 
+    /// The mushaf's own text of `words`, which their grids draw in the mushaf face (RN
+    /// `UnitRowWordByWord`), by Hafs verse and word position.
+    static func mushafTexts(
+        of words: [WbwWord],
+        dataSource: any MushafStudyDataSource
+    ) -> [VerseKey: [UInt16: String]] {
+        var texts: [VerseKey: [UInt16: String]] = [:]
+        for grid in ReadingListWordGrid.grids(of: words) {
+            let verseTexts = MushafWordText.texts(of: grid.words, source: dataSource)
+            if !verseTexts.isEmpty { texts[grid.verseKey] = verseTexts }
+        }
+        return texts
+    }
+
     /// The colours belong to the drawn text. Only Hafs has tajweed colours.
     static func tajweedSpans(
         of words: [WbwWord],
         key: ReadingListContentKey,
+        mushafTexts: [VerseKey: [UInt16: String]] = [:],
         read: (_ verseKey: VerseKey, _ position: UInt16, _ text: String, _ isDark: Bool) -> [LineTajweedSpanModel]
     ) -> [UInt16: [LineTajweedSpanModel]] {
         guard key.tajweedEnabled, key.rewayah == .hafs else { return [:] }
         var spans: [UInt16: [LineTajweedSpanModel]] = [:]
         for word in words {
-            let wordSpans = read(word.verseKey, word.position, word.textUthmani, key.isDark)
+            let drawn = mushafTexts[word.verseKey]?[word.position] ?? word.textUthmani
+            let wordSpans = read(word.verseKey, word.position, drawn, key.isDark)
             if !wordSpans.isEmpty { spans[word.position] = wordSpans }
         }
         return spans
@@ -224,7 +274,7 @@ enum ReadingListRowBuilder {
     ) -> String {
         guard key.showTransliteration else { return "" }
         let parts: [String] = sourceVerses(hafsKeys, anchor: anchor).map {
-            dataSource.getVerseTransliteration(verseKey: $0).trimmingCharacters(in: .whitespacesAndNewlines)
+            dataSource.getVerseTransliterationMarkup(verseKey: $0).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " ")
     }

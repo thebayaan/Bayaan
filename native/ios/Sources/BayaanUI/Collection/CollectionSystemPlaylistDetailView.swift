@@ -23,6 +23,8 @@ public struct CollectionSystemPlaylistDetailView: View {
     @State private var selectedReciter: CatalogReciter?
     @State private var selectedRewayah: CatalogRewayatStream?
     @State private var showReciterSwitcher: Bool = false
+    /// Offers another featured reciter each time the playlist is opened (`data/featuredReciters.ts`).
+    @State private var reciterSeed = Int64(Date().timeIntervalSince1970 * 1000)
 
     public init(
         meta: SystemPlaylistLocalizedMetaModel,
@@ -190,7 +192,7 @@ public struct CollectionSystemPlaylistDetailView: View {
         #endif
         .onAppear {
             if selectedReciter == nil {
-                if let resolved = try? engine.resolveReciterForSystemPlaylist(playlistId: meta.id) {
+                if let resolved = try? engine.resolveReciterForSystemPlaylist(playlistId: meta.id, seed: reciterSeed) {
                     selectedReciter = resolved.reciter
                     selectedRewayah = resolved.rewayah
                 }

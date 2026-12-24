@@ -49,3 +49,23 @@ struct MushafQuranResults: Equatable {
         nextPageCount = min(pageSize, hits.count - visibleHits.count)
     }
 }
+
+/// What stands in the search when the Quran text has no rows to show
+/// (`quranResultRows`, `MushafSearchView.tsx` `listData`).
+enum MushafQuranStatus: Equatable {
+    /// Rows are on screen (the last ones stay while the next search runs), or there is nothing to say.
+    case idle
+    case searching
+    case failed
+
+    /// - Parameter answered: the search of the query on screen has ended.
+    init(hasRows: Bool, isQuranQuery: Bool, answered: Bool, failed: Bool) {
+        if hasRows || !isQuranQuery {
+            self = .idle
+        } else if !answered {
+            self = .searching
+        } else {
+            self = failed ? .failed : .idle
+        }
+    }
+}

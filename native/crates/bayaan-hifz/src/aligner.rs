@@ -133,6 +133,14 @@ impl Default for AlignerConfig {
 }
 
 const START_PENALTY: f32 = 0.15;
+/// Alignment costs closer than this are equal (`f32` rounding).
+const TIE_COST: f32 = 1e-3;
+/// Similarity at/above which spoken tokens count as the opening of a resync target word.
+const OPENING_SIMILARITY: f32 = 0.6;
+/// Similarity at/above which extra spoken tokens count as a repeat of the words around them.
+const REPEAT_SIMILARITY: f32 = 0.7;
+/// Most words back a repeat inside the running alignment is looked for.
+const REPEAT_WORDS: usize = 4;
 const OP_DIAG: u8 = 0;
 const OP_INS: u8 = 1;
 const OP_DEL: u8 = 2;
@@ -213,7 +221,9 @@ struct DpResult {
 }
 
 impl Dp {
-    fn run(&mut self, h: &[u8], r: &[u8], start_pen: f32) -> DpResult {
+    /// Aligns all of `h` to a span of `r`. `near_end` breaks ties between equally cheap spans
+    /// (repeated phrases) in favour of the one ending closest to it; otherwise the first wins.
+    fn run(&mut self, h: &[u8], r: &[u8], start_pen: f32, near_end: Option<usize>) -> DpResult {
         let (m, w) = (h.len(), r.len());
         let width = w + 1;
         self.prev.clear();
@@ -250,6 +260,13 @@ impl Dp {
             if c < cost {
                 cost = c;
                 end = j;
+            }
+        }
+        if let Some(near) = near_end {
+            for (j, &c) in self.prev.iter().enumerate() {
+                if c <= cost + TIE_COST && j.abs_diff(near) < end.abs_diff(near) {
+                    end = j;
+                }
             }
         }
         // Traceback.
@@ -339,6 +356,8 @@ pub struct Aligner {
     last_end_frame: u32,
     /// Words whose tentative status was published but are not settled.
     tentative_to: usize,
+    /// Set by [`Self::close_before`]: no word from this index on is judged.
+    closing: Option<usize>,
     /// Latest DP average edit cost per pending hypothesis token (`0.0` = exact, `> 0.55` = poor).
     last_avg_cost: f32,
     /// Latest fraction of pending hypothesis tokens aligned as `Exact` or `Close` (`0..=1`).
@@ -379,6 +398,7 @@ impl Aligner {
             mistakes: Vec::new(),
             last_end_frame: 0,
             tentative_to: 0,
+            closing: None,
             last_avg_cost: 0.0,
             last_exact_fraction: 1.0,
         }
@@ -564,6 +584,25 @@ impl Aligner {
         if !self.hyp.is_empty() {
             self.align(out, true);
         }
+    }
+
+    /// The reader left this passage with what they said from `frame` on (a basmala): settles
+    /// what came before, within the surah they were in, without looking for another place.
+    pub(crate) fn close_before(&mut self, frame: u32, out: &mut Vec<AlignEvent>) {
+        self.hyp.retain(|h| h.start < frame);
+        let surah_of = |w: usize| {
+            self.reference
+                .word_ref(self.first_global + w as u32)
+                .map(|r| r.surah)
+        };
+        // Sounds after a surah's last word ("amin") are no mistake on the next surah.
+        let surah = surah_of(self.settled.saturating_sub(1));
+        let end = (self.settled..self.status.len())
+            .find(|&w| surah_of(w) != surah)
+            .unwrap_or(self.status.len());
+        self.closing = Some(end);
+        self.on_pause(out);
+        self.closing = None;
     }
 
     /// End of session: settle everything that was recited.
@@ -793,7 +832,7 @@ impl Aligner {
 
     /// Core: align the pending hypothesis and publish changes.
     fn align(&mut self, out: &mut Vec<AlignEvent>, settle_all: bool) {
-        let n = self.status.len();
+        let n = self.closing.unwrap_or(self.status.len());
         if n == 0 || self.settled >= n {
             self.hyp.clear();
             return;
@@ -813,7 +852,7 @@ impl Aligner {
 
         // Poor local alignment (or a long unconsumed tail) → try a restart / far-jump resync
         // before judging any word. A failed attempt clobbers the DP workspace: recompute.
-        if m >= self.cfg.resync_tokens {
+        if m >= self.cfg.resync_tokens && self.closing.is_none() {
             let attempted = if avg_cost > 0.48 || m >= 24 {
                 if self.try_resync(avg_cost, out) {
                     return;
@@ -1045,7 +1084,8 @@ impl Aligner {
         let end = (base + m * 2 + self.cfg.lookahead).min(self.ref_tokens.len());
         self.window.clear();
         self.window.extend_from_slice(&self.ref_tokens[base..end]);
-        self.dp.run(&self.hyp_ids, &self.window, START_PENALTY)
+        self.dp
+            .run(&self.hyp_ids, &self.window, START_PENALTY, None)
     }
 
     fn word_range(&self, w: usize, base: usize, res: &DpResult) -> (usize, usize) {
@@ -1326,7 +1366,8 @@ impl Aligner {
                     .held
                     .iter()
                     .any(|&(i, k)| i as usize == w && k != MistakeKind::Added);
-            if !prev_was_bad && (w < self.settled || w < self.status.len()) {
+            let is_repeat = self.repeats_nearby_words(start_i, run_len, w);
+            if !prev_was_bad && !is_repeat && (w < self.settled || w < self.status.len()) {
                 let idx = w as u32;
                 let kind = MistakeKind::Added;
                 let s = self
@@ -1375,6 +1416,26 @@ impl Aligner {
         }
     }
 
+    /// True when the extra tokens `hyp[start..start + len]` spoken before word `w` say again the
+    /// words leading up to the gap, or are a first attempt at `w` itself. The alignment may split
+    /// a repeated block anywhere, so the run is compared with every rotation of those words.
+    fn repeats_nearby_words(&self, start: usize, len: usize, w: usize) -> bool {
+        let run = &self.hyp_ids[start..start + len];
+        let mut rotated = Vec::new();
+        (w..=(w + 1).min(self.status.len())).any(|end| {
+            let to = self.word_off[end] as usize;
+            (end.saturating_sub(REPEAT_WORDS)..end).any(|first| {
+                let said = &self.ref_tokens[self.word_off[first] as usize..to];
+                (0..said.len()).any(|k| {
+                    rotated.clear();
+                    rotated.extend_from_slice(&said[k..]);
+                    rotated.extend_from_slice(&said[..k]);
+                    similarity(run, &rotated) >= REPEAT_SIMILARITY
+                })
+            })
+        })
+    }
+
     /// Maps a resync alignment start position `abs_start` to its passage word index, snapping
     /// forward to `w + 1` when `abs_start` merely grazed the trailing `<= 2` phonemes of word `w`
     /// (preventing a cross-ayah/cross-surah jump from falsely marking the preceding word `Wrong`).
@@ -1392,6 +1453,54 @@ impl Aligner {
         w
     }
 
+    /// Resolves a tail alignment starting at `abs_start` (the tail is `hyp[from..]`, just aligned
+    /// to the window at `lo`) to the word the reader resumed from and the first token to keep.
+    /// The tail has a fixed length, so it often begins inside that word: the word's opening is
+    /// then looked for in the tokens before it. A word already settled of which too little is
+    /// left to judge keeps its status, and following resumes at the next one.
+    fn resync_landing(&self, abs_start: usize, lo: usize, from: usize) -> (usize, usize) {
+        let w = self.word_of(abs_start);
+        let (word_start, word_end) = (self.word_off[w] as usize, self.word_off[w + 1] as usize);
+        let opening = &self.ref_tokens[word_start..abs_start];
+        if opening.is_empty() {
+            return (w, from);
+        }
+        let lead = |boundary: usize| {
+            self.dp
+                .hyp_pos
+                .iter()
+                .take_while(|&&p| p == u32::MAX || lo + (p as usize) < boundary)
+                .count()
+        };
+        let anchor = from + lead(abs_start);
+        // `(similarity, first token)` of the best match for the opening.
+        let mut found: Option<(f32, usize)> = None;
+        for len in opening.len().saturating_sub(2).max(1)..=(opening.len() + 2).min(anchor) {
+            let spoken: Vec<u8> = self.hyp[anchor - len..anchor]
+                .iter()
+                .map(|h| h.id)
+                .collect();
+            let score = similarity(&spoken, opening);
+            if score >= OPENING_SIMILARITY && found.is_none_or(|(best, _)| score > best) {
+                found = Some((score, anchor - len));
+            }
+        }
+        if w < self.settled {
+            let tail: f32 = (abs_start..word_end)
+                .filter_map(|p| self.dp.marks.get(p - lo))
+                .map(|mk| mk.weight())
+                .sum();
+            let heard = tail + found.map_or(0.0, |(score, _)| score * opening.len() as f32);
+            if heard < self.cfg.reveal_fraction * (word_end - word_start) as f32 {
+                return (w + 1, from + lead(word_end));
+            }
+        }
+        match found {
+            Some((_, start)) => (w, start.min(from)),
+            None => (self.snap_resync_target(abs_start), from),
+        }
+    }
+
     /// Tries to explain the pending tail by an earlier position (the reader restarted).
     fn try_restart(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         if self.settled == 0 {
@@ -1401,17 +1510,29 @@ impl Aligner {
         let from = self.hyp.len() - tail;
         let back_word = self.settled.saturating_sub(48);
         let lo = self.word_off[back_word] as usize;
-        let hi = (self.word_off[self.settled] as usize + 8).min(self.ref_tokens.len());
+        // The words just ahead are searched too: after an omission the tail may fit there as well
+        // as at an earlier copy of the same phrase, and that is not a restart.
+        let here = self.word_off[self.settled] as usize;
+        let hi = (here + tail * 2 + self.cfg.lookahead).min(self.ref_tokens.len());
         self.hyp_ids.clear();
         self.hyp_ids.extend(self.hyp[from..].iter().map(|h| h.id));
         self.window.clear();
         self.window.extend_from_slice(&self.ref_tokens[lo..hi]);
-        let res = self.dp.run(&self.hyp_ids, &self.window, 0.0);
+        let near_end = here - lo + self.hyp.len();
+        let res = self
+            .dp
+            .run(&self.hyp_ids, &self.window, 0.0, Some(near_end));
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let target = self.snap_resync_target(lo + res.start);
-            self.restart_at(target, from, out);
+            let (target, keep_from) = self.resync_landing(lo + res.start, lo, from);
+            // A re-reading starts before the settled boundary; a match that only reaches ahead
+            // of it is left to the running alignment.
+            let ahead = target == self.settled && lo + res.end > here + 8;
+            if target > self.settled || ahead {
+                return false;
+            }
+            self.restart_at(target, keep_from, out);
             return true;
         }
         false
@@ -1448,14 +1569,18 @@ impl Aligner {
         self.hyp_ids.clear();
         self.hyp_ids.extend(self.hyp[from..].iter().map(|h| h.id));
         let lo = self.word_off[self.settled.saturating_sub(80)] as usize;
+        let here = self.word_off[self.settled] as usize;
         let hi = (lo + 1500).min(self.ref_tokens.len());
         self.window.clear();
         self.window.extend_from_slice(&self.ref_tokens[lo..hi]);
-        let res = self.dp.run(&self.hyp_ids, &self.window, 0.0);
+        let near_end = here - lo + self.hyp.len();
+        let res = self
+            .dp
+            .run(&self.hyp_ids, &self.window, 0.0, Some(near_end));
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let target = self.snap_resync_target(lo + res.start);
+            let (target, from) = self.resync_landing(lo + res.start, lo, from);
             if target < self.settled {
                 self.restart_at(target, from, out);
                 return true;
@@ -1905,4 +2030,175 @@ mod tests {
             }
         }
     }
+
+    // @ai-start
+    fn passage(r: &Arc<ReferenceIndex>, from: (u16, u16), to: (u16, u16)) -> (Aligner, u32) {
+        let (s, e) = r.passage_range(from, to).expect("range");
+        (
+            Aligner::new(Arc::clone(r), s, e, AlignerConfig::default()),
+            s,
+        )
+    }
+
+    /// Feeds each take in turn, pausing between them when `pause`, then finishes.
+    fn recite(a: &mut Aligner, takes: &[Vec<u8>], pause: bool) -> Vec<AlignEvent> {
+        let mut out = Vec::new();
+        for (n, ids) in takes.iter().enumerate() {
+            if pause && n > 0 {
+                a.on_pause(&mut out);
+            }
+            feed(a, ids, n as u32 * 1000, &mut out);
+        }
+        a.finish(&mut out);
+        out
+    }
+
+    fn marked(a: &Aligner) -> Vec<(u32, MistakeKind)> {
+        a.mistakes()
+            .iter()
+            .filter(|m| !m.resolved)
+            .map(|m| (m.index, m.kind))
+            .collect()
+    }
+
+    fn restarts(out: &[AlignEvent]) -> Vec<u32> {
+        out.iter()
+            .filter_map(|e| match e {
+                AlignEvent::Restart { index } => Some(*index),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn all_revealed(a: &Aligner) -> bool {
+        statuses(a).iter().all(|s| *s == WordStatus::Revealed)
+    }
+
+    #[test]
+    fn rereading_the_last_words_after_a_pause_marks_nothing() {
+        let r = reference();
+        for (to, cut, resume) in [((1, 7), 4, 2), ((2, 5), 10, 8)] {
+            let from = (to.0, 1);
+            let (mut a, s) = passage(&r, from, to);
+            let end = s + a.word_count() as u32;
+            let takes = [speak(&r, s, s + cut), speak(&r, s + resume, end)];
+            recite(&mut a, &takes, true);
+            assert!(marked(&a).is_empty(), "{to:?}: {:?}", marked(&a));
+            assert!(all_revealed(&a), "{to:?}: {:?}", statuses(&a));
+        }
+    }
+
+    #[test]
+    fn a_resumed_word_with_its_opening_gone_is_not_judged_again() {
+        let r = reference();
+        let mut a = fatiha(&r, AlignerConfig::default());
+        recite(&mut a, &[speak(&r, 0, 9), speak(&r, 5, 29)], false);
+        assert!(marked(&a).is_empty(), "{:?}", marked(&a));
+        assert!(all_revealed(&a), "{:?}", statuses(&a));
+    }
+
+    /// A passage in which 1:2 recurs after every other ayah, as a refrain does.
+    fn refrain() -> Arc<ReferenceIndex> {
+        let doc: serde_json::Value = serde_json::from_slice(MINI).expect("json");
+        let order = [
+            (112, 1),
+            (1, 2),
+            (112, 3),
+            (1, 2),
+            (114, 5),
+            (1, 2),
+            (114, 6),
+        ];
+        let ayahs: Vec<serde_json::Value> = order
+            .iter()
+            .zip(1..)
+            .map(|(&(s, a), n)| {
+                let mut ayah = doc["ayahs"]
+                    .as_array()
+                    .expect("ayahs")
+                    .iter()
+                    .find(|x| x["s"] == s && x["a"] == a)
+                    .expect("ayah")
+                    .clone();
+                ayah["s"] = 1.into();
+                ayah["a"] = n.into();
+                ayah
+            })
+            .collect();
+        // The loader streams the file and needs the inventory ahead of the ayahs.
+        let json = format!(
+            r#"{{"inventory":{},"ayahs":{}}}"#,
+            doc["inventory"],
+            serde_json::Value::from(ayahs)
+        );
+        Arc::new(ReferenceIndex::from_json_bytes(json.as_bytes()).expect("refrain"))
+    }
+
+    #[test]
+    fn repeating_a_refrain_restarts_at_its_nearest_copy() {
+        let r = refrain();
+        let (mut a, _) = passage(&r, (1, 1), (1, 7));
+        // The second copy (words 12..16) is read, repeated after a breath, and passed.
+        let out = recite(&mut a, &[speak(&r, 0, 16), speak(&r, 12, 28)], true);
+        assert!(
+            restarts(&out).iter().all(|&i| i >= 12),
+            "{:?}",
+            restarts(&out)
+        );
+        assert!(!restarts(&out).is_empty());
+        assert!(marked(&a).is_empty(), "{:?}", marked(&a));
+        assert!(all_revealed(&a), "{:?}", statuses(&a));
+    }
+
+    #[test]
+    fn an_omission_before_an_earlier_phrase_is_not_a_restart() {
+        let r = reference();
+        // 1:2 without its last word, then 1:3, whose two words 1:1 also ends with.
+        let mut ids = speak(&r, 0, 7);
+        ids.extend(speak(&r, 8, 29));
+        for chunk in [4, 5, 11] {
+            let mut a = fatiha(&r, AlignerConfig::default());
+            let mut out = Vec::new();
+            for (n, c) in (0..).zip(ids.chunks(chunk)) {
+                a.push_tokens(&tokens_from(c, n * chunk as u32 * 2), &mut out);
+            }
+            a.finish(&mut out);
+            assert!(restarts(&out).is_empty(), "{chunk}: {:?}", restarts(&out));
+            // The word before the gap can lose its last sounds to the alignment.
+            let indexes: Vec<u32> = marked(&a).iter().map(|m| m.0).collect();
+            assert!(
+                indexes == [7] || indexes == [6, 7],
+                "{chunk}: {:?}",
+                marked(&a)
+            );
+        }
+    }
+
+    #[test]
+    fn repeating_the_words_just_read_is_not_an_added_word() {
+        let r = reference();
+        // The second case splits the repeated word across the two readings.
+        for (to, cut) in [((1, 7), 6), ((2, 5), 16)] {
+            let (mut a, s) = passage(&r, (to.0, 1), to);
+            let end = s + a.word_count() as u32;
+            let mut ids = speak(&r, s, s + cut);
+            ids.extend(speak(&r, s + cut - 1, end));
+            recite(&mut a, &[ids], false);
+            assert!(marked(&a).is_empty(), "{to:?}: {:?}", marked(&a));
+        }
+    }
+
+    #[test]
+    fn a_foreign_word_before_the_expected_one_is_added_not_a_restart() {
+        let r = reference();
+        let mut a = fatiha(&r, AlignerConfig::default());
+        let foreign = r.ayah_word_range(2, 2).expect("2:2").0 + 6;
+        let mut ids = speak(&r, 0, 1);
+        ids.extend(speak(&r, foreign, foreign + 1));
+        ids.extend(speak(&r, 1, 29));
+        let out = recite(&mut a, &[ids], false);
+        assert!(restarts(&out).is_empty(), "{:?}", restarts(&out));
+        assert_eq!(marked(&a), [(1, MistakeKind::Added)]);
+    }
+    // @ai-end
 }

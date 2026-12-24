@@ -950,4 +950,24 @@ final class StudyViewsRegressionTests: XCTestCase {
         XCTAssertEqual(TafseerParagraphRuns.of(spans), spans)
         XCTAssertEqual(TafseerParagraphRuns.of("a b"), [TafseerInlineSpanModel(kind: .text, text: "a b")])
     }
+
+    // MARK: - Root search chips
+
+    func testRootChipsCountWordsNotAyahs() {
+        let root = QuranRootModel(id: 1, root: "r", words: 339, ayahs: 313)
+        let lemmas = [
+            QuranRootLemmaModel(id: 1, rootId: 1, lemma: "a", words: 170, ayahs: 160, postings: ""),
+            QuranRootLemmaModel(id: 2, rootId: 1, lemma: nil, words: 3, ayahs: 2, postings: ""),
+        ]
+        XCTAssertEqual(RootLemmaChipText.allForms("All", root: root, lemmas: lemmas, language: .en), "All (339)")
+        XCTAssertEqual(RootLemmaChipText.allForms("All", root: nil, lemmas: lemmas, language: .en), "All (173)")
+        func chip(_ lemma: String?, _ words: UInt32, _ language: LanguageCode) -> String {
+            RootLemmaChipText.lemma(lemma, otherForms: "Other", words: words, language: language)
+        }
+        XCTAssertEqual(chip("a", 170, .en), "a (170)")
+        // The words without a lemma have a chip of their own.
+        XCTAssertEqual(chip(nil, 3, .en), "Other (3)")
+        // A form's homonym number is written in the app's digits, as its count is.
+        XCTAssertEqual(chip("a2", 12, .ar), "a\u{0662} (\u{0661}\u{0662})")
+    }
 }

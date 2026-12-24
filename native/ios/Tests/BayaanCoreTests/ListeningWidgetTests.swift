@@ -29,6 +29,7 @@ private final class WidgetLaneAudioBackend: LockScreenContextAwareAudioBackend {
 private final class AdhkarActivityDriverDouble: BayaanLiveActivityDriver {
     /// Calls with the position they show, in order.
     var calls: [String] = []
+    var lastTotal: UInt32?
     var dismissAt: Date?
     var startResult: BayaanLiveActivityStartResult = .started
     /// `false` after the user swiped the activity away.
@@ -41,6 +42,7 @@ private final class AdhkarActivityDriverDouble: BayaanLiveActivityDriver {
         staleDate _: Date
     ) async -> BayaanLiveActivityStartResult {
         calls.append("start \(payload.position)")
+        lastTotal = payload.total
         isOnScreen = startResult == .started
         return startResult
     }
@@ -50,6 +52,7 @@ private final class AdhkarActivityDriverDouble: BayaanLiveActivityDriver {
         staleDate _: Date
     ) async -> Bool {
         calls.append("update \(payload.position)")
+        lastTotal = payload.total
         return isOnScreen
     }
 
@@ -160,6 +163,26 @@ final class ListeningWidgetTests: XCTestCase {
         }
     }
 
+    /// With the bundled adhkar.
+    @MainActor
+    private func makeAdhkarFixture() throws -> Fixture {
+        var repoRoot = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 {
+            repoRoot.deleteLastPathComponent()
+        }
+        let adhkarJson = try String(
+            contentsOf: repoRoot.appendingPathComponent("data/adhkar.json"),
+            encoding: .utf8
+        )
+        return try makeFixture { userDb in
+            var config = BayaanFFI.defaultEngineConfig()
+            config.userDbPath = userDb.path
+            let engine = try UniFfiBayaanEngine(config: config)
+            _ = try engine.loadAdhkarJson(adhkarJson)
+            return engine
+        }
+    }
+
     // MARK: - Reciter and rewayah of a command
 
     @MainActor
@@ -173,12 +196,27 @@ final class ListeningWidgetTests: XCTestCase {
         fixture.bridge.execute(command: .playTrack(surahId: 18, reciterId: nil, rewayatId: nil, ayah: nil))
         XCTAssertEqual(fixture.player.currentTrackSummary?.reciterId, Self.abdulbasitId)
         XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 18)
+        XCTAssertEqual(
+            fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs,
+            "The catalogue lists Warsh first; the default reciter plays Hafs"
+        )
 
         fixture.bridge.execute(
             command: .startBedtime(surahId: 67, reciterId: nil, sleepMinutes: 0, ambient: nil)
         )
         XCTAssertEqual(fixture.player.currentTrackSummary?.reciterId, Self.abdulbasitId)
         XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 67)
+        XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs)
+
+        // The rewayah last chosen for the reciter in the app wins.
+        try fixture.engine.setPreference(
+            key: "reciterPreferences:\(Self.abdulbasitId)", value: Self.abdulbasitWarsh, updatedAtMs: 1
+        )
+        fixture.bridge.execute(command: .playTrack(surahId: 19, reciterId: nil, rewayatId: nil, ayah: nil))
+        XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitWarsh)
+        // A verse number is a Hafs one, so it needs the Hafs recording all the same.
+        fixture.bridge.execute(command: .playTrack(surahId: 18, reciterId: nil, rewayatId: nil, ayah: 10))
+        XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs)
     }
 
     @MainActor
@@ -198,7 +236,7 @@ final class ListeningWidgetTests: XCTestCase {
 
         let abdulbasit = try XCTUnwrap(fixture.engine.reciter(id: Self.abdulbasitId))
         let plain = BayaanWidgetSyncBridge.rewayahForCommand(abdulbasit, surah: 18, rewayatId: nil, hasAyah: false)
-        XCTAssertEqual(plain?.id, Self.abdulbasitWarsh, "On a tie the first rewayah wins, as in RN")
+        XCTAssertEqual(plain?.id, Self.abdulbasitWarsh, "A named reciter keeps the catalogue order on a tie, as in RN")
         let withAyah = BayaanWidgetSyncBridge.rewayahForCommand(abdulbasit, surah: 18, rewayatId: nil, hasAyah: true)
         XCTAssertEqual(withAyah?.id, Self.abdulbasitHafs)
     }
@@ -595,6 +633,8 @@ final class ListeningWidgetTests: XCTestCase {
             title: "My Al-Mulk",
             reciterId: Self.abdulbasitId,
             surahNumber: 67,
+            rewayah: "Hafs A'n Assem",
+            uploadType: .surah,
             createdAtMs: 1,
             updatedAtMs: 1
         ))
@@ -640,7 +680,9 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertEqual(fixture.player.queueTracks.map(\.id), ["upload-mine", catalogTrackId])
         let upload = try XCTUnwrap(fixture.player.currentTrackSummary)
         XCTAssertEqual(upload.id, "upload-mine")
-        XCTAssertEqual(upload.title, "My Al-Mulk")
+        XCTAssertEqual(upload.title, "Al-Mulk", "A surah upload is named after its surah, not its own title")
+        XCTAssertEqual(upload.reciterId, Self.abdulbasitId)
+        XCTAssertEqual(upload.rewayahId, Self.abdulbasitHafs, "Timings are found by the stream, not by its name")
         XCTAssertEqual(upload.artist, "Abdulbasit Abdulsamad")
         XCTAssertEqual(upload.subtitle, upload.artist, "The stored rewayah is a raw slug, not a label")
         XCTAssertEqual(upload.localPath, file.path)
@@ -682,6 +724,70 @@ final class ListeningWidgetTests: XCTestCase {
         fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: "item-36"))
         XCTAssertEqual(fixture.player.queueTracks.map(\.surah), [36, 67, 18])
         XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 36)
+    }
+
+    @MainActor
+    func testSurahsStartedFromAWidgetAreNamedInTheAppLanguage() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let engine = fixture.engine
+        let yasin = try engine.surah(number: 36)
+        let mulk = try engine.surah(number: 67)
+        let reciter = try XCTUnwrap(engine.reciterDisplayName(reciterId: Self.misharyId, arabic: true))
+        XCTAssertNotEqual(yasin.nameArabic, yasin.name)
+        XCTAssertNotEqual(reciter, try XCTUnwrap(engine.reciter(id: Self.misharyId)).name)
+        engine.setLanguage(.ar)
+
+        fixture.bridge.execute(
+            command: .playTrack(surahId: 36, reciterId: Self.misharyId, rewayatId: nil, ayah: nil)
+        )
+        XCTAssertEqual(fixture.player.currentTrackSummary?.title, yasin.nameArabic)
+        XCTAssertEqual(fixture.player.currentTrackSummary?.artist, reciter)
+
+        let file = fixture.tempDir.appendingPathComponent("mine.mp3")
+        try Data([0]).write(to: file)
+        try engine.upsertUserUpload(UserUploadRecord(
+            id: "mine",
+            localPath: file.path,
+            originalFilename: "mine.mp3",
+            surahNumber: 67,
+            uploadType: .surah,
+            createdAtMs: 1,
+            updatedAtMs: 1
+        ))
+        try engine.createPlaylist(
+            UserPlaylistRecord(id: "playlist", name: "Playlist", createdAtMs: 1, updatedAtMs: 1)
+        )
+        try engine.addPlaylistTrack(PlaylistTrackRecord(
+            id: "catalog",
+            playlistId: "playlist",
+            surahNumber: 36,
+            reciterId: Self.misharyId,
+            orderIndex: 0,
+            addedAtMs: 1
+        ))
+        try engine.addPlaylistTrack(PlaylistTrackRecord(
+            id: "upload",
+            playlistId: "playlist",
+            surahNumber: 67,
+            reciterId: Self.misharyId,
+            userRecitationId: "mine",
+            orderIndex: 1,
+            addedAtMs: 2
+        ))
+        fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: nil))
+        XCTAssertEqual(fixture.player.queueTracks.map(\.title), [yasin.nameArabic, mulk.nameArabic])
+        XCTAssertEqual(fixture.player.queueTracks.first?.artist, reciter)
+    }
+
+    @MainActor
+    func testWidgetsHaveADefaultReciterBeforeOneIsPicked() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        XCTAssertNil(try fixture.engine.getAppSettings().defaultReciterId)
+
+        let snapshot = try XCTUnwrap(fixture.bridge.syncSnapshots())
+        XCTAssertEqual(snapshot.bundle?.snapshot.defaultReciter?.id, Self.misharyId)
     }
 
     // MARK: - Commands queued before the observers exist
@@ -731,21 +837,7 @@ final class ListeningWidgetTests: XCTestCase {
 
     @MainActor
     func testAdhkarWidgetPlaysTheWholeListFromItsDhikrAndNeverPauses() throws {
-        var repoRoot = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 {
-            repoRoot.deleteLastPathComponent()
-        }
-        let adhkarJson = try String(
-            contentsOf: repoRoot.appendingPathComponent("data/adhkar.json"),
-            encoding: .utf8
-        )
-        let fixture = try makeFixture { userDb in
-            var config = BayaanFFI.defaultEngineConfig()
-            config.userDbPath = userDb.path
-            let engine = try UniFfiBayaanEngine(config: config)
-            _ = try engine.loadAdhkarJson(adhkarJson)
-            return engine
-        }
+        let fixture = try makeAdhkarFixture()
         defer { fixture.tearDown() }
         let store = AdhkarPlaybackCoordinator.shared
         store.resetAndRehydrate(engine: fixture.engine)
@@ -782,25 +874,58 @@ final class ListeningWidgetTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAdhkarPlayAndPauseNeedASessionAndCountALoadingOneAsPlaying() throws {
+        let fixture = try makeAdhkarFixture()
+        defer { fixture.tearDown() }
+        let store = AdhkarPlaybackCoordinator.shared
+        store.resetAndRehydrate(engine: fixture.engine)
+        defer { store.stop(engine: fixture.engine, player: fixture.player) }
+
+        fixture.bridge.execute(command: .setAdhkarPlayback(playing: true))
+        XCTAssertNil(store.session)
+        XCTAssertNil(fixture.player.currentTrackSummary)
+
+        store.pressPlayAll(listId: "morning-adhkar", engine: fixture.engine, player: fixture.player)
+        XCTAssertEqual(store.session?.status, .loading)
+        fixture.bridge.execute(command: .setAdhkarPlayback(playing: true))
+        XCTAssertEqual(store.session?.status, .loading)
+        fixture.bridge.execute(command: .setAdhkarPlayback(playing: false))
+        XCTAssertEqual(store.session?.status, .paused)
+    }
+
     // MARK: - Adhkar Live Activity
 
     @MainActor
-    func testStoppingPlayAllEndsItsLiveActivity() async throws {
-        var repoRoot = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 {
-            repoRoot.deleteLastPathComponent()
-        }
-        let adhkarJson = try String(
-            contentsOf: repoRoot.appendingPathComponent("data/adhkar.json"),
-            encoding: .utf8
+    func testTheLiveActivityOfOneDhikrShowsItsPlaceInTheList() async throws {
+        let fixture = try makeAdhkarFixture()
+        defer { fixture.tearDown() }
+        let driver = AdhkarActivityDriverDouble()
+        fixture.bridge.liveActivityDriver = driver
+        let store = AdhkarPlaybackCoordinator.shared
+        store.resetAndRehydrate(engine: fixture.engine)
+        defer { store.stop(engine: fixture.engine, player: fixture.player) }
+        let items = try fixture.engine.adhkarBuildPlayAllQueueForSuperCategory("morning-adhkar").items
+        XCTAssertGreaterThan(items.count, 4)
+
+        store.pressCard(
+            listId: "morning-adhkar",
+            dhikrId: items[3].dhikrId,
+            engine: fixture.engine,
+            player: fixture.player
         )
-        let fixture = try makeFixture { userDb in
-            var config = BayaanFFI.defaultEngineConfig()
-            config.userDbPath = userDb.path
-            let engine = try UniFfiBayaanEngine(config: config)
-            _ = try engine.loadAdhkarJson(adhkarJson)
-            return engine
-        }
+        fixture.player.audioBackendDidBecomeReady(durationMs: 60_000)
+        store.syncFromPlayer(player: fixture.player, engine: fixture.engine)
+        XCTAssertEqual(store.session?.mode, .single)
+        await fixture.bridge.syncAdhkarLiveActivity().value
+
+        XCTAssertEqual(driver.calls, ["start 4"])
+        XCTAssertEqual(driver.lastTotal, UInt32(items.count))
+    }
+
+    @MainActor
+    func testStoppingPlayAllEndsItsLiveActivity() async throws {
+        let fixture = try makeAdhkarFixture()
         defer { fixture.tearDown() }
         let driver = AdhkarActivityDriverDouble()
         fixture.bridge.liveActivityDriver = driver

@@ -634,6 +634,9 @@ impl UserDb {
     /// Scans `uploads_dir` (`Documents/user-recitations/`) against all tracked `user_uploads`
     /// rows to identify unreferenced orphan files on disk and missing tracked files
     /// (`UploadsService.ts::cleanupOrphanFiles`).
+    ///
+    /// No file is an orphan when the upgrade could not read the old app's `uploads.db`: the files
+    /// without a row are then the user's own recordings.
     pub fn detect_orphan_upload_files(
         &self,
         uploads_dir: &Path,
@@ -687,6 +690,9 @@ impl UserDb {
         }
         report.missing_tracked_ids.sort();
 
+        if self.upgrade_skipped_source("uploads.db")? {
+            return Ok(report);
+        }
         for (path, name) in files {
             if !known_filenames.contains(&name) {
                 let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());

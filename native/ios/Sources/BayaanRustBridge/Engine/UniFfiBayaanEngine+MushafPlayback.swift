@@ -99,6 +99,16 @@ extension UniFfiBayaanEngine {
         try mapError { try engine.mushafPlayerSetRate(rate: rate).toCoreModel() }
     }
 
+    public func mushafPlayerRate() throws -> Float {
+        try mapError { try engine.mushafPlayerRate() }
+    }
+
+    public func mushafPlayerSetDisplayedRewayah(
+        _ rewayah: BayaanCoreModels.RewayahId
+    ) throws -> BayaanCoreModels.UnifiedAudioTransition {
+        try mapError { try engine.mushafPlayerSetDisplayedRewayah(rewayah: rewayah.toFfi()).toCoreModel() }
+    }
+
     public func m4MushafPlayerPause() throws -> BayaanCoreModels.UnifiedAudioTransition {
         try mapError { try engine.mushafPlayerPause().toCoreModel() }
     }

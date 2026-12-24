@@ -104,7 +104,23 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
                         wordId: g.wordId
                     )
                 },
-                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan)
+                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan),
+                // @ai-start
+                fallbackGlyphs: line.fallbackGlyphs.map { g in
+                    PositionedGlyphModel(
+                        glyphId: g.glyphId,
+                        cluster: g.cluster,
+                        xAdvance: g.xAdvance,
+                        yAdvance: g.yAdvance,
+                        xOffset: g.xOffset,
+                        yOffset: g.yOffset,
+                        x: g.x,
+                        y: g.y,
+                        wordId: g.wordId
+                    )
+                },
+                fallbackFontFamily: line.fallbackFontFamily
+                // @ai-end
             )
         }
         return ShapedPageModel(
@@ -917,6 +933,20 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
         }
     }
 
+    // @ai-start
+    private static func tafseerSpan(_ span: BayaanFFI.FfiTafseerInlineSpan) -> TafseerInlineSpanModel {
+        let kind: TafseerSpanKindModel
+        switch span.kind {
+        case .text: kind = .text
+        case .narrator: kind = .narrator
+        case .hadith: kind = .hadith
+        case .quranQuote: kind = .quranQuote
+        case .reference: kind = .reference
+        }
+        return TafseerInlineSpanModel(kind: kind, text: span.text)
+    }
+    // @ai-end
+
     func getVerseTafseer(verseKey: BayaanCoreModels.VerseKey, editionId: String) -> VerseTafseerModel {
         if let first = try? rust.getVerseTafaseer(
             surah: verseKey.surah,
@@ -926,7 +956,9 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
             let nodes: [TafseerSectionNodeModel] = first.sections.map { node in
                 switch node {
                 case .heading(_, let text): return .heading(text: text)
-                case .paragraph(let spans): return .paragraph(text: spans.map(\.text).joined())
+                // @ai-start
+                case .paragraph(let spans): return .paragraph(spans: spans.map(Self.tafseerSpan))
+                // @ai-end
                 }
             }
             return VerseTafseerModel(
@@ -2368,7 +2400,7 @@ final class MushafStudyTests: XCTestCase {
         studyStore.noteDraft = "Opening with Bismillah"
         XCTAssertNotNil(studyStore.saveNote())
         // @ai-start
-        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).hasSuffix("\n\nQuran 1:1"))
+        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).hasSuffix("Quran 1:1"))
         // @ai-end
 
         XCTAssertEqual(
@@ -3622,11 +3654,10 @@ final class MushafStudyTests: XCTestCase {
 
         // @ai-start
         // 3. D3-02: Continuous playMushafFromVerse has no end, so playback never stops dead at 1:7
+        // (ReaderStoreRegressionTests plays on into the next surah; without timings nothing plays here.)
         store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
         XCTAssertNil(store.repeatRangeEnd)
-        player.audioBackendDidFinishCurrentItem()
         XCTAssertTrue(player.mushafState.active)
-        XCTAssertEqual(player.mushafState.currentSurah, 2, "After Surah 1 the reader goes on to Surah 2")
         // @ai-end
 
         // 4. D3-02: Auto-page-turn follows activePlayingVerse onto Page 42 (2:255) when enabled

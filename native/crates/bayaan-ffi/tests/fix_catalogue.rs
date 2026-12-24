@@ -389,3 +389,47 @@ fn what_the_user_saved_of_a_withdrawn_reciter_stays_and_breaks_no_screen() {
         .expect("sync");
     assert_eq!(favourites_shelf(&engine), ["withdrawn"]);
 }
+
+/// The car's Jump back in line under a recent of `reciter_id`, once the catalogue no longer has him.
+fn withdrawn_recent_subtitle(saved_name: Option<&str>) -> Option<String> {
+    let app = App::install(&bundled());
+    let engine = app.launch();
+    save_everything_of(&engine, "withdrawn");
+    let mut recent = engine.list_listening_history(1).expect("recents").remove(0);
+    recent.artist_override = saved_name.map(str::to_owned);
+    recent.updated_at_ms += 1;
+    engine
+        .record_listening_history(recent, false)
+        .expect("recent");
+    engine
+        .replace_reciters_from_api_pages(vec![list(&[reciter("kept", "Kept")])])
+        .expect("sync");
+    let car = engine.car_build_snapshot(friday()).expect("car");
+    assert!(!car.snapshot_json.contains(r#""subtitle":"withdrawn""#));
+    let json: serde_json::Value = serde_json::from_str(&car.snapshot_json).expect("json");
+    find_item(&json, "recent:withdrawn:withdrawn-hafs:36")
+        .expect("recent card")
+        .get("subtitle")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned)
+}
+
+fn find_item<'a>(json: &'a serde_json::Value, id: &str) -> Option<&'a serde_json::Value> {
+    if json.get("id").and_then(|v| v.as_str()) == Some(id) {
+        return Some(json);
+    }
+    match json {
+        serde_json::Value::Array(items) => items.iter().find_map(|v| find_item(v, id)),
+        serde_json::Value::Object(map) => map.values().find_map(|v| find_item(v, id)),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_recent_of_a_withdrawn_reciter_never_shows_his_id() {
+    assert_eq!(
+        withdrawn_recent_subtitle(Some("Saved Name")).as_deref(),
+        Some("Saved Name")
+    );
+    assert_eq!(withdrawn_recent_subtitle(None), None);
+}

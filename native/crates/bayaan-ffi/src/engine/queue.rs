@@ -10,7 +10,7 @@ use bayaan_models::{AudioSourceKind, AudioTrack, BayaanError, RewayahId, VerseKe
 
 use crate::audio_types::{
     FfiAudioQueueSnapshot, FfiPlaybackSpeedPresets, FfiRawAyahTiming, FfiRepeatStudioRequest,
-    FfiRepeatStudioSnapshot, FfiResolvedTrackRewayah, FfiSleepTimerPresets,
+    FfiRepeatStudioSnapshot, FfiResolvedTrackRewayah, FfiSleepTimerPresets, audio_unit_range,
 };
 use crate::types::{FfiEngineEvent, FfiUnifiedAudioTransition};
 
@@ -253,6 +253,7 @@ impl BayaanEngine {
         req: FfiRepeatStudioRequest,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let _ = VerseKey::max_ayah_for_surah(req.surah)?;
+        let units = audio_unit_range(req.range_start_unit, req.range_end_unit)?;
         let target_source = if matches!(req.source, AudioSourceKind::Main | AudioSourceKind::Mushaf)
         {
             req.source
@@ -288,6 +289,7 @@ impl BayaanEngine {
             verse_repeat_count: req.verse_repeat_count,
             range_repeat_count: req.range_repeat_count,
             mushaf_rewayah: req.mushaf_rewayah.unwrap_or(RewayahId::Hafs),
+            units,
         };
         let transition: FfiUnifiedAudioTransition = {
             let mut audio = lock_state(&self.audio, "audio")?;

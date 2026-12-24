@@ -21,11 +21,6 @@ on:
 permissions:
   contents: read
 
-# A push waits for the run in progress, and only the newest waiting push is kept.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: '0'
@@ -33,6 +28,10 @@ env:
 jobs:
   # The Rust core is shared, so a change there runs every job. A change to one
   # app runs only that app's jobs.
+  #
+  # Each of the three long jobs has its own queue, so the Mac does not hold up the
+  # others: a push waits for that job of an earlier push, and only the newest
+  # waiting one is kept.
   changes:
     name: Changed parts
     runs-on: ubuntu-latest
@@ -99,6 +98,9 @@ jobs:
     name: Rust core (fmt, clippy, test, bindings)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    concurrency:
+      group: native-rust-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -150,6 +152,9 @@ jobs:
     name: Android (unit tests, lint)
     needs: changes
     if: needs.changes.outputs.android == 'true'
+    concurrency:
+      group: native-android-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -227,6 +232,9 @@ jobs:
     name: iOS (Swift tests, simulator build)
     needs: changes
     if: needs.changes.outputs.ios == 'true'
+    concurrency:
+      group: native-ios-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-26
     timeout-minutes: 90
     defaults:
@@ -246,7 +254,11 @@ jobs:
           key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
           restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
 
+      # Optimised, because the tests spend most of their time opening databases
+      # in Rust. Debug assertions and overflow checks stay on.
       - name: Host Rust library
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
@@ -260,6 +272,7 @@ jobs:
 
       - name: Swift tests
         id: tests
+        timeout-minutes: 45
         working-directory: native/ios
         run: |
           set -o pipefail

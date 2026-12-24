@@ -174,6 +174,29 @@ final class BayaanAppCoordinator {
         }
     }
 
+    /// Offered only when the import failed, never when the engine or its database did not open.
+    var canContinueWithoutImport: Bool {
+        guard pendingMigrationEngine != nil, case .failed = upgradeCoordinator.state else { return false }
+        return true
+    }
+
+    func continueWithoutImport() {
+        guard canContinueWithoutImport,
+              let engine = pendingMigrationEngine,
+              upgradeCoordinator.continueWithoutImport(engine: engine)
+        else { return }
+        activeMigrationTask = nil
+        pendingMigrationEngine = nil
+        startupErrorBoundary.clearFailure()
+        bootstrapGeneration &+= 1
+        completeRuntimeSetup(
+            resolvedRustEngine: engine,
+            bootstrap: AssetBootstrapManager(),
+            bundledRoot: Bundle.main.resourceURL?.appendingPathComponent("bayaan_data", isDirectory: true),
+            processDebugLaunchArgs: false
+        )
+    }
+
     private func startRuntime(processDebugLaunchArgs: Bool) {
         activeMigrationTask?.cancel()
         activeMigrationTask = nil
@@ -272,10 +295,8 @@ final class BayaanAppCoordinator {
                     )
                 case let .failure(error):
                     self.runtime = nil
-                    self.startupErrorBoundary.captureBootstrapFailure(
-                        message: error.localizedDescription,
-                        engine: resolvedRustEngine,
-                        telemetry: nil
+                    self.startupErrorBoundary.captureUpgradeFailure(
+                        message: error.userMessage(engine: resolvedRustEngine)
                     )
                 }
             }
@@ -368,6 +389,7 @@ final class BayaanAppCoordinator {
         // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`). It sends `app_opened`
         // at the first `handleLifecycleState(.active)`, so a CarPlay launch does not count.
         let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(settingsStore: store)
+        analyticsCoordinator.listenedMsSinceLaunch = { [weak player] in player?.listenedMsSinceLaunch ?? 0 }
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)
 
         let liveRuntime = LiveRuntime(
@@ -919,6 +941,9 @@ private struct BayaanWindowView: View {
                     engine: coordinator.errorDisplayEngine,
                     onRetry: coordinator.startupErrorBoundary.canRetry ? {
                         coordinator.retryBootstrap()
+                    } : nil,
+                    onContinue: coordinator.canContinueWithoutImport ? {
+                        coordinator.continueWithoutImport()
                     } : nil
                 )
                 .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
@@ -946,6 +971,7 @@ private struct BayaanWindowView: View {
                         coordinator.retryBootstrap()
                     }
                 )
+                .environment(coordinator.upgradeCoordinator)
                 .id(coordinator.bootstrapGeneration)
                 .task(id: coordinator.bootstrapGeneration) {
                     if scenePhase == .active {
@@ -977,6 +1003,9 @@ private struct BayaanWindowView: View {
                     engine: coordinator.errorDisplayEngine,
                     onRetry: coordinator.startupErrorBoundary.canRetry ? {
                         coordinator.retryBootstrap()
+                    } : nil,
+                    onContinue: coordinator.canContinueWithoutImport ? {
+                        coordinator.continueWithoutImport()
                     } : nil
                 )
                 .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)

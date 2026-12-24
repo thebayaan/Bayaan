@@ -1,0 +1,211 @@
+import BayaanCoreModels
+import SwiftUI
+
+extension WordStudyContentView {
+    // MARK: - Tab 1: 'words'
+
+    @ViewBuilder
+    var wordsTabContent: some View {
+        // Multi-verse range chips (`WordStudyContent.tsx:428-442`)
+        if store.hafsKeys.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(store.hafsKeys) { vk in
+                        let selected = vk == store.verseKey
+                        let chipLabel = localizedVerseRef(vk.keyString)
+                        Button {
+                            store.selectStudyVerse(vk)
+                        } label: {
+                            Text(chipLabel)
+                                .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
+                                    in: Capsule()
+                                )
+                                .bayaanPointerHover(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+        } else if store.rewayah != .hafs {
+            Text(verseCaption)
+                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(themeSpec.text.opacity(0.08), in: Capsule())
+        }
+
+        if activeWords.isEmpty {
+            EmptyStudyStateCard(
+                title: tr("sheets:verseActions.wordStudy", en: "Word Study", ar: "دراسة الكلمات"),
+                message: tr("sheets:wordView.noWords", en: "Word data isn't available for this verse.", ar: "لا تتوفر بيانات الكلمات لهذه الآية."),
+                themeSpec: themeSpec
+            )
+        } else {
+            let style = arabicStyle
+            let mushafTexts = MushafWordText.texts(of: activeWords, source: store.dataSource)
+            // Interactive RTL Hafs word grid (`selectOnTap = true`)
+            HafsWordGridView(
+                words: activeWords,
+                selectedWordPosition: store.wordStudyShowAll ? nil : currentPosition,
+                themeSpec: themeSpec,
+                language: language,
+                showTranslation: false,
+                showTransliteration: false,
+                tajweedEnabled: effectiveTajweed,
+                tajweedSpansByPosition: gridTajweedSpans(mushafTexts),
+                fontScale: store.fontScale,
+                annotatedPositions: annotatedPositions,
+                arabicStyle: style,
+                divineNamePositions: divineNamePositions(style, in: activeWords),
+                mushafTexts: mushafTexts,
+                onWordPress: { tapped in
+                    store.selectWord(position: tapped.position)
+                }
+            )
+            .padding(12)
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+            )
+
+            // Mode toggle row: hint + Whole Verse / Single Word pill
+            HStack {
+                Text(
+                    store.wordStudyShowAll
+                        ? "\(tr("sheets:irab.showAll", en: "Whole verse", ar: "الآية كاملة")) · \(verseCaption)"
+                        : tr("sheets:wordView.tapWord", en: "Tap a word to study it", ar: "اضغط على كلمة لدراستها")
+                )
+                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                Spacer()
+                Button {
+                    store.wordStudyShowAll.toggle()
+                } label: {
+                    Text(
+                        store.wordStudyShowAll
+                            ? tr("sheets:irab.showWord", en: "One word", ar: "كلمة واحدة")
+                            : tr("sheets:irab.showAll", en: "Whole verse", ar: "الآية كاملة")
+                    )
+                    .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(themeSpec.text.opacity(0.06), in: Capsule())
+                    .bayaanPointerHover(cornerRadius: 14)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("word_study_whole_verse_toggle")
+            }
+
+            if store.wordStudyShowAll {
+                wholeVerseCompactCards
+            } else {
+                focusedWordCard
+            }
+
+            Text(
+                tr(
+                    "sheets:irab.sources",
+                    en: "Word i'rab generated from The Quranic Treebank (built on the Quranic Arabic Corpus, University of Leeds) and cross-checked word by word against MASAQ (University of Jordan). Where the two read a word differently, the other reading is shown as «وجه آخر». Morphology (root, pattern, verb form, number and gender) is from the same corpus; occurrence counts are over the whole Quran. Shown for the Hafs text.",
+                    ar: "إعراب الكلمات مولَّد من «شجرة الإعراب القرآنية» المبنية على المدونة القرآنية العربية بجامعة ليدز، ومُقابَل كلمةً كلمةً بمدونة «مسق» بالجامعة الأردنية. وحيث اختلف التحليلان في كلمة عُرض القول الآخر بعنوان «وجه آخر». والصرف (الجذر والوزن والبناء والعدد والجنس) من المدونة نفسها، وأعداد الورود محسوبة على القرآن كله. الإعراب على رواية حفص."
+                )
+            )
+            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .foregroundStyle(themeSpec.textSecondary.opacity(0.60))
+            .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var wholeVerseCompactCards: some View {
+        let irabByPos = Dictionary(activeIrabWords.map { ($0.position, $0) }, uniquingKeysWith: { first, _ in first })
+        let showTranslation = readingAids.wbwShowTranslation
+        let style = arabicStyle
+        // The compact card takes the mushaf face and size only (`WordCard.tsx`, `compactWord`).
+        let mushafTexts = MushafWordText.texts(of: activeWords, source: store.dataSource)
+        let size = style.size(.compact)
+        let mushafFont = style.font(size: size, isMushafText: true)
+        let plainFont = style.font(size: size, isMushafText: false)
+        ForEach(orderedPositions, id: \.self) { pos in
+            compactCard(
+                pos,
+                irab: irabByPos[pos],
+                showTranslation: showTranslation,
+                mushafText: mushafTexts[pos],
+                wordFont: mushafTexts[pos] == nil ? plainFont : mushafFont
+            )
+        }
+    }
+
+    /// One word of the whole-verse list; a tap studies it.
+    private func compactCard(
+        _ pos: UInt16,
+        irab: IrabWordModel?,
+        showTranslation: Bool,
+        mushafText: String?,
+        wordFont: Font
+    ) -> some View {
+        compactCardContent(pos, irab: irab, showTranslation: showTranslation, mushafText: mushafText, wordFont: wordFont)
+            .padding(12)
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+            )
+            .bayaanPointerHover(cornerRadius: 12)
+            // Not a Button: the links in the i'rab lines would take no taps inside its label.
+            .contentShape(Rectangle())
+            .onTapGesture { store.selectWord(position: pos) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { store.selectWord(position: pos) }
+    }
+
+    private func compactCardContent(
+        _ pos: UInt16,
+        irab: IrabWordModel?,
+        showTranslation: Bool,
+        mushafText: String?,
+        wordFont: Font
+    ) -> some View {
+        let wbw = activeWords.first { $0.position == pos }
+        let posDigits = ListeningFormatting.localizeDigits("\(pos)", language: language)
+        let meaning = showTranslation ? (wbw?.translation.trimmingCharacters(in: .whitespaces) ?? "") : ""
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("#\(posDigits)")
+                    .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
+                Spacer()
+                Text(mushafText ?? wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
+                    .font(wordFont)
+                    .foregroundStyle(themeSpec.text)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+            if !meaning.isEmpty {
+                Text("“\(meaning)”")
+                    .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let irab {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
+                        irabEntryRow(entry)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
+            }
+        }
+    }
+}
