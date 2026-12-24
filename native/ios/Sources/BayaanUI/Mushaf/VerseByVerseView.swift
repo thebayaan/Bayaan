@@ -124,9 +124,14 @@ public struct VerseByVerseView: View {
         )
         let engine = store.engine
         loader.configure(key: key) { page, key, canceller in
-            ReadingListRowBuilder.content(page: page, key: key, dataSource: dataSource, canceller: canceller) {
-                try? engine.loadPage(script: key.script, rewayah: key.rewayah, pageNumber: $0)
-            }
+            ReadingListRowBuilder.content(
+                page: page,
+                key: key,
+                dataSource: dataSource,
+                canceller: canceller,
+                pageLayout: { try? engine.loadPage(script: key.script, rewayah: key.rewayah, pageNumber: $0) },
+                verseUnits: { (try? engine.rewayahVerseUnitsForSurah(rewayah: key.rewayah, surah: $0)) ?? [] }
+            )
         }
         loader.focus(on: store.currentPage, radius: radius, totalPages: store.totalPages)
         // Pages further off still have the rows of the earlier settings.
@@ -662,6 +667,8 @@ struct ReadingListSurfaceView: View {
         bands: ReadingListBands
     ) -> some View {
         let content = loader.pages[page]
+        let translationKeys = content?.translationKeys[row.rowKey] ?? row.hafsKeys
+        let mushafTexts = content?.wordMushafTexts[row.rowKey] ?? [:]
         let wordsAreCut = content?.cutWordRows.contains(row.rowKey) ?? false
         let rowWidth = max(120, contentItemWidth - BayaanScale.ms(8) * 2)
         return VStack(spacing: 0) {
@@ -679,6 +686,8 @@ struct ReadingListSurfaceView: View {
                     row: row,
                     availableWidth: rowWidth,
                     rewayahMarks: content?.rewayahMarks ?? [:],
+                    translationKeys: translationKeys,
+                    mushafTexts: mushafTexts,
                     wordsAreCut: wordsAreCut
                 )
             } else {
@@ -687,6 +696,8 @@ struct ReadingListSurfaceView: View {
                     availableWidth: rowWidth,
                     bands: bands,
                     rewayahMarks: content?.rewayahMarks ?? [:],
+                    translationKeys: translationKeys,
+                    mushafTexts: mushafTexts,
                     wordTajweedSpans: content?.wordTajweedSpans[row.rowKey] ?? [:],
                     wordsAreCut: wordsAreCut
                 )
@@ -828,6 +839,8 @@ struct ReadingListSurfaceView: View {
         row: VerseByVerseRowItem,
         availableWidth: CGFloat,
         rewayahMarks: [UInt32: ReadingListRewayahMark],
+        translationKeys: [VerseKey],
+        mushafTexts: [VerseKey: [UInt16: String]],
         wordsAreCut: Bool
     ) -> some View {
         let theme = store.themeSpec
@@ -835,9 +848,9 @@ struct ReadingListSurfaceView: View {
         let wordTokens = interactiveWordTokens(for: row, rewayahMarks: rewayahMarks)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
 
-        VStack(alignment: .center, spacing: 8) {
+        VStack(alignment: .center, spacing: 0) {
             if ReadingListTargets.showsWordGrid(inlineWords: store.wbwInlineEnabled, row: row) {
-                wordByWord(row: row, wordsAreCut: wordsAreCut) { tapped in
+                wordByWord(row: row, wordsAreCut: wordsAreCut, mushafTexts: mushafTexts) { tapped in
                     store.openWordStudyFromReadingList(
                         verseKey: tapped.verseKey,
                         wordPosition: tapped.position,
@@ -876,6 +889,9 @@ struct ReadingListSurfaceView: View {
                 )
                 .frame(maxWidth: .infinity)
             }
+
+            // It has the translation of a Hafs verse that no verse of the rewayah holds.
+            translationStack(of: row, ownedKeys: translationKeys)
         }
         .padding(.horizontal, BayaanScale.ms(8))
         .padding(.vertical, BayaanScale.vs(12))
@@ -912,6 +928,7 @@ struct ReadingListSurfaceView: View {
         row: VerseByVerseRowItem,
         wordsAreCut: Bool,
         timedVerse: VerseKey? = nil,
+        mushafTexts: [VerseKey: [UInt16: String]] = [:],
         tajweedSpans: [UInt16: [LineTajweedSpanModel]] = [:],
         onWordPress: @escaping (WbwWord) -> Void
     ) -> some View {
@@ -944,6 +961,7 @@ struct ReadingListSurfaceView: View {
                     tajweedSpansByPosition: tajweedSpans,
                     arabicStyle: style,
                     divineNamePositions: style.divineNamePositions(in: grid.words, source: allahNames),
+                    mushafTexts: mushafTexts[grid.verseKey] ?? [:],
                     selectOnTap: false,
                     onTapBackground: {
                         store.toggleImmersive()
@@ -978,6 +996,8 @@ struct ReadingListSurfaceView: View {
         availableWidth: CGFloat,
         bands: ReadingListBands,
         rewayahMarks: [UInt32: ReadingListRewayahMark],
+        translationKeys: [VerseKey],
+        mushafTexts: [VerseKey: [UInt16: String]],
         wordTajweedSpans: [UInt16: [LineTajweedSpanModel]],
         wordsAreCut: Bool
     ) -> some View {
@@ -996,8 +1016,7 @@ struct ReadingListSurfaceView: View {
         // The continuous list shows no themes (RN `ContinuousListView.tsx`).
         let isThemeZebra = store.showThemes && fixedPage != nil
             && (loader.pages[page]?.shadedThemeVerses.contains(row.verseKey) ?? false)
-        // A rewayah's verse carries the note of any Hafs verse it holds.
-        let hasNote = row.holds(anyOf: store.notedVerses)
+        let hasNote = bands.hasNote(row)
         let highlight = bands.highlightColor(of: row)
 
         // Exact `VerseItem.tsx` flat row highlight fills (transparent by default; NO grey card, NO cyan tint!)
@@ -1012,8 +1031,6 @@ struct ReadingListSurfaceView: View {
             if isThemeZebra { return theme.text.opacity(0.12) }
             return .clear
         }()
-
-        let translationSize = BayaanScale.ms(store.translationFontSizePt)
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Minimal header row (`VerseItem.tsx:716-757`): [1:1 pill] [optional bookmark/note] ... [bare ...]
@@ -1074,6 +1091,7 @@ struct ReadingListSurfaceView: View {
                     row: row,
                     wordsAreCut: wordsAreCut,
                     timedVerse: timedVerse,
+                    mushafTexts: mushafTexts,
                     tajweedSpans: wordTajweedSpans
                 ) { tapped in
                     openWordStudy(verseKey: tapped.verseKey, wordPosition: tapped.position, in: row)
@@ -1092,68 +1110,8 @@ struct ReadingListSurfaceView: View {
                 transliterationText(of: row)
             }
 
-            // 4. Translation Stack (`VerseItem.tsx:861-910`, `FormattedText.tsx`):
-            //    18pt Manrope-Regular with inline clickable blue `#3498db` `[1]`,`[2]` footnote superscripts,
-            //    zero extra iOS lineSpacing (`FormattedText.tsx:163`), and upright Manrope-Regular attribution BELOW.
-            if store.showTranslationsInVerseMode && !row.translations.isEmpty {
-                VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
-                    ForEach(row.translations) { trans in
-                        let isRtl = trans.direction == .rtl
-                        let resolved = resolvedTranslationContent(for: trans, row: row)
-
-                        VStack(alignment: isRtl ? .trailing : .leading, spacing: 0) {
-                            #if os(iOS)
-                            ReadingTranslationLabelView(
-                                html: resolved.html,
-                                baseFontSize: translationSize,
-                                textColor: theme.text,
-                                isRtl: isRtl,
-                                onTapFootnote: { url in
-                                    handleFootnoteURL(url, row: row, trans: trans, resolvedFootnotes: resolved.footnotes)
-                                },
-                                onTapBackground: {
-                                    store.toggleImmersive()
-                                },
-                                onLongPressRow: {
-                                    longPressVerse(row)
-                                }
-                            )
-                            .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
-                            #else
-                            let attributed = Self.buildFormattedTranslation(
-                                html: resolved.html,
-                                baseFontSize: translationSize,
-                                textColor: theme.text,
-                                rowId: row.id,
-                                editionId: trans.editionId
-                            )
-                            Text(attributed)
-                                .multilineTextAlignment(isRtl ? .trailing : .leading)
-                                .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
-                                .environment(\.layoutDirection, isRtl ? .rightToLeft : .leftToRight)
-                                .environment(\.openURL, OpenURLAction { url in
-                                    handleFootnoteURL(url, row: row, trans: trans, resolvedFootnotes: resolved.footnotes)
-                                    return .handled
-                                })
-                            #endif
-
-                            Text(trans.editionName)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: isRtl ? .ar : .en))
-                                .foregroundStyle(theme.text.opacity(0.60))
-                                .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
-                                .padding(.top, BayaanScale.vs(2))
-                                .padding(.bottom, BayaanScale.vs(4))
-
-                            if let open = expandedFootnote,
-                               open.rowId == row.id,
-                               open.editionId == trans.editionId {
-                                footnoteCard(open, theme: theme, isTranslationRTL: isRtl)
-                            }
-                        }
-                    }
-                }
-                .padding(.top, BayaanScale.vs(8))
-            }
+            // 4. Translations
+            translationStack(of: row, ownedKeys: translationKeys)
         }
         .padding(.horizontal, BayaanScale.ms(8))
         .padding(.vertical, BayaanScale.vs(12))
@@ -1175,6 +1133,118 @@ struct ReadingListSurfaceView: View {
         }
     }
 
+    // MARK: - Translations
+
+    /// The notes of a row's divided Hafs verses, placed as RN `UnitRowTranslations` places them, verse by
+    /// verse: a verse translated under an earlier row leads the row, so its note goes above the row's own
+    /// translations (Warsh 11:82 ends Hafs 11:82 and holds 11:83); any other note goes below them.
+    nonisolated static func sharedNotes(
+        _ shared: [SharedHafsVerse],
+        ownedKeys: [VerseKey]
+    ) -> (above: [SharedHafsVerse], below: [SharedHafsVerse]) {
+        let above = shared.filter { !ownedKeys.contains($0.hafsKey) }
+        let below = shared.filter { ownedKeys.contains($0.hafsKey) }
+        return (above, below)
+    }
+
+    /// The translations of the Hafs verses the row owns, with a note for each Hafs verse the rewayah
+    /// divides.
+    @ViewBuilder
+    private func translationStack(of row: VerseByVerseRowItem, ownedKeys: [VerseKey]) -> some View {
+        let isEmpty = row.translations.isEmpty && row.sharedTranslations.isEmpty
+        if store.showTranslationsInVerseMode && !isEmpty {
+            let notes = Self.sharedNotes(row.sharedTranslations, ownedKeys: ownedKeys)
+            VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                sharedTranslationNotes(notes.above)
+                ForEach(row.translations) { trans in
+                    translationEntry(trans, of: row, ownedKeys: ownedKeys)
+                }
+                sharedTranslationNotes(notes.below)
+            }
+            .padding(.top, BayaanScale.vs(8))
+        }
+    }
+
+    private func sharedTranslationNotes(_ verses: [SharedHafsVerse]) -> some View {
+        ForEach(verses, id: \.self) { verse in
+            sharedTranslationNote(verse)
+        }
+    }
+
+    private func sharedTranslationNote(_ verse: SharedHafsVerse) -> some View {
+        Text(store.sharedTranslationNote(verse))
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: activeLanguage))
+            .foregroundStyle(store.themeSpec.text.opacity(0.60))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+    }
+
+    /// `VerseItem.tsx:861-910`, `FormattedText.tsx`: 18pt Manrope-Regular with inline clickable blue
+    /// `#3498db` `[1]`,`[2]` footnote superscripts, zero extra iOS lineSpacing (`FormattedText.tsx:163`),
+    /// and upright Manrope-Regular attribution below.
+    @ViewBuilder
+    private func translationEntry(
+        _ trans: VerseTranslationModel,
+        of row: VerseByVerseRowItem,
+        ownedKeys: [VerseKey]
+    ) -> some View {
+        let theme = store.themeSpec
+        let translationSize = BayaanScale.ms(store.translationFontSizePt)
+        let isRtl = trans.direction == .rtl
+        let resolved = resolvedTranslationContent(for: trans, keys: ownedKeys)
+
+        VStack(alignment: isRtl ? .trailing : .leading, spacing: 0) {
+            #if os(iOS)
+            ReadingTranslationLabelView(
+                html: resolved.html,
+                baseFontSize: translationSize,
+                textColor: theme.text,
+                isRtl: isRtl,
+                onTapFootnote: { url in
+                    handleFootnoteURL(url, row: row, trans: trans, resolvedFootnotes: resolved.footnotes)
+                },
+                onTapBackground: {
+                    store.toggleImmersive()
+                },
+                onLongPressRow: {
+                    longPressVerse(row)
+                }
+            )
+            .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
+            #else
+            let attributed = Self.buildFormattedTranslation(
+                html: resolved.html,
+                baseFontSize: translationSize,
+                textColor: theme.text,
+                rowId: row.id,
+                editionId: trans.editionId
+            )
+            Text(attributed)
+                .multilineTextAlignment(isRtl ? .trailing : .leading)
+                .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
+                .environment(\.layoutDirection, isRtl ? .rightToLeft : .leftToRight)
+                .environment(\.openURL, OpenURLAction { url in
+                    handleFootnoteURL(url, row: row, trans: trans, resolvedFootnotes: resolved.footnotes)
+                    return .handled
+                })
+            #endif
+
+            Text(trans.editionName)
+                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: isRtl ? .ar : .en))
+                .foregroundStyle(theme.text.opacity(0.60))
+                .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
+                .padding(.top, BayaanScale.vs(2))
+                .padding(.bottom, BayaanScale.vs(4))
+
+            if let open = expandedFootnote,
+               open.rowId == row.id,
+               open.editionId == trans.editionId {
+                footnoteCard(open, theme: theme, isTranslationRTL: isRtl)
+            }
+        }
+    }
+
     private var moreOptionsLabel: String {
         t("player:a11y.moreOptions", fallbackEn: "More options", fallbackAr: "خيارات إضافية")
     }
@@ -1189,6 +1259,8 @@ struct ReadingListSurfaceView: View {
     }
 
     private func longPressVerse(_ row: VerseByVerseRowItem) {
+        // The unnumbered basmala is no verse: it has no actions.
+        guard !row.isUnnumberedBasmala else { return }
         #if os(iOS)
         BayaanHaptics.impact(.medium)
         #endif
@@ -1286,7 +1358,7 @@ struct ReadingListSurfaceView: View {
     /// hydrates exact `<sup foot_note="ID">N</sup>` markup and footnote map from `PlayerBundledTranslationLookup`.
     private func resolvedTranslationContent(
         for trans: VerseTranslationModel,
-        row: VerseByVerseRowItem
+        keys: [VerseKey]
     ) -> (html: String, footnotes: [String: String]) {
         if trans.text.localizedCaseInsensitiveContains("<sup") {
             return (trans.text, trans.footnotes)
@@ -1297,7 +1369,6 @@ struct ReadingListSurfaceView: View {
             || trans.editionName.localizedCaseInsensitiveContains("saheeh")
             || trans.editionName.localizedCaseInsensitiveContains("sahih")
         if isSaheeh {
-            let keys = row.hafsKeys.isEmpty ? [row.verseKey] : row.hafsKeys
             if let bundled = PlayerBundledTranslationLookup.shared.lookupCombined(
                 verseKeys: keys,
                 fallbackPlainText: { trans.text }

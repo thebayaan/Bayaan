@@ -281,6 +281,175 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: []), [])
     }
 
+    // MARK: - A divided Hafs verse
+
+    func testWordColoursAreReadForTheMushafText() {
+        let fatiha = VerseKey(surah: 1, ayah: 1)
+        var read: [String] = []
+        _ = ReadingListRowBuilder.tajweedSpans(
+            of: [Self.word(fatiha, 1), Self.word(fatiha, 2)],
+            key: Self.key(tajweedEnabled: true),
+            mushafTexts: [fatiha: [2: "mushaf"]]
+        ) { _, _, text, _ in
+            read.append(text)
+            return []
+        }
+        XCTAssertEqual(read, [Self.word(fatiha, 1).textUthmani, "mushaf"])
+    }
+
+    /// A note saved on Warsh 1:7 is not on Warsh 1:6, which holds the other part of Hafs 1:7.
+    func testANoteOnOnePartOfADividedVerseStaysOnThatPart() {
+        let six = VerseKey(surah: 1, ayah: 6)
+        let seven = VerseKey(surah: 1, ayah: 7)
+        let divided = [SharedHafsVerse(hafsKey: seven, unitKeys: ["1:6", "1:7"])]
+        let rows = [
+            Self.warshRow("1:5", hafs: [six]),
+            Self.warshRow("1:6", hafs: [seven], shared: divided),
+            Self.warshRow("1:7", hafs: [seven], shared: divided),
+        ]
+        var read: [UInt16] = []
+        func noted(_ verses: Set<VerseKey>, marks: [UnitAnnotationMarksModel]?) -> [Bool] {
+            let notes = ReadingListNotes(rows: rows, notedVerses: verses) { surah in
+                read.append(surah)
+                guard let marks else { throw CancellationError() }
+                return marks
+            }
+            return rows.map { notes.isNoted($0) }
+        }
+        let bookmarked = UnitAnnotationMarksModel(unitKey: "1:6", bookmarkRowKeys: ["1:7:1"])
+        let onSeventh = UnitAnnotationMarksModel(unitKey: "1:7", noteIds: ["n"])
+
+        XCTAssertEqual(noted([six], marks: []), [true, false, false])
+        XCTAssertEqual(read, [], "Only a divided verse has to be asked about")
+        XCTAssertEqual(noted([seven], marks: [bookmarked, onSeventh]), [false, false, true])
+        XCTAssertEqual(read, [1])
+        // A note that cannot be placed stays on every part.
+        XCTAssertEqual(noted([seven], marks: []), [false, true, true])
+        XCTAssertEqual(noted([seven], marks: nil), [false, true, true])
+    }
+
+    /// Warsh 11:82 ends Hafs 11:82, translated under Warsh 11:81, and holds Hafs 11:83.
+    func testTheNoteOfAVerseTranslatedEarlierLeadsTheRow() {
+        let first = VerseKey(surah: 11, ayah: 82)
+        let second = VerseKey(surah: 11, ayah: 83)
+        let earlier = SharedHafsVerse(hafsKey: first, unitKeys: ["11:81", "11:82"])
+        let notes = ReadingListSurfaceView.sharedNotes([earlier], ownedKeys: [second])
+        XCTAssertEqual(notes.above, [earlier])
+        XCTAssertEqual(notes.below, [])
+
+        // A divided verse the row translates has its note under the translation.
+        let here = SharedHafsVerse(hafsKey: second, unitKeys: ["11:82", "11:83"])
+        let both = ReadingListSurfaceView.sharedNotes([earlier, here], ownedKeys: [second])
+        XCTAssertEqual(both.above, [earlier])
+        XCTAssertEqual(both.below, [here])
+    }
+
+    func testADividedHafsVerseIsTranslatedUnderItsFirstRowOnly() throws {
+        let rust = try Self.openStagedAssets()
+        let adapter = LiveRustMushafStudyAdapter(rust: rust)
+        func firstPage(_ rewayah: RewayahId) throws -> ReadingListPageContent {
+            let key = Self.key(rewayah: rewayah, showInlineWords: true)
+            return try XCTUnwrap(ReadingListRowBuilder.content(
+                page: 1,
+                key: key,
+                dataSource: adapter,
+                canceller: MushafOperationCanceller(),
+                verseUnits: { (try? rust.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: $0)) ?? [] }
+            ))
+        }
+        let one = VerseKey(surah: 1, ayah: 1)
+        let seven = VerseKey(surah: 1, ayah: 7)
+
+        let warsh = try firstPage(.warsh)
+        let basmala = try XCTUnwrap(warsh.rows.first { $0.isUnnumberedBasmala })
+        XCTAssertEqual(warsh.translationKeys[basmala.rowKey], [one])
+        XCTAssertNotNil(warsh.wordMushafTexts[basmala.rowKey]?[one])
+        let sixth = try XCTUnwrap(warsh.rows.first { $0.unitKey == "1:6" })
+        let seventh = try XCTUnwrap(warsh.rows.first { $0.unitKey == "1:7" })
+        XCTAssertEqual(warsh.translationKeys[sixth.rowKey], [seven])
+        XCTAssertEqual(warsh.translationKeys[seventh.rowKey], [])
+        XCTAssertEqual(seventh.translations, [])
+        let divided = [SharedHafsVerse(hafsKey: seven, unitKeys: ["1:6", "1:7"])]
+        XCTAssertEqual(sixth.sharedTranslations, divided)
+        XCTAssertEqual(seventh.sharedTranslations, divided)
+        XCTAssertNotNil(warsh.wordMushafTexts[seventh.rowKey]?[seven])
+
+        let hafs = try firstPage(.hafs)
+        XCTAssertEqual(hafs.rows.compactMap { hafs.translationKeys[$0.rowKey] }, hafs.rows.map(\.hafsKeys))
+        XCTAssertTrue(hafs.rows.allSatisfy(\.sharedTranslations.isEmpty))
+    }
+
+    // MARK: - A paused reader beside the main player
+
+    /// The main player's timings count another way: they must not move the reader's verse in the list.
+    @MainActor
+    func testTheMainPlayersTimingsDoNotLightAnotherRow() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("verse_list_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+
+        // The timings cache is only open next to a user database on disk.
+        let engine = try UniFfiBayaanEngine(userDbPath: dir.appendingPathComponent("user.db").path)
+        let surahs = (1...114).map(String.init).joined(separator: ",")
+        let reciters = ["hafs", "warsh"].map { riwayah -> String in
+            let id = "list-\(riwayah)"
+            let name = riwayah == "hafs" ? "Hafs A'n Assem" : "Warsh A'n Nafi'"
+            let recording = """
+            {"id":"rw-\(riwayah)","name":"\(name)","style":"Murattal","server":"https://example.com/\(id)",\
+            "surah_list":[\(surahs)],"surah_total":114,"has_timestamps":true}
+            """
+            return #"{"id":"\#(id)","name":"\#(id)","slug":"\#(id)","rewayat":[\#(recording)]}"#
+        }
+        _ = try engine.loadRecitersJson("[\(reciters.joined(separator: ","))]")
+
+        let hafsEntries = (1...286).map { ayah -> String in
+            let from = (ayah - 1) * 4_000
+            return #"{"surah_number":2,"ayah_number":\#(ayah),"timestamp_from":\#(from),"timestamp_to":\#(from + 4_000),"duration":4000}"#
+        }
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("crates/bayaan-audio/tests/fixtures/timings/warsh-14/002.json")
+        let hafsJson = "[\(hafsEntries.joined(separator: ","))]"
+        let warshJson = try String(contentsOf: fixture, encoding: .utf8)
+        for (id, json) in [("rw-hafs", hafsJson), ("rw-warsh", warshJson)] {
+            _ = try engine.timestampsCacheSurahJson(rewayatId: id, surah: 2, json: json, source: "r2")
+        }
+
+        let coordinator = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let suiteName = "com.bayaan.tests.verseList.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: VerseListSilentBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coordinator),
+            audioSessionCoordinator: coordinator,
+            documentsDirectory: dir,
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.verseList"
+        )
+        let store = MushafReaderStore(engine: engine, player: player, initialPage: 1, deferInitialLoad: true)
+        store.autoPageTurnEnabled = false
+        store.selectReciter("list-hafs")
+
+        let rows = (UInt16(253)...262).map { Self.row(VerseKey(surah: 2, ayah: $0)) }
+        func lit() -> [UInt16] {
+            let bands = ReadingListBands(store: store, recitedVerse: nil, rows: rows)
+            return rows.filter { ReadingListTargets.isLit($0, in: bands.recited) }.map(\.verseKey.ayah)
+        }
+        store.playMushafFromVerse(VerseKey(surah: 2, ayah: 255))
+        XCTAssertEqual(lit(), [255])
+        player.playSurah(
+            try engine.surah(number: 2),
+            reciterId: "list-warsh",
+            reciterName: "R",
+            rewayahId: "rw-warsh"
+        )
+        XCTAssertNotNil(player.currentSurahMapping)
+        XCTAssertEqual(lit(), [255])
+    }
+
     // MARK: - Show differences
 
     /// Rust places a difference in the text of a mushaf line; the list draws it in its word.
@@ -334,14 +503,7 @@ final class VerseListRegressionTests: XCTestCase {
     }
 
     func testRowsOfAnotherRiwayahCarryItsDifferences() throws {
-        let assets = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("assets-linked")
-        guard FileManager.default.fileExists(atPath: assets.appendingPathComponent("mushaf").path) else {
-            throw XCTSkip("needs the staged mushaf assets")
-        }
-        let rust = try UniFfiBayaanEngine.openAssetsDir(assets.path)
+        let rust = try Self.openStagedAssets()
         let adapter = LiveRustMushafStudyAdapter(rust: rust)
         func content(_ rewayah: RewayahId, page: UInt16, shown: Bool) -> ReadingListPageContent? {
             var key = Self.key(rewayah: rewayah)
@@ -413,6 +575,17 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertNil(ReadingListBasmala.divineName(in: "ab"))
         XCTAssertNil(ReadingListBasmala.divineName(in: "ab "))
         XCTAssertEqual(ReadingListBasmala.divineName(in: "ab cd"), 3..<5)
+    }
+
+    private static func openStagedAssets() throws -> UniFfiBayaanEngine {
+        let assets = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets-linked")
+        guard FileManager.default.fileExists(atPath: assets.appendingPathComponent("mushaf").path) else {
+            throw XCTSkip("needs the staged mushaf assets")
+        }
+        return try UniFfiBayaanEngine.openAssetsDir(assets.path)
     }
 
     private static func layout(page: UInt16, lines: [[(id: UInt32, text: String)]]) -> PageLayout {
@@ -496,7 +669,11 @@ final class VerseListRegressionTests: XCTestCase {
         )
     }
 
-    private static func warshRow(_ unit: String, hafs: [VerseKey]) -> VerseByVerseRowItem {
+    private static func warshRow(
+        _ unit: String,
+        hafs: [VerseKey],
+        shared: [SharedHafsVerse] = []
+    ) -> VerseByVerseRowItem {
         VerseByVerseRowItem(
             rowKey: unit,
             verseKey: hafs[0],
@@ -506,7 +683,8 @@ final class VerseListRegressionTests: XCTestCase {
             translations: [],
             wbwWords: [],
             isSurahStart: false,
-            showBismillah: false
+            showBismillah: false,
+            sharedTranslations: shared
         )
     }
 
@@ -583,7 +761,8 @@ final class VerseListRegressionTests: XCTestCase {
         rewayah: RewayahId = .hafs,
         isDark: Bool = false,
         tajweedEnabled: Bool = false,
-        translationIds: [String] = ["saheeh"]
+        translationIds: [String] = ["saheeh"],
+        showInlineWords: Bool = false
     ) -> ReadingListContentKey {
         ReadingListContentKey(
             script: .madani1405,
@@ -595,7 +774,14 @@ final class VerseListRegressionTests: XCTestCase {
             translationIds: translationIds,
             language: language,
             showTransliteration: false,
-            showInlineWords: false
+            showInlineWords: showInlineWords
         )
     }
+}
+
+@MainActor
+private final class VerseListSilentBackend: AudioExecutionBackend {
+    func execute(effect: BayaanCoreModels.AudioEffect) {}
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+    func currentPositionMs() -> UInt64 { 0 }
 }
