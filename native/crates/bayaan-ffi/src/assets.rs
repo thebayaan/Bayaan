@@ -364,21 +364,43 @@ pub(crate) fn saved_reciters_cache(
 /// The saved list stands on its own. Merged over the bundled one, a reciter that the backend
 /// withdrew would come back at every launch.
 pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
-    let saved = paths
+    paths
         .reciters_cache_json
-        .as_ref()
-        .and_then(|cache| std::fs::read_to_string(cache).ok())
-        .and_then(|json| {
-            // `save_reciters_cache` writes a bare list. A saved API response has an envelope.
-            reciters_from_api_list(&json, paths)
-                .or_else(|_| {
-                    let list = join_reciters_api_pages(&[json])?;
-                    reciters_from_api_list(&list, paths)
-                })
-                .ok()
+        .as_deref()
+        .and_then(|cache| read_saved_reciters(cache, paths))
+        .or_else(|| load_bundled_fallback_reciters_from_paths(paths))
+}
+
+/// The list saved at `cache`, unless it is missing, damaged or empty.
+fn read_saved_reciters(cache: &Path, paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
+    let json = std::fs::read_to_string(cache).ok()?;
+    // `save_reciters_cache` writes a bare list. A saved API response has an envelope.
+    reciters_from_api_list(&json, paths)
+        .or_else(|_| {
+            let list = join_reciters_api_pages(&[json])?;
+            reciters_from_api_list(&list, paths)
         })
-        .filter(|catalog| !catalog.is_empty());
-    saved.or_else(|| load_bundled_fallback_reciters_from_paths(paths))
+        .ok()
+        .filter(|catalog| !catalog.is_empty())
+}
+
+/// Whether a downloaded list is on disk for a later launch to start from.
+pub(crate) fn has_saved_reciters(
+    content_db_dir: Option<&Path>,
+    paths: &ResolvedAssetPaths,
+) -> bool {
+    [
+        reciters_cache_path(content_db_dir),
+        paths.reciters_cache_json.clone(),
+        // Android can write its copy after the engine has looked for one.
+        paths
+            .reciters_fallback_json
+            .as_ref()
+            .map(|bundled| bundled.with_file_name("reciters_cache.json")),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|cache| read_saved_reciters(&cache, paths).is_some())
 }
 
 /// One page of `/v1/reciters`, or a versioned catalogue file, which is a bare list.
