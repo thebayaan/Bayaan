@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.browse
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +60,7 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.reciters.BrowseReciterCard
 import com.bayaan.nativeapp.ui.reciters.RecitersScreen
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
@@ -344,9 +347,14 @@ fun ExploreBentoGrid(
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
     containerTestTag: String = "explore_bento_view",
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     val strings = LocalBayaanStrings.current
     val colors = Bayaan.colors
+
+    // The window, not the pane: a tablet pane beside the sidebar can be under 600dp wide.
+    val configuration = LocalConfiguration.current
+    val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
 
     val browseAllLabel = strings.get("home:browse.browseAll", fallback = "Browse All")
     val recitersLabel = strings.get("common:terms.reciters", fallback = "Reciters")
@@ -407,13 +415,12 @@ fun ExploreBentoGrid(
             .testTag(containerTestTag),
     ) {
         val paneWidthDp = maxWidth.value
-        val isTablet = paneWidthDp >= BENTO_TABLET_MIN_DP
         val horizontalPadding = if (paneWidthDp < 375f) 12.dp else 16.dp
 
         val containerModifier = if (scrollable) {
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = horizontalPadding)
                 .padding(top = 16.dp, bottom = bottomContentPadding)
         } else {
