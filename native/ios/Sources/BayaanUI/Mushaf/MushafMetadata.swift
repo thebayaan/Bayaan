@@ -252,20 +252,20 @@ public enum MushafMetadata {
         return out
     }
 
+    /// Digits of the language's numbering system (`bayaan-i18n/src/registry.rs`).
     public static func localizedDigits(_ value: Int, language: LanguageCode) -> String {
+        let zero: UInt32
         switch language {
-        case .ar:
-            return toEasternArabicDigits(value)
-        case .fa:
-            return String(value).map { ch -> Character in
-                if let ascii = ch.asciiValue, ascii >= 48 && ascii <= 57 {
-                    return Character(UnicodeScalar(0x06F0 + Int(ascii - 48))!)
-                }
-                return ch
-            }.reduce(into: "") { $0.append($1) }
-        default:
-            return String(value)
+        case .ar: zero = 0x0660
+        case .fa: zero = 0x06F0
+        case .bn: zero = 0x09E6
+        case .hi: zero = 0x0966
+        default: return String(value)
         }
+        return String(String(value).map { ch -> Character in
+            guard let digit = ch.wholeNumberValue, let scalar = UnicodeScalar(zero + UInt32(digit)) else { return ch }
+            return Character(scalar)
+        })
     }
 
     // MARK: - Dual-Page Spread Math
