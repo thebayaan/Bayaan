@@ -18,6 +18,7 @@ private final class AudioSessionObserverBox: @unchecked Sendable {
     private var tokens: [NSObjectProtocol] = []
     private var listeners: [UUID: @MainActor (AudioSessionEvent) -> Void] = [:]
     private var transitionListeners: [UUID: @MainActor (UnifiedAudioTransition) -> Void] = [:]
+    private var activityProbes: [UUID: @MainActor () -> Bool] = [:]
 
     func store(_ newTokens: [NSObjectProtocol]) {
         lock.lock()
@@ -65,12 +66,33 @@ private final class AudioSessionObserverBox: @unchecked Sendable {
         return Array(transitionListeners.values)
     }
 
+    func addActivityProbe(_ probe: @escaping @MainActor () -> Bool) -> UUID {
+        let id = UUID()
+        lock.lock()
+        activityProbes[id] = probe
+        lock.unlock()
+        return id
+    }
+
+    func removeActivityProbe(_ id: UUID) {
+        lock.lock()
+        activityProbes.removeValue(forKey: id)
+        lock.unlock()
+    }
+
+    func snapshotActivityProbes() -> [@MainActor () -> Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return Array(activityProbes.values)
+    }
+
     func removeAll() {
         lock.lock()
         let current = tokens
         tokens.removeAll()
         listeners.removeAll()
         transitionListeners.removeAll()
+        activityProbes.removeAll()
         lock.unlock()
         for token in current {
             NotificationCenter.default.removeObserver(token)
@@ -161,6 +183,10 @@ public final class BayaanAudioSessionCoordinator {
     private var lastAppliedTransitionSeq: UInt64 = 0
     private var pendingOwnedEchoes: [(transition: UnifiedAudioTransition, recordedAtUptimeNs: UInt64)] = []
     private static let echoRetentionWindowNs: UInt64 = 5_000_000_000
+    /// How long playback must have been silent before the session is released; outlasts the ambient fade-out.
+    var idleReleaseDelayNs: UInt64 = 2_500_000_000
+    private var idleReleaseTask: Task<Void, Never>?
+    private var isReleasedWhileIdle = false
 
     public init(enableHardwareSession: Bool = true) {
         self.enableHardwareSession = enableHardwareSession
@@ -204,6 +230,36 @@ public final class BayaanAudioSessionCoordinator {
         observerBox.removeTransitionListener(token)
     }
 
+    /// Registers a player that must be silent before the session may be released.
+    public nonisolated func addActivityProbe(_ isBusy: @escaping @MainActor () -> Bool) -> UUID {
+        observerBox.addActivityProbe(isBusy)
+    }
+
+    public nonisolated func removeActivityProbe(_ token: UUID) {
+        observerBox.removeActivityProbe(token)
+    }
+
+    /// Deactivates the session when nothing is playing, which tells the apps it interrupted to resume.
+    private func scheduleIdleRelease(expectsSound: Bool) {
+        idleReleaseTask?.cancel()
+        idleReleaseTask = nil
+        guard !expectsSound, currentMode == .playback else { return }
+        let delay = idleReleaseDelayNs
+        idleReleaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled, let self else { return }
+            let isPlayerBusy = self.observerBox.snapshotActivityProbes().contains { $0() }
+                || WordPronunciationPlayer.shared.state.phase.isActive
+            guard AudioPlaybackDecisions.shouldReleaseSession(
+                mode: self.currentMode,
+                isInterrupted: self.isInterrupted,
+                isPlayerBusy: isPlayerBusy
+            ) else { return }
+            self.apply(mode: .inactive)
+            self.isReleasedWhileIdle = true
+        }
+    }
+
     private func notifyListeners(_ event: AudioSessionEvent) {
         for listener in observerBox.snapshotListeners() {
             listener(event)
@@ -244,6 +300,9 @@ public final class BayaanAudioSessionCoordinator {
             }
         }
 
+        idleReleaseTask?.cancel()
+        idleReleaseTask = nil
+        isReleasedWhileIdle = false
         lastErrorMessage = nil
         let generation = hardwareGenerationBox.advance()
         hardwareApplyCount &+= 1
@@ -470,9 +529,14 @@ public final class BayaanAudioSessionCoordinator {
                 appliedExplicitEffect = true
             }
         }
-        if !appliedExplicitEffect && currentMode != transition.sessionMode {
+        let expectsSound = AudioPlaybackDecisions.expectsSound(transition)
+        // A released session is taken back only for something that will be heard, so that a seek
+        // while paused does not interrupt the other app again.
+        let staysReleased = isReleasedWhileIdle && transition.sessionMode == .playback && !expectsSound
+        if !appliedExplicitEffect && currentMode != transition.sessionMode && !staysReleased {
             apply(mode: transition.sessionMode)
         }
+        scheduleIdleRelease(expectsSound: expectsSound)
     }
 
     /// Atomically enters or exits exclusive Tilawa / Hifz microphone capture via Rust `setMicActive`

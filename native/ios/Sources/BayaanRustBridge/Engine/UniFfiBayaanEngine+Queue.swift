@@ -144,7 +144,9 @@ extension UniFfiBayaanEngine {
                 reciterRewayahName: request.reciterRewayahName,
                 mushafRewayah: request.mushafRewayah?.toFfi(),
                 rawTimings: request.rawTimings.map { $0.toFfi() },
-                seekToStart: request.seekToStart
+                seekToStart: request.seekToStart,
+                rangeStartUnit: request.rangeStartUnit?.toFfi(),
+                rangeEndUnit: request.rangeEndUnit?.toFfi()
             )
             return try engine.audioRepeatStudioStart(req: ffiReq).toCoreModel()
         }

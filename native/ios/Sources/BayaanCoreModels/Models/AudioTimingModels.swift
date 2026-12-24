@@ -393,6 +393,42 @@ public struct TrackedPositionResultModel: Hashable, Codable, Sendable {
     }
 }
 
+/// One verse of a rewayah to play or repeat on its own, such as one half of a Hafs verse the rewayah divides.
+public struct AudioUnitTargetModel: Hashable, Codable, Sendable {
+    /// The mushaf whose numbering `ayah` is in.
+    public let rewayah: RewayahId
+    public let surah: UInt16
+    /// Verse number in `rewayah`'s own count, from 1.
+    public let ayah: UInt16
+    /// First and last Hafs ayah with words in this verse.
+    public let hafsFirstAyah: UInt16
+    public let hafsLastAyah: UInt16
+
+    public init(rewayah: RewayahId, surah: UInt16, ayah: UInt16, hafsFirstAyah: UInt16, hafsLastAyah: UInt16) {
+        self.rewayah = rewayah
+        self.surah = surah
+        self.ayah = ayah
+        self.hafsFirstAyah = hafsFirstAyah
+        self.hafsLastAyah = hafsLastAyah
+    }
+
+    /// Nil for the unnumbered basmala, which has no audio of its own.
+    public init?(unit: VerseUnitModel) {
+        let hafsAyahs = unit.hafsKeys.compactMap { key -> UInt16? in
+            let parts = key.split(separator: ":")
+            return parts.count == 2 ? UInt16(parts[1]) : nil
+        }
+        guard unit.ayah > 0, let first = hafsAyahs.min(), let last = hafsAyahs.max(), first > 0 else { return nil }
+        self.init(
+            rewayah: unit.rewayah,
+            surah: unit.surah,
+            ayah: unit.ayah,
+            hafsFirstAyah: first,
+            hafsLastAyah: last
+        )
+    }
+}
+
 /// Request starting or reconfiguring Rust-owned Main/Queue Verse A-B Repeat Studio (`MAJOR-3`).
 public struct RepeatStudioRequestModel: Hashable, Codable, Sendable {
     public let source: AudioSourceKind
@@ -406,6 +442,10 @@ public struct RepeatStudioRequestModel: Hashable, Codable, Sendable {
     public let mushafRewayah: RewayahId?
     public let rawTimings: [RawAyahTimingModel]
     public let seekToStart: Bool
+    /// First and last verse of a range given in verses of the rewayah. Together they replace `fromAyah` and
+    /// `toAyah`; the same verse at both ends repeats it alone.
+    public let rangeStartUnit: AudioUnitTargetModel?
+    public let rangeEndUnit: AudioUnitTargetModel?
 
     public init(
         source: AudioSourceKind,
@@ -418,7 +458,9 @@ public struct RepeatStudioRequestModel: Hashable, Codable, Sendable {
         reciterRewayahName: String? = nil,
         mushafRewayah: RewayahId? = nil,
         rawTimings: [RawAyahTimingModel] = [],
-        seekToStart: Bool = true
+        seekToStart: Bool = true,
+        rangeStartUnit: AudioUnitTargetModel? = nil,
+        rangeEndUnit: AudioUnitTargetModel? = nil
     ) {
         self.source = source
         self.surah = surah
@@ -431,6 +473,8 @@ public struct RepeatStudioRequestModel: Hashable, Codable, Sendable {
         self.mushafRewayah = mushafRewayah
         self.rawTimings = rawTimings
         self.seekToStart = seekToStart
+        self.rangeStartUnit = rangeStartUnit
+        self.rangeEndUnit = rangeEndUnit
     }
 }
 

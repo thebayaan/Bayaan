@@ -117,7 +117,8 @@ internal struct SavedVerseUnit: Hashable, Sendable {
     /// The verse text followed by its own end marker (`arabicText` carries none).
     var textWithMarker: String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains("\u{06DD}") else { return trimmed }
+        // By scalar: the marker and the digit after it are one Character.
+        guard !trimmed.isEmpty, !trimmed.unicodeScalars.contains("\u{06DD}") else { return trimmed }
         return "\(trimmed) \u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(ayah)))"
     }
 }
@@ -238,9 +239,8 @@ internal enum SavedVerseRowDescription: Equatable, Sendable {
 public struct SavedVerseOpenRequest: Hashable, Sendable {
     /// Hafs verse of the row's anchor.
     public let verseKey: VerseKey
-    /// The stored `S:A` / `S:A:W` anchor of a non-Hafs row, `nil` for a Hafs one. Its word part only
-    /// tells the parts of a split verse apart: do not pass it as `MushafDeepLinkTarget.anchor`,
-    /// which would open Word Study on that word.
+    /// The stored `S:A` / `S:A:W` anchor of a non-Hafs row, `nil` for a Hafs one. Its word part tells the
+    /// parts of a split verse apart; the reader flashes the verse holding that word.
     public let anchor: String?
     /// The rewayah the row was saved in, which the reader restores.
     public let rewayahId: RewayahId

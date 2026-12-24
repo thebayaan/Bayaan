@@ -207,7 +207,7 @@ extension BayaanAudioPlayer {
                     isApplyingOwnTransition = false
                     syncPublishedState(from: done)
                 }
-                if done.mushafState.currentSurah > 0 {
+                if mushafOwnsPlayback(done.activeChannel, done.mushafState), done.mushafState.currentSurah > 0 {
                     hydrateTimingsFromLocalRustCache(
                         rewayatId: rewayatId,
                         surah: done.mushafState.currentSurah
@@ -220,7 +220,7 @@ extension BayaanAudioPlayer {
         }
         guard verdict != .unknown else { return }
         guard activeRewayatIdForTimings == rewayatId else { return }
-        let activeSurah = mushafState.active
+        let activeSurah = readerOwnsPlayback
             ? mushafState.currentSurah
             : (playbackState.currentTrack?.surah ?? 0)
         guard activeSurah > 0 else { return }
@@ -235,6 +235,7 @@ extension BayaanAudioPlayer {
                 currentSurahMapping = resolved
             }
             _ = syncRepeatStudioTimingsToRust(surah: activeSurah)
+            seekToPendingStartVerse()
             updateActiveTimestamp(atMs: playbackState.positionMs)
         }
     }
@@ -275,7 +276,7 @@ extension BayaanAudioPlayer {
             guard !Task.isCancelled else { return }
             if let done = try? engineRef.mushafPlayerCompleteTimingVote(rewayatId: rewayatId, timedOut: timedOut) {
                 self.applyOwnedUnifiedTransition(done)
-                if self.mushafState.active && self.mushafState.currentSurah > 0 {
+                if self.readerOwnsPlayback && self.mushafState.currentSurah > 0 {
                     self.hydrateTimingsFromLocalRustCache(
                         rewayatId: rewayatId,
                         surah: self.mushafState.currentSurah
@@ -410,6 +411,7 @@ extension BayaanAudioPlayer {
                     self.currentSurahMapping = resolved
                 }
                 _ = self.syncRepeatStudioTimingsToRust(surah: targetSurah)
+                self.seekToPendingStartVerse()
             }
             if self.mushafState.active && self.mushafState.currentSurah == targetSurah && self.mushafState.rewayatId == rewayatId {
                 if let reVoted = try? engineRef.mushafPlayerCompleteTimingVote(
@@ -437,6 +439,7 @@ extension BayaanAudioPlayer {
         timestampsLoadGeneration &+= 1
         let generation = timestampsLoadGeneration
         failedTimestampsRequest = nil
+        pendingStartVerse = nil
         let matchedReciterId: String? = {
             guard let track = playbackState.currentTrack,
                   track.surah == surah,
@@ -663,10 +666,24 @@ extension BayaanAudioPlayer {
                 // First the verse, so that the lock screen update of the seek already names it.
                 updateActiveTimestamp(atMs: startEntry.timestampFromMs)
                 dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
+            } else if currentSurahMapping?.needsSetClass == true, !readerOwnsPlayback,
+                      let trackId = playbackState.currentTrack?.id {
+                pendingStartVerse = (trackId, targetAyah)
             } else {
                 self.seekToAyah(targetAyah, notify: false)
             }
         }
+    }
+
+    /// Goes to the start verse that waited for the reciter's numbering, if its track still plays.
+    private func seekToPendingStartVerse() {
+        guard let pending = pendingStartVerse, currentSurahMapping?.needsSetClass == false else { return }
+        pendingStartVerse = nil
+        // Repeat Studio makes its own start.
+        guard !repeatStudio.isActive, isMainPlayerActive, !readerOwnsPlayback,
+              pending.trackId == playbackState.currentTrack?.id
+        else { return }
+        seekToAyah(pending.ayah)
     }
 
     private func applyRustTimings(_ timings: [AyahTimingModel], surah: UInt16, seekToAyah: UInt16?) {

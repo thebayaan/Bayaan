@@ -195,6 +195,11 @@ final class ParityBrowseTests: XCTestCase {
     @MainActor
     func testListeningHeroRestartsAFinishedRecitation() throws {
         let engine = try makeEngine()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "rec-1", "name": "Reciter", "slug": "reciter", "rewayat": [
+          {"id": "rw-1", "name": "Hafs", "style": "Murattal", "server": "https://example.invalid/1", "surah_list": [18, 67]}
+        ]}]
+        """)
         let backend = BrowseRecordingBackend()
         let suiteName = "com.bayaan.tests.parity_browse.\(UUID().uuidString)"
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suiteName) }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::aligner::{AlignEvent, MistakeKind, WordStatus};
 use crate::marks::{
     RecitationWordMark, RevealSource, RevealedThrough, WordMarkKind, WordMarkStatus,
-    advance_revealed, is_revealed, peek_ayah, peek_word,
+    advance_revealed, is_revealed, mushaf_word_position, peek_ayah, peek_word,
 };
 use crate::reference::ReferenceIndex;
 
@@ -75,6 +75,14 @@ pub struct MistakeLogEntry {
     pub dismissed: bool,
 }
 
+impl MistakeLogEntry {
+    /// The word the row is on, red marks and added ones apart.
+    pub(crate) fn place(&self) -> (u16, u16, u16, bool) {
+        let added = self.kind == MistakeKind::Added;
+        (self.surah, self.ayah, self.word_in_ayah, added)
+    }
+}
+
 /// Per-ayah aggregate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AyahSummary {
@@ -113,7 +121,7 @@ pub struct SessionSummary {
     pub progress: f32,
     /// Per-ayah rows (only ayahs touched).
     pub ayahs: Vec<AyahSummary>,
-    /// Full mistake log.
+    /// Mistake log, one row a word (an added sound has its own).
     pub mistake_log: Vec<MistakeLogEntry>,
 }
 
@@ -124,6 +132,13 @@ struct WordMeta {
     word_in_ayah: u16,
     ayah_word_count: u16,
     first_of_ayah: bool,
+}
+
+impl WordMeta {
+    /// 1-based Mushaf position, which reveals and peeks count in.
+    fn position(&self) -> u16 {
+        mushaf_word_position(self.surah, self.ayah, self.word_in_ayah)
+    }
 }
 
 /// Passage-scoped [`RevealSource`] fallback for direct [`HifzSession`] callers without a
@@ -145,10 +160,36 @@ impl RevealSource for PassageRevealSource<'_> {
         self.0
             .iter()
             .filter(|m| m.surah == surah && m.ayah == ayah)
-            .map(|m| m.word_in_ayah.saturating_add(1))
+            .map(WordMeta::position)
             .max()
             .unwrap_or(0)
     }
+}
+
+/// Whether a word's verdict is in.
+fn is_settled(status: WordStatus) -> bool {
+    matches!(
+        status,
+        WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
+    )
+}
+
+/// The rows the reader is shown: one a word, red marks and added ones apart. Dismissed rows are
+/// left out. A standing mistake keeps the kind it was first given (`v1/marks.ts::shownV1`);
+/// otherwise the later row wins. Rows may come from several passages of a take, so `index` is
+/// the later row's. The log itself keeps every row, as new mistakes are read off its growth.
+pub(crate) fn one_row_a_word<'a>(
+    log: impl IntoIterator<Item = &'a MistakeLogEntry>,
+) -> Vec<MistakeLogEntry> {
+    let mut out: Vec<MistakeLogEntry> = Vec::new();
+    for &e in log.into_iter().filter(|e| !e.dismissed) {
+        match out.iter_mut().find(|x| x.place() == e.place()) {
+            Some(kept) if kept.resolved => *kept = e,
+            Some(kept) => kept.index = e.index,
+            None => out.push(e),
+        }
+    }
+    out
 }
 
 /// Hifz session over one passage.
@@ -163,6 +204,9 @@ pub struct HifzSession {
     anchor: usize,
     meta: Vec<WordMeta>,
     status: Vec<WordStatus>,
+    /// What a word had settled as when going back made it pending again. The report still
+    /// counts it: a take never loses what was recited.
+    cleared: Vec<Option<WordStatus>>,
     peeked: Vec<bool>,
     hint: Option<usize>,
     peek_words: u32,
@@ -204,6 +248,7 @@ impl HifzSession {
             anchor: 0,
             meta,
             status,
+            cleared: vec![None; n],
             peeked: vec![false; n],
             hint: None,
             peek_words: 0,
@@ -357,7 +402,7 @@ impl HifzSession {
                 self.revealed_through,
                 meta.surah,
                 meta.ayah,
-                meta.word_in_ayah.saturating_add(1),
+                meta.position(),
             )
         {
             return WordVisibility::Visible;
@@ -441,6 +486,26 @@ impl HifzSession {
         self.dismissed_earlier.push((index, added));
     }
 
+    /// How word `i` counts in the report: its settled status, or the one it had before the
+    /// reader went back over it. `None` when it was never settled.
+    #[must_use]
+    pub(crate) fn settled_status(&self, i: usize) -> Option<WordStatus> {
+        self.status
+            .get(i)
+            .copied()
+            .filter(|&s| is_settled(s))
+            .or_else(|| self.cleared.get(i).copied().flatten())
+    }
+
+    fn make_pending(&mut self, i: usize) {
+        if let Some(slot) = self.status.get_mut(i) {
+            if is_settled(*slot) {
+                self.cleared[i] = Some(*slot);
+            }
+            *slot = WordStatus::Pending;
+        }
+    }
+
     /// Applies aligner events; changed words are appended to `diffs` (deduplicated per call).
     pub fn apply(&mut self, events: &[AlignEvent], now_ms: u64, diffs: &mut Vec<WordState>) {
         let mut touched: Vec<usize> = Vec::new();
@@ -461,40 +526,38 @@ impl HifzSession {
                     } else {
                         u.status
                     };
-                    if let Some(slot) = self.status.get_mut(i) {
-                        *slot = status;
+                    if i < self.status.len() {
+                        if status == WordStatus::Pending {
+                            self.make_pending(i);
+                        } else {
+                            self.status[i] = status;
+                        }
                         note(i, &mut touched);
+                        // A hint is spent once its word settles, right or wrong.
+                        if is_settled(status) && self.hint == Some(i) {
+                            self.hint = None;
+                            self.last_progress_ms = now_ms;
+                        }
                         if status == WordStatus::Revealed {
                             self.last_progress_ms = now_ms;
-                            if self.hint == Some(i) {
-                                self.hint = None;
-                            }
                             if let Some(meta) = self.meta.get(i) {
                                 let prev_through = self.revealed_through;
                                 let next_through = advance_revealed(
                                     prev_through,
-                                    RevealedThrough::new(
-                                        meta.surah,
-                                        meta.ayah,
-                                        meta.word_in_ayah.saturating_add(1),
-                                    ),
+                                    RevealedThrough::new(meta.surah, meta.ayah, meta.position()),
                                 );
                                 self.revealed_through = Some(next_through);
                                 if prev_through != self.revealed_through {
-                                    // Any earlier passage words newly covered by forward reveal.
-                                    for j in 0..i {
-                                        if let Some(mj) = self.meta.get(j)
-                                            && !is_revealed(
-                                                prev_through,
-                                                mj.surah,
-                                                mj.ayah,
-                                                mj.word_in_ayah.saturating_add(1),
-                                            )
+                                    // Every other word the cursor now covers, including a
+                                    // later one on the same Mushaf word.
+                                    for (j, mj) in self.meta.iter().enumerate() {
+                                        let pos = mj.position();
+                                        if !is_revealed(prev_through, mj.surah, mj.ayah, pos)
                                             && is_revealed(
                                                 self.revealed_through,
                                                 mj.surah,
                                                 mj.ayah,
-                                                mj.word_in_ayah.saturating_add(1),
+                                                pos,
                                             )
                                         {
                                             note(j, &mut touched);
@@ -510,8 +573,12 @@ impl HifzSession {
                     if let Some(meta) = self.meta.get(i) {
                         let is_added = m.kind == MistakeKind::Added;
                         let dismissed_before = self.dismissed_before(m.index, is_added);
+                        // A word already showing a mistake is not marked or announced again.
                         let dup = self.log.iter().any(|e| {
-                            e.index == m.index && e.kind == m.kind && !e.resolved && !e.dismissed
+                            e.index == m.index
+                                && (e.kind == MistakeKind::Added) == is_added
+                                && !e.resolved
+                                && !e.dismissed
                         });
                         if !dismissed_before && !dup {
                             self.log.push(MistakeLogEntry {
@@ -547,7 +614,7 @@ impl HifzSession {
                     }
                     for i in start..self.status.len() {
                         if self.status[i] != WordStatus::Pending && i != start {
-                            self.status[i] = WordStatus::Pending;
+                            self.make_pending(i);
                             note(i, &mut touched);
                         }
                     }
@@ -604,7 +671,7 @@ impl HifzSession {
         }
         for i in 0..self.len() {
             let m = self.meta[i];
-            let pos = m.word_in_ayah.saturating_add(1);
+            let pos = m.position();
             if !is_revealed(prev, m.surah, m.ayah, pos)
                 && is_revealed(Some(next), m.surah, m.ayah, pos)
             {
@@ -633,7 +700,7 @@ impl HifzSession {
     /// Marks the words a peek from `after` to `through` showed, for a passage laid out later.
     pub(crate) fn mark_peeked(&mut self, after: Option<RevealedThrough>, through: RevealedThrough) {
         for (m, peeked) in self.meta.iter().zip(&mut self.peeked) {
-            let pos = m.word_in_ayah.saturating_add(1);
+            let pos = m.position();
             if (m.surah, m.ayah) == (through.surah, through.ayah)
                 && pos <= through.position
                 && !is_revealed(after, m.surah, m.ayah, pos)
@@ -740,6 +807,13 @@ impl HifzSession {
             changed = true;
             diffs.push(self.state(i));
         }
+        if !added
+            && let Some(Some(kept)) = self.cleared.get_mut(i)
+            && matches!(*kept, WordStatus::Mistake | WordStatus::Skipped)
+        {
+            *kept = WordStatus::Revealed;
+            changed = true;
+        }
         changed
     }
 
@@ -775,10 +849,7 @@ impl HifzSession {
     #[must_use]
     pub fn active_marks(&self) -> Vec<RecitationWordMark> {
         let mut out = Vec::new();
-        for entry in &self.log {
-            if entry.dismissed {
-                continue;
-            }
+        for entry in one_row_a_word(&self.log) {
             let i = entry.index as usize;
             let total_words = self.meta.get(i).map_or(1, |m| m.ayah_word_count);
             let kind = match entry.kind {
@@ -794,6 +865,7 @@ impl HifzSession {
             let since_ms = self
                 .mark_since_ms
                 .iter()
+                .rev()
                 .find(|&&(idx, k, _)| idx == entry.index && k == entry.kind)
                 .map_or(0, |&(_, _, t)| t);
             out.push(RecitationWordMark {
@@ -820,12 +892,12 @@ impl HifzSession {
     /// Words correct without a peek / with a peek / wrong / skipped (unresolved).
     fn tally(&self) -> (u32, u32, u32, u32) {
         let (mut clean, mut peeked, mut wrong, mut skipped) = (0, 0, 0, 0);
-        for (i, s) in self.status.iter().enumerate() {
-            match s {
-                WordStatus::Revealed if self.peeked[i] => peeked += 1,
-                WordStatus::Revealed => clean += 1,
-                WordStatus::Mistake => wrong += 1,
-                WordStatus::Skipped => skipped += 1,
+        for i in 0..self.len() {
+            match self.settled_status(i) {
+                Some(WordStatus::Revealed) if self.peeked[i] => peeked += 1,
+                Some(WordStatus::Revealed) => clean += 1,
+                Some(WordStatus::Mistake) => wrong += 1,
+                Some(WordStatus::Skipped) => skipped += 1,
                 _ => {}
             }
         }
@@ -860,10 +932,10 @@ impl HifzSession {
                 }
             };
             row.words += 1;
-            match self.status[i] {
-                WordStatus::Revealed if self.peeked[i] => row.peeked += 1,
-                WordStatus::Revealed => row.correct += 1,
-                WordStatus::Mistake | WordStatus::Skipped => row.mistakes += 1,
+            match self.settled_status(i) {
+                Some(WordStatus::Revealed) if self.peeked[i] => row.peeked += 1,
+                Some(WordStatus::Revealed) => row.correct += 1,
+                Some(WordStatus::Mistake | WordStatus::Skipped) => row.mistakes += 1,
                 _ => {}
             }
         }
@@ -882,7 +954,7 @@ impl HifzSession {
                 attempted as f32 / self.len() as f32
             },
             ayahs,
-            mistake_log: self.log.iter().filter(|e| !e.dismissed).copied().collect(),
+            mistake_log: one_row_a_word(&self.log),
         }
     }
 }
@@ -1130,6 +1202,210 @@ mod tests {
         assert!(s.dismiss_mistake_with_kind(2, true, &mut Vec::new()));
         s.apply(&[upd(2, WordStatus::Mistake)], 1, &mut Vec::new());
         assert_eq!(s.state(2).status, WordStatus::Mistake);
+    }
+    // @ai-end
+
+    // @ai-start
+    fn wrong(i: u32) -> AlignEvent {
+        AlignEvent::Mistake(MistakeEvent {
+            index: i,
+            kind: MistakeKind::Wrong,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        })
+    }
+
+    #[test]
+    fn a_word_misread_again_after_a_correction_has_one_mark() {
+        let mut s = session(HifzMode::HideAll);
+        let misread = [upd(2, WordStatus::Mistake), wrong(2)];
+        s.apply(&misread, 100, &mut Vec::new());
+        let reread = [
+            upd(2, WordStatus::Revealed),
+            AlignEvent::Resolved { index: 2 },
+        ];
+        s.apply(&reread, 200, &mut Vec::new());
+        s.apply(&[AlignEvent::Restart { index: 0 }], 300, &mut Vec::new());
+        s.apply(&misread, 300, &mut Vec::new());
+
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(marks[0].status, WordMarkStatus::Mistake);
+        assert_eq!(marks[0].since_ms, 300);
+        let log = s.summary().mistake_log;
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(!log[0].resolved);
+    }
+
+    #[test]
+    fn another_kind_of_mistake_leaves_the_standing_mark_as_it_was() {
+        let mut s = session(HifzMode::HideAll);
+        s.apply(
+            &[upd(2, WordStatus::Mistake), wrong(2)],
+            100,
+            &mut Vec::new(),
+        );
+        let omitted = AlignEvent::Mistake(MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Omitted,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        });
+        s.apply(
+            &[upd(2, WordStatus::Skipped), omitted],
+            200,
+            &mut Vec::new(),
+        );
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].kind, marks[0].since_ms),
+            (WordMarkKind::Wrong, 100)
+        );
+        assert_eq!(s.summary().mistake_log.len(), 1);
+        assert_eq!(s.all_log_entries().len(), 1, "not a new mistake");
+    }
+
+    #[test]
+    fn a_corrected_word_takes_the_kind_it_is_next_misread_with() {
+        let mut s = session(HifzMode::HideAll);
+        s.apply(
+            &[upd(2, WordStatus::Mistake), wrong(2)],
+            100,
+            &mut Vec::new(),
+        );
+        let reread = [
+            upd(2, WordStatus::Revealed),
+            AlignEvent::Resolved { index: 2 },
+        ];
+        s.apply(&reread, 200, &mut Vec::new());
+        let omitted = AlignEvent::Mistake(MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Omitted,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        });
+        s.apply(
+            &[upd(2, WordStatus::Skipped), omitted],
+            300,
+            &mut Vec::new(),
+        );
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].kind, marks[0].status, marks[0].since_ms),
+            (WordMarkKind::Missed, WordMarkStatus::Mistake, 300)
+        );
+    }
+
+    /// What the aligner sends when the reader goes back from word `upto` to the start.
+    fn go_back(s: &mut HifzSession, upto: u32) {
+        let mut events: Vec<AlignEvent> = (0..upto).map(|i| upd(i, WordStatus::Pending)).collect();
+        events.push(upd(0, WordStatus::Current));
+        events.push(AlignEvent::Restart { index: 0 });
+        s.apply(&events, 100, &mut Vec::new());
+    }
+
+    fn read(s: &mut HifzSession, words: std::ops::Range<u32>) {
+        let events: Vec<AlignEvent> = words.map(|i| upd(i, WordStatus::Revealed)).collect();
+        s.apply(&events, 0, &mut Vec::new());
+    }
+
+    fn ayahs_of(summary: &SessionSummary) -> Vec<u16> {
+        summary.ayahs.iter().map(|a| a.ayah).collect()
+    }
+
+    #[test]
+    fn repeating_an_earlier_ayah_keeps_the_later_ones_in_the_report() {
+        let mut s = session(HifzMode::HideAll);
+        read(&mut s, 0..10);
+        go_back(&mut s, 10);
+        read(&mut s, 0..4);
+        let sum = s.summary();
+        assert_eq!((sum.attempted, sum.correct), (10, 10));
+        assert_eq!(ayahs_of(&sum), [1, 2, 3]);
+        assert_eq!(s.state(5).status, WordStatus::Pending);
+    }
+
+    #[test]
+    fn a_mistake_gone_back_over_stays_in_the_report_until_dismissed() {
+        let mut s = session(HifzMode::HideAll);
+        read(&mut s, 0..8);
+        s.apply(&[upd(8, WordStatus::Mistake), wrong(8)], 0, &mut Vec::new());
+        // A bare restart, without the aligner's updates before it.
+        s.apply(&[AlignEvent::Restart { index: 0 }], 100, &mut Vec::new());
+        assert_eq!((s.summary().attempted, s.summary().wrong), (9, 1));
+        assert!(s.dismiss_mistake(8, &mut Vec::new()));
+        assert_eq!((s.summary().correct, s.summary().wrong), (9, 0));
+    }
+
+    #[test]
+    fn a_misread_hinted_word_does_not_end_the_hints() {
+        let mut s = session(HifzMode::ProgressiveReveal);
+        let mut d = Vec::new();
+        s.tick(4500, &mut d);
+        assert_eq!(d.len(), 1);
+        s.apply(
+            &[
+                upd(0, WordStatus::Mistake),
+                upd(1, WordStatus::Revealed),
+                upd(2, WordStatus::Current),
+            ],
+            5000,
+            &mut Vec::new(),
+        );
+        d.clear();
+        s.tick(9500, &mut d);
+        assert_eq!(d.len(), 1);
+        assert_eq!((d[0].index, d[0].visibility), (2, WordVisibility::Visible));
+    }
+
+    #[test]
+    fn a_skipped_hinted_word_restarts_the_stall_clock() {
+        let mut s = session(HifzMode::ProgressiveReveal);
+        s.tick(4500, &mut Vec::new());
+        s.apply(
+            &[upd(0, WordStatus::Skipped), upd(1, WordStatus::Current)],
+            20_000,
+            &mut Vec::new(),
+        );
+        let mut d = Vec::new();
+        s.tick(21_000, &mut d);
+        assert!(d.is_empty(), "{d:?}");
+        s.tick(24_000, &mut d);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].index, 1);
+    }
+
+    #[test]
+    fn reading_il_shows_the_whole_mushaf_word_of_ilyasin() {
+        let r = Arc::new(
+            ReferenceIndex::from_json_bytes(crate::marks::tests::SAFFAT.as_bytes()).expect("ref"),
+        );
+        let mut s = HifzSession::new(&r, 0, 5, HifzMode::HideAll);
+        let mut d = Vec::new();
+        s.apply(
+            &[
+                upd(0, WordStatus::Revealed),
+                upd(1, WordStatus::Revealed),
+                upd(2, WordStatus::Revealed),
+            ],
+            0,
+            &mut d,
+        );
+        assert_eq!(s.revealed_through(), Some(RevealedThrough::new(37, 130, 3)));
+        assert!(
+            d.iter()
+                .any(|w| w.index == 3 && w.visibility == WordVisibility::Visible),
+            "{d:?}"
+        );
+
+        d.clear();
+        s.peek_next_word(&mut d);
+        assert_eq!(d.iter().map(|w| w.index).collect::<Vec<_>>(), [4]);
     }
     // @ai-end
 

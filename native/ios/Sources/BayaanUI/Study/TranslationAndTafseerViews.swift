@@ -627,6 +627,36 @@ public struct TafseerStudyView: View {
         }
     }
 
+    /// The tafsir chips, opened at the chosen one: a turned page remakes them.
+    private var tafseerChips: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(availableTafaseer) { ed in
+                        tafseerChip(ed).id(ed.identifier)
+                    }
+                }
+            }
+            .onAppear { proxy.scrollTo(selectedTafseerId, anchor: .center) }
+        }
+    }
+
+    private func tafseerChip(_ ed: TafseerEditionModel) -> some View {
+        let selected = ed.identifier == selectedTafseerId
+        let edLabel = localizedTafseerName(id: ed.identifier, englishName: ed.englishName, nativeName: ed.name)
+        return Button {
+            onSelectTafseer(ed.identifier)
+        } label: {
+            Text(edLabel)
+                .font(BayaanFont.ui(size: 12, weight: selected ? .semibold : .medium, language: language))
+                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -658,32 +688,7 @@ public struct TafseerStudyView: View {
             }
 
             // Switcher chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(availableTafaseer) { ed in
-                        let selected = ed.identifier == selectedTafseerId
-                        let edLabel = localizedTafseerName(
-                            id: ed.identifier,
-                            englishName: ed.englishName,
-                            nativeName: ed.name
-                        )
-                        Button {
-                            onSelectTafseer(ed.identifier)
-                        } label: {
-                            Text(edLabel)
-                                .font(BayaanFont.ui(size: 12, weight: selected ? .semibold : .medium, language: language))
-                                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            tafseerChips
 
             if showManageTafaseer {
                 VStack(spacing: 8) {

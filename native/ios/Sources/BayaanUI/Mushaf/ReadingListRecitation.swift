@@ -48,7 +48,11 @@ struct ReadingListBands {
     /// - Parameter rows: every loaded row, so that a verse is matched among its neighbours.
     @MainActor
     init(store: MushafReaderStore, recitedVerse: VerseKey?, rows: [VerseByVerseRowItem]) {
-        recited = ReadingListRecitation(store: store, recitedVerse: recitedVerse).band(rows: rows, store: store)
+        // Paused playback lights no row (RN `ReadingPageView.tsx` `isPlaying`); the list still follows it.
+        let isLighting = recitedVerse != nil || store.isAudioPlaying
+        recited = isLighting
+            ? ReadingListRecitation(store: store, recitedVerse: recitedVerse).band(rows: rows, store: store)
+            : .empty
         // Selection and saved marks are those of the mushaf pages, which can cover a part of a Hafs verse.
         let shown = store.verseBands
         selected = shown.selected

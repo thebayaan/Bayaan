@@ -360,7 +360,20 @@ extension BayaanAudioPlayer {
         // 2. Delegate A-B repeat startup, split-verse bounds, 2,000 ms settle window, and
         //    initial start seek atomically to Rust `RepeatStudioController`.
         configureRepeatStudio(resolved, seekToStart: true)
-        setPlaybackRate(repeatStudio.rate)
+        if readerOwnsPlayback {
+            _ = try? mushafSetRate(repeatStudio.rate)
+        } else {
+            setPlaybackRate(repeatStudio.rate)
+        }
+
+        // Start means play (`VerseActionsSheet.tsx`), also when the surah was loaded paused or had ended.
+        if readerOwnsPlayback {
+            if mushafState.paused {
+                _ = try? mushafResume()
+            }
+        } else if playbackState.status == .paused || playbackState.status == .ended {
+            dispatch(.play)
+        }
     }
 
     public func stopVerseRepeatStudio() {

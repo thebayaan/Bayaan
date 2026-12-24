@@ -72,6 +72,14 @@ extension PreviewBayaanEngine {
         try audioUnifiedDispatch(command: .setRate(rate: rate))
     }
 
+    public func mushafPlayerRate() throws -> Float {
+        1
+    }
+
+    public func mushafPlayerSetDisplayedRewayah(_ rewayah: RewayahId) throws -> UnifiedAudioTransition {
+        try audioUnifiedSnapshot()
+    }
+
     public func m4MushafPlayerPause() throws -> UnifiedAudioTransition {
         try mushafPlayerPause()
     }

@@ -1168,6 +1168,12 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func audioRemoteCapabilities() throws  -> FfiRemoteCapabilities
     
     /**
+     * Clear cache: puts the main player's speed and repeat mode back to their defaults and
+     * cancels the sleep timer, with or without an active source. The Mushaf speed is kept.
+     */
+    func audioResetPlaybackSettings() throws  -> FfiUnifiedAudioTransition
+    
+    /**
      * Configures one of the 7 concurrent ambient overlay tracks without stealing `active_channel`
      * or lock-screen ownership (and never starting audio while `MicActive` is true).
      */
@@ -2330,9 +2336,21 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func mushafPlayerProvideTimestampsJson(rewayatId: String, surah: UInt16, json: String) throws  -> FfiUnifiedAudioTransition
     
     /**
+     * The Mushaf player's own speed: the session's, or with none active the one set last.
+     * It is not saved across launches.
+     */
+    func mushafPlayerRate() throws  -> Float
+    
+    /**
      * Resumes a paused Mushaf playback session (atomically pausing competing playback/mic).
      */
     func mushafPlayerResume() throws  -> FfiUnifiedAudioTransition
+    
+    /**
+     * Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+     * and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+     */
+    func mushafPlayerSetDisplayedRewayah(rewayah: RewayahId) throws  -> FfiUnifiedAudioTransition
     
     /**
      * Updates or clears the inclusive A-B verse range on the Mushaf player (cleanly resetting
@@ -2341,7 +2359,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func mushafPlayerSetRange(rangeStartSurah: UInt16?, rangeStartAyah: UInt16?, rangeEndSurah: UInt16?, rangeEndAyah: UInt16?) throws  -> FfiUnifiedAudioTransition
     
     /**
-     * Updates playback rate on the Mushaf player.
+     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * session active, the next [`Self::mushaf_player_start`] plays at it whatever
+     * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
     func mushafPlayerSetRate(rate: Float) throws  -> FfiUnifiedAudioTransition
     
@@ -5491,6 +5511,19 @@ open func audioRemoteCapabilities()throws  -> FfiRemoteCapabilities  {
     return try  FfiConverterTypeFfiRemoteCapabilities_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_audio_remote_capabilities(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Clear cache: puts the main player's speed and repeat mode back to their defaults and
+     * cancels the sleep timer, with or without an active source. The Mushaf speed is kept.
+     */
+open func audioResetPlaybackSettings()throws  -> FfiUnifiedAudioTransition  {
+    return try  FfiConverterTypeFfiUnifiedAudioTransition_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_audio_reset_playback_settings(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -8719,6 +8752,19 @@ open func mushafPlayerProvideTimestampsJson(rewayatId: String, surah: UInt16, js
 }
     
     /**
+     * The Mushaf player's own speed: the session's, or with none active the one set last.
+     * It is not saved across launches.
+     */
+open func mushafPlayerRate()throws  -> Float  {
+    return try  FfiConverterFloat.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_rate(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Resumes a paused Mushaf playback session (atomically pausing competing playback/mic).
      */
 open func mushafPlayerResume()throws  -> FfiUnifiedAudioTransition  {
@@ -8726,6 +8772,20 @@ open func mushafPlayerResume()throws  -> FfiUnifiedAudioTransition  {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_resume(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Follows a switch of the shown mushaf: verse labels and repeat units use its numbering,
+     * and the lock screen is relabelled when Mushaf owns it. Playback does not move.
+     */
+open func mushafPlayerSetDisplayedRewayah(rewayah: RewayahId)throws  -> FfiUnifiedAudioTransition  {
+    return try  FfiConverterTypeFfiUnifiedAudioTransition_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_displayed_rewayah(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),uniffiCallStatus
     )
 })
 }
@@ -8748,7 +8808,9 @@ open func mushafPlayerSetRange(rangeStartSurah: UInt16?, rangeStartAyah: UInt16?
 }
     
     /**
-     * Updates playback rate on the Mushaf player.
+     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * session active, the next [`Self::mushaf_player_start`] plays at it whatever
+     * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
 open func mushafPlayerSetRate(rate: Float)throws  -> FfiUnifiedAudioTransition  {
     return try  FfiConverterTypeFfiUnifiedAudioTransition_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -18512,6 +18574,106 @@ public func FfiConverterTypeFfiAudioTransition_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeFfiAudioTransition_lower(_ value: FfiAudioTransition) -> RustBuffer {
     return FfiConverterTypeFfiAudioTransition.lower(value)
+}
+
+
+/**
+ * One verse of a rewayah to play or repeat on its own, such as one half of a Hafs verse the
+ * rewayah divides.
+ */
+public struct FfiAudioUnitTarget: Equatable, Hashable {
+    /**
+     * The mushaf whose numbering `ayah` is in.
+     */
+    public var rewayah: RewayahId
+    /**
+     * Target surah (`1..=114`).
+     */
+    public var surah: UInt16
+    /**
+     * Verse number in `rewayah`'s own count, from 1.
+     */
+    public var ayah: UInt16
+    /**
+     * First Hafs ayah with words in this verse.
+     */
+    public var hafsFirstAyah: UInt16
+    /**
+     * Last Hafs ayah with words in this verse (`>= hafs_first_ayah`).
+     */
+    public var hafsLastAyah: UInt16
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The mushaf whose numbering `ayah` is in.
+         */rewayah: RewayahId, 
+        /**
+         * Target surah (`1..=114`).
+         */surah: UInt16, 
+        /**
+         * Verse number in `rewayah`'s own count, from 1.
+         */ayah: UInt16, 
+        /**
+         * First Hafs ayah with words in this verse.
+         */hafsFirstAyah: UInt16, 
+        /**
+         * Last Hafs ayah with words in this verse (`>= hafs_first_ayah`).
+         */hafsLastAyah: UInt16) {
+        self.rewayah = rewayah
+        self.surah = surah
+        self.ayah = ayah
+        self.hafsFirstAyah = hafsFirstAyah
+        self.hafsLastAyah = hafsLastAyah
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiAudioUnitTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAudioUnitTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAudioUnitTarget {
+        return
+            try FfiAudioUnitTarget(
+                rewayah: FfiConverterTypeRewayahId.read(from: &buf), 
+                surah: FfiConverterUInt16.read(from: &buf), 
+                ayah: FfiConverterUInt16.read(from: &buf), 
+                hafsFirstAyah: FfiConverterUInt16.read(from: &buf), 
+                hafsLastAyah: FfiConverterUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiAudioUnitTarget, into buf: inout [UInt8]) {
+        FfiConverterTypeRewayahId.write(value.rewayah, into: &buf)
+        FfiConverterUInt16.write(value.surah, into: &buf)
+        FfiConverterUInt16.write(value.ayah, into: &buf)
+        FfiConverterUInt16.write(value.hafsFirstAyah, into: &buf)
+        FfiConverterUInt16.write(value.hafsLastAyah, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAudioUnitTarget_lift(_ buf: RustBuffer) throws -> FfiAudioUnitTarget {
+    return try FfiConverterTypeFfiAudioUnitTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAudioUnitTarget_lower(_ value: FfiAudioUnitTarget) -> RustBuffer {
+    return FfiConverterTypeFfiAudioUnitTarget.lower(value)
 }
 
 
@@ -28511,10 +28673,37 @@ public struct FfiMushafPlaybackRequest: Equatable, Hashable {
     public var reciterRewayahName: String?
     public var mushafRewayah: RewayahId?
     public var reciterId: String?
+    /**
+     * The verse unit to start at. It only applies when `surah` and `start_ayah` equal the
+     * unit's `surah` and `hafs_first_ayah`.
+     */
+    public var startUnit: FfiAudioUnitTarget?
+    /**
+     * First verse of a range given as verse units. With `range_end_unit`, the units replace
+     * `range_start_*` / `range_end_*` with their Hafs verses; one unit alone is ignored. The
+     * same unit at both ends repeats that verse alone.
+     */
+    public var rangeStartUnit: FfiAudioUnitTarget?
+    /**
+     * Last verse of the unit range.
+     */
+    public var rangeEndUnit: FfiAudioUnitTarget?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(rewayatId: String, reciterName: String, serverUrl: String, surah: UInt16, startAyah: UInt16, rangeStartSurah: UInt16?, rangeStartAyah: UInt16?, rangeEndSurah: UInt16?, rangeEndAyah: UInt16?, verseRepeat: UInt32, rangeRepeat: UInt32, rate: Float, reciterRewayahName: String? = nil, mushafRewayah: RewayahId? = nil, reciterId: String? = nil) {
+    public init(rewayatId: String, reciterName: String, serverUrl: String, surah: UInt16, startAyah: UInt16, rangeStartSurah: UInt16?, rangeStartAyah: UInt16?, rangeEndSurah: UInt16?, rangeEndAyah: UInt16?, verseRepeat: UInt32, rangeRepeat: UInt32, rate: Float, reciterRewayahName: String? = nil, mushafRewayah: RewayahId? = nil, reciterId: String? = nil, 
+        /**
+         * The verse unit to start at. It only applies when `surah` and `start_ayah` equal the
+         * unit's `surah` and `hafs_first_ayah`.
+         */startUnit: FfiAudioUnitTarget? = nil, 
+        /**
+         * First verse of a range given as verse units. With `range_end_unit`, the units replace
+         * `range_start_*` / `range_end_*` with their Hafs verses; one unit alone is ignored. The
+         * same unit at both ends repeats that verse alone.
+         */rangeStartUnit: FfiAudioUnitTarget? = nil, 
+        /**
+         * Last verse of the unit range.
+         */rangeEndUnit: FfiAudioUnitTarget? = nil) {
         self.rewayatId = rewayatId
         self.reciterName = reciterName
         self.serverUrl = serverUrl
@@ -28530,6 +28719,9 @@ public struct FfiMushafPlaybackRequest: Equatable, Hashable {
         self.reciterRewayahName = reciterRewayahName
         self.mushafRewayah = mushafRewayah
         self.reciterId = reciterId
+        self.startUnit = startUnit
+        self.rangeStartUnit = rangeStartUnit
+        self.rangeEndUnit = rangeEndUnit
     }
 
     
@@ -28562,7 +28754,10 @@ public struct FfiConverterTypeFfiMushafPlaybackRequest: FfiConverterRustBuffer {
                 rate: FfiConverterFloat.read(from: &buf), 
                 reciterRewayahName: FfiConverterOptionString.read(from: &buf), 
                 mushafRewayah: FfiConverterOptionTypeRewayahId.read(from: &buf), 
-                reciterId: FfiConverterOptionString.read(from: &buf)
+                reciterId: FfiConverterOptionString.read(from: &buf), 
+                startUnit: FfiConverterOptionTypeFfiAudioUnitTarget.read(from: &buf), 
+                rangeStartUnit: FfiConverterOptionTypeFfiAudioUnitTarget.read(from: &buf), 
+                rangeEndUnit: FfiConverterOptionTypeFfiAudioUnitTarget.read(from: &buf)
         )
     }
 
@@ -28582,6 +28777,9 @@ public struct FfiConverterTypeFfiMushafPlaybackRequest: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.reciterRewayahName, into: &buf)
         FfiConverterOptionTypeRewayahId.write(value.mushafRewayah, into: &buf)
         FfiConverterOptionString.write(value.reciterId, into: &buf)
+        FfiConverterOptionTypeFfiAudioUnitTarget.write(value.startUnit, into: &buf)
+        FfiConverterOptionTypeFfiAudioUnitTarget.write(value.rangeStartUnit, into: &buf)
+        FfiConverterOptionTypeFfiAudioUnitTarget.write(value.rangeEndUnit, into: &buf)
     }
 }
 
@@ -33623,6 +33821,16 @@ public struct FfiRepeatStudioRequest: Equatable, Hashable {
      * 2,000 ms seek-settle window.
      */
     public var seekToStart: Bool
+    /**
+     * First verse of a range given as verse units. With `range_end_unit`, both in `surah`, the
+     * units replace `from_ayah` / `to_ayah` with their Hafs verses; otherwise they are ignored.
+     * The same unit at both ends repeats that verse alone.
+     */
+    public var rangeStartUnit: FfiAudioUnitTarget?
+    /**
+     * Last verse of the unit range.
+     */
+    public var rangeEndUnit: FfiAudioUnitTarget?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -33660,7 +33868,15 @@ public struct FfiRepeatStudioRequest: Equatable, Hashable {
         /**
          * When `true` and timings resolve `from_ayah`, emits `AudioEffect::SeekToMs` and arms the
          * 2,000 ms seek-settle window.
-         */seekToStart: Bool) {
+         */seekToStart: Bool, 
+        /**
+         * First verse of a range given as verse units. With `range_end_unit`, both in `surah`, the
+         * units replace `from_ayah` / `to_ayah` with their Hafs verses; otherwise they are ignored.
+         * The same unit at both ends repeats that verse alone.
+         */rangeStartUnit: FfiAudioUnitTarget? = nil, 
+        /**
+         * Last verse of the unit range.
+         */rangeEndUnit: FfiAudioUnitTarget? = nil) {
         self.source = source
         self.surah = surah
         self.fromAyah = fromAyah
@@ -33672,6 +33888,8 @@ public struct FfiRepeatStudioRequest: Equatable, Hashable {
         self.mushafRewayah = mushafRewayah
         self.rawTimings = rawTimings
         self.seekToStart = seekToStart
+        self.rangeStartUnit = rangeStartUnit
+        self.rangeEndUnit = rangeEndUnit
     }
 
     
@@ -33700,7 +33918,9 @@ public struct FfiConverterTypeFfiRepeatStudioRequest: FfiConverterRustBuffer {
                 reciterRewayahName: FfiConverterOptionString.read(from: &buf), 
                 mushafRewayah: FfiConverterOptionTypeRewayahId.read(from: &buf), 
                 rawTimings: FfiConverterSequenceTypeFfiRawAyahTiming.read(from: &buf), 
-                seekToStart: FfiConverterBool.read(from: &buf)
+                seekToStart: FfiConverterBool.read(from: &buf), 
+                rangeStartUnit: FfiConverterOptionTypeFfiAudioUnitTarget.read(from: &buf), 
+                rangeEndUnit: FfiConverterOptionTypeFfiAudioUnitTarget.read(from: &buf)
         )
     }
 
@@ -33716,6 +33936,8 @@ public struct FfiConverterTypeFfiRepeatStudioRequest: FfiConverterRustBuffer {
         FfiConverterOptionTypeRewayahId.write(value.mushafRewayah, into: &buf)
         FfiConverterSequenceTypeFfiRawAyahTiming.write(value.rawTimings, into: &buf)
         FfiConverterBool.write(value.seekToStart, into: &buf)
+        FfiConverterOptionTypeFfiAudioUnitTarget.write(value.rangeStartUnit, into: &buf)
+        FfiConverterOptionTypeFfiAudioUnitTarget.write(value.rangeEndUnit, into: &buf)
     }
 }
 
@@ -55828,6 +56050,30 @@ fileprivate struct FfiConverterOptionTypeFfiAdhkarSessionState: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiAudioUnitTarget: FfiConverterRustBuffer {
+    typealias SwiftType = FfiAudioUnitTarget?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiAudioUnitTarget.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiAudioUnitTarget.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiAyahMedallionToken: FfiConverterRustBuffer {
     typealias SwiftType = FfiAyahMedallionToken?
 
@@ -64592,6 +64838,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() != 63573) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_reset_playback_settings() != 21987) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() != 12011) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -65303,13 +65552,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() != 27991) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_rate() != 16326) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() != 30179) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_displayed_rewayah() != 50530) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() != 28099) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 8669) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 39470) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() != 39231) {
