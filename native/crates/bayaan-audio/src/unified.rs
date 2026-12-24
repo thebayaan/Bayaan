@@ -572,6 +572,39 @@ impl UnifiedAudioState {
         self.build_transition(effects)
     }
 
+    /// Clear cache: puts the `Main` player's speed and repeat mode back to their defaults and
+    /// cancels the sleep timer, whether or not a source is active.
+    pub fn reset_playback_settings(&mut self) -> UnifiedAudioTransition {
+        if self.repeat_studio.source() == AudioSourceKind::Main {
+            self.end_repeat_studio();
+        }
+        let effects: Vec<UnifiedAudioEffect> = self
+            .coordinator
+            .reset_playback_settings()
+            .into_iter()
+            .map(UnifiedAudioEffect::Coordinator)
+            .collect();
+        self.build_transition(effects)
+    }
+
+    /// Stops the Repeat Studio and takes its verse range off the queue it repeated, on behalf of
+    /// a command that ends it and publishes its own state.
+    fn end_repeat_studio(&mut self) {
+        if !self.repeat_studio.is_active() {
+            return;
+        }
+        let source = self.repeat_studio.source();
+        self.repeat_studio.stop();
+        // The lock screen does not show the repeat mode.
+        let _ = self.coordinator.clear_repeat_mode_if_ayah_range(source);
+    }
+
+    /// Whether the Mushaf player, rather than a coordinator queue, is what is heard. A paused
+    /// session stays active while another source owns the channel.
+    fn mushaf_owns_channel(&self) -> bool {
+        self.active_channel == AudioChannel::Mushaf && self.mushaf_player.is_active()
+    }
+
     /// Returns the currently authoritative exclusive audio channel.
     pub const fn active_channel(&self) -> AudioChannel {
         self.active_channel
@@ -655,7 +688,7 @@ impl UnifiedAudioState {
                         source: AudioSourceKind::Mushaf,
                         title: self.mushaf_player.lock_screen_title(),
                         artist,
-                        album: self.mushaf_player.rewayat_id().to_owned(),
+                        album: String::new(),
                         artwork_url: None,
                         duration_ms: self.mushaf_player.duration_ms(),
                         position_ms: self.mushaf_player.position_ms(),
@@ -875,7 +908,7 @@ impl UnifiedAudioState {
             _ => None,
         };
         if repeat_studio_cmd_action == Some(0) {
-            self.repeat_studio.stop();
+            self.end_repeat_studio();
         }
 
         let coord_effects = self.coordinator.handle_remote_command(command);
@@ -891,7 +924,7 @@ impl UnifiedAudioState {
                 .queue_for(self.repeat_studio.source())
                 .and_then(|(q, _)| q.current_track().map(|t| t.id.clone()));
             if track_after != track_before {
-                self.repeat_studio.stop();
+                self.end_repeat_studio();
             } else if repeat_studio_cmd_action == Some(1) {
                 self.repeat_studio.on_manual_seek(0);
             }
@@ -994,7 +1027,7 @@ impl UnifiedAudioState {
             .collect();
 
         if self.repeat_studio.is_active()
-            && !self.mushaf_player.is_active()
+            && !self.mushaf_owns_channel()
             && !self.coordinator.ignores_position(source)
         {
             match self
@@ -1119,7 +1152,7 @@ impl UnifiedAudioState {
     ) -> UnifiedAudioTransition {
         if self.repeat_studio.is_active()
             && self.repeat_studio.source() == source
-            && !self.mushaf_player.is_active()
+            && !self.mushaf_owns_channel()
         {
             if self.coordinator.consume_end_of_surah_sleep_timer() {
                 self.repeat_studio.stop();
@@ -1188,6 +1221,7 @@ impl UnifiedAudioState {
         source: AudioSourceKind,
         error_message: String,
     ) -> UnifiedAudioTransition {
+        let silent = self.coordinator.failure_is_silent(source);
         let coord_effects = self
             .coordinator
             .on_load_failed(source, error_message.clone());
@@ -1199,7 +1233,7 @@ impl UnifiedAudioState {
         if source == AudioSourceKind::Mushaf {
             self.restore_main_if_idle(&mut effects);
         }
-        let notices = if source != AudioSourceKind::Ambient {
+        let notices = if source != AudioSourceKind::Ambient && !silent {
             vec![playback_failure_notice(&error_message)]
         } else {
             Vec::new()
@@ -1297,8 +1331,8 @@ impl UnifiedAudioState {
             self.set_session_mode(AudioSessionMode::Playback, &mut effects);
         }
         let coord_fx = self.coordinator.queue_jump_to(source, index, auto_play)?;
-        if self.repeat_studio.is_active() && self.repeat_studio.source() == source {
-            self.repeat_studio.stop();
+        if self.repeat_studio.source() == source {
+            self.end_repeat_studio();
         }
         effects.extend(coord_fx.into_iter().map(UnifiedAudioEffect::Coordinator));
         self.sync_active_channel_from_coordinator(auto_play);
@@ -1315,8 +1349,8 @@ impl UnifiedAudioState {
             .into_iter()
             .map(UnifiedAudioEffect::Coordinator)
             .collect();
-        if self.repeat_studio.is_active() && self.repeat_studio.source() == source {
-            self.repeat_studio.stop();
+        if self.repeat_studio.source() == source {
+            self.end_repeat_studio();
         }
         if source == AudioSourceKind::Main {
             self.last_announced_rewayah_key = None;
@@ -1500,9 +1534,7 @@ impl UnifiedAudioState {
 
         self.stop_mic_for_playback(&mut effects);
         self.stop_word_if_playing(&mut effects);
-        if self.repeat_studio.is_active() {
-            self.repeat_studio.stop();
-        }
+        self.end_repeat_studio();
         // #503 Invariant 1: pause prior owner directly WITHOUT flashing outgoing lock-screen metadata
         // (and NEVER flashing Main during Adhkar -> Mushaf takeover).
         self.pause_coordinator_silently_for_handover(&mut effects);
@@ -1541,8 +1573,11 @@ impl UnifiedAudioState {
         surah: u16,
         timings: SurahTimings,
     ) -> UnifiedAudioTransition {
-        // #503 Invariant 2: if another channel took ownership while Mushaf was loading, do not steal it back.
-        let owns_channel = self.active_channel == AudioChannel::Mushaf;
+        // #503 Invariant 2: if another channel took ownership while Mushaf was loading, do not
+        // load over it. The session stays paused and loading, and resuming asks for them again.
+        if self.active_channel != AudioChannel::Mushaf {
+            return self.build_snapshot(Vec::new(), Vec::new());
+        }
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
             .provide_timestamps(rewayat_id, surah, timings)
@@ -1551,10 +1586,10 @@ impl UnifiedAudioState {
             .collect();
 
         let mut notices = Vec::new();
-        if !self.mushaf_player.is_active() && owns_channel {
+        if !self.mushaf_player.is_active() {
             let restore = self.pending_mushaf_restore.take();
             self.restore_after_mushaf_ended(restore, &mut effects);
-        } else if owns_channel {
+        } else {
             self.pending_mushaf_restore = None;
             self.push_mushaf_lock_screen_if_active(&mut effects);
             self.maybe_push_untracked_mushaf_notice(&mut notices);
@@ -1569,7 +1604,11 @@ impl UnifiedAudioState {
         rewayat_id: &str,
         set_class: TimingSetClass,
     ) -> UnifiedAudioTransition {
-        let owns_channel = self.active_channel == AudioChannel::Mushaf;
+        if self.active_channel != AudioChannel::Mushaf {
+            self.mushaf_player
+                .set_timing_set_class(rewayat_id, Some(set_class));
+            return self.build_snapshot(Vec::new(), Vec::new());
+        }
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
             .complete_timing_vote(rewayat_id, set_class)
@@ -1578,10 +1617,10 @@ impl UnifiedAudioState {
             .collect();
 
         let mut notices = Vec::new();
-        if !self.mushaf_player.is_active() && owns_channel {
+        if !self.mushaf_player.is_active() {
             let restore = self.pending_mushaf_restore.take();
             self.restore_after_mushaf_ended(restore, &mut effects);
-        } else if owns_channel && !effects.is_empty() {
+        } else if !effects.is_empty() {
             self.pending_mushaf_restore = None;
             self.push_mushaf_lock_screen_if_active(&mut effects);
             self.maybe_push_untracked_mushaf_notice(&mut notices);
@@ -1679,10 +1718,11 @@ impl UnifiedAudioState {
         {
             self.push_mushaf_lock_screen_if_active(&mut effects);
         }
+        let notices = self.untracked_notices_on_entry(prev_surah);
         if effects.is_empty() {
             self.build_snapshot(Vec::new(), Vec::new())
         } else {
-            self.build_transition(effects)
+            self.build_transition_with_notices(effects, notices)
         }
     }
 
@@ -1695,6 +1735,7 @@ impl UnifiedAudioState {
         if self.active_channel != AudioChannel::Mushaf {
             return self.build_transition(Vec::new());
         }
+        let prev_surah = self.mushaf_player.current_surah();
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
             .next_verse_with_lookup(local_lookup)
@@ -1707,7 +1748,8 @@ impl UnifiedAudioState {
         } else {
             self.push_mushaf_lock_screen_if_active(&mut effects);
         }
-        self.build_transition(effects)
+        let notices = self.untracked_notices_on_entry(prev_surah);
+        self.build_transition_with_notices(effects, notices)
     }
 
     /// Steps Mushaf playback to the previous verse, consulting `local_lookup` on surah boundaries.
@@ -1721,6 +1763,7 @@ impl UnifiedAudioState {
         if self.active_channel != AudioChannel::Mushaf {
             return self.build_transition(Vec::new());
         }
+        let prev_surah = self.mushaf_player.current_surah();
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
             .previous_verse_with_lookup(local_lookup)
@@ -1728,7 +1771,8 @@ impl UnifiedAudioState {
             .map(UnifiedAudioEffect::MushafPlayer)
             .collect();
         self.push_mushaf_lock_screen_if_active(&mut effects);
-        self.build_transition(effects)
+        let notices = self.untracked_notices_on_entry(prev_surah);
+        self.build_transition_with_notices(effects, notices)
     }
 
     /// Handles natural end-of-surah in Mushaf playback, consulting `local_lookup` BEFORE CDN fallback.
@@ -1756,6 +1800,7 @@ impl UnifiedAudioState {
             return self.build_transition(effects);
         }
 
+        let prev_surah = self.mushaf_player.current_surah();
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
             .on_surah_ended_with_lookup(local_lookup)
@@ -1768,7 +1813,8 @@ impl UnifiedAudioState {
         } else {
             self.push_mushaf_lock_screen_if_active(&mut effects);
         }
-        self.build_transition(effects)
+        let notices = self.untracked_notices_on_entry(prev_surah);
+        self.build_transition_with_notices(effects, notices)
     }
 
     /// Sets playback speed on the Mushaf player.
@@ -1879,6 +1925,9 @@ impl UnifiedAudioState {
         self.stop_mic_for_playback(&mut effects);
         self.pause_coordinator_if_running(&mut effects);
         self.pause_mushaf_player_if_running(&mut effects);
+        if self.mushaf_owns_channel() {
+            self.push_lock_screen_update(&mut effects);
+        }
         self.set_session_mode(AudioSessionMode::Playback, &mut effects);
 
         self.word = Some(WordPlaybackState {
@@ -1945,6 +1994,10 @@ impl UnifiedAudioState {
             }
         } else {
             self.ambient.tracks[idx].playing = enabled;
+            // A preview may be the first sound of the launch.
+            if enabled {
+                self.set_session_mode(AudioSessionMode::Playback, &mut effects);
+            }
             effects.push(UnifiedAudioEffect::SetAmbientTrack {
                 sound_id,
                 enabled,
@@ -1995,6 +2048,9 @@ impl UnifiedAudioState {
             .collect();
         if expired {
             self.pause_mushaf_player_if_running(&mut effects);
+            if self.mushaf_owns_channel() {
+                self.push_lock_screen_update(&mut effects);
+            }
             self.pause_all_ambient_tracks(&mut effects);
         }
         if effects.is_empty() {
@@ -2169,6 +2225,16 @@ impl UnifiedAudioState {
                 dedupe_key: format!("untracked|{}|{}", snap.rewayat_id, snap.current_surah),
             });
         }
+    }
+
+    /// The notice for a surah entered with its timings already at hand. Timings that arrive
+    /// later raise it themselves.
+    fn untracked_notices_on_entry(&self, prev_surah: u16) -> Vec<AudioNotice> {
+        let mut notices = Vec::new();
+        if self.mushaf_owns_channel() && self.mushaf_player.current_surah() != prev_surah {
+            self.maybe_push_untracked_mushaf_notice(&mut notices);
+        }
+        notices
     }
 
     fn set_session_mode(&mut self, mode: AudioSessionMode, effects: &mut Vec<UnifiedAudioEffect>) {
