@@ -9,7 +9,9 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onSubscription
 
 enum class NetworkToastKind {
     OFFLINE,
@@ -236,30 +239,35 @@ fun NetworkStatusObserver(
     onToastMessage: ((String, NetworkToastKind) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val strings = LocalBayaanStrings.current
+    val currentStrings by rememberUpdatedState(LocalBayaanStrings.current)
+    val currentOnToastMessage by rememberUpdatedState(onToastMessage)
+    val currentOnReconnect by rememberUpdatedState(onReconnect)
     val monitor = remember(context) {
-        NetworkStatusMonitor(context = context, onReconnect = onReconnect)
+        NetworkStatusMonitor(context = context, onReconnect = { currentOnReconnect() })
     }
 
     DisposableEffect(monitor) {
-        monitor.start()
         onDispose { monitor.close() }
     }
 
-    LaunchedEffect(monitor, isBackendDisrupted) {
-        monitor.setBackendDisrupted(isBackendDisrupted)
-    }
-
-    LaunchedEffect(monitor, strings) {
-        monitor.toasts.collect { event ->
-            val text = event.formatMessage(strings)
-            if (onToastMessage != null) {
-                onToastMessage(text, event.kind)
+    LaunchedEffect(monitor) {
+        // Started only once this collector listens: the toasts are not replayed, and an app
+        // launched offline reports it from start() itself.
+        monitor.toasts.onSubscription { monitor.start() }.collect { event ->
+            val text = event.formatMessage(currentStrings)
+            val report = currentOnToastMessage
+            if (report != null) {
+                report(text, event.kind)
             } else {
                 runCatching {
                     Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    }
+
+    // After the collector above, so a disruption known at first composition is heard too.
+    LaunchedEffect(monitor, isBackendDisrupted) {
+        monitor.setBackendDisrupted(isBackendDisrupted)
     }
 }

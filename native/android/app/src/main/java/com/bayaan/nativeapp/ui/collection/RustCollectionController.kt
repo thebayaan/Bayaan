@@ -7,7 +7,10 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAnnotatedHighlight
 import com.bayaan.core.ffi.FfiCanonicalRewayahEntry
 import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiCollectionCounts
+import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadType
 import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiDownloadDeleteReport
 import com.bayaan.core.ffi.FfiDownloadQueueItem
@@ -23,6 +26,7 @@ import com.bayaan.core.ffi.FfiTranslationParam
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.core.ffi.FfiVerseHighlightColorSpec
+import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.core.models.DownloadKind
 import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.DownloadStatus
@@ -33,6 +37,7 @@ import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.nativeapp.core.BayaanDownloadsBridge
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.findDownloadedSurahFile
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -51,12 +56,15 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Exact 7 Collection Hub categories matching `origin/develop/app/(tabs)/(c.collection)/index.tsx`. */
@@ -121,8 +129,8 @@ val CANONICAL_PLAYLIST_COLORS: List<String> = listOf(
 data class ResolvedBookmark(
     val id: String,
     val verseKey: String,
-    val surahNumber: Int,
-    val ayahNumber: Int,
+    override val surahNumber: Int,
+    override val ayahNumber: Int,
     val pageNumber: Int?,
     val label: String?,
     val rewayahId: FfiRewayahId,
@@ -130,7 +138,13 @@ data class ResolvedBookmark(
     val surahName: String,
     val arabicPreview: String,
     val createdAtMs: Long,
-) {
+    override val displaySurah: Int = 0,
+    override val displayAyah: Int = 0,
+    override val displayEndSurah: Int = 0,
+    override val displayEndAyah: Int = 0,
+    override val isHafsReference: Boolean = false,
+) : SavedVerse {
+    override val savedKeys: List<String> get() = listOf(verseKey)
     val domainVerseKey: VerseKey get() = VerseKey(surahNumber, ayahNumber)
 }
 
@@ -139,8 +153,8 @@ data class ResolvedBookmark(
 data class ResolvedHighlight(
     val id: String,
     val verseKey: String,
-    val surahNumber: Int,
-    val ayahNumber: Int,
+    override val surahNumber: Int,
+    override val ayahNumber: Int,
     val color: FfiHighlightColor,
     val colorArgb: Long,
     val swatchHex: String,
@@ -150,7 +164,13 @@ data class ResolvedHighlight(
     val surahName: String,
     val arabicPreview: String,
     val updatedAtMs: Long,
-) {
+    override val displaySurah: Int = 0,
+    override val displayAyah: Int = 0,
+    override val displayEndSurah: Int = 0,
+    override val displayEndAyah: Int = 0,
+    override val isHafsReference: Boolean = false,
+) : SavedVerse {
+    override val savedKeys: List<String> get() = listOf(verseKey)
     val domainVerseKey: VerseKey get() = VerseKey(surahNumber, ayahNumber)
 }
 
@@ -159,8 +179,8 @@ data class ResolvedHighlight(
 data class ResolvedNote(
     val id: String,
     val verseKey: String,
-    val surahNumber: Int,
-    val ayahNumber: Int,
+    override val surahNumber: Int,
+    override val ayahNumber: Int,
     val content: String,
     val verseKeys: List<String>,
     val tags: List<String>,
@@ -170,7 +190,13 @@ data class ResolvedNote(
     val arabicPreview: String,
     val createdAtMs: Long,
     val updatedAtMs: Long,
-) {
+    override val displaySurah: Int = 0,
+    override val displayAyah: Int = 0,
+    override val displayEndSurah: Int = 0,
+    override val displayEndAyah: Int = 0,
+    override val isHafsReference: Boolean = false,
+) : SavedVerse {
+    override val savedKeys: List<String> get() = verseKeys
     val isMultiVerse: Boolean get() = verseKeys.size > 1
     val domainVerseKey: VerseKey get() = VerseKey(surahNumber, ayahNumber)
 }
@@ -204,8 +230,20 @@ data class ResolvedLovedTrack(
     val isDownloaded: Boolean,
     val createdAtMs: Long,
     val reciterLookupName: String? = null,
+    /** Surah the upload is tagged with now; [surahNumber] is what it was loved under. */
+    val uploadSurahNumber: Int? = null,
+    /** The upload is filed as a recitation of [uploadSurahNumber]: its row is numbered like a surah. */
+    val uploadIsSurah: Boolean = false,
+    /** Translation key of the recitation style; null for uploads and unknown styles. */
+    val styleKey: String? = null,
+    /** Rewayah the row was saved with; [rewayatId] stands in the default for a row without one. */
+    val storedRewayatId: String? = rewayatId,
 ) {
     val isUpload: Boolean get() = !userRecitationId.isNullOrBlank()
+
+    /** A catalogue recitation whose reciter is still in the catalogue. */
+    val isCatalogRecitation: Boolean
+        get() = !isUpload && reciterLookupName != null && !reciterId.isNullOrBlank()
     val uniqueKey: String
         get() = "${reciterId.orEmpty()}:$surahNumber:${rewayatId.orEmpty()}:${userRecitationId.orEmpty()}"
 }
@@ -240,8 +278,19 @@ data class ResolvedPlaylistTrack(
     val orderIndex: Int,
     val isDownloaded: Boolean,
     val reciterLookupName: String? = null,
+    /** Surah the upload is tagged with now; [surahNumber] is what it was added under. */
+    val uploadSurahNumber: Int? = null,
+    /** The upload is filed as a recitation of [uploadSurahNumber]: its row is numbered like a surah. */
+    val uploadIsSurah: Boolean = false,
+    /** Translation key of the recitation style; null for uploads and unknown styles. */
+    val styleKey: String? = null,
 ) {
     val isUpload: Boolean get() = !userRecitationId.isNullOrBlank()
+
+    /** A catalogue recitation whose reciter left the catalogue. It stays listed so it can be removed. */
+    val isMissingReciter: Boolean get() = !isUpload && reciterLookupName == null
+
+    val isCatalogRecitation: Boolean get() = !isUpload && !isMissingReciter && reciterId.isNotBlank()
 }
 
 /** Resolved completed downloaded surah row backed by Rust `UserDb.downloaded_surahs`. */
@@ -291,6 +340,7 @@ data class ActiveSurahDownloadTask(
     val bytesDone: Long,
     val bytesTotal: Long?,
     val errorMessage: String?,
+    val rewayatId: String? = null,
 ) {
     val progress: Float
         get() = when {
@@ -329,7 +379,15 @@ data class CollectionUiState(
     val activeDownloads: List<ActiveSurahDownloadTask> = emptyList(),
     val catalogReciters: List<FfiCatalogReciter> = emptyList(),
     val surahs: List<FfiSurahMeta> = emptyList(),
+    val activeRewayah: FfiRewayahId = FfiRewayahId.HAFS,
+    val activeRewayahShortLabel: String = "",
 )
+
+/** What a bulk download queued: the task ids, how many surahs those cover, and how many it could not queue. */
+data class BulkDownloadResult(val taskIds: List<String>, val surahs: Int, val unqueued: Int)
+
+/** What opening a saved verse did to the rewayah of the Mushaf. */
+enum class SavedRewayahResult { UNCHANGED, CHANGED, FAILED }
 
 /**
  * Strictly thin Collection & Downloads controller backed 100% by Rust `BayaanEngine`
@@ -350,6 +408,17 @@ class RustCollectionController(
     private val clockMs: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope? = null,
 ) : Closeable {
+
+    private val favoriteWrites = Mutex()
+
+    /** Bulk downloads of this process, so their progress and result outlive the screen. */
+    internal val downloadBatches: CollectionDownloadBatches by lazy {
+        downloadExecutor?.let(CollectionDownloadBatches::of)
+            ?: CollectionDownloadBatches(MutableStateFlow(emptyMap()))
+    }
+
+    /** For the shared sheets that talk to the engine themselves; null once it cannot be had. */
+    internal fun engineOrNull(): BayaanEngine? = runCatching { engineProvider() }.getOrNull()
 
     private val controllerJob = SupervisorJob(scope?.coroutineContext?.get(Job))
     private val controllerScope = CoroutineScope(controllerJob + ioDispatcher)
@@ -461,12 +530,17 @@ class RustCollectionController(
             .associateBy { it.id }
 
         val downloadedRaw = runCatching { engine.listDownloadedSurahs() }.getOrDefault(emptyList())
-        val downloadedSet = downloadedRaw.map { "${it.reciterId}:${it.surahNumber.toInt()}:${it.rewayatId}" }.toSet()
-        val downloadedByReciterSurah = downloadedRaw.map { "${it.reciterId}:${it.surahNumber.toInt()}" }.toSet()
+        val downloadedSet = downloadedKeys(downloadedRaw)
 
+        val savedVerses = SavedVerseReader(
+            engine = engine,
+            hafsVerseText = { rewayah, surah, ayah -> fetchVerseText(engine, rewayah, surah, ayah) },
+            sanitize = ::sanitizeVersePreviewText,
+        )
         val flatBookmarks = runCatching { engine.listFlatBookmarks() }.getOrDefault(emptyList()).map { bm ->
             val surahId = bm.surahNumber.toInt()
             val ayah = bm.ayahNumber.toInt()
+            val saved = savedVerses.describe(bm.rewayahId, listOf(bm.verseKey), surahId, ayah)
             ResolvedBookmark(
                 id = bm.id,
                 verseKey = bm.verseKey,
@@ -477,14 +551,20 @@ class RustCollectionController(
                 rewayahId = bm.rewayahId,
                 rewayahShortLabel = rewayahShortLabel(rewayahMetaMap, bm.rewayahId, isArabic),
                 surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
-                arabicPreview = fetchVerseText(engine, bm.rewayahId, surahId, ayah),
+                arabicPreview = saved.text,
                 createdAtMs = bm.createdAtMs,
+                displaySurah = saved.displaySurah,
+                displayAyah = saved.displayAyah,
+                displayEndSurah = saved.displayEndSurah,
+                displayEndAyah = saved.displayEndAyah,
+                isHafsReference = saved.isHafsReference,
             )
         }
 
         val annotatedHighlights = runCatching { engine.listAnnotatedHighlights() }.getOrDefault(emptyList()).map { hl ->
             val surahId = hl.surahNumber.toInt()
             val ayah = hl.ayahNumber.toInt()
+            val saved = savedVerses.describe(hl.rewayahId, listOf(hl.verseKey), surahId, ayah)
             val spec = paletteByColor[hl.color]
             ResolvedHighlight(
                 id = hl.id,
@@ -498,8 +578,13 @@ class RustCollectionController(
                 rewayahId = hl.rewayahId,
                 rewayahShortLabel = rewayahShortLabel(rewayahMetaMap, hl.rewayahId, isArabic),
                 surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
-                arabicPreview = fetchVerseText(engine, hl.rewayahId, surahId, ayah),
+                arabicPreview = saved.text,
                 updatedAtMs = hl.updatedAtMs,
+                displaySurah = saved.displaySurah,
+                displayAyah = saved.displayAyah,
+                displayEndSurah = saved.displayEndSurah,
+                displayEndAyah = saved.displayEndAyah,
+                isHafsReference = saved.isHafsReference,
             )
         }
 
@@ -509,8 +594,8 @@ class RustCollectionController(
             .map { note ->
                 val surahId = note.surahNumber.toInt()
                 val ayah = note.ayahNumber.toInt()
-                val keys = note.verseKeys.ifEmpty { listOf(note.verseKey) }
-                val preview = buildMultiVersePreview(engine, note.rewayahId, keys, surahId, ayah)
+                val keys = savedNoteKeys(note.verseKeys, note.tags, note.verseKey)
+                val saved = savedVerses.describe(note.rewayahId, keys, surahId, ayah)
                 ResolvedNote(
                     id = note.id,
                     verseKey = note.verseKey,
@@ -522,9 +607,14 @@ class RustCollectionController(
                     rewayahId = note.rewayahId,
                     rewayahShortLabel = rewayahShortLabel(rewayahMetaMap, note.rewayahId, isArabic),
                     surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
-                    arabicPreview = preview,
+                    arabicPreview = saved.text,
                     createdAtMs = note.createdAtMs,
                     updatedAtMs = note.updatedAtMs,
+                    displaySurah = saved.displaySurah,
+                    displayAyah = saved.displayAyah,
+                    displayEndSurah = saved.displayEndSurah,
+                    displayEndAyah = saved.displayEndAyah,
+                    isHafsReference = saved.isHafsReference,
                 )
             }
 
@@ -555,22 +645,22 @@ class RustCollectionController(
         val lovedTracks = lovedRaw.map { fav ->
             val surahId = fav.surahNumber.toInt()
             val upload = fav.userRecitationId?.let { uploadsMap[it] }
+            val uploadSurah = upload?.surahNumber?.toInt()
+            val shownSurah = uploadSurah ?: surahId
             val reciterId = fav.reciterId ?: upload?.reciterId
             val reciter = reciterId?.let { recitersMap[it] ?: runCatching { engine.getReciter(it) }.getOrNull() }
             val rewayatId = fav.rewayatId ?: if (upload == null) defaultRewayatIdForSurah(reciter, surahId) else null
             val rewayahStream = rewayatId?.let { rid -> reciter?.rewayat?.firstOrNull { it.id == rid } }
-            val downloaded = if (upload != null) {
-                true
-            } else if (reciterId != null) {
-                (rewayatId != null && "$reciterId:$surahId:$rewayatId" in downloadedSet) ||
-                    "$reciterId:$surahId" in downloadedByReciterSurah
+            val downloaded = if (!fav.userRecitationId.isNullOrBlank()) {
+                upload != null
             } else {
-                false
+                reciterId != null &&
+                    isDownloadedForPlayback(downloadedSet, reciterId, reciter, surahId, rewayatId)
             }
             ResolvedLovedTrack(
                 id = fav.id,
                 surahNumber = surahId,
-                surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
+                surahName = surahDisplayName(surahsMap[shownSurah], shownSurah, isArabic),
                 reciterId = reciterId,
                 reciterDisplayName = resolveReciterName(
                     engine = engine,
@@ -583,17 +673,21 @@ class RustCollectionController(
                 rewayatId = rewayatId,
                 rewayahDisplayName = resolveLocalizedRewayahName(
                     engine = engine,
-                    rewayatId = rewayatId,
-                    fallbackDisplayName = rewayahStream?.displayName ?: upload?.rewayah,
+                    rewayatId = if (upload == null) rewayatId else null,
+                    fallbackDisplayName = if (upload == null) rewayahStream?.displayName else upload.rewayah,
                     canonicalRewayat = canonicalRewayat,
                     isArabic = isArabic,
                 ),
                 userRecitationId = fav.userRecitationId,
                 localUploadPath = upload?.localPath?.let { resolveUploadPath(it) },
-                uploadTitle = upload?.title ?: upload?.originalFilename,
+                uploadTitle = uploadDisplayTitle(upload, surahsMap, isArabic),
                 isDownloaded = downloaded,
                 createdAtMs = fav.createdAtMs,
                 reciterLookupName = reciter?.name,
+                uploadSurahNumber = uploadSurah,
+                uploadIsSurah = isSurahUpload(upload),
+                styleKey = if (upload == null) styleKeyFor(rewayahStream) else null,
+                storedRewayatId = fav.rewayatId,
             )
         }
 
@@ -651,6 +745,7 @@ class RustCollectionController(
             )
         }
 
+        val activeRewayah = runCatching { engine.getAppSettings().rewayah }.getOrDefault(FfiRewayahId.HAFS)
         val next = CollectionUiState(
             isLoading = false,
             counts = counts,
@@ -667,6 +762,8 @@ class RustCollectionController(
             activeDownloads = activeDownloads,
             catalogReciters = recitersList,
             surahs = surahs,
+            activeRewayah = activeRewayah,
+            activeRewayahShortLabel = rewayahShortLabel(rewayahMetaMap, activeRewayah, isArabic),
         )
         _uiState.value = next
         next
@@ -759,17 +856,71 @@ class RustCollectionController(
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return@withContext null
         val clampedEnd = endAyah.coerceAtLeast(startAyah)
-        val keys = (startAyah..clampedEnd).map { "$surahNumber:$it" }
-        val primaryKey = keys.first()
+        insertNote(
+            keys = (startAyah..clampedEnd).map { "$surahNumber:$it" },
+            surahNumber = surahNumber,
+            ayahNumber = startAyah,
+            content = trimmed,
+            rewayahId = rewayahId,
+            tags = tags,
+        )
+    }
+
+    /** Verses of [surah] in the numbering of the active rewayah. Empty when its data does not load. */
+    suspend fun verseUnits(surah: Int): List<FfiVerseUnit> = withContext(ioDispatcher) {
+        loadVerseUnits(_uiState.value.activeRewayah, surah)
+    }
+
+    /**
+     * Saves a note on verses numbered in the active rewayah, stored by their Hafs anchors
+     * (`VerseNoteSheet.tsx:saveNote`). Returns null, saving nothing, when those verses are not found.
+     */
+    suspend fun addNoteInActiveRewayah(
+        surahNumber: Int,
+        startAyah: Int,
+        endAyah: Int,
+        content: String,
+    ): String? = withContext(ioDispatcher) {
+        val rewayah = _uiState.value.activeRewayah
+        if (rewayah == FfiRewayahId.HAFS) {
+            return@withContext addMultiVerseNote(surahNumber, startAyah, endAyah, content)
+        }
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return@withContext null
+        val range = startAyah..endAyah.coerceAtLeast(startAyah)
+        val keys = loadVerseUnits(rewayah, surahNumber).filter { it.ayah.toInt() in range }.map { it.anchorKey }
+        val first = keys.firstOrNull()?.let(::parseSavedAnchor) ?: return@withContext null
+        insertNote(
+            keys = keys,
+            surahNumber = first.surah,
+            ayahNumber = first.ayah,
+            content = trimmed,
+            rewayahId = rewayah,
+            tags = emptyList(),
+        )
+    }
+
+    private fun loadVerseUnits(rewayah: FfiRewayahId, surah: Int): List<FfiVerseUnit> =
+        runCatching { engineProvider().rewayahVerseUnitsForSurah(rewayah, surah.toUShort()) }
+            .getOrDefault(emptyList())
+
+    private suspend fun insertNote(
+        keys: List<String>,
+        surahNumber: Int,
+        ayahNumber: Int,
+        content: String,
+        rewayahId: FfiRewayahId,
+        tags: List<String>,
+    ): String {
         val now = clockMs()
         val id = "note-$now-${UUID.randomUUID().toString().take(8)}"
         engineProvider().addMultiVerseNote(
             FfiMultiVerseNote(
                 id = id,
-                verseKey = primaryKey,
+                verseKey = keys.first(),
                 surahNumber = surahNumber.toUShort(),
-                ayahNumber = startAyah.toUShort(),
-                content = trimmed,
+                ayahNumber = ayahNumber.toUShort(),
+                content = content,
                 verseKeys = keys,
                 tags = tags,
                 rewayahId = rewayahId,
@@ -777,15 +928,16 @@ class RustCollectionController(
                 updatedAtMs = now,
             ),
         )
-        refreshAll()
-        id
+        // The note is saved: a failed refresh must not make the editor offer to save it again.
+        refreshAllOrStopLoading()
+        return id
     }
 
     suspend fun updateNote(noteId: String, content: String): Boolean = withContext(ioDispatcher) {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return@withContext false
         val updated = engineProvider().updateNoteContent(noteId, trimmed, clockMs())
-        refreshAll()
+        refreshAllOrStopLoading()
         updated
     }
 
@@ -797,11 +949,14 @@ class RustCollectionController(
 
     // ── Favorite Reciters ─────────────────────────────────────────────────────
 
+    /** A toggle flips the stored value, so two quick taps have to run one after the other. */
     suspend fun toggleFavoriteReciter(reciterId: String, rewayatId: String? = null): Boolean =
-        withContext(ioDispatcher) {
-            val isNowFavorite = engineProvider().toggleFavoriteReciter(reciterId, rewayatId, clockMs())
-            refreshAll()
-            isNowFavorite
+        favoriteWrites.withLock {
+            withContext(ioDispatcher) {
+                val isNowFavorite = engineProvider().toggleFavoriteReciter(reciterId, rewayatId, clockMs())
+                refreshAll()
+                isNowFavorite
+            }
         }
 
     suspend fun removeFavoriteReciter(reciterId: String): Boolean = withContext(ioDispatcher) {
@@ -918,10 +1073,9 @@ class RustCollectionController(
         }
         val uploadsMap = runCatching { engine.listUserUploads().associateBy { it.id } }.getOrDefault(emptyMap())
         val customReciters = runCatching { engine.listCustomReciters().associateBy { it.id } }.getOrDefault(emptyMap())
-        val downloadedSet = runCatching { engine.listDownloadedSurahs() }
-            .getOrDefault(emptyList())
-            .map { "${it.reciterId}:${it.surahNumber.toInt()}:${it.rewayatId}" }
-            .toSet()
+        val downloadedSet = downloadedKeys(
+            runCatching { engine.listDownloadedSurahs() }.getOrDefault(emptyList()),
+        )
         val canonicalRewayat = loadCanonicalRewayat(engine)
 
         runCatching { engine.listPlaylistTracks(playlistId) }
@@ -929,33 +1083,41 @@ class RustCollectionController(
             .map { item ->
                 val surahId = item.surahNumber.toInt()
                 val upload = item.userRecitationId?.let { uploadsMap[it] }
+                val uploadSurah = upload?.surahNumber?.toInt()
+                val shownSurah = uploadSurah ?: surahId
                 val reciter = runCatching { engine.getReciter(item.reciterId) }.getOrNull()
                 val rewayatId = item.rewayatId ?: if (upload == null) defaultRewayatIdForSurah(reciter, surahId) else null
                 val stream = rewayatId?.let { rid -> reciter?.rewayat?.firstOrNull { it.id == rid } }
-                val downloaded = upload != null ||
-                    (rewayatId != null && "${item.reciterId}:$surahId:$rewayatId" in downloadedSet)
+                val downloaded = if (!item.userRecitationId.isNullOrBlank()) {
+                    upload != null
+                } else {
+                    isDownloadedForPlayback(downloadedSet, item.reciterId, reciter, surahId, rewayatId)
+                }
                 ResolvedPlaylistTrack(
                     id = item.id,
                     playlistId = item.playlistId,
                     surahNumber = surahId,
-                    surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
+                    surahName = surahDisplayName(surahsMap[shownSurah], shownSurah, isArabic),
                     reciterId = item.reciterId,
                     reciterDisplayName = resolveReciterName(engine, item.reciterId, reciter, customReciters, isArabic),
                     reciterImageUrl = reciter?.imageUrl,
                     rewayatId = rewayatId,
                     rewayahDisplayName = resolveLocalizedRewayahName(
                         engine = engine,
-                        rewayatId = rewayatId,
-                        fallbackDisplayName = stream?.displayName ?: upload?.rewayah,
+                        rewayatId = if (upload == null) rewayatId else null,
+                        fallbackDisplayName = if (upload == null) stream?.displayName else upload.rewayah,
                         canonicalRewayat = canonicalRewayat,
                         isArabic = isArabic,
                     ),
                     userRecitationId = item.userRecitationId,
                     localUploadPath = upload?.localPath?.let { resolveUploadPath(it) },
-                    uploadTitle = upload?.title ?: upload?.originalFilename,
+                    uploadTitle = uploadDisplayTitle(upload, surahsMap, isArabic),
                     orderIndex = item.orderIndex.toInt(),
                     isDownloaded = downloaded,
                     reciterLookupName = reciter?.name,
+                    uploadSurahNumber = uploadSurah,
+                    uploadIsSurah = isSurahUpload(upload),
+                    styleKey = if (upload == null) styleKeyFor(stream) else null,
                 )
             }
     }
@@ -1017,6 +1179,7 @@ class RustCollectionController(
                 }
         }
 
+    /** Empty when nothing could be queued, e.g. the reciter left the catalogue. */
     suspend fun enqueueSurahDownload(
         reciterId: String,
         rewayatId: String?,
@@ -1024,8 +1187,21 @@ class RustCollectionController(
         title: String? = null,
         subtitle: String? = null,
     ): List<DownloadStatus> = withContext(ioDispatcher) {
+        val statuses = queueSurah(reciterId, rewayatId, surahNumber, title, subtitle)
+        if (statuses.isNotEmpty()) refreshDownloadsOnly()
+        statuses
+    }
+
+    /** Queues without reloading the download lists. Empty when the surah could not be planned. */
+    private fun queueSurah(
+        reciterId: String,
+        rewayatId: String?,
+        surahNumber: Int,
+        title: String?,
+        subtitle: String?,
+    ): List<DownloadStatus> = try {
         val executor = downloadExecutor
-        val statuses = if (executor != null) {
+        if (executor != null) {
             executor.enqueueSurah(
                 reciterId = reciterId,
                 rewayatId = rewayatId,
@@ -1043,26 +1219,39 @@ class RustCollectionController(
             )
             engine.downloadEnqueuePlan(plan)
         }
-        refreshDownloadsOnly()
-        statuses
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: Exception) {
+        Log.w("CollectionController", "Queueing a surah download failed", error)
+        emptyList()
     }
 
+    /** Queues every item and reloads the download lists once at the end. */
     suspend fun enqueueBulkSurahDownloads(
         items: List<Triple<String, String?, Int>>,
-    ): Int = withContext(ioDispatcher) {
-        var enqueued = 0
+    ): BulkDownloadResult = withContext(ioDispatcher) {
         val engine = engineProvider()
         val isArabic = resolveIsArabic(engine)
-        val surahsMap = cachedSurahsById
+        val surahsMap = cachedSurahsById.ifEmpty {
+            runCatching { engine.surahs().associateBy { it.id.toInt() } }.getOrDefault(emptyMap())
+        }
+        val taskIds = LinkedHashSet<String>()
+        var queued = 0
+        var unqueued = 0
         for ((reciterId, rewayatId, surahNumber) in items) {
+            ensureActive()
             val surahTitle = surahDisplayName(surahsMap[surahNumber], surahNumber, isArabic)
             val reciterName = runCatching { engine.reciterDisplayName(reciterId, isArabic) }.getOrNull() ?: reciterId
-            val res = runCatching {
-                enqueueSurahDownload(reciterId, rewayatId, surahNumber, title = surahTitle, subtitle = reciterName)
-            }.getOrNull()
-            if (!res.isNullOrEmpty()) enqueued++
+            val statuses = queueSurah(reciterId, rewayatId, surahNumber, surahTitle, reciterName)
+            if (statuses.isEmpty()) {
+                unqueued++
+            } else {
+                queued++
+                statuses.forEach { taskIds += it.taskId }
+            }
         }
-        enqueued
+        if (queued > 0) refreshDownloadsOnly()
+        BulkDownloadResult(taskIds.toList(), surahs = queued, unqueued = unqueued)
     }
 
     suspend fun pauseDownload(taskId: String) = withContext(ioDispatcher) {
@@ -1096,18 +1285,24 @@ class RustCollectionController(
      * Switches the active Mushaf rewayah in Rust `UserDb` before jumping to a saved bookmark,
      * highlight, or note (`bookmarks.tsx:handleBookmarkPress`).
      */
-    suspend fun applySavedRewayah(rewayahId: FfiRewayahId): Boolean = withContext(ioDispatcher) {
+    suspend fun applySavedRewayah(rewayahId: FfiRewayahId): SavedRewayahResult = withContext(ioDispatcher) {
         runCatching {
             val engine = engineProvider()
-            val current = engine.getAppSettings().rewayah
-            if (current != rewayahId) {
-                engine.updateAppSettings(appSettingsPatch(rewayah = rewayahId))
-                true
+            if (engine.getAppSettings().rewayah == rewayahId) {
+                SavedRewayahResult.UNCHANGED
             } else {
-                false
+                engine.updateAppSettings(appSettingsPatch(rewayah = rewayahId))
+                SavedRewayahResult.CHANGED
             }
-        }.getOrDefault(false)
+        }.getOrElse { error ->
+            Log.w("CollectionController", "Switching to the saved rewayah failed", error)
+            SavedRewayahResult.FAILED
+        }
     }
+
+    /** Short name of [rewayahId] in the language of the labels in [uiState]. */
+    fun rewayahShortLabel(rewayahId: FfiRewayahId): String =
+        rewayahShortLabel(cachedRewayahMeta, rewayahId, arabicLocale)
 
     suspend fun deleteDownloadedSurah(
         reciterId: String,
@@ -1190,17 +1385,19 @@ class RustCollectionController(
     suspend fun buildAudioTrackForLoved(track: ResolvedLovedTrack): AudioTrack? = withContext(ioDispatcher) {
         val engine = engineProvider()
         val uploadId = track.userRecitationId
-        if (track.isUpload && !uploadId.isNullOrBlank() && !track.localUploadPath.isNullOrBlank()) {
+        if (!uploadId.isNullOrBlank()) {
+            // A deleted upload has nothing to play: the catalogue recording is not what was saved.
+            val path = track.localUploadPath?.takeIf { it.isNotBlank() } ?: return@withContext null
             return@withContext AudioTrack(
                 id = UserUpload.trackIdFor(uploadId),
                 source = AudioSourceKind.MAIN,
                 title = track.uploadTitle ?: track.surahName,
                 subtitle = track.rewayahDisplayName.orEmpty(),
                 artist = track.reciterDisplayName,
-                url = File(track.localUploadPath).toURI().toString(),
-                localPath = track.localUploadPath,
+                url = File(path).toURI().toString(),
+                localPath = path,
                 artworkUrl = track.reciterImageUrl,
-                surah = track.surahNumber,
+                surah = track.uploadSurahNumber,
                 reciterId = track.reciterId,
                 rewayahId = track.rewayatId,
             )
@@ -1222,17 +1419,18 @@ class RustCollectionController(
         withContext(ioDispatcher) {
             val engine = engineProvider()
             val uploadId = track.userRecitationId
-            if (track.isUpload && !uploadId.isNullOrBlank() && !track.localUploadPath.isNullOrBlank()) {
+            if (!uploadId.isNullOrBlank()) {
+                val path = track.localUploadPath?.takeIf { it.isNotBlank() } ?: return@withContext null
                 return@withContext AudioTrack(
                     id = UserUpload.trackIdFor(uploadId),
                     source = AudioSourceKind.MAIN,
                     title = track.uploadTitle ?: track.surahName,
                     subtitle = track.rewayahDisplayName.orEmpty(),
                     artist = track.reciterDisplayName,
-                    url = File(track.localUploadPath).toURI().toString(),
-                    localPath = track.localUploadPath,
+                    url = File(path).toURI().toString(),
+                    localPath = path,
                     artworkUrl = track.reciterImageUrl,
-                    surah = track.surahNumber,
+                    surah = track.uploadSurahNumber,
                     reciterId = track.reciterId,
                     rewayahId = track.rewayatId,
                 )
@@ -1324,6 +1522,7 @@ class RustCollectionController(
                     bytesDone = p.bytesDone,
                     bytesTotal = p.bytesTotal,
                     errorMessage = p.errorMessage,
+                    rewayatId = parseSurahTaskRewayat(p.taskId),
                 )
             }
         _uiState.update { it.copy(activeDownloads = active) }
@@ -1357,6 +1556,7 @@ class RustCollectionController(
                         bytesDone = p.bytesDone,
                         bytesTotal = p.bytesTotal,
                         errorMessage = p.errorMessage,
+                        rewayatId = parseSurahTaskRewayat(p.taskId),
                     )
                 }
         }
@@ -1392,6 +1592,7 @@ class RustCollectionController(
                     bytesDone = st.bytesDone.toLong(),
                     bytesTotal = st.bytesTotal?.toLong(),
                     errorMessage = st.errorMessage,
+                    rewayatId = parseSurahTaskRewayat(st.taskId),
                 )
             }
     }
@@ -1406,14 +1607,12 @@ class RustCollectionController(
         rewayatId: String?,
         rewayahLabel: String?,
     ): AudioTrack? {
-        val localFile = runCatching {
-            val plan = engine.downloadPlanSurah(reciterId, rewayatId, surahNumber.toUShort(), documentsDir.absolutePath)
-            plan.specs.firstOrNull()?.finalPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
-        }.getOrNull()
+        val localFile = findDownloadedSurahFile(engine, documentsDir, reciterId, rewayatId, surahNumber)
         val remoteUrl = runCatching {
             engine.buildSurahAudioUrl(reciterId, rewayatId, surahNumber.toUShort())
         }.getOrNull()
-        val resolvedUrl = localFile?.toURI()?.toString() ?: remoteUrl ?: return null
+        // The address stays the stream, so a queue still plays after its download is removed.
+        val resolvedUrl = remoteUrl ?: localFile?.toURI()?.toString() ?: return null
         return AudioTrack(
             id = "$reciterId:$surahNumber:${rewayatId.orEmpty()}",
             source = AudioSourceKind.MAIN,
@@ -1442,6 +1641,11 @@ class RustCollectionController(
             val reciter = runCatching { engine.getReciter(item.reciterId) }.getOrNull()
             val stream = reciter?.rewayat?.firstOrNull { it.id == item.rewayatId }
             val file = File(item.resolvedLocalPath)
+            // A download saved without a rewayah holds the reciter's first one.
+            val streamId = item.rewayatId.ifBlank { reciter?.rewayat?.firstOrNull()?.id }
+            val remoteUrl = runCatching {
+                engine.buildSurahAudioUrl(item.reciterId, streamId, item.surahNumber)
+            }.getOrNull()
             AudioTrack(
                 id = "${item.reciterId}:$surahNum:${item.rewayatId}",
                 source = AudioSourceKind.MAIN,
@@ -1454,7 +1658,7 @@ class RustCollectionController(
                     isArabic = isArabic,
                 ).orEmpty(),
                 artist = resolveReciterName(engine, item.reciterId, reciter, customReciters, isArabic),
-                url = file.toURI().toString(),
+                url = remoteUrl ?: file.toURI().toString(),
                 localPath = item.resolvedLocalPath,
                 artworkUrl = reciter?.imageUrl,
                 surah = surahNum,
@@ -1477,12 +1681,6 @@ class RustCollectionController(
         val reciter = recitersMap[dl.reciterId] ?: runCatching { engine.getReciter(dl.reciterId) }.getOrNull()
         val stream = reciter?.rewayat?.firstOrNull { it.id == dl.rewayatId }
         val canonicalRewayat = loadCanonicalRewayat(engine)
-        val styleKey = when (stream?.style) {
-            FfiRecitationStyle.MURATTAL -> "common:styles.murattal"
-            FfiRecitationStyle.MUJAWWAD -> "common:styles.mojawwad"
-            FfiRecitationStyle.MUALLIM -> "common:styles.molim"
-            else -> null
-        }
         return ResolvedDownloadedSurah(
             reciterId = dl.reciterId,
             reciterDisplayName = resolveReciterName(engine, dl.reciterId, reciter, customReciters, isArabic),
@@ -1495,7 +1693,7 @@ class RustCollectionController(
                 canonicalRewayat = canonicalRewayat,
                 isArabic = isArabic,
             ),
-            styleKey = styleKey,
+            styleKey = styleKeyFor(stream),
             surahNumber = surahId,
             surahName = surahDisplayName(surahsMap[surahId], surahId, isArabic),
             localPath = dl.localPath,
@@ -1503,6 +1701,27 @@ class RustCollectionController(
             formattedSize = formatSize(engine, dl.fileSizeBytes, langCode),
             downloadedAtMs = dl.downloadedAtMs,
             reciterLookupName = reciter?.name,
+        )
+    }
+
+    private fun styleKeyFor(stream: FfiCatalogRewayahStream?): String? = when (stream?.style) {
+        FfiRecitationStyle.MURATTAL -> "common:styles.murattal"
+        FfiRecitationStyle.MUJAWWAD -> "common:styles.mojawwad"
+        FfiRecitationStyle.MUALLIM -> "common:styles.molim"
+        else -> null
+    }
+
+    private fun isSurahUpload(upload: FfiUserUpload?): Boolean =
+        upload?.uploadType == FfiUserUploadType.SURAH && upload.surahNumber != null
+
+    /** The name the Uploads screen shows: an upload filed as a surah has the surah's name. */
+    private fun uploadDisplayTitle(
+        upload: FfiUserUpload?,
+        surahsMap: Map<Int, FfiSurahMeta>,
+        isArabic: Boolean,
+    ): String? = upload?.let {
+        UserUpload.fromFfi(it).displayTitle(
+            it.surahNumber?.toInt()?.let { n -> surahDisplayName(surahsMap[n], n, isArabic) },
         )
     }
 
@@ -1528,6 +1747,29 @@ class RustCollectionController(
                 rgbHex = spec.rgbHex,
                 tintArgb = spec.argb.toLong() and 0xFFFF_FFFFL,
             )
+        }
+    }
+
+    private fun downloadedKeys(records: List<FfiDownloadedSurah>): Set<String> =
+        records.map { "${it.reciterId}:${it.surahNumber.toInt()}:${it.rewayatId}" }.toSet()
+
+    /**
+     * The badge for the download that playback would use: the record of exactly this rewayah, or one
+     * without a rewayah, which holds the reciter's first one (`downloadRewayatForPlayback`).
+     */
+    private fun isDownloadedForPlayback(
+        keys: Set<String>,
+        reciterId: String,
+        reciter: FfiCatalogReciter?,
+        surah: Int,
+        rewayatId: String?,
+    ): Boolean {
+        val requested = rewayatId?.takeIf { it.isNotBlank() }
+        val servedByUnkeyed = requested == null || requested == reciter?.rewayat?.firstOrNull()?.id
+        // A merged reciter's row can carry the old id while its records carry the new one.
+        return listOfNotNull(reciterId, reciter?.id).any { id ->
+            (requested != null && "$id:$surah:$requested" in keys) ||
+                (servedByUnkeyed && "$id:$surah:" in keys)
         }
     }
 
@@ -1605,26 +1847,6 @@ class RustCollectionController(
         return cleanFallback
     }
 
-    private fun buildMultiVersePreview(
-        engine: BayaanEngine,
-        rewayah: FfiRewayahId,
-        keys: List<String>,
-        fallbackSurah: Int,
-        fallbackAyah: Int,
-    ): String {
-        val parts = keys.take(3).mapNotNull { key ->
-            val segs = key.split(':')
-            val s = segs.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
-            val a = segs.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
-            fetchVerseText(engine, rewayah, s, a).takeIf { it.isNotBlank() }
-        }
-        return if (parts.isNotEmpty()) {
-            parts.joinToString(" ")
-        } else {
-            fetchVerseText(engine, rewayah, fallbackSurah, fallbackAyah)
-        }
-    }
-
     private fun resolveReciterName(
         engine: BayaanEngine,
         reciterId: String,
@@ -1689,6 +1911,13 @@ class RustCollectionController(
             val surah = parts.lastOrNull()?.toIntOrNull() ?: return null
             val reciterId = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
             return reciterId to surah
+        }
+
+        /** The rewayah of a surah task id; null for a task saved without one. */
+        internal fun parseSurahTaskRewayat(taskId: String): String? {
+            val parts = taskId.split(':')
+            if (parts.size != 4 || parts[0] != "surah") return null
+            return parts[2].takeIf { it.isNotBlank() }
         }
 
         internal fun parseHighlightColorId(raw: String): FfiHighlightColor? = when (raw.trim().lowercase()) {

@@ -543,7 +543,9 @@ class AndroidMigrationVisualSnapshotTest {
 
                 if (lang == LanguageCode.AR) {
                     composeRule.onNodeWithText("اكتمل نقل البيانات").performScrollTo().assertIsDisplayed()
-                    composeRule.onNodeWithText("إعادة الاستيراد").performScrollTo().assertIsDisplayed()
+                    // @ai-start
+                    composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+                    // @ai-end
                     composeRule.onNodeWithText("نقل المكتبة").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("١٠ / ١٠").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("نجح التحقق").performScrollTo().assertIsDisplayed()
@@ -564,7 +566,9 @@ class AndroidMigrationVisualSnapshotTest {
                     }
                 } else {
                     composeRule.onNodeWithText("Migration completed").performScrollTo().assertIsDisplayed()
-                    composeRule.onNodeWithText("Re-run Import").performScrollTo().assertIsDisplayed()
+                    // @ai-start
+                    composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+                    // @ai-end
                     composeRule.onNodeWithText("Library Migration").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("10 / 10").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("Verification Passed", ignoreCase = true).performScrollTo().assertIsDisplayed()

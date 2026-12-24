@@ -1,0 +1,87 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.components
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+/** Size and placement of the centered tablet card of [AdaptiveActionSheet]. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-mdpi")
+class AdaptiveActionSheetTest {
+
+    @Rule
+    @JvmField
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private var dismissed = 0
+
+    private fun showCard() {
+        composeRule.setContent {
+            AdaptiveActionSheet(onDismiss = { dismissed += 1 }) {
+                Box(Modifier.fillMaxWidth().height(700.dp))
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun card() = composeRule.onNodeWithTag("adaptive_sheet_tablet_card").getUnclippedBoundsInRoot()
+
+    @Test
+    fun theCardIsFiveHundredSixtyWide() {
+        showCard()
+        val card = card()
+        assertEquals(560f, (card.right - card.left).value, 0.5f)
+    }
+
+    @Test
+    fun theCardStaysAboveTheKeyboard() {
+        showCard()
+        val window = composeRule.onNodeWithTag("adaptive_sheet_tablet_scrim").getUnclippedBoundsInRoot()
+        val keyboardTop = window.bottom - 400.dp
+        assertTrue(card().bottom > keyboardTop)
+
+        composeRule.runOnUiThread {
+            // mdpi: one pixel per dp.
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 400))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(ShadowDialog.getLatestDialog().window!!.decorView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val card = card()
+        assertTrue("card ends at ${card.bottom}, keyboard at $keyboardTop", card.bottom <= keyboardTop)
+        assertTrue(card.top >= 0.dp)
+    }
+
+    @Test
+    fun aTapBesideTheCardStillDismisses() {
+        showCard()
+        composeRule.onNodeWithTag("adaptive_sheet_tablet_scrim").performTouchInput { click(Offset(10f, 10f)) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+}

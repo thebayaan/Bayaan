@@ -287,7 +287,7 @@ fun OrganizeRecitationContent(
         startVerse = if (uploadType == UploadType.SURAH) parsedStart else null,
         endVerse = if (uploadType == UploadType.SURAH) parsedEnd else null,
         title = if (uploadType == UploadType.OTHER) titleText.trim() else "",
-        category = if (uploadType == UploadType.OTHER) category else UploadCategory.DUA,
+        category = if (uploadType == UploadType.OTHER) category else null,
         reciterId = selectedReciterId,
         customReciterId = selectedCustomReciterId,
         newCustomReciterName = newCustomReciterName,
@@ -295,11 +295,9 @@ fun OrganizeRecitationContent(
         style = if (uploadType == UploadType.SURAH) selectedStyle else null,
         recordingType = selectedRecordingType,
     )
-    val hasChanges = upload.uploadType == null || currentDraft != initialDraft
-    val canSave = hasChanges && when (uploadType) {
-        UploadType.SURAH -> selectedSurahNumber != null && startValid && endValid
-        UploadType.OTHER -> titleText.trim().isNotEmpty()
-    }
+    // As in React Native, partial tags can be saved and an upload can go back to untagged.
+    val hasChanges = currentDraft != initialDraft
+    val canSave = hasChanges && (uploadType != UploadType.SURAH || (startValid && endValid))
 
     val rewayahRowState = rememberLazyListState()
     LaunchedEffect(rewayatOptions, selectedRewayah, moreOptionsExpanded) {
@@ -427,12 +425,16 @@ fun OrganizeRecitationContent(
                     OrganizePillChip(
                         label = strings.get("sheets:organize.surah", "Surah"),
                         selected = uploadType == UploadType.SURAH,
-                        onClick = { uploadType = UploadType.SURAH },
+                        onClick = {
+                            uploadType = if (uploadType == UploadType.SURAH) null else UploadType.SURAH
+                        },
                     )
                     OrganizePillChip(
                         label = strings.get("sheets:uploads.categories.other", "Other"),
                         selected = uploadType == UploadType.OTHER,
-                        onClick = { uploadType = UploadType.OTHER },
+                        onClick = {
+                            uploadType = if (uploadType == UploadType.OTHER) null else UploadType.OTHER
+                        },
                     )
                 }
             }
@@ -598,7 +600,7 @@ fun OrganizeRecitationContent(
                         }
                     }
                 }
-            } else {
+            } else if (uploadType == UploadType.OTHER) {
                 // Custom Title Input
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OrganizeSectionLabel(
@@ -609,7 +611,6 @@ fun OrganizeRecitationContent(
                         value = titleText,
                         onValueChange = { titleText = capUploadTitle(it) },
                         placeholder = strings.get("sheets:organize.titlePlaceholder", "e.g., Morning Adhkar"),
-                        isError = titleText.isBlank(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -625,7 +626,7 @@ fun OrganizeRecitationContent(
                             OrganizePillChip(
                                 label = strings.get(cat.sheetLabelKey, cat.name),
                                 selected = category == cat,
-                                onClick = { category = cat },
+                                onClick = { category = if (category == cat) null else cat },
                             )
                         }
                     }
@@ -633,206 +634,208 @@ fun OrganizeRecitationContent(
             }
 
             // Reciter Section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrganizeSectionLabel(
-                    text = strings.get("common:terms.reciter", "Reciter"),
-                    allowsLetterSpacing = strings.allowsLetterSpacing,
-                )
+            if (uploadType != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrganizeSectionLabel(
+                        text = strings.get("common:terms.reciter", "Reciter"),
+                        allowsLetterSpacing = strings.allowsLetterSpacing,
+                    )
 
-                val resolvedReciterDisplay = when {
-                    !newCustomReciterName.isNullOrBlank() -> newCustomReciterName!!
-                    selectedCustomReciter != null -> selectedCustomReciter.name
-                    selectedCatalogReciter != null -> selectedCatalogReciter!!.localizedName(isArabic)
-                    else -> null
-                }
+                    val resolvedReciterDisplay = when {
+                        !newCustomReciterName.isNullOrBlank() -> newCustomReciterName!!
+                        selectedCustomReciter != null -> selectedCustomReciter.name
+                        selectedCatalogReciter != null -> selectedCatalogReciter!!.localizedName(isArabic)
+                        else -> null
+                    }
 
-                if (resolvedReciterDisplay != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    if (resolvedReciterDisplay != null) {
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.text(0.08f))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (selectedCatalogReciter != null) {
-                                CollectionReciterImage(
-                                    imageUrl = selectedCatalogReciter?.imageUrl,
-                                    contentDescription = resolvedReciterDisplay,
-                                    size = 28.dp,
-                                    cornerRadius = 14.dp,
-                                    iconSize = 14.dp,
-                                    reciterLookupName = selectedCatalogReciter?.name,
-                                )
-                            }
-                            Text(
-                                text = resolvedReciterDisplay,
-                                style = type.style(14f, FontWeight.SemiBold),
-                                color = colors.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) {
-                                    selectedReciterId = null
-                                    selectedCustomReciterId = null
-                                    newCustomReciterName = null
-                                    reciterSearchQuery = ""
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BayaanIconImage(
-                                icon = BayaanIcon.Close,
-                                contentDescription = strings.get("common:actions.clear", "Clear"),
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                } else {
-                    OrganizeFlatInput(
-                        value = reciterSearchQuery,
-                        onValueChange = { reciterSearchQuery = it },
-                        placeholder = strings.get("sheets:organize.searchReciters", "Search reciters..."),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    val trimmedReciterQuery = reciterSearchQuery.trim()
-                    val exactExists = trimmedReciterQuery.isNotEmpty() && (
-                        filteredCustomReciters.any { it.name.equals(trimmedReciterQuery, ignoreCase = true) } ||
-                            catalogReciterResults.any {
-                                it.name.equals(trimmedReciterQuery, ignoreCase = true) ||
-                                    it.nameArabic.equals(trimmedReciterQuery, ignoreCase = true)
-                            }
-                        )
-
-                    if (trimmedReciterQuery.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.text(0.04f))
-                                .padding(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            if (!exactExists) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.text(0.06f))
-                                        .clickable(role = Role.Button) {
-                                            selectedReciterId = null
-                                            selectedCustomReciterId = null
-                                            newCustomReciterName = trimmedReciterQuery
-                                            reciterSearchQuery = ""
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    BayaanIconImage(
-                                        icon = BayaanIcon.Plus,
-                                        contentDescription = null,
-                                        tint = colors.text,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = strings.format(
-                                            key = "sheets:organize.createReciter",
-                                            params = mapOf("name" to trimmedReciterQuery),
-                                            fallback = "Create \"$trimmedReciterQuery\"",
-                                        ),
-                                        style = type.style(14f, FontWeight.SemiBold),
-                                        color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.text(0.08f))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (selectedCatalogReciter != null) {
+                                    CollectionReciterImage(
+                                        imageUrl = selectedCatalogReciter?.imageUrl,
+                                        contentDescription = resolvedReciterDisplay,
+                                        size = 28.dp,
+                                        cornerRadius = 14.dp,
+                                        iconSize = 14.dp,
+                                        reciterLookupName = selectedCatalogReciter?.name,
                                     )
                                 }
+                                Text(
+                                    text = resolvedReciterDisplay,
+                                    style = type.style(14f, FontWeight.SemiBold),
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        selectedReciterId = null
+                                        selectedCustomReciterId = null
+                                        newCustomReciterName = null
+                                        reciterSearchQuery = ""
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BayaanIconImage(
+                                    icon = BayaanIcon.Close,
+                                    contentDescription = strings.get("common:actions.clear", "Clear"),
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        OrganizeFlatInput(
+                            value = reciterSearchQuery,
+                            onValueChange = { reciterSearchQuery = it },
+                            placeholder = strings.get("sheets:organize.searchReciters", "Search reciters..."),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
-                            for (custom in filteredCustomReciters) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button) {
-                                            selectedReciterId = null
-                                            selectedCustomReciterId = custom.id
-                                            newCustomReciterName = null
-                                            reciterSearchQuery = ""
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    CollectionReciterImage(
-                                        imageUrl = custom.imageUri,
-                                        contentDescription = custom.name,
-                                        size = 30.dp,
-                                        cornerRadius = 15.dp,
-                                        iconSize = 14.dp,
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
+                        val trimmedReciterQuery = reciterSearchQuery.trim()
+                        val exactExists = trimmedReciterQuery.isNotEmpty() && (
+                            filteredCustomReciters.any { it.name.equals(trimmedReciterQuery, ignoreCase = true) } ||
+                                catalogReciterResults.any {
+                                    it.name.equals(trimmedReciterQuery, ignoreCase = true) ||
+                                        it.nameArabic.equals(trimmedReciterQuery, ignoreCase = true)
+                                }
+                            )
+
+                        if (trimmedReciterQuery.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.text(0.04f))
+                                    .padding(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (!exactExists) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.text(0.06f))
+                                            .clickable(role = Role.Button) {
+                                                selectedReciterId = null
+                                                selectedCustomReciterId = null
+                                                newCustomReciterName = trimmedReciterQuery
+                                                reciterSearchQuery = ""
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        BayaanIconImage(
+                                            icon = BayaanIcon.Plus,
+                                            contentDescription = null,
+                                            tint = colors.text,
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                         Text(
-                                            text = custom.name,
-                                            style = type.style(14f, FontWeight.Medium),
+                                            text = strings.format(
+                                                key = "sheets:organize.createReciter",
+                                                params = mapOf("name" to trimmedReciterQuery),
+                                                fallback = "Create \"$trimmedReciterQuery\"",
+                                            ),
+                                            style = type.style(14f, FontWeight.SemiBold),
                                             color = colors.text,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            text = strings.get("sheets:organize.customReciter", "Custom reciter"),
-                                            style = type.style(11f, FontWeight.Normal),
-                                            color = colors.textSecondary,
-                                        )
                                     }
                                 }
-                            }
 
-                            for (reciter in catalogReciterResults) {
-                                val label = reciter.localizedName(isArabic)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button) {
-                                            selectedReciterId = reciter.id
-                                            selectedCustomReciterId = null
-                                            newCustomReciterName = null
-                                            reciterSearchQuery = ""
+                                for (custom in filteredCustomReciters) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(role = Role.Button) {
+                                                selectedReciterId = null
+                                                selectedCustomReciterId = custom.id
+                                                newCustomReciterName = null
+                                                reciterSearchQuery = ""
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CollectionReciterImage(
+                                            imageUrl = custom.imageUri,
+                                            contentDescription = custom.name,
+                                            size = 30.dp,
+                                            cornerRadius = 15.dp,
+                                            iconSize = 14.dp,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = custom.name,
+                                                style = type.style(14f, FontWeight.Medium),
+                                                color = colors.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = strings.get("sheets:organize.customReciter", "Custom reciter"),
+                                                style = type.style(11f, FontWeight.Normal),
+                                                color = colors.textSecondary,
+                                            )
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    CollectionReciterImage(
-                                        imageUrl = reciter.imageUrl,
-                                        contentDescription = label,
-                                        size = 30.dp,
-                                        cornerRadius = 15.dp,
-                                        iconSize = 14.dp,
-                                        reciterLookupName = reciter.name,
-                                    )
-                                    Text(
-                                        text = label,
-                                        style = type.style(14f, FontWeight.Medium),
-                                        color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                                    }
+                                }
+
+                                for (reciter in catalogReciterResults) {
+                                    val label = reciter.localizedName(isArabic)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(role = Role.Button) {
+                                                selectedReciterId = reciter.id
+                                                selectedCustomReciterId = null
+                                                newCustomReciterName = null
+                                                reciterSearchQuery = ""
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CollectionReciterImage(
+                                            imageUrl = reciter.imageUrl,
+                                            contentDescription = label,
+                                            size = 30.dp,
+                                            cornerRadius = 15.dp,
+                                            iconSize = 14.dp,
+                                            reciterLookupName = reciter.name,
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = type.style(14f, FontWeight.Medium),
+                                            color = colors.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -914,23 +917,25 @@ fun OrganizeRecitationContent(
                 }
             }
 
-            // Top-level Recording Section (`Studio` / `Salah`) below `More Options`
+            // Recording Section (`Studio` / `Salah`), surah uploads only, below `More Options`
             // and directly above `Delete Recitation` (`OrganizeRecitationSheet.tsx:966-994`)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrganizeSectionLabel(
-                    text = strings.get("sheets:organize.recording", "Recording"),
-                    allowsLetterSpacing = strings.allowsLetterSpacing,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (recType in UploadRecordingType.entries) {
-                        val isSelected = selectedRecordingType == recType
-                        OrganizePillChip(
-                            label = strings.get(recType.optionKey, recType.name),
-                            selected = isSelected,
-                            onClick = {
-                                selectedRecordingType = if (isSelected) null else recType
-                            },
-                        )
+            if (uploadType == UploadType.SURAH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrganizeSectionLabel(
+                        text = strings.get("sheets:organize.recording", "Recording"),
+                        allowsLetterSpacing = strings.allowsLetterSpacing,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (recType in UploadRecordingType.entries) {
+                            val isSelected = selectedRecordingType == recType
+                            OrganizePillChip(
+                                label = strings.get(recType.optionKey, recType.name),
+                                selected = isSelected,
+                                onClick = {
+                                    selectedRecordingType = if (isSelected) null else recType
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1035,7 +1040,6 @@ private fun OrganizeFlatInput(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    isError: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -1044,9 +1048,6 @@ private fun OrganizeFlatInput(
         modifier = modifier
             .clip(shape)
             .background(colors.text(0.06f), shape)
-            .then(
-                if (isError) Modifier.border(1.dp, colors.error, shape) else Modifier,
-            )
             .padding(horizontal = 12.dp, vertical = 11.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

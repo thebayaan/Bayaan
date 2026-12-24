@@ -294,7 +294,6 @@ data class UserUpload(
             artworkUrl = artworkUrl,
             durationMs = durationMs,
             surah = surahNumber,
-            ayah = startVerse,
             reciterId = reciterId ?: customReciterId,
             rewayahId = rewayah,
         )
@@ -380,12 +379,12 @@ internal fun queueIndicesToRemove(
 /** Editable form state produced by `OrganizeRecitationSheet` and committed via Rust `organizeUserUpload`. */
 @Immutable
 data class UploadOrganizeDraft(
-    val uploadType: UploadType = UploadType.SURAH,
+    val uploadType: UploadType? = null,
     val surahNumber: Int? = null,
     val startVerse: Int? = null,
     val endVerse: Int? = null,
     val title: String = "",
-    val category: UploadCategory = UploadCategory.DUA,
+    val category: UploadCategory? = null,
     val reciterId: String? = null,
     val customReciterId: String? = null,
     val newCustomReciterName: String? = null,
@@ -400,11 +399,12 @@ data class UploadOrganizeDraft(
      */
     fun toFfiUpdate(resolvedCustomReciterId: String? = customReciterId): FfiUserUploadOrganizeUpdate {
         val isSurah = uploadType == UploadType.SURAH
+        val isOther = uploadType == UploadType.OTHER
         val cleanTitle = capUploadTitle(title.trim()).trim()
         val cleanRewayah = rewayah?.trim()?.takeIf { it.isNotEmpty() }
         val cleanStyle = style?.trim()?.takeIf { it.isNotEmpty() }
 
-        val effectiveStart = if (isSurah) startVerse?.takeIf { it >= 1 } else null
+        val effectiveStart = if (isSurah && surahNumber != null) startVerse?.takeIf { it >= 1 } else null
         val effectiveEnd = if (isSurah && effectiveStart != null) {
             endVerse?.takeIf { it >= effectiveStart } ?: effectiveStart
         } else {
@@ -414,13 +414,17 @@ data class UploadOrganizeDraft(
         val finalCatalogReciter = if (resolvedCustomReciterId != null) null else reciterId?.takeIf { it.isNotBlank() }
 
         return FfiUserUploadOrganizeUpdate(
-            uploadType = FfiUploadTypePatch.Set(uploadType.toFfi()),
-            title = if (!isSurah && cleanTitle.isNotEmpty()) {
+            uploadType = if (uploadType != null) {
+                FfiUploadTypePatch.Set(uploadType.toFfi())
+            } else {
+                FfiUploadTypePatch.Clear
+            },
+            title = if (isOther && cleanTitle.isNotEmpty()) {
                 FfiStringPatch.Set(cleanTitle)
             } else {
                 FfiStringPatch.Clear
             },
-            category = if (!isSurah) {
+            category = if (isOther && category != null) {
                 FfiUploadCategoryPatch.Set(category.toFfi())
             } else {
                 FfiUploadCategoryPatch.Clear
@@ -472,21 +476,16 @@ data class UploadOrganizeDraft(
 
     companion object {
         fun fromUpload(upload: UserUpload): UploadOrganizeDraft {
-            val type = upload.uploadType ?: UploadType.SURAH
+            val type = upload.uploadType
             val isSurah = type == UploadType.SURAH
+            val isOther = type == UploadType.OTHER
             return UploadOrganizeDraft(
                 uploadType = type,
                 surahNumber = if (isSurah) upload.surahNumber else null,
                 startVerse = if (isSurah) upload.startVerse else null,
                 endVerse = if (isSurah) upload.endVerse else null,
-                title = if (!isSurah) {
-                    capUploadTitle(
-                        (upload.title ?: upload.originalFilename.substringBeforeLast('.')).trim(),
-                    ).trim()
-                } else {
-                    ""
-                },
-                category = if (!isSurah) (upload.category ?: UploadCategory.DUA) else UploadCategory.DUA,
+                title = if (isOther) capUploadTitle(upload.title.orEmpty().trim()).trim() else "",
+                category = upload.category.takeIf { isOther },
                 reciterId = upload.reciterId,
                 customReciterId = upload.customReciterId,
                 newCustomReciterName = null,

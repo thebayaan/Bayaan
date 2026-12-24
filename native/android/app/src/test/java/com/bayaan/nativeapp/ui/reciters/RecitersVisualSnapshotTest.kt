@@ -514,9 +514,11 @@ class RecitersVisualSnapshotTest {
             assertEquals(warshReciter.id, openedReciterId)
             assertNotNull("Filtered navigation must forward matching Warsh rewayatId (M-02)", openedRewayatId)
             assertEquals(
-                "Filtered navigation must persist reciter_pref:<id> in Rust UserDb (M-02)",
+                "Filtered navigation must persist reciterPreferences:<id> in Rust UserDb (M-02)",
                 openedRewayatId,
-                engine.getPreference("reciter_pref:${warshReciter.id}"),
+                // @ai-start
+                engine.getPreference("reciterPreferences:${warshReciter.id}"),
+                // @ai-end
             )
         }
     }
@@ -725,6 +727,29 @@ class RecitersVisualSnapshotTest {
                 }
                 composeRule.onNodeWithTag("surah_option_download_or_remove").assertTextContains(removeLabel)
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
+
+                // @ai-start
+                // The file is removed only after a confirmation; Cancel keeps it.
+                val removeMessage = i18n.strings.value.get("sheets:downloadOptions.removeMessage")
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue(finalFile.exists())
+                composeRule.onNodeWithText(i18n.strings.value.get("common:actions.cancel")).performClick()
+                composeRule.waitForIdle()
+                assertTrue(composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isEmpty())
+                assertTrue(finalFile.exists())
+                composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithTag("surah_option_download_or_remove")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithText(i18n.strings.value.get("common:actions.remove")).performClick()
+                // @ai-end
 
                 composeRule.waitUntil(timeoutMillis = 5_000L) {
                     engine.downloadsForReciterSorted(targetReciter.id).none {

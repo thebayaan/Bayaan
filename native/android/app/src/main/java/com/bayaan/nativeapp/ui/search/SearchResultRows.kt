@@ -432,12 +432,14 @@ internal fun RecentVerseRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onRemove: (() -> Unit)? = null,
+    rewayah: RewayahId = RewayahId.HAFS,
+    unitAyah: Int? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val parsedKey = remember(item.targetId) { VerseKey.parse(item.targetId) }
     val label = if (parsedKey != null) {
-        formatLocalizedVerseLabel(parsedKey, surahById[parsedKey.surah], strings)
+        recentVerseLabel(parsedKey, surahById[parsedKey.surah], rewayah, unitAyah, strings)
     } else {
         item.displayLabel ?: item.targetId
     }
@@ -448,7 +450,8 @@ internal fun RecentVerseRow(
             .defaultMinSize(minHeight = 44.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
-            .testTag("search_recent_verse_${item.targetId}"),
+            .testTag("search_recent_verse_${item.targetId}")
+            .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

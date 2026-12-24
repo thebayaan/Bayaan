@@ -1,10 +1,15 @@
 package com.bayaan.nativeapp.ui.uploads
 
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.core.ffi.FfiStringPatch
+import com.bayaan.core.ffi.FfiU16Patch
+import com.bayaan.core.ffi.FfiUploadCategoryPatch
+import com.bayaan.core.ffi.FfiUploadTypePatch
 import com.bayaan.nativeapp.core.model.AudioTrack
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,7 +90,7 @@ class UploadValidatorTest {
     }
 
     @Test
-    fun organizeDraftCapsALongFilenameUsedAsTitle() {
+    fun organizeDraftCapsALongStoredTitleAndNeverPrefillsTheFilename() {
         val upload = UserUpload(
             id = "u",
             localPath = "u.mp3",
@@ -94,7 +99,64 @@ class UploadValidatorTest {
             createdAtMs = 1L,
             updatedAtMs = 1L,
         )
-        assertEquals("n".repeat(100), UploadOrganizeDraft.fromUpload(upload).title)
+        assertEquals("", UploadOrganizeDraft.fromUpload(upload).title)
+        assertEquals("t".repeat(100), UploadOrganizeDraft.fromUpload(upload.copy(title = "t".repeat(150))).title)
+    }
+
+    @Test
+    fun draftKeepsAnUntaggedUploadUntaggedAndClearsEveryTag() {
+        val upload = UserUpload(id = "u", localPath = "u.mp3", originalFilename = "u.mp3", createdAtMs = 1L, updatedAtMs = 1L)
+        val draft = UploadOrganizeDraft.fromUpload(upload)
+        assertNull(draft.uploadType)
+        assertNull(draft.category)
+
+        // Switching the type off again drops what was typed for it.
+        val patch = draft.copy(surahNumber = 2, startVerse = 1, title = "x", category = UploadCategory.DUA).toFfiUpdate()
+        assertEquals(FfiUploadTypePatch.Clear, patch.uploadType)
+        assertEquals(FfiU16Patch.Clear, patch.surahNumber)
+        assertEquals(FfiU16Patch.Clear, patch.startVerse)
+        assertEquals(FfiStringPatch.Clear, patch.title)
+        assertEquals(FfiUploadCategoryPatch.Clear, patch.category)
+    }
+
+    @Test
+    fun draftWithoutASurahStoresNoVersesAndOtherWithoutACategoryStoresNone() {
+        val surah = UploadOrganizeDraft(uploadType = UploadType.SURAH, startVerse = 3, endVerse = 5).toFfiUpdate()
+        assertEquals(FfiU16Patch.Clear, surah.startVerse)
+        assertEquals(FfiU16Patch.Clear, surah.endVerse)
+
+        val other = UploadOrganizeDraft(uploadType = UploadType.OTHER, title = "x").toFfiUpdate()
+        assertEquals(FfiUploadCategoryPatch.Clear, other.category)
+    }
+
+    @Test
+    fun verseRangeIsNotShownAsTheCurrentVerseDuringPlayback() {
+        val upload = UserUpload(
+            id = "u",
+            localPath = "u.mp3",
+            originalFilename = "u.mp3",
+            uploadType = UploadType.SURAH,
+            surahNumber = 2,
+            startVerse = 255,
+            endVerse = 286,
+            createdAtMs = 1L,
+            updatedAtMs = 1L,
+        )
+        val track = upload.toAudioTrack(tempFolder.newFolder("files"), "Al-Baqarah", "", "")
+        assertEquals(2, track.surah)
+        assertNull(track.ayah)
+    }
+
+    @Test
+    fun rowSubtitleShowsUntaggedOnlyForUploadsWithoutAType() {
+        fun subtitle(reciter: String?, type: UploadType?) =
+            formatUploadRowSubtitle(reciter, type, "baqarah_fajr.mp3", "Untagged")
+
+        assertEquals("baqarah_fajr", subtitle(null, UploadType.SURAH))
+        assertEquals("Imam", subtitle("Imam", UploadType.OTHER))
+        assertEquals("Untagged", subtitle(null, null))
+        assertEquals("Imam \u00B7 Untagged", subtitle("Imam", null))
+        assertEquals("baqarah_fajr", subtitle(" ", UploadType.SURAH))
     }
 
     @Test

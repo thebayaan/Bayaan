@@ -6,12 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -74,6 +78,9 @@ import com.bayaan.core.ffi.FfiWhatsNewLaunchDecision
 import com.bayaan.core.ffi.FfiWhatsNewPageSpec
 import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.icons.LocateOutlineVector
+import com.bayaan.nativeapp.ui.components.icons.TasbihOutlineVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -267,56 +274,72 @@ fun WhatsNewModalContent(
                 val startColor = parseHexColor(spec.gradientStartHex, colors.readablePrimary)
                 val endColor = parseHexColor(spec.gradientEndHex, colors.accent)
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                // Each page scrolls on its own: a short window or large text must not cut it off.
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     Column(
-                        modifier = Modifier.widthIn(max = 420.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = maxHeight)
+                            .padding(horizontal = 28.dp),
+                        verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(100.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(listOf(startColor, endColor)),
-                                ),
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            modifier = Modifier.widthIn(max = 420.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                imageVector = resolveWhatsNewIcon(spec.icon, spec.customIconName),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(44.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(28.dp))
-                        Text(
-                            text = title,
-                            style = Bayaan.type.style(24f, FontWeight.Bold, lineHeight = 31f),
-                            color = colors.text,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("whats_new_page_title_$pageIndex"),
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Spacer(Modifier.height(8.dp))
+                            if (spec.id == "welcome" || spec.icon == "app-icon") {
+                                BayaanAppIcon(
+                                    size = 80.dp,
+                                    cornerRadius = 20.dp,
+                                    contentDescription = null,
+                                    modifier = Modifier.testTag("whats_new_app_icon"),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(100.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(listOf(startColor, endColor)),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = resolveWhatsNewIcon(spec.icon, spec.customIconName),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(28.dp))
                             Text(
-                                text = subtitle,
-                                style = Bayaan.type.style(15f, FontWeight.SemiBold),
-                                color = colors.readablePrimary,
+                                text = title,
+                                style = Bayaan.type.style(24f, FontWeight.Bold, lineHeight = 31f),
+                                color = colors.text,
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("whats_new_page_title_$pageIndex"),
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = subtitle,
+                                    style = Bayaan.type.style(15f, FontWeight.SemiBold),
+                                    color = colors.readablePrimary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = description,
+                                style = Bayaan.type.style(15f, FontWeight.Normal, lineHeight = 23f),
+                                color = colors.text(0.68f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("whats_new_page_description_$pageIndex"),
                             )
                         }
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = description,
-                            style = Bayaan.type.style(15f, FontWeight.Normal, lineHeight = 23f),
-                            color = colors.text(0.68f),
-                            textAlign = TextAlign.Center,
-                        )
                     }
                 }
             }
@@ -413,34 +436,64 @@ fun WhatsNewDotIndicator(
     }
 }
 
-/** Maps Rust `FfiWhatsNewPageSpec.icon` / `FfiChangelogHighlight.icon` tokens onto Material vector icons. */
+/** Maps Rust `FfiWhatsNewPageSpec.icon` / `FfiChangelogHighlight.icon` tokens onto vector icons. */
 internal fun resolveWhatsNewIcon(
     icon: String,
     customIconName: String?,
 ): ImageVector {
     val key = (customIconName?.takeIf { it.isNotBlank() } ?: icon).lowercase()
-    return when {
-        "mushaf" in key || "book" in key || "quran" in key -> Icons.AutoMirrored.Outlined.MenuBook
-        "mic" in key || "recit" in key -> Icons.Outlined.Mic
-        "headphone" in key || "audio" in key || "musical" in key || "volume" in key -> Icons.Outlined.Headphones
-        "download" in key || "cloud" in key || "offline" in key -> Icons.Outlined.CloudDownload
-        "repeat" in key || "sync" in key || "loop" in key -> Icons.Outlined.Repeat
-        "playlist" in key || "list" in key -> Icons.AutoMirrored.Outlined.PlaylistPlay
-        "bookmark" in key || "note" in key -> Icons.Outlined.BookmarkBorder
-        "search" in key -> Icons.Outlined.Search
-        "share" in key -> Icons.Outlined.Share
-        "palette" in key || "color" in key || "theme" in key -> Icons.Outlined.Palette
-        "globe" in key || "language" in key -> Icons.Outlined.Language
-        "translate" in key || "tafseer" in key || "study" in key -> Icons.Outlined.Translate
-        "car" in key || "auto" in key -> Icons.Outlined.DirectionsCar
-        "tablet" in key || "ipad" in key -> Icons.Outlined.Tablet
-        "widget" in key || "grid" in key -> Icons.Outlined.Widgets
-        "upload" in key -> Icons.Outlined.UploadFile
-        "moon" in key || "sleep" in key || "timer" in key -> Icons.Outlined.Bedtime
-        "leaf" in key || "ambient" in key || "rain" in key -> Icons.Outlined.Spa
-        "speed" in key -> Icons.Outlined.Speed
-        "wave" in key || "pulse" in key -> Icons.Outlined.GraphicEq
-        "library" in key -> Icons.AutoMirrored.Outlined.LibraryBooks
-        else -> Icons.Outlined.AutoAwesome
+    return when (key) {
+        // The app's own icons (`OnboardingPage.tsx` CUSTOM_ICONS) and their Ionicons stand-ins.
+        "quranicon", "mushafiicon", "book-outline" -> Icons.AutoMirrored.Outlined.MenuBook
+        "repeaticon", "repeat-outline" -> Icons.Outlined.Repeat
+        "downloadicon", "download-outline" -> Icons.Outlined.CloudDownload
+        "playlisticon", "list-outline" -> Icons.AutoMirrored.Outlined.PlaylistPlay
+        "ambienticon", "leaf-outline" -> Icons.Outlined.Spa
+        "breakdownicon", "text-outline" -> BayaanMushafIcons.Breakdown
+        "stackedvolumesicon", "layers-outline" -> BayaanMushafIcons.StackedVolumes
+        "groupedlinesicon" -> BayaanMushafIcons.GroupedLines
+        "dualpagesicon" -> BayaanMushafIcons.DualPages
+        "tasbihicon", "flower-outline" -> TasbihOutlineVector
+        "locate-outline" -> LocateOutlineVector
+        // Ionicons.
+        "cloud-upload-outline" -> Icons.Outlined.UploadFile
+        "bookmark-outline" -> Icons.Outlined.BookmarkBorder
+        "headset-outline" -> Icons.Outlined.Headphones
+        "logo-github" -> SettingsVectors.GitHub
+        "refresh-outline" -> SettingsVectors.RefreshCw
+        "car-outline" -> Icons.Outlined.DirectionsCar
+        "grid-outline" -> Icons.Outlined.Widgets
+        "language-outline", "globe-outline" -> Icons.Outlined.Language
+        "color-palette-outline" -> Icons.Outlined.Palette
+        "search-outline" -> Icons.Outlined.Search
+        "share-outline" -> Icons.Outlined.Share
+        "tablet-landscape-outline" -> Icons.Outlined.Tablet
+        else -> guessWhatsNewIcon(key)
     }
+}
+
+/** A best guess for a token that a later release adds. */
+private fun guessWhatsNewIcon(key: String): ImageVector = when {
+    "mushaf" in key || "book" in key || "quran" in key -> Icons.AutoMirrored.Outlined.MenuBook
+    "mic" in key || "recit" in key -> Icons.Outlined.Mic
+    "headphone" in key || "audio" in key || "musical" in key || "volume" in key -> Icons.Outlined.Headphones
+    "download" in key || "cloud" in key || "offline" in key -> Icons.Outlined.CloudDownload
+    "repeat" in key || "sync" in key || "loop" in key -> Icons.Outlined.Repeat
+    "playlist" in key || "list" in key -> Icons.AutoMirrored.Outlined.PlaylistPlay
+    "bookmark" in key || "note" in key -> Icons.Outlined.BookmarkBorder
+    "search" in key -> Icons.Outlined.Search
+    "share" in key -> Icons.Outlined.Share
+    "palette" in key || "color" in key || "theme" in key -> Icons.Outlined.Palette
+    "globe" in key || "language" in key -> Icons.Outlined.Language
+    "translate" in key || "tafseer" in key || "study" in key -> Icons.Outlined.Translate
+    "car" in key || "auto" in key -> Icons.Outlined.DirectionsCar
+    "tablet" in key || "ipad" in key -> Icons.Outlined.Tablet
+    "widget" in key || "grid" in key -> Icons.Outlined.Widgets
+    "upload" in key -> Icons.Outlined.UploadFile
+    "moon" in key || "sleep" in key || "timer" in key -> Icons.Outlined.Bedtime
+    "leaf" in key || "ambient" in key || "rain" in key -> Icons.Outlined.Spa
+    "speed" in key -> Icons.Outlined.Speed
+    "wave" in key || "pulse" in key -> Icons.Outlined.GraphicEq
+    "library" in key -> Icons.AutoMirrored.Outlined.LibraryBooks
+    else -> Icons.Outlined.AutoAwesome
 }

@@ -10,6 +10,7 @@ import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.nativeapp.core.model.RevelationPlace
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
+import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import java.io.File
 import java.util.UUID
 
@@ -124,7 +125,7 @@ interface UploadsRepository {
  * - Safely removes deleted/orphan audio files strictly from `<filesDir>/user-recitations/`.
  */
 class RustUploadsRepository(
-    private val engine: BayaanEngine,
+    internal val engine: BayaanEngine,
     override val filesDir: File,
 ) : UploadsRepository {
 
@@ -200,11 +201,24 @@ class RustUploadsRepository(
     override fun deleteCustomReciter(id: String): Boolean =
         engine.deleteCustomReciter(id)
 
+    /**
+     * The sweep deletes every recording without a `user_uploads` row, so it runs only when the rows can
+     * be trusted: not while the import of the RN data is pending or was skipped, and never once an empty
+     * table was found next to recordings.
+     */
     override fun runOrphanCheckIfDue(nowMs: Long): UploadOrphanSweepResult {
-        if (!engine.shouldRunUploadOrphanCheck(nowMs)) {
+        if (!engine.shouldRunUploadOrphanCheck(nowMs) || isRnImportUnverified()) {
             return UploadOrphanSweepResult(ran = false)
         }
         val report: FfiUploadOrphanReport = engine.detectOrphanUploadFiles(filesDir.absolutePath)
+        val hasNoRows = report.trackedFileCount.toInt() == 0 && report.missingTrackedIds.isEmpty()
+        // A `.part` file is an unfinished copy, not a recording.
+        if (hasNoRows && report.orphanPaths.any { !it.endsWith(".part") }) {
+            // The rows were lost or never imported. Held for good: one new import would otherwise
+            // make the table look sound and the next check would delete the older recordings.
+            engine.markUploadOrphanCheckRan(Long.MAX_VALUE)
+            return UploadOrphanSweepResult(ran = false)
+        }
         val canonicalUploadsRoot = userRecitationsDir(filesDir).canonicalFile
         var removedCount = 0
         for (rawPath in report.orphanPaths) {
@@ -225,6 +239,12 @@ class RustUploadsRepository(
             trackedFileCount = report.trackedFileCount.toInt(),
             missingTrackedIds = report.missingTrackedIds,
         )
+    }
+
+    private fun isRnImportUnverified(): Boolean {
+        val state = engine.getPreference(AndroidUpgradeMigrator.PREF_ANDROID_VERIFICATION_STATE)?.trim()
+        return state == AndroidUpgradeMigrator.VERIFICATION_STATE_PENDING ||
+            state == AndroidUpgradeMigrator.VERIFICATION_STATE_SKIPPED
     }
 
     override fun computeStorageBytes(): Long =

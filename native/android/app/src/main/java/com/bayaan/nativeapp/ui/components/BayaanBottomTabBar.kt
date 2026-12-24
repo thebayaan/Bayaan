@@ -5,11 +5,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -60,7 +61,7 @@ internal fun tabIconSize(icon: BayaanIcon): androidx.compose.ui.unit.Dp =
  * Production Floating Capsule Bottom Tab Bar (`components/BottomTabBar.tsx`):
  *
  * - Strictly 5 `origin/develop` tabs (`Home`, `Surahs`, `Search`, `Collection`, `Settings`).
- * - `55.dp` tall full capsule (`100.dp` radius), `6.dp` elevation, `#ffffff` in light / reading
+ * - Full capsule, `55.dp` tall and taller at large font sizes (`100.dp` radius), `6.dp` elevation, `#ffffff` in light / reading
  *   background + 8% white in dark (`useFloatingPillStyle`).
  * - Inner row `paddingHorizontal = 8.dp`, each tab `paddingVertical = 7.dp`.
  * - `22.dp` icon box; active = filled icon in `text`, inactive = outline in `text @ 50%`.
@@ -81,11 +82,14 @@ fun BayaanBottomTabBar(
     FloatingPillSurface(
         modifier = modifier
             .fillMaxWidth()
-            .height(BayaanDimens.TabBarHeight),
+            .heightIn(min = BayaanDimens.TabBarHeight),
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = BayaanDimens.TabBarHeight)
+                // As tall as the tallest item, so the items can fill the capsule.
+                .height(IntrinsicSize.Min)
                 .padding(horizontal = BayaanDimens.TabBarInnerPaddingHorizontal),
         ) {
             items.forEach { item ->
