@@ -23,6 +23,7 @@
 //!   vocabulary/alias metadata.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::sync::LazyLock;
 
 use bayaan_db::{UserDb, parse_share_extension_handoff_url};
 use bayaan_models::{
@@ -3237,54 +3238,15 @@ pub struct WidgetBundleInput {
     pub bedtime_feature_enabled: bool,
 }
 
-/// Built-in curated fallback Ayat used when `ayat.json` is not supplied by the caller.
-pub fn fallback_ayat_of_the_day() -> Vec<StaticAyahEntry> {
-    vec![
-        StaticAyahEntry {
-            key: "1:2".to_owned(),
-            surah_id: 1,
-            ayah: 2,
-            surah_name: "Al-Fatihah".to_owned(),
-            arabic: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ ۝٢".to_owned(),
-            translation: "[All] praise is [due] to Allah, Lord of the worlds -".to_owned(),
-        },
-        StaticAyahEntry {
-            key: "2:152".to_owned(),
-            surah_id: 2,
-            ayah: 152,
-            surah_name: "Al-Baqarah".to_owned(),
-            arabic: "فَٱذْكُرُونِيٓ أَذْكُرْكُمْ وَٱشْكُرُوا۟ لِي وَلَا تَكْفُرُونِ ۝١٥٢".to_owned(),
-            translation:
-                "So remember Me; I will remember you. And be grateful to Me and do not deny Me."
-                    .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "2:186".to_owned(),
-            surah_id: 2,
-            ayah: 186,
-            surah_name: "Al-Baqarah".to_owned(),
-            arabic: "وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ".to_owned(),
-            translation: "And when My servants ask you concerning Me - indeed I am near."
-                .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "13:28".to_owned(),
-            surah_id: 13,
-            ayah: 28,
-            surah_name: "Ar-Ra'd".to_owned(),
-            arabic: "أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ۝٢٨".to_owned(),
-            translation: "Unquestionably, by the remembrance of Allah hearts are assured."
-                .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "94:6".to_owned(),
-            surah_id: 94,
-            ayah: 6,
-            surah_name: "Ash-Sharh".to_owned(),
-            arabic: "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا ۝٦".to_owned(),
-            translation: "Indeed, with hardship [will be] ease.".to_owned(),
-        },
-    ]
+/// The 390-entry Ayah of the Day list the app ships, used when the caller supplies no pool.
+///
+/// `data/ayat.json` is a byte-for-byte copy of `targets/widgets/ayat.json`
+/// (`scripts/generate-widget-data.ts`); regenerate it there and copy it, never edit it by hand.
+pub fn bundled_ayat_of_the_day() -> &'static [StaticAyahEntry] {
+    static AYAT: LazyLock<Vec<StaticAyahEntry>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../data/ayat.json")).unwrap_or_default()
+    });
+    &AYAT
 }
 
 /// Parsed payload from the shared App Group key `widgets.artworkRequests`
@@ -4273,11 +4235,11 @@ pub fn build_complete_widget_bundle(
     let catalog = build_widget_catalog_document(input, &content);
 
     let ayat_pool = if input.ayat_of_the_day_pool.is_empty() {
-        fallback_ayat_of_the_day()
+        bundled_ayat_of_the_day()
     } else {
-        input.ayat_of_the_day_pool.clone()
+        input.ayat_of_the_day_pool.as_slice()
     };
-    let ayah_of_the_day = select_ayah_of_the_day(&ayat_pool, time).map(|a| AyahOfTheDayState {
+    let ayah_of_the_day = select_ayah_of_the_day(ayat_pool, time).map(|a| AyahOfTheDayState {
         reference: format!("{} {}", a.surah_name, a.key),
         deep_link: format!("{APP_URL_SCHEME}://quran/{}?ayah={}", a.surah_id, a.ayah),
         ayah: a.clone(),
