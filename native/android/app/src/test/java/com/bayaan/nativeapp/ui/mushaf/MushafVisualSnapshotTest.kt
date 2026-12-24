@@ -204,7 +204,7 @@ class MushafVisualSnapshotTest {
                             showRewayahDiffs = false,
                             allahNameHighlightEnabled = false,
                             allahNameColor = null,
-                            activePlayingVerse = null,
+                            activePlayingVerses = emptySet(), // @ai
                             selectedVerseKeys = emptySet(),
                             searchHighlightedVerse = null,
                             searchHighlightedWordPosition = null,
@@ -275,7 +275,7 @@ class MushafVisualSnapshotTest {
                             showRewayahDiffs = false,
                             allahNameHighlightEnabled = false,
                             allahNameColor = null,
-                            activePlayingVerse = VerseKey(2, 255),
+                            activePlayingVerses = setOf(VerseKey(2, 255)), // @ai
                             selectedVerseKeys = emptySet(),
                             searchHighlightedVerse = null,
                             searchHighlightedWordPosition = null,
@@ -357,7 +357,7 @@ class MushafVisualSnapshotTest {
                         showRewayahDiffs = false,
                         allahNameHighlightEnabled = false,
                         allahNameColor = null,
-                        activePlayingVerse = null,
+                        activePlayingVerses = emptySet(), // @ai
                         selectedVerseKeys = emptySet(),
                         searchHighlightedVerse = null,
                         searchHighlightedWordPosition = null,
@@ -402,7 +402,7 @@ class MushafVisualSnapshotTest {
                         showRewayahDiffs = false,
                         allahNameHighlightEnabled = false,
                         allahNameColor = null,
-                        activePlayingVerse = null,
+                        activePlayingVerses = emptySet(), // @ai
                         selectedVerseKeys = emptySet(),
                         searchHighlightedVerse = null,
                         searchHighlightedWordPosition = null,

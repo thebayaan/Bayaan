@@ -835,7 +835,10 @@ fn m7_collection_annotations_loved_playlists_downloads_uploads_and_studio_share(
             play_count: 1,
             updated_at_ms: 4100,
         },
-        false,
+        // @ai-start
+        // The upload's own play makes its row; a position report alone does not, as in RN.
+        true,
+        // @ai-end
     )?;
 
     // Exact 7-category Collection counts (zero Highlights category).

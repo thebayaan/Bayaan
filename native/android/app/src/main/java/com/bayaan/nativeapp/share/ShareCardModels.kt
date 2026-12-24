@@ -629,10 +629,10 @@ data class StudioShareCardInput(
          * - Resolves localized Surah name (Arabic in RTL mode, English otherwise) so callers
          *   passing English fallback metadata never leak English Surah names in Arabic UI
          * - Hydrates rewayah-specific Basmallah when requested
-         * - Hydrates single-verse Hafs when initial `arabicText` is blank (eliminating route-open flash)
-         * - Maps Hafs verse keys (`surah:ayahStart..ayahEnd`) onto authentic rewayah units via
-         *   `mapHafsToRewayahUnits` (e.g., Hafs `2:255` -> Warsh `2:253–254`) for display citations
-         *   while strictly preserving the Hafs storage anchor (`2:255`) for `app.thebayaan.com` links.
+         * - Reads every Hafs verse with its own ayah marker, exactly as the mushaf shows it
+         * - Names and reads the verses of another rewayah in its own units (Hafs `2:255` is Warsh
+         *   `2:253–254`, Hafs `2:200-201` is Warsh `2:199`), each with exactly its own words and
+         *   marker, while links keep the Hafs location of the first shared word.
          */
         fun hydrateOffMain(
             content: ShareCardContent,
@@ -670,50 +670,57 @@ data class StudioShareCardInput(
             var hydratedVerses = content.verses
             var resolvedStartAyah = hafsStartAyah
             var resolvedEndAyah = endAyah
+            // The web reader behind `app.thebayaan.com/quran/S/A` knows Hafs verses only, so a link
+            // names the Hafs location of the first shared word, whatever numbering is displayed.
+            var anchorKey = "${content.surahNumber}:$hafsStartAyah"
+            var linkAyah = hafsStartAyah
 
             if (engine != null && content.verses.isEmpty()) {
-                val hafsRange = (hafsStartAyah..endAyah).map { a ->
-                    FfiVerseKey(content.surahNumber.coerceIn(1, 114).toUShort(), a.coerceAtLeast(1).toUShort())
-                }
-                val mappedUnits = if (rewayah != RewayahId.HAFS) {
-                    runCatching { engine.mapHafsToRewayahUnits(ffiRewayah, hafsRange) }
-                        .getOrDefault(emptyList())
-                } else {
-                    emptyList()
-                }
-
-                // Rust `getVerseShareText` / `getVerseArabicText` index `dk_words_<rewayah>.db` by
-                // Hafs `VerseKey` and return the rewayah's authentic orthography + ayah medallions
-                // (e.g., Warsh Hafs 2:255 returns Ayat al-Kursi with both ۝٢٥٣ and ۝٢٥٤).
-                if (rewayah != RewayahId.HAFS || endAyah > hafsStartAyah || content.arabicText.isBlank()) {
-                    val entries = hafsRange.mapIndexedNotNull { idx, fk ->
-                        val s = fk.surah.toInt()
-                        val a = fk.ayah.toInt()
-                        val text = runCatching { engine.getVerseShareText(ffiRewayah, fk) }
+                if (rewayah == RewayahId.HAFS) {
+                    val entries = (hafsStartAyah..endAyah).mapIndexedNotNull { idx, ayah ->
+                        val key = FfiVerseKey(content.surahNumber.coerceIn(1, 114).toUShort(), ayah.toUShort())
+                        val text = runCatching { engine.getVerseShareText(ffiRewayah, key) }
                             .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: runCatching { engine.getVerseArabicText(ffiRewayah, fk) }
-                                .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: if (idx == 0) content.arabicText.trim().takeIf { it.isNotEmpty() } else null
-                        if (text != null) {
+                            ?: if (endAyah == hafsStartAyah) content.arabicText.trim().takeIf { it.isNotEmpty() } else null
+                        text?.let {
                             StudioVerseEntry(
-                                surahNumber = s,
-                                verseKey = "$s:$a",
-                                text = text,
-                                basmallahText = if (idx == 0 && s != 1 && s != 9) resolvedBasm else null,
+                                surahNumber = content.surahNumber,
+                                verseKey = "${content.surahNumber}:$ayah",
+                                text = it,
+                                basmallahText = if (idx == 0 && supportsBasm) resolvedBasm else null,
                             )
-                        } else {
-                            null
                         }
                     }
-                    if (entries.isNotEmpty()) {
-                        hydratedVerses = entries
+                    if (entries.isNotEmpty()) hydratedVerses = entries
+                } else {
+                    val shared = sharedRewayahVerses(
+                        engine = engine,
+                        rewayah = rewayah,
+                        surahNumber = content.surahNumber,
+                        hafsAyahs = hafsStartAyah..endAyah,
+                        requestText = content.arabicText,
+                    )
+                    if (shared.isEmpty()) {
+                        return unnumbered(
+                            content = content.copy(surahName = resolvedSurahName, basmallahText = resolvedBasm),
+                            rewayah = rewayah,
+                            rewayahShortLabel = rewayahShortLabel,
+                        )
                     }
+                    hydratedVerses = shared.mapIndexed { idx, verse ->
+                        StudioVerseEntry(
+                            surahNumber = verse.surah,
+                            verseKey = verse.key,
+                            text = verse.text,
+                            basmallahText = if (idx == 0 && supportsBasm) resolvedBasm else null,
+                        )
+                    }
+                    resolvedStartAyah = shared.first().ayah
+                    resolvedEndAyah = shared.last().ayah
+                    anchorKey = shared.first().anchorKey
+                    linkAyah = shared.first().anchorAyah
                 }
-                if (mappedUnits.isNotEmpty()) {
-                    resolvedStartAyah = mappedUnits.first().ayah.toInt()
-                    resolvedEndAyah = mappedUnits.last().ayah.toInt()
-                }
-            } else if (engine != null && content.verses.isNotEmpty() && rewayah != RewayahId.HAFS) {
+            } else if (engine != null && rewayah != RewayahId.HAFS) {
                 // Respect caller-provided verses, but update resolved ayah bounds if keys reflect rewayah units
                 resolvedStartAyah = parseAyahFromKey(content.verses.first().verseKey)
                 resolvedEndAyah = parseAyahFromKey(content.verses.last().verseKey)
@@ -731,6 +738,7 @@ data class StudioShareCardInput(
                 arabicText = joinedArabic,
                 basmallahText = resolvedBasm,
                 verses = hydratedVerses,
+                rewayah = rewayah,
             )
             val baseInput = fromContent(
                 content = effectiveContent,
@@ -750,18 +758,69 @@ data class StudioShareCardInput(
                 ayahStart = resolvedStartAyah,
                 ayahEnd = resolvedStartAyah,
             )
-            // `app.thebayaan.com/quran/S/A` resolves Hafs verses only (`shareUtils.ts:60-65`,
-            // `studio.rs:738-740`), so `anchorKey` and `linkAyah` MUST preserve the Hafs storage
-            // anchor even when `verseRefText` / `linkRefText` display non-Hafs unit numbering.
             val studioInput = baseInput.copy(
                 verseRefText = verseRef,
                 linkRefText = linkRef,
-                anchorKey = "${content.surahNumber}:$hafsStartAyah",
+                anchorKey = anchorKey,
                 linkSurah = content.surahNumber,
-                linkAyah = hafsStartAyah,
+                linkAyah = linkAyah,
             )
             return effectiveContent to studioInput
         }
+
+        /**
+         * A selection whose verses cannot be named in [rewayah] yet (or at all: the Fatiha basmala
+         * the Madani and Basri counts leave unnumbered). It has no verses and cites no number, so a
+         * Hafs number is never shown under the rewayah's name.
+         */
+        fun unnumbered(
+            content: ShareCardContent,
+            rewayah: RewayahId,
+            rewayahShortLabel: String?,
+        ): Pair<ShareCardContent, StudioShareCardInput> =
+            content.copy(arabicText = "", verses = emptyList(), rewayah = rewayah) to StudioShareCardInput(
+                verses = emptyList(),
+                rewayah = rewayah,
+                rewayahShortLabel = rewayahShortLabel,
+                verseRefText = content.surahName,
+                anchorKey = null,
+                linkSurah = content.surahNumber,
+            )
+
+        /**
+         * The verses of [rewayah] to share for the Hafs verses [hafsAyahs]. When [requestText] ends
+         * some of them with their own markers, only those: a long-pressed verse can be part of a
+         * Hafs verse (Warsh 2:253 is the start of Hafs 2:255), which the ayah range cannot say.
+         */
+        private fun sharedRewayahVerses(
+            engine: BayaanEngine,
+            rewayah: RewayahId,
+            surahNumber: Int,
+            hafsAyahs: IntRange,
+            requestText: String,
+        ): List<RewayahVerse> = runCatching {
+            val surah = surahNumber.coerceIn(1, 114)
+            val surahUnits = engine.rewayahVerseUnitsForSurah(rewayah.toFfiRewayah(), surah.toUShort())
+            val touched = RewayahVerseText.selectUnits(
+                unitsBySurah = mapOf(surah to surahUnits),
+                unitKeys = emptyList(),
+                hafsKeys = hafsAyahs.map { "$surah:$it" },
+            )
+            val marked = RewayahVerseText.markedAyahs(requestText)
+            val chosen = touched.filter { it.ayah.toInt() in marked }.ifEmpty { touched }
+            val slots = mutableMapOf<String, List<RewayahWordSlot>>()
+            chosen.map { unit ->
+                RewayahVerseText.toVerse(unit, surahUnits) { hafsKey ->
+                    slots.getOrPut(hafsKey) {
+                        engine.mushafVerseWords(
+                            script = FfiMushafScript.MADANI1421,
+                            rewayah = rewayah.toFfiRewayah(),
+                            verseKey = FfiVerseKey(surah.toUShort(), parseAyahFromKey(hafsKey).toUShort()),
+                        ).map { RewayahWordSlot(it.id.toLong(), it.position.toInt(), it.text) }
+                    }
+                }
+            }.takeIf { verses -> verses.all { it.text.isNotBlank() } }.orEmpty()
+        }.getOrDefault(emptyList())
     }
 }
 

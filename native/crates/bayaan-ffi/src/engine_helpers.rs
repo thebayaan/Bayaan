@@ -398,7 +398,7 @@ pub(crate) fn build_home_feed(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(10)?
+        .list_recent_listening_cards(10)?
         .into_iter()
         .map(Into::into)
         .collect();
@@ -602,7 +602,7 @@ fn map_catalog_reciters_for_planner(
         return Vec::new();
     };
     let spotlight_ids: HashSet<String> = cat
-        .collection(ReciterCollectionKind::Featured, Some(30))
+        .spotlight_reciters()
         .into_iter()
         .map(|r| r.id.clone())
         .collect();
@@ -728,7 +728,8 @@ pub(crate) fn build_car_snapshot_document(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    // One reciter can fill many rows in a sitting, and the car shows one card per reciter.
+    // Raw rows, not cards: the planner makes one card per reciter, and it shows an upload only while
+    // it is in the newest rows, where the car players look it up.
     let history = user_db.list_listening_history(500)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
@@ -820,7 +821,7 @@ pub(crate) fn build_car_snapshot(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(6)?
+        .list_recent_listening_cards(6)?
         .into_iter()
         .map(Into::into)
         .collect();
@@ -905,11 +906,23 @@ pub(crate) fn build_car_snapshot(
     })
 }
 
+/// The widget planner's reciters. The Spotlight ones come first, in curated order, because the
+/// planner builds the daily rotation in the order it is given.
 pub(crate) fn extract_planner_reciters(
     reciters: Option<&ReciterCatalog>,
     fav_reciter_ids: &HashSet<String>,
 ) -> Vec<PlannerReciterInput> {
-    map_catalog_reciters_for_planner(reciters, fav_reciter_ids)
+    let mut out = map_catalog_reciters_for_planner(reciters, fav_reciter_ids);
+    if let Some(cat) = reciters {
+        let ranks: HashMap<&str, usize> = cat
+            .spotlight_reciters()
+            .into_iter()
+            .enumerate()
+            .map(|(rank, r)| (r.id.as_str(), rank))
+            .collect();
+        out.sort_by_key(|r| ranks.get(r.id.as_str()).copied().unwrap_or(usize::MAX));
+    }
+    out
 }
 
 pub(crate) fn extract_catalog_adhkar(
@@ -970,7 +983,7 @@ pub(crate) fn build_widget_bundle_snapshot(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    let history = user_db.list_listening_history(50)?;
+    let history = user_db.list_recent_listening_cards(50)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
     let playlists = user_db.list_playlists()?;

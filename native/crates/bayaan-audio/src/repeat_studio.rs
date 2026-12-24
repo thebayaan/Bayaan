@@ -476,9 +476,12 @@ impl RepeatStudioController {
 
         // 7. Inside range: evaluate end-of-verse margin on the current entry.
         let (loop_start, loop_end) = self.verse_loop_unit(&numbering, found.ayah_number);
-        let end_margin = Self::effective_end_margin_ms(found);
-        if found.timestamp_to_ms > found.timestamp_from_ms
-            && position_ms.saturating_add(end_margin) >= found.timestamp_to_ms
+        let ending = numbering
+            .verse_end_entry_at_position_ms(position_ms)
+            .unwrap_or(found);
+        let end_margin = Self::effective_end_margin_ms(ending);
+        if ending.timestamp_to_ms > ending.timestamp_from_ms
+            && position_ms.saturating_add(end_margin) >= ending.timestamp_to_ms
         {
             // Verse repeat fires ONLY on the last constituent entry of the verse unit
             // (so split Hafs verses like Bazzi 112:3 [3..=4] or Warsh 2:255 [253..=254]
@@ -1406,4 +1409,50 @@ mod tests {
             RepeatStudioAction::None
         );
     }
+
+    // @ai-start
+    #[test]
+    fn a_verse_recited_twice_in_a_row_ends_with_its_second_recitation() {
+        let raw: Vec<RawAyahTimestamp> = [1, 2, 3, 3, 4]
+            .into_iter()
+            .zip(0u64..)
+            .map(|(ayah_number, i)| RawAyahTimestamp {
+                surah_number: 112,
+                ayah_number,
+                timestamp_from_ms: i * 2_000,
+                timestamp_to_ms: (i + 1) * 2_000,
+                duration_ms: 2_000,
+            })
+            .collect();
+        let numbering = build_numbering(112, Some(CanonicalRewayah::Hafs), None, &raw);
+        assert_eq!(numbering.mode(), TimingNumberingMode::Hafs);
+        let mut studio = RepeatStudioController::new();
+        studio.start(
+            RepeatStudioConfig {
+                source: AudioSourceKind::Main,
+                surah: 112,
+                from_ayah: 3,
+                to_ayah: 3,
+                verse_repeat_count: 2,
+                range_repeat_count: 1,
+                mushaf_rewayah: RewayahId::Hafs,
+            },
+            Some(numbering),
+            false,
+            None,
+        );
+        let mut tick = |position| studio.tick(AudioSourceKind::Main, position, None, false);
+        assert_eq!(tick(5_950), RepeatStudioAction::None);
+        assert_eq!(tick(6_500), RepeatStudioAction::None);
+        assert_eq!(
+            tick(7_950),
+            RepeatStudioAction::SeekToMs {
+                position_ms: 4_000,
+                entry_ayah: 3
+            }
+        );
+        assert_eq!(tick(5_950), RepeatStudioAction::None);
+        assert_eq!(tick(7_950), RepeatStudioAction::CompleteAndPause);
+    }
+    // @ai-end
 }

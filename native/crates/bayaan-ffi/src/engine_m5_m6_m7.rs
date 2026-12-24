@@ -1291,6 +1291,7 @@ impl BayaanEngine {
             || report.playlist_items_updated > 0
             || report.user_uploads_updated > 0
             || report.downloaded_surahs_updated > 0
+            || report.listening_history_updated > 0
         {
             self.emit_user_data_changed(vec![
                 FfiUserDataDomain::FavoriteReciters,
@@ -1298,6 +1299,7 @@ impl BayaanEngine {
                 FfiUserDataDomain::Playlists,
                 FfiUserDataDomain::Uploads,
                 FfiUserDataDomain::Downloads,
+                FfiUserDataDomain::RecentlyPlayed,
             ]);
         }
         Ok(report.into())
