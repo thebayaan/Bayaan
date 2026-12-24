@@ -23,20 +23,16 @@ impl MushafPlaybackController {
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
-        if !self.active
-            || self.paused
-            || self.timestamps.is_empty()
-            || self.numbering_mode == TimingNumberingMode::Disabled
-        {
+        if !self.active || self.paused || self.timestamps.is_empty() {
             return Vec::new();
         }
-        self.position_ms = position_ms;
         if self.seek_settle_ticks > 0 {
             let landed_near_target = match self.pending_seek_target_ms {
                 Some(target_ms) => self.is_seek_landed(position_ms, target_ms),
                 None => true,
             };
             if landed_near_target {
+                self.position_ms = position_ms;
                 self.seek_settle_ticks -= 1;
                 if self.seek_settle_ticks == 0 {
                     self.clear_seek_settle();
@@ -48,6 +44,10 @@ impl MushafPlaybackController {
                     self.clear_seek_settle();
                 }
             }
+            return Vec::new();
+        }
+        self.position_ms = position_ms;
+        if self.numbering_mode == TimingNumberingMode::Disabled {
             return Vec::new();
         }
 
@@ -79,10 +79,11 @@ impl MushafPlaybackController {
         let (loop_start_ayah, loop_end_ayah) = self.verse_loop_unit(self.current_ayah);
         if let Some(cur) = self.last_timing_for_ayah(self.current_ayah)
             && cur.end_ms > cur.start_ms
-            && position_ms
-                >= cur
-                    .end_ms
-                    .saturating_sub(Self::effective_end_margin_ms(cur))
+            && let end_trigger = cur
+                .end_ms
+                .saturating_sub(Self::effective_end_margin_ms(cur))
+            && position_ms >= end_trigger
+            && end_trigger > self.listener_seek_ms
         {
             // Verse repeat (0 = infinite) fires ONLY at the end of the full verse loop unit
             // (so split Hafs verses like Bazzi 112:3 [entries 3..=4] or Warsh 2:255 [253..=254]
@@ -133,16 +134,7 @@ impl MushafPlaybackController {
             if left_verse_unit {
                 self.verse_play_count = 1;
             }
-            let primary_key = self
-                .current_verse_keys()
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| format!("{}:{}", self.current_surah, found.ayah));
-            return vec![MushafPlayerEffect::EmitAyah {
-                surah: self.current_surah,
-                ayah: found.ayah,
-                verse_key: primary_key,
-            }];
+            return vec![self.emit_current_ayah()];
         }
 
         Vec::new()

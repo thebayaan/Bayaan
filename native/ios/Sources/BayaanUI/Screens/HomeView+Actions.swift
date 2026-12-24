@@ -454,13 +454,14 @@ extension HomeView {
                     ?? upload?.customReciterId.flatMap { $0.isEmpty ? nil : $0 }
                     ?? input.uploadReciterId.flatMap { $0.isEmpty ? nil : $0 }
                 do {
-                    _ = try engine.toggleLovedRecitation(
+                    let added = try engine.toggleLovedRecitation(
                         surahNumber: surahId,
                         reciterId: uploadReciterId,
                         rewayatId: "",
                         userRecitationId: uploadId,
                         nowMs: nowMs
                     )
+                    BayaanAnalytics.track(.favoriteToggled(surahId: Int(surahId), reciterId: uploadReciterId, added: added))
                     collectionStore?.refreshFromEngine()
                 } catch {
                     // Fallback matching `BayaanAudioPlayer.toggleLoveCurrentTrack` when Rust rejects `surahNumber == 0`.
@@ -471,6 +472,9 @@ extension HomeView {
                     } else {
                         try? engine.setPreference(key: prefKey, value: "1", updatedAtMs: nowMs)
                     }
+                    BayaanAnalytics.track(
+                        .favoriteToggled(surahId: Int(surahId), reciterId: uploadReciterId, added: !currentlyLoved)
+                    )
                 }
                 player.refreshLovedTracksFromEngine()
                 scheduleRefreshFeed()
@@ -485,14 +489,14 @@ extension HomeView {
                     rewayatId: input.rewayatId,
                     userRecitationId: nil
                 )
-            } else {
-                _ = try? engine.toggleLovedRecitation(
-                    surahNumber: surahId,
-                    reciterId: targetReciterId,
-                    rewayatId: input.rewayatId,
-                    userRecitationId: nil,
-                    nowMs: nowMs
-                )
+            } else if let added = try? engine.toggleLovedRecitation(
+                surahNumber: surahId,
+                reciterId: targetReciterId,
+                rewayatId: input.rewayatId,
+                userRecitationId: nil,
+                nowMs: nowMs
+            ) {
+                BayaanAnalytics.track(.favoriteToggled(surahId: Int(surahId), reciterId: targetReciterId, added: added))
             }
             player.refreshLovedTracksFromEngine()
             scheduleRefreshFeed()
@@ -596,9 +600,11 @@ extension HomeView {
                     rewayahId: input.rewayatId,
                     timestampSec: nil
                 )
+                BayaanAnalytics.track(.shareCreated(url: url))
                 BayaanSystemSharePresenter.presentURL(url)
             } else {
                 let url = engine.shareReciterUrl(slug: slug)
+                BayaanAnalytics.track(.shareCreated(url: url))
                 BayaanSystemSharePresenter.presentURL(url)
             }
 

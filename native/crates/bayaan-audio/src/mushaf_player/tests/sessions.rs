@@ -124,16 +124,14 @@ fn resume_while_timings_load_plays_the_new_surah_only() {
 }
 
 #[test]
-fn resume_during_a_timing_vote_reloads_and_keeps_the_last_verse_target() {
-    // Previous from 2:1 targets the last entry of Al-Fatihah, whose seven entries need a vote.
+fn resume_during_a_timing_vote_reloads_and_keeps_the_start_verse() {
+    // Al-Fatihah's seven entries need a vote for Warsh.
     let mut ctrl = MushafPlaybackController::new();
-    let mut config = session_config(2, None, "Warsh A'n Nafi'");
+    let mut config = session_config(1, None, "Warsh A'n Nafi'");
     config.mushaf_rewayah = RewayahId::Warsh;
+    config.start_ayah = 5;
     ctrl.start(config, None);
-    ctrl.provide_timestamps("rw", 2, even_timings(285));
-    ctrl.previous_verse();
     ctrl.provide_timestamps("rw", 1, even_timings(7));
-    assert_eq!(ctrl.current_surah(), 1);
     assert!(ctrl.is_loading());
     ctrl.pause();
     let fx = ctrl.resume();
@@ -147,7 +145,8 @@ fn resume_during_a_timing_vote_reloads_and_keeps_the_last_verse_target() {
     );
     let fx = ctrl.provide_timestamps("rw", 1, even_timings(7));
     assert_eq!(loaded_auto_play(&fx), Some(true));
-    assert_eq!(ctrl.current_ayah(), 7);
+    // Hafs 1:5 is Warsh 1:4.
+    assert_eq!(ctrl.current_ayah(), 4);
 }
 
 #[test]

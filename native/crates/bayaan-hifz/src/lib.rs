@@ -13,6 +13,7 @@ pub mod ctc;
 pub mod engine;
 pub mod fbank;
 pub mod identify;
+mod istiadha;
 pub mod judge;
 pub mod marks;
 pub mod practice;

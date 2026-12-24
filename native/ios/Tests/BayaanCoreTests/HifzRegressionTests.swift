@@ -215,13 +215,20 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         lock.withLock { followReplaced = true }
         return [HifzWordState(index: 0, surah: 1, ayah: 1, wordInAyah: 0, arabicText: "")]
     }
+    /// What an empty decoder feed brings: news of a word that a pause settled.
+    var practicePauseUpdate: PracticeUpdateModel {
+        get { lock.withLock { practicePause } }
+        set { lock.withLock { practicePause = newValue } }
+    }
+    private var practicePause = PracticeUpdateModel()
+
     // As Rust on silence: no window to decode.
     func practiceFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
         HifzPcmStepLe(shouldStopReason: practiceStopReason)
     }
     func practiceDrainTailWindows() -> HifzTailWindows { HifzTailWindows() }
     func practiceFeedCtcLogitsLe(_ logitsF32Le: Data, frames: UInt32, vocab: UInt32) -> PracticeUpdateModel {
-        PracticeUpdateModel()
+        frames == 0 && logitsF32Le.isEmpty && vocab == 38 ? practicePauseUpdate : PracticeUpdateModel()
     }
     func practiceRetryAttempt() -> [HifzWordState] { [] }
     func finishPracticeSession() -> PracticeSummaryModel { practiceSummary }
@@ -925,6 +932,21 @@ final class HifzRegressionTests: XCTestCase {
         XCTAssertEqual(rig.controller.practiceState.status, .done)
         XCTAssertEqual(rig.controller.activeMode, .none)
         XCTAssertFalse(rig.microphone.isOpen)
+    }
+
+    @MainActor
+    func testAWordSettledByAPauseEndsThePracticeTake() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait { rig.microphone.isOpen }
+
+        rig.engine.practicePauseUpdate = PracticeUpdateModel(shouldStopReason: .completed)
+        rig.microphone.hear()
+        await Self.wait { rig.controller.practiceState.status == .done }
+        XCTAssertEqual(rig.controller.practiceState.status, .done)
+        XCTAssertEqual(rig.controller.activeMode, .none)
     }
 
     // MARK: Marks after the Mushaf closes

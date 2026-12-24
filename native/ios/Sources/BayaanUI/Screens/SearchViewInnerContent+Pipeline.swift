@@ -66,6 +66,10 @@ extension SearchViewInnerContent {
                 viewState.recitersById[k] = v
             }
             viewState.showAnswer(payload.0, for: trimmed)
+            // A root lists its words only: the surahs and reciters were not searched (`SearchView.tsx`).
+            if case .root = payload.0.result.quranOutcome {} else {
+                BayaanAnalytics.track(.searchPerformed(query: trimmed, resultsCount: payload.0.result.catalogHits.count))
+            }
             viewState.isSearchingInFlight = false
         }
     }

@@ -703,17 +703,15 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(player.mushafState.currentSurah, 113)
         XCTAssertEqual(player.mushafState.currentAyah, 1)
 
-        // 3. mushafPreviousVerse crosses back 113:1 -> 112:4 offline via timestamps_v5.db (ZERO CDN!)
+        // @ai-start
+        // 3. Previous on the first verse stays there (`seekToPreviousAyah` in `MushafAudioService.ts`).
         let tPrev = try player.mushafPreviousVerse()
         XCTAssertFalse(hasFetchTimestamps(tPrev))
-        XCTAssertEqual(player.mushafState.currentSurah, 112)
-        XCTAssertEqual(player.mushafState.currentAyah, 4)
-
-        // 4. Natural surah end crosses 112 -> 113 -> 114 completely offline!
-        player.audioBackendDidFinishCurrentItem()
         XCTAssertEqual(player.mushafState.currentSurah, 113)
-        XCTAssertTrue(player.mushafState.hasTimestamps)
+        XCTAssertEqual(player.mushafState.currentAyah, 1)
+        // @ai-end
 
+        // 4. Natural surah end crosses 113 -> 114 completely offline!
         player.audioBackendDidFinishCurrentItem()
         XCTAssertEqual(player.mushafState.currentSurah, 114)
         XCTAssertTrue(player.mushafState.hasTimestamps)

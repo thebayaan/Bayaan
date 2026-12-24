@@ -39,7 +39,7 @@ const WHOLE_AYAH_CONFIDENCE: f32 = 0.85;
 /// (`tracker.js::jumpPhonemes`).
 const JUMP_PHONEMES: u64 = 8;
 /// Maximum per-phoneme cost of a complete Isti'adha or Basmala (`tracker.js::PHRASE_MAX_COST`).
-const PHRASE_MAX_COST: f32 = 0.30;
+pub(crate) const PHRASE_MAX_COST: f32 = 0.30;
 /// Shortest phrase opening that counts as a phrase in progress (`tracker.js::PHRASE_PREFIX`).
 const PHRASE_PREFIX: usize = 12;
 /// Tails of the hypothesis searched when all of it fits nothing well.
@@ -791,7 +791,7 @@ pub(crate) fn align_suffix_phrase(
 // ── Streaming AyahIdentifyEngine ────────────────────────────────────────────
 
 /// The Isti'adha as a take opens: naming As-Sami' Al-'Alim, and plain.
-fn istiadha_forms() -> [Vec<u8>; 2] {
+pub(crate) fn istiadha_forms() -> [Vec<u8>; 2] {
     let long = "ءaعUذuبiلAهiسaمIعiلعaلIمiمiنaشaيطAنiرaجIم";
     [
         long.chars().filter_map(id_of).collect(),
@@ -865,7 +865,7 @@ fn opens_surah(span: &VerifiedSpan) -> bool {
 }
 
 /// Whether `heard` is the opening of `phrase` still being said.
-fn opens_phrase(phrase: &[u8], heard: &[u8], max_cost_per: f32) -> bool {
+pub(crate) fn opens_phrase(phrase: &[u8], heard: &[u8], max_cost_per: f32) -> bool {
     heard.len() <= phrase.len() + 2 && align_prefix_phrase(heard, phrase, max_cost_per).is_some()
 }
 

@@ -72,9 +72,9 @@ final class ParityRootTests: XCTestCase {
         XCTAssertEqual(bridge.drainPendingEvents().count, 1)
         let sent = analytics.postHogClient.queuedEvents.filter { $0.event == name }
         XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?.properties["source"], "widget")
+        XCTAssertNil(sent.first?.properties["source"])
         XCTAssertEqual(sent.first?.properties["period"], "morning")
-        XCTAssertEqual(sent.first?.properties["completed_at_ms"], "1797426000000")
+        XCTAssertNil(sent.first?.properties["completed_at_ms"], "The time is the event's timestamp")
     }
 
     private func press(

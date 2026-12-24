@@ -131,6 +131,7 @@ public struct BayaanRootView: View {
     @State var pageVisibility = PageVisibility()
     /// Set while a `bayaan://player` link has the reader closed under the full player.
     @State var readerUnderPlayer: Bool = false
+    @State var mushafReading = MushafReadingSession()
     @State var followAlongKeyPresses: Int = 0
     @Binding var pendingDeepLink: BayaanDeepLinkDestination?
     @Binding var pendingResolvedDeepLink: BayaanResolvedDeepLink?

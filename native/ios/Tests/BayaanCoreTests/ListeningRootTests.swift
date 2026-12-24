@@ -251,11 +251,9 @@ final class ListeningRootTests: XCTestCase {
                 metadataJson: #"{"reciter_id":"reciter-1","rewayat_id":null,"surah":2}"#
             )
         }
-        XCTAssertEqual(
-            BayaanRootView.surahDownloadProperties(spec(.surahAudio)),
-            ["surah_id": .int(2), "reciter_id": "reciter-1"]
-        )
-        XCTAssertNil(BayaanRootView.surahDownloadProperties(spec(.translation)))
+        XCTAssertEqual(BayaanRootView.surahDownload(spec(.surahAudio))?.surahId, 2)
+        XCTAssertEqual(BayaanRootView.surahDownload(spec(.surahAudio))?.reciterId, "reciter-1")
+        XCTAssertNil(BayaanRootView.surahDownload(spec(.translation)))
     }
 
     @MainActor
@@ -293,7 +291,7 @@ final class ListeningRootTests: XCTestCase {
 
         let sent = try XCTUnwrap(analytics.postHogClient.queuedEvents.first { $0.event == name })
         XCTAssertEqual(sent.properties["count"], .int(7))
-        XCTAssertEqual(sent.properties["source"], "widget")
+        XCTAssertNil(sent.properties["source"], "RN adds nothing to the widget's properties")
         XCTAssertEqual(sent.timestampISO8601, "2026-12-16T13:00:00.000Z")
     }
 }

@@ -304,14 +304,18 @@ fn unified_offline_cross_surah_mushaf_playback_never_fetches_cdn() {
         })
     )));
 
-    // Step backward from 2:1 -> 1:7 offline via remote SkipPrevious command!
+    // @ai-start
+    // Remote SkipPrevious on 2:1 stays in the surah.
     let t_prev = state.dispatch_command_with_lookup(PlayerCommand::SkipPrevious, lookup);
-    assert_eq!(t_prev.mushaf_state.current_surah, 1);
-    assert_eq!(t_prev.mushaf_state.current_ayah, 7);
-    assert!(!t_prev.effects.iter().any(|e| matches!(
-        e,
-        UnifiedAudioEffect::MushafPlayer(MushafPlayerEffect::FetchTimestamps { .. })
-    )));
+    assert_eq!(t_prev.mushaf_state.current_surah, 2);
+    assert_eq!(t_prev.mushaf_state.current_ayah, 1);
+    assert!(
+        !t_prev
+            .effects
+            .iter()
+            .any(|e| matches!(e, UnifiedAudioEffect::MushafPlayer(_)))
+    );
+    // @ai-end
 }
 
 #[test]

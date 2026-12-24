@@ -14,7 +14,6 @@ impl MushafPlaybackController {
             paused: false,
             buffering: false,
             audio_loaded: false,
-            pending_target_last_entry: false,
             starting: false,
             rewayat_id: String::new(),
             reciter_id: None,
@@ -49,6 +48,7 @@ impl MushafPlaybackController {
             pending_seek_target_ms: None,
             pending_seek_trigger_ms: None,
             stale_seek_ticks_remaining: 0,
+            listener_seek_ms: 0,
         }
     }
 

@@ -104,6 +104,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public internal(set) var playbackFailureMessage: String?
     public internal(set) var playbackFailureCounter: Int = 0
     public internal(set) var lastMushafErrorMessage: String?
+    /// The reader words its own failures; verse audio started elsewhere, as from Search, needs a notice.
+    @ObservationIgnored var mushafStartedByReader = true
     public var onNoticeEmitted: (@MainActor (AudioNoticeModel) -> Void)?
 
     /// Rewayah of the Mushaf reader, whose numbering verse labels and units use while Mushaf audio plays.
@@ -231,6 +233,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     @ObservationIgnored
     var hasRestoredPersistedSession: Bool = false
     @ObservationIgnored var listenClock = ListenClock()
+    @ObservationIgnored let listeningAnalytics = PlayerListeningAnalytics()
 
     struct PersistedSleepTimer: Codable, Sendable {
         let mode: String

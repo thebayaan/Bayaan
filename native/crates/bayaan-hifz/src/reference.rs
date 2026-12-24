@@ -176,7 +176,16 @@ impl Builder {
             }
             let letters_start = u32::try_from(self.index.letters.len()).ok()?;
             let mut letters_len = 0u16;
+            // ref-v3 writes this word's hamza as a combining mark, which has no judge letter.
+            // The app's text, which RN takes its letters from, writes the letter itself. The
+            // same mark in any other word is dropped there too.
+            let marked_hamza = (raw.s, raw.a, i) == (2, 72, 3);
             for c in text.chars() {
+                let c = if marked_hamza && c == '\u{654}' {
+                    'ء'
+                } else {
+                    c
+                };
                 if let Some(l) = judge_letter(c) {
                     self.index.letters.push(l);
                     letters_len += 1;
@@ -517,6 +526,35 @@ mod tests {
             "isolated form with hamza present"
         );
     }
+
+    // @ai-start
+    #[test]
+    fn baqarah_72_keeps_the_hamza_the_judge_listens_for() {
+        let mini: serde_json::Value = serde_json::from_slice(MINI).expect("fixture json");
+        let word = |text: &str| {
+            serde_json::json!({"s": 2, "a": 72, "w": [
+            "\u{648}", "\u{642}", "\u{646}", text], "p": "a|a|a|a", "o": [0, 2, 4, 6]})
+        };
+        // Word 3 as ref-v3 spells it, then the same mark on 2:4's tatweel.
+        let marked = "\u{641}\u{64e}\u{671}\u{62f}\u{651}\u{64e}\u{670}\u{631}\u{64e}\u{670}\u{654}\u{652}\u{62a}\u{64f}\u{645}\u{652}";
+        let mut elsewhere = word("\u{640}\u{654}\u{62e}");
+        elsewhere["a"] = 73.into();
+        // The inventory has to be read before the ayahs.
+        let json = format!(
+            r#"{{"inventory":{},"ayahs":[{},{}]}}"#,
+            mini["inventory"],
+            word(marked),
+            elsewhere
+        );
+        let r = ReferenceIndex::from_json_bytes(json.as_bytes()).expect("ref");
+        let letters = |spelt: &str| spelt.chars().filter_map(judge_letter).collect::<Vec<_>>();
+        assert_eq!(
+            r.letters(3),
+            letters("\u{641}\u{627}\u{62f}\u{631}\u{621}\u{62a}\u{645}")
+        );
+        assert_eq!(r.letters(7), letters("\u{62e}"));
+    }
+    // @ai-end
 
     #[test]
     fn passage_ranges_are_contiguous() {

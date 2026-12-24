@@ -215,6 +215,7 @@ extension BayaanAudioPlayer {
         }
 
         updateListenClock()
+        listeningAnalytics.playerChanged(self)
         onUnifiedStateChanged?(self)
     }
 

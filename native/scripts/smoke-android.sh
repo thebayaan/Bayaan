@@ -67,7 +67,38 @@ open_link 09-mushaf-page-1 'bayaan://mushaf?page=1'
 open_link 10-mushaf-page-42 'bayaan://mushaf?page=42'
 open_link 11-mushaf-verse 'bayaan://quran/18/10'
 open_link 12-mushaf-warsh 'bayaan://quran/2/255?rewayah=warsh'
-open_link 13-player 'bayaan://player'
+# A long press on the text opens the actions of that verse.
+open_link 13-mushaf-page-3 'bayaan://mushaf?page=3'
+adb shell input swipe 540 1000 540 1000 900
+SETTLE_SECONDS=4 check_screen 14-verse-sheet
+adb shell input keyevent KEYCODE_BACK
+
+# The play button of the reader, then a recitation in the main player. Both stream.
+open_link 15-mushaf-before-play 'bayaan://mushaf?page=1'
+adb shell input tap 540 2270
+SETTLE_SECONDS=15 check_screen 16-mushaf-playing
+open_link 17-reciter-link 'bayaan://reciter/mishary-alafasi/18'
+SETTLE_SECONDS=15 open_link 18-player 'bayaan://player'
+
+adb shell cmd uimode night yes
+open_link 19-home-dark 'bayaan://home'
+open_link 20-mushaf-dark 'bayaan://mushaf?page=42'
+adb shell cmd uimode night no
+
+adb shell cmd locale set-app-locales "$PACKAGE" --locales ar
+open_link 21-home-arabic 'bayaan://home'
+open_link 22-surahs-arabic 'bayaan://surahs'
+open_link 23-settings-arabic 'bayaan://settings'
+adb shell cmd locale set-app-locales "$PACKAGE" --locales en
+
+# A window the size of a tablet held sideways.
+adb shell wm size 2560x1600
+adb shell wm density 240
+open_link 24-home-tablet 'bayaan://home'
+open_link 25-mushaf-tablet 'bayaan://mushaf?page=42'
+open_link 26-player-tablet 'bayaan://player'
+adb shell wm size reset
+adb shell wm density reset
 
 adb logcat -d >"$OUT/logcat.txt" || true
 exit "$failed"

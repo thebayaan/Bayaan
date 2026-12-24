@@ -308,6 +308,7 @@ private struct TabletSurahMenuContent: View {
         } else {
             url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
         }
+        BayaanAnalytics.track(.shareCreated(url: url))
         M5ShareSheetPresenter.present(items: [url])
     }
 

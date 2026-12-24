@@ -88,7 +88,8 @@ impl UnifiedAudioState {
                     can_pause: !self.mushaf_player.is_paused(),
                     can_next: tracking_enabled,
                     can_previous: tracking_enabled,
-                    can_seek: false,
+                    can_seek: self.mushaf_player.duration_ms() > 0
+                        && !self.mushaf_player.is_loading(),
                     can_stop: true,
                 }
             }
