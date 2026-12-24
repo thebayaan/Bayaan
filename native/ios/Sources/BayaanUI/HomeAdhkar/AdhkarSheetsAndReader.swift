@@ -248,6 +248,8 @@ public struct AdhkarCopyOptionsSheetView: View {
 
     public let dhikr: DhikrItem
     public let engine: any BayaanEngineProtocol
+    /// iPad shows the options as a menu beside the copy button (`tabletPresentation="menu"`).
+    public let asMenu: Bool
     public let onCopied: () -> Void
 
     @State private var includeArabic: Bool = true
@@ -257,10 +259,12 @@ public struct AdhkarCopyOptionsSheetView: View {
     public init(
         dhikr: DhikrItem,
         engine: any BayaanEngineProtocol,
+        asMenu: Bool = false,
         onCopied: @escaping () -> Void = {}
     ) {
         self.dhikr = dhikr
         self.engine = engine
+        self.asMenu = asMenu
         self.onCopied = onCopied
     }
 
@@ -279,74 +283,87 @@ public struct AdhkarCopyOptionsSheetView: View {
     }
 
     public var body: some View {
-        BayaanActionSheetContainer(
-            backgroundColor: theme.background,
-            textColor: theme.text,
-            dismissAccessibilityIdentifier: "adhkar_copy_sheet_dismiss"
-        ) {
-            VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
-                VStack(spacing: BayaanScale.ms(4)) {
-                    Text(AdhkarMetadataLookup.t(engine, "sheets:copy.optionsTitle", fallback: language == .ar ? "خيارات النسخ" : "Copy Options"))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
-                        .foregroundStyle(theme.text)
-                    Text(AdhkarMetadataLookup.t(engine, "sheets:copy.optionsSubtitle", fallback: language == .ar ? "اختر ما تريد نسخه" : "Select what to copy"))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
-                        .foregroundStyle(theme.textSecondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, BayaanScale.ms(4))
-
-                BayaanSheetGroupedCard(textColor: theme.text, cornerRadius: BayaanScale.ms(14)) {
-                    checkboxRow(
-                        label: AdhkarMetadataLookup.t(engine, "sheets:copy.arabic", fallback: language == .ar ? "النص العربي" : "Arabic"),
-                        checked: includeArabic,
-                        identifier: "adhkar_copy_option_arabic"
-                    ) {
-                        includeArabic.toggle()
-                    }
-
-                    BayaanSheetCardDivider(textColor: theme.text, hairline: true)
-                    checkboxRow(
-                        label: AdhkarMetadataLookup.t(engine, "common:terms.translation", fallback: language == .ar ? "الترجمة" : "Translation"),
-                        checked: includeTranslation,
-                        enabled: hasTranslation,
-                        identifier: "adhkar_copy_option_translation"
-                    ) {
-                        includeTranslation.toggle()
-                    }
-
-                    BayaanSheetCardDivider(textColor: theme.text, hairline: true)
-                    checkboxRow(
-                        label: AdhkarMetadataLookup.t(engine, "sheets:copy.transliteration", fallback: language == .ar ? "النطق اللاتيني" : "Transliteration"),
-                        checked: includeTransliteration,
-                        enabled: hasTransliteration,
-                        identifier: "adhkar_copy_option_transliteration"
-                    ) {
-                        includeTransliteration.toggle()
-                    }
-                }
-                .padding(.horizontal, BayaanScale.ms(16))
-
-                Button(action: performCopy) {
-                    Text(AdhkarMetadataLookup.t(engine, "sheets:copy.copyToClipboard", fallback: language == .ar ? "نسخ إلى الحافظة" : "Copy to Clipboard"))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                        .foregroundStyle(theme.background)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, BayaanScale.ms(13))
-                        .background(
-                            canCopy ? theme.text : theme.text.opacity(0.25),
-                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(!canCopy)
-                .padding(.horizontal, BayaanScale.ms(16))
-                .accessibilityIdentifier("adhkar_copy_confirm_button")
+        if asMenu {
+            options
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 340)
+                .padding(.top, BayaanScale.ms(12))
+                .presentationBackground(theme.background)
+                .presentationCompactAdaptation(.popover)
+        } else {
+            BayaanActionSheetContainer(
+                backgroundColor: theme.background,
+                textColor: theme.text,
+                dismissAccessibilityIdentifier: "adhkar_copy_sheet_dismiss"
+            ) {
+                options
             }
-            .padding(.bottom, BayaanScale.ms(20))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("adhkar_copy_options_sheet")
         }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
+            VStack(spacing: BayaanScale.ms(4)) {
+                Text(AdhkarMetadataLookup.t(engine, "sheets:copy.optionsTitle", fallback: language == .ar ? "خيارات النسخ" : "Copy Options"))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                Text(AdhkarMetadataLookup.t(engine, "sheets:copy.optionsSubtitle", fallback: language == .ar ? "اختر ما تريد نسخه" : "Select what to copy"))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, BayaanScale.ms(4))
+
+            BayaanSheetGroupedCard(textColor: theme.text, cornerRadius: BayaanScale.ms(14)) {
+                checkboxRow(
+                    label: AdhkarMetadataLookup.t(engine, "sheets:copy.arabic", fallback: language == .ar ? "النص العربي" : "Arabic"),
+                    checked: includeArabic,
+                    identifier: "adhkar_copy_option_arabic"
+                ) {
+                    includeArabic.toggle()
+                }
+
+                BayaanSheetCardDivider(textColor: theme.text, hairline: true)
+                checkboxRow(
+                    label: AdhkarMetadataLookup.t(engine, "common:terms.translation", fallback: language == .ar ? "الترجمة" : "Translation"),
+                    checked: includeTranslation,
+                    enabled: hasTranslation,
+                    identifier: "adhkar_copy_option_translation"
+                ) {
+                    includeTranslation.toggle()
+                }
+
+                BayaanSheetCardDivider(textColor: theme.text, hairline: true)
+                checkboxRow(
+                    label: AdhkarMetadataLookup.t(engine, "sheets:copy.transliteration", fallback: language == .ar ? "النطق اللاتيني" : "Transliteration"),
+                    checked: includeTransliteration,
+                    enabled: hasTransliteration,
+                    identifier: "adhkar_copy_option_transliteration"
+                ) {
+                    includeTransliteration.toggle()
+                }
+            }
+            .padding(.horizontal, BayaanScale.ms(16))
+
+            Button(action: performCopy) {
+                Text(AdhkarMetadataLookup.t(engine, "sheets:copy.copyToClipboard", fallback: language == .ar ? "نسخ إلى الحافظة" : "Copy to Clipboard"))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
+                    .foregroundStyle(theme.background)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, BayaanScale.ms(13))
+                    .background(
+                        canCopy ? theme.text : theme.text.opacity(0.25),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canCopy)
+            .padding(.horizontal, BayaanScale.ms(16))
+            .accessibilityIdentifier("adhkar_copy_confirm_button")
+        }
+        .padding(.bottom, BayaanScale.ms(20))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("adhkar_copy_options_sheet")
     }
 
     private func checkboxRow(

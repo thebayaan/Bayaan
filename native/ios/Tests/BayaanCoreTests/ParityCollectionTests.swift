@@ -51,7 +51,7 @@ final class ParityCollectionTests: XCTestCase {
 
     func testSavedVerseDescriptionUsesTheRewayahNumberingAndText() throws {
         let units = try warshUnits()
-        func describe(_ key: String, _ keys: [String] = []) throws -> SavedVerseDescription {
+        func describe(_ key: String, _ keys: [String] = []) throws -> SavedVerseRowDescription {
             try .describe(ref(key, keys)) { units[$0] }
         }
 
@@ -81,15 +81,15 @@ final class ParityCollectionTests: XCTestCase {
     func testSavedVerseDescriptionFallsBackToAMarkedHafsReference() throws {
         let units = try warshUnits()
         XCTAssertEqual(
-            try SavedVerseDescription.describe(ref("1:1")) { units[$0] },
+            try SavedVerseRowDescription.describe(ref("1:1")) { units[$0] },
             .unnumbered(hafsReference: "1:1", hafsKeys: [VerseKey(surah: 1, ayah: 1)])
         )
         XCTAssertEqual(
-            try SavedVerseDescription.describe(ref("1:7:5", ["1:7:1", "1:7:5"])) { _ in [] },
+            try SavedVerseRowDescription.describe(ref("1:7:5", ["1:7:1", "1:7:5"])) { _ in [] },
             .unnumbered(hafsReference: "1:7", hafsKeys: [VerseKey(surah: 1, ayah: 7)])
         )
-        XCTAssertEqual(try SavedVerseDescription.describe(ref("1:7")) { _ in nil }, .loading)
-        XCTAssertEqual(try SavedVerseDescription.describe(ref("1:7", [], .hafs)) { _ in nil }, .hafs)
+        XCTAssertEqual(try SavedVerseRowDescription.describe(ref("1:7")) { _ in nil }, .loading)
+        XCTAssertEqual(try SavedVerseRowDescription.describe(ref("1:7", [], .hafs)) { _ in nil }, .hafs)
 
         for malformed in ["", "2", "2:x", "0:1", "115:1", "2:0", "2:5:0", "2:5:1:1"] {
             XCTAssertNil(SavedVerseAnchor(key: malformed), malformed)

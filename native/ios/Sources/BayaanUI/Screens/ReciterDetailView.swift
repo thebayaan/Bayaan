@@ -145,13 +145,16 @@ public struct ReciterDetailView: View {
         return Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
     }
 
+    var allReciterUploads: [UserAudioUpload] {
+        collectionStore.uploads.filter { $0.reciterId == resolvedReciter.id }
+    }
+
+    /// The uploads listed. The heart filter leaves them all, as in RN.
     var reciterUploads: [UserAudioUpload] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return collectionStore.uploads.filter { upload in
-            guard upload.reciterId == resolvedReciter.id else { return false }
-            if lovedOnlyFilter, !isUploadLoved(upload) { return false }
-            guard !q.isEmpty else { return true }
-            return ReciterUploadText.matches(
+        guard !q.isEmpty else { return allReciterUploads }
+        return allReciterUploads.filter { upload in
+            ReciterUploadText.matches(
                 upload,
                 query: q,
                 displayTitle: uploadDisplayTitle(upload),
