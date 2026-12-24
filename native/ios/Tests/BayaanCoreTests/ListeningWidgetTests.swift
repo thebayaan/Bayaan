@@ -25,6 +25,41 @@ private final class WidgetLaneAudioBackend: LockScreenContextAwareAudioBackend {
     ) {}
 }
 
+@MainActor
+private final class AdhkarActivityDriverDouble: BayaanLiveActivityDriver {
+    /// Calls with the position they show, in order.
+    var calls: [String] = []
+    var dismissAt: Date?
+    var startResult: BayaanLiveActivityStartResult = .started
+    /// `false` after the user swiped the activity away.
+    var isOnScreen = false
+
+    func updateNowPlaying(_: BayaanNowPlayingLiveActivityPayload?) {}
+
+    func startAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate _: Date
+    ) async -> BayaanLiveActivityStartResult {
+        calls.append("start \(payload.position)")
+        isOnScreen = startResult == .started
+        return startResult
+    }
+
+    func updateAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate _: Date
+    ) async -> Bool {
+        calls.append("update \(payload.position)")
+        return isOnScreen
+    }
+
+    func endAdhkarSession(dismissAt: Date?) async {
+        calls.append("end")
+        self.dismissAt = dismissAt
+        isOnScreen = false
+    }
+}
+
 final class ListeningWidgetTests: XCTestCase {
     private static let misharyId = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
     private static let misharyKisai = "88109f4e-81e8-40fe-9b1e-662f7fc82663"
@@ -411,7 +446,10 @@ final class ListeningWidgetTests: XCTestCase {
 
     private func adhkarSession(
         status: AdhkarPlaybackStatusModel,
-        lastActiveAtMs: Int64
+        lastActiveAtMs: Int64,
+        listId: String = "morning-adhkar",
+        index: UInt32 = 1,
+        mode: AdhkarPlaybackModeModel = .all
     ) -> AdhkarPlaybackSessionModel {
         let items = (0..<3).map { index in
             AdhkarPlayAllItemModel(
@@ -426,11 +464,11 @@ final class ListeningWidgetTests: XCTestCase {
             )
         }
         return AdhkarPlaybackSessionModel(
-            listId: "morning-adhkar",
+            listId: listId,
             listTitle: "Morning Adhkar",
             items: items,
-            index: 1,
-            mode: .all,
+            index: index,
+            mode: mode,
             loopSingle: false,
             status: status,
             error: false,
@@ -441,41 +479,132 @@ final class ListeningWidgetTests: XCTestCase {
         )
     }
 
-    @MainActor
-    func testAdhkarLiveActivityEndsWithTheSessionAndAfterALongPause() throws {
-        let nowMs: Int64 = 1_766_500_000_000
-        func payload(
-            _ session: AdhkarPlaybackSessionModel?,
-            isLive: Bool,
-            otherSourceActive: Bool = false
-        ) -> BayaanAdhkarSessionLiveActivityPayload? {
-            BayaanWidgetSyncBridge.adhkarActivityPayload(
-                session: session,
-                isLive: isLive,
-                otherSourceActive: otherSourceActive,
-                nowMs: nowMs
-            )
+    /// A planner whose activity shows `session`, sent at `nowMs`.
+    private func livePlanner(
+        _ session: AdhkarPlaybackSessionModel,
+        nowMs: Int64
+    ) -> AdhkarActivityPlanner {
+        var planner = AdhkarActivityPlanner()
+        let plan = planner.plan(session: session, otherSourceActive: false, nowMs: nowMs)
+        guard case let .start(key, payload) = plan else {
+            XCTFail("A playing session must plan a start, got \(plan)")
+            return planner
         }
+        planner.didStart(key, payload, result: .started, nowMs: nowMs)
+        return planner
+    }
 
+    func testAdhkarLiveActivityEndsWithTheSessionAndAfterALongPause() {
+        let nowMs: Int64 = 1_766_500_000_000
         let playing = adhkarSession(status: .playing, lastActiveAtMs: nowMs)
-        let started = try XCTUnwrap(payload(playing, isLive: false))
+        let loading = adhkarSession(status: .loading, lastActiveAtMs: nowMs)
+        let paused = adhkarSession(status: .paused, lastActiveAtMs: nowMs - 60_000)
+        let longPaused = adhkarSession(status: .paused, lastActiveAtMs: nowMs - 15 * 60_000)
+
+        var idle = AdhkarActivityPlanner()
+        guard case let .start(_, started) = idle.plan(session: playing, otherSourceActive: false, nowMs: nowMs) else {
+            return XCTFail("A playing session starts an activity")
+        }
         XCTAssertEqual(started.preview, "preview 1")
         XCTAssertEqual(started.position, 2)
         XCTAssertEqual(started.total, 3)
         XCTAssertTrue(started.isPlaying)
+        XCTAssertEqual(idle.plan(session: loading, otherSourceActive: false, nowMs: nowMs), .nothing)
+        XCTAssertEqual(
+            idle.plan(session: paused, otherSourceActive: false, nowMs: nowMs),
+            .nothing,
+            "A restored paused session starts no activity"
+        )
 
-        XCTAssertNil(payload(nil, isLive: true), "Stop and the end of the list clear the session")
+        var live = livePlanner(playing, nowMs: nowMs)
+        XCTAssertEqual(
+            live.plan(session: nil, otherSourceActive: false, nowMs: nowMs),
+            .end,
+            "Stop and the end of the list clear the session"
+        )
+        XCTAssertEqual(
+            live.plan(session: loading, otherSourceActive: false, nowMs: nowMs),
+            .nothing,
+            "Loading reads as playing"
+        )
+        guard case let .update(_, pausedPayload) = live.plan(session: paused, otherSourceActive: false, nowMs: nowMs)
+        else { return XCTFail("A pause updates the activity") }
+        XCTAssertFalse(pausedPayload.isPlaying)
+        XCTAssertEqual(live.plan(session: paused, otherSourceActive: true, nowMs: nowMs), .end)
+        XCTAssertEqual(live.plan(session: longPaused, otherSourceActive: false, nowMs: nowMs), .end)
+        XCTAssertEqual(live.nextCheckAtMs(session: paused), paused.lastActiveAtMs + 15 * 60_000)
+    }
 
-        let loading = adhkarSession(status: .loading, lastActiveAtMs: nowMs)
-        XCTAssertEqual(payload(loading, isLive: true)?.isPlaying, true)
-        XCTAssertNil(payload(loading, isLive: false))
+    func testLoopedDhikrRefreshesItsLiveActivityBeforeItGoesStale() {
+        let nowMs: Int64 = 1_766_500_000_000
+        let looped = adhkarSession(status: .playing, lastActiveAtMs: nowMs, mode: .single)
+        var planner = livePlanner(looped, nowMs: nowMs)
+        let dueAtMs = nowMs + 8 * 60_000
+        XCTAssertEqual(planner.nextCheckAtMs(session: looped), dueAtMs)
+        XCTAssertGreaterThan(AdhkarActivityPlanner.staleAtMs(session: looped, nowMs: nowMs), dueAtMs)
+        XCTAssertEqual(planner.plan(session: looped, otherSourceActive: false, nowMs: dueAtMs - 1), .nothing)
+        guard case let .update(key, payload) = planner.plan(session: looped, otherSourceActive: false, nowMs: dueAtMs)
+        else { return XCTFail("An unchanged playing activity is sent again before it goes stale") }
+        planner.didUpdate(key, payload, succeeded: true, nowMs: dueAtMs)
+        XCTAssertEqual(planner.nextCheckAtMs(session: looped), dueAtMs + 8 * 60_000)
+    }
 
-        let paused = adhkarSession(status: .paused, lastActiveAtMs: nowMs - 60_000)
-        XCTAssertEqual(payload(paused, isLive: true)?.isPlaying, false)
-        XCTAssertNil(payload(paused, isLive: false), "A restored paused session starts no activity")
-        XCTAssertNil(payload(paused, isLive: true, otherSourceActive: true))
+    @MainActor
+    func testDismissedAdhkarLiveActivityStaysAwayUntilTheSessionChanges() async throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let driver = AdhkarActivityDriverDouble()
+        fixture.bridge.liveActivityDriver = driver
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        func reconcile(_ session: AdhkarPlaybackSessionModel?) async {
+            await fixture.bridge.reconcileAdhkarActivity(session: session, nowMs: nowMs)
+        }
 
-        let longPaused = adhkarSession(status: .paused, lastActiveAtMs: nowMs - 15 * 60_000)
-        XCTAssertNil(payload(longPaused, isLive: true))
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, index: 0))
+        XCTAssertEqual(driver.calls, ["start 1"])
+
+        driver.isOnScreen = false
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, index: 1))
+        await reconcile(adhkarSession(status: .paused, lastActiveAtMs: nowMs, index: 1))
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, index: 2))
+        XCTAssertEqual(driver.calls, ["start 1", "update 2"])
+
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, listId: "evening-adhkar", index: 0))
+        XCTAssertEqual(driver.calls, ["start 1", "update 2", "start 1"])
+
+        driver.isOnScreen = false
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, listId: "evening-adhkar", index: 1))
+        await reconcile(nil)
+        await reconcile(adhkarSession(status: .playing, lastActiveAtMs: nowMs, listId: "evening-adhkar", index: 0))
+        XCTAssertEqual(driver.calls.suffix(2), ["update 2", "start 1"], "The end of the session lifts the suppression")
+        await reconcile(nil)
+        XCTAssertEqual(driver.calls.last, "end")
+    }
+
+    @MainActor
+    func testAdhkarLiveActivityRefusedInTheBackgroundIsRetried() async throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let driver = AdhkarActivityDriverDouble()
+        fixture.bridge.liveActivityDriver = driver
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let playing = adhkarSession(status: .playing, lastActiveAtMs: nowMs, mode: .single)
+
+        driver.startResult = .deferred
+        await fixture.bridge.reconcileAdhkarActivity(session: playing, nowMs: nowMs)
+        driver.startResult = .started
+        await fixture.bridge.reconcileAdhkarActivity(session: playing, nowMs: nowMs)
+        await fixture.bridge.reconcileAdhkarActivity(session: playing, nowMs: nowMs)
+        XCTAssertEqual(driver.calls, ["start 2", "start 2"])
+
+        let paused = adhkarSession(status: .paused, lastActiveAtMs: nowMs, mode: .single)
+        await fixture.bridge.endPausedAdhkarActivity(session: paused)
+        XCTAssertEqual(driver.calls.last, "end")
+        let dismissAt = try XCTUnwrap(driver.dismissAt)
+        XCTAssertEqual(dismissAt.timeIntervalSince1970, Double(nowMs) / 1000 + 15 * 60, accuracy: 0.01)
+
+        await fixture.bridge.reconcileAdhkarActivity(session: playing, nowMs: nowMs)
+        XCTAssertEqual(driver.calls.last, "start 2", "Play after the background end starts a new activity")
+        await fixture.bridge.reconcileAdhkarActivity(session: nil, nowMs: nowMs)
     }
 }
