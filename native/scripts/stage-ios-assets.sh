@@ -192,8 +192,18 @@ file_size_bytes() {
 }
 
 stage_file() {
-  local rel_dst="$1"
-  shift
+  stage_file_impl 0 "$@"
+}
+
+# Stages a file when a source has it and stays silent about it otherwise.
+stage_optional_file() {
+  stage_file_impl 1 "$@"
+}
+
+stage_file_impl() {
+  local optional="$1"
+  local rel_dst="$2"
+  shift 2
   local dst="${ASSETS_OUT}/${rel_dst}"
   local src=""
 
@@ -234,6 +244,11 @@ stage_file() {
       return 0
     fi
     rm -f "${tmp}"
+  fi
+
+  if [[ "${optional}" -eq 1 ]]; then
+    echo "  [optional, not staged] ${rel_dst}"
+    return 0
   fi
 
   echo "  [missing] ${rel_dst}"
@@ -340,8 +355,9 @@ if [[ "${PROFILE}" == "phone" || "${PROFILE}" == "full" ]]; then
     "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db}" \
     "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/indopak-nastaleeq.db"
 
-  # Bundled offline ayah timestamps DB (always staged in phone & full)
-  stage_file "databases/timestamps.db" \
+  # Optional offline ayah timestamps DB. It is not in the repository: the app downloads
+  # the timings it needs on demand, as the RN app does.
+  stage_optional_file "databases/timestamps.db" \
     "${PRIMARY_SRC}/assets/data/timestamps.db" \
     "${SECONDARY_SRC:+${SECONDARY_SRC}/assets/data/timestamps.db}" \
     "${GDRIVE_OFFLOAD}/databases/timestamps.db"
