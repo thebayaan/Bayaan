@@ -8,20 +8,22 @@ import androidx.lifecycle.viewModelScope
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.core.ffi.FfiAppSettingsPatch
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
+import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiBasmalaMarker
 import com.bayaan.core.ffi.FfiReadingEntry
 import com.bayaan.core.ffi.FfiReadingVerse
 import com.bayaan.core.ffi.FfiRewayahMeta
 import com.bayaan.core.ffi.FfiSurahBannerDescriptor
 import com.bayaan.core.ffi.FfiTajweedRuleMeta
+import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
+import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.appSettingsPatch
-import com.bayaan.nativeapp.core.model.AudioSourceKind
-import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.Bookmark
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
@@ -29,7 +31,6 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.MushafThemeMode
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.Reciter
-import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.TafseerEdition
@@ -120,7 +121,8 @@ data class MushafUiState(
     val wordStudyOnly: Boolean = false,
     val searchHighlightedVerse: VerseKey? = null,
     val searchHighlightedWordPosition: Int? = null,
-    val activePlayingVerse: VerseKey? = null,
+    /** Every Hafs verse in the reciter's current verse; it can span several. */
+    val activePlayingVerses: Set<VerseKey> = emptySet(),
     val highlightsByVerse: Map<VerseKey, VerseHighlight> = emptyMap(),
     val bookmarkedVerses: Set<VerseKey> = emptySet(),
     val bookmarks: List<Bookmark> = emptyList(),
@@ -155,23 +157,34 @@ data class MushafUiState(
     val selectedTranslationIds: List<String> = listOf("en.sahih"),
     val availableTranslations: List<TranslationEdition> = emptyList(),
     val availableTafaseer: List<TafseerEdition> = emptyList(),
-    // Audio strip & A-B repeat state
+    // Audio strip & A-B repeat state (projected from Rust's Mushaf player session)
     val availableReciters: List<Reciter> = emptyList(),
-    val activeReciterId: String = "alafasy",
-    val activeReciterName: String = "Mishary Alafasy",
-    val isAudioPlaying: Boolean = false,
+    val mushafReciters: List<MushafReciterOption> = emptyList(),
+    val mushafRewayatId: String? = null,
     val isAudioActive: Boolean = false,
+    val isAudioPlaying: Boolean = false,
+    val isAudioLoading: Boolean = false,
+    val playingSurah: Int? = null,
+    val playingVerseLabel: String? = null,
+    val isVerseTrackingUnavailable: Boolean = false,
+    val hasVerseTimings: Boolean = false,
+    val canStepVerses: Boolean = false,
     val playbackRate: Float = 1.0f,
-    val repeatMode: RepeatMode = RepeatMode.OFF,
     val repeatRangeStart: VerseKey? = null,
     val repeatRangeEnd: VerseKey? = null,
     val verseRepeatCount: Int = 1,
+    val rangeRepeatCount: Int = 1,
+    /** Counts last chosen in the options sheet; a verse's one-off Repeat does not change them. */
+    val savedVerseRepeatCount: Int = 1,
+    val savedRangeRepeatCount: Int = 1,
     val autoPageTurnEnabled: Boolean = true,
     // Verse-by-Verse Reading List entries (powered by Rust getVerseByVersePage)
     val verseByVerseEntries: List<VerseByVerseDisplayEntry> = emptyList(),
     val isVerseByVerseLoading: Boolean = false,
     // Transient toast (e.g. reader:verseUnits.preparing, rewayahFallbackNotice)
     val toast: MushafToastMessage? = null,
+    /** Verse whose playback waits for a recording to be chosen in the playback options. */
+    val pendingPlaybackStart: VerseKey? = null,
 ) {
     /** Strictly 604 pages across ALL 4 canonical renderers (`dk_v1`, `dk_v2`, `dk_indopak`, `qcf_v2`). */
     val totalPages: Int get() = TOTAL_MUSHAF_PAGES
@@ -206,8 +219,11 @@ data class MushafUiState(
 
     val allahNameHighlightEnabled: Boolean get() = allahNameHighlightColorKey != null
 
+    /** First verse of [activePlayingVerses], used to turn pages and to restart. */
+    val activePlayingVerse: VerseKey? get() = activePlayingVerses.firstOrNull()
+
     val hasActiveAbRepeat: Boolean
-        get() = repeatMode == RepeatMode.AYAH_RANGE && repeatRangeStart != null && repeatRangeEnd != null
+        get() = isAudioActive && (verseRepeatCount != 1 || rangeRepeatCount != 1)
 }
 
 /**
@@ -240,6 +256,18 @@ class MushafViewModel(
     private val persistedAppearanceMode: AppearanceMode = initialAppearanceMode
         ?: parseAppearanceModePref(repository.getPreferenceSync(RustSettingsBridge.KEY_APPEARANCE_MODE))
         ?: if (initialPrefs.mushafTheme == MushafThemeMode.DARK) AppearanceMode.DARK else AppearanceMode.SYSTEM
+
+    private val initialPlayback = readSavedMushafPlayback(repository)
+    private var savedRewayatId: String? = initialPlayback.rewayatId
+    private var savedPlaybackRate: Float = initialPlayback.rate
+    private var playbackStartJob: Job? = null
+
+    /** The recording was changed while paused: the next Play starts the new one instead of resuming. */
+    private var restartOnResume = false
+
+    /** A Mushaf start or surah change is waiting for verse timings. */
+    private var awaitingTimings = false
+    private var lastPlayerError: String? = null
 
     @Volatile
     private var currentSystemIsDark: Boolean = initialSystemDark
@@ -283,7 +311,10 @@ class MushafViewModel(
             translationFontScale = initialSettings?.translationFontScale ?: 1.0f,
             selectedTranslationIds = initialSettings?.activeTranslationIds?.takeIf { it.isNotEmpty() }
                 ?: listOf(initialPrefs.translationEditionId),
-            activeReciterId = initialPrefs.reciterId,
+            mushafRewayatId = initialPlayback.rewayatId,
+            playbackRate = initialPlayback.rate,
+            savedVerseRepeatCount = initialPlayback.verseRepeatCount,
+            savedRangeRepeatCount = initialPlayback.rangeRepeatCount,
             autoPageTurnEnabled = initialPrefs.followAlongEnabled,
             language = initialPrefs.language,
         ),
@@ -305,6 +336,7 @@ class MushafViewModel(
     init {
         hydrateRustCatalogs()
         observeSharedState()
+        observePlaybackNotices()
         checkStartupRendererResolution()
         loadWindowAround(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES), forceReload = true)
         if (_uiState.value.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
@@ -362,8 +394,6 @@ class MushafViewModel(
             val translations = repository.getAvailableTranslations()
             val tafaseer = repository.getAvailableTafaseer()
             val reciters = repository.getReciters()
-            val activeReciter = reciters.firstOrNull { it.id == _uiState.value.activeReciterId }
-                ?: reciters.firstOrNull()
 
             _uiState.update { state ->
                 val settings = repository.observeAppSettings().value
@@ -384,8 +414,8 @@ class MushafViewModel(
                     availableTranslations = translations,
                     availableTafaseer = tafaseer,
                     availableReciters = reciters,
-                    activeReciterId = activeReciter?.id ?: state.activeReciterId,
-                    activeReciterName = activeReciter?.name ?: state.activeReciterName,
+                    mushafReciters = mushafReciterOptions(reciters),
+                    mushafRewayatId = selectedRewayatId(reciters),
                 )
             }
         }
@@ -403,19 +433,7 @@ class MushafViewModel(
                 .distinctUntilChanged()
                 .map { list -> list.mapTo(HashSet(list.size)) { it.verseKey } }
             val audioSliceFlow = playerBridge.uiState
-                .map { ps ->
-                    MushafAudioSlice(
-                        activeVerse = ps.activeVerseKey,
-                        isPlaying = ps.status == PlaybackStatus.PLAYING,
-                        isActive = ps.status != PlaybackStatus.IDLE && ps.currentTrack != null,
-                        isIdle = ps.status == PlaybackStatus.IDLE,
-                        playbackRate = ps.playbackRate,
-                        repeatMode = ps.repeatMode,
-                        trackId = ps.currentTrack?.id,
-                        trackReciterId = ps.currentTrack?.reciterId,
-                        trackRewayahId = ps.currentTrack?.rewayahId,
-                    )
-                }
+                .map(::toAudioSlice)
                 .distinctUntilChanged()
 
             combine(
@@ -485,12 +503,7 @@ class MushafViewModel(
                     themeChanged
 
                 val clampedPage = previous.currentPage.coerceIn(1, TOTAL_MUSHAF_PAGES)
-                val reciterName = previous.availableReciters
-                    .firstOrNull { it.id == prefs.reciterId }
-                    ?.name
-                    ?: previous.activeReciterName
-
-                val activeVerse = audio.activeVerse
+                val activeVerse = audio.activeVerses.firstOrNull()
                 val isPlaying = audio.isPlaying
                 val isActive = audio.isActive
 
@@ -508,17 +521,25 @@ class MushafViewModel(
                         translationFontScale = nextTranslationFontScale,
                         selectedTranslationIds = nextTranslationIds,
                         language = prefs.language,
-                        activeReciterId = prefs.reciterId,
-                        activeReciterName = reciterName,
+                        mushafRewayatId = selectedRewayatId(state.availableReciters),
                         bookmarkedVerses = observed.bookmarks.verseKeys,
                         bookmarks = observed.bookmarks.items,
                         highlightsByVerse = observed.highlightsByVerse,
                         notedVerses = observed.notedVerses,
-                        activePlayingVerse = activeVerse,
+                        activePlayingVerses = audio.activeVerses,
                         isAudioPlaying = isPlaying,
                         isAudioActive = isActive,
-                        playbackRate = audio.playbackRate,
-                        repeatMode = audio.repeatMode,
+                        isAudioLoading = audio.isLoading,
+                        playingSurah = audio.surah,
+                        playingVerseLabel = audio.verseLabel,
+                        isVerseTrackingUnavailable = audio.isTrackingUnavailable,
+                        hasVerseTimings = audio.hasTimings,
+                        canStepVerses = audio.canStepVerses,
+                        playbackRate = audio.rate ?: savedPlaybackRate,
+                        repeatRangeStart = audio.rangeStart,
+                        repeatRangeEnd = audio.rangeEnd,
+                        verseRepeatCount = audio.verseRepeatCount,
+                        rangeRepeatCount = audio.rangeRepeatCount,
                         pageDataMap = if (layoutChanged) emptyMap() else state.pageDataMap,
                     )
                 }
@@ -531,6 +552,8 @@ class MushafViewModel(
                 ) {
                     refreshVerseByVerseEntries(clampedPage)
                 }
+
+                if (!isActive) lastAutoTurnVerse = null
 
                 // Follow-along auto-page-turn when playback crosses onto a new page
                 if (
@@ -554,6 +577,125 @@ class MushafViewModel(
             }
         }
     }
+
+    /**
+     * Says why playback stopped or lost its verse tracking: the player's own notice is only shown in
+     * the full player, which the reader covers. Notices from before the reader opened are not repeated.
+     */
+    private fun observePlaybackNotices() {
+        val initial = playerBridge.uiState.value
+        var lastFailure = initial.playbackFailureNotice
+        var lastNotice = initial.activeNotice
+        var hadSession = initial.mushafState?.active == true
+        lastPlayerError = initial.errorMessage
+        viewModelScope.launch {
+            playerBridge.uiState.collect { ps ->
+                val session = ps.mushafState?.takeIf { it.active }
+                val failure = ps.playbackFailureNotice
+                val error = ps.errorMessage
+                val notice = ps.activeNotice
+                val isMushafStopped = session == null && (hadSession || awaitingTimings)
+                // The player emits one notice per burst of failures; a retry inside the burst counts too.
+                val isLoadLost = session == null && hadSession && awaitingTimings
+                val isNewFailure = failure != null && (failure != lastFailure || isLoadLost)
+                val isNewError = error != null && error != lastPlayerError
+                if (isNewFailure) {
+                    when {
+                        isMushafStopped && awaitingTimings -> emitToast(
+                            i18nKey = "reader:playback.timestampsLoadFailed",
+                            fallback = "Couldn't load the verse timings. Check your internet connection and try again.",
+                        )
+                        isMushafStopped -> emitToast(
+                            i18nKey = "reader:playback.audioLoadFailed",
+                            fallback = "Couldn't play the audio for this surah. Check your internet connection and try again.",
+                        )
+                        else -> emitToast(
+                            i18nKey = "player:playback.failedTitle",
+                            fallback = "Couldn't play this recitation",
+                        )
+                    }
+                } else if (isNewError) {
+                    // Without a failure notice, Rust refused to repeat verses it cannot track.
+                    if (isMushafStopped) {
+                        emitToast(
+                            i18nKey = "reader:playback.verseTimingUnavailable",
+                            fallback = "Verse-by-verse playback isn't available for this reciter on this surah. " +
+                                "Try a different reciter.",
+                        )
+                    } else {
+                        emitToast(
+                            i18nKey = "player:playback.failedTitle",
+                            fallback = "Couldn't play this recitation",
+                        )
+                    }
+                } else if (
+                    notice != null && notice != lastNotice &&
+                    notice.kind == FfiAudioNoticeKind.MUSHAF_UNTRACKED_SURAH &&
+                    session?.ignoredStartVerseKey != null
+                ) {
+                    val surah = RustQuranMetadata.surahById(session.currentSurah.toInt())
+                    val surahName = if (_uiState.value.language.isRtl) surah?.nameArabic else surah?.name
+                    emitToast(
+                        i18nKey = "reader:playback.fromBeginning",
+                        fallback = "This surah plays from the beginning without verse tracking for this reciter.",
+                        params = mapOf("surah" to surahName.orEmpty()),
+                    )
+                }
+                lastFailure = failure
+                lastNotice = notice
+                lastPlayerError = error
+                hadSession = session != null
+                awaitingTimings = when {
+                    session != null -> !session.hasTimestamps
+                    isLoadLost || isNewFailure || isNewError -> false
+                    // A start already asked for has not reached the player yet.
+                    else -> awaitingTimings
+                }
+            }
+        }
+    }
+
+    private fun selectedRewayatId(reciters: List<Reciter>): String? =
+        chosenMushafRecording(reciters, savedRewayatId)?.id
+
+    /**
+     * Projects Rust's Mushaf session. It stays active while paused behind the main player, adhkar or
+     * a word clip; audio of those other owners never shows up as Mushaf playback. Only the `track*`
+     * fields describe whatever track the player holds.
+     */
+    private fun toAudioSlice(ps: PlayerUiState): MushafAudioSlice {
+        val session = ps.mushafState?.takeIf { it.active }
+        val ownsPlayer = ps.activeChannel == FfiAudioChannel.MUSHAF
+        val isRunning = session != null && !session.paused && ownsPlayer
+        val isTrackingUnavailable = session?.numberingMode == FfiTimingNumberingMode.DISABLED
+        // Stepping takes the player over, so it waits while another source is sounding or the mic is open.
+        val isPlayerFree = ownsPlayer || !(ps.isActivelyPlaying || ps.isLoadingTrack || ps.micActive)
+        // `currentAyah` counts the reciter's own verses; the reader highlights by Hafs key.
+        val verseKeys = session?.takeUnless { it.inBasmalaIntro }?.currentVerseKeys.orEmpty()
+        return MushafAudioSlice(
+            activeVerses = verseKeys.mapNotNullTo(LinkedHashSet()) { VerseKey.parse(it) },
+            verseLabel = session?.takeUnless { it.inBasmalaIntro }?.currentVerseLabel,
+            surah = session?.currentSurah?.toInt()?.takeIf { it > 0 },
+            isActive = session != null,
+            isPlaying = isRunning && ps.isActivelyPlaying,
+            isLoading = isRunning && ps.isLoadingTrack,
+            isTrackingUnavailable = isTrackingUnavailable,
+            hasTimings = session?.hasTimestamps == true,
+            canStepVerses = session?.hasTimestamps == true && !isTrackingUnavailable && isPlayerFree,
+            rate = session?.rate,
+            rangeStart = verseKeyOrNull(session?.rangeStartSurah, session?.rangeStartAyah),
+            rangeEnd = verseKeyOrNull(session?.rangeEndSurah, session?.rangeEndAyah),
+            verseRepeatCount = session?.verseRepeatCount?.toInt() ?: 1,
+            rangeRepeatCount = session?.rangeRepeatCount?.toInt() ?: 1,
+            isIdle = ps.status == PlaybackStatus.IDLE,
+            trackId = ps.currentTrack?.id,
+            trackReciterId = ps.currentTrack?.reciterId,
+            trackRewayahId = ps.currentTrack?.rewayahId,
+        )
+    }
+
+    private fun verseKeyOrNull(surah: UShort?, ayah: UShort?): VerseKey? =
+        if (surah != null && ayah != null) VerseKey(surah.toInt(), ayah.toInt()) else null
 
     private suspend fun observePlayingTrackRewayahTransition(
         audio: MushafAudioSlice,
@@ -1335,138 +1477,191 @@ class MushafViewModel(
 
     // ── Mushaf Audio Playback, A-B Repeat, Word Audio & Reciter Controls ──────
 
+    /** Plays from [verseKey] to the end of its surah. */
     fun playMushafFromVerse(verseKey: VerseKey) {
-        viewModelScope.launch {
-            val prefs = repository.observePreferences().value
-            val track = repository.buildSurahTrack(
-                surahId = verseKey.surah,
-                reciterId = prefs.reciterId,
-            ).copy(
-                source = AudioSourceKind.MUSHAF,
-                ayah = verseKey.ayah,
-                subtitle = verseKey.asKeyString(),
-            )
+        val lastAyah = RustQuranMetadata.maxAyahForSurah(verseKey.surah)
+        startMushafPlayback(
+            start = verseKey,
+            rangeEnd = lastAyah?.let { VerseKey(verseKey.surah, it) },
+        )
+    }
+
+    /** The only place that starts Mushaf audio. */
+    private fun startMushafPlayback(
+        start: VerseKey,
+        rangeStart: VerseKey? = null,
+        rangeEnd: VerseKey? = null,
+        verseRepeat: Int = 1,
+        rangeRepeat: Int = 1,
+    ) {
+        restartOnResume = false
+        playbackStartJob?.cancel()
+        playbackStartJob = viewModelScope.launch {
+            val recording = chosenMushafRecording(repository.getReciters(), savedRewayatId)
+            if (recording == null) {
+                _uiState.update { it.copy(pendingPlaybackStart = start) }
+                return@launch
+            }
+            if (!recording.covers(start.surah)) {
+                emitToast(
+                    i18nKey = "reader:playback.timestampsUnavailable",
+                    fallback = "Timestamps unavailable for this reciter on this surah. Try a different reciter.",
+                )
+                return@launch
+            }
+            // The verse playing must not go on, or run into its surah's end, while timings load.
+            val player = playerBridge.uiState.value
+            if (player.activeChannel == FfiAudioChannel.MUSHAF && player.mushafState?.let { it.active && !it.paused } == true) {
+                playerBridge.dispatch(AudioCommand.MushafPause)
+            }
+            awaitingTimings = true
+            lastPlayerError = null
             playerBridge.dispatch(
-                AudioCommand.LoadQueue(
-                    source = AudioSourceKind.MUSHAF,
-                    tracks = listOf(track),
-                    startIndex = 0,
-                    autoPlay = true,
+                AudioCommand.PlayMushafFromVerse(
+                    start = start,
+                    rangeStart = rangeStart,
+                    rangeEnd = rangeEnd,
+                    verseRepeat = verseRepeat,
+                    rangeRepeat = rangeRepeat,
+                    reciterId = recording.reciterId,
+                    rewayatId = recording.id,
+                    rate = savedPlaybackRate,
                 ),
             )
         }
     }
 
-    fun playCurrentPage() {
+    /** The playback options were closed: the next one opens on the page again. */
+    fun clearPendingPlaybackStart() {
+        _uiState.update { it.copy(pendingPlaybackStart = null) }
+    }
+
+    /** First and last verse of the page on screen, or null when the page data is unavailable. */
+    suspend fun currentPageVerses(): Pair<VerseKey, VerseKey>? {
         val state = _uiState.value
-        val pageData = state.pageDataMap[state.currentPage]
-        val firstDkWord = pageData?.shapedPage?.lines
-            ?.firstOrNull { it.words.isNotEmpty() }
-            ?.words
-            ?.firstOrNull()
-            ?.verseKey
-            ?.toAppModel()
-        if (firstDkWord != null) {
-            playMushafFromVerse(firstDkWord)
-            return
-        }
+        val bounds = repository.getPageBounds(state.script, state.currentPage) ?: return null
+        return bounds.firstVerse.toAppModel() to bounds.lastVerse.toAppModel()
+    }
+
+    /** Plays on from the first verse of the page on screen, with no range and no repeat. */
+    fun playCurrentPage() {
         viewModelScope.launch {
-            val bounds = repository.getPageBounds(state.script, state.currentPage)
-            val firstVerse = bounds?.firstVerse?.toAppModel() ?: VerseKey(1, 1)
-            playMushafFromVerse(firstVerse)
+            val (firstVerse, _) = currentPageVerses() ?: return@launch
+            startMushafPlayback(firstVerse)
         }
     }
 
     fun togglePlayPause() {
-        if (_uiState.value.isAudioActive) {
-            playerBridge.dispatch(AudioCommand.TogglePlayPause)
-        } else {
-            playCurrentPage()
+        val state = _uiState.value
+        when {
+            !state.isAudioActive -> playCurrentPage()
+            state.isAudioLoading -> Unit
+            state.isAudioPlaying -> playerBridge.dispatch(AudioCommand.MushafPause)
+            // Paused before its timings arrived: the player holds no audio of this session to resume.
+            restartOnResume || !state.hasVerseTimings -> restartFromPlayingVerse()
+            else -> playerBridge.dispatch(AudioCommand.MushafResume)
         }
     }
 
     fun stopPlayback() {
-        _uiState.update {
-            it.copy(repeatRangeStart = null, repeatRangeEnd = null, verseRepeatCount = 1)
-        }
-        playerBridge.dispatch(AudioCommand.ReleaseSource(AudioSourceKind.MUSHAF))
+        restartOnResume = false
+        awaitingTimings = false
+        playbackStartJob?.cancel()
+        playerBridge.dispatch(AudioCommand.MushafStop)
     }
 
-    fun skipNextAyah() {
-        val current = _uiState.value.activePlayingVerse ?: return
-        val maxAyah = RustQuranMetadata.maxAyahForSurah(current.surah) ?: return
-        val nextKey = when {
-            current.ayah < maxAyah -> VerseKey(current.surah, current.ayah + 1)
-            current.surah < 114 -> VerseKey(current.surah + 1, 1)
-            else -> return
+    fun skipNextAyah() = stepVerse(AudioCommand.MushafNextVerse)
+
+    fun skipPreviousAyah() = stepVerse(AudioCommand.MushafPreviousVerse)
+
+    private fun stepVerse(command: AudioCommand) {
+        if (!_uiState.value.canStepVerses) return
+        if (playerBridge.uiState.value.activeChannel != FfiAudioChannel.MUSHAF) {
+            // Rust steps only the session that owns the player, as after a word clip. Take it back and
+            // stay paused, so the step moves the verse without starting the audio.
+            playerBridge.dispatch(AudioCommand.MushafResume)
+            playerBridge.dispatch(AudioCommand.MushafPause)
         }
-        playMushafFromVerse(nextKey)
+        playerBridge.dispatch(command)
     }
 
-    fun skipPreviousAyah() {
-        val current = _uiState.value.activePlayingVerse ?: return
-        val prevKey = when {
-            current.ayah > 1 -> VerseKey(current.surah, current.ayah - 1)
-            current.surah > 1 -> {
-                val prevSurah = current.surah - 1
-                val lastAyah = RustQuranMetadata.maxAyahForSurah(prevSurah) ?: 1
-                VerseKey(prevSurah, lastAyah)
-            }
-            else -> return
-        }
-        playMushafFromVerse(prevKey)
-    }
-
+    /** Sets and saves the Mushaf's own speed; the main player keeps its speed. */
     fun setPlaybackRate(rate: Float) {
         val clamped = rate.coerceIn(0.5f, 2.0f)
-        playerBridge.dispatch(AudioCommand.SetRate(clamped))
+        savedPlaybackRate = clamped
+        _uiState.update { it.copy(playbackRate = clamped) }
+        viewModelScope.launch {
+            repository.setPreference(KEY_MUSHAF_PLAYBACK_RATE, clamped.toString())
+        }
+        if (_uiState.value.isAudioActive) {
+            playerBridge.dispatch(AudioCommand.MushafSetRate(clamped))
+        }
     }
 
-    fun selectReciter(reciterId: String) {
-        val reciter = _uiState.value.availableReciters.firstOrNull { it.id == reciterId }
-        _uiState.update {
-            it.copy(
-                activeReciterId = reciterId,
-                activeReciterName = reciter?.name ?: it.activeReciterName,
-            )
-        }
+    /** Chooses the recording for Mushaf playback only; the app's default reciter does not change. */
+    fun selectReciter(rewayatId: String) {
+        if (rewayatId == _uiState.value.mushafRewayatId && rewayatId == savedRewayatId) return
+        savedRewayatId = rewayatId
+        _uiState.update { it.copy(mushafRewayatId = rewayatId) }
         viewModelScope.launch {
-            repository.updatePreferences { it.copy(reciterId = reciterId) }
-            if (_uiState.value.isAudioPlaying) {
-                val resumeVerse = _uiState.value.activePlayingVerse
-                if (resumeVerse != null) {
-                    playMushafFromVerse(resumeVerse)
-                }
+            repository.setPreference(KEY_MUSHAF_REWAYAT_ID, rewayatId)
+            val state = _uiState.value
+            when {
+                !state.isAudioActive -> Unit
+                state.isAudioPlaying || state.isAudioLoading -> restartFromPlayingVerse()
+                else -> restartOnResume = true
             }
         }
     }
 
+    private fun restartFromPlayingVerse() {
+        val state = _uiState.value
+        val verse = state.activePlayingVerse ?: state.playingSurah?.let { VerseKey(it, 1) } ?: return
+        startMushafPlayback(
+            start = verse,
+            rangeStart = state.repeatRangeStart,
+            rangeEnd = state.repeatRangeEnd,
+            verseRepeat = state.verseRepeatCount,
+            rangeRepeat = state.rangeRepeatCount,
+        )
+    }
+
+    /** Plays the range chosen in the options sheet and remembers its repeat counts. */
+    fun playSelectedRange(startVerse: VerseKey, endVerse: VerseKey, verseRepeatCount: Int, rangeRepeatCount: Int) {
+        _uiState.update {
+            it.copy(savedVerseRepeatCount = verseRepeatCount, savedRangeRepeatCount = rangeRepeatCount)
+        }
+        viewModelScope.launch {
+            repository.setPreference(KEY_MUSHAF_VERSE_REPEAT, verseRepeatCount.toString())
+            repository.setPreference(KEY_MUSHAF_RANGE_REPEAT, rangeRepeatCount.toString())
+        }
+        configureAbRepeat(startVerse, endVerse, verseRepeatCount, rangeRepeatCount)
+    }
+
+    /**
+     * Starts playback of `startVerse..endVerse`. A count of 0 is endless: by default one verse loops
+     * as a verse and several loop as a range.
+     */
     fun configureAbRepeat(
         startVerse: VerseKey,
         endVerse: VerseKey = startVerse,
-        verseRepeatCount: Int = 0,
-        startPlaybackNow: Boolean = true,
+        verseRepeatCount: Int = if (startVerse == endVerse) 0 else 1,
+        rangeRepeatCount: Int = 0,
     ) {
-        val orderedStart = if (startVerse <= endVerse) startVerse else endVerse
-        val orderedEnd = if (startVerse <= endVerse) endVerse else startVerse
-        _uiState.update {
-            it.copy(
-                repeatRangeStart = orderedStart,
-                repeatRangeEnd = orderedEnd,
-                verseRepeatCount = verseRepeatCount.coerceAtLeast(0),
-            )
-        }
-        playerBridge.dispatch(AudioCommand.SetRepeatMode(RepeatMode.AYAH_RANGE))
-        if (startPlaybackNow) {
-            playMushafFromVerse(orderedStart)
-        }
+        val orderedStart = minOf(startVerse, endVerse)
+        startMushafPlayback(
+            start = orderedStart,
+            rangeStart = orderedStart,
+            rangeEnd = maxOf(startVerse, endVerse),
+            verseRepeat = verseRepeatCount,
+            rangeRepeat = rangeRepeatCount,
+        )
     }
 
+    /** Drops the range and the repeat counts; playback goes on from the current verse. */
     fun clearAbRepeat() {
-        _uiState.update {
-            it.copy(repeatRangeStart = null, repeatRangeEnd = null, verseRepeatCount = 1)
-        }
-        playerBridge.dispatch(AudioCommand.SetRepeatMode(RepeatMode.OFF))
+        playerBridge.dispatch(AudioCommand.MushafSetRange(start = null, end = null))
+        playerBridge.dispatch(AudioCommand.MushafSetRepeatCounts(verseRepeat = 1, rangeRepeat = 1))
     }
 
     fun toggleAutoPageTurn() {
@@ -1477,31 +1672,13 @@ class MushafViewModel(
         }
     }
 
-    /**
-     * Plays a single Quranic word pronunciation clip strictly via Rust `BayaanRepository.wordAudioUrl`
-     * (1-based word-only Hafs WBW audio URL, zero Kotlin URL assembly).
-     */
+    /** Plays one word on the word channel, so the recitation keeps its queue and position. */
     fun playWordAudio(verseKey: VerseKey, wordPosition: Int, audioUrl: String? = null) {
-        val safePos = wordPosition.coerceAtLeast(1)
-        val resolvedUrl = audioUrl?.takeIf { it.isNotBlank() }
-            ?: repository.wordAudioUrl(verseKey.surah, verseKey.ayah, safePos)
-        val surahName = RustQuranMetadata.surahById(verseKey.surah)?.name ?: "Surah ${verseKey.surah}"
-        val track = AudioTrack(
-            id = "wbw:${verseKey.surah}:${verseKey.ayah}:$safePos",
-            source = AudioSourceKind.MUSHAF,
-            title = "$surahName ${verseKey.asKeyString()}",
-            subtitle = "Word $safePos",
-            artist = "Word Pronunciation",
-            url = resolvedUrl,
-            surah = verseKey.surah,
-            ayah = verseKey.ayah,
-        )
         playerBridge.dispatch(
-            AudioCommand.LoadQueue(
-                source = AudioSourceKind.MUSHAF,
-                tracks = listOf(track),
-                startIndex = 0,
-                autoPlay = true,
+            AudioCommand.PlayWord(
+                verseKey = verseKey,
+                wordPosition = wordPosition.coerceAtLeast(1),
+                urlOverride = audioUrl?.takeIf { it.isNotBlank() },
             ),
         )
     }
@@ -1836,12 +2013,21 @@ class MushafViewModel(
 
     @Immutable
     private data class MushafAudioSlice(
-        val activeVerse: VerseKey?,
-        val isPlaying: Boolean,
+        val activeVerses: Set<VerseKey>,
+        val verseLabel: String?,
+        val surah: Int?,
         val isActive: Boolean,
+        val isPlaying: Boolean,
+        val isLoading: Boolean,
+        val isTrackingUnavailable: Boolean,
+        val hasTimings: Boolean,
+        val canStepVerses: Boolean,
+        val rate: Float?,
+        val rangeStart: VerseKey?,
+        val rangeEnd: VerseKey?,
+        val verseRepeatCount: Int,
+        val rangeRepeatCount: Int,
         val isIdle: Boolean,
-        val playbackRate: Float,
-        val repeatMode: RepeatMode,
         val trackId: String?,
         val trackReciterId: String?,
         val trackRewayahId: String?,

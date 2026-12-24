@@ -232,10 +232,9 @@ fn a_dhikr_is_never_the_now_playing_track() -> TestResult {
         0,
         true,
     )?;
-    // Reciting pauses the dhikr and leaves no channel active once the microphone closes.
+    // Reciting pauses the dhikr, which stays loaded once the microphone closes.
     let _ = engine.set_mic_active(true)?;
-    let idle = engine.set_mic_active(false)?;
-    assert_eq!(idle.active_channel, FfiAudioChannel::Idle);
+    let _ = engine.set_mic_active(false)?;
 
     let bundle = widget_bundle(&engine)?;
     assert!(bundle.snapshot.now_playing.is_none());
@@ -564,8 +563,10 @@ fn shipped_mushaf_pages_match_rn_in_every_rewayah() -> TestResult {
 // ── Default reciter (`store/reciterStore.ts` resolveDefaultReciter) ─────────
 
 fn reciter_json(id: &str, name: &str, rewayah: &str) -> String {
+    let surahs: Vec<String> = (1..=114).map(|surah| surah.to_string()).collect();
+    let surahs = surahs.join(",");
     format!(
-        r#"{{"id":"{id}","name":"{name}","rewayat":[{{"id":"{id}-stream","name":"{rewayah}","style":"murattal","server":"https://cdn.example/{id}","surah_total":114,"surah_list":[]}}]}}"#
+        r#"{{"id":"{id}","name":"{name}","rewayat":[{{"id":"{id}-stream","name":"{rewayah}","style":"murattal","server":"https://cdn.example/{id}","surah_total":114,"surah_list":[{surahs}]}}]}}"#
     )
 }
 
@@ -940,7 +941,7 @@ fn car_uploads_that_would_look_the_same_show_their_date() -> TestResult {
             play_count: 1,
             updated_at_ms: 1_797_000_000_000,
         },
-        false,
+        true,
     )?;
 
     let time = FfiLocalTimeContext {

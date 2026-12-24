@@ -52,7 +52,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         val shown = WidgetWireModels.decodeSnapshot(stored.snapshotJson)?.lastRead?.surahId ?: 1
         recordMissingArtwork(context, listOf(shown), emptyList())

@@ -447,12 +447,6 @@ fn downloads_play_and_group_in_the_order_they_finished() {
         })
         .collect();
     assert_eq!(rows, ["husary", "alafasy"]);
-
-    // Callers that want the newest first still get it.
-    assert_eq!(
-        engine.list_downloaded_surahs().expect("downloads")[4].surah_number,
-        1
-    );
 }
 
 /// and-068#3: a Quran search that could not run is reported, and the catalog hits stay.

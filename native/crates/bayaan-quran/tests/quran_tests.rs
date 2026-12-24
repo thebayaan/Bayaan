@@ -1191,3 +1191,134 @@ fn rewayah_verse_units_handle_unnumbered_basmala_splits_merges_and_anchors() {
         vec!["1:2", "1:3"]
     );
 }
+
+// @ai-start
+#[test]
+fn navigation_accepts_any_article_spelling() {
+    for (input, id) in [
+        ("surah al-rahman", 55),
+        ("alrahman", 55),
+        ("alwaqia", 56),
+        ("adduha", 93),
+        ("surah assajda", 32),
+        ("alnisa", 4),
+        ("al-nisa", 4),
+        ("surah al-nur", 24),
+        ("surah al-waqia", 56),
+        ("surah ad-duha", 93),
+        ("surah as-sajda", 32),
+        ("surah at-tawba", 9),
+        ("surah dhariyat", 51),
+        ("al-ala", 87),
+        ("al imran", 3),
+    ] {
+        assert_eq!(
+            parse_navigation_command(input),
+            Some(NavigationCommand::Surah(id)),
+            "{input}"
+        );
+    }
+    assert_eq!(
+        parse_navigation_command("al-rahman 13"),
+        Some(NavigationCommand::Verse(VerseKey {
+            surah: 55,
+            ayah: 13
+        }))
+    );
+    for input in ["al", "anas", "arabic", "alnashr"] {
+        assert_eq!(parse_navigation_command(input), None, "{input}");
+    }
+    assert_eq!(parse_navigation_command("surah al-unknown"), None);
+}
+
+#[test]
+fn every_catalogue_surah_name_resolves_to_itself() {
+    for entry in bayaan_quran::all_surahs() {
+        assert_eq!(resolve_surah_by_name(&entry.name), Some(entry.id));
+        assert_eq!(resolve_surah_by_name(&entry.name_arabic), Some(entry.id));
+    }
+}
+
+#[test]
+fn navigation_accepts_alternate_surah_names() {
+    for (input, id) in [
+        ("سورة الحمد", 1),
+        ("سورة بني إسرائيل", 17),
+        ("سورة المؤمن", 40),
+        ("سورة المؤمنون", 23),
+        ("surah qital", 47),
+        ("سورة القتال", 47),
+        ("surah az-zariyat", 51),
+        ("سورة تبارك", 67),
+        ("surah al-mudassir", 74),
+        ("surah ad-dahr", 76),
+        ("سورة الدهر", 76),
+        ("سورة عم", 78),
+        ("سورة الانشراح", 94),
+        ("سورة انشراح", 94),
+        ("surah iqra", 96),
+        ("سورة اقرأ", 96),
+        ("surah at-takasur", 102),
+        ("surah kausar", 108),
+        ("surah al-kausar", 108),
+        ("surah tabbat", 111),
+        ("سورة اللهب", 111),
+        ("سورة التوحيد", 112),
+    ] {
+        assert_eq!(
+            parse_navigation_command(input),
+            Some(NavigationCommand::Surah(id)),
+            "{input}"
+        );
+    }
+    // Without the surah word these stay juz shortcuts.
+    for (input, juz) in [("تبارك", 29), ("tabarak", 29), ("عم", 30), ("amma", 30)] {
+        assert_eq!(
+            parse_navigation_command(input),
+            Some(NavigationCommand::Juz(juz)),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn navigation_accepts_a_surah_name_joined_by_a_colon() {
+    for input in [
+        "البقرة:255",
+        "البقرة ٢:٢٥٥",
+        "baqarah: 255",
+        "baqarah : 255",
+        "Al-Baqarah 2:255",
+        "surah al-baqarah 2:255",
+        "سورة البقرة:255",
+    ] {
+        assert_eq!(
+            parse_navigation_command(input),
+            Some(NavigationCommand::Verse(VerseKey {
+                surah: 2,
+                ayah: 255
+            })),
+            "{input}"
+        );
+    }
+    for input in ["Al-Baqarah 3:5", "البقرة:287", "unknown:5"] {
+        assert_eq!(parse_navigation_command(input), None, "{input}");
+    }
+}
+
+#[test]
+fn duri_short_label_names_abu_amr() {
+    let meta = rewayah_meta(RewayahId::Duri);
+    assert_eq!(meta.short_name_en, "Al-Duri (Abu Amr)");
+    assert_eq!(meta.short_name_arabic, "الدوري (أبو عمرو)");
+    assert_eq!(parse_rewayah(meta.short_name_en), Ok(RewayahId::Duri));
+}
+
+#[test]
+fn arabic_juz_label_uses_arabic_indic_digits() {
+    use bayaan_quran::juz_display_name;
+    assert_eq!(juz_display_name(1, true), "الجزء ١");
+    assert_eq!(juz_display_name(29, true), "الجزء ٢٩");
+    assert_eq!(juz_display_name(29, false), "Juz 29");
+}
+// @ai-end

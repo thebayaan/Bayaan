@@ -478,25 +478,23 @@ fn clearing_with_nothing_loaded_holds_no_track_back() {
 }
 
 #[test]
-fn a_dismissed_track_still_updates_a_card_that_is_left() {
+fn removing_a_card_removes_every_copy_of_it() {
     let engine = engine();
     load_main(&engine, vec![track("t18", "rec-1", "hafs", 18)]);
-    // A card imported from the React Native app, beside the one that iOS writes.
+    // A card imported from the React Native app, and the id that iOS gives the same recitation.
     play(&engine, "rec-1", 18);
     engine
         .record_listening_history(ios_row("rec-1-hafs-18", "rec-1", 18, 1_000), true)
         .expect("ios play");
+    assert_eq!(cards(&engine), ["rec-1-hafs-18"]);
 
     engine
-        .remove_listening_history_entry("rec-1:hafs:18".to_owned())
-        .expect("remove the imported card");
+        .remove_listening_history_entry("rec-1-hafs-18".to_owned())
+        .expect("remove");
     engine
         .record_listening_history(ios_row("rec-1-hafs-18", "rec-1", 18, 40_000), false)
         .expect("ios report");
-    let history = engine.list_listening_history(10).expect("history");
-    assert_eq!(history.len(), 1);
-    assert_eq!(history[0].id, "rec-1-hafs-18");
-    assert_eq!(history[0].position_ms, 40_000);
+    assert_eq!(cards(&engine), Vec::<String>::new());
 }
 
 #[test]

@@ -7,6 +7,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.VerseKey
 
 /** Resolution delegate backing [BayaanStrings] — implemented strictly by Rust `bayaan-i18n`. */
 interface StringResolver {
@@ -14,6 +15,7 @@ interface StringResolver {
     fun translateWith(key: String, params: Map<String, String>): String
     fun translatePlural(key: String, count: Long, params: Map<String, String>): String
     fun formatNumber(value: Long): String
+    fun localizeDigits(text: String): String = text.replace(Regex("[0-9]")) { formatNumber(it.value.toLong()) }
 }
 
 /**
@@ -75,6 +77,12 @@ class BayaanStrings(
     fun formatNumber(value: Long): String = resolver.formatNumber(value)
 
     fun formatNumber(value: Int): String = formatNumber(value.toLong())
+
+    /** Replaces the ASCII digits in [text] with the language's digits (RN `localizeDigits`). */
+    fun localizeDigits(text: String): String = resolver.localizeDigits(text)
+
+    /** `surah:ayah` for display (`٢:٢٥٥` in Arabic). Use [VerseKey.asKeyString] for lookups. */
+    fun verseRef(verseKey: VerseKey): String = localizeDigits(verseKey.asKeyString())
 
     // ── Typed Core Accessors (Strictly 5 `origin/develop` Tabs + Common Strings) ─
 
@@ -158,6 +166,7 @@ class BayaanStrings(
                 ): String = key
 
                 override fun formatNumber(value: Long): String = value.toString()
+                override fun localizeDigits(text: String): String = text
             },
             revision = 0L,
         )

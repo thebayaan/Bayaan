@@ -100,7 +100,7 @@ pub(crate) fn build_home_feed(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(10)?
+        .list_recent_listening_cards(10)?
         .into_iter()
         .map(Into::into)
         .collect();

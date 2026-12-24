@@ -13,11 +13,10 @@ use bayaan_content::widget_car_planner::{
     build_car_snapshot as planner_build_car_snapshot, build_complete_widget_bundle,
 };
 use bayaan_content::{
-    AdhkarEngine, ReciterCatalog, ReciterCollectionKind, SYSTEM_PLAYLISTS,
-    situational_surah_for_time, surah_of_the_day,
+    AdhkarEngine, ReciterCatalog, SYSTEM_PLAYLISTS, situational_surah_for_time, surah_of_the_day,
 };
 use bayaan_db::UserDb;
-use bayaan_models::{BayaanError, LocalTimeContext, PlaybackState, PlaybackStatus, RewayahId};
+use bayaan_models::{BayaanError, LocalTimeContext, PlaybackState, PlaybackStatus};
 use bayaan_quran::surah as quran_surah;
 
 use crate::content_types::{FfiCatalogReciter, FfiSystemPlaylistSpec};
@@ -31,9 +30,6 @@ pub(crate) const WIDGET_LAST_READ_OPENING_TEXT_META_KEY: &str = "widget:last_rea
 pub(crate) const FEATURE_WIDGET_ADHKAR_PREF_KEY: &str = "feature:widget:adhkar";
 
 pub(crate) const FEATURE_WIDGET_BEDTIME_PREF_KEY: &str = "feature:widget:bedtime";
-
-/// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
-const BUILT_IN_DEFAULT_RECITER_ID: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
 
 fn map_catalog_reciters_for_planner(
     reciters: Option<&ReciterCatalog>,
@@ -65,25 +61,14 @@ fn map_catalog_reciters_for_planner(
         .collect()
 }
 
-/// The default reciter for a picked ID, read from the catalog (RN `resolveDefaultReciter`): the
-/// picked reciter when it is listed, else the built-in default, else any Hafs reciter. `None`
-/// without a catalog.
+/// The ID of the default reciter for a picked one (`ReciterCatalog::resolve_default_reciter`).
+/// `None` without a catalog.
 pub(crate) fn resolve_default_reciter_id(
     reciters: Option<&ReciterCatalog>,
     picked_id: Option<&str>,
 ) -> Option<String> {
-    let cat = reciters?;
-    picked_id
-        .and_then(|id| cat.get(id))
-        .or_else(|| cat.get(BUILT_IN_DEFAULT_RECITER_ID))
-        .or_else(|| {
-            cat.all().iter().find(|r| {
-                r.rewayat
-                    .iter()
-                    .any(|rw| rw.mushaf_rewayah == Some(RewayahId::Hafs))
-            })
-        })
-        .or_else(|| cat.all().first())
+    reciters?
+        .resolve_default_reciter(picked_id)
         .map(|r| r.id.clone())
 }
 
@@ -187,7 +172,8 @@ pub(crate) fn build_car_snapshot_document(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    // One reciter can fill many rows in a sitting, and the car shows one card per reciter.
+    // Raw rows, not cards: the planner makes one card per reciter, and it shows an upload only while
+    // it is in the newest rows, where the car players look it up.
     let history = user_db.list_listening_history(500)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
@@ -279,7 +265,7 @@ pub(crate) fn build_car_snapshot(
         AdhkarEngine::situational_super_category_id(time).map(str::to_owned);
 
     let recents: Vec<FfiListeningHistoryEntry> = user_db
-        .list_listening_history(6)?
+        .list_recent_listening_cards(6)?
         .into_iter()
         .map(Into::into)
         .collect();
@@ -373,18 +359,11 @@ pub(crate) fn extract_planner_reciters(
 ) -> Vec<PlannerReciterInput> {
     let mut planner_reciters = map_catalog_reciters_for_planner(reciters, fav_reciter_ids);
     let spotlight_ids: Vec<&str> = reciters
-        .map(|cat| {
-            [
-                ReciterCollectionKind::Featured,
-                ReciterCollectionKind::BayaanOriginals,
-                ReciterCollectionKind::Trending,
-            ]
-            .into_iter()
-            .flat_map(|kind| cat.collection(kind, None))
-            .map(|r| r.id.as_str())
-            .collect()
-        })
-        .unwrap_or_default();
+        .map(|cat| cat.spotlight_reciters())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| r.id.as_str())
+        .collect();
     for r in &mut planner_reciters {
         r.is_spotlight_candidate =
             spotlight_ids.is_empty() || spotlight_ids.contains(&r.id.as_str());
@@ -476,7 +455,7 @@ pub(crate) fn build_widget_bundle_snapshot(
         .map(|r| (r.id.clone(), r.name.clone()))
         .collect();
 
-    let history = user_db.list_listening_history(50)?;
+    let history = user_db.list_recent_listening_cards(50)?;
     let recent_tracks = map_history_tracks_for_planner(&history, &reciter_names);
     let downloads = map_downloads_for_planner(&user_db.list_downloaded_surahs()?);
     let playlists = user_db.list_playlists()?;

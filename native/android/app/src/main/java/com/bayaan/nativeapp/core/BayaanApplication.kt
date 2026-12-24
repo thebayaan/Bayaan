@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
+import androidx.work.WorkManager
 import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiEngineEvent
@@ -16,8 +17,11 @@ import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.MainActivity
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.analytics.ColdBootWatchdog
+import com.bayaan.nativeapp.analytics.readProcessExits
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.data.bootstrap.AssetBootstrapManager
+import com.bayaan.nativeapp.data.bootstrap.BootstrapPhase
+import com.bayaan.nativeapp.data.download.AssetDownloadWorker
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.BayaanOkHttpFactory
 import com.bayaan.nativeapp.data.download.DownloadWorkerBridge
@@ -41,12 +45,15 @@ import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetUpdater
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -85,8 +92,11 @@ open class BayaanApplication : Application() {
         BayaanOkHttpFactory.createClient(cacheDir = cacheDir)
     }
 
-    val assetBootstrapManager: AssetBootstrapManager by lazy {
+    internal open fun createAssetBootstrapManager(): AssetBootstrapManager =
         AssetBootstrapManager.create(context = this)
+
+    val assetBootstrapManager: AssetBootstrapManager by lazy {
+        createAssetBootstrapManager()
     }
 
     val nativeEngine: UniFfiBayaanNativeEngine by lazy {
@@ -120,6 +130,9 @@ open class BayaanApplication : Application() {
             okHttpClient = okHttpClient,
             postHogApiKey = BuildConfig.POSTHOG_API_KEY,
             sentryDsn = BuildConfig.SENTRY_DSN,
+            storageDir = File(noBackupFilesDir, "analytics"),
+            proguardUuid = BuildConfig.PROGUARD_UUID,
+            processExitReader = { readProcessExits(this) },
         )
 
     val analyticsCoordinator: BayaanAnalyticsCoordinator by lazy {
@@ -131,6 +144,8 @@ open class BayaanApplication : Application() {
             engineProvider = { nativeEngine.engine },
             okHttpClient = okHttpClient,
             scope = applicationScope,
+            cacheFile = File(assetBootstrapManager.paths.dataDir, CatalogSyncService.CACHE_FILE_NAME),
+            onCatalogChanged = { nativeEngine.dispatchEngineEvent(FfiEngineEvent.CatalogUpdated("api")) },
         )
 
     val catalogSyncService: CatalogSyncService by lazy {
@@ -138,10 +153,25 @@ open class BayaanApplication : Application() {
     }
 
     private val phase2BootstrapStarted = AtomicBoolean(false)
+    private val assetBootstrapFailed = AtomicBoolean(false)
     private val deferredAnalyticsHydrationPending = AtomicBoolean(false)
     private val foregroundActivityMounted = AtomicBoolean(false)
     private val mainActivityStartedOnce = AtomicBoolean(false)
+    private val startedMainActivities = AtomicInteger(0)
     private val upgradeMigratorInitialized = AtomicBoolean(false)
+
+    /** Why [startShell] failed (e.g. `UserDb` cannot be opened on a full disk), or `null` once it ran. */
+    @Volatile
+    var startupError: Throwable? = null
+        private set
+
+    private var engineEventsJob: Job? = null
+    private var listenTrackerJob: Job? = null
+
+    private val _mushafDataUnavailable = MutableStateFlow(false)
+
+    /** `true` while the bundled data could not be unpacked and there is no earlier copy to read. */
+    val mushafDataUnavailable: StateFlow<Boolean> = _mushafDataUnavailable.asStateFlow()
 
     private val foregroundLifecycleCallbacks = object : ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -151,26 +181,38 @@ open class BayaanApplication : Application() {
         }
         override fun onActivityStarted(activity: Activity) {
             if (activity is MainActivity) {
+                startedMainActivities.incrementAndGet()
                 // On warm foreground resume after initial launch, run Rust-debounced catalog sync
                 // (strict no-op when unconfigured or while RN v2 upgrade migration blocks startup).
                 if (!mainActivityStartedOnce.compareAndSet(false, true) &&
-                    !isBlockingUpgradeStartup() &&
-                    nativeEngine.isHydrated.value
+                    !isBlockingUpgradeStartup()
                 ) {
-                    catalogSyncService.scheduleForegroundSync()
+                    // The user may have freed storage while the app was in the background.
+                    retryAssetBootstrap()
+                    if (nativeEngine.isHydrated.value) {
+                        catalogSyncService.scheduleForegroundSync()
+                    }
                 }
             }
         }
         override fun onActivityResumed(activity: Activity) = Unit
         override fun onActivityPaused(activity: Activity) = Unit
-        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) {
+            if (activity is MainActivity) {
+                startedMainActivities.decrementAndGet()
+            }
+        }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
-    /** Returns `true` while cold-boot RN v2 upgrade migration is running or blocked on failure. */
+    /**
+     * Returns `true` while cold-boot RN v2 upgrade migration is running or blocked on failure, or
+     * while [startupError] is set, so nothing outside the shell touches an engine that did not open.
+     */
     fun isBlockingUpgradeStartup(): Boolean =
-        upgradeMigratorInitialized.get() && upgradeMigrator.isBlockingAppStartup()
+        startupError != null ||
+            (upgradeMigratorInitialized.get() && upgradeMigrator.isBlockingAppStartup())
 
     /** Direct SharedPreferences access for [AndroidLegacyMigrationDiscovery] and tests. */
     internal fun getLegacySharedPreferences(name: String, mode: Int): SharedPreferences =
@@ -187,38 +229,11 @@ open class BayaanApplication : Application() {
                     syncSystemLocale = false,
                 )
             },
-            onMigrationCompleted = {
-                // Synchronously hydrate Repository (_appSettings + _preferences), SettingsBridge,
-                // and AnalyticsCoordinator BEFORE the blocking overlay dismisses so Frame 0 of
-                // BayaanNavHost deterministically sees migrated theme, language, and
-                // `lastScreenWasMushaf`, and analytics respects migrated opt-out + device_id.
-                // Strictly read-only refresh (`R3-MINOR-3`): NEVER write-mutate `app:settings:v1`.
-                runCatching {
-                    val expected = nativeEngine.getAppSettings()
-                    if (repository.observeAppSettings().value != expected) {
-                        nativeEngine.dispatchEngineEvent(
-                            FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.SETTINGS)),
-                        )
-                        val deadlineMs = System.currentTimeMillis() + 2_000L
-                        while (repository.observeAppSettings().value != expected &&
-                            System.currentTimeMillis() < deadlineMs
-                        ) {
-                            delay(5L)
-                        }
-                    }
-                }.onFailure { err -> Log.w(TAG, "Post-migration repository refresh failed", err) }
-                runCatching { settingsBridge.refreshFromRust() }
-                    .onFailure { err -> Log.w(TAG, "Post-migration settingsBridge refresh failed", err) }
-                runCatching { analyticsCoordinator.hydrateConsentFromRust() }
-                    .onFailure { err -> Log.w(TAG, "Post-migration analytics consent hydration failed", err) }
-                // Emit deferred `app_opened` strictly if MainActivity actually mounted in foreground;
-                // background boots (WorkManager / BootReceiver / Glance) must NEVER emit `app_opened`.
-                if (deferredAnalyticsHydrationPending.compareAndSet(true, false) &&
-                    foregroundActivityMounted.get()
-                ) {
-                    runCatching { analyticsCoordinator.onAppMounted(FfiAppLifecycleState.ACTIVE) }
-                        .onFailure { err -> Log.w(TAG, "Post-migration analytics onAppMounted failed", err) }
-                }
+            onMigrationCompleted = { hydrateStoresAfterUpgrade(isAnalyticsChoiceKnown = true) },
+            onStartupUnblocked = {
+                // First, so the stores below already read the choice it may write.
+                val isAnalyticsChoiceKnown = settleAnalyticsChoiceWithoutImport()
+                hydrateStoresAfterUpgrade(isAnalyticsChoiceKnown = isAnalyticsChoiceKnown)
             },
             onWidgetsRefreshRequested = {
                 startPhase2BootstrapIfNeeded()
@@ -228,6 +243,69 @@ open class BayaanApplication : Application() {
         upgradeMigratorInitialized.set(true)
         migrator
     }
+
+    /**
+     * Synchronously hydrates Repository (_appSettings + _preferences), SettingsBridge, and
+     * AnalyticsCoordinator BEFORE the blocking overlay dismisses so Frame 0 of BayaanNavHost
+     * deterministically sees migrated theme, language, and `lastScreenWasMushaf`, and analytics
+     * respects migrated opt-out + device_id.
+     * Strictly read-only refresh (`R3-MINOR-3`): NEVER write-mutate `app:settings:v1`.
+     */
+    private suspend fun hydrateStoresAfterUpgrade(isAnalyticsChoiceKnown: Boolean) {
+        runCatching {
+            val expected = nativeEngine.getAppSettings()
+            // Also when the app settings are equal: imported choices such as `follow-along-store`
+            // are saved outside them.
+            nativeEngine.dispatchEngineEvent(
+                FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.SETTINGS)),
+            )
+            val deadlineMs = System.currentTimeMillis() + 2_000L
+            while (repository.observeAppSettings().value != expected &&
+                System.currentTimeMillis() < deadlineMs
+            ) {
+                delay(5L)
+            }
+        }.onFailure { err -> Log.w(TAG, "Post-migration repository refresh failed", err) }
+        runCatching { settingsBridge.refreshFromRust() }
+            .onFailure { err -> Log.w(TAG, "Post-migration settingsBridge refresh failed", err) }
+        if (isAnalyticsChoiceKnown) {
+            runCatching { analyticsCoordinator.hydrateConsentFromRust() }
+                .onFailure { err -> Log.w(TAG, "Post-migration analytics consent hydration failed", err) }
+        }
+        // Emit deferred `app_opened` strictly if MainActivity actually mounted in foreground;
+        // background boots (WorkManager / BootReceiver / Glance) must NEVER emit `app_opened`.
+        if (deferredAnalyticsHydrationPending.compareAndSet(true, false) &&
+            foregroundActivityMounted.get()
+        ) {
+            // If the user left during the migration, the next onStart() sends `app_opened`.
+            val lifecycleState = if (startedMainActivities.get() > 0) {
+                FfiAppLifecycleState.ACTIVE
+            } else {
+                FfiAppLifecycleState.BACKGROUND
+            }
+            runCatching { analyticsCoordinator.onAppMounted(lifecycleState) }
+                .onFailure { err -> Log.w(TAG, "Post-migration analytics onAppMounted failed", err) }
+        }
+    }
+
+    /**
+     * The app opens without a completed import. Rust reads a missing choice as consent, so while
+     * the opt-out of the React Native app was not imported, analytics is turned off for this and
+     * later launches; the user can turn it on in Settings. This happens once: the app can be
+     * unblocked again on a later launch, and the choice is the user's own by then. Returns whether
+     * the saved choice may be used.
+     */
+    private fun settleAnalyticsChoiceWithoutImport(): Boolean = runCatching {
+        val engine = nativeEngine.engine
+        val isRnChoiceImported = engine.listMigrationJournal().any {
+            it.stage == MIGRATION_STAGE_PREFERENCES &&
+                it.status == AndroidUpgradeMigrator.JOURNAL_STATUS_COMPLETED
+        }
+        if (!isRnChoiceImported && engine.getPreference(KEY_ANALYTICS_CHOICE_SETTLED) == null) {
+            engine.analyticsSetConsent(false)
+            engine.setPreference(KEY_ANALYTICS_CHOICE_SETTLED, "true", System.currentTimeMillis())
+        }
+    }.onFailure { err -> Log.w(TAG, "Could not settle the analytics choice", err) }.isSuccess
 
     val localizationController: BayaanLocalizationController by lazy {
         val rawPref = runCatching {
@@ -265,7 +343,7 @@ open class BayaanApplication : Application() {
             okHttpClient = okHttpClient,
             engineEvents = nativeEngine.engineEvents,
             scope = applicationScope,
-            onFileCommitted = { spec, _ ->
+            onFileCommitted = { spec, finalPath ->
                 when (spec.kind) {
                     DownloadKind.MUSHAF_DB,
                     DownloadKind.WBW_OVERLAY,
@@ -280,8 +358,22 @@ open class BayaanApplication : Application() {
                     DownloadKind.TRANSLATION,
                     DownloadKind.TAFSEER_CHAPTER,
                     -> (downloadsController as? BayaanDownloadsBridge)?.refreshInstalledFromRust()
+                    DownloadKind.SURAH_AUDIO -> {
+                        val surahId = BayaanDownloadExecutor.parseMetadataInt(spec.metadataJson, "surah")
+                        val reciterId = BayaanDownloadExecutor.parseMetadataString(spec.metadataJson, "reciter_id")
+                        if (surahId != null && reciterId != null) {
+                            analyticsCoordinator.events.downloadCompleted(
+                                surahId = surahId,
+                                reciterId = reciterId,
+                                fileSizeBytes = File(finalPath).length(),
+                            )
+                        }
+                    }
                     else -> Unit
                 }
+            },
+            onSurahDownloadStarted = { surahId, reciterId ->
+                analyticsCoordinator.events.downloadStarted(surahId, reciterId)
             },
         )
     }
@@ -290,7 +382,9 @@ open class BayaanApplication : Application() {
         BayaanDownloadsBridge(
             downloadExecutor = downloadExecutor,
             nativeEngine = nativeEngine,
-            wifiOnlyProvider = { settingsBridge.state.value.wifiOnlyDownloads },
+            // `wifiOnlyDownloads` defaults to true and no screen shows it, so it must not hold back
+            // a download the user asked for. RN has no Wi-Fi-only rule either.
+            wifiOnlyProvider = { false },
             scope = applicationScope,
         )
     }
@@ -364,6 +458,19 @@ open class BayaanApplication : Application() {
         }
     }
 
+    /** Opens the app without the missing React Native data after an upgrade that keeps failing. */
+    fun launchContinueWithoutUpgrade() {
+        applicationScope.launch {
+            try {
+                upgradeMigrator.continueWithoutImport()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Throwable) {
+                Log.w(TAG, "Opening the app without the RN v2 import encountered an error", err)
+            }
+        }
+    }
+
     /** Seam allowing cold-boot integration tests to inject deterministic probe errors. */
     internal open fun probeColdBootUpgradeRequirement(): AndroidMigrationRequirement =
         upgradeMigrator.probeAndPrepareOnColdLaunch()
@@ -381,6 +488,31 @@ open class BayaanApplication : Application() {
             analyticsCoordinator.installCrashHandler()
         }
 
+        startShellOrRecordError()
+    }
+
+    /**
+     * Runs [startShell] again after it failed (e.g. once the user freed storage) and returns
+     * whether the shell is usable. A `lazy` whose initializer threw is computed again.
+     */
+    fun retryStartup(): Boolean {
+        if (startupError != null) startShellOrRecordError()
+        return startupError == null
+    }
+
+    /**
+     * An exception that leaves [onCreate] ends the process before any screen can explain it, so
+     * it is kept in [startupError] for `MainActivity` to show with a retry.
+     */
+    private fun startShellOrRecordError() {
+        startupError = null
+        runCatching { startShell() }.onFailure { err ->
+            Log.e(TAG, "Shell startup failed", err)
+            startupError = err
+        }
+    }
+
+    private fun startShell() {
         // Phase 1: Non-blocking cold open (< 15 ms) — UserDb + embedded en/ar locales + observer.
         val engine = nativeEngine
         RustQuranMetadata.hydrate(engine)
@@ -397,7 +529,8 @@ open class BayaanApplication : Application() {
         // Synchronously subscribe to Rust BayaanEngineObserver events (CoroutineStart.UNDISPATCHED)
         // BEFORE launching Phase 2 hydration & migration so SharedFlow(replay = 0) never drops events.
         // (`FfiEngineEvent.MigrationProgress` is collected strictly once by `upgradeMigrator`.)
-        applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        engineEventsJob?.cancel()
+        engineEventsJob = applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.engineEvents.collect { event ->
                 when (event) {
                     is FfiEngineEvent.AssetsHydrated -> handleAssetsHydrated()
@@ -412,6 +545,13 @@ open class BayaanApplication : Application() {
                     else -> Unit
                 }
             }
+        }
+
+        playbackController.listenTracker = analyticsCoordinator.listenTracker
+        playbackController.analyticsEvents = analyticsCoordinator.events
+        listenTrackerJob?.cancel()
+        listenTrackerJob = applicationScope.launch {
+            playbackController.uiState.collect { analyticsCoordinator.listenTracker.onState(it) }
         }
 
         // M10 RN v2.1.2-v2.4.0 Upgrade Gate (mirroring iOS `BayaanAppMain.swift`):
@@ -456,27 +596,65 @@ open class BayaanApplication : Application() {
 
     private fun startPhase2BootstrapIfNeeded() {
         if (!phase2BootstrapStarted.compareAndSet(false, true)) return
-        val engine = nativeEngine
-        val cancelToken = FfiCancellationToken()
-        hydrationCancelToken = cancelToken
         applicationScope.launch {
-            analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_ASSET_BOOTSTRAP)
-            val state = assetBootstrapManager.bootstrap()
-            analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_RUST_HYDRATE)
-            runCatching {
-                if (state.isReady && state.didExtractNewFiles) {
-                    engine.reloadAssetsDir(cancelToken)
-                } else {
-                    engine.hydrateBackground(cancelToken)
-                }
-            }.onFailure { err ->
-                Log.w(TAG, "Phase 2 Rust background hydration encountered an error", err)
-            }
-            runCatching { downloadExecutor.sweepOrphans() }
+            runPhase2Bootstrap(isRetry = false)
+            sweepOrphanedDownloads()
         }
         applicationScope.launch {
             runCatching { WidgetUpdater.scheduleClocksIfNeeded(this@BayaanApplication) }
         }
+    }
+
+    /** Unpacks the bundled data again after a failed attempt (e.g. a full disk); otherwise a no-op. */
+    fun retryAssetBootstrap() {
+        if (!assetBootstrapFailed.compareAndSet(true, false)) return
+        _mushafDataUnavailable.value = false
+        applicationScope.launch { runPhase2Bootstrap(isRetry = true) }
+    }
+
+    private suspend fun runPhase2Bootstrap(isRetry: Boolean) {
+        val engine = nativeEngine
+        val cancelToken = FfiCancellationToken()
+        hydrationCancelToken = cancelToken
+        analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_ASSET_BOOTSTRAP)
+        val state = assetBootstrapManager.bootstrap()
+        analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_RUST_HYDRATE)
+        runCatching {
+            when {
+                // Rust resolved its asset paths before these files existed. A run that ends in ERROR
+                // may still have unpacked the core files.
+                state.didExtractNewFiles || (state.isReady && isRetry) -> engine.reloadAssetsDir(cancelToken)
+                !isRetry -> engine.hydrateBackground(cancelToken)
+                else -> Unit
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Phase 2 Rust background hydration encountered an error", err)
+        }
+        if (state.phase == BootstrapPhase.ERROR) {
+            Log.w(TAG, "Unpacking the bundled data failed: ${state.errorMessage}")
+            _mushafDataUnavailable.value =
+                runCatching { !engine.assetStatus().mushafLoaded }.getOrDefault(true)
+            assetBootstrapFailed.set(true)
+        }
+    }
+
+    /**
+     * Deletes partial downloads nobody will resume. WorkManager may hold work from an earlier
+     * process that Rust does not know, so the sweep waits for a launch with none: a queued worker
+     * resumes from its `.part` file.
+     */
+    internal fun sweepOrphanedDownloads() {
+        val hasUnfinishedWork = runCatching {
+            WorkManager.getInstance(this)
+                .getWorkInfosByTag(AssetDownloadWorker.WORK_TAG_ALL)
+                .get()
+                .any { !it.state.isFinished }
+        }.getOrElse { err ->
+            Log.w(TAG, "Could not read pending downloads; skipping the orphan sweep", err)
+            true
+        }
+        if (hasUnfinishedWork) return
+        runCatching { downloadExecutor.sweepOrphans() }
     }
 
     private fun handleAssetsHydrated() {
@@ -495,7 +673,7 @@ open class BayaanApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        if (startupError == null && level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             repository.onMemoryPressure(level)
         }
     }
@@ -503,6 +681,7 @@ open class BayaanApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onLowMemory() {
         super.onLowMemory()
+        if (startupError != null) return
         repository.onMemoryPressure(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
@@ -527,5 +706,9 @@ open class BayaanApplication : Application() {
 
     private companion object {
         const val TAG = "BayaanApplication"
+
+        /** The Rust import stage that also imports the analytics choice. */
+        const val MIGRATION_STAGE_PREFERENCES = "key_value_and_mmkv"
+        const val KEY_ANALYTICS_CHOICE_SETTLED = "migration.analytics_choice_settled"
     }
 }

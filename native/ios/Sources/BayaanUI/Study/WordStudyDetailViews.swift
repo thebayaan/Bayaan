@@ -439,19 +439,25 @@ public struct RootSearchStudyView: View {
     public let searchState: RootSearchState
     public let themeSpec: MushafReadingThemeSpec
     public let onJumpToVerse: (VerseKey) -> Void
+    /// Opens an ayah on the words of the root (their 1-based positions); without it, `onJumpToVerse`
+    /// opens the ayah alone.
+    public let onOpenHit: ((VerseKey, [UInt32]) -> Void)?
 
     @State private var paging = RootSearchPaging()
+    @State private var verseUnits = SearchVerseUnits()
 
     public init(
         store: VerseStudyStore,
         searchState: RootSearchState = .done,
         themeSpec: MushafReadingThemeSpec,
-        onJumpToVerse: @escaping (VerseKey) -> Void
+        onJumpToVerse: @escaping (VerseKey) -> Void,
+        onOpenHit: ((VerseKey, [UInt32]) -> Void)? = nil
     ) {
         self.store = store
         self.searchState = searchState
         self.themeSpec = themeSpec
         self.onJumpToVerse = onJumpToVerse
+        self.onOpenHit = onOpenHit
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -649,6 +655,9 @@ public struct RootSearchStudyView: View {
             // Coming back to an earlier form also starts at the first page.
             paging = RootSearchPaging()
         }
+        .task(id: unitsRequest) {
+            await loadVerseUnits(unitsRequest)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("root_search_screen")
     }
@@ -706,14 +715,56 @@ public struct RootSearchStudyView: View {
         }
     }
 
-    private func verseLabel(_ key: VerseKey) -> String {
-        let surahName = store.surahs.first { $0.id == key.surah }
+    /// The ayah as the sheet's mushaf numbers it: the verse holding the first word of the root, or the
+    /// Hafs verse, saying so, while the verses load and where none holds the word (`hitLabel`).
+    private func verseLabel(_ hit: SearchHit) -> String {
+        let surah = hit.verseKey.surah
+        let surahName = store.surahs.first { $0.id == surah }
             .map { M5Formatting.surahDisplayName($0, language: language) }
-            ?? BayaanPlayerStudyL10n.surahNumberLabel(key.surah, engine: store.engine, language: language)
-        let keyDigits = ListeningFormatting.localizeDigits(key.keyString, language: language)
-        guard store.rewayah != .hafs else { return "\(surahName) \(keyDigits)" }
-        let hafsShort = BayaanPlayerStudyL10n.shortRewayah(.hafs, engine: store.engine, language: language)
-        return "\(surahName) \(keyDigits) · \(hafsShort)"
+            ?? BayaanPlayerStudyL10n.surahNumberLabel(surah, engine: store.engine, language: language)
+        let reference = MushafSearchVerses.hitReference(
+            verseKey: hit.verseKey,
+            position: hit.matchedPositions.first ?? 1,
+            rewayah: store.rewayah,
+            units: verseUnits.units(forSurah: surah, rewayah: store.rewayah)
+        )
+        let verse = "\(surahName) \(ListeningFormatting.localizeDigits(reference.key, language: language))"
+        guard let rewayah = reference.rewayah else { return verse }
+        let short = BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: store.engine, language: language)
+        return "\(verse) · \(short)"
+    }
+
+    /// The surahs of the ayahs on screen.
+    private var unitsRequest: SearchVerseUnits.Request {
+        let shown = paging.shown(of: store.rootSearchHits.count, for: pagingQuery)
+        return SearchVerseUnits.Request(
+            rewayah: store.rewayah,
+            surahs: store.rootSearchHits.prefix(shown).map(\.verseKey.surah)
+        )
+    }
+
+    private func loadVerseUnits(_ request: SearchVerseUnits.Request) async {
+        let missing = verseUnits.missing(from: request)
+        guard !missing.isEmpty else { return }
+        let engine = store.engine
+        let rewayah = request.rewayah
+        let loaded = await Task.detached(priority: .userInitiated) { () -> [UInt16: [VerseUnitModel]] in
+            var bySurah: [UInt16: [VerseUnitModel]] = [:]
+            for surah in missing {
+                bySurah[surah] = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+            }
+            return bySurah
+        }.value
+        guard !Task.isCancelled else { return }
+        verseUnits.add(loaded, rewayah: rewayah)
+    }
+
+    private func openHit(_ hit: SearchHit) {
+        if let onOpenHit {
+            onOpenHit(hit.verseKey, hit.matchedPositions)
+        } else {
+            onJumpToVerse(hit.verseKey)
+        }
     }
 
     /// The ayah with the words of the root tinted, as in the Quran search results.
@@ -736,11 +787,11 @@ public struct RootSearchStudyView: View {
 
     private func hitCard(_ hit: SearchHit) -> some View {
         Button {
-            onJumpToVerse(hit.verseKey)
+            openHit(hit)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(verseLabel(hit.verseKey))
+                    Text(verseLabel(hit))
                         .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                     Spacer()
@@ -1066,27 +1117,6 @@ public struct AyahThemesStudyView: View {
                 Text(themeInfo.themeTitle)
                     .font(BayaanFont.ui(size: 17, weight: .bold, language: language))
                     .foregroundStyle(themeSpec.text)
-
-                if !themeInfo.summary.isEmpty {
-                    Text(themeInfo.summary)
-                        .font(BayaanFont.ui(size: 14, weight: .regular, language: language))
-                        .foregroundStyle(themeSpec.textSecondary)
-                }
-
-                if !themeInfo.tags.isEmpty {
-                    RtlFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                        ForEach(themeInfo.tags, id: \.self) { tag in
-                            Text("#\(tag)")
-                                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(themeSpec.text.opacity(0.08), in: Capsule())
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-                }
 
                 VStack(spacing: 0) {
                     infoRow(label: tr("common:terms.surah", en: "Surah", ar: "سورة"), value: surahName)

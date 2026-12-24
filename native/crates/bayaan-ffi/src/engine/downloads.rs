@@ -167,6 +167,7 @@ impl BayaanEngine {
         docs_dir: String,
     ) -> Result<DownloadPlan, BayaanError> {
         self.ensure_reciters()?;
+        let rewayat_id = rewayat_id.filter(|id| !id.trim().is_empty());
         let (canonical_id, stream_id, server_url) = {
             let guard = read_lock(&self.reciters, "reciters")?;
             let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {

@@ -162,7 +162,10 @@ class AnalyticsAndResilienceTest {
                 assertTrue(sentryCall.headers["X-Sentry-Auth"].orEmpty().contains("sentry_key=publickey123"))
                 assertTrue(sentryCall.bodyText.contains("\"release\":\"com.bayaan.app@2.3.1+42\""))
                 assertTrue(sentryCall.bodyText.contains("\"dist\":\"42\""))
-                assertTrue(sentryCall.bodyText.contains("\"platform\":\"android\""))
+                // @ai-start
+                // Sentry knows no "android" platform and files such events under "other".
+                assertTrue(sentryCall.bodyText.contains("\"platform\":\"java\""))
+                // @ai-end
                 assertTrue(sentryCall.bodyText.contains("\"traces_sample_rate\":0.2"))
 
                 // 4. Rust-governed lifecycle: background launch suppresses app_opened; foreground return emits it.

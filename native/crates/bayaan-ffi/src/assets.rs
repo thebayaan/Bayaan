@@ -134,6 +134,8 @@ impl ResolvedAssetPaths {
         out.adhkar_json = find_file_in_dirs(&data_candidates, &["adhkar.json"]);
         out.reciters_fallback_json =
             find_file_in_dirs(&data_candidates, &["reciters-fallback.json"]);
+        // Android saves its downloaded list here.
+        out.reciters_cache_json = find_file_in_dirs(&data_candidates, &["reciters_cache.json"]);
         out.rewayat_slugs_json = find_file_in_dirs(&data_candidates, &["rewayat-slugs.json"]);
         out.saheeh_json = find_file_in_dirs(
             &data_candidates,
@@ -345,21 +347,38 @@ pub(crate) fn reciters_cache_path(content_db_dir: Option<&Path>) -> Option<PathB
     content_db_dir.map(|dir| dir.join("reciters_cache.json"))
 }
 
+/// The saved reciter list to start from: the one of [`reciters_cache_path`], else `beside_assets`,
+/// which Android writes itself.
+pub(crate) fn saved_reciters_cache(
+    content_db_dir: Option<&Path>,
+    beside_assets: Option<PathBuf>,
+) -> Option<PathBuf> {
+    reciters_cache_path(content_db_dir)
+        .filter(|own| own.is_file())
+        .or(beside_assets)
+}
+
 /// Loads the list the last completed API sync saved, else the bundled `reciters-fallback.json`
 /// (`services/dataService.ts` `loadReciters`).
 ///
 /// The saved list stands on its own. Merged over the bundled one, a reciter that the backend
 /// withdrew would come back at every launch.
 pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
-    if let Some(ref cache) = paths.reciters_cache_json
-        && cache.is_file()
-        && let Ok(catalog) =
-            ReciterCatalog::from_json_files(cache, paths.rewayat_slugs_json.as_deref())
-        && !catalog.is_empty()
-    {
-        return Some(catalog);
-    }
-    load_bundled_fallback_reciters_from_paths(paths)
+    let saved = paths
+        .reciters_cache_json
+        .as_ref()
+        .and_then(|cache| std::fs::read_to_string(cache).ok())
+        .and_then(|json| {
+            // `save_reciters_cache` writes a bare list. A saved API response has an envelope.
+            reciters_from_api_list(&json, paths)
+                .or_else(|_| {
+                    let list = join_reciters_api_pages(&[json])?;
+                    reciters_from_api_list(&list, paths)
+                })
+                .ok()
+        })
+        .filter(|catalog| !catalog.is_empty());
+    saved.or_else(|| load_bundled_fallback_reciters_from_paths(paths))
 }
 
 /// One page of `/v1/reciters`, or a versioned catalogue file, which is a bare list.

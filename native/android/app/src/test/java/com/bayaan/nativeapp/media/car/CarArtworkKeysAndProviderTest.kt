@@ -509,4 +509,68 @@ class CarArtworkKeysAndProviderTest {
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray()
     }
+
+    // @ai-start
+    private fun emptySnapshot() = FfiCarSnapshot(
+        generatedAtMs = 1L,
+        localYmd = "2026-12-12",
+        tabs = listOf(FfiCarTabKind.HOME, FfiCarTabKind.LIBRARY, FfiCarTabKind.RECITERS, FfiCarTabKind.SURAHS),
+        searchTabEnabled = true,
+        surahOfTheDay = 18u,
+        situationalSurah = null,
+        adhkarTimeWindow = AdhkarTimeWindow.MORNING,
+        situationalAdhkarSuperId = null,
+        recents = emptyList(),
+        favoriteReciters = emptyList(),
+        favoriteSurahs = emptyList(),
+        userPlaylists = emptyList(),
+        systemPlaylists = emptyList(),
+        featuredReciters = emptyList(),
+        surahsCount = 114u,
+    )
+
+    @Test
+    fun reciterKeysAcceptOnlyPlainSlugs() {
+        assertEquals("reciter-mishary-alafasi", CarArtworkKeys.reciterKey("mishary-alafasi"))
+        assertEquals(ArtworkKey.Reciter("mishary-alafasi"), CarArtworkKeys.parseKey("reciter-mishary-alafasi"))
+        assertNotNull(CarArtworkKeys.parseKey("reciter-" + "a".repeat(128)))
+        listOf("", "../x", "a/b", "a%2fb", "Mishary", "-a", "a-", "a.png", "a\u0000", "a".repeat(129)).forEach { slug ->
+            assertNull("Expected slug '$slug' to be rejected", CarArtworkKeys.reciterKey(slug))
+            assertNull("Expected key for '$slug' to be rejected", CarArtworkKeys.parseKey("reciter-$slug"))
+        }
+    }
+
+    @Test
+    fun recitersWithABundledPortraitShowItAndOthersKeepTheInitialsTile() {
+        val portraits = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+        try {
+            File(portraits, "Portrait-Only-Here.png").writeBytes(makeTestPngBytes(300, 400, Color.RED))
+            val monogram = FfiCarArtwork.Monogram("PO", "#0F766E")
+            fun reciter(name: String, artwork: FfiCarArtwork = monogram) =
+                FfiCarReciter("id-$name", name, artwork, false, emptyList())
+            val remote = FfiCarArtwork.Url("https://a.com/r.png")
+            val snapshot = emptySnapshot().copy(
+                reciters = listOf(
+                    reciter("Portrait Only Here"),
+                    reciter("Nobody Has This Name"),
+                    reciter("Portrait Only Here", remote),
+                ),
+            )
+
+            val (withPortrait, withoutPortrait, withRemoteImage) =
+                CarBrowseTree.children(CarBrowseTree.TAB_RECITERS, snapshot).map { it.mediaMetadata.artworkUri!! }
+
+            assertEquals("reciter-portrait-only-here", withPortrait.lastPathSegment)
+            assertEquals(CarArtworkProvider.uriFor(monogram), withoutPortrait)
+            assertEquals(CarArtworkProvider.uriFor(remote), withRemoteImage)
+            val bitmap = openAndDecodeBitmap(withPortrait)
+            assertEquals(CarArtworkKeys.SIZE, bitmap.width)
+            assertEquals(CarArtworkKeys.SIZE, bitmap.height)
+            assertTrue(Color.red(bitmap.getPixel(128, 128)) > 200)
+            assertNull(provider.openFile(Uri.parse("content://$authority/reciter-nobody-has-this-name"), "r"))
+        } finally {
+            portraits.deleteRecursively()
+        }
+    }
+    // @ai-end
 }

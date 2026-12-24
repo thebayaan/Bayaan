@@ -815,6 +815,302 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func searchAdhkarLimited(query: String, limit: UInt32) throws  -> FfiAdhkarSearchResults
     
     /**
+     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
+     */
+    func adhkarAllIllustrations()  -> [FfiAdhkarIllustrationSet]
+    
+    /**
+     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
+     */
+    func adhkarBentoInterleaved(section: FfiSuperCategorySection) throws  -> [FfiAdhkarSuperCategory]
+    
+    /**
+     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
+     */
+    func adhkarBuildPlayAllQueueForSaved() throws  -> FfiAdhkarPlayAllQueue
+    
+    /**
+     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
+     */
+    func adhkarBuildPlayAllQueueForSuperCategory(superId: String) throws  -> FfiAdhkarPlayAllQueue
+    
+    /**
+     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
+     */
+    func adhkarBuildPlayAllQueueForTimeWindow(time: FfiLocalTimeContext) throws  -> FfiAdhkarPlayAllQueue
+    
+    /**
+     * Returns the combined screen reader label for an Adhkar list card
+     * (`utils/adhkarText.ts::adhkarCardLabel`).
+     */
+    func adhkarCardLabel(arabic: String, translation: String?)  -> String
+    
+    /**
+     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
+     */
+    func adhkarCopyText(arabic: String)  -> String
+    
+    /**
+     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
+     * (`services/adhkar/dhikrCountKey.ts`).
+     */
+    func adhkarCountKey(dhikrId: String, superCategoryId: String?) throws  -> String
+    
+    /**
+     * Returns dark & light bundled illustration keys/paths for `super_id`.
+     */
+    func adhkarIllustrationForSuperCategory(superId: String)  -> FfiAdhkarIllustrationSet?
+    
+    /**
+     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
+     * boundary for morning/evening lists, or 24 hours for all other lists).
+     */
+    func adhkarIsSessionExpired(listId: String, lastActiveAtMs: Int64, tzOffsetSeconds: Int32, nowMs: Int64)  -> Bool
+    
+    /**
+     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
+     */
+    func adhkarIsVerifiedV9() throws  -> Bool
+    
+    /**
+     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
+     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
+     */
+    func adhkarJoinQuranSpanText(span: FfiAdhkarQuranSpan) throws  -> String
+    
+    /**
+     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
+     */
+    func adhkarNextWindowBoundaryMs(time: FfiLocalTimeContext) throws  -> Int64
+    
+    /**
+     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
+     */
+    func adhkarParseArabicSegments(arabic: String, quranRanges: [FfiAdhkarTextRange])  -> [FfiAdhkarArabicSegment]
+    
+    /**
+     * Returns the featured period specification for `period` (`Morning` / `Evening`).
+     */
+    func adhkarPeriodSpec(period: AdhkarTimeWindow)  -> FfiAdhkarPeriodSpec
+    
+    /**
+     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
+     */
+    func adhkarPlayAllButtonState(session: FfiAdhkarPlaybackSession?, listId: String)  -> FfiPlayAllButtonState
+    
+    /**
+     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
+     */
+    func adhkarPreviewText(arabic: String)  -> String
+    
+    /**
+     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
+     */
+    func adhkarQuranPassagesForDhikr(dhikrId: String) throws  -> FfiAdhkarQuranPassages?
+    
+    /**
+     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
+     */
+    func adhkarReduceSession(state: FfiAdhkarPlaybackSession?, event: FfiAdhkarSessionEvent, nowMs: Int64)  -> FfiAdhkarPlaybackSession?
+    
+    /**
+     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
+     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
+     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
+     */
+    func adhkarResolvedQuranPassages(dhikrId: String) throws  -> FfiResolvedAdhkarQuranPassages?
+    
+    /**
+     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
+     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
+     */
+    func adhkarRestoreSession(session: FfiAdhkarPlaybackSession, tzOffsetSeconds: Int32, nowMs: Int64) throws  -> FfiAdhkarPlaybackSession?
+    
+    /**
+     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
+     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
+     */
+    func adhkarSegmentTranslation(translation: String)  -> [FfiAdhkarTranslationSegment]
+    
+    /**
+     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
+     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
+     */
+    func adhkarShortenCategoryTitle(title: String)  -> String
+    
+    /**
+     * Returns cleaned English translation text for copy and share
+     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
+     */
+    func adhkarTranslationCopyText(translation: String)  -> String
+    
+    /**
+     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
+     */
+    func adhkarWidgetPeriod(time: FfiLocalTimeContext) throws  -> AdhkarTimeWindow
+    
+    /**
+     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
+     */
+    func auditAdhkarBundledAudio() throws  -> FfiAdhkarAudioAudit
+    
+    /**
+     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
+     */
+    func getAdhkarByIds(ids: [String]) throws  -> [FfiDhikrEntry]
+    
+    /**
+     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
+     */
+    func loadAdhkarJsonVerifiedV9(json: String) throws  -> UInt32
+    
+    /**
+     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
+     */
+    func resolveAdhkarAudioDetailed(superId: String?, dhikrId: String) throws  -> FfiResolvedAdhkarAudio?
+    
+    /**
+     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
+     */
+    func widgetAdhkarSessionReduce(current: FfiWidgetAdhkarSessionState?, action: FfiWidgetAdhkarSessionAction, period: FfiWidgetAdhkarPeriodKind, sessionDay: String, itemTargets: [UInt32], nowMs: Int64)  -> FfiWidgetAdhkarSessionStep
+    
+    /**
+     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
+     */
+    func addFlatBookmark(bookmark: FfiFlatBookmark) throws  -> Bool
+    
+    /**
+     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
+     */
+    func addMultiVerseNote(note: FfiMultiVerseNote) throws 
+    
+    /**
+     * Atomically adds a track to a playlist with duplicate prevention on
+     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
+     */
+    func addPlaylistTrackDedup(track: FfiPlaylistTrack, nowMs: Int64) throws  -> Bool
+    
+    /**
+     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
+     */
+    func annotatedHighlightsForSurah(surah: UInt16) throws  -> [FfiAnnotatedHighlight]
+    
+    /**
+     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
+     */
+    func annotationsForSurah(surah: UInt16) throws  -> FfiSurahAnnotationsBundle
+    
+    /**
+     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
+     */
+    func applyAnnotationChanges(changes: FfiAnnotationBatchChanges, nowMs: Int64) throws 
+    
+    /**
+     * Removes all Loved surahs (`lovedScreen.unloveAll`).
+     */
+    func clearFavoriteSurahs() throws  -> UInt32
+    
+    /**
+     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
+     */
+    func collectionCounts() throws  -> FfiCollectionCounts
+    
+    /**
+     * Lists all flat bookmarks inside `surah` (`1..=114`).
+     */
+    func flatBookmarksForSurah(surah: UInt16) throws  -> [FfiFlatBookmark]
+    
+    /**
+     * Fetches one multi-verse note by `id`.
+     */
+    func getMultiVerseNote(id: String) throws  -> FfiMultiVerseNote?
+    
+    /**
+     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
+     */
+    func isFlatBookmarked(anchor: String) throws  -> Bool
+    
+    /**
+     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
+     */
+    func isLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?) throws  -> Bool
+    
+    /**
+     * Lists all 5-color annotated highlights.
+     */
+    func listAnnotatedHighlights() throws  -> [FfiAnnotatedHighlight]
+    
+    /**
+     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
+     */
+    func listFlatBookmarks() throws  -> [FfiFlatBookmark]
+    
+    /**
+     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
+     */
+    func listMultiVerseNotes() throws  -> [FfiMultiVerseNote]
+    
+    /**
+     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
+     */
+    func multiVerseNotesCountForVerse(anchor: String) throws  -> UInt32
+    
+    /**
+     * Lists all multi-verse notes inside `surah` (`1..=114`).
+     */
+    func multiVerseNotesForSurah(surah: UInt16) throws  -> [FfiMultiVerseNote]
+    
+    /**
+     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
+     */
+    func multiVerseNotesForVerse(anchor: String) throws  -> [FfiMultiVerseNote]
+    
+    /**
+     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
+     */
+    func pickNextPlaylistColor(existingColors: [String])  -> String
+    
+    /**
+     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
+     */
+    func remapReciterId(oldId: String, newId: String) throws  -> FfiReciterRemapReport
+    
+    /**
+     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
+     */
+    func removeFlatBookmark(anchor: String) throws  -> Bool
+    
+    /**
+     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    func removeHighlightByAnchor(anchor: String) throws  -> Bool
+    
+    /**
+     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
+     */
+    func setFavoriteRecitersBatch(reciterIds: [String], nowMs: Int64) throws 
+    
+    /**
+     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
+     */
+    func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?, nowMs: Int64) throws  -> Bool
+    
+    /**
+     * Updates a note's text content and `updated_at_ms`.
+     */
+    func updateNoteContent(id: String, content: String, updatedAtMs: Int64) throws  -> Bool
+    
+    /**
+     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    func upsertAnnotatedHighlight(highlight: FfiAnnotatedHighlight) throws  -> FfiAnnotatedHighlight
+    
+    /**
+     * Validates and trims a playlist name (non-empty, `<= 50` chars).
+     */
+    func validatePlaylistName(name: String) throws  -> String
+    
+    /**
      * Dispatches a [`PlayerCommand`] into Rust's unified audio state machine, returning the
      * backward-compatible [`FfiAudioTransition`] projection.
      */
@@ -966,6 +1262,212 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func setMicActive(active: Bool) throws  -> FfiUnifiedAudioTransition
     
     /**
+     * Derives deduplicated rewayah filter chips present in the loaded catalog
+     * (`FilterModal.tsx:69-100`).
+     */
+    func availableRewayatChips() throws  -> [FfiAvailableRewayatChip]
+    
+    /**
+     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
+     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
+     */
+    func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: FfiCancellationToken?) throws  -> [FfiCatalogReciter]
+    
+    /**
+     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
+     */
+    func canonicalRewayatRegistry()  -> [FfiCanonicalRewayahEntry]
+    
+    /**
+     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
+     */
+    func getSystemPlaylist(playlistId: String)  -> FfiSystemPlaylistLocalizedMeta?
+    
+    /**
+     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
+     */
+    func listRecitersSortedByName(arabic: Bool) throws  -> [FfiCatalogReciter]
+    
+    /**
+     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
+     */
+    func listSystemPlaylistsLocalized()  -> [FfiSystemPlaylistLocalizedMeta]
+    
+    /**
+     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
+     */
+    func qiraatPersonLabel(name: String, arabic: Bool)  -> String
+    
+    /**
+     * Dynamically derives sorted students present in the loaded catalog for `teacher`
+     * (`BrowseReciters.tsx:106-125`).
+     */
+    func qiraatStudentsForTeacher(teacher: String) throws  -> [String]
+    
+    /**
+     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
+     */
+    func qiraatTeachers()  -> [FfiQiraatTeacherInfo]
+    
+    /**
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     */
+    func reciterDisplayName(reciterId: String, arabic: Bool) throws  -> String?
+    
+    /**
+     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
+     */
+    func remapMergedReciterJson(json: String)  -> String
+    
+    /**
+     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
+     */
+    func resolveReciterForSystemPlaylist(playlistId: String) throws  -> FfiResolvedPlaylistReciter?
+    
+    /**
+     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
+     * to its canonical registry entry (used by Home "Explore by Rewayah").
+     */
+    func resolveRewayatInput(rawOrSlug: String)  -> FfiCanonicalRewayahEntry?
+    
+    /**
+     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
+     */
+    func resolveRewayatTeacherStudent(rawName: String)  -> FfiResolvedRewayatTeacherStudent?
+    
+    /**
+     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
+     */
+    func sortReciterRewayatForProfile(reciterId: String) throws  -> [FfiCatalogRewayahStream]
+    
+    /**
+     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
+     */
+    func carBuildSurahArtworkUrl(baseOverride: String?, surahId: UInt16)  -> String?
+    
+    /**
+     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
+     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
+     * dark/default style (`M9-B2`).
+     */
+    func carBuildSurahArtworkUrlForStyle(baseOverride: String?, surahId: UInt16, isLight: Bool)  -> String?
+    
+    /**
+     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+     */
+    func carNextPlaybackRate(current: Double)  -> Double
+    
+    /**
+     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
+     */
+    func carResolveTabBar(siriEnabled: Bool, maxTabCount: UInt32)  -> FfiCarPlayTabBarPlan
+    
+    /**
+     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
+     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
+     */
+    func carValidateSnapshotCoverage(time: FfiLocalTimeContext) throws  -> FfiCarCoverageReport
+    
+    /**
+     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
+     */
+    func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Bool, shuffle: Bool, maxResults: UInt32, time: FfiLocalTimeContext) throws  -> [FfiCarVoiceMatch]
+    
+    /**
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
+     */
+    func buildDownloadsPlayAllQueue(documentsDir: String) throws  -> [FfiDownloadQueueItem]
+    
+    /**
+     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
+     */
+    func buildDownloadsShuffleQueue(reciterId: String?, documentsDir: String, seed: UInt64) throws  -> [FfiDownloadQueueItem]
+    
+    /**
+     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
+     */
+    func buildReciterDownloadsPlayAllQueue(reciterId: String, documentsDir: String) throws  -> [FfiDownloadQueueItem]
+    
+    /**
+     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
+     */
+    func buildReciterDownloadsQueueFromTrack(reciterId: String, surahNumber: UInt16, rewayatId: String, documentsDir: String) throws  -> [FfiDownloadQueueItem]
+    
+    /**
+     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
+     */
+    func carDownloadKey(reciterId: String, rewayatId: String, surahId: UInt16)  -> String
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
+     */
+    func clearCacheDirectorySafe(cachesDir: String) throws  -> UInt64
+    
+    /**
+     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
+     */
+    func computeCacheStorageBytes(cachesDir: String)  -> UInt64
+    
+    /**
+     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
+     */
+    func computeDownloadsStorageBytes(documentsDir: String) throws  -> UInt64
+    
+    /**
+     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
+     */
+    func computeStorageBarSegments(breakdown: FfiStorageUsageBreakdownInput)  -> FfiStorageBarSegments
+    
+    /**
+     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
+     */
+    func deleteAllDownloadsAndFiles(documentsDir: String) throws  -> FfiDownloadDeleteReport
+    
+    /**
+     * Deletes one downloaded surah's files on disk and removes its DB row.
+     */
+    func deleteDownloadedSurahAndFiles(reciterId: String, rewayatId: String, surahNumber: UInt16, documentsDir: String) throws  -> FfiDownloadDeleteReport
+    
+    /**
+     * Deletes all downloaded surah files and DB rows for `reciter_id`.
+     */
+    func deleteReciterDownloadsAndFiles(reciterId: String, documentsDir: String) throws  -> FfiDownloadDeleteReport
+    
+    /**
+     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
+     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
+     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
+     */
+    func downloadPlanOrphanSweepWithBundledAssets(docsDir: String, cachesDir: String?, bundledAssetsDir: String?) throws  -> OrphanSweepPlan
+    
+    /**
+     * Returns a reciter's downloaded surahs sorted ascending by surah number.
+     */
+    func downloadsForReciterSorted(reciterId: String) throws  -> [FfiDownloadedSurah]
+    
+    /**
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     */
+    func groupDownloadsForView() throws  -> [FfiDownloadsListRow]
+    
+    /**
+     * Lists all downloaded surah records from `UserDb`.
+     */
+    func listDownloadedSurahs() throws  -> [FfiDownloadedSurah]
+    
+    /**
+     * Removes one downloaded surah record from `UserDb` (metadata only).
+     */
+    func removeDownloadedSurah(reciterId: String, rewayatId: String, surahNumber: UInt16) throws  -> Bool
+    
+    /**
+     * Records or updates a downloaded surah entry in `UserDb`.
+     */
+    func upsertDownloadedSurah(download: FfiDownloadedSurah) throws 
+    
+    /**
      * Cancels a download, deletes its staged `.part` file, and releases its destination lock.
      */
     func downloadCancel(taskId: String) throws  -> DownloadStatus
@@ -1073,6 +1575,48 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * (`FFI_SPEC.md` §3.3 — `Documents/qcf-fonts/p{page}-v4.ttf`).
      */
     func qcfFontDownloadSpec(pageNumber: UInt16, fontsDir: String) throws  -> DownloadSpec
+    
+    /**
+     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
+     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
+     * Recent Activity, and Pinned items.
+     */
+    func buildRichHomeFeed(time: FfiLocalTimeContext, options: FfiHomeFeedOptions) throws  -> FfiHomeRichFeed
+    
+    /**
+     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
+     */
+    func computeIpadShelfLayout(paneWidth: Double)  -> FfiIpadShelfLayout
+    
+    /**
+     * Formats remaining listening time label for `RecentReciterCard`.
+     */
+    func formatRemainingTime(remainingSeconds: Double, effectiveDurationSeconds: Double)  -> String
+    
+    /**
+     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
+     */
+    func meshPaletteForKey(key: String)  -> FfiSurahMeshPalette
+    
+    /**
+     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
+     */
+    func meshPaletteForSurah(surahId: UInt16)  -> FfiSurahMeshPalette
+    
+    /**
+     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
+     */
+    func pickHeroTheme(sessionSeed: Int64)  -> FfiHeroColorTheme
+    
+    /**
+     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
+     */
+    func pickRandomRecitations(count: UInt32, seed: Int64) throws  -> [FfiRandomRecitationPick]
+    
+    /**
+     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
+     */
+    func resolveHomeCardOptions(input: FfiHomeCardOptionsInput)  -> FfiHomeCardOptionsPlan
     
     /**
      * Returns a live diagnostic snapshot of currently loaded databases and catalogs.
@@ -1375,9 +1919,24 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func searchCustomReciters(query: String, limit: UInt32?) throws  -> [FfiCustomReciter]
     
     /**
+     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
+     */
+    func auditBundledEnArParity() throws  -> [FfiLocaleParityReport]
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
     func currentLanguage()  -> LanguageCode
+    
+    /**
+     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
+     */
+    func formatDecimal(language: LanguageCode, value: Double, decimals: UInt32)  -> String
+    
+    /**
+     * Formats a playback duration in seconds using `language`'s localized digits.
+     */
+    func formatDurationLocalized(language: LanguageCode, seconds: UInt64)  -> String
     
     /**
      * Formats an integer with localized digits and grouping separators for the active language.
@@ -1385,14 +1944,51 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func formatNumber(value: Int64)  -> String
     
     /**
+     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
+     */
+    func isCurrentLanguageRtl()  -> Bool
+    
+    /**
+     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
+     */
+    func isLanguageRtl(language: LanguageCode)  -> Bool
+    
+    /**
+     * Returns `true` when selecting `next_preference` requires a process restart to apply
+     * (`i18n/language.ts::languageChangeRequiresRestart`).
+     */
+    func languageChangeRequiresRestart(currentLanguage: LanguageCode, sessionIsRtl: Bool, nextPreference: String, deviceLocaleTags: [String], shippedOnly: Bool)  -> Bool
+    
+    /**
      * Returns complete static configuration metadata for all 20 shipped languages.
      */
     func languageConfigs()  -> [FfiLanguageConfig]
     
     /**
+     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
+     */
+    func latinLetterSpacing(language: LanguageCode, value: Float)  -> Float
+    
+    /**
+     * Converts ASCII digits in `text` into the localized digit script for `language`.
+     */
+    func localizeDigits(language: LanguageCode, text: String)  -> String
+    
+    /**
+     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
+     * into an active [`LanguageCode`] and reading-aid defaults.
+     */
+    func resolveLanguagePreference(storedPreference: String?, deviceLocaleTags: [String], shippedOnly: Bool)  -> FfiResolvedLanguagePreference
+    
+    /**
      * Switches the active UI language, immediately evicting the previous non-English bundle.
      */
     func setLanguage(language: LanguageCode) 
+    
+    /**
+     * Returns the languages shipped on iOS (`[En, Ar]`).
+     */
+    func shippedIosLanguages()  -> [LanguageCode]
     
     /**
      * Returns all 20 shipped UI languages in display order.
@@ -1405,6 +2001,12 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func translate(key: String)  -> String
     
     /**
+     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
+     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
+     */
+    func translateLocalized(key: String, localizeDigits: Bool)  -> String
+    
+    /**
      * Translates a pluralized key using exact CLDR rules for the active language.
      */
     func translatePlural(key: String, count: Int64, params: [FfiTranslationParam])  -> String
@@ -1413,6 +2015,11 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * Translates `"ns:key.path"` and interpolates `{{var}}` placeholders.
      */
     func translateWith(key: String, params: [FfiTranslationParam])  -> String
+    
+    /**
+     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
+     */
+    func translateWithLocalized(key: String, params: [FfiTranslationParam], localizeDigits: Bool)  -> String
     
     /**
      * Classifies keys inside an Android `bayaan_widgets.xml` or iOS App Group `UserDefaults` JSON
@@ -2387,6 +2994,298 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func searchQuranText(text: String, limit: UInt32, offset: UInt32, cancel: FfiCancellationToken?) throws  -> [SearchHit]
     
     /**
+     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
+     */
+    func bundledIbnKathirMeta()  -> FfiBundledIbnKathirMeta
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
+     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
+     */
+    func clearCacheDirectoryResilient(cachesDir: String, bundledAssetsDir: String?)  -> FfiClearCacheReport
+    
+    /**
+     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
+     * (Arabic UI opens directly on Tafaseer).
+     */
+    func defaultTranslationsTabIsTafseer(lang: LanguageCode)  -> Bool
+    
+    /**
+     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
+     */
+    func directionForContentLanguage(language: String)  -> TextDirection
+    
+    /**
+     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
+     * (defaults to the active UI language when `None`).
+     */
+    func formatStorageBytes(bytes: UInt64, language: LanguageCode?)  -> FfiFormattedStorageBytes
+    
+    /**
+     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
+     */
+    func isTranslationDeletable(editionId: String)  -> Bool
+    
+    /**
+     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
+     * (RGB channel sum `< 120`).
+     */
+    func needsDarkChipSubtleBorder(backgroundArgb: UInt32)  -> Bool
+    
+    /**
+     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
+     */
+    func pairedReadingThemeId(id: String)  -> String?
+    
+    /**
+     * Lists top-level cache entries eligible for deletion while protecting all 6
+     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
+     */
+    func planClearCacheDirectoryWithExclusions(cachesDir: String, bundledAssetsDir: String?)  -> [String]
+    
+    /**
+     * Returns the canonical English label for reading theme `id`.
+     */
+    func readingThemeEnglishLabel(id: String)  -> String?
+    
+    /**
+     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
+     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
+     * text when Mushaf SQLite is not mounted.
+     */
+    func readingThemePreviewContent(rewayah: RewayahId)  -> FfiReadingThemePreviewContent
+    
+    /**
+     * Resolves the active Tafseer fallback after deleting `deleted_id`.
+     */
+    func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String, remainingDownloadedIds: [String])  -> String?
+    
+    /**
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     */
+    func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String)  -> String
+    
+    /**
+     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
+     */
+    func settingsAboutMetadata()  -> FfiAboutSettingsMetadata
+    
+    /**
+     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
+     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
+     */
+    func settingsAnalyticsLifecycleOnMount(initialState: FfiAppLifecycleState)  -> FfiAnalyticsLifecycleStep
+    
+    /**
+     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
+     */
+    func settingsAnalyticsLifecycleTransition(wasBackgrounded: Bool, nextState: FfiAppLifecycleState)  -> FfiAnalyticsLifecycleStep
+    
+    /**
+     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
+     */
+    func settingsCanOpenAppStoreForReview(platform: FfiTargetPlatform, appStoreId: String?)  -> Bool
+    
+    /**
+     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
+     */
+    func settingsChangelogDisplaySections()  -> [FfiChangelogSectionDisplaySpec]
+    
+    /**
+     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
+     */
+    func settingsChangelogReleases() throws  -> [FfiChangelogRelease]
+    
+    /**
+     * Returns all 6 canonical Credits sections (26 total items).
+     */
+    func settingsCreditsSections()  -> [FfiCreditSectionSpec]
+    
+    /**
+     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
+     */
+    func settingsEvaluateAnalyticsPolicy(buildAnalyticsEnabled: Bool, hasHydrated: Bool, userAnalyticsEnabled: Bool, posthogAttached: Bool)  -> FfiAnalyticsPolicyStatus
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
+     */
+    func settingsEvaluateWhatsNewForCurrentUser(currentVersion: String) throws  -> FfiWhatsNewLaunchDecision
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
+     */
+    func settingsEvaluateWhatsNewLaunch(lastSeenVersion: String?, currentVersion: String)  -> FfiWhatsNewLaunchDecision
+    
+    /**
+     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
+     * `github`, `terms`, `privacy`).
+     */
+    func settingsExternalLinks()  -> [FfiExternalLinkSpec]
+    
+    /**
+     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
+     */
+    func settingsIsSplitViewActive(isTablet: Bool, widthPt: UInt32)  -> Bool
+    
+    /**
+     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
+     */
+    func settingsLatestChangelogRelease() throws  -> FfiChangelogRelease
+    
+    /**
+     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
+     */
+    func settingsMissedChangelogReleases(lastSeenVersion: String?, currentVersion: String) throws  -> [FfiChangelogRelease]
+    
+    /**
+     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
+     */
+    func settingsPlanSplitNav(target: String, current: String)  -> FfiSettingsSplitNavAction
+    
+    /**
+     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
+     */
+    func settingsResolveExternalLinkUrls(kind: FfiExternalLinkKind, platform: FfiTargetPlatform)  -> FfiResolvedExternalLinkUrls
+    
+    /**
+     * Resolves which Settings sidebar row should highlight for `current`.
+     */
+    func settingsSelectedRoute(current: String)  -> String
+    
+    /**
+     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
+     */
+    func settingsSentryReleaseTag(appId: String, semanticVersion: String, buildNumber: String)  -> String
+    
+    /**
+     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
+     */
+    func settingsTelemetryConfig()  -> FfiTelemetryConfig
+    
+    /**
+     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
+     */
+    func settingsWhatsNewAllPages()  -> [FfiWhatsNewPageSpec]
+    
+    /**
+     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
+     */
+    func settingsWhatsNewFilterPages(lastSeenVersion: String?)  -> [FfiWhatsNewPageSpec]
+    
+    /**
+     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
+     */
+    func storageCategories()  -> [FfiStorageCategorySpec]
+    
+    /**
+     * Returns the 4 player cache storage keys cleared alongside cache deletion.
+     */
+    func storageClearPlayerCacheKeys()  -> [String]
+    
+    /**
+     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
+     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
+     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
+     */
+    func storageUsageSummaryForDevice(paths: FfiStoragePaths, deviceTotalBytes: UInt64, deviceFreeBytes: UInt64)  -> FfiStorageUsageSummary
+    
+    /**
+     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
+     */
+    func switchReadingThemeMode(currentId: String, targetMode: ReadingThemeMode)  -> ReadingThemeDef
+    
+    /**
+     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
+     */
+    func tafseerStaticLanguages()  -> [String]
+    
+    /**
+     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
+     * remaining codes sorted alphabetically by their localized display name in the active UI
+     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
+     */
+    func translationLanguageCodesForPicker(codes: [String]?)  -> [String]
+    
+    /**
+     * Returns language codes sorted for the Translations language picker in an explicit
+     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
+     */
+    func translationLanguageCodesForPickerInLanguage(codes: [String]?, language: LanguageCode)  -> [String]
+    
+    /**
+     * Resolves the localized display name (`home:languages.{code}`) for a translation language
+     * code in `language` (defaults to active UI language when `None`), falling back to a
+     * capitalized code (`TranslationsContent.tsx:170-175`).
+     */
+    func translationLanguageDisplayName(code: String, language: LanguageCode?)  -> String
+    
+    /**
+     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
+     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
+     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
+     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
+     */
+    func planStudioShareCardForRewayah(rewayah: RewayahId, request: FfiStudioShareCardRequest)  -> FfiStudioShareCardPlan
+    
+    /**
+     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
+     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
+     */
+    func studioFontFilenameForRewayah(rewayah: RewayahId, script: MushafScript?)  -> String
+    
+    /**
+     * Builds the canonical `bayaan://...` deep-link URL for `route`.
+     */
+    func buildDeepLinkUrl(route: FfiDeepLinkRoute)  -> String
+    
+    /**
+     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
+     */
+    func buildUniversalLinkUrl(route: FfiDeepLinkRoute)  -> String?
+    
+    /**
+     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
+     * using cold-launch semantics (`is_initial = true`).
+     */
+    func parseDeepLink(rawUrl: String) throws  -> FfiParsedDeepLink
+    
+    /**
+     * Parses a deep link or universal link with explicit cold/warm launch context
+     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
+     */
+    func parseDeepLinkWithContext(rawUrl: String, isInitial: Bool) throws  -> FfiParsedDeepLink
+    
+    /**
+     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
+     */
+    func rewriteWarmNativeIntent(path: String, isInitial: Bool)  -> String
+    
+    /**
+     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
+     */
+    func shellClassifySheetId(wireId: String)  -> FfiSheetClassification
+    
+    /**
+     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
+     */
+    func shellHifzTabEnabled()  -> Bool
+    
+    /**
+     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
+     */
+    func shellIsForbiddenRoute(path: String)  -> Bool
+    
+    /**
+     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
+     */
+    func shellPrimaryTabs()  -> [FfiPrimaryTabSpec]
+    
+    /**
+     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
+     */
+    func shellRegisteredSheets()  -> [FfiRegisteredSheetSpec]
+    
+    /**
      * Builds the deterministic Widget snapshot from `UserDb` + `UnifiedAudioState` + catalogs
      * covering all 14 iOS widgets, 12 Android Glance widgets, 5 config activities, 2 ControlWidgets,
      * and 2 Live Activities (`IR-AND-003`).
@@ -2594,6 +3493,49 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * strictly skipping stop marks (`origin/develop` `services/wbw/wordAudio.ts:6-31`).
      */
     func wordAudioUrl(surah: UInt16, ayah: UInt16, wordPosition: UInt16) throws  -> String
+    
+    /**
+     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
+     */
+    func allJuzSections()  -> [FfiJuzHeaderSection]
+    
+    /**
+     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
+     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+    func buildSurahListItems(mode: FfiSurahSortMode, surahIdsOverride: [UInt16]?, isListView: Bool, numColumns: UInt32, juzHeaders: Bool)  -> FfiBuiltSurahList
+    
+    /**
+     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
+     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
+     */
+    func buildSurahListItemsPreservingOrder(surahIds: [UInt16], isListView: Bool, numColumns: UInt32, juzHeaders: Bool)  -> FfiBuiltSurahList
+    
+    /**
+     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
+     */
+    func juzDisplayName(juz: UInt8, arabic: Bool)  -> String
+    
+    /**
+     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
+     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
+     */
+    func lastReadSurahForPage(page: UInt16, savedSurahId: UInt16?)  -> UInt16
+    
+    /**
+     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+    func sortSurahIds(surahIds: [UInt16], mode: FfiSurahSortMode)  -> [UInt16]
+    
+    /**
+     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
+     */
+    func surahJuzSections(mode: FfiSurahSortMode)  -> [FfiJuzHeaderSection]
+    
+    /**
+     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
+     */
+    func surahOfTheDay(time: FfiLocalTimeContext) throws  -> UInt16
     
     /**
      * Configures an explicit writable local `timestamps_v5.db` cache path (for iOS/Android
@@ -2842,6 +3784,172 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func tafseerChapterNextPage(pageJson: String) throws  -> UInt32?
     
     /**
+     * Returns `true` when `query` is eligible for Quran text/root search.
+     */
+    func isQuranQuery(query: String)  -> Bool
+    
+    /**
+     * Returns `true` when `query` may be interpreted as an Arabic root query.
+     */
+    func mayBeRootQuery(query: String)  -> Bool
+    
+    /**
+     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
+     * fallback + featured tie-break + cancellation).
+     */
+    func rankReciters(query: String, limit: UInt32?, cancel: FfiCancellationToken?) throws  -> [FfiCatalogSearchHitReciter]
+    
+    /**
+     * Clears all typed recent search items.
+     */
+    func recentSearchItemsClear() throws  -> UInt32
+    
+    /**
+     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
+     */
+    func recentSearchItemsList() throws  -> [FfiRecentSearchItem]
+    
+    /**
+     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
+     */
+    func recentSearchItemsPush(item: FfiRecentSearchItem) throws  -> [FfiRecentSearchItem]
+    
+    /**
+     * Removes one typed recent search item by `(kind, target_id)`.
+     */
+    func recentSearchItemsRemove(kind: FfiRecentSearchItemKind, targetId: String) throws  -> Bool
+    
+    /**
+     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
+     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
+     */
+    func rootQueryString(root: String, keyword: String?)  -> String
+    
+    /**
+     * Lists structured search history rows for `scope` newest-first.
+     */
+    func searchHistoryEntries(scope: String) throws  -> [FfiSearchHistoryEntry]
+    
+    /**
+     * Removes one query from `scope`'s search history (case-insensitive).
+     */
+    func searchHistoryRemove(scope: String, query: String) throws  -> Bool
+    
+    /**
+     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
+     * with cooperative cancellation.
+     */
+    func searchQuranOutcome(query: String, cancel: FfiCancellationToken?) throws  -> FfiQuranSearchOutcome
+    
+    /**
+     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
+     */
+    func searchQuranPrefix(prefix: String, limit: UInt32, cancel: FfiCancellationToken?) throws  -> [SearchHit]
+    
+    /**
+     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
+     */
+    func searchSurahs(query: String, limit: UInt32?, cancel: FfiCancellationToken?) throws  -> [FfiCatalogSearchHitSurah]
+    
+    /**
+     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
+     * text/root outcome) in one cooperatively cancellable Rust pass.
+     */
+    func searchUniversal(query: String, cancel: FfiCancellationToken?) throws  -> FfiUniversalSearchResult
+    
+    /**
+     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
+     */
+    func searchUniversalCatalog(query: String, cancel: FfiCancellationToken?) throws  -> [FfiUnifiedCatalogHit]
+    
+    /**
+     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
+     * `query` was typed on an English QWERTY keyboard instead of Arabic.
+     */
+    func swappedQuranQuery(query: String, catalogHitCount: UInt32)  -> String?
+    
+    /**
+     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
+     */
+    func computeUploadsStorageBytes(documentsDir: String) throws  -> UInt64
+    
+    /**
+     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
+     */
+    func deleteAllUserUploadsCascade() throws  -> FfiUploadDeletionCascadeReport
+    
+    /**
+     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
+     */
+    func deleteUserUploadsCascade(uploadIds: [String]) throws  -> FfiUploadDeletionCascadeReport
+    
+    /**
+     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
+     */
+    func detectOrphanUploadFiles(documentsDir: String) throws  -> FfiUploadOrphanReport
+    
+    /**
+     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
+     */
+    func listOtherUserUploads() throws  -> [FfiUserUpload]
+    
+    /**
+     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
+     */
+    func listPendingShareExtensionHandoffs() throws  -> [FfiShareExtensionHandoffRecord]
+    
+    /**
+     * Lists user uploads attributed to `custom_reciter_id`.
+     */
+    func listUserUploadsByCustomReciter(customReciterId: String) throws  -> [FfiUserUpload]
+    
+    /**
+     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
+     */
+    func listUserUploadsByType(uploadType: FfiUserUploadType) throws  -> [FfiUserUpload]
+    
+    /**
+     * Marks a ShareExtension handoff record as processed.
+     */
+    func markShareExtensionHandoffProcessed(id: String, processedAtMs: Int64) throws  -> Bool
+    
+    /**
+     * Records `now_ms` as the timestamp of the latest upload orphan check.
+     */
+    func markUploadOrphanCheckRan(nowMs: Int64) throws 
+    
+    /**
+     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
+     */
+    func organizeUserUpload(uploadId: String, update: FfiUserUploadOrganizeUpdate, nowMs: Int64) throws  -> FfiUserUpload?
+    
+    /**
+     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
+     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
+     */
+    func parseShareExtensionHandoff(handoffUrl: String?, payloadJson: String) throws  -> FfiShareExtensionHandoff
+    
+    /**
+     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
+     */
+    func recordShareExtensionHandoff(id: String, handoff: FfiShareExtensionHandoff, receivedAtMs: Int64) throws  -> Bool
+    
+    /**
+     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
+     */
+    func shareExtensionPostImportAction(importedUploadIds: [String])  -> FfiShareExtensionPostImportAction
+    
+    /**
+     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
+     */
+    func shouldRunUploadOrphanCheck(nowMs: Int64) throws  -> Bool
+    
+    /**
+     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
+     */
+    func uploadRequiresLargeFileWarning(fileSizeBytes: UInt64)  -> Bool
+    
+    /**
      * Returns the opt-out analytics consent flag (`true` by default).
      */
     func analyticsGetConsent() throws  -> Bool
@@ -2948,879 +4056,10 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func whatsNewShouldShow(currentVersion: String) throws  -> Bool
     
     /**
-     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
-     */
-    func addFlatBookmark(bookmark: FfiFlatBookmark) throws  -> Bool
-    
-    /**
-     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
-     */
-    func addMultiVerseNote(note: FfiMultiVerseNote) throws 
-    
-    /**
-     * Atomically adds a track to a playlist with duplicate prevention on
-     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
-     */
-    func addPlaylistTrackDedup(track: FfiPlaylistTrack, nowMs: Int64) throws  -> Bool
-    
-    /**
-     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
-     */
-    func adhkarAllIllustrations()  -> [FfiAdhkarIllustrationSet]
-    
-    /**
-     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
-     */
-    func adhkarBentoInterleaved(section: FfiSuperCategorySection) throws  -> [FfiAdhkarSuperCategory]
-    
-    /**
-     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
-     */
-    func adhkarBuildPlayAllQueueForSaved() throws  -> FfiAdhkarPlayAllQueue
-    
-    /**
-     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
-     */
-    func adhkarBuildPlayAllQueueForSuperCategory(superId: String) throws  -> FfiAdhkarPlayAllQueue
-    
-    /**
-     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
-     */
-    func adhkarBuildPlayAllQueueForTimeWindow(time: FfiLocalTimeContext) throws  -> FfiAdhkarPlayAllQueue
-    
-    /**
-     * Returns the combined screen reader label for an Adhkar list card
-     * (`utils/adhkarText.ts::adhkarCardLabel`).
-     */
-    func adhkarCardLabel(arabic: String, translation: String?)  -> String
-    
-    /**
-     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
-     */
-    func adhkarCopyText(arabic: String)  -> String
-    
-    /**
-     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
-     * (`services/adhkar/dhikrCountKey.ts`).
-     */
-    func adhkarCountKey(dhikrId: String, superCategoryId: String?) throws  -> String
-    
-    /**
-     * Returns dark & light bundled illustration keys/paths for `super_id`.
-     */
-    func adhkarIllustrationForSuperCategory(superId: String)  -> FfiAdhkarIllustrationSet?
-    
-    /**
-     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
-     * boundary for morning/evening lists, or 24 hours for all other lists).
-     */
-    func adhkarIsSessionExpired(listId: String, lastActiveAtMs: Int64, tzOffsetSeconds: Int32, nowMs: Int64)  -> Bool
-    
-    /**
-     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
-     */
-    func adhkarIsVerifiedV9() throws  -> Bool
-    
-    /**
-     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
-     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
-     */
-    func adhkarJoinQuranSpanText(span: FfiAdhkarQuranSpan) throws  -> String
-    
-    /**
-     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
-     */
-    func adhkarNextWindowBoundaryMs(time: FfiLocalTimeContext) throws  -> Int64
-    
-    /**
-     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
-     */
-    func adhkarParseArabicSegments(arabic: String, quranRanges: [FfiAdhkarTextRange])  -> [FfiAdhkarArabicSegment]
-    
-    /**
-     * Returns the featured period specification for `period` (`Morning` / `Evening`).
-     */
-    func adhkarPeriodSpec(period: AdhkarTimeWindow)  -> FfiAdhkarPeriodSpec
-    
-    /**
-     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
-     */
-    func adhkarPlayAllButtonState(session: FfiAdhkarPlaybackSession?, listId: String)  -> FfiPlayAllButtonState
-    
-    /**
-     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
-     */
-    func adhkarPreviewText(arabic: String)  -> String
-    
-    /**
-     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
-     */
-    func adhkarQuranPassagesForDhikr(dhikrId: String) throws  -> FfiAdhkarQuranPassages?
-    
-    /**
-     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
-     */
-    func adhkarReduceSession(state: FfiAdhkarPlaybackSession?, event: FfiAdhkarSessionEvent, nowMs: Int64)  -> FfiAdhkarPlaybackSession?
-    
-    /**
-     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
-     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
-     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
-     */
-    func adhkarResolvedQuranPassages(dhikrId: String) throws  -> FfiResolvedAdhkarQuranPassages?
-    
-    /**
-     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
-     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
-     */
-    func adhkarRestoreSession(session: FfiAdhkarPlaybackSession, tzOffsetSeconds: Int32, nowMs: Int64) throws  -> FfiAdhkarPlaybackSession?
-    
-    /**
-     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
-     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
-     */
-    func adhkarSegmentTranslation(translation: String)  -> [FfiAdhkarTranslationSegment]
-    
-    /**
-     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
-     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
-     */
-    func adhkarShortenCategoryTitle(title: String)  -> String
-    
-    /**
-     * Returns cleaned English translation text for copy and share
-     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
-     */
-    func adhkarTranslationCopyText(translation: String)  -> String
-    
-    /**
-     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
-     */
-    func adhkarWidgetPeriod(time: FfiLocalTimeContext) throws  -> AdhkarTimeWindow
-    
-    /**
-     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
-     */
-    func allJuzSections()  -> [FfiJuzHeaderSection]
-    
-    /**
-     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
-     */
-    func annotatedHighlightsForSurah(surah: UInt16) throws  -> [FfiAnnotatedHighlight]
-    
-    /**
-     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
-     */
-    func annotationsForSurah(surah: UInt16) throws  -> FfiSurahAnnotationsBundle
-    
-    /**
-     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
-     */
-    func applyAnnotationChanges(changes: FfiAnnotationBatchChanges, nowMs: Int64) throws 
-    
-    /**
-     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
-     */
-    func auditAdhkarBundledAudio() throws  -> FfiAdhkarAudioAudit
-    
-    /**
-     * Derives deduplicated rewayah filter chips present in the loaded catalog
-     * (`FilterModal.tsx:69-100`).
-     */
-    func availableRewayatChips() throws  -> [FfiAvailableRewayatChip]
-    
-    /**
-     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
-     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
-     */
-    func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: FfiCancellationToken?) throws  -> [FfiCatalogReciter]
-    
-    /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
-     * order they were downloaded.
-     */
-    func buildDownloadsPlayAllQueue(documentsDir: String) throws  -> [FfiDownloadQueueItem]
-    
-    /**
-     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
-     */
-    func buildDownloadsShuffleQueue(reciterId: String?, documentsDir: String, seed: UInt64) throws  -> [FfiDownloadQueueItem]
-    
-    /**
-     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
-     */
-    func buildReciterDownloadsPlayAllQueue(reciterId: String, documentsDir: String) throws  -> [FfiDownloadQueueItem]
-    
-    /**
-     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
-     */
-    func buildReciterDownloadsQueueFromTrack(reciterId: String, surahNumber: UInt16, rewayatId: String, documentsDir: String) throws  -> [FfiDownloadQueueItem]
-    
-    /**
-     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
-     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
-     * Recent Activity, and Pinned items.
-     */
-    func buildRichHomeFeed(time: FfiLocalTimeContext, options: FfiHomeFeedOptions) throws  -> FfiHomeRichFeed
-    
-    /**
-     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
-     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-    func buildSurahListItems(mode: FfiSurahSortMode, surahIdsOverride: [UInt16]?, isListView: Bool, numColumns: UInt32, juzHeaders: Bool)  -> FfiBuiltSurahList
-    
-    /**
-     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
-     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
-     */
-    func buildSurahListItemsPreservingOrder(surahIds: [UInt16], isListView: Bool, numColumns: UInt32, juzHeaders: Bool)  -> FfiBuiltSurahList
-    
-    /**
-     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
-     */
-    func canonicalRewayatRegistry()  -> [FfiCanonicalRewayahEntry]
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
-     */
-    func clearCacheDirectorySafe(cachesDir: String) throws  -> UInt64
-    
-    /**
-     * Removes all Loved surahs (`lovedScreen.unloveAll`).
-     */
-    func clearFavoriteSurahs() throws  -> UInt32
-    
-    /**
-     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
-     */
-    func collectionCounts() throws  -> FfiCollectionCounts
-    
-    /**
-     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
-     */
-    func computeCacheStorageBytes(cachesDir: String)  -> UInt64
-    
-    /**
-     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
-     */
-    func computeDownloadsStorageBytes(documentsDir: String) throws  -> UInt64
-    
-    /**
-     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
-     */
-    func computeIpadShelfLayout(paneWidth: Double)  -> FfiIpadShelfLayout
-    
-    /**
-     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
-     */
-    func computeStorageBarSegments(breakdown: FfiStorageUsageBreakdownInput)  -> FfiStorageBarSegments
-    
-    /**
-     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
-     */
-    func computeUploadsStorageBytes(documentsDir: String) throws  -> UInt64
-    
-    /**
-     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
-     */
-    func deleteAllDownloadsAndFiles(documentsDir: String) throws  -> FfiDownloadDeleteReport
-    
-    /**
-     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
-     */
-    func deleteAllUserUploadsCascade() throws  -> FfiUploadDeletionCascadeReport
-    
-    /**
-     * Deletes one downloaded surah's files on disk and removes its DB row.
-     */
-    func deleteDownloadedSurahAndFiles(reciterId: String, rewayatId: String, surahNumber: UInt16, documentsDir: String) throws  -> FfiDownloadDeleteReport
-    
-    /**
-     * Deletes all downloaded surah files and DB rows for `reciter_id`.
-     */
-    func deleteReciterDownloadsAndFiles(reciterId: String, documentsDir: String) throws  -> FfiDownloadDeleteReport
-    
-    /**
-     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
-     */
-    func deleteUserUploadsCascade(uploadIds: [String]) throws  -> FfiUploadDeletionCascadeReport
-    
-    /**
-     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
-     */
-    func detectOrphanUploadFiles(documentsDir: String) throws  -> FfiUploadOrphanReport
-    
-    /**
-     * Returns a reciter's downloaded surahs sorted ascending by surah number.
-     */
-    func downloadsForReciterSorted(reciterId: String) throws  -> [FfiDownloadedSurah]
-    
-    /**
-     * Lists all flat bookmarks inside `surah` (`1..=114`).
-     */
-    func flatBookmarksForSurah(surah: UInt16) throws  -> [FfiFlatBookmark]
-    
-    /**
-     * Formats remaining listening time label for `RecentReciterCard`.
-     */
-    func formatRemainingTime(remainingSeconds: Double, effectiveDurationSeconds: Double)  -> String
-    
-    /**
-     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
-     */
-    func getAdhkarByIds(ids: [String]) throws  -> [FfiDhikrEntry]
-    
-    /**
-     * Fetches one multi-verse note by `id`.
-     */
-    func getMultiVerseNote(id: String) throws  -> FfiMultiVerseNote?
-    
-    /**
-     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
-     */
-    func getSystemPlaylist(playlistId: String)  -> FfiSystemPlaylistLocalizedMeta?
-    
-    /**
-     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
-     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
-     */
-    func groupDownloadsForView() throws  -> [FfiDownloadsListRow]
-    
-    /**
-     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
-     */
-    func isFlatBookmarked(anchor: String) throws  -> Bool
-    
-    /**
-     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
-     */
-    func isLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?) throws  -> Bool
-    
-    /**
-     * Returns `true` when `query` is eligible for Quran text/root search.
-     */
-    func isQuranQuery(query: String)  -> Bool
-    
-    /**
-     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
-     */
-    func juzDisplayName(juz: UInt8, arabic: Bool)  -> String
-    
-    /**
-     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
-     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
-     */
-    func lastReadSurahForPage(page: UInt16, savedSurahId: UInt16?)  -> UInt16
-    
-    /**
-     * Lists all 5-color annotated highlights.
-     */
-    func listAnnotatedHighlights() throws  -> [FfiAnnotatedHighlight]
-    
-    /**
-     * Lists all downloaded surah records from `UserDb`.
-     */
-    func listDownloadedSurahs() throws  -> [FfiDownloadedSurah]
-    
-    /**
-     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
-     */
-    func listFlatBookmarks() throws  -> [FfiFlatBookmark]
-    
-    /**
-     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
-     */
-    func listMultiVerseNotes() throws  -> [FfiMultiVerseNote]
-    
-    /**
-     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
-     */
-    func listOtherUserUploads() throws  -> [FfiUserUpload]
-    
-    /**
-     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
-     */
-    func listPendingShareExtensionHandoffs() throws  -> [FfiShareExtensionHandoffRecord]
-    
-    /**
-     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
-     */
-    func listRecitersSortedByName(arabic: Bool) throws  -> [FfiCatalogReciter]
-    
-    /**
-     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
-     */
-    func listSystemPlaylistsLocalized()  -> [FfiSystemPlaylistLocalizedMeta]
-    
-    /**
-     * Lists user uploads attributed to `custom_reciter_id`.
-     */
-    func listUserUploadsByCustomReciter(customReciterId: String) throws  -> [FfiUserUpload]
-    
-    /**
-     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
-     */
-    func listUserUploadsByType(uploadType: FfiUserUploadType) throws  -> [FfiUserUpload]
-    
-    /**
-     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
-     */
-    func loadAdhkarJsonVerifiedV9(json: String) throws  -> UInt32
-    
-    /**
-     * Marks a ShareExtension handoff record as processed.
-     */
-    func markShareExtensionHandoffProcessed(id: String, processedAtMs: Int64) throws  -> Bool
-    
-    /**
-     * Records `now_ms` as the timestamp of the latest upload orphan check.
-     */
-    func markUploadOrphanCheckRan(nowMs: Int64) throws 
-    
-    /**
-     * Returns `true` when `query` may be interpreted as an Arabic root query.
-     */
-    func mayBeRootQuery(query: String)  -> Bool
-    
-    /**
-     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
-     */
-    func meshPaletteForKey(key: String)  -> FfiSurahMeshPalette
-    
-    /**
-     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
-     */
-    func meshPaletteForSurah(surahId: UInt16)  -> FfiSurahMeshPalette
-    
-    /**
-     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
-     */
-    func multiVerseNotesCountForVerse(anchor: String) throws  -> UInt32
-    
-    /**
-     * Lists all multi-verse notes inside `surah` (`1..=114`).
-     */
-    func multiVerseNotesForSurah(surah: UInt16) throws  -> [FfiMultiVerseNote]
-    
-    /**
-     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
-     */
-    func multiVerseNotesForVerse(anchor: String) throws  -> [FfiMultiVerseNote]
-    
-    /**
-     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
-     */
-    func organizeUserUpload(uploadId: String, update: FfiUserUploadOrganizeUpdate, nowMs: Int64) throws  -> FfiUserUpload?
-    
-    /**
-     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
-     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
-     */
-    func parseShareExtensionHandoff(handoffUrl: String?, payloadJson: String) throws  -> FfiShareExtensionHandoff
-    
-    /**
-     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
-     */
-    func pickHeroTheme(sessionSeed: Int64)  -> FfiHeroColorTheme
-    
-    /**
-     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
-     */
-    func pickNextPlaylistColor(existingColors: [String])  -> String
-    
-    /**
-     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
-     */
-    func pickRandomRecitations(count: UInt32, seed: Int64) throws  -> [FfiRandomRecitationPick]
-    
-    /**
-     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
-     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
-     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
-     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
-     */
-    func planStudioShareCardForRewayah(rewayah: RewayahId, request: FfiStudioShareCardRequest)  -> FfiStudioShareCardPlan
-    
-    /**
-     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
-     */
-    func qiraatPersonLabel(name: String, arabic: Bool)  -> String
-    
-    /**
-     * Dynamically derives sorted students present in the loaded catalog for `teacher`
-     * (`BrowseReciters.tsx:106-125`).
-     */
-    func qiraatStudentsForTeacher(teacher: String) throws  -> [String]
-    
-    /**
-     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
-     */
-    func qiraatTeachers()  -> [FfiQiraatTeacherInfo]
-    
-    /**
-     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
-     * fallback + featured tie-break + cancellation).
-     */
-    func rankReciters(query: String, limit: UInt32?, cancel: FfiCancellationToken?) throws  -> [FfiCatalogSearchHitReciter]
-    
-    /**
-     * Clears all typed recent search items.
-     */
-    func recentSearchItemsClear() throws  -> UInt32
-    
-    /**
-     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
-     */
-    func recentSearchItemsList() throws  -> [FfiRecentSearchItem]
-    
-    /**
-     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
-     */
-    func recentSearchItemsPush(item: FfiRecentSearchItem) throws  -> [FfiRecentSearchItem]
-    
-    /**
-     * Removes one typed recent search item by `(kind, target_id)`.
-     */
-    func recentSearchItemsRemove(kind: FfiRecentSearchItemKind, targetId: String) throws  -> Bool
-    
-    /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
-     */
-    func reciterDisplayName(reciterId: String, arabic: Bool) throws  -> String?
-    
-    /**
-     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
-     */
-    func recordShareExtensionHandoff(id: String, handoff: FfiShareExtensionHandoff, receivedAtMs: Int64) throws  -> Bool
-    
-    /**
-     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
-     */
-    func remapMergedReciterJson(json: String)  -> String
-    
-    /**
-     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
-     */
-    func remapReciterId(oldId: String, newId: String) throws  -> FfiReciterRemapReport
-    
-    /**
-     * Removes one downloaded surah record from `UserDb` (metadata only).
-     */
-    func removeDownloadedSurah(reciterId: String, rewayatId: String, surahNumber: UInt16) throws  -> Bool
-    
-    /**
-     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
-     */
-    func removeFlatBookmark(anchor: String) throws  -> Bool
-    
-    /**
-     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    func removeHighlightByAnchor(anchor: String) throws  -> Bool
-    
-    /**
-     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
-     */
-    func resolveAdhkarAudioDetailed(superId: String?, dhikrId: String) throws  -> FfiResolvedAdhkarAudio?
-    
-    /**
-     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
-     */
-    func resolveHomeCardOptions(input: FfiHomeCardOptionsInput)  -> FfiHomeCardOptionsPlan
-    
-    /**
-     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
-     */
-    func resolveReciterForSystemPlaylist(playlistId: String) throws  -> FfiResolvedPlaylistReciter?
-    
-    /**
-     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
-     * to its canonical registry entry (used by Home "Explore by Rewayah").
-     */
-    func resolveRewayatInput(rawOrSlug: String)  -> FfiCanonicalRewayahEntry?
-    
-    /**
-     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
-     */
-    func resolveRewayatTeacherStudent(rawName: String)  -> FfiResolvedRewayatTeacherStudent?
-    
-    /**
-     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
-     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
-     */
-    func rootQueryString(root: String, keyword: String?)  -> String
-    
-    /**
-     * Lists structured search history rows for `scope` newest-first.
-     */
-    func searchHistoryEntries(scope: String) throws  -> [FfiSearchHistoryEntry]
-    
-    /**
-     * Removes one query from `scope`'s search history (case-insensitive).
-     */
-    func searchHistoryRemove(scope: String, query: String) throws  -> Bool
-    
-    /**
-     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
-     * with cooperative cancellation.
-     */
-    func searchQuranOutcome(query: String, cancel: FfiCancellationToken?) throws  -> FfiQuranSearchOutcome
-    
-    /**
-     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
-     */
-    func searchQuranPrefix(prefix: String, limit: UInt32, cancel: FfiCancellationToken?) throws  -> [SearchHit]
-    
-    /**
-     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
-     */
-    func searchSurahs(query: String, limit: UInt32?, cancel: FfiCancellationToken?) throws  -> [FfiCatalogSearchHitSurah]
-    
-    /**
-     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
-     * text/root outcome) in one cooperatively cancellable Rust pass.
-     */
-    func searchUniversal(query: String, cancel: FfiCancellationToken?) throws  -> FfiUniversalSearchResult
-    
-    /**
-     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
-     */
-    func searchUniversalCatalog(query: String, cancel: FfiCancellationToken?) throws  -> [FfiUnifiedCatalogHit]
-    
-    /**
-     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
-     */
-    func setFavoriteRecitersBatch(reciterIds: [String], nowMs: Int64) throws 
-    
-    /**
-     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
-     */
-    func shareExtensionPostImportAction(importedUploadIds: [String])  -> FfiShareExtensionPostImportAction
-    
-    /**
-     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
-     */
-    func shouldRunUploadOrphanCheck(nowMs: Int64) throws  -> Bool
-    
-    /**
-     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
-     */
-    func sortReciterRewayatForProfile(reciterId: String) throws  -> [FfiCatalogRewayahStream]
-    
-    /**
-     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-    func sortSurahIds(surahIds: [UInt16], mode: FfiSurahSortMode)  -> [UInt16]
-    
-    /**
-     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
-     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
-     */
-    func studioFontFilenameForRewayah(rewayah: RewayahId, script: MushafScript?)  -> String
-    
-    /**
-     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
-     */
-    func surahJuzSections(mode: FfiSurahSortMode)  -> [FfiJuzHeaderSection]
-    
-    /**
-     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
-     */
-    func surahOfTheDay(time: FfiLocalTimeContext) throws  -> UInt16
-    
-    /**
-     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
-     * `query` was typed on an English QWERTY keyboard instead of Arabic.
-     */
-    func swappedQuranQuery(query: String, catalogHitCount: UInt32)  -> String?
-    
-    /**
-     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
-     */
-    func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?, nowMs: Int64) throws  -> Bool
-    
-    /**
-     * Updates a note's text content and `updated_at_ms`.
-     */
-    func updateNoteContent(id: String, content: String, updatedAtMs: Int64) throws  -> Bool
-    
-    /**
-     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
-     */
-    func uploadRequiresLargeFileWarning(fileSizeBytes: UInt64)  -> Bool
-    
-    /**
-     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    func upsertAnnotatedHighlight(highlight: FfiAnnotatedHighlight) throws  -> FfiAnnotatedHighlight
-    
-    /**
-     * Records or updates a downloaded surah entry in `UserDb`.
-     */
-    func upsertDownloadedSurah(download: FfiDownloadedSurah) throws 
-    
-    /**
-     * Validates and trims a playlist name (non-empty, `<= 50` chars).
-     */
-    func validatePlaylistName(name: String) throws  -> String
-    
-    /**
-     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
-     */
-    func auditBundledEnArParity() throws  -> [FfiLocaleParityReport]
-    
-    /**
-     * Builds the canonical `bayaan://...` deep-link URL for `route`.
-     */
-    func buildDeepLinkUrl(route: FfiDeepLinkRoute)  -> String
-    
-    /**
-     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
-     */
-    func buildUniversalLinkUrl(route: FfiDeepLinkRoute)  -> String?
-    
-    /**
-     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
-     */
-    func bundledIbnKathirMeta()  -> FfiBundledIbnKathirMeta
-    
-    /**
-     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
-     */
-    func carBuildSurahArtworkUrl(baseOverride: String?, surahId: UInt16)  -> String?
-    
-    /**
-     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
-     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
-     * dark/default style (`M9-B2`).
-     */
-    func carBuildSurahArtworkUrlForStyle(baseOverride: String?, surahId: UInt16, isLight: Bool)  -> String?
-    
-    /**
-     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
-     */
-    func carDownloadKey(reciterId: String, rewayatId: String, surahId: UInt16)  -> String
-    
-    /**
-     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
-     */
-    func carNextPlaybackRate(current: Double)  -> Double
-    
-    /**
-     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
-     */
-    func carResolveTabBar(siriEnabled: Bool, maxTabCount: UInt32)  -> FfiCarPlayTabBarPlan
-    
-    /**
-     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
-     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
-     */
-    func carValidateSnapshotCoverage(time: FfiLocalTimeContext) throws  -> FfiCarCoverageReport
-    
-    /**
-     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
-     */
-    func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Bool, shuffle: Bool, maxResults: UInt32, time: FfiLocalTimeContext) throws  -> [FfiCarVoiceMatch]
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
-     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
-     */
-    func clearCacheDirectoryResilient(cachesDir: String, bundledAssetsDir: String?)  -> FfiClearCacheReport
-    
-    /**
-     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
-     * (Arabic UI opens directly on Tafaseer).
-     */
-    func defaultTranslationsTabIsTafseer(lang: LanguageCode)  -> Bool
-    
-    /**
-     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
-     */
-    func directionForContentLanguage(language: String)  -> TextDirection
-    
-    /**
-     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
-     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
-     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
-     */
-    func downloadPlanOrphanSweepWithBundledAssets(docsDir: String, cachesDir: String?, bundledAssetsDir: String?) throws  -> OrphanSweepPlan
-    
-    /**
      * Reconciles queued App Group / SharedPreferences Tasbeeh deltas into `UserDb` and returns
      * the full structured reconciliation report (`applied_increments`, `resets_applied`, `stale_entries_dropped`).
      */
     func drainPendingWidgetTasbeehDetailed(pendingJson: String, time: FfiLocalTimeContext) throws  -> FfiTasbeehReconciliationReport
-    
-    /**
-     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
-     */
-    func formatDecimal(language: LanguageCode, value: Double, decimals: UInt32)  -> String
-    
-    /**
-     * Formats a playback duration in seconds using `language`'s localized digits.
-     */
-    func formatDurationLocalized(language: LanguageCode, seconds: UInt64)  -> String
-    
-    /**
-     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
-     * (defaults to the active UI language when `None`).
-     */
-    func formatStorageBytes(bytes: UInt64, language: LanguageCode?)  -> FfiFormattedStorageBytes
-    
-    /**
-     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
-     */
-    func isCurrentLanguageRtl()  -> Bool
-    
-    /**
-     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
-     */
-    func isLanguageRtl(language: LanguageCode)  -> Bool
-    
-    /**
-     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
-     */
-    func isTranslationDeletable(editionId: String)  -> Bool
-    
-    /**
-     * Returns `true` when selecting `next_preference` requires a process restart to apply
-     * (`i18n/language.ts::languageChangeRequiresRestart`).
-     */
-    func languageChangeRequiresRestart(currentLanguage: LanguageCode, sessionIsRtl: Bool, nextPreference: String, deviceLocaleTags: [String], shippedOnly: Bool)  -> Bool
-    
-    /**
-     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
-     */
-    func latinLetterSpacing(language: LanguageCode, value: Float)  -> Float
-    
-    /**
-     * Converts ASCII digits in `text` into the localized digit script for `language`.
-     */
-    func localizeDigits(language: LanguageCode, text: String)  -> String
-    
-    /**
-     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
-     * (RGB channel sum `< 120`).
-     */
-    func needsDarkChipSubtleBorder(backgroundArgb: UInt32)  -> Bool
-    
-    /**
-     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
-     */
-    func pairedReadingThemeId(id: String)  -> String?
-    
-    /**
-     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
-     * using cold-launch semantics (`is_initial = true`).
-     */
-    func parseDeepLink(rawUrl: String) throws  -> FfiParsedDeepLink
-    
-    /**
-     * Parses a deep link or universal link with explicit cold/warm launch context
-     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
-     */
-    func parseDeepLinkWithContext(rawUrl: String, isInitial: Bool) throws  -> FfiParsedDeepLink
     
     /**
      * Parses a widget command from either JSON or a `bayaan://widget/...` URI.
@@ -3828,249 +4067,10 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func parseWidgetCommand(raw: String) throws  -> FfiWidgetCommand
     
     /**
-     * Lists top-level cache entries eligible for deletion while protecting all 6
-     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
-     */
-    func planClearCacheDirectoryWithExclusions(cachesDir: String, bundledAssetsDir: String?)  -> [String]
-    
-    /**
      * Plans deterministic draining of queued App Group / SharedPreferences widget commands,
      * filtering expired commands (`> max_age_ms`, default 60s) and deduplicating playback toggles.
      */
     func planWidgetCommandDrain(commandsJson: String, nowMs: Int64, maxAgeMs: Int64?)  -> FfiWidgetCommandDrainPlan
-    
-    /**
-     * Returns the canonical English label for reading theme `id`.
-     */
-    func readingThemeEnglishLabel(id: String)  -> String?
-    
-    /**
-     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
-     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
-     * text when Mushaf SQLite is not mounted.
-     */
-    func readingThemePreviewContent(rewayah: RewayahId)  -> FfiReadingThemePreviewContent
-    
-    /**
-     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
-     * into an active [`LanguageCode`] and reading-aid defaults.
-     */
-    func resolveLanguagePreference(storedPreference: String?, deviceLocaleTags: [String], shippedOnly: Bool)  -> FfiResolvedLanguagePreference
-    
-    /**
-     * Resolves the active Tafseer fallback after deleting `deleted_id`.
-     */
-    func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String, remainingDownloadedIds: [String])  -> String?
-    
-    /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
-     */
-    func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String)  -> String
-    
-    /**
-     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
-     */
-    func rewriteWarmNativeIntent(path: String, isInitial: Bool)  -> String
-    
-    /**
-     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
-     */
-    func settingsAboutMetadata()  -> FfiAboutSettingsMetadata
-    
-    /**
-     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
-     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
-     */
-    func settingsAnalyticsLifecycleOnMount(initialState: FfiAppLifecycleState)  -> FfiAnalyticsLifecycleStep
-    
-    /**
-     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
-     */
-    func settingsAnalyticsLifecycleTransition(wasBackgrounded: Bool, nextState: FfiAppLifecycleState)  -> FfiAnalyticsLifecycleStep
-    
-    /**
-     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
-     */
-    func settingsCanOpenAppStoreForReview(platform: FfiTargetPlatform, appStoreId: String?)  -> Bool
-    
-    /**
-     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
-     */
-    func settingsChangelogDisplaySections()  -> [FfiChangelogSectionDisplaySpec]
-    
-    /**
-     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
-     */
-    func settingsChangelogReleases() throws  -> [FfiChangelogRelease]
-    
-    /**
-     * Returns all 6 canonical Credits sections (26 total items).
-     */
-    func settingsCreditsSections()  -> [FfiCreditSectionSpec]
-    
-    /**
-     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
-     */
-    func settingsEvaluateAnalyticsPolicy(buildAnalyticsEnabled: Bool, hasHydrated: Bool, userAnalyticsEnabled: Bool, posthogAttached: Bool)  -> FfiAnalyticsPolicyStatus
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
-     */
-    func settingsEvaluateWhatsNewForCurrentUser(currentVersion: String) throws  -> FfiWhatsNewLaunchDecision
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
-     */
-    func settingsEvaluateWhatsNewLaunch(lastSeenVersion: String?, currentVersion: String)  -> FfiWhatsNewLaunchDecision
-    
-    /**
-     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
-     * `github`, `terms`, `privacy`).
-     */
-    func settingsExternalLinks()  -> [FfiExternalLinkSpec]
-    
-    /**
-     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
-     */
-    func settingsIsSplitViewActive(isTablet: Bool, widthPt: UInt32)  -> Bool
-    
-    /**
-     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
-     */
-    func settingsLatestChangelogRelease() throws  -> FfiChangelogRelease
-    
-    /**
-     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
-     */
-    func settingsMissedChangelogReleases(lastSeenVersion: String?, currentVersion: String) throws  -> [FfiChangelogRelease]
-    
-    /**
-     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
-     */
-    func settingsPlanSplitNav(target: String, current: String)  -> FfiSettingsSplitNavAction
-    
-    /**
-     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
-     */
-    func settingsResolveExternalLinkUrls(kind: FfiExternalLinkKind, platform: FfiTargetPlatform)  -> FfiResolvedExternalLinkUrls
-    
-    /**
-     * Resolves which Settings sidebar row should highlight for `current`.
-     */
-    func settingsSelectedRoute(current: String)  -> String
-    
-    /**
-     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
-     */
-    func settingsSentryReleaseTag(appId: String, semanticVersion: String, buildNumber: String)  -> String
-    
-    /**
-     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
-     */
-    func settingsTelemetryConfig()  -> FfiTelemetryConfig
-    
-    /**
-     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
-     */
-    func settingsWhatsNewAllPages()  -> [FfiWhatsNewPageSpec]
-    
-    /**
-     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
-     */
-    func settingsWhatsNewFilterPages(lastSeenVersion: String?)  -> [FfiWhatsNewPageSpec]
-    
-    /**
-     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
-     */
-    func shellClassifySheetId(wireId: String)  -> FfiSheetClassification
-    
-    /**
-     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
-     */
-    func shellHifzTabEnabled()  -> Bool
-    
-    /**
-     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
-     */
-    func shellIsForbiddenRoute(path: String)  -> Bool
-    
-    /**
-     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
-     */
-    func shellPrimaryTabs()  -> [FfiPrimaryTabSpec]
-    
-    /**
-     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
-     */
-    func shellRegisteredSheets()  -> [FfiRegisteredSheetSpec]
-    
-    /**
-     * Returns the languages shipped on iOS (`[En, Ar]`).
-     */
-    func shippedIosLanguages()  -> [LanguageCode]
-    
-    /**
-     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
-     */
-    func storageCategories()  -> [FfiStorageCategorySpec]
-    
-    /**
-     * Returns the 4 player cache storage keys cleared alongside cache deletion.
-     */
-    func storageClearPlayerCacheKeys()  -> [String]
-    
-    /**
-     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
-     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
-     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
-     */
-    func storageUsageSummaryForDevice(paths: FfiStoragePaths, deviceTotalBytes: UInt64, deviceFreeBytes: UInt64)  -> FfiStorageUsageSummary
-    
-    /**
-     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
-     */
-    func switchReadingThemeMode(currentId: String, targetMode: ReadingThemeMode)  -> ReadingThemeDef
-    
-    /**
-     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
-     */
-    func tafseerStaticLanguages()  -> [String]
-    
-    /**
-     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
-     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
-     */
-    func translateLocalized(key: String, localizeDigits: Bool)  -> String
-    
-    /**
-     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
-     */
-    func translateWithLocalized(key: String, params: [FfiTranslationParam], localizeDigits: Bool)  -> String
-    
-    /**
-     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
-     * remaining codes sorted alphabetically by their localized display name in the active UI
-     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
-     */
-    func translationLanguageCodesForPicker(codes: [String]?)  -> [String]
-    
-    /**
-     * Returns language codes sorted for the Translations language picker in an explicit
-     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
-     */
-    func translationLanguageCodesForPickerInLanguage(codes: [String]?, language: LanguageCode)  -> [String]
-    
-    /**
-     * Resolves the localized display name (`home:languages.{code}`) for a translation language
-     * code in `language` (defaults to active UI language when `None`), falling back to a
-     * capitalized code (`TranslationsContent.tsx:170-175`).
-     */
-    func translationLanguageDisplayName(code: String, language: LanguageCode?)  -> String
-    
-    /**
-     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
-     */
-    func widgetAdhkarSessionReduce(current: FfiWidgetAdhkarSessionState?, action: FfiWidgetAdhkarSessionAction, period: FfiWidgetAdhkarPeriodKind, sessionDay: String, itemTargets: [UInt32], nowMs: Int64)  -> FfiWidgetAdhkarSessionStep
     
     /**
      * Appends one Tasbeeh tap or reset to `existing_json`, returning updated canonical JSON.
@@ -4460,6 +4460,776 @@ open func searchAdhkarLimited(query: String, limit: UInt32)throws  -> FfiAdhkarS
             self.uniffiCloneHandle(),
         FfiConverterString.lower(query),
         FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
+     */
+open func adhkarAllIllustrations() -> [FfiAdhkarIllustrationSet]  {
+    return try!  FfiConverterSequenceTypeFfiAdhkarIllustrationSet.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
+     */
+open func adhkarBentoInterleaved(section: FfiSuperCategorySection)throws  -> [FfiAdhkarSuperCategory]  {
+    return try  FfiConverterSequenceTypeFfiAdhkarSuperCategory.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiSuperCategorySection_lower(section),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
+     */
+open func adhkarBuildPlayAllQueueForSaved()throws  -> FfiAdhkarPlayAllQueue  {
+    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
+     */
+open func adhkarBuildPlayAllQueueForSuperCategory(superId: String)throws  -> FfiAdhkarPlayAllQueue  {
+    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(superId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
+     */
+open func adhkarBuildPlayAllQueueForTimeWindow(time: FfiLocalTimeContext)throws  -> FfiAdhkarPlayAllQueue  {
+    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the combined screen reader label for an Adhkar list card
+     * (`utils/adhkarText.ts::adhkarCardLabel`).
+     */
+open func adhkarCardLabel(arabic: String, translation: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(arabic),
+        FfiConverterOptionString.lower(translation),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
+     */
+open func adhkarCopyText(arabic: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
+     * (`services/adhkar/dhikrCountKey.ts`).
+     */
+open func adhkarCountKey(dhikrId: String, superCategoryId: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dhikrId),
+        FfiConverterOptionString.lower(superCategoryId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns dark & light bundled illustration keys/paths for `super_id`.
+     */
+open func adhkarIllustrationForSuperCategory(superId: String) -> FfiAdhkarIllustrationSet?  {
+    return try!  FfiConverterOptionTypeFfiAdhkarIllustrationSet.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(superId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
+     * boundary for morning/evening lists, or 24 hours for all other lists).
+     */
+open func adhkarIsSessionExpired(listId: String, lastActiveAtMs: Int64, tzOffsetSeconds: Int32, nowMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(listId),
+        FfiConverterInt64.lower(lastActiveAtMs),
+        FfiConverterInt32.lower(tzOffsetSeconds),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
+     */
+open func adhkarIsVerifiedV9()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
+     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
+     */
+open func adhkarJoinQuranSpanText(span: FfiAdhkarQuranSpan)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAdhkarQuranSpan_lower(span),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
+     */
+open func adhkarNextWindowBoundaryMs(time: FfiLocalTimeContext)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
+     */
+open func adhkarParseArabicSegments(arabic: String, quranRanges: [FfiAdhkarTextRange]) -> [FfiAdhkarArabicSegment]  {
+    return try!  FfiConverterSequenceTypeFfiAdhkarArabicSegment.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(arabic),
+        FfiConverterSequenceTypeFfiAdhkarTextRange.lower(quranRanges),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the featured period specification for `period` (`Morning` / `Evening`).
+     */
+open func adhkarPeriodSpec(period: AdhkarTimeWindow) -> FfiAdhkarPeriodSpec  {
+    return try!  FfiConverterTypeFfiAdhkarPeriodSpec_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAdhkarTimeWindow_lower(period),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
+     */
+open func adhkarPlayAllButtonState(session: FfiAdhkarPlaybackSession?, listId: String) -> FfiPlayAllButtonState  {
+    return try!  FfiConverterTypeFfiPlayAllButtonState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeFfiAdhkarPlaybackSession.lower(session),
+        FfiConverterString.lower(listId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
+     */
+open func adhkarPreviewText(arabic: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
+     */
+open func adhkarQuranPassagesForDhikr(dhikrId: String)throws  -> FfiAdhkarQuranPassages?  {
+    return try  FfiConverterOptionTypeFfiAdhkarQuranPassages.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dhikrId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
+     */
+open func adhkarReduceSession(state: FfiAdhkarPlaybackSession?, event: FfiAdhkarSessionEvent, nowMs: Int64) -> FfiAdhkarPlaybackSession?  {
+    return try!  FfiConverterOptionTypeFfiAdhkarPlaybackSession.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeFfiAdhkarPlaybackSession.lower(state),
+        FfiConverterTypeFfiAdhkarSessionEvent_lower(event),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
+     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
+     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
+     */
+open func adhkarResolvedQuranPassages(dhikrId: String)throws  -> FfiResolvedAdhkarQuranPassages?  {
+    return try  FfiConverterOptionTypeFfiResolvedAdhkarQuranPassages.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(dhikrId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
+     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
+     */
+open func adhkarRestoreSession(session: FfiAdhkarPlaybackSession, tzOffsetSeconds: Int32, nowMs: Int64)throws  -> FfiAdhkarPlaybackSession?  {
+    return try  FfiConverterOptionTypeFfiAdhkarPlaybackSession.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAdhkarPlaybackSession_lower(session),
+        FfiConverterInt32.lower(tzOffsetSeconds),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
+     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
+     */
+open func adhkarSegmentTranslation(translation: String) -> [FfiAdhkarTranslationSegment]  {
+    return try!  FfiConverterSequenceTypeFfiAdhkarTranslationSegment.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(translation),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
+     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
+     */
+open func adhkarShortenCategoryTitle(title: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns cleaned English translation text for copy and share
+     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
+     */
+open func adhkarTranslationCopyText(translation: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(translation),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
+     */
+open func adhkarWidgetPeriod(time: FfiLocalTimeContext)throws  -> AdhkarTimeWindow  {
+    return try  FfiConverterTypeAdhkarTimeWindow_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
+     */
+open func auditAdhkarBundledAudio()throws  -> FfiAdhkarAudioAudit  {
+    return try  FfiConverterTypeFfiAdhkarAudioAudit_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
+     */
+open func getAdhkarByIds(ids: [String])throws  -> [FfiDhikrEntry]  {
+    return try  FfiConverterSequenceTypeFfiDhikrEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
+     */
+open func loadAdhkarJsonVerifiedV9(json: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
+     */
+open func resolveAdhkarAudioDetailed(superId: String?, dhikrId: String)throws  -> FfiResolvedAdhkarAudio?  {
+    return try  FfiConverterOptionTypeFfiResolvedAdhkarAudio.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(superId),
+        FfiConverterString.lower(dhikrId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
+     */
+open func widgetAdhkarSessionReduce(current: FfiWidgetAdhkarSessionState?, action: FfiWidgetAdhkarSessionAction, period: FfiWidgetAdhkarPeriodKind, sessionDay: String, itemTargets: [UInt32], nowMs: Int64) -> FfiWidgetAdhkarSessionStep  {
+    return try!  FfiConverterTypeFfiWidgetAdhkarSessionStep_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeFfiWidgetAdhkarSessionState.lower(current),
+        FfiConverterTypeFfiWidgetAdhkarSessionAction_lower(action),
+        FfiConverterTypeFfiWidgetAdhkarPeriodKind_lower(period),
+        FfiConverterString.lower(sessionDay),
+        FfiConverterSequenceUInt32.lower(itemTargets),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
+     */
+open func addFlatBookmark(bookmark: FfiFlatBookmark)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiFlatBookmark_lower(bookmark),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
+     */
+open func addMultiVerseNote(note: FfiMultiVerseNote)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiMultiVerseNote_lower(note),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Atomically adds a track to a playlist with duplicate prevention on
+     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
+     */
+open func addPlaylistTrackDedup(track: FfiPlaylistTrack, nowMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiPlaylistTrack_lower(track),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
+     */
+open func annotatedHighlightsForSurah(surah: UInt16)throws  -> [FfiAnnotatedHighlight]  {
+    return try  FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
+     */
+open func annotationsForSurah(surah: UInt16)throws  -> FfiSurahAnnotationsBundle  {
+    return try  FfiConverterTypeFfiSurahAnnotationsBundle_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
+     */
+open func applyAnnotationChanges(changes: FfiAnnotationBatchChanges, nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAnnotationBatchChanges_lower(changes),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Removes all Loved surahs (`lovedScreen.unloveAll`).
+     */
+open func clearFavoriteSurahs()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
+     */
+open func collectionCounts()throws  -> FfiCollectionCounts  {
+    return try  FfiConverterTypeFfiCollectionCounts_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all flat bookmarks inside `surah` (`1..=114`).
+     */
+open func flatBookmarksForSurah(surah: UInt16)throws  -> [FfiFlatBookmark]  {
+    return try  FfiConverterSequenceTypeFfiFlatBookmark.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fetches one multi-verse note by `id`.
+     */
+open func getMultiVerseNote(id: String)throws  -> FfiMultiVerseNote?  {
+    return try  FfiConverterOptionTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
+     */
+open func isFlatBookmarked(anchor: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
+     */
+open func isLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surahNumber),
+        FfiConverterOptionString.lower(reciterId),
+        FfiConverterOptionString.lower(rewayatId),
+        FfiConverterOptionString.lower(userRecitationId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all 5-color annotated highlights.
+     */
+open func listAnnotatedHighlights()throws  -> [FfiAnnotatedHighlight]  {
+    return try  FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
+     */
+open func listFlatBookmarks()throws  -> [FfiFlatBookmark]  {
+    return try  FfiConverterSequenceTypeFfiFlatBookmark.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
+     */
+open func listMultiVerseNotes()throws  -> [FfiMultiVerseNote]  {
+    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
+     */
+open func multiVerseNotesCountForVerse(anchor: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all multi-verse notes inside `surah` (`1..=114`).
+     */
+open func multiVerseNotesForSurah(surah: UInt16)throws  -> [FfiMultiVerseNote]  {
+    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
+     */
+open func multiVerseNotesForVerse(anchor: String)throws  -> [FfiMultiVerseNote]  {
+    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
+     */
+open func pickNextPlaylistColor(existingColors: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(existingColors),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
+     */
+open func remapReciterId(oldId: String, newId: String)throws  -> FfiReciterRemapReport  {
+    return try  FfiConverterTypeFfiReciterRemapReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(oldId),
+        FfiConverterString.lower(newId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
+     */
+open func removeFlatBookmark(anchor: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+open func removeHighlightByAnchor(anchor: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
+     */
+open func setFavoriteRecitersBatch(reciterIds: [String], nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(reciterIds),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
+     */
+open func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?, nowMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surahNumber),
+        FfiConverterOptionString.lower(reciterId),
+        FfiConverterOptionString.lower(rewayatId),
+        FfiConverterOptionString.lower(userRecitationId),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Updates a note's text content and `updated_at_ms`.
+     */
+open func updateNoteContent(id: String, content: String, updatedAtMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(content),
+        FfiConverterInt64.lower(updatedAtMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+open func upsertAnnotatedHighlight(highlight: FfiAnnotatedHighlight)throws  -> FfiAnnotatedHighlight  {
+    return try  FfiConverterTypeFfiAnnotatedHighlight_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAnnotatedHighlight_lower(highlight),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Validates and trims a playlist name (non-empty, `<= 50` chars).
+     */
+open func validatePlaylistName(name: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
     )
 })
 }
@@ -4858,6 +5628,546 @@ open func setMicActive(active: Bool)throws  -> FfiUnifiedAudioTransition  {
 }
     
     /**
+     * Derives deduplicated rewayah filter chips present in the loaded catalog
+     * (`FilterModal.tsx:69-100`).
+     */
+open func availableRewayatChips()throws  -> [FfiAvailableRewayatChip]  {
+    return try  FfiConverterSequenceTypeFfiAvailableRewayatChip.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
+     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
+     */
+open func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogReciter]  {
+    return try  FfiConverterSequenceTypeFfiCatalogReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiBrowseRecitersFilter_lower(filter),
+        FfiConverterBool.lower(arabic),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
+     */
+open func canonicalRewayatRegistry() -> [FfiCanonicalRewayahEntry]  {
+    return try!  FfiConverterSequenceTypeFfiCanonicalRewayahEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
+     */
+open func getSystemPlaylist(playlistId: String) -> FfiSystemPlaylistLocalizedMeta?  {
+    return try!  FfiConverterOptionTypeFfiSystemPlaylistLocalizedMeta.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(playlistId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
+     */
+open func listRecitersSortedByName(arabic: Bool)throws  -> [FfiCatalogReciter]  {
+    return try  FfiConverterSequenceTypeFfiCatalogReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
+     */
+open func listSystemPlaylistsLocalized() -> [FfiSystemPlaylistLocalizedMeta]  {
+    return try!  FfiConverterSequenceTypeFfiSystemPlaylistLocalizedMeta.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
+     */
+open func qiraatPersonLabel(name: String, arabic: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterBool.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Dynamically derives sorted students present in the loaded catalog for `teacher`
+     * (`BrowseReciters.tsx:106-125`).
+     */
+open func qiraatStudentsForTeacher(teacher: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(teacher),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
+     */
+open func qiraatTeachers() -> [FfiQiraatTeacherInfo]  {
+    return try!  FfiConverterSequenceTypeFfiQiraatTeacherInfo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     */
+open func reciterDisplayName(reciterId: String, arabic: Bool)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterBool.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
+     */
+open func remapMergedReciterJson(json: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
+     */
+open func resolveReciterForSystemPlaylist(playlistId: String)throws  -> FfiResolvedPlaylistReciter?  {
+    return try  FfiConverterOptionTypeFfiResolvedPlaylistReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(playlistId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
+     * to its canonical registry entry (used by Home "Explore by Rewayah").
+     */
+open func resolveRewayatInput(rawOrSlug: String) -> FfiCanonicalRewayahEntry?  {
+    return try!  FfiConverterOptionTypeFfiCanonicalRewayahEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(rawOrSlug),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
+     */
+open func resolveRewayatTeacherStudent(rawName: String) -> FfiResolvedRewayatTeacherStudent?  {
+    return try!  FfiConverterOptionTypeFfiResolvedRewayatTeacherStudent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(rawName),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
+     */
+open func sortReciterRewayatForProfile(reciterId: String)throws  -> [FfiCatalogRewayahStream]  {
+    return try  FfiConverterSequenceTypeFfiCatalogRewayahStream.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
+     */
+open func carBuildSurahArtworkUrl(baseOverride: String?, surahId: UInt16) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(baseOverride),
+        FfiConverterUInt16.lower(surahId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
+     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
+     * dark/default style (`M9-B2`).
+     */
+open func carBuildSurahArtworkUrlForStyle(baseOverride: String?, surahId: UInt16, isLight: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(baseOverride),
+        FfiConverterUInt16.lower(surahId),
+        FfiConverterBool.lower(isLight),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+     */
+open func carNextPlaybackRate(current: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(current),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
+     */
+open func carResolveTabBar(siriEnabled: Bool, maxTabCount: UInt32) -> FfiCarPlayTabBarPlan  {
+    return try!  FfiConverterTypeFfiCarPlayTabBarPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(siriEnabled),
+        FfiConverterUInt32.lower(maxTabCount),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
+     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
+     */
+open func carValidateSnapshotCoverage(time: FfiLocalTimeContext)throws  -> FfiCarCoverageReport  {
+    return try  FfiConverterTypeFfiCarCoverageReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
+     */
+open func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Bool, shuffle: Bool, maxResults: UInt32, time: FfiLocalTimeContext)throws  -> [FfiCarVoiceMatch]  {
+    return try  FfiConverterSequenceTypeFfiCarVoiceMatch.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(query),
+        FfiConverterOptionString.lower(artistHint),
+        FfiConverterBool.lower(wantsPlaylist),
+        FfiConverterBool.lower(shuffle),
+        FfiConverterUInt32.lower(maxResults),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
+     */
+open func buildDownloadsPlayAllQueue(documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
+    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
+     */
+open func buildDownloadsShuffleQueue(reciterId: String?, documentsDir: String, seed: UInt64)throws  -> [FfiDownloadQueueItem]  {
+    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(reciterId),
+        FfiConverterString.lower(documentsDir),
+        FfiConverterUInt64.lower(seed),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
+     */
+open func buildReciterDownloadsPlayAllQueue(reciterId: String, documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
+    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
+     */
+open func buildReciterDownloadsQueueFromTrack(reciterId: String, surahNumber: UInt16, rewayatId: String, documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
+    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterUInt16.lower(surahNumber),
+        FfiConverterString.lower(rewayatId),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
+     */
+open func carDownloadKey(reciterId: String, rewayatId: String, surahId: UInt16) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterString.lower(rewayatId),
+        FfiConverterUInt16.lower(surahId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
+     */
+open func clearCacheDirectorySafe(cachesDir: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cachesDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
+     */
+open func computeCacheStorageBytes(cachesDir: String) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cachesDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
+     */
+open func computeDownloadsStorageBytes(documentsDir: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
+     */
+open func computeStorageBarSegments(breakdown: FfiStorageUsageBreakdownInput) -> FfiStorageBarSegments  {
+    return try!  FfiConverterTypeFfiStorageBarSegments_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiStorageUsageBreakdownInput_lower(breakdown),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
+     */
+open func deleteAllDownloadsAndFiles(documentsDir: String)throws  -> FfiDownloadDeleteReport  {
+    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes one downloaded surah's files on disk and removes its DB row.
+     */
+open func deleteDownloadedSurahAndFiles(reciterId: String, rewayatId: String, surahNumber: UInt16, documentsDir: String)throws  -> FfiDownloadDeleteReport  {
+    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterString.lower(rewayatId),
+        FfiConverterUInt16.lower(surahNumber),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes all downloaded surah files and DB rows for `reciter_id`.
+     */
+open func deleteReciterDownloadsAndFiles(reciterId: String, documentsDir: String)throws  -> FfiDownloadDeleteReport  {
+    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
+     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
+     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
+     */
+open func downloadPlanOrphanSweepWithBundledAssets(docsDir: String, cachesDir: String?, bundledAssetsDir: String?)throws  -> OrphanSweepPlan  {
+    return try  FfiConverterTypeOrphanSweepPlan_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(docsDir),
+        FfiConverterOptionString.lower(cachesDir),
+        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns a reciter's downloaded surahs sorted ascending by surah number.
+     */
+open func downloadsForReciterSorted(reciterId: String)throws  -> [FfiDownloadedSurah]  {
+    return try  FfiConverterSequenceTypeFfiDownloadedSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     */
+open func groupDownloadsForView()throws  -> [FfiDownloadsListRow]  {
+    return try  FfiConverterSequenceTypeFfiDownloadsListRow.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all downloaded surah records from `UserDb`.
+     */
+open func listDownloadedSurahs()throws  -> [FfiDownloadedSurah]  {
+    return try  FfiConverterSequenceTypeFfiDownloadedSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes one downloaded surah record from `UserDb` (metadata only).
+     */
+open func removeDownloadedSurah(reciterId: String, rewayatId: String, surahNumber: UInt16)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterString.lower(rewayatId),
+        FfiConverterUInt16.lower(surahNumber),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Records or updates a downloaded surah entry in `UserDb`.
+     */
+open func upsertDownloadedSurah(download: FfiDownloadedSurah)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiDownloadedSurah_lower(download),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Cancels a download, deletes its staged `.part` file, and releases its destination lock.
      */
 open func downloadCancel(taskId: String)throws  -> DownloadStatus  {
@@ -5143,6 +6453,115 @@ open func qcfFontDownloadSpec(pageNumber: UInt16, fontsDir: String)throws  -> Do
             self.uniffiCloneHandle(),
         FfiConverterUInt16.lower(pageNumber),
         FfiConverterString.lower(fontsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
+     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
+     * Recent Activity, and Pinned items.
+     */
+open func buildRichHomeFeed(time: FfiLocalTimeContext, options: FfiHomeFeedOptions)throws  -> FfiHomeRichFeed  {
+    return try  FfiConverterTypeFfiHomeRichFeed_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),
+        FfiConverterTypeFfiHomeFeedOptions_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
+     */
+open func computeIpadShelfLayout(paneWidth: Double) -> FfiIpadShelfLayout  {
+    return try!  FfiConverterTypeFfiIpadShelfLayout_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(paneWidth),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats remaining listening time label for `RecentReciterCard`.
+     */
+open func formatRemainingTime(remainingSeconds: Double, effectiveDurationSeconds: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(remainingSeconds),
+        FfiConverterDouble.lower(effectiveDurationSeconds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
+     */
+open func meshPaletteForKey(key: String) -> FfiSurahMeshPalette  {
+    return try!  FfiConverterTypeFfiSurahMeshPalette_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
+     */
+open func meshPaletteForSurah(surahId: UInt16) -> FfiSurahMeshPalette  {
+    return try!  FfiConverterTypeFfiSurahMeshPalette_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surahId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
+     */
+open func pickHeroTheme(sessionSeed: Int64) -> FfiHeroColorTheme  {
+    return try!  FfiConverterTypeFfiHeroColorTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(sessionSeed),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
+     */
+open func pickRandomRecitations(count: UInt32, seed: Int64)throws  -> [FfiRandomRecitationPick]  {
+    return try  FfiConverterSequenceTypeFfiRandomRecitationPick.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(count),
+        FfiConverterInt64.lower(seed),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
+     */
+open func resolveHomeCardOptions(input: FfiHomeCardOptionsInput) -> FfiHomeCardOptionsPlan  {
+    return try!  FfiConverterTypeFfiHomeCardOptionsPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiHomeCardOptionsInput_lower(input),uniffiCallStatus
     )
 })
 }
@@ -6130,6 +7549,18 @@ open func searchCustomReciters(query: String, limit: UInt32? = nil)throws  -> [F
 }
     
     /**
+     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
+     */
+open func auditBundledEnArParity()throws  -> [FfiLocaleParityReport]  {
+    return try  FfiConverterSequenceTypeFfiLocaleParityReport.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
 open func currentLanguage() -> LanguageCode  {
@@ -6137,6 +7568,35 @@ open func currentLanguage() -> LanguageCode  {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_current_language(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
+     */
+open func formatDecimal(language: LanguageCode, value: Double, decimals: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(language),
+        FfiConverterDouble.lower(value),
+        FfiConverterUInt32.lower(decimals),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats a playback duration in seconds using `language`'s localized digits.
+     */
+open func formatDurationLocalized(language: LanguageCode, seconds: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(language),
+        FfiConverterUInt64.lower(seconds),uniffiCallStatus
     )
 })
 }
@@ -6155,6 +7615,49 @@ open func formatNumber(value: Int64) -> String  {
 }
     
     /**
+     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
+     */
+open func isCurrentLanguageRtl() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
+     */
+open func isLanguageRtl(language: LanguageCode) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when selecting `next_preference` requires a process restart to apply
+     * (`i18n/language.ts::languageChangeRequiresRestart`).
+     */
+open func languageChangeRequiresRestart(currentLanguage: LanguageCode, sessionIsRtl: Bool, nextPreference: String, deviceLocaleTags: [String], shippedOnly: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(currentLanguage),
+        FfiConverterBool.lower(sessionIsRtl),
+        FfiConverterString.lower(nextPreference),
+        FfiConverterSequenceString.lower(deviceLocaleTags),
+        FfiConverterBool.lower(shippedOnly),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns complete static configuration metadata for all 20 shipped languages.
      */
 open func languageConfigs() -> [FfiLanguageConfig]  {
@@ -6162,6 +7665,50 @@ open func languageConfigs() -> [FfiLanguageConfig]  {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_language_configs(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
+     */
+open func latinLetterSpacing(language: LanguageCode, value: Float) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(language),
+        FfiConverterFloat.lower(value),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Converts ASCII digits in `text` into the localized digit script for `language`.
+     */
+open func localizeDigits(language: LanguageCode, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(language),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
+     * into an active [`LanguageCode`] and reading-aid defaults.
+     */
+open func resolveLanguagePreference(storedPreference: String?, deviceLocaleTags: [String], shippedOnly: Bool) -> FfiResolvedLanguagePreference  {
+    return try!  FfiConverterTypeFfiResolvedLanguagePreference_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(storedPreference),
+        FfiConverterSequenceString.lower(deviceLocaleTags),
+        FfiConverterBool.lower(shippedOnly),uniffiCallStatus
     )
 })
 }
@@ -6176,6 +7723,18 @@ open func setLanguage(language: LanguageCode)  {try! rustCall() {
         FfiConverterTypeLanguageCode_lower(language),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Returns the languages shipped on iOS (`[En, Ar]`).
+     */
+open func shippedIosLanguages() -> [LanguageCode]  {
+    return try!  FfiConverterSequenceTypeLanguageCode.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -6199,6 +7758,21 @@ open func translate(key: String) -> String  {
     uniffi_bayaan_ffi_fn_method_bayaanengine_translate(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
+     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
+     */
+open func translateLocalized(key: String, localizeDigits: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(localizeDigits),uniffiCallStatus
     )
 })
 }
@@ -6228,6 +7802,21 @@ open func translateWith(key: String, params: [FfiTranslationParam]) -> String  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),
         FfiConverterSequenceTypeFfiTranslationParam.lower(params),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
+     */
+open func translateWithLocalized(key: String, params: [FfiTranslationParam], localizeDigits: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterSequenceTypeFfiTranslationParam.lower(params),
+        FfiConverterBool.lower(localizeDigits),uniffiCallStatus
     )
 })
 }
@@ -8780,6 +10369,742 @@ open func searchQuranText(text: String, limit: UInt32, offset: UInt32, cancel: F
 }
     
     /**
+     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
+     */
+open func bundledIbnKathirMeta() -> FfiBundledIbnKathirMeta  {
+    return try!  FfiConverterTypeFfiBundledIbnKathirMeta_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
+     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
+     */
+open func clearCacheDirectoryResilient(cachesDir: String, bundledAssetsDir: String?) -> FfiClearCacheReport  {
+    return try!  FfiConverterTypeFfiClearCacheReport_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cachesDir),
+        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
+     * (Arabic UI opens directly on Tafaseer).
+     */
+open func defaultTranslationsTabIsTafseer(lang: LanguageCode) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLanguageCode_lower(lang),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
+     */
+open func directionForContentLanguage(language: String) -> TextDirection  {
+    return try!  FfiConverterTypeTextDirection_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
+     * (defaults to the active UI language when `None`).
+     */
+open func formatStorageBytes(bytes: UInt64, language: LanguageCode?) -> FfiFormattedStorageBytes  {
+    return try!  FfiConverterTypeFfiFormattedStorageBytes_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(bytes),
+        FfiConverterOptionTypeLanguageCode.lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
+     */
+open func isTranslationDeletable(editionId: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(editionId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
+     * (RGB channel sum `< 120`).
+     */
+open func needsDarkChipSubtleBorder(backgroundArgb: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(backgroundArgb),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
+     */
+open func pairedReadingThemeId(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists top-level cache entries eligible for deletion while protecting all 6
+     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
+     */
+open func planClearCacheDirectoryWithExclusions(cachesDir: String, bundledAssetsDir: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(cachesDir),
+        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the canonical English label for reading theme `id`.
+     */
+open func readingThemeEnglishLabel(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
+     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
+     * text when Mushaf SQLite is not mounted.
+     */
+open func readingThemePreviewContent(rewayah: RewayahId) -> FfiReadingThemePreviewContent  {
+    return try!  FfiConverterTypeFfiReadingThemePreviewContent_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the active Tafseer fallback after deleting `deleted_id`.
+     */
+open func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String, remainingDownloadedIds: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(activeId),
+        FfiConverterString.lower(deletedId),
+        FfiConverterSequenceString.lower(remainingDownloadedIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     */
+open func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(activeId),
+        FfiConverterString.lower(deletedId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
+     */
+open func settingsAboutMetadata() -> FfiAboutSettingsMetadata  {
+    return try!  FfiConverterTypeFfiAboutSettingsMetadata_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
+     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
+     */
+open func settingsAnalyticsLifecycleOnMount(initialState: FfiAppLifecycleState) -> FfiAnalyticsLifecycleStep  {
+    return try!  FfiConverterTypeFfiAnalyticsLifecycleStep_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAppLifecycleState_lower(initialState),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
+     */
+open func settingsAnalyticsLifecycleTransition(wasBackgrounded: Bool, nextState: FfiAppLifecycleState) -> FfiAnalyticsLifecycleStep  {
+    return try!  FfiConverterTypeFfiAnalyticsLifecycleStep_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(wasBackgrounded),
+        FfiConverterTypeFfiAppLifecycleState_lower(nextState),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
+     */
+open func settingsCanOpenAppStoreForReview(platform: FfiTargetPlatform, appStoreId: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiTargetPlatform_lower(platform),
+        FfiConverterOptionString.lower(appStoreId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
+     */
+open func settingsChangelogDisplaySections() -> [FfiChangelogSectionDisplaySpec]  {
+    return try!  FfiConverterSequenceTypeFfiChangelogSectionDisplaySpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
+     */
+open func settingsChangelogReleases()throws  -> [FfiChangelogRelease]  {
+    return try  FfiConverterSequenceTypeFfiChangelogRelease.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 6 canonical Credits sections (26 total items).
+     */
+open func settingsCreditsSections() -> [FfiCreditSectionSpec]  {
+    return try!  FfiConverterSequenceTypeFfiCreditSectionSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
+     */
+open func settingsEvaluateAnalyticsPolicy(buildAnalyticsEnabled: Bool, hasHydrated: Bool, userAnalyticsEnabled: Bool, posthogAttached: Bool) -> FfiAnalyticsPolicyStatus  {
+    return try!  FfiConverterTypeFfiAnalyticsPolicyStatus_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(buildAnalyticsEnabled),
+        FfiConverterBool.lower(hasHydrated),
+        FfiConverterBool.lower(userAnalyticsEnabled),
+        FfiConverterBool.lower(posthogAttached),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
+     */
+open func settingsEvaluateWhatsNewForCurrentUser(currentVersion: String)throws  -> FfiWhatsNewLaunchDecision  {
+    return try  FfiConverterTypeFfiWhatsNewLaunchDecision_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(currentVersion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
+     */
+open func settingsEvaluateWhatsNewLaunch(lastSeenVersion: String?, currentVersion: String) -> FfiWhatsNewLaunchDecision  {
+    return try!  FfiConverterTypeFfiWhatsNewLaunchDecision_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(lastSeenVersion),
+        FfiConverterString.lower(currentVersion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
+     * `github`, `terms`, `privacy`).
+     */
+open func settingsExternalLinks() -> [FfiExternalLinkSpec]  {
+    return try!  FfiConverterSequenceTypeFfiExternalLinkSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
+     */
+open func settingsIsSplitViewActive(isTablet: Bool, widthPt: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(isTablet),
+        FfiConverterUInt32.lower(widthPt),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
+     */
+open func settingsLatestChangelogRelease()throws  -> FfiChangelogRelease  {
+    return try  FfiConverterTypeFfiChangelogRelease_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
+     */
+open func settingsMissedChangelogReleases(lastSeenVersion: String?, currentVersion: String)throws  -> [FfiChangelogRelease]  {
+    return try  FfiConverterSequenceTypeFfiChangelogRelease.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(lastSeenVersion),
+        FfiConverterString.lower(currentVersion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
+     */
+open func settingsPlanSplitNav(target: String, current: String) -> FfiSettingsSplitNavAction  {
+    return try!  FfiConverterTypeFfiSettingsSplitNavAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(target),
+        FfiConverterString.lower(current),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
+     */
+open func settingsResolveExternalLinkUrls(kind: FfiExternalLinkKind, platform: FfiTargetPlatform) -> FfiResolvedExternalLinkUrls  {
+    return try!  FfiConverterTypeFfiResolvedExternalLinkUrls_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiExternalLinkKind_lower(kind),
+        FfiConverterTypeFfiTargetPlatform_lower(platform),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves which Settings sidebar row should highlight for `current`.
+     */
+open func settingsSelectedRoute(current: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(current),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
+     */
+open func settingsSentryReleaseTag(appId: String, semanticVersion: String, buildNumber: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(appId),
+        FfiConverterString.lower(semanticVersion),
+        FfiConverterString.lower(buildNumber),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
+     */
+open func settingsTelemetryConfig() -> FfiTelemetryConfig  {
+    return try!  FfiConverterTypeFfiTelemetryConfig_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
+     */
+open func settingsWhatsNewAllPages() -> [FfiWhatsNewPageSpec]  {
+    return try!  FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
+     */
+open func settingsWhatsNewFilterPages(lastSeenVersion: String?) -> [FfiWhatsNewPageSpec]  {
+    return try!  FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(lastSeenVersion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
+     */
+open func storageCategories() -> [FfiStorageCategorySpec]  {
+    return try!  FfiConverterSequenceTypeFfiStorageCategorySpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the 4 player cache storage keys cleared alongside cache deletion.
+     */
+open func storageClearPlayerCacheKeys() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
+     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
+     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
+     */
+open func storageUsageSummaryForDevice(paths: FfiStoragePaths, deviceTotalBytes: UInt64, deviceFreeBytes: UInt64) -> FfiStorageUsageSummary  {
+    return try!  FfiConverterTypeFfiStorageUsageSummary_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiStoragePaths_lower(paths),
+        FfiConverterUInt64.lower(deviceTotalBytes),
+        FfiConverterUInt64.lower(deviceFreeBytes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
+     */
+open func switchReadingThemeMode(currentId: String, targetMode: ReadingThemeMode) -> ReadingThemeDef  {
+    return try!  FfiConverterTypeReadingThemeDef_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(currentId),
+        FfiConverterTypeReadingThemeMode_lower(targetMode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
+     */
+open func tafseerStaticLanguages() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
+     * remaining codes sorted alphabetically by their localized display name in the active UI
+     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
+     */
+open func translationLanguageCodesForPicker(codes: [String]?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceString.lower(codes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns language codes sorted for the Translations language picker in an explicit
+     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
+     */
+open func translationLanguageCodesForPickerInLanguage(codes: [String]?, language: LanguageCode) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceString.lower(codes),
+        FfiConverterTypeLanguageCode_lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the localized display name (`home:languages.{code}`) for a translation language
+     * code in `language` (defaults to active UI language when `None`), falling back to a
+     * capitalized code (`TranslationsContent.tsx:170-175`).
+     */
+open func translationLanguageDisplayName(code: String, language: LanguageCode?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterOptionTypeLanguageCode.lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
+     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
+     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
+     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
+     */
+open func planStudioShareCardForRewayah(rewayah: RewayahId, request: FfiStudioShareCardRequest) -> FfiStudioShareCardPlan  {
+    return try!  FfiConverterTypeFfiStudioShareCardPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),
+        FfiConverterTypeFfiStudioShareCardRequest_lower(request),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
+     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
+     */
+open func studioFontFilenameForRewayah(rewayah: RewayahId, script: MushafScript? = nil) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),
+        FfiConverterOptionTypeMushafScript.lower(script),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds the canonical `bayaan://...` deep-link URL for `route`.
+     */
+open func buildDeepLinkUrl(route: FfiDeepLinkRoute) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiDeepLinkRoute_lower(route),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
+     */
+open func buildUniversalLinkUrl(route: FfiDeepLinkRoute) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiDeepLinkRoute_lower(route),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
+     * using cold-launch semantics (`is_initial = true`).
+     */
+open func parseDeepLink(rawUrl: String)throws  -> FfiParsedDeepLink  {
+    return try  FfiConverterTypeFfiParsedDeepLink_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(rawUrl),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Parses a deep link or universal link with explicit cold/warm launch context
+     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
+     */
+open func parseDeepLinkWithContext(rawUrl: String, isInitial: Bool)throws  -> FfiParsedDeepLink  {
+    return try  FfiConverterTypeFfiParsedDeepLink_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(rawUrl),
+        FfiConverterBool.lower(isInitial),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
+     */
+open func rewriteWarmNativeIntent(path: String, isInitial: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterBool.lower(isInitial),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
+     */
+open func shellClassifySheetId(wireId: String) -> FfiSheetClassification  {
+    return try!  FfiConverterTypeFfiSheetClassification_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(wireId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
+     */
+open func shellHifzTabEnabled() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
+     */
+open func shellIsForbiddenRoute(path: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
+     */
+open func shellPrimaryTabs() -> [FfiPrimaryTabSpec]  {
+    return try!  FfiConverterSequenceTypeFfiPrimaryTabSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
+     */
+open func shellRegisteredSheets() -> [FfiRegisteredSheetSpec]  {
+    return try!  FfiConverterSequenceTypeFfiRegisteredSheetSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Builds the deterministic Widget snapshot from `UserDb` + `UnifiedAudioState` + catalogs
      * covering all 14 iOS widgets, 12 Android Glance widgets, 5 config activities, 2 ControlWidgets,
      * and 2 Live Activities (`IR-AND-003`).
@@ -9334,6 +11659,122 @@ open func wordAudioUrl(surah: UInt16, ayah: UInt16, wordPosition: UInt16)throws 
         FfiConverterUInt16.lower(surah),
         FfiConverterUInt16.lower(ayah),
         FfiConverterUInt16.lower(wordPosition),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
+     */
+open func allJuzSections() -> [FfiJuzHeaderSection]  {
+    return try!  FfiConverterSequenceTypeFfiJuzHeaderSection.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
+     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+open func buildSurahListItems(mode: FfiSurahSortMode, surahIdsOverride: [UInt16]?, isListView: Bool, numColumns: UInt32, juzHeaders: Bool) -> FfiBuiltSurahList  {
+    return try!  FfiConverterTypeFfiBuiltSurahList_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiSurahSortMode_lower(mode),
+        FfiConverterOptionSequenceUInt16.lower(surahIdsOverride),
+        FfiConverterBool.lower(isListView),
+        FfiConverterUInt32.lower(numColumns),
+        FfiConverterBool.lower(juzHeaders),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
+     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
+     */
+open func buildSurahListItemsPreservingOrder(surahIds: [UInt16], isListView: Bool, numColumns: UInt32, juzHeaders: Bool) -> FfiBuiltSurahList  {
+    return try!  FfiConverterTypeFfiBuiltSurahList_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt16.lower(surahIds),
+        FfiConverterBool.lower(isListView),
+        FfiConverterUInt32.lower(numColumns),
+        FfiConverterBool.lower(juzHeaders),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
+     */
+open func juzDisplayName(juz: UInt8, arabic: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt8.lower(juz),
+        FfiConverterBool.lower(arabic),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
+     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
+     */
+open func lastReadSurahForPage(page: UInt16, savedSurahId: UInt16? = nil) -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(page),
+        FfiConverterOptionUInt16.lower(savedSurahId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+open func sortSurahIds(surahIds: [UInt16], mode: FfiSurahSortMode) -> [UInt16]  {
+    return try!  FfiConverterSequenceUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt16.lower(surahIds),
+        FfiConverterTypeFfiSurahSortMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
+     */
+open func surahJuzSections(mode: FfiSurahSortMode) -> [FfiJuzHeaderSection]  {
+    return try!  FfiConverterSequenceTypeFfiJuzHeaderSection.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiSurahSortMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
+     */
+open func surahOfTheDay(time: FfiLocalTimeContext)throws  -> UInt16  {
+    return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
     )
 })
 }
@@ -9960,6 +12401,441 @@ open func tafseerChapterNextPage(pageJson: String)throws  -> UInt32?  {
 }
     
     /**
+     * Returns `true` when `query` is eligible for Quran text/root search.
+     */
+open func isQuranQuery(query: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when `query` may be interpreted as an Arabic root query.
+     */
+open func mayBeRootQuery(query: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
+     * fallback + featured tie-break + cancellation).
+     */
+open func rankReciters(query: String, limit: UInt32? = nil, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogSearchHitReciter]  {
+    return try  FfiConverterSequenceTypeFfiCatalogSearchHitReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionUInt32.lower(limit),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Clears all typed recent search items.
+     */
+open func recentSearchItemsClear()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
+     */
+open func recentSearchItemsList()throws  -> [FfiRecentSearchItem]  {
+    return try  FfiConverterSequenceTypeFfiRecentSearchItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
+     */
+open func recentSearchItemsPush(item: FfiRecentSearchItem)throws  -> [FfiRecentSearchItem]  {
+    return try  FfiConverterSequenceTypeFfiRecentSearchItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiRecentSearchItem_lower(item),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes one typed recent search item by `(kind, target_id)`.
+     */
+open func recentSearchItemsRemove(kind: FfiRecentSearchItemKind, targetId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiRecentSearchItemKind_lower(kind),
+        FfiConverterString.lower(targetId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
+     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
+     */
+open func rootQueryString(root: String, keyword: String? = nil) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(root),
+        FfiConverterOptionString.lower(keyword),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists structured search history rows for `scope` newest-first.
+     */
+open func searchHistoryEntries(scope: String)throws  -> [FfiSearchHistoryEntry]  {
+    return try  FfiConverterSequenceTypeFfiSearchHistoryEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes one query from `scope`'s search history (case-insensitive).
+     */
+open func searchHistoryRemove(scope: String, query: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
+     * with cooperative cancellation.
+     */
+open func searchQuranOutcome(query: String, cancel: FfiCancellationToken? = nil)throws  -> FfiQuranSearchOutcome  {
+    return try  FfiConverterTypeFfiQuranSearchOutcome_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
+     */
+open func searchQuranPrefix(prefix: String, limit: UInt32, cancel: FfiCancellationToken? = nil)throws  -> [SearchHit]  {
+    return try  FfiConverterSequenceTypeSearchHit.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(prefix),
+        FfiConverterUInt32.lower(limit),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
+     */
+open func searchSurahs(query: String, limit: UInt32? = nil, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogSearchHitSurah]  {
+    return try  FfiConverterSequenceTypeFfiCatalogSearchHitSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionUInt32.lower(limit),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
+     * text/root outcome) in one cooperatively cancellable Rust pass.
+     */
+open func searchUniversal(query: String, cancel: FfiCancellationToken? = nil)throws  -> FfiUniversalSearchResult  {
+    return try  FfiConverterTypeFfiUniversalSearchResult_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
+     */
+open func searchUniversalCatalog(query: String, cancel: FfiCancellationToken? = nil)throws  -> [FfiUnifiedCatalogHit]  {
+    return try  FfiConverterSequenceTypeFfiUnifiedCatalogHit.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
+     * `query` was typed on an English QWERTY keyboard instead of Arabic.
+     */
+open func swappedQuranQuery(query: String, catalogHitCount: UInt32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(catalogHitCount),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
+     */
+open func computeUploadsStorageBytes(documentsDir: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
+     */
+open func deleteAllUserUploadsCascade()throws  -> FfiUploadDeletionCascadeReport  {
+    return try  FfiConverterTypeFfiUploadDeletionCascadeReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
+     */
+open func deleteUserUploadsCascade(uploadIds: [String])throws  -> FfiUploadDeletionCascadeReport  {
+    return try  FfiConverterTypeFfiUploadDeletionCascadeReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(uploadIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
+     */
+open func detectOrphanUploadFiles(documentsDir: String)throws  -> FfiUploadOrphanReport  {
+    return try  FfiConverterTypeFfiUploadOrphanReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documentsDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
+     */
+open func listOtherUserUploads()throws  -> [FfiUserUpload]  {
+    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
+     */
+open func listPendingShareExtensionHandoffs()throws  -> [FfiShareExtensionHandoffRecord]  {
+    return try  FfiConverterSequenceTypeFfiShareExtensionHandoffRecord.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists user uploads attributed to `custom_reciter_id`.
+     */
+open func listUserUploadsByCustomReciter(customReciterId: String)throws  -> [FfiUserUpload]  {
+    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(customReciterId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
+     */
+open func listUserUploadsByType(uploadType: FfiUserUploadType)throws  -> [FfiUserUpload]  {
+    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiUserUploadType_lower(uploadType),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Marks a ShareExtension handoff record as processed.
+     */
+open func markShareExtensionHandoffProcessed(id: String, processedAtMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterInt64.lower(processedAtMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Records `now_ms` as the timestamp of the latest upload orphan check.
+     */
+open func markUploadOrphanCheckRan(nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
+     */
+open func organizeUserUpload(uploadId: String, update: FfiUserUploadOrganizeUpdate, nowMs: Int64)throws  -> FfiUserUpload?  {
+    return try  FfiConverterOptionTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(uploadId),
+        FfiConverterTypeFfiUserUploadOrganizeUpdate_lower(update),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
+     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
+     */
+open func parseShareExtensionHandoff(handoffUrl: String?, payloadJson: String)throws  -> FfiShareExtensionHandoff  {
+    return try  FfiConverterTypeFfiShareExtensionHandoff_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(handoffUrl),
+        FfiConverterString.lower(payloadJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
+     */
+open func recordShareExtensionHandoff(id: String, handoff: FfiShareExtensionHandoff, receivedAtMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeFfiShareExtensionHandoff_lower(handoff),
+        FfiConverterInt64.lower(receivedAtMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
+     */
+open func shareExtensionPostImportAction(importedUploadIds: [String]) -> FfiShareExtensionPostImportAction  {
+    return try!  FfiConverterTypeFfiShareExtensionPostImportAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(importedUploadIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
+     */
+open func shouldRunUploadOrphanCheck(nowMs: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
+     */
+open func uploadRequiresLargeFileWarning(fileSizeBytes: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(fileSizeBytes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the opt-out analytics consent flag (`true` by default).
      */
 open func analyticsGetConsent()throws  -> Bool  {
@@ -10238,2082 +13114,6 @@ open func whatsNewShouldShow(currentVersion: String)throws  -> Bool  {
 }
     
     /**
-     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
-     */
-open func addFlatBookmark(bookmark: FfiFlatBookmark)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiFlatBookmark_lower(bookmark),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
-     */
-open func addMultiVerseNote(note: FfiMultiVerseNote)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiMultiVerseNote_lower(note),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Atomically adds a track to a playlist with duplicate prevention on
-     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
-     */
-open func addPlaylistTrackDedup(track: FfiPlaylistTrack, nowMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiPlaylistTrack_lower(track),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
-     */
-open func adhkarAllIllustrations() -> [FfiAdhkarIllustrationSet]  {
-    return try!  FfiConverterSequenceTypeFfiAdhkarIllustrationSet.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
-     */
-open func adhkarBentoInterleaved(section: FfiSuperCategorySection)throws  -> [FfiAdhkarSuperCategory]  {
-    return try  FfiConverterSequenceTypeFfiAdhkarSuperCategory.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiSuperCategorySection_lower(section),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
-     */
-open func adhkarBuildPlayAllQueueForSaved()throws  -> FfiAdhkarPlayAllQueue  {
-    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
-     */
-open func adhkarBuildPlayAllQueueForSuperCategory(superId: String)throws  -> FfiAdhkarPlayAllQueue  {
-    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(superId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
-     */
-open func adhkarBuildPlayAllQueueForTimeWindow(time: FfiLocalTimeContext)throws  -> FfiAdhkarPlayAllQueue  {
-    return try  FfiConverterTypeFfiAdhkarPlayAllQueue_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the combined screen reader label for an Adhkar list card
-     * (`utils/adhkarText.ts::adhkarCardLabel`).
-     */
-open func adhkarCardLabel(arabic: String, translation: String?) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(arabic),
-        FfiConverterOptionString.lower(translation),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
-     */
-open func adhkarCopyText(arabic: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
-     * (`services/adhkar/dhikrCountKey.ts`).
-     */
-open func adhkarCountKey(dhikrId: String, superCategoryId: String?)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(dhikrId),
-        FfiConverterOptionString.lower(superCategoryId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns dark & light bundled illustration keys/paths for `super_id`.
-     */
-open func adhkarIllustrationForSuperCategory(superId: String) -> FfiAdhkarIllustrationSet?  {
-    return try!  FfiConverterOptionTypeFfiAdhkarIllustrationSet.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(superId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
-     * boundary for morning/evening lists, or 24 hours for all other lists).
-     */
-open func adhkarIsSessionExpired(listId: String, lastActiveAtMs: Int64, tzOffsetSeconds: Int32, nowMs: Int64) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(listId),
-        FfiConverterInt64.lower(lastActiveAtMs),
-        FfiConverterInt32.lower(tzOffsetSeconds),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
-     */
-open func adhkarIsVerifiedV9()throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
-     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
-     */
-open func adhkarJoinQuranSpanText(span: FfiAdhkarQuranSpan)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAdhkarQuranSpan_lower(span),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
-     */
-open func adhkarNextWindowBoundaryMs(time: FfiLocalTimeContext)throws  -> Int64  {
-    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
-     */
-open func adhkarParseArabicSegments(arabic: String, quranRanges: [FfiAdhkarTextRange]) -> [FfiAdhkarArabicSegment]  {
-    return try!  FfiConverterSequenceTypeFfiAdhkarArabicSegment.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(arabic),
-        FfiConverterSequenceTypeFfiAdhkarTextRange.lower(quranRanges),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the featured period specification for `period` (`Morning` / `Evening`).
-     */
-open func adhkarPeriodSpec(period: AdhkarTimeWindow) -> FfiAdhkarPeriodSpec  {
-    return try!  FfiConverterTypeFfiAdhkarPeriodSpec_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeAdhkarTimeWindow_lower(period),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
-     */
-open func adhkarPlayAllButtonState(session: FfiAdhkarPlaybackSession?, listId: String) -> FfiPlayAllButtonState  {
-    return try!  FfiConverterTypeFfiPlayAllButtonState_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionTypeFfiAdhkarPlaybackSession.lower(session),
-        FfiConverterString.lower(listId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
-     */
-open func adhkarPreviewText(arabic: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
-     */
-open func adhkarQuranPassagesForDhikr(dhikrId: String)throws  -> FfiAdhkarQuranPassages?  {
-    return try  FfiConverterOptionTypeFfiAdhkarQuranPassages.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(dhikrId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
-     */
-open func adhkarReduceSession(state: FfiAdhkarPlaybackSession?, event: FfiAdhkarSessionEvent, nowMs: Int64) -> FfiAdhkarPlaybackSession?  {
-    return try!  FfiConverterOptionTypeFfiAdhkarPlaybackSession.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionTypeFfiAdhkarPlaybackSession.lower(state),
-        FfiConverterTypeFfiAdhkarSessionEvent_lower(event),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
-     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
-     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
-     */
-open func adhkarResolvedQuranPassages(dhikrId: String)throws  -> FfiResolvedAdhkarQuranPassages?  {
-    return try  FfiConverterOptionTypeFfiResolvedAdhkarQuranPassages.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(dhikrId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
-     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
-     */
-open func adhkarRestoreSession(session: FfiAdhkarPlaybackSession, tzOffsetSeconds: Int32, nowMs: Int64)throws  -> FfiAdhkarPlaybackSession?  {
-    return try  FfiConverterOptionTypeFfiAdhkarPlaybackSession.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAdhkarPlaybackSession_lower(session),
-        FfiConverterInt32.lower(tzOffsetSeconds),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
-     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
-     */
-open func adhkarSegmentTranslation(translation: String) -> [FfiAdhkarTranslationSegment]  {
-    return try!  FfiConverterSequenceTypeFfiAdhkarTranslationSegment.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(translation),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
-     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
-     */
-open func adhkarShortenCategoryTitle(title: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(title),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns cleaned English translation text for copy and share
-     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
-     */
-open func adhkarTranslationCopyText(translation: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(translation),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
-     */
-open func adhkarWidgetPeriod(time: FfiLocalTimeContext)throws  -> AdhkarTimeWindow  {
-    return try  FfiConverterTypeAdhkarTimeWindow_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
-     */
-open func allJuzSections() -> [FfiJuzHeaderSection]  {
-    return try!  FfiConverterSequenceTypeFfiJuzHeaderSection.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
-     */
-open func annotatedHighlightsForSurah(surah: UInt16)throws  -> [FfiAnnotatedHighlight]  {
-    return try  FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
-     */
-open func annotationsForSurah(surah: UInt16)throws  -> FfiSurahAnnotationsBundle  {
-    return try  FfiConverterTypeFfiSurahAnnotationsBundle_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
-     */
-open func applyAnnotationChanges(changes: FfiAnnotationBatchChanges, nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAnnotationBatchChanges_lower(changes),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
-     */
-open func auditAdhkarBundledAudio()throws  -> FfiAdhkarAudioAudit  {
-    return try  FfiConverterTypeFfiAdhkarAudioAudit_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Derives deduplicated rewayah filter chips present in the loaded catalog
-     * (`FilterModal.tsx:69-100`).
-     */
-open func availableRewayatChips()throws  -> [FfiAvailableRewayatChip]  {
-    return try  FfiConverterSequenceTypeFfiAvailableRewayatChip.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
-     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
-     */
-open func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogReciter]  {
-    return try  FfiConverterSequenceTypeFfiCatalogReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiBrowseRecitersFilter_lower(filter),
-        FfiConverterBool.lower(arabic),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
-     * order they were downloaded.
-     */
-open func buildDownloadsPlayAllQueue(documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
-    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
-     */
-open func buildDownloadsShuffleQueue(reciterId: String?, documentsDir: String, seed: UInt64)throws  -> [FfiDownloadQueueItem]  {
-    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(reciterId),
-        FfiConverterString.lower(documentsDir),
-        FfiConverterUInt64.lower(seed),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
-     */
-open func buildReciterDownloadsPlayAllQueue(reciterId: String, documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
-    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
-     */
-open func buildReciterDownloadsQueueFromTrack(reciterId: String, surahNumber: UInt16, rewayatId: String, documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
-    return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterUInt16.lower(surahNumber),
-        FfiConverterString.lower(rewayatId),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
-     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
-     * Recent Activity, and Pinned items.
-     */
-open func buildRichHomeFeed(time: FfiLocalTimeContext, options: FfiHomeFeedOptions)throws  -> FfiHomeRichFeed  {
-    return try  FfiConverterTypeFfiHomeRichFeed_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),
-        FfiConverterTypeFfiHomeFeedOptions_lower(options),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
-     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-open func buildSurahListItems(mode: FfiSurahSortMode, surahIdsOverride: [UInt16]?, isListView: Bool, numColumns: UInt32, juzHeaders: Bool) -> FfiBuiltSurahList  {
-    return try!  FfiConverterTypeFfiBuiltSurahList_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiSurahSortMode_lower(mode),
-        FfiConverterOptionSequenceUInt16.lower(surahIdsOverride),
-        FfiConverterBool.lower(isListView),
-        FfiConverterUInt32.lower(numColumns),
-        FfiConverterBool.lower(juzHeaders),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
-     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
-     */
-open func buildSurahListItemsPreservingOrder(surahIds: [UInt16], isListView: Bool, numColumns: UInt32, juzHeaders: Bool) -> FfiBuiltSurahList  {
-    return try!  FfiConverterTypeFfiBuiltSurahList_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceUInt16.lower(surahIds),
-        FfiConverterBool.lower(isListView),
-        FfiConverterUInt32.lower(numColumns),
-        FfiConverterBool.lower(juzHeaders),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
-     */
-open func canonicalRewayatRegistry() -> [FfiCanonicalRewayahEntry]  {
-    return try!  FfiConverterSequenceTypeFfiCanonicalRewayahEntry.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
-     */
-open func clearCacheDirectorySafe(cachesDir: String)throws  -> UInt64  {
-    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(cachesDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes all Loved surahs (`lovedScreen.unloveAll`).
-     */
-open func clearFavoriteSurahs()throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
-     */
-open func collectionCounts()throws  -> FfiCollectionCounts  {
-    return try  FfiConverterTypeFfiCollectionCounts_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
-     */
-open func computeCacheStorageBytes(cachesDir: String) -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(cachesDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
-     */
-open func computeDownloadsStorageBytes(documentsDir: String)throws  -> UInt64  {
-    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
-     */
-open func computeIpadShelfLayout(paneWidth: Double) -> FfiIpadShelfLayout  {
-    return try!  FfiConverterTypeFfiIpadShelfLayout_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(
-            self.uniffiCloneHandle(),
-        FfiConverterDouble.lower(paneWidth),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
-     */
-open func computeStorageBarSegments(breakdown: FfiStorageUsageBreakdownInput) -> FfiStorageBarSegments  {
-    return try!  FfiConverterTypeFfiStorageBarSegments_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiStorageUsageBreakdownInput_lower(breakdown),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
-     */
-open func computeUploadsStorageBytes(documentsDir: String)throws  -> UInt64  {
-    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
-     */
-open func deleteAllDownloadsAndFiles(documentsDir: String)throws  -> FfiDownloadDeleteReport  {
-    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
-     */
-open func deleteAllUserUploadsCascade()throws  -> FfiUploadDeletionCascadeReport  {
-    return try  FfiConverterTypeFfiUploadDeletionCascadeReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deletes one downloaded surah's files on disk and removes its DB row.
-     */
-open func deleteDownloadedSurahAndFiles(reciterId: String, rewayatId: String, surahNumber: UInt16, documentsDir: String)throws  -> FfiDownloadDeleteReport  {
-    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterString.lower(rewayatId),
-        FfiConverterUInt16.lower(surahNumber),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deletes all downloaded surah files and DB rows for `reciter_id`.
-     */
-open func deleteReciterDownloadsAndFiles(reciterId: String, documentsDir: String)throws  -> FfiDownloadDeleteReport  {
-    return try  FfiConverterTypeFfiDownloadDeleteReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
-     */
-open func deleteUserUploadsCascade(uploadIds: [String])throws  -> FfiUploadDeletionCascadeReport  {
-    return try  FfiConverterTypeFfiUploadDeletionCascadeReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(uploadIds),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
-     */
-open func detectOrphanUploadFiles(documentsDir: String)throws  -> FfiUploadOrphanReport  {
-    return try  FfiConverterTypeFfiUploadOrphanReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(documentsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns a reciter's downloaded surahs sorted ascending by surah number.
-     */
-open func downloadsForReciterSorted(reciterId: String)throws  -> [FfiDownloadedSurah]  {
-    return try  FfiConverterSequenceTypeFfiDownloadedSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all flat bookmarks inside `surah` (`1..=114`).
-     */
-open func flatBookmarksForSurah(surah: UInt16)throws  -> [FfiFlatBookmark]  {
-    return try  FfiConverterSequenceTypeFfiFlatBookmark.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats remaining listening time label for `RecentReciterCard`.
-     */
-open func formatRemainingTime(remainingSeconds: Double, effectiveDurationSeconds: Double) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(
-            self.uniffiCloneHandle(),
-        FfiConverterDouble.lower(remainingSeconds),
-        FfiConverterDouble.lower(effectiveDurationSeconds),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
-     */
-open func getAdhkarByIds(ids: [String])throws  -> [FfiDhikrEntry]  {
-    return try  FfiConverterSequenceTypeFfiDhikrEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(ids),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Fetches one multi-verse note by `id`.
-     */
-open func getMultiVerseNote(id: String)throws  -> FfiMultiVerseNote?  {
-    return try  FfiConverterOptionTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
-     */
-open func getSystemPlaylist(playlistId: String) -> FfiSystemPlaylistLocalizedMeta?  {
-    return try!  FfiConverterOptionTypeFfiSystemPlaylistLocalizedMeta.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(playlistId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
-     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
-     */
-open func groupDownloadsForView()throws  -> [FfiDownloadsListRow]  {
-    return try  FfiConverterSequenceTypeFfiDownloadsListRow.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
-     */
-open func isFlatBookmarked(anchor: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(anchor),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
-     */
-open func isLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surahNumber),
-        FfiConverterOptionString.lower(reciterId),
-        FfiConverterOptionString.lower(rewayatId),
-        FfiConverterOptionString.lower(userRecitationId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when `query` is eligible for Quran text/root search.
-     */
-open func isQuranQuery(query: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
-     */
-open func juzDisplayName(juz: UInt8, arabic: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt8.lower(juz),
-        FfiConverterBool.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
-     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
-     */
-open func lastReadSurahForPage(page: UInt16, savedSurahId: UInt16? = nil) -> UInt16  {
-    return try!  FfiConverterUInt16.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(page),
-        FfiConverterOptionUInt16.lower(savedSurahId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all 5-color annotated highlights.
-     */
-open func listAnnotatedHighlights()throws  -> [FfiAnnotatedHighlight]  {
-    return try  FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all downloaded surah records from `UserDb`.
-     */
-open func listDownloadedSurahs()throws  -> [FfiDownloadedSurah]  {
-    return try  FfiConverterSequenceTypeFfiDownloadedSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
-     */
-open func listFlatBookmarks()throws  -> [FfiFlatBookmark]  {
-    return try  FfiConverterSequenceTypeFfiFlatBookmark.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
-     */
-open func listMultiVerseNotes()throws  -> [FfiMultiVerseNote]  {
-    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
-     */
-open func listOtherUserUploads()throws  -> [FfiUserUpload]  {
-    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
-     */
-open func listPendingShareExtensionHandoffs()throws  -> [FfiShareExtensionHandoffRecord]  {
-    return try  FfiConverterSequenceTypeFfiShareExtensionHandoffRecord.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
-     */
-open func listRecitersSortedByName(arabic: Bool)throws  -> [FfiCatalogReciter]  {
-    return try  FfiConverterSequenceTypeFfiCatalogReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
-     */
-open func listSystemPlaylistsLocalized() -> [FfiSystemPlaylistLocalizedMeta]  {
-    return try!  FfiConverterSequenceTypeFfiSystemPlaylistLocalizedMeta.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists user uploads attributed to `custom_reciter_id`.
-     */
-open func listUserUploadsByCustomReciter(customReciterId: String)throws  -> [FfiUserUpload]  {
-    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(customReciterId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
-     */
-open func listUserUploadsByType(uploadType: FfiUserUploadType)throws  -> [FfiUserUpload]  {
-    return try  FfiConverterSequenceTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiUserUploadType_lower(uploadType),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
-     */
-open func loadAdhkarJsonVerifiedV9(json: String)throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(json),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Marks a ShareExtension handoff record as processed.
-     */
-open func markShareExtensionHandoffProcessed(id: String, processedAtMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterInt64.lower(processedAtMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Records `now_ms` as the timestamp of the latest upload orphan check.
-     */
-open func markUploadOrphanCheckRan(nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(
-            self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Returns `true` when `query` may be interpreted as an Arabic root query.
-     */
-open func mayBeRootQuery(query: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
-     */
-open func meshPaletteForKey(key: String) -> FfiSurahMeshPalette  {
-    return try!  FfiConverterTypeFfiSurahMeshPalette_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
-     */
-open func meshPaletteForSurah(surahId: UInt16) -> FfiSurahMeshPalette  {
-    return try!  FfiConverterTypeFfiSurahMeshPalette_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surahId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
-     */
-open func multiVerseNotesCountForVerse(anchor: String)throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(anchor),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all multi-verse notes inside `surah` (`1..=114`).
-     */
-open func multiVerseNotesForSurah(surah: UInt16)throws  -> [FfiMultiVerseNote]  {
-    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
-     */
-open func multiVerseNotesForVerse(anchor: String)throws  -> [FfiMultiVerseNote]  {
-    return try  FfiConverterSequenceTypeFfiMultiVerseNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(anchor),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
-     */
-open func organizeUserUpload(uploadId: String, update: FfiUserUploadOrganizeUpdate, nowMs: Int64)throws  -> FfiUserUpload?  {
-    return try  FfiConverterOptionTypeFfiUserUpload.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(uploadId),
-        FfiConverterTypeFfiUserUploadOrganizeUpdate_lower(update),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
-     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
-     */
-open func parseShareExtensionHandoff(handoffUrl: String?, payloadJson: String)throws  -> FfiShareExtensionHandoff  {
-    return try  FfiConverterTypeFfiShareExtensionHandoff_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(handoffUrl),
-        FfiConverterString.lower(payloadJson),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
-     */
-open func pickHeroTheme(sessionSeed: Int64) -> FfiHeroColorTheme  {
-    return try!  FfiConverterTypeFfiHeroColorTheme_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(
-            self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(sessionSeed),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
-     */
-open func pickNextPlaylistColor(existingColors: [String]) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(existingColors),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
-     */
-open func pickRandomRecitations(count: UInt32, seed: Int64)throws  -> [FfiRandomRecitationPick]  {
-    return try  FfiConverterSequenceTypeFfiRandomRecitationPick.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(count),
-        FfiConverterInt64.lower(seed),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
-     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
-     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
-     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
-     */
-open func planStudioShareCardForRewayah(rewayah: RewayahId, request: FfiStudioShareCardRequest) -> FfiStudioShareCardPlan  {
-    return try!  FfiConverterTypeFfiStudioShareCardPlan_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeRewayahId_lower(rewayah),
-        FfiConverterTypeFfiStudioShareCardRequest_lower(request),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
-     */
-open func qiraatPersonLabel(name: String, arabic: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(name),
-        FfiConverterBool.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Dynamically derives sorted students present in the loaded catalog for `teacher`
-     * (`BrowseReciters.tsx:106-125`).
-     */
-open func qiraatStudentsForTeacher(teacher: String)throws  -> [String]  {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(teacher),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
-     */
-open func qiraatTeachers() -> [FfiQiraatTeacherInfo]  {
-    return try!  FfiConverterSequenceTypeFfiQiraatTeacherInfo.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
-     * fallback + featured tie-break + cancellation).
-     */
-open func rankReciters(query: String, limit: UInt32? = nil, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogSearchHitReciter]  {
-    return try  FfiConverterSequenceTypeFfiCatalogSearchHitReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterOptionUInt32.lower(limit),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Clears all typed recent search items.
-     */
-open func recentSearchItemsClear()throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
-     */
-open func recentSearchItemsList()throws  -> [FfiRecentSearchItem]  {
-    return try  FfiConverterSequenceTypeFfiRecentSearchItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
-     */
-open func recentSearchItemsPush(item: FfiRecentSearchItem)throws  -> [FfiRecentSearchItem]  {
-    return try  FfiConverterSequenceTypeFfiRecentSearchItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiRecentSearchItem_lower(item),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes one typed recent search item by `(kind, target_id)`.
-     */
-open func recentSearchItemsRemove(kind: FfiRecentSearchItemKind, targetId: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiRecentSearchItemKind_lower(kind),
-        FfiConverterString.lower(targetId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
-     */
-open func reciterDisplayName(reciterId: String, arabic: Bool)throws  -> String?  {
-    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterBool.lower(arabic),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
-     */
-open func recordShareExtensionHandoff(id: String, handoff: FfiShareExtensionHandoff, receivedAtMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterTypeFfiShareExtensionHandoff_lower(handoff),
-        FfiConverterInt64.lower(receivedAtMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
-     */
-open func remapMergedReciterJson(json: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(json),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
-     */
-open func remapReciterId(oldId: String, newId: String)throws  -> FfiReciterRemapReport  {
-    return try  FfiConverterTypeFfiReciterRemapReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(oldId),
-        FfiConverterString.lower(newId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes one downloaded surah record from `UserDb` (metadata only).
-     */
-open func removeDownloadedSurah(reciterId: String, rewayatId: String, surahNumber: UInt16)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterString.lower(rewayatId),
-        FfiConverterUInt16.lower(surahNumber),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
-     */
-open func removeFlatBookmark(anchor: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(anchor),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-open func removeHighlightByAnchor(anchor: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(anchor),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
-     */
-open func resolveAdhkarAudioDetailed(superId: String?, dhikrId: String)throws  -> FfiResolvedAdhkarAudio?  {
-    return try  FfiConverterOptionTypeFfiResolvedAdhkarAudio.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(superId),
-        FfiConverterString.lower(dhikrId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
-     */
-open func resolveHomeCardOptions(input: FfiHomeCardOptionsInput) -> FfiHomeCardOptionsPlan  {
-    return try!  FfiConverterTypeFfiHomeCardOptionsPlan_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiHomeCardOptionsInput_lower(input),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
-     */
-open func resolveReciterForSystemPlaylist(playlistId: String)throws  -> FfiResolvedPlaylistReciter?  {
-    return try  FfiConverterOptionTypeFfiResolvedPlaylistReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(playlistId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
-     * to its canonical registry entry (used by Home "Explore by Rewayah").
-     */
-open func resolveRewayatInput(rawOrSlug: String) -> FfiCanonicalRewayahEntry?  {
-    return try!  FfiConverterOptionTypeFfiCanonicalRewayahEntry.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(rawOrSlug),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
-     */
-open func resolveRewayatTeacherStudent(rawName: String) -> FfiResolvedRewayatTeacherStudent?  {
-    return try!  FfiConverterOptionTypeFfiResolvedRewayatTeacherStudent.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(rawName),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
-     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
-     */
-open func rootQueryString(root: String, keyword: String? = nil) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(root),
-        FfiConverterOptionString.lower(keyword),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lists structured search history rows for `scope` newest-first.
-     */
-open func searchHistoryEntries(scope: String)throws  -> [FfiSearchHistoryEntry]  {
-    return try  FfiConverterSequenceTypeFfiSearchHistoryEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(scope),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Removes one query from `scope`'s search history (case-insensitive).
-     */
-open func searchHistoryRemove(scope: String, query: String)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(scope),
-        FfiConverterString.lower(query),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
-     * with cooperative cancellation.
-     */
-open func searchQuranOutcome(query: String, cancel: FfiCancellationToken? = nil)throws  -> FfiQuranSearchOutcome  {
-    return try  FfiConverterTypeFfiQuranSearchOutcome_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
-     */
-open func searchQuranPrefix(prefix: String, limit: UInt32, cancel: FfiCancellationToken? = nil)throws  -> [SearchHit]  {
-    return try  FfiConverterSequenceTypeSearchHit.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(prefix),
-        FfiConverterUInt32.lower(limit),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
-     */
-open func searchSurahs(query: String, limit: UInt32? = nil, cancel: FfiCancellationToken? = nil)throws  -> [FfiCatalogSearchHitSurah]  {
-    return try  FfiConverterSequenceTypeFfiCatalogSearchHitSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterOptionUInt32.lower(limit),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
-     * text/root outcome) in one cooperatively cancellable Rust pass.
-     */
-open func searchUniversal(query: String, cancel: FfiCancellationToken? = nil)throws  -> FfiUniversalSearchResult  {
-    return try  FfiConverterTypeFfiUniversalSearchResult_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
-     */
-open func searchUniversalCatalog(query: String, cancel: FfiCancellationToken? = nil)throws  -> [FfiUnifiedCatalogHit]  {
-    return try  FfiConverterSequenceTypeFfiUnifiedCatalogHit.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
-     */
-open func setFavoriteRecitersBatch(reciterIds: [String], nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(reciterIds),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
-     */
-open func shareExtensionPostImportAction(importedUploadIds: [String]) -> FfiShareExtensionPostImportAction  {
-    return try!  FfiConverterTypeFfiShareExtensionPostImportAction_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(importedUploadIds),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
-     */
-open func shouldRunUploadOrphanCheck(nowMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(
-            self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
-     */
-open func sortReciterRewayatForProfile(reciterId: String)throws  -> [FfiCatalogRewayahStream]  {
-    return try  FfiConverterSequenceTypeFfiCatalogRewayahStream.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-open func sortSurahIds(surahIds: [UInt16], mode: FfiSurahSortMode) -> [UInt16]  {
-    return try!  FfiConverterSequenceUInt16.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceUInt16.lower(surahIds),
-        FfiConverterTypeFfiSurahSortMode_lower(mode),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
-     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
-     */
-open func studioFontFilenameForRewayah(rewayah: RewayahId, script: MushafScript? = nil) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeRewayahId_lower(rewayah),
-        FfiConverterOptionTypeMushafScript.lower(script),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
-     */
-open func surahJuzSections(mode: FfiSurahSortMode) -> [FfiJuzHeaderSection]  {
-    return try!  FfiConverterSequenceTypeFfiJuzHeaderSection.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiSurahSortMode_lower(mode),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
-     */
-open func surahOfTheDay(time: FfiLocalTimeContext)throws  -> UInt16  {
-    return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
-     * `query` was typed on an English QWERTY keyboard instead of Arabic.
-     */
-open func swappedQuranQuery(query: String, catalogHitCount: UInt32) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(query),
-        FfiConverterUInt32.lower(catalogHitCount),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
-     */
-open func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?, nowMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surahNumber),
-        FfiConverterOptionString.lower(reciterId),
-        FfiConverterOptionString.lower(rewayatId),
-        FfiConverterOptionString.lower(userRecitationId),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Updates a note's text content and `updated_at_ms`.
-     */
-open func updateNoteContent(id: String, content: String, updatedAtMs: Int64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterString.lower(content),
-        FfiConverterInt64.lower(updatedAtMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
-     */
-open func uploadRequiresLargeFileWarning(fileSizeBytes: UInt64) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(fileSizeBytes),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-open func upsertAnnotatedHighlight(highlight: FfiAnnotatedHighlight)throws  -> FfiAnnotatedHighlight  {
-    return try  FfiConverterTypeFfiAnnotatedHighlight_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAnnotatedHighlight_lower(highlight),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Records or updates a downloaded surah entry in `UserDb`.
-     */
-open func upsertDownloadedSurah(download: FfiDownloadedSurah)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiDownloadedSurah_lower(download),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Validates and trims a playlist name (non-empty, `<= 50` chars).
-     */
-open func validatePlaylistName(name: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(name),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
-     */
-open func auditBundledEnArParity()throws  -> [FfiLocaleParityReport]  {
-    return try  FfiConverterSequenceTypeFfiLocaleParityReport.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds the canonical `bayaan://...` deep-link URL for `route`.
-     */
-open func buildDeepLinkUrl(route: FfiDeepLinkRoute) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiDeepLinkRoute_lower(route),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
-     */
-open func buildUniversalLinkUrl(route: FfiDeepLinkRoute) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiDeepLinkRoute_lower(route),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
-     */
-open func bundledIbnKathirMeta() -> FfiBundledIbnKathirMeta  {
-    return try!  FfiConverterTypeFfiBundledIbnKathirMeta_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
-     */
-open func carBuildSurahArtworkUrl(baseOverride: String?, surahId: UInt16) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(baseOverride),
-        FfiConverterUInt16.lower(surahId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
-     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
-     * dark/default style (`M9-B2`).
-     */
-open func carBuildSurahArtworkUrlForStyle(baseOverride: String?, surahId: UInt16, isLight: Bool) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(baseOverride),
-        FfiConverterUInt16.lower(surahId),
-        FfiConverterBool.lower(isLight),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
-     */
-open func carDownloadKey(reciterId: String, rewayatId: String, surahId: UInt16) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(reciterId),
-        FfiConverterString.lower(rewayatId),
-        FfiConverterUInt16.lower(surahId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
-     */
-open func carNextPlaybackRate(current: Double) -> Double  {
-    return try!  FfiConverterDouble.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(
-            self.uniffiCloneHandle(),
-        FfiConverterDouble.lower(current),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
-     */
-open func carResolveTabBar(siriEnabled: Bool, maxTabCount: UInt32) -> FfiCarPlayTabBarPlan  {
-    return try!  FfiConverterTypeFfiCarPlayTabBarPlan_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(siriEnabled),
-        FfiConverterUInt32.lower(maxTabCount),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
-     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
-     */
-open func carValidateSnapshotCoverage(time: FfiLocalTimeContext)throws  -> FfiCarCoverageReport  {
-    return try  FfiConverterTypeFfiCarCoverageReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
-     */
-open func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Bool, shuffle: Bool, maxResults: UInt32, time: FfiLocalTimeContext)throws  -> [FfiCarVoiceMatch]  {
-    return try  FfiConverterSequenceTypeFfiCarVoiceMatch.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(query),
-        FfiConverterOptionString.lower(artistHint),
-        FfiConverterBool.lower(wantsPlaylist),
-        FfiConverterBool.lower(shuffle),
-        FfiConverterUInt32.lower(maxResults),
-        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
-     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
-     */
-open func clearCacheDirectoryResilient(cachesDir: String, bundledAssetsDir: String?) -> FfiClearCacheReport  {
-    return try!  FfiConverterTypeFfiClearCacheReport_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(cachesDir),
-        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
-     * (Arabic UI opens directly on Tafaseer).
-     */
-open func defaultTranslationsTabIsTafseer(lang: LanguageCode) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(lang),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
-     */
-open func directionForContentLanguage(language: String) -> TextDirection  {
-    return try!  FfiConverterTypeTextDirection_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(language),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
-     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
-     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
-     */
-open func downloadPlanOrphanSweepWithBundledAssets(docsDir: String, cachesDir: String?, bundledAssetsDir: String?)throws  -> OrphanSweepPlan  {
-    return try  FfiConverterTypeOrphanSweepPlan_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(docsDir),
-        FfiConverterOptionString.lower(cachesDir),
-        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Reconciles queued App Group / SharedPreferences Tasbeeh deltas into `UserDb` and returns
      * the full structured reconciliation report (`applied_increments`, `resets_applied`, `stale_entries_dropped`).
      */
@@ -12324,190 +13124,6 @@ open func drainPendingWidgetTasbeehDetailed(pendingJson: String, time: FfiLocalT
             self.uniffiCloneHandle(),
         FfiConverterString.lower(pendingJson),
         FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
-     */
-open func formatDecimal(language: LanguageCode, value: Double, decimals: UInt32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(language),
-        FfiConverterDouble.lower(value),
-        FfiConverterUInt32.lower(decimals),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats a playback duration in seconds using `language`'s localized digits.
-     */
-open func formatDurationLocalized(language: LanguageCode, seconds: UInt64) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(language),
-        FfiConverterUInt64.lower(seconds),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
-     * (defaults to the active UI language when `None`).
-     */
-open func formatStorageBytes(bytes: UInt64, language: LanguageCode?) -> FfiFormattedStorageBytes  {
-    return try!  FfiConverterTypeFfiFormattedStorageBytes_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(bytes),
-        FfiConverterOptionTypeLanguageCode.lower(language),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
-     */
-open func isCurrentLanguageRtl() -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
-     */
-open func isLanguageRtl(language: LanguageCode) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(language),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
-     */
-open func isTranslationDeletable(editionId: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(editionId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when selecting `next_preference` requires a process restart to apply
-     * (`i18n/language.ts::languageChangeRequiresRestart`).
-     */
-open func languageChangeRequiresRestart(currentLanguage: LanguageCode, sessionIsRtl: Bool, nextPreference: String, deviceLocaleTags: [String], shippedOnly: Bool) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(currentLanguage),
-        FfiConverterBool.lower(sessionIsRtl),
-        FfiConverterString.lower(nextPreference),
-        FfiConverterSequenceString.lower(deviceLocaleTags),
-        FfiConverterBool.lower(shippedOnly),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
-     */
-open func latinLetterSpacing(language: LanguageCode, value: Float) -> Float  {
-    return try!  FfiConverterFloat.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(language),
-        FfiConverterFloat.lower(value),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Converts ASCII digits in `text` into the localized digit script for `language`.
-     */
-open func localizeDigits(language: LanguageCode, text: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeLanguageCode_lower(language),
-        FfiConverterString.lower(text),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
-     * (RGB channel sum `< 120`).
-     */
-open func needsDarkChipSubtleBorder(backgroundArgb: UInt32) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(backgroundArgb),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
-     */
-open func pairedReadingThemeId(id: String) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
-     * using cold-launch semantics (`is_initial = true`).
-     */
-open func parseDeepLink(rawUrl: String)throws  -> FfiParsedDeepLink  {
-    return try  FfiConverterTypeFfiParsedDeepLink_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(rawUrl),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Parses a deep link or universal link with explicit cold/warm launch context
-     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
-     */
-open func parseDeepLinkWithContext(rawUrl: String, isInitial: Bool)throws  -> FfiParsedDeepLink  {
-    return try  FfiConverterTypeFfiParsedDeepLink_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(rawUrl),
-        FfiConverterBool.lower(isInitial),uniffiCallStatus
     )
 })
 }
@@ -12526,21 +13142,6 @@ open func parseWidgetCommand(raw: String)throws  -> FfiWidgetCommand  {
 }
     
     /**
-     * Lists top-level cache entries eligible for deletion while protecting all 6
-     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
-     */
-open func planClearCacheDirectoryWithExclusions(cachesDir: String, bundledAssetsDir: String?) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(cachesDir),
-        FfiConverterOptionString.lower(bundledAssetsDir),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Plans deterministic draining of queued App Group / SharedPreferences widget commands,
      * filtering expired commands (`> max_age_ms`, default 60s) and deduplicating playback toggles.
      */
@@ -12552,607 +13153,6 @@ open func planWidgetCommandDrain(commandsJson: String, nowMs: Int64, maxAgeMs: I
         FfiConverterString.lower(commandsJson),
         FfiConverterInt64.lower(nowMs),
         FfiConverterOptionInt64.lower(maxAgeMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the canonical English label for reading theme `id`.
-     */
-open func readingThemeEnglishLabel(id: String) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
-     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
-     * text when Mushaf SQLite is not mounted.
-     */
-open func readingThemePreviewContent(rewayah: RewayahId) -> FfiReadingThemePreviewContent  {
-    return try!  FfiConverterTypeFfiReadingThemePreviewContent_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeRewayahId_lower(rewayah),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
-     * into an active [`LanguageCode`] and reading-aid defaults.
-     */
-open func resolveLanguagePreference(storedPreference: String?, deviceLocaleTags: [String], shippedOnly: Bool) -> FfiResolvedLanguagePreference  {
-    return try!  FfiConverterTypeFfiResolvedLanguagePreference_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(storedPreference),
-        FfiConverterSequenceString.lower(deviceLocaleTags),
-        FfiConverterBool.lower(shippedOnly),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the active Tafseer fallback after deleting `deleted_id`.
-     */
-open func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String, remainingDownloadedIds: [String]) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(activeId),
-        FfiConverterString.lower(deletedId),
-        FfiConverterSequenceString.lower(remainingDownloadedIds),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
-     */
-open func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(activeId),
-        FfiConverterString.lower(deletedId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
-     */
-open func rewriteWarmNativeIntent(path: String, isInitial: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(path),
-        FfiConverterBool.lower(isInitial),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
-     */
-open func settingsAboutMetadata() -> FfiAboutSettingsMetadata  {
-    return try!  FfiConverterTypeFfiAboutSettingsMetadata_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
-     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
-     */
-open func settingsAnalyticsLifecycleOnMount(initialState: FfiAppLifecycleState) -> FfiAnalyticsLifecycleStep  {
-    return try!  FfiConverterTypeFfiAnalyticsLifecycleStep_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAppLifecycleState_lower(initialState),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
-     */
-open func settingsAnalyticsLifecycleTransition(wasBackgrounded: Bool, nextState: FfiAppLifecycleState) -> FfiAnalyticsLifecycleStep  {
-    return try!  FfiConverterTypeFfiAnalyticsLifecycleStep_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(wasBackgrounded),
-        FfiConverterTypeFfiAppLifecycleState_lower(nextState),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
-     */
-open func settingsCanOpenAppStoreForReview(platform: FfiTargetPlatform, appStoreId: String?) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiTargetPlatform_lower(platform),
-        FfiConverterOptionString.lower(appStoreId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
-     */
-open func settingsChangelogDisplaySections() -> [FfiChangelogSectionDisplaySpec]  {
-    return try!  FfiConverterSequenceTypeFfiChangelogSectionDisplaySpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
-     */
-open func settingsChangelogReleases()throws  -> [FfiChangelogRelease]  {
-    return try  FfiConverterSequenceTypeFfiChangelogRelease.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 6 canonical Credits sections (26 total items).
-     */
-open func settingsCreditsSections() -> [FfiCreditSectionSpec]  {
-    return try!  FfiConverterSequenceTypeFfiCreditSectionSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
-     */
-open func settingsEvaluateAnalyticsPolicy(buildAnalyticsEnabled: Bool, hasHydrated: Bool, userAnalyticsEnabled: Bool, posthogAttached: Bool) -> FfiAnalyticsPolicyStatus  {
-    return try!  FfiConverterTypeFfiAnalyticsPolicyStatus_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(buildAnalyticsEnabled),
-        FfiConverterBool.lower(hasHydrated),
-        FfiConverterBool.lower(userAnalyticsEnabled),
-        FfiConverterBool.lower(posthogAttached),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
-     */
-open func settingsEvaluateWhatsNewForCurrentUser(currentVersion: String)throws  -> FfiWhatsNewLaunchDecision  {
-    return try  FfiConverterTypeFfiWhatsNewLaunchDecision_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(currentVersion),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
-     */
-open func settingsEvaluateWhatsNewLaunch(lastSeenVersion: String?, currentVersion: String) -> FfiWhatsNewLaunchDecision  {
-    return try!  FfiConverterTypeFfiWhatsNewLaunchDecision_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(lastSeenVersion),
-        FfiConverterString.lower(currentVersion),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
-     * `github`, `terms`, `privacy`).
-     */
-open func settingsExternalLinks() -> [FfiExternalLinkSpec]  {
-    return try!  FfiConverterSequenceTypeFfiExternalLinkSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
-     */
-open func settingsIsSplitViewActive(isTablet: Bool, widthPt: UInt32) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(isTablet),
-        FfiConverterUInt32.lower(widthPt),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
-     */
-open func settingsLatestChangelogRelease()throws  -> FfiChangelogRelease  {
-    return try  FfiConverterTypeFfiChangelogRelease_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
-     */
-open func settingsMissedChangelogReleases(lastSeenVersion: String?, currentVersion: String)throws  -> [FfiChangelogRelease]  {
-    return try  FfiConverterSequenceTypeFfiChangelogRelease.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(lastSeenVersion),
-        FfiConverterString.lower(currentVersion),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
-     */
-open func settingsPlanSplitNav(target: String, current: String) -> FfiSettingsSplitNavAction  {
-    return try!  FfiConverterTypeFfiSettingsSplitNavAction_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(target),
-        FfiConverterString.lower(current),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
-     */
-open func settingsResolveExternalLinkUrls(kind: FfiExternalLinkKind, platform: FfiTargetPlatform) -> FfiResolvedExternalLinkUrls  {
-    return try!  FfiConverterTypeFfiResolvedExternalLinkUrls_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiExternalLinkKind_lower(kind),
-        FfiConverterTypeFfiTargetPlatform_lower(platform),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves which Settings sidebar row should highlight for `current`.
-     */
-open func settingsSelectedRoute(current: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(current),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
-     */
-open func settingsSentryReleaseTag(appId: String, semanticVersion: String, buildNumber: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(appId),
-        FfiConverterString.lower(semanticVersion),
-        FfiConverterString.lower(buildNumber),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
-     */
-open func settingsTelemetryConfig() -> FfiTelemetryConfig  {
-    return try!  FfiConverterTypeFfiTelemetryConfig_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
-     */
-open func settingsWhatsNewAllPages() -> [FfiWhatsNewPageSpec]  {
-    return try!  FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
-     */
-open func settingsWhatsNewFilterPages(lastSeenVersion: String?) -> [FfiWhatsNewPageSpec]  {
-    return try!  FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionString.lower(lastSeenVersion),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
-     */
-open func shellClassifySheetId(wireId: String) -> FfiSheetClassification  {
-    return try!  FfiConverterTypeFfiSheetClassification_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(wireId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
-     */
-open func shellHifzTabEnabled() -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
-     */
-open func shellIsForbiddenRoute(path: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(path),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
-     */
-open func shellPrimaryTabs() -> [FfiPrimaryTabSpec]  {
-    return try!  FfiConverterSequenceTypeFfiPrimaryTabSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
-     */
-open func shellRegisteredSheets() -> [FfiRegisteredSheetSpec]  {
-    return try!  FfiConverterSequenceTypeFfiRegisteredSheetSpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the languages shipped on iOS (`[En, Ar]`).
-     */
-open func shippedIosLanguages() -> [LanguageCode]  {
-    return try!  FfiConverterSequenceTypeLanguageCode.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
-     */
-open func storageCategories() -> [FfiStorageCategorySpec]  {
-    return try!  FfiConverterSequenceTypeFfiStorageCategorySpec.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the 4 player cache storage keys cleared alongside cache deletion.
-     */
-open func storageClearPlayerCacheKeys() -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
-     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
-     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
-     */
-open func storageUsageSummaryForDevice(paths: FfiStoragePaths, deviceTotalBytes: UInt64, deviceFreeBytes: UInt64) -> FfiStorageUsageSummary  {
-    return try!  FfiConverterTypeFfiStorageUsageSummary_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiStoragePaths_lower(paths),
-        FfiConverterUInt64.lower(deviceTotalBytes),
-        FfiConverterUInt64.lower(deviceFreeBytes),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
-     */
-open func switchReadingThemeMode(currentId: String, targetMode: ReadingThemeMode) -> ReadingThemeDef  {
-    return try!  FfiConverterTypeReadingThemeDef_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(currentId),
-        FfiConverterTypeReadingThemeMode_lower(targetMode),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
-     */
-open func tafseerStaticLanguages() -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
-     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
-     */
-open func translateLocalized(key: String, localizeDigits: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),
-        FfiConverterBool.lower(localizeDigits),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
-     */
-open func translateWithLocalized(key: String, params: [FfiTranslationParam], localizeDigits: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),
-        FfiConverterSequenceTypeFfiTranslationParam.lower(params),
-        FfiConverterBool.lower(localizeDigits),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
-     * remaining codes sorted alphabetically by their localized display name in the active UI
-     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
-     */
-open func translationLanguageCodesForPicker(codes: [String]?) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionSequenceString.lower(codes),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns language codes sorted for the Translations language picker in an explicit
-     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
-     */
-open func translationLanguageCodesForPickerInLanguage(codes: [String]?, language: LanguageCode) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionSequenceString.lower(codes),
-        FfiConverterTypeLanguageCode_lower(language),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resolves the localized display name (`home:languages.{code}`) for a translation language
-     * code in `language` (defaults to active UI language when `None`), falling back to a
-     * capitalized code (`TranslationsContent.tsx:170-175`).
-     */
-open func translationLanguageDisplayName(code: String, language: LanguageCode?) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(code),
-        FfiConverterOptionTypeLanguageCode.lower(language),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
-     */
-open func widgetAdhkarSessionReduce(current: FfiWidgetAdhkarSessionState?, action: FfiWidgetAdhkarSessionAction, period: FfiWidgetAdhkarPeriodKind, sessionDay: String, itemTargets: [UInt32], nowMs: Int64) -> FfiWidgetAdhkarSessionStep  {
-    return try!  FfiConverterTypeFfiWidgetAdhkarSessionStep_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionTypeFfiWidgetAdhkarSessionState.lower(current),
-        FfiConverterTypeFfiWidgetAdhkarSessionAction_lower(action),
-        FfiConverterTypeFfiWidgetAdhkarPeriodKind_lower(period),
-        FfiConverterString.lower(sessionDay),
-        FfiConverterSequenceUInt32.lower(itemTargets),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
     )
 })
 }
@@ -13496,37 +13496,63 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
      */
     func checkAutoPageTurn(script: MushafScript) throws  -> FfiHifzAutoPageTurn?
     
-    func checkWatchdog(nowMs: UInt64) throws  -> FfiHifzStopReason?
+    /**
+     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     */
+    func identicalAyatOf(surah: UInt16, ayah: UInt16)  -> [FfiHifzVerseRef]
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
-    func dismissMistake(wordIndex: UInt32) throws  -> FfiHifzStepDiffLe
+    func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16) throws  -> Bool
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
-     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
-     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     * Reveals the rest of the current ayah as a peek.
      */
-    func dismissMistakeWithKind(wordIndex: UInt32, added: Bool) throws  -> FfiHifzStepDiffLe
+    func peekNextAyah() throws  -> [FfiHifzWordState]
     
     /**
-     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
-     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     * Reveals the next unrecited word as a peek (half accuracy credit).
      */
-    func dismissedMistakes() throws  -> [FfiHifzMistakeLogEntry]
+    func peekNextWord() throws  -> [FfiHifzWordState]
+    
+    /**
+     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
+     */
+    func revealedThrough() throws  -> FfiHifzRevealedThrough?
+    
+    /**
+     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     */
+    func setCurrentMushafPage(page: UInt16) throws 
+    
+    /**
+     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
+     *
+     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
+     */
+    func setHideText(hidden: Bool) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Changes masking mode mid-session and returns changed words.
+     */
+    func setMode(mode: FfiHifzMode) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Returns the full snapshot of all words in the active session.
+     */
+    func snapshot() throws  -> [FfiHifzWordState]
+    
+    /**
+     * Returns the live summary for the active session.
+     */
+    func summary() throws  -> FfiHifzSessionSummary
     
     /**
      * Drains any trailing padded Tilawa fbank windows at end-of-take (`FFI_SPEC.md` §3.4)
      * so the final ~320–450 ms of every take are decoded before `finish_session()`.
      */
     func drainTailWindows() throws  -> FfiHifzTailWindows
-    
-    /**
-     * Fails open every currently pending `secondLook` check and any remaining held suspects
-     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
-     */
-    func failOpenAllPendingJudgesLe() throws  -> FfiHifzStepDiffLe
     
     /**
      * Legacy `Vec<f32>` CTC entrypoint retained for transitional compatibility.
@@ -13574,16 +13600,6 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func feedRecognizedText(arabicText: String) throws  -> FfiHifzStepDiff
     
     /**
-     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
-     */
-    func finishIdentifySession() throws  -> FfiIdentifySummary
-    
-    /**
-     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
-     */
-    func finishPracticeSession() throws  -> FfiPracticeSummary
-    
-    /**
      * Legacy non-LE session finalize entrypoint retained for transitional compatibility.
      * Prefer [`finish_session_le`] on hot paths.
      */
@@ -13595,12 +13611,67 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
      */
     func finishSessionLe() throws  -> FfiHifzStepDiffLe
     
-    func holdSession() throws  -> Bool
+    /**
+     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
+     * follow-along take.
+     */
+    func isCheckMistakes() throws  -> Bool
     
     /**
-     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
      */
-    func identicalAyatOf(surah: UInt16, ayah: UInt16)  -> [FfiHifzVerseRef]
+    func isFollowLocked() throws  -> Bool
+    
+    /**
+     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
+     * attribution notice) for tuned 2-pass judge and follower thresholds.
+     */
+    func loadFollowerConstantsJson(v1ConstantsJson: String, followerConstantsNplJson: String) throws 
+    
+    /**
+     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
+     * 2-pass `secondLook` verification and returns the number of indexed word slots.
+     */
+    func loadSecondLookAlternativesJson(json: String) throws  -> UInt32
+    
+    /**
+     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
+     */
+    func referenceResidentBytes()  -> UInt64
+    
+    /**
+     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
+     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
+     * `secondLook` assets over a cross-surah range.
+     */
+    func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+    func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
+     */
+    func startSession(surah: UInt16, startAyah: UInt16, endAyah: UInt16, mode: FfiHifzMode) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
+     */
+    func startSessionRange(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, config: FfiHifzPipelineConfig) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
+     */
+    func finishIdentifySession() throws  -> FfiIdentifySummary
     
     /**
      * Drains trailing padded Tilawa fbank windows from the active Identify session.
@@ -13624,21 +13695,33 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func identifyFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64) throws  -> FfiHifzPcmStepLe
     
     /**
-     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
-     * follow-along take.
+     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
      */
-    func isCheckMistakes() throws  -> Bool
+    func startIdentifySession(config: FfiIdentifyConfig) throws 
     
     /**
-     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
-     * still searching / "Finding your place…" in free-recitation mode).
+     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
      */
-    func isFollowLocked() throws  -> Bool
+    func dismissMistake(wordIndex: UInt32) throws  -> FfiHifzStepDiffLe
     
     /**
-     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
+     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
+     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
+     * collapsing coexisting marks on the same word and never marking them `.corrected`.
      */
-    func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16) throws  -> Bool
+    func dismissMistakeWithKind(wordIndex: UInt32, added: Bool) throws  -> FfiHifzStepDiffLe
+    
+    /**
+     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
+     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     */
+    func dismissedMistakes() throws  -> [FfiHifzMistakeLogEntry]
+    
+    /**
+     * Fails open every currently pending `secondLook` check and any remaining held suspects
+     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
+     */
+    func failOpenAllPendingJudgesLe() throws  -> FfiHifzStepDiffLe
     
     /**
      * Legacy non-LE fail-open entrypoint retained for transitional compatibility.
@@ -13661,140 +13744,6 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
      * Returns 2-pass `secondLook` verification statistics for the active follow-along take.
      */
     func judgeStats() throws  -> FfiHifzJudgeStats
-    
-    /**
-     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
-     * attribution notice) for tuned 2-pass judge and follower thresholds.
-     */
-    func loadFollowerConstantsJson(v1ConstantsJson: String, followerConstantsNplJson: String) throws 
-    
-    /**
-     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
-     * 2-pass `secondLook` verification and returns the number of indexed word slots.
-     */
-    func loadSecondLookAlternativesJson(json: String) throws  -> UInt32
-    
-    func onInterruptionBegan(nowMs: UInt64) throws  -> Bool
-    
-    func onInterruptionEnded(nowMs: UInt64, micResumed: Bool) throws  -> FfiHifzStopReason?
-    
-    /**
-     * Reveals the rest of the current ayah as a peek.
-     */
-    func peekNextAyah() throws  -> [FfiHifzWordState]
-    
-    /**
-     * Reveals the next unrecited word as a peek (half accuracy credit).
-     */
-    func peekNextWord() throws  -> [FfiHifzWordState]
-    
-    /**
-     * Returns the active Practice session's authoritative 1-based attempt counter (works in
-     * both `Correction` and `Tracking` modes).
-     */
-    func practiceAttempt() throws  -> UInt32
-    
-    /**
-     * Drains trailing padded Tilawa fbank windows from the active Practice session.
-     */
-    func practiceDrainTailWindows() throws  -> FfiHifzTailWindows
-    
-    /**
-     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
-     * and emits word updates, verse matches, and `structural: correction` flags.
-     */
-    func practiceFeedCtcLogitsLe(logitsF32Le: Data, frames: UInt32, vocab: UInt32) throws  -> FfiPracticeUpdate
-    
-    /**
-     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
-     */
-    func practiceFeedPcmChunkLe(pcmI16Le: Data) throws  -> FfiHifzPcmStepLe
-    
-    /**
-     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
-     */
-    func practiceFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64) throws  -> FfiHifzPcmStepLe
-    
-    /**
-     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
-     * and returning the reset passage word snapshot (empty in `Tracking` mode).
-     */
-    func practiceRetryAttempt() throws  -> [FfiHifzWordState]
-    
-    /**
-     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
-     */
-    func referenceResidentBytes()  -> UInt64
-    
-    func releaseSession(nowMs: UInt64) throws  -> Bool
-    
-    /**
-     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
-     */
-    func revealedThrough() throws  -> FfiHifzRevealedThrough?
-    
-    func sessionLifecycleState() throws  -> FfiHifzLifecycleState
-    
-    /**
-     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
-     */
-    func setCurrentMushafPage(page: UInt16) throws 
-    
-    /**
-     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
-     *
-     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
-     */
-    func setHideText(hidden: Bool) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Changes masking mode mid-session and returns changed words.
-     */
-    func setMode(mode: FfiHifzMode) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Returns the full snapshot of all words in the active session.
-     */
-    func snapshot() throws  -> [FfiHifzWordState]
-    
-    /**
-     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
-     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
-     * `secondLook` assets over a cross-surah range.
-     */
-    func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
-     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
-     *
-     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
-     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
-     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
-     * + 2-pass `secondLook` checking + auto page-turn.
-     */
-    func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
-     */
-    func startIdentifySession(config: FfiIdentifyConfig) throws 
-    
-    /**
-     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
-     * or `Tracking` with `accept` targets).
-     */
-    func startPracticeSession(target: FfiPracticeTarget) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
-     */
-    func startSession(surah: UInt16, startAyah: UInt16, endAyah: UInt16, mode: FfiHifzMode) throws  -> [FfiHifzWordState]
-    
-    /**
-     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
-     */
-    func startSessionRange(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, config: FfiHifzPipelineConfig) throws  -> [FfiHifzWordState]
     
     /**
      * Legacy `Vec<f32>` judge entrypoint retained for transitional compatibility.
@@ -13843,15 +13792,66 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func submitPaddedJudgeLogitsLe(wordIndex: UInt32, logProbsF32Le: Data, frames: UInt32) throws  -> FfiHifzStepDiffLe
     
     /**
-     * Returns the live summary for the active session.
-     */
-    func summary() throws  -> FfiHifzSessionSummary
-    
-    /**
      * Expires any pending `secondLook` checks older than `CHECK_TIMEOUT_MS` (2000 ms) using
      * fail-open semantics (`checkWord.ts`).
      */
     func tickJudgeTimeoutsLe(elapsedMs: UInt64) throws  -> FfiHifzStepDiffLe
+    
+    func checkWatchdog(nowMs: UInt64) throws  -> FfiHifzStopReason?
+    
+    func holdSession() throws  -> Bool
+    
+    func onInterruptionBegan(nowMs: UInt64) throws  -> Bool
+    
+    func onInterruptionEnded(nowMs: UInt64, micResumed: Bool) throws  -> FfiHifzStopReason?
+    
+    func releaseSession(nowMs: UInt64) throws  -> Bool
+    
+    func sessionLifecycleState() throws  -> FfiHifzLifecycleState
+    
+    /**
+     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
+     */
+    func finishPracticeSession() throws  -> FfiPracticeSummary
+    
+    /**
+     * Returns the active Practice session's authoritative 1-based attempt counter (works in
+     * both `Correction` and `Tracking` modes).
+     */
+    func practiceAttempt() throws  -> UInt32
+    
+    /**
+     * Drains trailing padded Tilawa fbank windows from the active Practice session.
+     */
+    func practiceDrainTailWindows() throws  -> FfiHifzTailWindows
+    
+    /**
+     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
+     * and emits word updates, verse matches, and `structural: correction` flags.
+     */
+    func practiceFeedCtcLogitsLe(logitsF32Le: Data, frames: UInt32, vocab: UInt32) throws  -> FfiPracticeUpdate
+    
+    /**
+     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     */
+    func practiceFeedPcmChunkLe(pcmI16Le: Data) throws  -> FfiHifzPcmStepLe
+    
+    /**
+     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
+     */
+    func practiceFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64) throws  -> FfiHifzPcmStepLe
+    
+    /**
+     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
+     * and returning the reset passage word snapshot (empty in `Tracking` mode).
+     */
+    func practiceRetryAttempt() throws  -> [FfiHifzWordState]
+    
+    /**
+     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
+     * or `Tracking` with `accept` targets).
+     */
+    func startPracticeSession(target: FfiPracticeTarget) throws  -> [FfiHifzWordState]
     
 }
 /**
@@ -13966,53 +13966,130 @@ open func checkAutoPageTurn(script: MushafScript)throws  -> FfiHifzAutoPageTurn?
 })
 }
     
-open func checkWatchdog(nowMs: UInt64)throws  -> FfiHifzStopReason?  {
-    return try  FfiConverterOptionTypeFfiHifzStopReason.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+    /**
+     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     */
+open func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [FfiHifzVerseRef]  {
+    return try!  FfiConverterSequenceTypeFfiHifzVerseRef.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(
             self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterUInt16.lower(surah),
+        FfiConverterUInt16.lower(ayah),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
-open func dismissMistake(wordIndex: UInt32)throws  -> FfiHifzStepDiffLe  {
-    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+open func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(
             self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(wordIndex),uniffiCallStatus
+        FfiConverterUInt16.lower(surah),
+        FfiConverterUInt16.lower(ayah),
+        FfiConverterUInt16.lower(position1based),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
-     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
-     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     * Reveals the rest of the current ayah as a peek.
      */
-open func dismissMistakeWithKind(wordIndex: UInt32, added: Bool)throws  -> FfiHifzStepDiffLe  {
-    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+open func peekNextAyah()throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(wordIndex),
-        FfiConverterBool.lower(added),uniffiCallStatus
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
-     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     * Reveals the next unrecited word as a peek (half accuracy credit).
      */
-open func dismissedMistakes()throws  -> [FfiHifzMistakeLogEntry]  {
-    return try  FfiConverterSequenceTypeFfiHifzMistakeLogEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+open func peekNextWord()throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
+     */
+open func revealedThrough()throws  -> FfiHifzRevealedThrough?  {
+    return try  FfiConverterOptionTypeFfiHifzRevealedThrough.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     */
+open func setCurrentMushafPage(page: UInt16)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(page),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
+     *
+     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
+     */
+open func setHideText(hidden: Bool)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(hidden),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Changes masking mode mid-session and returns changed words.
+     */
+open func setMode(mode: FfiHifzMode)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiHifzMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the full snapshot of all words in the active session.
+     */
+open func snapshot()throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the live summary for the active session.
+     */
+open func summary()throws  -> FfiHifzSessionSummary  {
+    return try  FfiConverterTypeFfiHifzSessionSummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -14026,19 +14103,6 @@ open func drainTailWindows()throws  -> FfiHifzTailWindows  {
     return try  FfiConverterTypeFfiHifzTailWindows_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_ffihifzengine_drain_tail_windows(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Fails open every currently pending `secondLook` check and any remaining held suspects
-     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
-     */
-open func failOpenAllPendingJudgesLe()throws  -> FfiHifzStepDiffLe  {
-    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -14154,30 +14218,6 @@ open func feedRecognizedText(arabicText: String)throws  -> FfiHifzStepDiff  {
 }
     
     /**
-     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
-     */
-open func finishIdentifySession()throws  -> FfiIdentifySummary  {
-    return try  FfiConverterTypeFfiIdentifySummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
-     */
-open func finishPracticeSession()throws  -> FfiPracticeSummary  {
-    return try  FfiConverterTypeFfiPracticeSummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Legacy non-LE session finalize entrypoint retained for transitional compatibility.
      * Prefer [`finish_session_le`] on hot paths.
      */
@@ -14203,25 +14243,158 @@ open func finishSessionLe()throws  -> FfiHifzStepDiffLe  {
 })
 }
     
-open func holdSession()throws  -> Bool  {
+    /**
+     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
+     * follow-along take.
+     */
+open func isCheckMistakes()throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
      */
-open func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [FfiHifzVerseRef]  {
-    return try!  FfiConverterSequenceTypeFfiHifzVerseRef.lift(try! rustCall() {
+open func isFollowLocked()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
+     * attribution notice) for tuned 2-pass judge and follower thresholds.
+     */
+open func loadFollowerConstantsJson(v1ConstantsJson: String, followerConstantsNplJson: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(v1ConstantsJson),
+        FfiConverterString.lower(followerConstantsNplJson),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
+     * 2-pass `secondLook` verification and returns the number of indexed word slots.
+     */
+open func loadSecondLookAlternativesJson(json: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
+     */
+open func referenceResidentBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
+     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
+     * `secondLook` assets over a cross-surah range.
+     */
+open func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool = true)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(fromSurah),
+        FfiConverterUInt16.lower(fromAyah),
+        FfiConverterUInt16.lower(toSurah),
+        FfiConverterUInt16.lower(toAyah),
+        FfiConverterBool.lower(hideText),
+        FfiConverterBool.lower(enableSecondLook),
+        FfiConverterBool.lower(checkMistakes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+open func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool = true)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionUInt16.lower(hintSurah),
+        FfiConverterOptionUInt16.lower(hintAyah),
+        FfiConverterSequenceTypeFfiHifzVerseRef.lower(pageAyat),
+        FfiConverterBool.lower(hideText),
+        FfiConverterBool.lower(enableSecondLook),
+        FfiConverterBool.lower(checkMistakes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
+     */
+open func startSession(surah: UInt16, startAyah: UInt16, endAyah: UInt16, mode: FfiHifzMode)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(
             self.uniffiCloneHandle(),
         FfiConverterUInt16.lower(surah),
-        FfiConverterUInt16.lower(ayah),uniffiCallStatus
+        FfiConverterUInt16.lower(startAyah),
+        FfiConverterUInt16.lower(endAyah),
+        FfiConverterTypeFfiHifzMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
+     */
+open func startSessionRange(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, config: FfiHifzPipelineConfig)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(fromSurah),
+        FfiConverterUInt16.lower(fromAyah),
+        FfiConverterUInt16.lower(toSurah),
+        FfiConverterUInt16.lower(toAyah),
+        FfiConverterTypeFfiHifzPipelineConfig_lower(config),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
+     */
+open func finishIdentifySession()throws  -> FfiIdentifySummary  {
+    return try  FfiConverterTypeFfiIdentifySummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -14282,42 +14455,68 @@ open func identifyFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64)throws  -> FfiH
 }
     
     /**
-     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
-     * follow-along take.
+     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
      */
-open func isCheckMistakes()throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+open func startIdentifySession(config: FfiIdentifyConfig)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
-     * still searching / "Finding your place…" in free-recitation mode).
-     */
-open func isFollowLocked()throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
-     */
-open func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(
             self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),
-        FfiConverterUInt16.lower(ayah),
-        FfiConverterUInt16.lower(position1based),uniffiCallStatus
+        FfiConverterTypeFfiIdentifyConfig_lower(config),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     */
+open func dismissMistake(wordIndex: UInt32)throws  -> FfiHifzStepDiffLe  {
+    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(wordIndex),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
+     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
+     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     */
+open func dismissMistakeWithKind(wordIndex: UInt32, added: Bool)throws  -> FfiHifzStepDiffLe  {
+    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(wordIndex),
+        FfiConverterBool.lower(added),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
+     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     */
+open func dismissedMistakes()throws  -> [FfiHifzMistakeLogEntry]  {
+    return try  FfiConverterSequenceTypeFfiHifzMistakeLogEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fails open every currently pending `secondLook` check and any remaining held suspects
+     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
+     */
+open func failOpenAllPendingJudgesLe()throws  -> FfiHifzStepDiffLe  {
+    return try  FfiConverterTypeFfiHifzStepDiffLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -14373,359 +14572,6 @@ open func judgeStats()throws  -> FfiHifzJudgeStats  {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_stats(
             self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
-     * attribution notice) for tuned 2-pass judge and follower thresholds.
-     */
-open func loadFollowerConstantsJson(v1ConstantsJson: String, followerConstantsNplJson: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(v1ConstantsJson),
-        FfiConverterString.lower(followerConstantsNplJson),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
-     * 2-pass `secondLook` verification and returns the number of indexed word slots.
-     */
-open func loadSecondLookAlternativesJson(json: String)throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(json),uniffiCallStatus
-    )
-})
-}
-    
-open func onInterruptionBegan(nowMs: UInt64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-open func onInterruptionEnded(nowMs: UInt64, micResumed: Bool)throws  -> FfiHifzStopReason?  {
-    return try  FfiConverterOptionTypeFfiHifzStopReason.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),
-        FfiConverterBool.lower(micResumed),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Reveals the rest of the current ayah as a peek.
-     */
-open func peekNextAyah()throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Reveals the next unrecited word as a peek (half accuracy credit).
-     */
-open func peekNextWord()throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the active Practice session's authoritative 1-based attempt counter (works in
-     * both `Correction` and `Tracking` modes).
-     */
-open func practiceAttempt()throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Drains trailing padded Tilawa fbank windows from the active Practice session.
-     */
-open func practiceDrainTailWindows()throws  -> FfiHifzTailWindows  {
-    return try  FfiConverterTypeFfiHifzTailWindows_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
-     * and emits word updates, verse matches, and `structural: correction` flags.
-     */
-open func practiceFeedCtcLogitsLe(logitsF32Le: Data, frames: UInt32, vocab: UInt32)throws  -> FfiPracticeUpdate  {
-    return try  FfiConverterTypeFfiPracticeUpdate_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(logitsF32Le),
-        FfiConverterUInt32.lower(frames),
-        FfiConverterUInt32.lower(vocab),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
-     */
-open func practiceFeedPcmChunkLe(pcmI16Le: Data)throws  -> FfiHifzPcmStepLe  {
-    return try  FfiConverterTypeFfiHifzPcmStepLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(pcmI16Le),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
-     */
-open func practiceFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64)throws  -> FfiHifzPcmStepLe  {
-    return try  FfiConverterTypeFfiHifzPcmStepLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(pcmI16Le),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
-     * and returning the reset passage word snapshot (empty in `Tracking` mode).
-     */
-open func practiceRetryAttempt()throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
-     */
-open func referenceResidentBytes() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func releaseSession(nowMs: UInt64)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
-     */
-open func revealedThrough()throws  -> FfiHifzRevealedThrough?  {
-    return try  FfiConverterOptionTypeFfiHifzRevealedThrough.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func sessionLifecycleState()throws  -> FfiHifzLifecycleState  {
-    return try  FfiConverterTypeFfiHifzLifecycleState_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
-     */
-open func setCurrentMushafPage(page: UInt16)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(page),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
-     *
-     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
-     */
-open func setHideText(hidden: Bool)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(hidden),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Changes masking mode mid-session and returns changed words.
-     */
-open func setMode(mode: FfiHifzMode)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiHifzMode_lower(mode),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Returns the full snapshot of all words in the active session.
-     */
-open func snapshot()throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
-     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
-     * `secondLook` assets over a cross-surah range.
-     */
-open func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool = true)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(fromSurah),
-        FfiConverterUInt16.lower(fromAyah),
-        FfiConverterUInt16.lower(toSurah),
-        FfiConverterUInt16.lower(toAyah),
-        FfiConverterBool.lower(hideText),
-        FfiConverterBool.lower(enableSecondLook),
-        FfiConverterBool.lower(checkMistakes),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
-     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
-     *
-     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
-     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
-     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
-     * + 2-pass `secondLook` checking + auto page-turn.
-     */
-open func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool = true)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionUInt16.lower(hintSurah),
-        FfiConverterOptionUInt16.lower(hintAyah),
-        FfiConverterSequenceTypeFfiHifzVerseRef.lower(pageAyat),
-        FfiConverterBool.lower(hideText),
-        FfiConverterBool.lower(enableSecondLook),
-        FfiConverterBool.lower(checkMistakes),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
-     */
-open func startIdentifySession(config: FfiIdentifyConfig)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiIdentifyConfig_lower(config),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
-     * or `Tracking` with `accept` targets).
-     */
-open func startPracticeSession(target: FfiPracticeTarget)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiPracticeTarget_lower(target),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
-     */
-open func startSession(surah: UInt16, startAyah: UInt16, endAyah: UInt16, mode: FfiHifzMode)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),
-        FfiConverterUInt16.lower(startAyah),
-        FfiConverterUInt16.lower(endAyah),
-        FfiConverterTypeFfiHifzMode_lower(mode),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
-     */
-open func startSessionRange(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, config: FfiHifzPipelineConfig)throws  -> [FfiHifzWordState]  {
-    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(fromSurah),
-        FfiConverterUInt16.lower(fromAyah),
-        FfiConverterUInt16.lower(toSurah),
-        FfiConverterUInt16.lower(toAyah),
-        FfiConverterTypeFfiHifzPipelineConfig_lower(config),uniffiCallStatus
     )
 })
 }
@@ -14852,18 +14698,6 @@ open func submitPaddedJudgeLogitsLe(wordIndex: UInt32, logProbsF32Le: Data, fram
 }
     
     /**
-     * Returns the live summary for the active session.
-     */
-open func summary()throws  -> FfiHifzSessionSummary  {
-    return try  FfiConverterTypeFfiHifzSessionSummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Expires any pending `secondLook` checks older than `CHECK_TIMEOUT_MS` (2000 ms) using
      * fail-open semantics (`checkWord.ts`).
      */
@@ -14873,6 +14707,172 @@ open func tickJudgeTimeoutsLe(elapsedMs: UInt64)throws  -> FfiHifzStepDiffLe  {
     uniffi_bayaan_ffi_fn_method_ffihifzengine_tick_judge_timeouts_le(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(elapsedMs),uniffiCallStatus
+    )
+})
+}
+    
+open func checkWatchdog(nowMs: UInt64)throws  -> FfiHifzStopReason?  {
+    return try  FfiConverterOptionTypeFfiHifzStopReason.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+open func holdSession()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func onInterruptionBegan(nowMs: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+open func onInterruptionEnded(nowMs: UInt64, micResumed: Bool)throws  -> FfiHifzStopReason?  {
+    return try  FfiConverterOptionTypeFfiHifzStopReason.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),
+        FfiConverterBool.lower(micResumed),uniffiCallStatus
+    )
+})
+}
+    
+open func releaseSession(nowMs: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+open func sessionLifecycleState()throws  -> FfiHifzLifecycleState  {
+    return try  FfiConverterTypeFfiHifzLifecycleState_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
+     */
+open func finishPracticeSession()throws  -> FfiPracticeSummary  {
+    return try  FfiConverterTypeFfiPracticeSummary_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the active Practice session's authoritative 1-based attempt counter (works in
+     * both `Correction` and `Tracking` modes).
+     */
+open func practiceAttempt()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Drains trailing padded Tilawa fbank windows from the active Practice session.
+     */
+open func practiceDrainTailWindows()throws  -> FfiHifzTailWindows  {
+    return try  FfiConverterTypeFfiHifzTailWindows_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
+     * and emits word updates, verse matches, and `structural: correction` flags.
+     */
+open func practiceFeedCtcLogitsLe(logitsF32Le: Data, frames: UInt32, vocab: UInt32)throws  -> FfiPracticeUpdate  {
+    return try  FfiConverterTypeFfiPracticeUpdate_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(logitsF32Le),
+        FfiConverterUInt32.lower(frames),
+        FfiConverterUInt32.lower(vocab),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     */
+open func practiceFeedPcmChunkLe(pcmI16Le: Data)throws  -> FfiHifzPcmStepLe  {
+    return try  FfiConverterTypeFfiHifzPcmStepLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcmI16Le),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
+     */
+open func practiceFeedPcmChunkLeAt(pcmI16Le: Data, nowMs: UInt64)throws  -> FfiHifzPcmStepLe  {
+    return try  FfiConverterTypeFfiHifzPcmStepLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcmI16Le),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
+     * and returning the reset passage word snapshot (empty in `Tracking` mode).
+     */
+open func practiceRetryAttempt()throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
+     * or `Tracking` with `accept` targets).
+     */
+open func startPracticeSession(target: FfiPracticeTarget)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiPracticeTarget_lower(target),uniffiCallStatus
     )
 })
 }
@@ -63227,7 +63227,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_func_core_version() != 45844) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_default_engine_config() != 18475) {
+    if (uniffi_bayaan_ffi_checksum_func_default_engine_config() != 21945) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_func_initial_playback_state() != 33455) {
@@ -63248,82 +63248,82 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_func_verse_key_to_index() != 16523) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() != 45823) {
+    if (uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() != 12616) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() != 54849) {
+    if (uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() != 26585) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_plan_share_card() != 50688) {
+    if (uniffi_bayaan_ffi_checksum_func_plan_share_card() != 15926) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_plan_studio_share_card() != 52813) {
+    if (uniffi_bayaan_ffi_checksum_func_plan_studio_share_card() != 26688) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_adhkar_url() != 30340) {
+    if (uniffi_bayaan_ffi_checksum_func_share_adhkar_url() != 13682) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_anchor_url() != 45429) {
+    if (uniffi_bayaan_ffi_checksum_func_share_anchor_url() != 20348) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_canvas_size() != 31838) {
+    if (uniffi_bayaan_ffi_checksum_func_share_canvas_size() != 12990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_dhikr_url() != 55123) {
+    if (uniffi_bayaan_ffi_checksum_func_share_dhikr_url() != 44078) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_extract_surah_id_from_url() != 52438) {
+    if (uniffi_bayaan_ffi_checksum_func_share_extract_surah_id_from_url() != 48699) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_format_as_text_message() != 50760) {
+    if (uniffi_bayaan_ffi_checksum_func_share_format_as_text_message() != 10582) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_format_citation() != 51799) {
+    if (uniffi_bayaan_ffi_checksum_func_share_format_citation() != 11749) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_format_quran_text_citation() != 25455) {
+    if (uniffi_bayaan_ffi_checksum_func_share_format_quran_text_citation() != 36556) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_infer_content_type() != 37894) {
+    if (uniffi_bayaan_ffi_checksum_func_share_infer_content_type() != 46429) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_mushaf_url() != 37600) {
+    if (uniffi_bayaan_ffi_checksum_func_share_mushaf_url() != 48407) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_recitation_url() != 6898) {
+    if (uniffi_bayaan_ffi_checksum_func_share_recitation_url() != 25590) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_reciter_url() != 44432) {
+    if (uniffi_bayaan_ffi_checksum_func_share_reciter_url() != 15463) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_resolve_theme() != 30462) {
+    if (uniffi_bayaan_ffi_checksum_func_share_resolve_theme() != 47646) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_starburst_path_data() != 12209) {
+    if (uniffi_bayaan_ffi_checksum_func_share_starburst_path_data() != 15199) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_surah_url() != 4795) {
+    if (uniffi_bayaan_ffi_checksum_func_share_surah_url() != 49944) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_share_verse_url() != 43150) {
+    if (uniffi_bayaan_ffi_checksum_func_share_verse_url() != 63771) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_studio_add_verse_marker() != 20601) {
+    if (uniffi_bayaan_ffi_checksum_func_studio_add_verse_marker() != 31586) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_studio_qcf_surah_name_char() != 3318) {
+    if (uniffi_bayaan_ffi_checksum_func_studio_qcf_surah_name_char() != 28416) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_studio_share_card_colors() != 44413) {
+    if (uniffi_bayaan_ffi_checksum_func_studio_share_card_colors() != 8818) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_wrap_share_words() != 35193) {
+    if (uniffi_bayaan_ffi_checksum_func_wrap_share_words() != 27072) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_analyze_text_tajweed_spans() != 17576) {
+    if (uniffi_bayaan_ffi_checksum_func_analyze_text_tajweed_spans() != 58419) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_func_find_text_allah_name_spans() != 38736) {
+    if (uniffi_bayaan_ffi_checksum_func_find_text_allah_name_spans() != 33763) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_func_is_divine_name_word() != 54263) {
@@ -63338,16 +63338,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_func_word_audio_url() != 54972) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_daily_summary() != 39599) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_daily_summary() != 25017) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_for_super_category() != 13617) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_time_window() != 2797) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_time_window() != 3831) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_situational_adhkar_super_category() != 63448) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_situational_adhkar_super_category() != 44513) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_tasbih_daily_progress() != 27030) {
@@ -63356,7 +63356,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_tasbih_stats() != 36248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_adhkar_progress() != 18434) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_adhkar_progress() != 47750) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_tasbih() != 23793) {
@@ -63368,7 +63368,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json() != 24330) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_adhkar_progress() != 9951) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_adhkar_progress() != 55871) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_all_adhkar_for_date() != 34077) {
@@ -63386,88 +63386,376 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_adhkar_limited() != 59832) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_dispatch() != 42580) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations() != 38034) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_load_queue() != 45989) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved() != 46121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved() != 5459) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category() != 9234) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window() != 15719) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label() != 64748) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text() != 55433) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key() != 44806) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category() != 2966) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired() != 6599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9() != 57454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text() != 38277) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms() != 9430) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments() != 9998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec() != 20278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state() != 38710) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text() != 60738) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr() != 57307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session() != 39243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages() != 59647) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session() != 51653) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation() != 42020) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title() != 14777) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text() != 29263) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period() != 3219) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio() != 52917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids() != 46478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9() != 51751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed() != 19267) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce() != 6347) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark() != 40769) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note() != 25435) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup() != 29586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah() != 28765) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah() != 15995) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes() != 63443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs() != 37792) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts() != 30933) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah() != 34474) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note() != 45766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() != 56344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation() != 13623) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights() != 31206) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks() != 61139) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes() != 35668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse() != 63849) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah() != 9991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse() != 35965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color() != 56730) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id() != 49500) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark() != 14753) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor() != 13457) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch() != 18006) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() != 61614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() != 49919) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight() != 62544) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name() != 11023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_dispatch() != 41709) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_load_queue() != 7426) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_lock_screen_metadata() != 44242) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_load_failed() != 62195) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_load_failed() != 169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_sleep_timer_tick() != 41530) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_sleep_timer_tick() != 3758) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ended() != 22127) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ended() != 55053) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ready() != 64187) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ready() != 13042) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_word_ended() != 34448) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_word_ended() != 63642) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_play_word() != 47022) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_play_word() != 10223) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() != 30832) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() != 63573) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() != 709) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() != 12011) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_sleep_timer() != 24054) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_sleep_timer() != 39974) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_start_adhkar_session() != 11454) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_start_adhkar_session() != 738) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_state() != 50137) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_all_ambient() != 16334) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_all_ambient() != 13486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_word() != 26569) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_word() != 33137) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sync_position_ms() != 9438) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sync_position_ms() != 16978) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_dispatch() != 57767) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_dispatch() != 19086) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_load_queue() != 25249) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_load_queue() != 60837) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_buffering() != 12183) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_buffering() != 7395) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_external_pause() != 62243) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_external_pause() != 9330) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_load_failed() != 34934) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_load_failed() != 33828) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ended() != 41880) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ended() != 17805) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ready() != 57900) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ready() != 64217) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_snapshot() != 32408) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_snapshot() != 27693) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_start_adhkar_session() != 62845) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_start_adhkar_session() != 5472) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_sync_position_ms() != 57788) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_sync_position_ms() != 50162) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_mic_active() != 271) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_mic_active() != 15296) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips() != 23074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() != 35125) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry() != 65092) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() != 50748) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name() != 15880) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized() != 45122) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label() != 35636) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher() != 10090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() != 45302) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() != 30083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() != 19813) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() != 43393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() != 42264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student() != 52326) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile() != 45812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url() != 45541) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style() != 23125) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate() != 26812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar() != 14882) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage() != 9310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() != 48682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() != 28234) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() != 48816) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue() != 54467) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track() != 18759) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key() != 35404) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe() != 56152) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes() != 63568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes() != 29217) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments() != 50670) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files() != 1314) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files() != 64941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files() != 19605) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets() != 36153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted() != 6050) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() != 43106) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs() != 27099) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah() != 55409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah() != 13968) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_cancel() != 19413) {
@@ -63530,22 +63818,46 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_font_download_spec() != 44716) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_asset_status() != 39193) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed() != 19121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout() != 24793) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time() != 23567) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key() != 51919) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah() != 49638) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme() != 9510) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations() != 22250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options() != 37923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_asset_status() != 24142) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_observer() != 51780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() != 9739) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() != 35137) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() != 57246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() != 47215) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() != 44387) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() != 15423) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() != 27010) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_bookmark() != 12886) {
@@ -63608,7 +63920,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_playlist() != 14112) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_progress() != 36395) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_progress() != 20100) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_user_upload() != 64020) {
@@ -63728,7 +64040,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reorder_playlist_items() != 57945) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_save_reading_progress() != 39093) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_save_reading_progress() != 38551) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_notes() != 12007) {
@@ -63773,22 +64085,52 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_user_upload() != 17620) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() != 1635) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() != 20933) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters() != 49372) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity() != 55820) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language() != 25119) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal() != 36251) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized() != 11924) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_number() != 41143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_language_configs() != 147) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl() != 6115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl() != 17493) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart() != 35237) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_language_configs() != 3472) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing() != 23955) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits() != 15391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference() != 41403) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_language() != 63292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages() != 1450) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_supported_languages() != 59120) {
@@ -63797,19 +64139,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate() != 40178) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_plural() != 64697) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized() != 55715) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() != 44518) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_plural() != 54834) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() != 3261) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized() != 60714) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_classify_widget_prefs_keys() != 63905) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_android_rn_v2_legacy_data() != 46071) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_android_rn_v2_legacy_data() != 6624) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() != 31111) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() != 49666) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() != 31164) {
@@ -63818,79 +64166,79 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_migration_journal() != 15072) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_android_rn_v2() != 34513) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_android_rn_v2() != 4865) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_android_rk_storage() != 12537) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_rn_v2() != 65434) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_rn_v2() != 11981) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_ios_rn_v2() != 58014) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_ios_rn_v2() != 63700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_rn_v2_json() != 22981) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_android_rn_v2_migration() != 22633) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_android_rn_v2_migration() != 2482) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_ios_rn_v2_migration() != 35437) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_ios_rn_v2_migration() != 60213) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_stats() != 25974) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_stats() != 42470) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan() != 16700) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan() != 31379) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan_for_rewayah() != 57984) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan_for_rewayah() != 2954) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans() != 54785) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans() != 56330) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_basmala_meta() != 22387) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_basmala_meta() != 7002) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations() != 45767) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations() != 19479) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations_for_rewayah() != 40290) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations_for_rewayah() != 46296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_spread() != 29054) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_spread() != 32482) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans() != 6445) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans() != 63621) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans_for_rewayah() != 5308) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans_for_rewayah() != 8827) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page() != 40555) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page() != 7838) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_for_rewayah() != 13524) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_for_rewayah() != 56639) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_range() != 4439) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_range() != 7241) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah() != 1984) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah() != 58267) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah_numbered() != 38576) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah_numbered() != 16854) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test() != 52675) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test() != 14129) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_normalized() != 721) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_normalized() != 29135) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_layout_page() != 43068) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_layout_page() != 2562) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_mushaf_fonts() != 16152) {
@@ -63902,7 +64250,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_qpc_tajweed_json() != 49620) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_on_memory_pressure() != 3835) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_on_memory_pressure() != 46880) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_prefetch_mushaf_neighbors() != 62347) {
@@ -63911,91 +64259,91 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_prefetch_pages() != 4208) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page() != 65410) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page() != 10727) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_rewayah() != 31975) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_rewayah() != 9872) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_complete_timing_vote() != 64534) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_complete_timing_vote() != 23278) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_next_verse() != 32135) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_next_verse() != 19813) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_load_failed() != 53818) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_load_failed() != 38262) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_surah_ended() != 52079) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_surah_ended() != 38343) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_pause() != 20872) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_pause() != 6388) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_previous_verse() != 18450) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_previous_verse() != 4167) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() != 54412) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() != 27991) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() != 32086) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() != 30179) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() != 7679) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() != 28099) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 10022) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 8669) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() != 22053) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() != 39231) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() != 58420) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() != 10946) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_stop() != 59138) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_stop() != 53433) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_tick() != 16757) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_tick() != 28309) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() != 20233) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() != 22895) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() != 24611) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() != 42255) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() != 34957) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() != 42223) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_rewayah_basmala_text() != 55680) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_detailed() != 12110) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_detailed() != 20440) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_page_for_renderer() != 32634) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_page_for_renderer() != 53634) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_mushaf_renderer() != 36382) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_mushaf_renderer() != 1327) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayah_slug() != 53005) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayah_slug() != 18090) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_taxonomy() != 60004) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_taxonomy() != 12126) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_by_points() != 61846) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_by_points() != 61375) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_in_range() != 23027) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_in_range() != 6323) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_renderer() != 53529) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_renderer() != 19110) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_highlight_palette() != 43362) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_highlight_palette() != 47577) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_qcf_page() != 11003) {
@@ -64040,46 +64388,46 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_sweep_legacy_fonts() != 54765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_cycle_repeat_mode() != 19858) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_cycle_repeat_mode() != 10216) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_playback_speed_presets() != 12856) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_add() != 37536) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_add() != 49049) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear() != 27540) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear() != 4926) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear_up_next() != 282) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear_up_next() != 8996) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_jump_to() != 36847) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_jump_to() != 45664) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_play_next() != 15310) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_play_next() != 16913) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_remove() != 29134) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_remove() != 7750) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_reorder() != 59687) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_reorder() != 39302) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle() != 30326) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle() != 54361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle_up_next() != 14594) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle_up_next() != 9340) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_snapshot() != 58020) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_unshuffle() != 17335) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_unshuffle() != 45867) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_attach_timings() != 47308) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_attach_timings() != 37467) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_set_timings() != 5139) {
@@ -64088,16 +64436,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_snapshot() != 38824) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_start() != 41535) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_start() != 51094) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_stop() != 59988) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_stop() != 17668) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_tick() != 57334) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_tick() != 27807) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_report_saved_rewayah_fallback() != 29078) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_report_saved_rewayah_fallback() != 45825) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_resolve_track_rewayah() != 10081) {
@@ -64106,16 +64454,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_selected_sleep_timer_option() != 7044) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_ayah_label() != 2738) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_ayah_label() != 24525) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_mode() != 52842) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_mode() != 34851) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_verse_repeat_range() != 43417) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_verse_repeat_range() != 33654) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_skip_mushaf_verse_if_held() != 3891) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_skip_mushaf_verse_if_held() != 55629) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sleep_timer_presets() != 10473) {
@@ -64130,13 +64478,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_share_text() != 7038) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_surahs_sorted() != 53595) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_surahs_sorted() != 30676) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_map_hafs_to_rewayah_units() != 144) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_map_hafs_to_rewayah_units() != 34241) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() != 20909) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() != 15182) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() != 37567) {
@@ -64145,19 +64493,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() != 5627) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() != 7966) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() != 14219) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_definitions() != 48975) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_meta() != 15145) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_meta() != 58935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_verse_units_for_surah() != 16904) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_verse_units_for_surah() != 13870) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayat() != 51250) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayat() != 60047) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surah() != 43973) {
@@ -64166,7 +64514,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surahs() != 55577) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() != 15922) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() != 5792) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recitation_history() != 59230) {
@@ -64205,7 +64553,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recitation_takes_since() != 9527) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tilawa_asset_manifest() != 65393) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tilawa_asset_manifest() != 19084) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_reciter_merges() != 5091) {
@@ -64319,25 +64667,187 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_unit_texts() != 47260) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() != 13017) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() != 24297) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_text() != 65447) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_text() != 4325) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot() != 20133) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta() != 4516) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot_with_options() != 65070) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient() != 24660) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_snapshot() != 9685) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer() != 26143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh() != 14642) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language() != 23652) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_home_feed() != 3663) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes() != 16071) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable() != 14339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border() != 3018) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id() != 24736) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions() != 3772) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label() != 47000) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content() != 44240) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() != 54237) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() != 28440) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() != 48833) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount() != 11151) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition() != 61979) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review() != 37603) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections() != 46373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases() != 57487) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections() != 38629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy() != 17264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user() != 30325) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch() != 48628) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links() != 13551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active() != 58839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release() != 2596) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases() != 15645) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav() != 58794) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls() != 33740) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route() != 43019) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag() != 1341) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config() != 32157) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages() != 26792) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages() != 46243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories() != 8859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys() != 4373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device() != 17461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode() != 54421) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages() != 59363) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker() != 32136) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language() != 60486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() != 32512) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() != 14783) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah() != 57922) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url() != 35167) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url() != 10959) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link() != 7004) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context() != 5219) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent() != 44488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id() != 6514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled() != 16082) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route() != 59052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs() != 4131) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets() != 43965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot() != 25090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot_with_options() != 20531) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_snapshot() != 35579) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh() != 30134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_home_feed() != 41466) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_wbw_chapter_json() != 24064) {
@@ -64349,7 +64859,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() != 36412) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() != 61725) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() != 26190) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() != 37204) {
@@ -64361,7 +64871,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_words_tab() != 55858) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_tajweed_spans() != 36615) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_tajweed_spans() != 57391) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_gharib_for_verse() != 1329) {
@@ -64436,10 +64946,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_study_similar_verses() != 9865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() != 42228) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() != 37637) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() != 65364) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() != 11204) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_wbw_for_verse() != 7138) {
@@ -64448,25 +64958,49 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_word_audio_url() != 4166) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections() != 2715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items() != 61328) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order() != 38257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name() != 19602) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page() != 62265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids() != 12899) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections() != 63681) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day() != 63076) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db() != 376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() != 13086) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() != 62831) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() != 26503) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() != 6002) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() != 34591) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() != 61890) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() != 61975) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() != 22113) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() != 35546) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() != 47068) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() != 21223) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_is_surah_cached_locally() != 27465) {
@@ -64481,7 +65015,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_raw_for_surah() != 12350) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_at_position_ms() != 10283) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_at_position_ms() != 34745) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_complete_set_vote() != 26689) {
@@ -64511,7 +65045,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_lookup_word_at_position() != 26350) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_map_hafs_to_rewayah() != 34828) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_map_hafs_to_rewayah() != 34244) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_missing_sample_surahs() != 35689) {
@@ -64562,10 +65096,106 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_translation_catalog() != 17929) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_translations() != 62596) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_translations() != 53400) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page() != 40560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() != 39489) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query() != 39573) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters() != 61250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear() != 2769) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list() != 10565) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push() != 44261) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove() != 23668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string() != 62841) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries() != 52894) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove() != 47773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome() != 20395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix() != 17094) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs() != 64012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal() != 57092) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog() != 61407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query() != 15957) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes() != 5888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade() != 16222) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade() != 42739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files() != 3614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads() != 11228) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs() != 61348) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter() != 57339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type() != 11287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed() != 29360) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran() != 26292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload() != 39608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff() != 29873) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff() != 40757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action() != 22272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check() != 19627) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning() != 43404) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_get_consent() != 6346) {
@@ -64580,28 +65210,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_set_consent() != 57512) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reading_aids_for_language() != 23464) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reading_aids_for_language() != 42003) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_preference() != 46875) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_app_settings() != 25723) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_app_settings() != 30842) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_mushaf_session_state() != 58199) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_mushaf_session_state() != 4476) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_preference() != 33268) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_aids_for_language() != 52340) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_aids_for_language() != 32493) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_preferences() != 43575) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_save_mushaf_session_state() != 43943) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_save_mushaf_session_state() != 27032) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_clear() != 39204) {
@@ -64619,13 +65249,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_protected_cache_exclusions() != 25574) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_breakdown() != 43745) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_breakdown() != 47213) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() != 35732) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() != 52429) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_reading_aids_for_language() != 65082) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_reading_aids_for_language() != 55852) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_whats_new_mark_seen() != 54940) {
@@ -64634,901 +65264,271 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_whats_new_should_show() != 1854) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark() != 33665) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh_detailed() != 56654) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note() != 34240) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_widget_command() != 16146) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup() != 10207) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_widget_command_drain() != 9482) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations() != 14661) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_append_pending_tasbeeh() != 44006) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved() != 57244) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_default_artwork_surah_ids() != 21199) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved() != 44153) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_expand_reload_cascades() != 63293) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category() != 9603) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_artwork_requests() != 3234) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window() != 58820) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_pending_events() != 810) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label() != 61145) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_reciter_artwork_filename() != 8635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text() != 21501) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_surah_artwork_filename() != 58756) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key() != 28300) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_tasbeeh_display_count() != 18109) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category() != 56497) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_validate_snapshot_coverage() != 49112) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired() != 2371) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() != 25486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9() != 4668) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() != 20951) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text() != 52550) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() != 59797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms() != 35494) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed() != 29339) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments() != 29199) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah() != 44548) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec() != 38173) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word() != 54501) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state() != 39790) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() != 54834) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text() != 35305) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 53970) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr() != 37052) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() != 57742) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session() != 65371) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() != 43314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages() != 20220) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() != 28044) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session() != 13127) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() != 15991) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation() != 22248) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() != 19197) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title() != 26786) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits() != 43794) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text() != 33903) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le() != 14365) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period() != 61333) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le_at() != 32546) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections() != 49256) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk() != 41604) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah() != 10173) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le() != 2009) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah() != 52385) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le_at() != 16819) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes() != 9983) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_recognized_text() != 12848) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio() != 40580) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session() != 33675) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips() != 53665) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session_le() != 48428) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() != 38315) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes() != 8428) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() != 60869) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked() != 16844) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() != 25358) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json() != 5361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue() != 56185) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json() != 55854) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track() != 51317) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes() != 24319) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed() != 37529) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1() != 47192) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items() != 26694) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1() != 16551) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order() != 2150) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session() != 21455) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry() != 48951) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range() != 55489) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe() != 11248) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session() != 21856) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs() != 9347) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_drain_tail_windows() != 60345) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts() != 36597) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_ctc_logits_le() != 1008) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes() != 54021) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le() != 48257) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes() != 29189) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le_at() != 6452) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout() != 51617) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session() != 22904) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments() != 40439) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake() != 9883) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes() != 13357) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind() != 55954) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files() != 34994) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes() != 37674) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade() != 7042) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le() != 63550) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files() != 57894) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open() != 27857) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files() != 46580) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_for_check_le() != 21983) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade() != 20276) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_le() != 39398) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files() != 21071) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_stats() != 50181) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted() != 18231) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits() != 38267) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah() != 6273) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_le() != 48160) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time() != 41317) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_for_check_le() != 33502) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids() != 14794) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le() != 38498) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note() != 32593) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le_at() != 61524) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() != 16681) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_for_check_le() != 41741) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() != 45190) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_le() != 16012) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() != 64862) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_tick_judge_timeouts_le() != 1863) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation() != 55504) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog() != 35455) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() != 23641) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session() != 26927) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name() != 55446) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began() != 18428) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page() != 29844) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended() != 33248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights() != 12842) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session() != 53553) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs() != 30219) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state() != 14635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks() != 7485) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session() != 9935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes() != 58298) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt() != 58251) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads() != 38015) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows() != 15361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs() != 29074) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() != 15669) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name() != 7539) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() != 15895) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized() != 13961) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() != 10888) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter() != 63319) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt() != 21457) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type() != 47818) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session() != 53288) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9() != 53444) {
+    if (uniffi_bayaan_ffi_checksum_method_fficancellationtoken_cancel() != 63426) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed() != 19576) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran() != 8768) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query() != 37499) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key() != 42152) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah() != 55591) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse() != 35861) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah() != 39391) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse() != 25187) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload() != 30222) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff() != 14742) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme() != 42922) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color() != 62099) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations() != 6380) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() != 63423) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label() != 3307) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher() != 59926) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() != 29005) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters() != 10135) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear() != 46666) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list() != 2067) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push() != 31668) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove() != 55619) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() != 26009) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff() != 16254) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() != 57088) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id() != 7820) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah() != 45205) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark() != 3523) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor() != 26705) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed() != 11763) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options() != 3043) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() != 61314) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() != 60700) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student() != 28691) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string() != 39491) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries() != 56255) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove() != 62046) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome() != 7714) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix() != 58737) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs() != 43277) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal() != 26207) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog() != 50461) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch() != 14879) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action() != 26749) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check() != 26394) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile() != 39952) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids() != 5277) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah() != 65008) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections() != 16269) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day() != 51645) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query() != 22616) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() != 46953) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() != 21990) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning() != 17193) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight() != 3288) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah() != 40833) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name() != 46084) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity() != 41026) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url() != 33465) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url() != 56071) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta() != 55934) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url() != 54465) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style() != 48455) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key() != 56147) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate() != 64881) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar() != 49144) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage() != 19555) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() != 17884) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient() != 22337) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer() != 23495) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language() != 54289) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets() != 41237) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh_detailed() != 21372) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal() != 39364) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized() != 25217) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes() != 51335) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl() != 18618) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl() != 20779) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable() != 45383) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart() != 10453) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing() != 40003) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits() != 64521) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border() != 157) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id() != 5008) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link() != 30623) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context() != 9938) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_widget_command() != 58998) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions() != 25358) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_widget_command_drain() != 37581) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label() != 37669) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content() != 11606) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference() != 48634) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() != 55102) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() != 25553) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent() != 17168) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() != 4541) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount() != 7892) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition() != 60639) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review() != 27367) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections() != 18856) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases() != 20537) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections() != 16583) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy() != 35560) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user() != 3950) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch() != 63184) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links() != 46839) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active() != 47983) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release() != 29166) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases() != 28) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav() != 17369) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls() != 59715) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route() != 25483) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag() != 27326) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config() != 50030) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages() != 46199) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages() != 36131) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id() != 53712) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled() != 43657) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route() != 37035) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs() != 656) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets() != 31893) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages() != 46723) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories() != 15252) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys() != 41313) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device() != 28012) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode() != 20705) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages() != 55854) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized() != 29466) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized() != 24721) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker() != 6291) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language() != 41965) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() != 12434) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce() != 589) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_append_pending_tasbeeh() != 45723) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_default_artwork_surah_ids() != 28229) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_expand_reload_cascades() != 25903) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_artwork_requests() != 5754) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_pending_events() != 50500) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_reciter_artwork_filename() != 60218) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_surah_artwork_filename() != 36549) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_tasbeeh_display_count() != 51757) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_validate_snapshot_coverage() != 52626) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() != 35753) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() != 41209) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog() != 23637) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake() != 38948) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind() != 64441) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes() != 51915) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() != 37021) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le() != 35921) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits() != 56635) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le() != 37013) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le_at() != 34239) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk() != 57890) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le() != 47379) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le_at() != 20538) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_recognized_text() != 14777) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session() != 38869) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session() != 53857) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session() != 53660) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session_le() != 50621) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session() != 23310) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() != 37562) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_drain_tail_windows() != 54580) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_ctc_logits_le() != 20018) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le() != 3265) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le_at() != 14854) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes() != 3410) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked() != 31164) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed() != 3630) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open() != 28693) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_for_check_le() != 3826) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_le() != 61743) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_stats() != 7989) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json() != 41006) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json() != 18797) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began() != 49422) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended() != 3431) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah() != 35479) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word() != 28848) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt() != 38987) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows() != 52975) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() != 49602) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() != 7962) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() != 37919) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt() != 24596) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes() != 30760) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session() != 9149) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() != 50447) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state() != 16569) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 63528) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() != 59922) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() != 47439) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() != 59834) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1() != 42027) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1() != 35078) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session() != 3401) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session() != 51158) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session() != 40826) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range() != 41513) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits() != 16347) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_le() != 32410) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_for_check_le() != 27751) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le() != 17843) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le_at() != 48412) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_for_check_le() != 47424) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_le() != 28650) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() != 38227) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_tick_judge_timeouts_le() != 4854) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_fficancellationtoken_cancel() != 4910) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_fficancellationtoken_is_cancelled() != 18459) {
+    if (uniffi_bayaan_ffi_checksum_method_fficancellationtoken_is_cancelled() != 58977) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_in_memory() != 30357) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_new() != 38478) {
+    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_new() != 56548) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_assets_dir() != 7441) {
+    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_assets_dir() != 1218) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_fast() != 18563) {
+    if (uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_fast() != 62000) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_bytes() != 55929) {
+    if (uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_bytes() != 18278) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_json() != 58942) {
+    if (uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_json() != 25667) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_constructor_fficancellationtoken_new() != 34045) {
+    if (uniffi_bayaan_ffi_checksum_constructor_fficancellationtoken_new() != 46703) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengineobserver_on_engine_event() != 14134) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengineobserver_on_engine_event() != 9294) {
         return InitializationResult.apiChecksumMismatch
     }
 

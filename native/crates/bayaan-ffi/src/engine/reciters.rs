@@ -404,8 +404,8 @@ impl BayaanEngine {
     pub fn apply_reciter_merges(&self) -> Result<u32, BayaanError> {
         let mut updated = 0u32;
 
-        // 1. Atomic remap across favorite_reciters, favorite_surahs, playlist_items,
-        //    user_uploads, and downloaded_surahs.
+        // Atomic remap across favorite_reciters, favorite_surahs, playlist_items,
+        // user_uploads, downloaded_surahs, and listening_history.
         for merge in RECITER_MERGES {
             let report = self.user_db.remap_reciter_id(merge.from_id, merge.to_id)?;
             let count = report
@@ -413,27 +413,9 @@ impl BayaanEngine {
                 .saturating_add(report.favorite_surahs_updated)
                 .saturating_add(report.playlist_items_updated)
                 .saturating_add(report.user_uploads_updated)
-                .saturating_add(report.downloaded_surahs_updated);
+                .saturating_add(report.downloaded_surahs_updated)
+                .saturating_add(report.listening_history_updated);
             updated = updated.saturating_add(count.min(u32::MAX as usize) as u32);
-        }
-
-        // 2. Listening history
-        let history = self.user_db.list_listening_history(500)?;
-        for mut entry in history {
-            let target = canonical_reciter_id(&entry.reciter_id);
-            if target != entry.reciter_id {
-                let old_id = entry.id.clone();
-                let _ = self.user_db.remove_listening_history_entry(&old_id)?;
-                entry.reciter_id = target.to_owned();
-                entry.id = format!(
-                    "hist:{}:{}:{}",
-                    entry.reciter_id,
-                    entry.rewayat_id.as_deref().unwrap_or(""),
-                    entry.surah_number.unwrap_or(0)
-                );
-                self.user_db.record_listening_history(&entry, false)?;
-                updated = updated.saturating_add(1);
-            }
         }
 
         if updated > 0 {

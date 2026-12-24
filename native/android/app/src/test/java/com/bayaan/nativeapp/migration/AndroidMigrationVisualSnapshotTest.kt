@@ -318,6 +318,35 @@ class AndroidMigrationVisualSnapshotTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun failedOverlayOffersToContinueOnlyAfterARetryWasTried() {
+        withHydratedSnapshotHarness("overlay_continue", LanguageCode.EN) { session, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val continueClicks = AtomicInteger(0)
+            composeRule.setContent {
+                SnapshotShell(session, i18n, fontProvider, theme) {
+                    AndroidUpgradeProgressOverlay(
+                        state = AndroidUpgradeState.Failed(
+                            AndroidUpgradeFailure.MigrationFailed("SQLiteException: disk image is malformed"),
+                        ),
+                        onContinue = { continueClicks.incrementAndGet() },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("SQLiteException", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("android-upgrade-continue-button").assertDoesNotExist()
+
+            composeRule.onNodeWithTag("android-upgrade-retry-button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("android-upgrade-continue-button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, continueClicks.get())
+        }
+    }
+    // @ai-end
+
     // ── 6. Failed Cancelled State — Localized Arabic RTL + Arabic-Indic Digits + Retry ─
 
     @Test

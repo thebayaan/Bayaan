@@ -405,6 +405,25 @@ public struct TafseerStudyView: View {
         tr("sheets:tafseerContent.notAvailable", en: "Tafseer not available for this verse", ar: "التفسير غير متاح لهذه الآية")
     }
 
+    /// Names the verses of a passage that covers more than the open one.
+    private func rangeBadge(of tafseer: VerseTafseerModel) -> String? {
+        let range = TafseerPassageRange.label(
+            surah: tafseer.surahNumber,
+            fromAyah: tafseer.fromAyah,
+            toAyah: tafseer.toAyah
+        )
+        guard let range else { return nil }
+        let digits = ListeningFormatting.localizeDigits(range, language: language)
+        return BayaanPlayerStudyL10n.tWith(
+            "sheets:tafseerContent.versesRange",
+            params: [TranslationParam(key: "range", value: digits)],
+            engine: engine,
+            language: language,
+            en: "VERSES {{range}}",
+            ar: "الآيات {{range}}"
+        )
+    }
+
     /// Nothing downloaded is not the same as a tafseer without text for this verse
     /// (`TafseerContent.tsx`, `hasNoTafaseer`).
     @ViewBuilder
@@ -548,28 +567,13 @@ public struct TafseerStudyView: View {
                     englishName: tafseer.editionName,
                     nativeName: matchedEdition?.name
                 )
-                let verseBadge = BayaanPlayerStudyL10n.tWith(
-                    "reader:search.verse",
-                    params: [
-                        TranslationParam(
-                            key: "number",
-                            value: ListeningFormatting.localizeDigits(tafseer.groupVerseKey, language: language)
-                        )
-                    ],
-                    engine: engine,
-                    language: language,
-                    en: "Verse {{number}}",
-                    ar: "آية {{number}}"
-                )
-
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(language == .ar ? displayEdition : displayEdition.uppercased())
-                            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                            .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
-                            .foregroundStyle(themeSpec.text)
-                        Spacer()
-                        Text(verseBadge)
+                    Text(language == .ar ? displayEdition : displayEdition.uppercased())
+                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                        .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
+                        .foregroundStyle(themeSpec.text)
+                    if let badge = rangeBadge(of: tafseer) {
+                        Text(badge)
                             .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
                             .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                     }

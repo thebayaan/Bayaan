@@ -59,7 +59,7 @@ class LibraryShelfWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val appWidgetId = GlanceState.appWidgetId(context, id)
         val stored = GlanceState.stored(context, appWidgetId)
         recordMissingArtwork(context, items(resolve(stored)).map { it.surahId }, emptyList())

@@ -5,7 +5,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.bayaan.nativeapp.widget.WidgetStorage
 
-class BedtimeReceiver : GlanceAppWidgetReceiver() {
+open class BedtimeReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BedtimeWidget()
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

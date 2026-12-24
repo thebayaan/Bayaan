@@ -199,7 +199,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val initialJson = WidgetStorage.readSnapshotJson(context)
         val initialOverride = WidgetStorage.readPlaybackOverrideJson(context)
         provideContent {

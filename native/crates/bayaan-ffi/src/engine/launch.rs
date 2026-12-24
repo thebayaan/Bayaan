@@ -15,7 +15,7 @@ use bayaan_mushaf::{BoundedQcfLayoutCache, MemoryTier, QcfPagesIndex};
 
 use crate::assets::{
     ResolvedAssetPaths, import_bundled_tafaseer, import_bundled_translations,
-    load_adhkar_from_paths, load_reciters_from_paths, open_mushaf_from_paths, reciters_cache_path,
+    load_adhkar_from_paths, load_reciters_from_paths, open_mushaf_from_paths, saved_reciters_cache,
 };
 use crate::types::{
     BayaanEngineConfig, BayaanEngineObserver, FfiAssetLoadReport, FfiCancellationToken,
@@ -82,7 +82,10 @@ impl BayaanEngine {
         };
 
         let content_db_dir = content_dir_from_user_db(config.user_db_path.as_deref());
-        discovered.reciters_cache_json = reciters_cache_path(content_db_dir.as_deref());
+        discovered.reciters_cache_json = saved_reciters_cache(
+            content_db_dir.as_deref(),
+            discovered.reciters_cache_json.take(),
+        );
         let timestamps_cache = open_default_timestamps_cache(content_db_dir.as_deref());
         let timing_numbering = hydrate_timing_numbering_service(&user_db);
 
@@ -193,7 +196,10 @@ impl BayaanEngine {
         let timestamps_cache = open_default_timestamps_cache(content_db_dir.as_deref());
         let timing_numbering = hydrate_timing_numbering_service(&user_db);
         let mut discovered = ResolvedAssetPaths::discover(&root);
-        discovered.reciters_cache_json = reciters_cache_path(content_db_dir.as_deref());
+        discovered.reciters_cache_json = saved_reciters_cache(
+            content_db_dir.as_deref(),
+            discovered.reciters_cache_json.take(),
+        );
         let wbw_overlay_dir = discovered.wbw_overlay_dir.clone();
 
         Ok(Arc::new(Self {
@@ -396,9 +402,9 @@ impl BayaanEngine {
         {
             // The saved reciter list belongs to the user, not to the asset root.
             let mut current = write_lock(&self.asset_paths, "asset_paths")?;
-            paths.reciters_cache_json = current
-                .as_ref()
-                .and_then(|paths| paths.reciters_cache_json.clone());
+            if let Some(open) = current.as_ref() {
+                paths.reciters_cache_json = open.reciters_cache_json.clone();
+            }
             *current = Some(paths.clone());
         }
         if let Ok(mut units_cache) = self.rewayah_units_cache.lock() {

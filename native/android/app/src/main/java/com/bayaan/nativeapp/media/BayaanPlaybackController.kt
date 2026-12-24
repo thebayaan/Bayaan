@@ -2,7 +2,9 @@ package com.bayaan.nativeapp.media
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.core.graphics.drawable.toBitmap
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -12,9 +14,11 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.bayaan.core.ffi.FfiAdhkarSessionState
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiAudioEffect
 import com.bayaan.core.ffi.FfiAudioNoticeKind
+import com.bayaan.core.ffi.FfiAudioNoticePreset
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiMushafPlaybackRequest
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
@@ -27,6 +31,10 @@ import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.core.ffi.FfiUnifiedAudioEffect
 import com.bayaan.core.ffi.FfiUnifiedAudioTransition
 import com.bayaan.core.ffi.FfiWordTimingSegment
+import com.bayaan.nativeapp.R
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.analytics.PlaybackListenTracker
+import com.bayaan.nativeapp.analytics.SkipDirection
 import com.bayaan.nativeapp.core.AdhkarTrackControls
 import com.bayaan.nativeapp.core.AmbientSound
 import com.bayaan.nativeapp.core.AudioCommand
@@ -38,6 +46,7 @@ import com.bayaan.nativeapp.core.AudioSessionMode
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.MiniPlayerState
+import com.bayaan.nativeapp.core.MushafPlaybackError
 import com.bayaan.nativeapp.core.NoOpAudioFocusCoordinator
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
@@ -45,8 +54,10 @@ import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.isUploadIn
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RepeatMode
@@ -54,9 +65,10 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.core.toFfi
+import com.bayaan.nativeapp.core.uploadId
+import com.bayaan.nativeapp.migration.AndroidUpgradeState
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
-import java.util.Locale
 import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -72,23 +84,35 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Local-first audio URI resolver matching `audio_contract_reference.json` and iOS
- * `BayaanAudioPlayer.resolvePlayableURL`:
+ * Local-first audio URI resolver:
  * 1. Valid explicit `track.localPath` (or `file://` / `content://` / `asset://` URI).
  * 2. Bundled Hisnul Muslim Adhkar MP3s (`<assetsRootDir>/audio/adhkar/<file>` -> `asset:///audio/adhkar/<file>`).
- * 3. Offline downloaded surah files under `<documentsDir>` — bypassed whenever the remote URL
- *    carries a cache-busting `?v=` or `&v=` query parameter.
+ * 3. User uploads by file name under `<documentsDir>/user-recitations`.
  * 4. Remote CDN URL as-is.
+ *
+ * It never looks for a downloaded surah by its file name: only the download records say which
+ * recording a file holds and whether it is complete. [BayaanPlaybackController] asks them each time it
+ * loads a track and passes the file as `track.localPath`.
  */
 class BayaanAudioUrlResolver(
     private val documentsDir: File? = null,
@@ -104,20 +128,11 @@ class BayaanAudioUrlResolver(
             }
         }
 
-        return resolveRawUrl(
-            rawUrl = track.url,
-            surah = track.surah,
-            reciterId = track.reciterId,
-            rewayahId = track.rewayahId,
-            source = track.source,
-        )
+        return resolveRawUrl(rawUrl = track.url, source = track.source)
     }
 
     fun resolveRawUrl(
         rawUrl: String,
-        surah: Int? = null,
-        reciterId: String? = null,
-        rewayahId: String? = null,
         source: AudioSourceKind = AudioSourceKind.MAIN,
     ): String {
         val trimmed = rawUrl.trim()
@@ -149,27 +164,6 @@ class BayaanAudioUrlResolver(
                 }
             }
             return trimmed
-        }
-
-        // 3. Offline downloaded catalog surah audio — bypass cache when URL contains `?v=` or `&v=`.
-        if (!hasCacheBustingQuery(trimmed) && documentsDir != null && surah != null && !reciterId.isNullOrBlank()) {
-            val safeReciter = sanitizePathToken(reciterId)
-            val safeRewayah = rewayahId?.let(::sanitizePathToken)
-            if (safeReciter != null) {
-                val padded = String.format(Locale.US, "%03d", surah.coerceIn(1, 114))
-                val candidates = buildList {
-                    if (safeRewayah != null) {
-                        add(File(documentsDir, "audio/$safeReciter/$safeRewayah/$padded.mp3"))
-                        add(File(documentsDir, "${padded}_${safeReciter}_${safeRewayah}.mp3"))
-                    }
-                    add(File(documentsDir, "audio/$safeReciter/$padded.mp3"))
-                    add(File(documentsDir, "${padded}_${safeReciter}.mp3"))
-                }
-                val hit = candidates.firstOrNull { it.isFile && it.length() > 0L }
-                if (hit != null) {
-                    return Uri.fromFile(hit).toString()
-                }
-            }
         }
 
         return trimmed
@@ -617,6 +611,11 @@ class ExoPlayerPrimaryEngine(
             exoPlayer.seekTo(0L)
         }
         exoPlayer.play()
+        // A player that was already buffering while paused sends no new state callback.
+        if (exoPlayer.playbackState == Player.STATE_BUFFERING && !lastReportedBuffering) {
+            lastReportedBuffering = true
+            engineListener?.onBufferingChanged(true)
+        }
     }
 
     override fun seekTo(positionMs: Long) {
@@ -763,6 +762,11 @@ class BayaanPlaybackController(
     private val timingVoteTimeoutMs: Long = SET_CLASS_VOTE_TIMEOUT_MS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    sessionHistory: PlaybackHistorySource? = null,
+    private val playerText: PlayerTextLocalizer = PlayerTextLocalizer(repository),
+    private val lockScreenArtwork: LockScreenArtworkResolver? = null,
+    /** When set, [restoreSession] runs by itself as soon as this returns. */
+    awaitSessionRestoreReady: (suspend () -> Unit)? = null,
 ) : PlayerBridge {
 
     constructor(
@@ -790,11 +794,82 @@ class BayaanPlaybackController(
         timestampsCdnFetcher = resolveBayaanApplication(context)
             ?.okHttpClient
             ?.let(::OkHttpTimestampsCdnFetcher),
+        sessionHistory = resolveBayaanApplication(context)?.let { app ->
+            EnginePlaybackHistorySource(Dispatchers.IO) { app.nativeEngine.engine }
+        },
+        playerText = createPlayerText(context, repository),
+        lockScreenArtwork = LockScreenArtworkResolver(
+            assetsRootDir = resolveAssetsRootDir(context),
+            appIcon = { appIconFile(context) },
+        ),
+        awaitSessionRestoreReady = {
+            // The controller is created while the application is still starting.
+            yield()
+            // The catalogue names the current audio servers, and an upgrade writes the saved queue.
+            repository.isHydrated.first { it }
+            resolveBayaanApplication(context)?.upgradeMigrator?.state?.first { state ->
+                state !is AndroidUpgradeState.Migrating && state !is AndroidUpgradeState.Failed
+            }
+        },
     )
 
     private val executionDispatcher: CoroutineDispatcher =
         (scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher)
             ?: Dispatchers.Main.immediate
+
+    /**
+     * Held from reading the state, through the Rust call, to the end of [applyUnifiedTransition], so
+     * commands and player callbacks run one at a time in the order they arrived. Never taken twice
+     * by one coroutine and never held over a download or a delay.
+     */
+    private val transitionMutex = Mutex()
+
+    /** Keep database writes in the order they were made. */
+    private val historyWriteMutex = Mutex()
+    private val sessionWriteMutex = Mutex()
+
+    private val sessionStore = PlaybackSessionStore(
+        repository = repository,
+        ioDispatcher = ioDispatcher,
+        history = sessionHistory,
+    )
+    private var sessionRestoreStarted: Boolean = false
+    private val restoresSessionByItself: Boolean = awaitSessionRestoreReady != null
+    private val sessionRestored = CompletableDeferred<Unit>()
+    private var isRestoringSession: Boolean = false
+
+    /** The restored track stays unloaded until it is played, so an offline launch reports no error. */
+    private var restoredTrackAwaitsLoad: Boolean = false
+
+    /** A command already chose what the player holds, so an older session must not replace it. */
+    private var queueChosenByCommand: Boolean = false
+    private var sleepTimerChosenByCommand: Boolean = false
+    private var hasSavedSleepTimerEnd: Boolean = false
+    private var savedTransportApplied: Boolean = false
+    private var savedQueue: List<AudioTrack>? = null
+    private var savedPlace: PlaybackPlace? = null
+    private var savedAmbientSound: AmbientSound? = null
+    private var ambientChosenByCommand: Boolean = false
+    private val ambientPreferencesLoaded = CompletableDeferred<Unit>()
+
+    /** Error text the user closed; Rust repeats it in every transition until the next play. */
+    private var dismissedErrorMessage: String? = null
+
+    /** Counts what the shared player was given, so a callback of an earlier track is not applied to it. */
+    private var primaryLoadCount: Long = 0L
+
+    /** The shared player got a track that it has not reported ready yet. */
+    private var isPrimaryTrackLoading: Boolean = false
+
+    /** What the player state shows, with the names Rust was given and before [playerText]. */
+    private var queueAsQueued: List<AudioTrack> = emptyList()
+    private var trackAsQueued: AudioTrack? = null
+    private var lockScreenAsQueued: LockScreenMetadata? = null
+
+    private val localArtworkUrls = mutableMapOf<String, String>()
+
+    /** The queue track loaded last, with the file or address it was played from. */
+    private var lastLoadedQueueTrack: AudioTrack? = null
 
     private var primaryEngine: PrimaryPlaybackEngine = primaryEngine
     private var lockScreenSink: LockScreenSink = lockScreenSink
@@ -819,7 +894,19 @@ class BayaanPlaybackController(
     private var pendingPreBindPrimaryState: PendingPreBindPrimaryState? = null
     private var serviceBindContext: Context? = null
 
+    /**
+     * Told about what the player state does not show: a main track that ended or was skipped, before the
+     * player moves on.
+     */
+    @Volatile
+    var listenTracker: PlaybackListenTracker? = null
+
+    /** Receives the seeks, speed changes and ambient switches the listener makes. */
+    @Volatile
+    var analyticsEvents: BayaanAnalyticsEvents? = null
+
     private var displayedMushafRewayah: RewayahId = RewayahId.HAFS
+    private var followAlongEnabled: Boolean = true
     private var lastLoadedMushafUrl: String? = null
     private var lastLoadedMushafSurah: Int? = null
     private var lastLoadedMushafRewayatId: String? = null
@@ -828,6 +915,7 @@ class BayaanPlaybackController(
     /** Reciter's rewayah as shown to the user; timing calls resolve theirs from the stream id. */
     private var lastLoadedMushafRewayahLabel: String? = null
     private var lastLoadedMushafTrack: AudioTrack? = null
+    private var lastMushafRequest: FfiMushafPlaybackRequest? = null
 
     private var currentSurahMapping: FfiSurahTimingMapping? = null
     private var activeReciterRewayahName: String? = null
@@ -844,6 +932,9 @@ class BayaanPlaybackController(
 
     private var positionSyncJob: Job? = null
     private var sleepTimerTickerJob: Job? = null
+
+    /** Up to when the sleep timer has counted down. */
+    private var sleepTimerCountedAtMs: Long = 0L
     private var mushafTimestampsFetchJob: Job? = null
     private var unregisterFocusTransitionListener: (() -> Unit)? = null
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
@@ -864,35 +955,35 @@ class BayaanPlaybackController(
 
     private val engineListener = object : PrimaryPlaybackEngine.Listener {
         override fun onTrackReady(durationMs: Long) {
-            scope.launch { handleTrackReady(durationMs) }
+            launchPlayerCallback { handleTrackReady(durationMs) }
         }
 
         override fun onBufferingChanged(buffering: Boolean) {
-            scope.launch { handleBufferingChanged(buffering) }
+            launchPlayerCallback { handleBufferingChanged(buffering) }
         }
 
         override fun onExternalPause() {
-            scope.launch { handleExternalPause() }
+            launchPlayerCallback { handleExternalPause() }
         }
 
         override fun onPlaybackStateChanged(status: PlaybackStatus, durationMs: Long) {
             // Legacy compatibility bridge for unit-test fakes emitting coarse status callbacks.
-            scope.launch { handleLegacyPlaybackStateChanged(status, durationMs) }
+            launchPlayerCallback { handleLegacyPlaybackStateChanged(status, durationMs) }
         }
 
         override fun onTrackEnded() {
-            scope.launch { handleTrackEnded() }
+            launchPlayerCallback { handleTrackEnded() }
         }
 
         override fun onPlaybackError(message: String) {
-            scope.launch { handlePlaybackError(message) }
+            launchPlayerCallback { handlePlaybackError(message) }
         }
     }
 
     init {
         this.primaryEngine.setListener(engineListener)
         this.wordBackend.setOnWordEndedListener {
-            scope.launch { handleWordEnded() }
+            scope.launch { transitionMutex.withLock { handleWordEnded() } }
         }
 
         // Keep UI ambient projection synced with single-sound AmbientAudioMixer.
@@ -902,15 +993,44 @@ class BayaanPlaybackController(
             }
         }
 
+        scope.launch {
+            loadAmbientPreferences()
+            ambientPreferencesLoaded.complete(Unit)
+            ambientMixer.state
+                .map { it.sound to it.volume }
+                .distinctUntilChanged()
+                .filter { ambientChosenByCommand }
+                .collectLatest { (sound, volume) ->
+                    // The volume slider sends many values.
+                    delay(AMBIENT_SAVE_DELAY_MS)
+                    if (sound != null) savedAmbientSound = sound
+                    saveSession { saveAmbient(savedAmbientSound, volume) }
+                }
+        }
+
         // Verse labels and follow-along use the numbering of the Mushaf on screen.
         scope.launch {
-            repository.observePreferences().collect { displayedMushafRewayah = it.rewayah }
+            repository.observePreferences().collect { preferences ->
+                displayedMushafRewayah = preferences.rewayah
+                if (followAlongEnabled != preferences.followAlongEnabled) {
+                    transitionMutex.withLock {
+                        followAlongEnabled = preferences.followAlongEnabled
+                        refreshFollowAlongAtPosition(_uiState.value.positionMs)
+                    }
+                }
+            }
+        }
+
+        scope.launch {
+            playerText.languages.distinctUntilChanged().drop(1).collect {
+                transitionMutex.withLock { showInCurrentLanguage() }
+            }
         }
 
         // Observe Android OS audio-focus & becoming-noisy events from AudioFocusCoordinator.
         scope.launch {
             audioFocusCoordinator.events.collect { event ->
-                handleAudioFocusEvent(event)
+                transitionMutex.withLock { handleAudioFocusEvent(event) }
             }
         }
 
@@ -920,9 +1040,55 @@ class BayaanPlaybackController(
             val seq = transition.transitionSeq
             if (seq > 0UL && seq <= lastExecutedTransitionSeq) return@registerTransitionListener
             scope.launch {
-                applyUnifiedTransition(transition = transition, owned = false)
+                transitionMutex.withLock {
+                    applyUnifiedTransition(transition = transition, owned = false)
+                }
             }
         }
+
+        awaitSessionRestoreReady?.let { awaitReady ->
+            scope.launch {
+                try {
+                    awaitReady()
+                    restoreSession()
+                } finally {
+                    sessionRestored.complete(Unit)
+                }
+            }
+        }
+    }
+
+    private fun launchPlayerCallback(handle: suspend () -> Unit) {
+        val loadCount = primaryLoadCount
+        scope.launch {
+            transitionMutex.withLock {
+                if (loadCount == primaryLoadCount) handle()
+            }
+        }
+    }
+
+    private fun loadOnPrimaryEngine(
+        track: AudioTrack,
+        startPositionMs: Long,
+        autoPlay: Boolean,
+        playbackRate: Float,
+    ) {
+        primaryLoadCount += 1L
+        isPrimaryTrackLoading = true
+        restoredTrackAwaitsLoad = false
+        primaryEngine.loadAndPlay(
+            track = playerText.localize(track),
+            startPositionMs = startPositionMs,
+            autoPlay = autoPlay,
+            playbackRate = playbackRate,
+        )
+    }
+
+    private fun stopPrimaryEngine() {
+        primaryLoadCount += 1L
+        isPrimaryTrackLoading = false
+        restoredTrackAwaitsLoad = false
+        primaryEngine.stop()
     }
 
     /**
@@ -974,7 +1140,7 @@ class BayaanPlaybackController(
                 val effectiveAutoPlay = replay.autoPlay && !isPlaybackBlockedByFocus()
                 loadedPrimaryTrackId = replay.track.id
                 loadedPrimarySource = replay.source
-                primaryEngine.loadAndPlay(
+                loadOnPrimaryEngine(
                     track = replay.track,
                     startPositionMs = replay.startPositionMs.coerceAtLeast(0L),
                     autoPlay = effectiveAutoPlay,
@@ -984,6 +1150,9 @@ class BayaanPlaybackController(
                 if (effectiveAutoPlay && shouldPollPosition(current.status, current.activeChannel)) {
                     startPositionSync()
                 }
+            }
+            if (restoredTrackAwaitsLoad) {
+                scope.launch { transitionMutex.withLock { loadRestoredTrackForCar() } }
             }
         }
     }
@@ -1076,7 +1245,15 @@ class BayaanPlaybackController(
 
     /** Suspending sequential entry point for dispatching an [AudioCommand] through Rust `UnifiedAudioState`. */
     suspend fun dispatchSuspending(command: AudioCommand) = withContext(executionDispatcher) {
-        handleCommand(command)
+        transitionMutex.withLock {
+            // The time a sleeping phone skipped counts before a command can start playback again.
+            if (sleepTimerTickerJob?.isActive == true && !_uiState.value.isActivelyPlaying) countDownSleepTimer()
+            noteCommand(command)
+            val sourceBefore = _uiState.value.activeSource
+            handleCommand(command)
+            applySavedTransport()
+            saveAfterCommand(command, sourceBefore)
+        }
     }
 
     /** Handles `AudioManager.ACTION_AUDIO_BECOMING_NOISY` immediately via Rust. */
@@ -1086,6 +1263,10 @@ class BayaanPlaybackController(
 
     /** Suspending becoming-noisy handler for deterministic tests and service receiver delivery. */
     suspend fun handleBecomingNoisySuspending() = withContext(executionDispatcher) {
+        transitionMutex.withLock { handleBecomingNoisyLocked() }
+    }
+
+    private suspend fun handleBecomingNoisyLocked() {
         resumeChannelAfterTransientLoss = null
         resumeAmbientAfterTransientLoss = null
         val current = _uiState.value
@@ -1193,24 +1374,40 @@ class BayaanPlaybackController(
         reciterRewayahName: String? = null,
         mushafRewayah: RewayahId = displayedMushafRewayah,
     ) = withContext(executionDispatcher) {
-        if (rewayatId.isBlank() || surah !in 1..114 || json.isBlank()) return@withContext
+        ingestCdnTimestampsJson(
+            rewayatId = rewayatId,
+            surah = surah,
+            json = json,
+            reciterRewayahName = reciterRewayahName,
+            mushafRewayah = mushafRewayah,
+            cancelPendingMushafFetch = true,
+        )
+    }
+
+    private suspend fun ingestCdnTimestampsJson(
+        rewayatId: String,
+        surah: Int,
+        json: String,
+        reciterRewayahName: String?,
+        mushafRewayah: RewayahId,
+        cancelPendingMushafFetch: Boolean,
+    ) {
+        if (rewayatId.isBlank() || surah !in 1..114 || json.isBlank()) return
         repository.timestampsCacheSurahJson(rewayatId = rewayatId, surah = surah, json = json, source = "r2")
 
-        // Guard: only forward timestamps into MushafPlaybackController if Mushaf is still active
-        // on this rewayatId so stale responses never clobber a switched channel.
-        val currentMushaf = _uiState.value.mushafState
-        if (_uiState.value.activeChannel == FfiAudioChannel.MUSHAF &&
-            currentMushaf?.active == true &&
-            currentMushaf.rewayatId == rewayatId
-        ) {
-            mushafTimestampsFetchJob?.cancel()
-            mushafTimestampsFetchJob = null
-            val mushafTransition = repository.mushafPlayerProvideTimestampsJson(
-                rewayatId = rewayatId,
-                surah = surah,
-                json = json,
-            )
-            applyUnifiedTransition(transition = mushafTransition, owned = true)
+        transitionMutex.withLock {
+            if (mushafWantsTimestamps(rewayatId, surah)) {
+                // The fetch itself calls this when its download arrives and must not cancel itself.
+                if (cancelPendingMushafFetch) mushafTimestampsFetchJob?.cancel()
+                mushafTimestampsFetchJob = null
+                feedMushafPlayer {
+                    repository.mushafPlayerProvideTimestampsJson(
+                        rewayatId = rewayatId,
+                        surah = surah,
+                        json = json,
+                    )
+                }
+            }
         }
 
         val mapping = repository.timingResolveSurahNumbering(
@@ -1232,6 +1429,36 @@ class BayaanPlaybackController(
     }
 
     /**
+     * Whether the Mushaf session can use timings of [surah]. A session that a word clip or another
+     * player interrupted while it loaded still takes them: nothing would fetch them again.
+     */
+    private fun mushafWantsTimestamps(rewayatId: String, surah: Int): Boolean {
+        val state = _uiState.value
+        val mushaf = state.mushafState ?: return false
+        return mushaf.active &&
+            mushaf.rewayatId == rewayatId &&
+            mushaf.currentSurah.toInt() == surah &&
+            (state.activeChannel == FfiAudioChannel.MUSHAF || !mushaf.hasTimestamps)
+    }
+
+    /**
+     * Applies timings or a vote verdict, either of which starts a loading Mushaf session. One that was
+     * paused, or lost the player, while it loaded gets ready but stays paused.
+     */
+    private suspend fun feedMushafPlayer(feed: suspend () -> FfiUnifiedAudioTransition) {
+        val before = _uiState.value
+        val staysPaused = before.activeChannel != FfiAudioChannel.MUSHAF || before.mushafState?.paused == true
+        val fed = feed()
+        val transition = if (staysPaused) {
+            val paused = repository.mushafPlayerPause()
+            paused.copy(effects = fed.effects + paused.effects, notices = fed.notices + paused.notices)
+        } else {
+            fed
+        }
+        applyUnifiedTransition(transition = transition, owned = true)
+    }
+
+    /**
      * Attaches pre-parsed raw surah timings directly to Rust Repeat Studio (triggering any
      * deferred `fromAyah > 1` initial seek) — ideal for offline caches and deterministic tests.
      */
@@ -1241,23 +1468,283 @@ class BayaanPlaybackController(
         reciterRewayahName: String?,
         rawTimings: List<FfiRawAyahTiming>,
     ) = withContext(executionDispatcher) {
-        attachRepeatStudioTimingsIfActive(
-            surah = surah,
-            rewayatId = rewayatId,
-            reciterRewayahName = reciterRewayahName,
-            rawTimings = rawTimings,
-        )
+        transitionMutex.withLock {
+            attachRepeatStudioTimingsIfActive(
+                surah = surah,
+                rewayatId = rewayatId,
+                reciterRewayahName = reciterRewayahName,
+                rawTimings = rawTimings,
+            )
+        }
     }
 
     /** Forces a single position/follow-along/Repeat-Studio poll immediately (useful in deterministic tests). */
     suspend fun syncPositionNow() = withContext(executionDispatcher) {
-        pollPlaybackTick()
+        transitionMutex.withLock { pollPlaybackTick() }
     }
 
     /** Forces a single Rust sleep-timer tick immediately (useful in deterministic tests). */
     suspend fun tickSleepTimerNow(elapsedMs: Long = sleepTimerTickIntervalMs) = withContext(executionDispatcher) {
-        val transition = repository.audioOnSleepTimerTick(elapsedMs.coerceAtLeast(1L))
-        handleSleepTimerTickTransition(transition)
+        transitionMutex.withLock {
+            val transition = repository.audioOnSleepTimerTick(elapsedMs.coerceAtLeast(1L))
+            handleSleepTimerTickTransition(transition)
+        }
+    }
+
+    // ── Saved Session ────────────────────────────────────────────────────────
+
+    /**
+     * Shows the last main queue again, paused where it stood, and lets a sleep timer that still has
+     * time left go on (`restoreSession.ts`). Runs once per controller; does nothing to a player that
+     * already holds something.
+     */
+    suspend fun restoreSession() = withContext(executionDispatcher) {
+        if (sessionRestoreStarted) return@withContext
+        sessionRestoreStarted = true
+        try {
+            restoreSavedSession()
+        } finally {
+            sessionRestored.complete(Unit)
+        }
+    }
+
+    override suspend fun awaitRestoredSession(): Boolean {
+        if (restoresSessionByItself || sessionRestoreStarted) sessionRestored.await()
+        return _uiState.value.currentTrack != null
+    }
+
+    private suspend fun restoreSavedSession() {
+        // An upgrade can have written the old app's choice after this controller was created.
+        loadAmbientPreferences()
+        restoreSleepTimer()
+        if (queueChosenByCommand) return
+        val session = sessionStore.loadSession() ?: return
+        transitionMutex.withLock {
+            val state = _uiState.value
+            if (queueChosenByCommand ||
+                state.activeSource != null ||
+                state.activeChannel != FfiAudioChannel.IDLE ||
+                repository.audioUnifiedSnapshot().playbackState.toAppModel().currentTrack != null
+            ) {
+                return@withLock
+            }
+            isRestoringSession = true
+            try {
+                val loaded = repository.audioUnifiedLoadQueue(
+                    source = AudioSourceKind.MAIN,
+                    tracks = session.tracks,
+                    startIndex = session.index,
+                    autoPlay = false,
+                )
+                applyUnifiedTransition(transition = loaded, owned = true, refreshQueue = true)
+                if (session.positionMs > 0L) {
+                    val sought = repository.audioUnifiedDispatch(AudioCommand.SeekTo(session.positionMs))
+                    applyUnifiedTransition(transition = sought, owned = true)
+                }
+            } finally {
+                isRestoringSession = false
+            }
+            applySavedTransport()
+            saveMainSession(_uiState.value)
+            loadRestoredTrackForCar()
+        }
+    }
+
+    /** A car shows only what the media session holds, so there the restored track loads at once, paused. */
+    private suspend fun loadRestoredTrackForCar() {
+        val state = _uiState.value
+        if (!state.carMode || !restoredTrackAwaitsLoad || isRestoringSession) return
+        // Without a service there is no media session yet; attachServiceBackends() loads the track.
+        if (primaryEngine === NoOpPrimaryPlaybackEngine) return
+        if (state.activeSource != AudioSourceKind.MAIN || state.status != PlaybackStatus.PAUSED) return
+        val track = state.currentTrack ?: return
+        val playable = trackForLoad(track)
+        loadedPrimaryTrackId = track.id
+        loadedPrimarySource = AudioSourceKind.MAIN
+        loadOnPrimaryEngine(
+            track = playable,
+            startPositionMs = state.positionMs,
+            autoPlay = false,
+            playbackRate = state.playbackRate,
+        )
+    }
+
+    private suspend fun restoreSleepTimer() {
+        if (sleepTimerChosenByCommand) return
+        val endAtMs = sessionStore.sleepTimerEndMs() ?: return
+        transitionMutex.withLock {
+            if (sleepTimerChosenByCommand || repository.audioUnifiedSnapshot().sleepTimer != null) return
+            hasSavedSleepTimerEnd = true
+            val remainingMs = endAtMs - clockMs()
+            if (remainingMs <= 0L) {
+                clearSavedSleepTimer()
+                return
+            }
+            // Rust counts whole minutes: start with the next one and take the excess off.
+            val minutes = (remainingMs + 59_999L) / 60_000L
+            val started = repository.audioSetSleepTimer(FfiSleepTimerMode.Minutes(minutes.toUInt()))
+            applyUnifiedTransition(transition = started, owned = true)
+            val excessMs = minutes * 60_000L - remainingMs
+            if (excessMs > 0L) {
+                handleSleepTimerTickTransition(repository.audioOnSleepTimerTick(excessMs))
+            }
+        }
+    }
+
+    private fun clearSavedSleepTimer() {
+        if (!hasSavedSleepTimerEnd) return
+        hasSavedSleepTimerEnd = false
+        saveSession { saveSleepTimerEnd(null) }
+    }
+
+    /** Returns once `uiState.ambient` holds the saved volume, for a caller that starts the process. */
+    suspend fun awaitAmbientPreferences() = ambientPreferencesLoaded.await()
+
+    private suspend fun loadAmbientPreferences() {
+        if (ambientChosenByCommand) return
+        val (sound, volume) = sessionStore.ambient() ?: return
+        if (ambientChosenByCommand || ambientMixer.state.value.isEnabled) return
+        savedAmbientSound = sound
+        ambientMixer.setAmbient(sound = sound, enabled = false, volume = volume)
+    }
+
+    private fun saveSession(write: suspend PlaybackSessionStore.() -> Unit) {
+        scope.launch {
+            sessionWriteMutex.withLock {
+                runSuspendCatching { sessionStore.write() }
+            }
+        }
+    }
+
+    private fun saveMainSession(state: PlayerUiState) {
+        if (isRestoringSession ||
+            state.activeSource != AudioSourceKind.MAIN ||
+            state.activeChannel != FfiAudioChannel.MAIN
+        ) {
+            return
+        }
+        val track = state.currentTrack ?: return
+        val queue = queueAsQueued
+        if (queue.isEmpty()) return
+        if (queue != savedQueue) {
+            savedQueue = queue
+            saveSession { saveQueue(queue) }
+        }
+        val isSettled = state.status == PlaybackStatus.PAUSED || state.status == PlaybackStatus.ENDED
+        val place = savedPlace
+        if (isSettled || place == null || place.trackId != track.id || place.index != state.queueIndex) {
+            saveMainPlace(state, track, state.positionMs, state.durationMs)
+        }
+    }
+
+    private fun saveMainPlace(state: PlayerUiState, track: AudioTrack, positionMs: Long, durationMs: Long) {
+        if (state.activeSource != AudioSourceKind.MAIN || state.activeChannel != FfiAudioChannel.MAIN) return
+        val place = PlaybackPlace(
+            trackId = track.id,
+            index = state.queueIndex,
+            positionMs = positionMs,
+            durationMs = durationMs,
+        )
+        if (place == savedPlace) return
+        savedPlace = place
+        saveSession { savePlace(place) }
+    }
+
+    private fun noteCommand(command: AudioCommand) {
+        when (command) {
+            is AudioCommand.LoadQueue,
+            is AudioCommand.AddToQueue,
+            is AudioCommand.PlayNext,
+            is AudioCommand.ClearQueue,
+            is AudioCommand.StartAdhkarSession,
+            is AudioCommand.StartMushafPlayback,
+            is AudioCommand.PlayMushafFromVerse,
+            AudioCommand.Stop,
+            AudioCommand.Dismiss,
+            -> queueChosenByCommand = true
+            is AudioCommand.SetSleepTimer -> sleepTimerChosenByCommand = true
+            is AudioCommand.SetAmbient -> ambientChosenByCommand = true
+            else -> Unit
+        }
+    }
+
+    /**
+     * Gives the main player the saved speed and repeat mode once it holds its first queue: Rust
+     * ignores both while nothing is loaded, and keeps them for the rest of the process.
+     */
+    private suspend fun applySavedTransport() {
+        if (savedTransportApplied) return
+        val state = _uiState.value
+        if (state.activeSource != AudioSourceKind.MAIN || state.activeChannel != FfiAudioChannel.MAIN) return
+        savedTransportApplied = true
+        val rate = repository.observeAppSettings().value.playbackSpeed
+        if (state.playbackRate == 1.0f && rate.isFinite() && rate > 0f && rate != 1.0f) {
+            val transition = repository.audioUnifiedDispatch(AudioCommand.SetRate(rate.coerceIn(0.5f, 2.0f)))
+            applyUnifiedTransition(transition = transition, owned = true)
+        }
+        val repeatMode = sessionStore.repeatMode()
+        if (state.repeatMode == RepeatMode.OFF && repeatMode != RepeatMode.OFF) {
+            val transition = repository.audioUnifiedDispatch(AudioCommand.SetRepeatMode(repeatMode))
+            applyUnifiedTransition(transition = transition, owned = true)
+        }
+    }
+
+    private fun saveAfterCommand(command: AudioCommand, sourceBefore: AudioSourceKind?) {
+        val state = _uiState.value
+        val isMainActive = state.activeSource == AudioSourceKind.MAIN && state.activeChannel == FfiAudioChannel.MAIN
+        when (command) {
+            is AudioCommand.SetRate, is AudioCommand.StartRepeatStudio, is AudioCommand.MushafSetRate -> {
+                val mushafRate = when {
+                    command is AudioCommand.MushafSetRate -> command.rate.coerceIn(0.5f, 2.0f)
+                    state.activeChannel == FfiAudioChannel.MUSHAF -> state.mushafState?.rate
+                    else -> null
+                }
+                if (mushafRate != null) {
+                    saveMushafPreferences { it.copy(rate = mushafRate) }
+                } else if (isMainActive) {
+                    val rate = state.playbackRate
+                    scope.launch {
+                        sessionWriteMutex.withLock {
+                            if (repository.observeAppSettings().value.playbackSpeed != rate) {
+                                runSuspendCatching {
+                                    repository.updatePreferences { it.copy(playbackSpeed = rate) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            is AudioCommand.SetRepeatMode, AudioCommand.CycleRepeatMode -> {
+                val mode = state.repeatMode
+                if (isMainActive) saveSession { saveRepeatMode(mode) }
+            }
+            is AudioCommand.ClearQueue,
+            is AudioCommand.RemoveQueueItem,
+            is AudioCommand.RemoveUploadsFromQueue,
+            AudioCommand.Dismiss,
+            -> {
+                val clearsMain = if (command is AudioCommand.ClearQueue) {
+                    command.source == AudioSourceKind.MAIN
+                } else {
+                    // Closing an adhkar or the Mushaf player must not forget the main queue.
+                    sourceBefore == AudioSourceKind.MAIN && state.activeSource == null
+                }
+                if (clearsMain) {
+                    savedQueue = null
+                    savedPlace = null
+                    saveSession { clearQueue() }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun saveMushafPreferences(transform: (MushafPlayerPreferences) -> MushafPlayerPreferences) {
+        scope.launch {
+            sessionWriteMutex.withLock {
+                runSuspendCatching { MushafPlayerPreferences.update(repository, transform) }
+            }
+        }
     }
 
     /** Executes legacy [AudioEffect]s directly (retained for thin unit-test verification). */
@@ -1267,7 +1754,7 @@ class BayaanPlaybackController(
                 is AudioEffect.LoadAndPlay -> {
                     loadedPrimaryTrackId = effect.track.id
                     loadedPrimarySource = effect.track.source
-                    primaryEngine.loadAndPlay(
+                    loadOnPrimaryEngine(
                         track = effect.track,
                         startPositionMs = effect.startPositionMs,
                         autoPlay = effect.autoPlay,
@@ -1280,7 +1767,7 @@ class BayaanPlaybackController(
                 AudioEffect.Stop -> {
                     loadedPrimaryTrackId = null
                     loadedPrimarySource = null
-                    primaryEngine.stop()
+                    stopPrimaryEngine()
                 }
                 is AudioEffect.SetPlaybackRate -> primaryEngine.setPlaybackRate(effect.rate)
                 is AudioEffect.UpdateLockScreen -> lockScreenSink.updateLockScreen(
@@ -1327,7 +1814,7 @@ class BayaanPlaybackController(
 
         // Sync live engine position into Rust before transport transitions so Pause/Play/Skip/Rate
         // preserve accurate progress.
-        val livePositionMs = primaryEngine.currentPositionMs.takeIf { it > 0L } ?: current.positionMs
+        val livePositionMs = livePositionMs(current)
         if (current.activeSource != null &&
             current.activeChannel != FfiAudioChannel.MUSHAF &&
             livePositionMs > 0L &&
@@ -1358,6 +1845,8 @@ class BayaanPlaybackController(
             resumeChannelAfterTransientLoss = null
         }
 
+        reportToAnalytics(command, current, livePositionMs)
+
         when (command) {
             is AudioCommand.SeekBy -> {
                 val now = clockMs()
@@ -1366,22 +1855,35 @@ class BayaanPlaybackController(
                 } else {
                     livePositionMs
                 }
-                val duration = primaryEngine.durationMs.takeIf { it > 0L } ?: current.durationMs
+                val duration = primaryEngine.durationMs.takeIf { it > 0L && playerHoldsCurrentTrack(current) }
+                    ?: current.durationMs
                 val maxPos = if (duration > 0L) duration else Long.MAX_VALUE
                 val targetMs = (basePosition + command.deltaMs).coerceIn(0L, maxPos)
                 pendingSeekTargetMs = targetMs
                 pendingSeekExpiresAtMs = now + PENDING_SEEK_WINDOW_MS
+                reportSeek(current, fromMs = livePositionMs, toMs = targetMs)
                 val transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(targetMs))
                 applyUnifiedTransition(transition = transition, owned = true)
                 refreshFollowAlongAtPosition(targetMs)
+                savePlaceIfPaused()
             }
 
             is AudioCommand.SeekToAyah -> {
                 val targetMs = resolveAyahSeekPositionMs(command.ayah)
                 if (targetMs != null) {
+                    reportSeek(current, fromMs = livePositionMs, toMs = targetMs)
                     val transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(targetMs))
                     applyUnifiedTransition(transition = transition, owned = true)
                     refreshFollowAlongAtPosition(targetMs)
+                    savePlaceIfPaused()
+                    if (command.play && !_uiState.value.isActivelyPlaying && !_uiState.value.isLoadingTrack) {
+                        applyUnifiedTransition(
+                            transition = repository.audioUnifiedDispatch(AudioCommand.Play),
+                            owned = true,
+                        )
+                    }
+                } else if (command.play) {
+                    showTrackingUnavailable(current.currentTrack?.surah)
                 }
             }
 
@@ -1393,14 +1895,25 @@ class BayaanPlaybackController(
                     ?.toLong()
                 val targetMs = mappedTarget ?: resolveAyahSeekPositionMs(command.fallbackHafsAyah)
                 if (targetMs != null) {
+                    reportSeek(current, fromMs = livePositionMs, toMs = targetMs)
                     val transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(targetMs))
                     applyUnifiedTransition(transition = transition, owned = true)
                     refreshFollowAlongAtPosition(targetMs)
+                    savePlaceIfPaused()
                 }
             }
 
             is AudioCommand.SetAmbientPauseWithMain -> {
+                val wasAudible = ambientMixer.state.value.isAudible
                 ambientMixer.setPauseWithMain(command.pauseWithMain)
+                val ambient = ambientMixer.state.value
+                if (!wasAudible && ambient.isAudible && ambient.sound != null) {
+                    // It plays by itself now, so it needs the audio focus.
+                    val transition = repository.audioUnifiedDispatch(
+                        AudioCommand.SetAmbient(sound = ambient.sound, enabled = true, volume = ambient.volume),
+                    )
+                    applyUnifiedTransition(transition = transition, owned = true)
+                }
                 if (command.pauseWithMain && !current.isActivelyPlaying && !current.isLoadingTrack) {
                     ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying = false, primaryDidEnd = false)
                 }
@@ -1432,11 +1945,33 @@ class BayaanPlaybackController(
             }
 
             AudioCommand.DismissPlaybackFailure -> {
-                _uiState.update { it.copy(playbackFailureNotice = null, errorMessage = null) }
+                dismissedErrorMessage = current.errorMessage ?: dismissedErrorMessage
+                _uiState.update {
+                    it.copy(playbackFailureNotice = null, errorMessage = null, mushafPlaybackError = null)
+                }
             }
 
             is AudioCommand.StartRepeatStudio -> {
                 if (current.activeChannel == FfiAudioChannel.MUSHAF && current.mushafState?.active == true) {
+                    // A new range alone leaves the player where it is, which can be past the range's end.
+                    val session = lastMushafRequest?.takeIf { it.rewayatId == current.mushafState.rewayatId }
+                    if (command.request.seekToStart && session != null) {
+                        startMushafPlayback(
+                            session.copy(
+                                surah = command.request.surah,
+                                startAyah = command.request.fromAyah,
+                                rangeStartSurah = command.request.surah,
+                                rangeStartAyah = command.request.fromAyah,
+                                rangeEndSurah = command.request.surah,
+                                rangeEndAyah = command.request.toAyah,
+                                verseRepeat = command.request.verseRepeatCount,
+                                rangeRepeat = command.request.rangeRepeatCount,
+                                rate = command.rate ?: current.mushafState.rate,
+                                mushafRewayah = displayedMushafRewayah.toFfi(),
+                            ),
+                        )
+                        return
+                    }
                     // Route Mushaf Repeat Studio directly through Rust MushafPlaybackController APIs
                     // because Rust UnifiedAudioState skips Main RepeatStudio ticks while Mushaf is active.
                     if (command.rate != null) {
@@ -1468,8 +2003,22 @@ class BayaanPlaybackController(
                     val rateTransition = repository.audioUnifiedDispatch(AudioCommand.SetRate(command.rate))
                     applyUnifiedTransition(transition = rateTransition, owned = true)
                 }
+                val repeatsActivePlayer = current.activeSource == command.request.source.toAppModel()
+                // An ended track starts over when it is played, so that comes before the jump to the range.
+                if (repeatsActivePlayer && current.status == PlaybackStatus.ENDED) {
+                    applyUnifiedTransition(
+                        transition = repository.audioUnifiedDispatch(AudioCommand.Play),
+                        owned = true,
+                    )
+                }
                 val transition = repository.audioRepeatStudioStart(command.request)
                 applyUnifiedTransition(transition = transition, owned = true)
+                if (repeatsActivePlayer && _uiState.value.status == PlaybackStatus.PAUSED) {
+                    applyUnifiedTransition(
+                        transition = repository.audioUnifiedDispatch(AudioCommand.Play),
+                        owned = true,
+                    )
+                }
                 val rsSnapshot = repository.audioRepeatStudioSnapshot()
                 _uiState.update { it.copy(repeatStudio = RepeatStudioUiState.fromFfi(rsSnapshot)) }
 
@@ -1531,15 +2080,20 @@ class BayaanPlaybackController(
                 val (request, rewayahLabel) = buildMushafPlaybackRequest(command) ?: return
                 lastLoadedMushafReciterRewayahName = null
                 lastLoadedMushafRewayahLabel = rewayahLabel
-                val transition = repository.mushafPlayerStart(request)
-                applyUnifiedTransition(transition = transition, owned = true)
+                startMushafPlayback(request)
+                saveMushafPreferences { saved ->
+                    saved.copy(
+                        rewayatId = if (command.rewayatId != null) request.rewayatId else saved.rewayatId,
+                        reciterName = if (command.rewayatId != null) request.reciterName else saved.reciterName,
+                        rate = command.rate?.coerceIn(0.5f, 2.0f) ?: saved.rate,
+                    )
+                }
             }
 
             is AudioCommand.StartMushafPlayback -> {
                 lastLoadedMushafReciterRewayahName = command.request.reciterRewayahName?.takeIf { it.isNotBlank() }
                 lastLoadedMushafRewayahLabel = lastLoadedMushafReciterRewayahName
-                val transition = repository.mushafPlayerStart(command.request)
-                applyUnifiedTransition(transition = transition, owned = true)
+                startMushafPlayback(command.request)
             }
 
             AudioCommand.MushafNextVerse -> {
@@ -1563,6 +2117,7 @@ class BayaanPlaybackController(
             }
 
             AudioCommand.MushafStop -> {
+                _uiState.update { it.copy(mushafPlaybackError = null) }
                 val transition = repository.mushafPlayerStop()
                 applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
             }
@@ -1610,18 +2165,26 @@ class BayaanPlaybackController(
             }
 
             is AudioCommand.SelectQueueIndex -> {
+                // Verse audio has no queue.
+                if (current.isMushafSession()) return
                 val source = current.activeSource ?: AudioSourceKind.MAIN
                 val transition = repository.audioQueueJumpTo(source, command.index, autoPlay = true)
                 applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
             }
 
             is AudioCommand.RemoveQueueItem -> {
+                // Verse audio has no queue.
+                if (current.isMushafSession()) return
                 val source = current.activeSource ?: AudioSourceKind.MAIN
                 val transition = repository.audioQueueRemove(source, command.index)
                 applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
             }
 
+            is AudioCommand.RemoveUploadsFromQueue -> removeUploadsFromMainQueue(command.uploadIds)
+
             is AudioCommand.MoveQueueItem -> {
+                // Verse audio has no queue.
+                if (current.isMushafSession()) return
                 val source = current.activeSource ?: AudioSourceKind.MAIN
                 val transition = repository.audioQueueReorder(source, command.fromIndex, command.toIndex)
                 applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
@@ -1666,6 +2229,19 @@ class BayaanPlaybackController(
 
             is AudioCommand.SetAmbient -> {
                 resumeAmbientAfterTransientLoss = null
+                val ambient = ambientMixer.state.value
+                if (command.enabled &&
+                    command.sound != null &&
+                    command.sound == ambient.sound &&
+                    command.volume != ambient.volume &&
+                    ambient.isEnabled &&
+                    ambient.isPausedWithMain
+                ) {
+                    // A volume for a sound that waits for the recitation. Through Rust it would count
+                    // as a start and take the audio focus from another app.
+                    ambientMixer.setVolume(command.volume)
+                    return
+                }
                 // Delegate to audioUnifiedDispatch(SetAmbient) so UniFfiBayaanNativeEngine enforces
                 // single-sound cleanup across all other Rust UnifiedAudioState ambient tracks (R1-MAJOR-3).
                 val transition = if (command.sound == null) {
@@ -1705,7 +2281,17 @@ class BayaanPlaybackController(
                     else -> null
                 }
                 val transition = repository.audioSetSleepTimer(mode)
+                sleepTimerCountedAtMs = clockMs()
                 applyUnifiedTransition(transition = transition, owned = true)
+                if (mode is FfiSleepTimerMode.Minutes) {
+                    val endAtMs = clockMs() + mode.minutes.toLong() * 60_000L
+                    hasSavedSleepTimerEnd = true
+                    saveSession { saveSleepTimerEnd(endAtMs) }
+                } else {
+                    // Also covers an end saved by an earlier process that was not restored yet.
+                    hasSavedSleepTimerEnd = true
+                    clearSavedSleepTimer()
+                }
             }
 
             is AudioCommand.SetCarMode -> {
@@ -1714,9 +2300,11 @@ class BayaanPlaybackController(
             }
 
             is AudioCommand.SeekTo -> {
+                reportSeek(current, fromMs = livePositionMs, toMs = command.positionMs)
                 val transition = repository.audioUnifiedDispatch(command)
                 applyUnifiedTransition(transition = transition, owned = true)
                 refreshFollowAlongAtPosition(command.positionMs)
+                persistListeningPositionIfEligible(force = true)
             }
 
             else -> {
@@ -1746,9 +2334,76 @@ class BayaanPlaybackController(
         }
     }
 
+    /** Where the current track stands. The shared player may still hold what another channel played. */
+    private fun livePositionMs(state: PlayerUiState): Long =
+        primaryEngine.currentPositionMs.takeIf { it > 0L && playerHoldsCurrentTrack(state) } ?: state.positionMs
+
+    private fun playerHoldsCurrentTrack(state: PlayerUiState): Boolean =
+        loadedPrimaryTrackId == state.currentTrack?.id && loadedPrimarySource == state.activeSource
+
+    private fun PlayerUiState.isMainPlayer(): Boolean =
+        activeSource == AudioSourceKind.MAIN && activeChannel == FfiAudioChannel.MAIN
+
+    private suspend fun removeUploadsFromMainQueue(uploadIds: Set<String>) {
+        val queue = repository.audioQueueSnapshot(AudioSourceKind.MAIN)
+        val currentIndex = queue.currentIndex.toInt()
+        val removed = queue.tracks.indices.filter { queue.tracks[it].toAppModel().isUploadIn(uploadIds) }
+        // The current track goes last, so the only track that loads is the one that stays.
+        val order = removed.filter { it != currentIndex }.asReversed() +
+            if (currentIndex in removed) listOf(currentIndex - removed.count { it < currentIndex }) else emptyList()
+        for (index in order) {
+            val transition = repository.audioQueueRemove(AudioSourceKind.MAIN, index)
+            applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
+        }
+    }
+
+    /** Commands come from the listener only; the player's own transitions do not pass here. */
+    private fun reportToAnalytics(command: AudioCommand, current: PlayerUiState, positionMs: Long) {
+        when (command) {
+            AudioCommand.SkipNext -> {
+                val hasNext = current.queueIndex < current.queue.lastIndex || current.repeatMode == RepeatMode.ALL
+                if (current.isMainPlayer() && hasNext) listenTracker?.onSkipped(SkipDirection.NEXT, positionMs)
+            }
+            AudioCommand.SkipPrevious -> {
+                if (current.isMainPlayer()) listenTracker?.onSkipped(SkipDirection.PREVIOUS, positionMs)
+            }
+            is AudioCommand.SetRate -> {
+                if (current.isMainPlayer()) analyticsEvents?.rateChanged(current.playbackRate, command.rate)
+            }
+            is AudioCommand.SetAmbient -> {
+                reportAmbient(current, command.sound, isEnabled = command.enabled && command.sound != null)
+            }
+            AudioCommand.StopAllAmbient -> reportAmbient(current, sound = null, isEnabled = false)
+            else -> Unit
+        }
+    }
+
+    private fun reportAmbient(current: PlayerUiState, sound: AmbientSound?, isEnabled: Boolean) {
+        if (current.ambient.isEnabled == isEnabled) return
+        analyticsEvents?.ambientToggled((sound ?: current.ambient.sound)?.id ?: "unknown", isEnabled)
+    }
+
+    private fun reportSeek(current: PlayerUiState, fromMs: Long, toMs: Long) {
+        // Screens resume a recitation with a load and a seek; the listener did not move the slider.
+        if (isPrimaryTrackLoading) return
+        val track = current.currentTrack ?: return
+        if (!current.isMainPlayer() || track.uploadId != null) return
+        track.surah?.let { analyticsEvents?.playbackSeeked(it, fromMs, toMs) }
+    }
+
+    private suspend fun startMushafPlayback(request: FfiMushafPlaybackRequest) {
+        // What is playing stops at once: the new surah's timings can take a while to arrive.
+        if (primaryEngine.wantsToPlay) primaryEngine.pause()
+        lastMushafRequest = request
+        _uiState.update { it.copy(mushafPlaybackError = null) }
+        val transition = repository.mushafPlayerStart(request)
+        applyUnifiedTransition(transition = transition, owned = true)
+    }
+
     // ── Primary Engine & Word Callbacks -> Rust UnifiedAudioState ────────────
 
     private suspend fun handleTrackReady(durationMs: Long) {
+        isPrimaryTrackLoading = false
         val current = _uiState.value
         val activeSource = current.activeSource ?: channelToSource(current.activeChannel) ?: return
         val transition = repository.audioUnifiedOnTrackReady(activeSource, durationMs.coerceAtLeast(0L))
@@ -1771,6 +2426,7 @@ class BayaanPlaybackController(
         }
         val transition = repository.audioUnifiedOnExternalPause(activeSource)
         applyUnifiedTransition(transition = transition, owned = true)
+        persistListeningPositionIfEligible(force = true)
     }
 
     private suspend fun handleLegacyPlaybackStateChanged(status: PlaybackStatus, durationMs: Long) {
@@ -1811,6 +2467,7 @@ class BayaanPlaybackController(
     private suspend fun handleTrackEnded() {
         val current = _uiState.value
         persistListeningPositionIfEligible(force = true)
+        if (current.isMainPlayer()) listenTracker?.onTrackEnded(current.durationMs)
 
         val transition = when {
             current.activeChannel == FfiAudioChannel.MUSHAF && current.mushafState?.active == true -> {
@@ -1853,6 +2510,23 @@ class BayaanPlaybackController(
             owned = true,
             refreshQueue = true,
         )
+        if (current.isMushafSession()) showMushafPlaybackError(MushafPlaybackError.AUDIO_LOAD_FAILED)
+    }
+
+    private fun showMushafPlaybackError(error: MushafPlaybackError) {
+        _uiState.update { it.copy(mushafPlaybackError = error) }
+    }
+
+    private fun showTrackingUnavailable(surah: Int?) {
+        val notice = AudioNotice(
+            kind = FfiAudioNoticeKind.MUSHAF_UNTRACKED_SURAH,
+            preset = FfiAudioNoticePreset.ERROR,
+            title = "",
+            surah = surah,
+            dedupeKey = "tracking-unavailable|$surah",
+            emittedAtMs = clockMs(),
+        )
+        _uiState.update { it.copy(activeNotice = playerText.notice(notice)) }
     }
 
     private suspend fun handleWordEnded() {
@@ -1866,7 +2540,7 @@ class BayaanPlaybackController(
         val current = _uiState.value
         when (event) {
             AudioFocusEvent.BecomingNoisy -> {
-                handleBecomingNoisySuspending()
+                handleBecomingNoisyLocked()
             }
 
             AudioFocusEvent.FocusLostTransientCanDuck -> {
@@ -1881,18 +2555,9 @@ class BayaanPlaybackController(
                 ambientMixer.setFocusDucked(false)
 
                 when (current.activeChannel) {
-                    FfiAudioChannel.MUSHAF -> {
-                        if (current.mushafState?.active == true && !current.mushafState.paused) {
-                            resumeChannelAfterTransientLoss = FfiAudioChannel.MUSHAF
-                            val transition = repository.mushafPlayerPause()
-                            applyUnifiedTransition(transition = transition, owned = true)
-                        }
-                    }
-                    FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
-                        if (current.isActivelyPlaying || current.isLoadingTrack) {
+                    FfiAudioChannel.MUSHAF, FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
+                        if (pausePrimaryForFocusLoss(current)) {
                             resumeChannelAfterTransientLoss = current.activeChannel
-                            val transition = repository.audioUnifiedDispatch(AudioCommand.Pause)
-                            applyUnifiedTransition(transition = transition, owned = true)
                         }
                     }
                     FfiAudioChannel.WORD -> {
@@ -1926,17 +2591,8 @@ class BayaanPlaybackController(
                 ambientMixer.setFocusDucked(false)
 
                 when (current.activeChannel) {
-                    FfiAudioChannel.MUSHAF -> {
-                        if (current.mushafState?.active == true && !current.mushafState.paused) {
-                            val transition = repository.mushafPlayerPause()
-                            applyUnifiedTransition(transition = transition, owned = true)
-                        }
-                    }
-                    FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
-                        if (current.isActivelyPlaying || current.isLoadingTrack) {
-                            val transition = repository.audioUnifiedDispatch(AudioCommand.Pause)
-                            applyUnifiedTransition(transition = transition, owned = true)
-                        }
+                    FfiAudioChannel.MUSHAF, FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
+                        pausePrimaryForFocusLoss(current)
                     }
                     FfiAudioChannel.WORD -> {
                         val transition = repository.audioStopWord()
@@ -1977,14 +2633,13 @@ class BayaanPlaybackController(
                 }
                 if (channelToResume != null && current.activeChannel == channelToResume) {
                     when (channelToResume) {
-                        FfiAudioChannel.MUSHAF -> {
-                            if (current.mushafState?.active == true && current.mushafState.paused) {
-                                val transition = repository.mushafPlayerResume()
-                                applyUnifiedTransition(transition = transition, owned = true)
-                            }
-                        }
-                        FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
-                            if (current.status == PlaybackStatus.PAUSED) {
+                        FfiAudioChannel.MUSHAF, FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> {
+                            if (current.isMushafSession()) {
+                                if (current.mushafState?.paused == true) {
+                                    val transition = repository.mushafPlayerResume()
+                                    applyUnifiedTransition(transition = transition, owned = true)
+                                }
+                            } else if (current.status == PlaybackStatus.PAUSED) {
                                 val transition = repository.audioUnifiedDispatch(AudioCommand.Play)
                                 applyUnifiedTransition(transition = transition, owned = true)
                             }
@@ -2001,6 +2656,34 @@ class BayaanPlaybackController(
                 }
             }
         }
+    }
+
+    /** The Mushaf channel also plays plain queues, which have no verse-by-verse session. */
+    private fun PlayerUiState.isMushafSession(): Boolean =
+        activeChannel == FfiAudioChannel.MUSHAF && mushafState?.active == true
+
+    /** The verse session, unless the main player or an adhkar took over: it stays open behind them. */
+    private fun PlayerUiState.mushafInFront(): FfiMushafPlaybackSnapshot? = mushafState?.takeIf {
+        activeChannel != FfiAudioChannel.MAIN && activeChannel != FfiAudioChannel.ADHKAR
+    }
+
+    private fun PlayerUiState.recitedSurah(): Int? =
+        mushafInFront()?.currentSurah?.toInt() ?: currentTrack?.surah
+
+    private fun PlayerUiState.recitedRewayatId(): String? =
+        mushafInFront()?.rewayatId ?: currentTrack?.rewayahId ?: currentTrack?.reciterId
+
+    /** Pauses the primary player if it runs; `true` when it did. */
+    private suspend fun pausePrimaryForFocusLoss(current: PlayerUiState): Boolean {
+        val transition = if (current.isMushafSession()) {
+            if (current.mushafState?.paused == true) return false
+            repository.mushafPlayerPause()
+        } else {
+            if (!current.isActivelyPlaying && !current.isLoadingTrack) return false
+            repository.audioUnifiedDispatch(AudioCommand.Pause)
+        }
+        applyUnifiedTransition(transition = transition, owned = true)
+        return true
     }
 
     // ── Pure Authoritative Rust Effect Executor ──────────────────────────────
@@ -2044,7 +2727,16 @@ class BayaanPlaybackController(
         val playback = transition.playbackState.toAppModel()
         val capabilities = transition.capabilities.toAppModel()
         val adhkarControls = transition.adhkarTrackControls?.let(AdhkarTrackControls::fromFfi)
-        val lockScreenMeta = transition.lockScreen?.toAppModel()
+        val rawLockScreen = transition.lockScreen?.toAppModel()
+        // The track that the lock screen describes, with the names it was queued with.
+        val describedTrack = playback.currentTrack
+            ?: transition.mushafState
+                .takeIf { it.active && transition.activeChannel == FfiAudioChannel.MUSHAF }
+                ?.let { buildMushafSyntheticTrack(it, rawLockScreen) }
+        playerText.loadReciters(listOfNotNull(describedTrack))
+        val lockScreenMeta = rawLockScreen?.let {
+            presentLockScreen(it, describedTrack, transition.adhkarSession)
+        }
 
         val resolvedSource = playback.activeSource ?: channelToSource(transition.activeChannel)
 
@@ -2120,6 +2812,7 @@ class BayaanPlaybackController(
                             val effectSource = ce.source.toAppModel()
                             if (resolvedSource == null || effectSource == resolvedSource) {
                                 val appTrack = ce.track.toAppModel()
+                                val playable = trackForLoad(appTrack)
                                 val effectiveAutoPlay = !holdPlaybackForFocus
                                 loadedCoordinatorTrack = appTrack
                                 loadedPrimaryTrackId = appTrack.id
@@ -2130,21 +2823,26 @@ class BayaanPlaybackController(
                                     deferredFocusPauseChannel = transition.activeChannel
                                 }
                                 recordPendingPreBindIfDetached(
-                                    track = appTrack,
+                                    track = playable,
                                     source = effectSource,
                                     channel = transition.activeChannel,
                                     startPositionMs = ce.startPositionMs.toLong(),
                                     playbackRate = ce.playbackRate,
                                     autoPlay = effectiveAutoPlay,
                                 )
-                                primaryEngine.loadAndPlay(
-                                    track = appTrack,
+                                loadOnPrimaryEngine(
+                                    track = playable,
                                     startPositionMs = ce.startPositionMs.toLong(),
                                     autoPlay = effectiveAutoPlay,
                                     playbackRate = ce.playbackRate,
                                 )
                                 primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
-                                onPrimaryTrackLoaded(appTrack, autoPlay = effectiveAutoPlay)
+                                recordListeningHistoryForTrack(
+                                    track = appTrack,
+                                    startPositionMs = ce.startPositionMs.toLong(),
+                                    incrementPlays = effectiveAutoPlay,
+                                )
+                                loadTimestampsForTrack(appTrack)
                             }
                         }
 
@@ -2156,23 +2854,33 @@ class BayaanPlaybackController(
                             if (resolvedSource == null || effectSource == resolvedSource) {
                                 val appTrack = ce.track.toAppModel()
                                 loadedCoordinatorTrack = appTrack
+                                if (isRestoringSession) {
+                                    restoredTrackAwaitsLoad = true
+                                    continue
+                                }
+                                val playable = trackForLoad(appTrack)
                                 loadedPrimaryTrackId = appTrack.id
                                 loadedPrimarySource = effectSource
                                 recordPendingPreBindIfDetached(
-                                    track = appTrack,
+                                    track = playable,
                                     source = effectSource,
                                     channel = transition.activeChannel,
                                     startPositionMs = ce.startPositionMs.toLong(),
                                     playbackRate = ce.playbackRate,
                                     autoPlay = false,
                                 )
-                                primaryEngine.loadAndPlay(
-                                    track = appTrack,
+                                loadOnPrimaryEngine(
+                                    track = playable,
                                     startPositionMs = ce.startPositionMs.toLong(),
                                     autoPlay = false,
                                     playbackRate = ce.playbackRate,
                                 )
-                                onPrimaryTrackLoaded(appTrack, autoPlay = false)
+                                recordListeningHistoryForTrack(
+                                    track = appTrack,
+                                    startPositionMs = ce.startPositionMs.toLong(),
+                                    incrementPlays = false,
+                                )
+                                loadTimestampsForTrack(appTrack)
                             }
                         }
 
@@ -2212,25 +2920,27 @@ class BayaanPlaybackController(
                                     // owned or stopped ExoPlayer (e.g., after Mushaf handover,
                                     // deferred paused cue, or service detach), so reload this
                                     // channel's exact track at its saved Rust position and rate.
+                                    val playable = trackForLoad(targetTrack)
                                     loadedCoordinatorTrack = targetTrack
                                     loadedPrimaryTrackId = targetTrack.id
                                     loadedPrimarySource = effectSource
                                     recordPendingPreBindIfDetached(
-                                        track = targetTrack,
+                                        track = playable,
                                         source = effectSource,
                                         channel = transition.activeChannel,
                                         startPositionMs = playback.positionMs,
                                         playbackRate = playback.playbackRate,
                                         autoPlay = effectiveAutoPlay,
                                     )
-                                    primaryEngine.loadAndPlay(
-                                        track = targetTrack,
+                                    loadOnPrimaryEngine(
+                                        track = playable,
                                         startPositionMs = playback.positionMs,
                                         autoPlay = effectiveAutoPlay,
                                         playbackRate = playback.playbackRate,
                                     )
                                     primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
-                                    onPrimaryTrackLoaded(targetTrack, autoPlay = effectiveAutoPlay)
+                                    // The same listen goes on: its history entry keeps its place and play count.
+                                    loadTimestampsForTrack(targetTrack)
                                 } else if (effectiveAutoPlay) {
                                     primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
                                     primaryEngine.resume()
@@ -2247,7 +2957,7 @@ class BayaanPlaybackController(
                                         startPositionMs = ce.positionMs.toLong().coerceAtLeast(0L),
                                     )
                                 }
-                                primaryEngine.seekTo(ce.positionMs.toLong())
+                                if (!restoredTrackAwaitsLoad) primaryEngine.seekTo(ce.positionMs.toLong())
                             }
                         }
 
@@ -2264,7 +2974,7 @@ class BayaanPlaybackController(
                                 if (pendingPreBindPrimaryState?.source == effectSource) {
                                     pendingPreBindPrimaryState = null
                                 }
-                                primaryEngine.stop()
+                                stopPrimaryEngine()
                                 loadedPrimaryTrackId = null
                                 loadedPrimarySource = null
                                 pausedPrimaryInBatch = true
@@ -2289,7 +2999,11 @@ class BayaanPlaybackController(
                         is FfiAudioEffect.UpdateLockScreen -> {
                             sawLockScreenUpdateInBatch = true
                             lockScreenSink.updateLockScreen(
-                                metadata = ce.metadata.toAppModel(),
+                                metadata = presentLockScreen(
+                                    metadata = ce.metadata.toAppModel(),
+                                    track = describedTrack,
+                                    adhkar = transition.adhkarSession,
+                                ),
                                 capabilities = ce.capabilities.toAppModel(),
                                 channel = transition.activeChannel,
                                 adhkarTrackControls = adhkarControls,
@@ -2307,12 +3021,15 @@ class BayaanPlaybackController(
                 is FfiUnifiedAudioEffect.MushafPlayer -> {
                     when (val me = effect.effect) {
                         is FfiMushafPlayerEffect.LoadSurahAudio -> {
+                            val ownsPlayer = transition.activeChannel == FfiAudioChannel.MUSHAF
                             val surah = me.surah.toInt()
                             val ayah = me.ayah.toInt()
                             val wantsAutoPlay = me.autoPlay && !keepPausedInBatch
                             val effectiveAutoPlay = wantsAutoPlay && !holdPlaybackForFocus
                             val resolvedReciterId = me.reciterId?.takeIf { it.isNotBlank() }
                                 ?: transition.mushafState.reciterId?.takeIf { it.isNotBlank() }
+                            // A file downloaded before a recording was replaced (`?v=`) may hold the old one,
+                            // which the verse timings do not fit, so those are streamed.
                             val localPath = if (resolvedReciterId != null && !BayaanAudioUrlResolver.hasCacheBustingQuery(me.url)) {
                                 runSuspendCatching {
                                     repository.resolveLocalSurahPath(
@@ -2327,12 +3044,12 @@ class BayaanPlaybackController(
                             val mushafTrack = AudioTrack(
                                 id = "mushaf:${transition.mushafState.rewayatId}:$surah",
                                 source = AudioSourceKind.MUSHAF,
-                                title = lockScreenMeta?.title ?: "Surah $surah",
+                                title = rawLockScreen?.title?.takeIf { ownsPlayer } ?: "Surah $surah",
                                 subtitle = lastLoadedMushafRewayahLabel ?: "",
                                 artist = me.reciterName,
                                 url = me.url,
                                 localPath = localPath,
-                                artworkUrl = lockScreenMeta?.artworkUrl,
+                                artworkUrl = rawLockScreen?.artworkUrl?.takeIf { ownsPlayer },
                                 surah = surah,
                                 ayah = ayah,
                                 reciterId = resolvedReciterId,
@@ -2342,6 +3059,8 @@ class BayaanPlaybackController(
                             lastLoadedMushafSurah = surah
                             lastLoadedMushafRewayatId = transition.mushafState.rewayatId
                             lastLoadedMushafTrack = mushafTrack
+                            // Another channel plays: resuming the Mushaf loads this track.
+                            if (!ownsPlayer) continue
                             loadedPrimaryTrackId = mushafTrack.id
                             loadedPrimarySource = AudioSourceKind.MUSHAF
                             if (effectiveAutoPlay) {
@@ -2357,14 +3076,13 @@ class BayaanPlaybackController(
                                 playbackRate = me.rate,
                                 autoPlay = effectiveAutoPlay,
                             )
-                            primaryEngine.loadAndPlay(
+                            loadOnPrimaryEngine(
                                 track = mushafTrack,
                                 startPositionMs = me.seekMs.toLong(),
                                 autoPlay = effectiveAutoPlay,
                                 playbackRate = me.rate,
                             )
                             primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
-                            recordListeningHistoryForTrack(mushafTrack, incrementPlays = effectiveAutoPlay)
                         }
 
                         is FfiMushafPlayerEffect.SeekToMs -> {
@@ -2381,7 +3099,9 @@ class BayaanPlaybackController(
                             if (pendingPreBindPrimaryState?.source == AudioSourceKind.MUSHAF) {
                                 pendingPreBindPrimaryState = pendingPreBindPrimaryState?.copy(playbackRate = me.rate)
                             }
-                            primaryEngine.setPlaybackRate(me.rate)
+                            if (transition.activeChannel == FfiAudioChannel.MUSHAF) {
+                                primaryEngine.setPlaybackRate(me.rate)
+                            }
                         }
 
                         FfiMushafPlayerEffect.PausePlayer -> {
@@ -2395,11 +3115,13 @@ class BayaanPlaybackController(
                                     primaryEngine.pause()
                                     pausedPrimaryInBatch = true
                                 }
-                                persistListeningPositionIfEligible(force = true)
                             }
                         }
 
                         FfiMushafPlayerEffect.ResumePlayer -> {
+                            // Still loading: the player holds something older, and the surah starts
+                            // by itself once its timings arrive.
+                            if (!transition.mushafState.hasTimestamps) continue
                             val effectiveAutoPlay = !holdPlaybackForFocus
                             if (effectiveAutoPlay) {
                                 loadedOrResumedPrimaryInBatch = true
@@ -2422,7 +3144,7 @@ class BayaanPlaybackController(
                                     playbackRate = transition.mushafState.rate,
                                     autoPlay = effectiveAutoPlay,
                                 )
-                                primaryEngine.loadAndPlay(
+                                loadOnPrimaryEngine(
                                     track = expectedTrack,
                                     startPositionMs = transition.mushafState.positionMs.toLong(),
                                     autoPlay = effectiveAutoPlay,
@@ -2443,11 +3165,10 @@ class BayaanPlaybackController(
                                 if (pendingPreBindPrimaryState?.source == AudioSourceKind.MUSHAF) {
                                     pendingPreBindPrimaryState = null
                                 }
-                                primaryEngine.stop()
+                                stopPrimaryEngine()
                                 loadedPrimaryTrackId = null
                                 loadedPrimarySource = null
                                 pausedPrimaryInBatch = true
-                                persistListeningPositionIfEligible(force = true)
                             }
                         }
 
@@ -2546,6 +3267,8 @@ class BayaanPlaybackController(
             holdHardwareForFocus = holdPlaybackForFocus,
         )
         val effectiveStatus = playback.status
+        // The ambient sound belongs to the Quran: a dhikr is heard alone, and the sound returns after it.
+        val isQuranChannel = transition.activeChannel != FfiAudioChannel.ADHKAR
         val isPrimaryActivelyPlaying = !holdPlaybackForFocus && (
             effectiveStatus == PlaybackStatus.PLAYING ||
                 effectiveStatus == PlaybackStatus.BUFFERING ||
@@ -2557,8 +3280,8 @@ class BayaanPlaybackController(
         val primaryDidEnd = effectiveStatus == PlaybackStatus.ENDED
         if (!sawExplicitAmbientEffect) {
             ambientMixer.syncWithPrimaryPlayback(
-                isPrimaryPlaying = isPrimaryActivelyPlaying,
-                primaryDidEnd = primaryDidEnd,
+                isPrimaryPlaying = isPrimaryActivelyPlaying && isQuranChannel,
+                primaryDidEnd = primaryDidEnd && isQuranChannel,
             )
         }
 
@@ -2577,30 +3300,39 @@ class BayaanPlaybackController(
         val shouldSyncQueue = refreshQueue ||
             resolvedSource != previous.activeSource ||
             (resolvedSource != null && playback.queueLen != previous.queue.size)
-        val updatedQueue = if (shouldSyncQueue && resolvedSource != null && resolvedSource != AudioSourceKind.MUSHAF) {
+        val isMushafSession = transition.activeChannel == FfiAudioChannel.MUSHAF && transition.mushafState.active
+        val hasNoQueue = resolvedSource == null || isMushafSession
+        val updatedQueue = if (shouldSyncQueue && resolvedSource != null && !isMushafSession) {
             runSuspendCatching {
                 repository.audioQueueSnapshot(resolvedSource)
             }.getOrNull()
         } else {
             null
         }
-        val queueTracks = when {
+        val newQueue: List<AudioTrack>? = when {
+            hasNoQueue -> emptyList()
             updatedQueue != null -> updatedQueue.tracks.map { it.toAppModel() }
-            resolvedSource == null -> emptyList()
-            else -> previous.queue
+            else -> null
         }
-        val isShuffled = updatedQueue?.shuffled
-            ?: if (resolvedSource == null) false else previous.isShuffled
+        if (newQueue != null) {
+            queueAsQueued = newQueue
+            playerText.loadReciters(newQueue)
+        }
+        val queueTracks = newQueue?.map(playerText::localize) ?: previous.queue
+        val isShuffled = !hasNoQueue && (updatedQueue?.shuffled ?: previous.isShuffled)
 
         // 8. Synthesize AudioTrack when Mushaf owns playback (Rust playbackState.currentTrack is null for Mushaf).
         val effectiveTrack: AudioTrack? = when {
             playback.currentTrack != null -> playback.currentTrack
             loadedCoordinatorTrack != null -> loadedCoordinatorTrack
             transition.activeChannel == FfiAudioChannel.MUSHAF && transition.mushafState.active -> {
-                buildMushafSyntheticTrack(transition.mushafState, lockScreenMeta)
+                buildMushafSyntheticTrack(transition.mushafState, rawLockScreen)
             }
             else -> null
         }
+        val shownTrack = effectiveTrack?.let(playerText::localize)
+        trackAsQueued = effectiveTrack
+        lockScreenAsQueued = rawLockScreen
 
         val trackOrChannelChanged = effectiveTrack?.id != previous.currentTrack?.id ||
             transition.activeChannel != previous.activeChannel
@@ -2665,15 +3397,22 @@ class BayaanPlaybackController(
         var nextActiveNotice = previous.activeNotice
         var nextFailureNotice = previous.playbackFailureNotice
         var nextFailureCount = previous.playbackFailureCount
-        for (ffiNotice in transition.notices) {
+        val hasPlaybackFailure = transition.notices.any { it.kind == FfiAudioNoticeKind.PLAYBACK_FAILURE }
+        if (hasPlaybackFailure || emittedMushafError != null) dismissedErrorMessage = null
+        // A restore is not something the user started, so it stays silent.
+        val notices = if (isRestoringSession) emptyList() else transition.notices
+        for (ffiNotice in notices) {
             if (ffiNotice.kind == FfiAudioNoticeKind.PLAYBACK_FAILURE) {
                 if (nowMs - lastPlaybackFailureNoticeMs >= PLAYBACK_FAILURE_DEBOUNCE_MS) {
                     lastPlaybackFailureNoticeMs = nowMs
-                    nextFailureNotice = AudioNotice.fromFfi(ffiNotice, emittedAtMs = nowMs)
+                    nextFailureNotice = playerText.notice(AudioNotice.fromFfi(ffiNotice, emittedAtMs = nowMs))
                     nextFailureCount += 1
                 }
             } else {
-                nextActiveNotice = AudioNotice.fromFfi(ffiNotice, emittedAtMs = nowMs)
+                nextActiveNotice = playerText.notice(
+                    notice = AudioNotice.fromFfi(ffiNotice, emittedAtMs = nowMs),
+                    fromBeginning = transition.mushafState.ignoredStartVerseKey != null,
+                )
             }
         }
 
@@ -2694,7 +3433,7 @@ class BayaanPlaybackController(
         val nextMini = buildMiniPlayerState(
             source = resolvedSource,
             status = effectiveStatus,
-            track = effectiveTrack,
+            track = shownTrack,
             lockScreen = lockScreenMeta,
             positionMs = effectivePosition,
             durationMs = effectiveDuration,
@@ -2702,10 +3441,12 @@ class BayaanPlaybackController(
             activeVerseKey = resolvedVerseKey,
         )
 
-        val nextUiState = previous.copy(
+        // Read again: the ambient sound, word timings and notices can change during the reads above.
+        val latest = _uiState.value
+        val nextUiState = latest.copy(
             activeSource = resolvedSource,
             status = effectiveStatus,
-            currentTrack = effectiveTrack,
+            currentTrack = shownTrack,
             queue = queueTracks,
             queueIndex = playback.queueIndex,
             positionMs = effectivePosition,
@@ -2715,18 +3456,18 @@ class BayaanPlaybackController(
             capabilities = capabilities,
             lockScreen = lockScreenMeta,
             activeVerseKey = resolvedVerseKey,
-            activeWordPosition = if (trackOrChannelChanged) null else previous.activeWordPosition,
+            activeWordPosition = if (trackOrChannelChanged) null else latest.activeWordPosition,
             ambient = ambientMixer.state.value,
             sleepTimer = nextSleepTimer,
             miniPlayer = nextMini,
-            errorMessage = playback.errorMessage ?: emittedMushafError,
+            errorMessage = (playback.errorMessage ?: emittedMushafError).takeIf { it != dismissedErrorMessage },
             transitionSeq = seq.toLong().takeIf { it > 0L } ?: previous.transitionSeq,
             activeChannel = transition.activeChannel,
             isShuffled = isShuffled,
             isInBasmalaIntro = resolvedBasmalaIntro,
             isFollowAlongAvailable = resolvedFollowAlongAvailable,
             timingNumberingMode = resolvedNumberingMode,
-            activeMappedAyah = if (trackOrChannelChanged) null else previous.activeMappedAyah,
+            activeMappedAyah = if (trackOrChannelChanged) null else latest.activeMappedAyah,
             mushafState = mushafSnapshot,
             adhkarSession = transition.adhkarSession,
             adhkarTrackControls = adhkarControls,
@@ -2737,9 +3478,18 @@ class BayaanPlaybackController(
             activeNotice = nextActiveNotice,
             playbackFailureNotice = nextFailureNotice,
             playbackFailureCount = nextFailureCount,
+            mushafPlaybackError = when {
+                emittedMushafError == null -> latest.mushafPlaybackError
+                // Rust refuses repeats on a surah whose verses cannot be told apart.
+                transition.mushafState.verseRepeatCount != 1u || transition.mushafState.rangeRepeatCount != 1u ->
+                    MushafPlaybackError.VERSE_TIMING_UNAVAILABLE
+                else -> MushafPlaybackError.AUDIO_LOAD_FAILED
+            },
         )
 
         publishState(nextUiState)
+        saveMainSession(nextUiState)
+        loadRestoredTrackForCar()
 
         // 10. Manage 20 Hz position polling and 1 Hz Rust sleep-timer ticker lifecycle.
         val hasDeferredFocusPause = deferredFocusPauseChannel != null || deferredFocusWordStop
@@ -2764,7 +3514,11 @@ class BayaanPlaybackController(
                 resumeChannelAfterTransientLoss = deferredFocusPauseChannel
             }
             val pauseTransition = when (deferredFocusPauseChannel) {
-                FfiAudioChannel.MUSHAF -> repository.mushafPlayerPause()
+                FfiAudioChannel.MUSHAF -> if (transition.mushafState.active) {
+                    repository.mushafPlayerPause()
+                } else {
+                    repository.audioUnifiedDispatch(AudioCommand.Pause)
+                }
                 FfiAudioChannel.MAIN, FfiAudioChannel.ADHKAR -> repository.audioUnifiedDispatch(AudioCommand.Pause)
                 else -> null
             }
@@ -2794,8 +3548,46 @@ class BayaanPlaybackController(
 
     // ── Offline-First Timestamps & Post-Timeout Background Vote Completion ───
 
-    private fun onPrimaryTrackLoaded(track: AudioTrack, autoPlay: Boolean) {
-        recordListeningHistoryForTrack(track, incrementPlays = autoPlay)
+    /**
+     * [track] with the file or address to play it from now. Queues live long, and a surah can be
+     * downloaded, or its download removed, after its queue was built (`trackUrl.ts`). A remote address
+     * is never replaced by another one: that could be another recording.
+     */
+    private suspend fun trackForLoad(track: AudioTrack): AudioTrack =
+        chooseFileOrAddress(track).also { lastLoadedQueueTrack = it }
+
+    private suspend fun chooseFileOrAddress(track: AudioTrack): AudioTrack {
+        val surah = track.surah ?: return track
+        val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return track
+        if (track.uploadId != null) return track
+        if (track.source != AudioSourceKind.MAIN && track.source != AudioSourceKind.MUSHAF) return track
+        val isRemote = BayaanAudioUrlResolver.isHttpUrl(track.url.trim())
+        // Same rule as verse-by-verse playback: the timings fit only the replaced recording.
+        val streamsOnly = track.source == AudioSourceKind.MUSHAF &&
+            BayaanAudioUrlResolver.hasCacheBustingQuery(track.url)
+        return runSuspendCatching {
+            val localPath = if (streamsOnly) {
+                null
+            } else {
+                repository.resolveLocalSurahPath(reciterId, track.rewayahId, surah)
+            }
+            when {
+                localPath != null -> track.copy(localPath = localPath)
+                isRemote -> track.copy(localPath = null)
+                else -> {
+                    val fresh = repository.buildSurahTrack(surah, reciterId, track.rewayahId)
+                    val isSameRecording = track.rewayahId.isNullOrBlank() || fresh.rewayahId == track.rewayahId
+                    if (isSameRecording && BayaanAudioUrlResolver.isHttpUrl(fresh.url)) {
+                        track.copy(url = fresh.url, localPath = null)
+                    } else {
+                        track
+                    }
+                }
+            }
+        }.getOrDefault(track)
+    }
+
+    private fun loadTimestampsForTrack(track: AudioTrack) {
         if (track.source == AudioSourceKind.MAIN && track.surah != null) {
             val rewayatId = track.rewayahId ?: track.reciterId
             if (!rewayatId.isNullOrBlank()) {
@@ -2879,12 +3671,13 @@ class BayaanPlaybackController(
         }
 
         try {
-            applyCdnTimestampsJson(
+            ingestCdnTimestampsJson(
                 rewayatId = rewayatId,
                 surah = surah,
                 json = json,
                 reciterRewayahName = lastLoadedMushafReciterRewayahName,
                 mushafRewayah = displayedMushafRewayah,
+                cancelPendingMushafFetch = false,
             )
         } catch (cancel: CancellationException) {
             throw cancel
@@ -2906,29 +3699,28 @@ class BayaanPlaybackController(
         surah: Int,
         raw: List<FfiRawAyahTiming>,
     ) {
-        val currentMushaf = _uiState.value.mushafState
-        if (_uiState.value.activeChannel == FfiAudioChannel.MUSHAF &&
-            currentMushaf?.active == true &&
-            currentMushaf.rewayatId == rewayatId
-        ) {
-            try {
-                val localJson = serializeRawTimingsToJson(raw)
-                val mushafTransition = repository.mushafPlayerProvideTimestampsJson(
-                    rewayatId = rewayatId,
-                    surah = surah,
-                    json = localJson,
-                )
-                applyUnifiedTransition(transition = mushafTransition, owned = true)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (err: Throwable) {
-                failMushafTimestampsLoadIfStillWaiting(
-                    rewayatId = rewayatId,
-                    surah = surah,
-                    reason = err.localizedMessage ?: "Couldn't apply cached verse timings for surah $surah.",
-                )
-                return
+        try {
+            val localJson = serializeRawTimingsToJson(raw)
+            transitionMutex.withLock {
+                if (mushafWantsTimestamps(rewayatId, surah)) {
+                    feedMushafPlayer {
+                        repository.mushafPlayerProvideTimestampsJson(
+                            rewayatId = rewayatId,
+                            surah = surah,
+                            json = localJson,
+                        )
+                    }
+                }
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (err: Throwable) {
+            failMushafTimestampsLoadIfStillWaiting(
+                rewayatId = rewayatId,
+                surah = surah,
+                reason = err.localizedMessage ?: "Couldn't apply cached verse timings for surah $surah.",
+            )
+            return
         }
         val mapping = repository.timingResolveLocalSurahNumbering(
             rewayatId = rewayatId,
@@ -2952,7 +3744,7 @@ class BayaanPlaybackController(
         rewayatId: String,
         surah: Int,
         reason: String,
-    ) {
+    ) = transitionMutex.withLock {
         val state = _uiState.value
         val mushaf = state.mushafState
         if (state.activeChannel == FfiAudioChannel.MUSHAF &&
@@ -2961,9 +3753,27 @@ class BayaanPlaybackController(
             mushaf.currentSurah.toInt() == surah &&
             !mushaf.hasTimestamps
         ) {
+            val hasTimings = isTimedSurah(mushaf.reciterId, rewayatId, surah)
             val failed = repository.mushafPlayerOnLoadFailed(reason)
             applyUnifiedTransition(transition = failed, owned = true, refreshQueue = true)
+            showMushafPlaybackError(
+                if (hasTimings) {
+                    MushafPlaybackError.TIMESTAMPS_LOAD_FAILED
+                } else {
+                    MushafPlaybackError.TIMESTAMPS_UNAVAILABLE
+                },
+            )
         }
+    }
+
+    /** Whether the catalogue lists verse timings for [surah]; `true` for a stream it does not know. */
+    private suspend fun isTimedSurah(reciterId: String?, rewayatId: String, surah: Int): Boolean {
+        val stream = runSuspendCatching { reciterId?.let { repository.getReciter(it) } }.getOrNull()
+            ?.rewayat
+            ?.firstOrNull { it.id == rewayatId }
+            ?: return true
+        return stream.hasTimestamps &&
+            (stream.timestampsSurahList.isEmpty() || surah in stream.timestampsSurahList)
     }
 
     private fun serializeRawTimingsToJson(raw: List<FfiRawAyahTiming>): String =
@@ -2979,37 +3789,8 @@ class BayaanPlaybackController(
         mapping: FfiSurahTimingMapping,
         rawTimings: List<FfiRawAyahTiming>,
     ) {
-        val current = _uiState.value
-        val activeSurah = current.mushafState?.currentSurah?.toInt() ?: current.currentTrack?.surah
-        val activeRewayat = current.mushafState?.rewayatId
-            ?: current.currentTrack?.rewayahId
-            ?: current.currentTrack?.reciterId
-
-        if (activeSurah == surah && activeRewayat == rewayatId) {
-            currentSurahMapping = mapping
-            if (!reciterRewayahName.isNullOrBlank()) {
-                activeReciterRewayahName = reciterRewayahName
-            }
-            val followAlongAvailable = mapping.entries.isNotEmpty() &&
-                mapping.mode != FfiTimingNumberingMode.DISABLED
-            _uiState.update { state ->
-                state.copy(
-                    timingNumberingMode = mapping.mode,
-                    isFollowAlongAvailable = followAlongAvailable,
-                )
-            }
-            val currentPos = primaryEngine.currentPositionMs.takeIf { it > 0L } ?: current.positionMs
-            refreshFollowAlongAtPosition(currentPos)
-        }
-
-        // Attach timings to Repeat Studio if active on this surah (executes deferred fromAyah > 1 seek).
-        if (rawTimings.isNotEmpty()) {
-            attachRepeatStudioTimingsIfActive(
-                surah = surah,
-                rewayatId = rewayatId,
-                reciterRewayahName = reciterRewayahName,
-                rawTimings = rawTimings,
-            )
+        transitionMutex.withLock {
+            attachSurahMappingLocked(rewayatId, surah, reciterRewayahName, mapping, rawTimings)
         }
 
         // If Rust needs discriminating cross-surah vote samples, start non-blocking 5,000 ms vote
@@ -3029,10 +3810,45 @@ class BayaanPlaybackController(
                         reciterRewayahName = reciterRewayahName,
                         sampleSurahs = missingSurahs,
                         cdnUrls = urls,
-                        forMushaf = _uiState.value.activeChannel == FfiAudioChannel.MUSHAF,
+                        forMushaf = false,
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun attachSurahMappingLocked(
+        rewayatId: String,
+        surah: Int,
+        reciterRewayahName: String?,
+        mapping: FfiSurahTimingMapping,
+        rawTimings: List<FfiRawAyahTiming>,
+    ) {
+        val current = _uiState.value
+        if (current.recitedSurah() == surah && current.recitedRewayatId() == rewayatId) {
+            currentSurahMapping = mapping
+            if (!reciterRewayahName.isNullOrBlank()) {
+                activeReciterRewayahName = reciterRewayahName
+            }
+            val followAlongAvailable = mapping.entries.isNotEmpty() &&
+                mapping.mode != FfiTimingNumberingMode.DISABLED
+            _uiState.update { state ->
+                state.copy(
+                    timingNumberingMode = mapping.mode,
+                    isFollowAlongAvailable = followAlongAvailable,
+                )
+            }
+            refreshFollowAlongAtPosition(livePositionMs(current))
+        }
+
+        // Attach timings to Repeat Studio if active on this surah (executes deferred fromAyah > 1 seek).
+        if (rawTimings.isNotEmpty()) {
+            attachRepeatStudioTimingsIfActive(
+                surah = surah,
+                rewayatId = rewayatId,
+                reciterRewayahName = reciterRewayahName,
+                rawTimings = rawTimings,
+            )
         }
     }
 
@@ -3051,7 +3867,14 @@ class BayaanPlaybackController(
         forMushaf: Boolean,
     ) {
         if (rewayatId.isBlank() || sampleSurahs.isEmpty()) return
-        if (!inFlightTimingVotes.add(rewayatId)) return
+        if (!inFlightTimingVotes.add(rewayatId)) {
+            // The running vote answers the Mushaf player too, but may take longer than a start can wait.
+            if (forMushaf) {
+                delay(timingVoteTimeoutMs)
+                completeMushafTimingVote(rewayatId = rewayatId, timedOut = true, onlyIfWaiting = true)
+            }
+            return
+        }
 
         val fetcher = timestampsCdnFetcher
         if (fetcher == null) {
@@ -3060,7 +3883,6 @@ class BayaanPlaybackController(
                 rewayatId = rewayatId,
                 reciterRewayahName = reciterRewayahName,
                 timedOut = true,
-                forMushaf = forMushaf,
             )
             return
         }
@@ -3113,16 +3935,7 @@ class BayaanPlaybackController(
                         reciterRewayahName = reciterRewayahName,
                         timedOut = false,
                     )
-                    val mushafActiveOnRewayat = _uiState.value.activeChannel == FfiAudioChannel.MUSHAF &&
-                        _uiState.value.mushafState?.active == true &&
-                        _uiState.value.mushafState?.rewayatId == rewayatId
-                    if (mushafActiveOnRewayat) {
-                        val lateTransition = repository.mushafPlayerCompleteTimingVote(
-                            rewayatId = rewayatId,
-                            timedOut = false,
-                        )
-                        applyUnifiedTransition(transition = lateTransition, owned = true)
-                    }
+                    completeMushafTimingVote(rewayatId = rewayatId, timedOut = false)
                     reResolveActiveSurahAfterVote(
                         rewayatId = rewayatId,
                         reciterRewayahName = reciterRewayahName,
@@ -3141,7 +3954,6 @@ class BayaanPlaybackController(
             rewayatId = rewayatId,
             reciterRewayahName = reciterRewayahName,
             timedOut = !completedInTime,
-            forMushaf = forMushaf,
         )
     }
 
@@ -3149,24 +3961,14 @@ class BayaanPlaybackController(
         rewayatId: String,
         reciterRewayahName: String?,
         timedOut: Boolean,
-        forMushaf: Boolean,
     ) {
         repository.timingCompleteSetVote(
             rewayatId = rewayatId,
             reciterRewayahName = reciterRewayahName,
             timedOut = timedOut,
         )
-        val mushafActiveOnRewayat = forMushaf &&
-            _uiState.value.activeChannel == FfiAudioChannel.MUSHAF &&
-            _uiState.value.mushafState?.active == true &&
-            _uiState.value.mushafState?.rewayatId == rewayatId
-        if (mushafActiveOnRewayat) {
-            val transition = repository.mushafPlayerCompleteTimingVote(
-                rewayatId = rewayatId,
-                timedOut = timedOut,
-            )
-            applyUnifiedTransition(transition = transition, owned = true)
-        }
+        // Also when the main player asked: a Mushaf session started meanwhile waits for the same vote.
+        completeMushafTimingVote(rewayatId = rewayatId, timedOut = timedOut)
         reResolveActiveSurahAfterVote(
             rewayatId = rewayatId,
             reciterRewayahName = reciterRewayahName,
@@ -3174,17 +3976,39 @@ class BayaanPlaybackController(
         )
     }
 
+    private suspend fun completeMushafTimingVote(
+        rewayatId: String,
+        timedOut: Boolean,
+        onlyIfWaiting: Boolean = false,
+    ) = transitionMutex.withLock {
+        val state = _uiState.value
+        val mushaf = state.mushafState
+        if (mushaf?.active == true &&
+            mushaf.rewayatId == rewayatId &&
+            (!mushaf.hasTimestamps || (state.activeChannel == FfiAudioChannel.MUSHAF && !onlyIfWaiting))
+        ) {
+            feedMushafPlayer {
+                repository.mushafPlayerCompleteTimingVote(rewayatId = rewayatId, timedOut = timedOut)
+            }
+        }
+    }
+
     private suspend fun reResolveActiveSurahAfterVote(
+        rewayatId: String,
+        reciterRewayahName: String?,
+        mushafRewayah: RewayahId,
+    ) = transitionMutex.withLock {
+        reResolveActiveSurahLocked(rewayatId, reciterRewayahName, mushafRewayah)
+    }
+
+    private suspend fun reResolveActiveSurahLocked(
         rewayatId: String,
         reciterRewayahName: String?,
         mushafRewayah: RewayahId,
     ) {
         val current = _uiState.value
-        val activeSurah = current.mushafState?.currentSurah?.toInt() ?: current.currentTrack?.surah ?: return
-        val activeRewayat = current.mushafState?.rewayatId
-            ?: current.currentTrack?.rewayahId
-            ?: current.currentTrack?.reciterId
-        if (activeRewayat != rewayatId) return
+        val activeSurah = current.recitedSurah() ?: return
+        if (current.recitedRewayatId() != rewayatId) return
 
         val updatedMapping = repository.timingResolveLocalSurahNumbering(
             rewayatId = rewayatId,
@@ -3202,8 +4026,7 @@ class BayaanPlaybackController(
                     isFollowAlongAvailable = followAlongAvailable,
                 )
             }
-            val pos = primaryEngine.currentPositionMs.takeIf { it > 0L } ?: current.positionMs
-            refreshFollowAlongAtPosition(pos)
+            refreshFollowAlongAtPosition(livePositionMs(current))
         }
 
         val rawTimings = repository.timestampsRawForSurah(rewayatId, activeSurah)
@@ -3245,7 +4068,13 @@ class BayaanPlaybackController(
         positionSyncJob = scope.launch {
             while (isActive) {
                 delay(pollIntervalMs)
-                pollPlaybackTick()
+                // A running command moves the position on; ticks must not queue up behind it.
+                if (!transitionMutex.tryLock()) continue
+                try {
+                    pollPlaybackTick()
+                } finally {
+                    transitionMutex.unlock()
+                }
             }
         }
     }
@@ -3257,20 +4086,33 @@ class BayaanPlaybackController(
 
     private fun startSleepTimerTicker() {
         if (sleepTimerTickerJob?.isActive == true) return
+        sleepTimerCountedAtMs = clockMs()
         sleepTimerTickerJob = scope.launch {
             while (isActive) {
                 delay(sleepTimerTickIntervalMs)
-                val transition = repository.audioOnSleepTimerTick(sleepTimerTickIntervalMs)
-                handleSleepTimerTickTransition(transition)
-                if (transition.sleepTimer?.mode !is FfiSleepTimerMode.Minutes) {
-                    break
-                }
+                val goesOn = transitionMutex.withLock { countDownSleepTimer() }
+                if (!goesOn) break
             }
             sleepTimerTickerJob = null
         }
     }
 
+    /**
+     * Takes the time since the last count off the sleep timer; `false` once no minutes are left to
+     * count. By the clock, as the timer has a fixed end: this loop stands still while the phone sleeps.
+     */
+    private suspend fun countDownSleepTimer(): Boolean {
+        val now = clockMs()
+        val elapsedMs = now - sleepTimerCountedAtMs
+        sleepTimerCountedAtMs = now
+        if (elapsedMs <= 0L) return true
+        val transition = repository.audioOnSleepTimerTick(elapsedMs)
+        handleSleepTimerTickTransition(transition)
+        return transition.sleepTimer?.mode is FfiSleepTimerMode.Minutes
+    }
+
     private suspend fun handleSleepTimerTickTransition(transition: FfiUnifiedAudioTransition) {
+        if (transition.sleepTimer?.mode !is FfiSleepTimerMode.Minutes) clearSavedSleepTimer()
         if (transition.effects.isNotEmpty() || transition.transitionSeq > lastExecutedTransitionSeq) {
             applyUnifiedTransition(transition = transition, owned = true)
         } else {
@@ -3308,7 +4150,6 @@ class BayaanPlaybackController(
             } else {
                 publishPositionOnly(positionMs = positionMs, durationMs = durationMs)
             }
-            persistListeningPositionIfEligible(force = false, overrideDurationMs = durationMs)
             return
         }
 
@@ -3353,7 +4194,12 @@ class BayaanPlaybackController(
         var nextBasmalaIntro = latest.isInBasmalaIntro
         var nextNumberingMode = latest.timingNumberingMode
 
-        if (track != null && track.surah != null && latest.activeChannel == FfiAudioChannel.MAIN) {
+        if (latest.activeChannel == FfiAudioChannel.MAIN && !followAlongEnabled) {
+            nextVerseKey = null
+            nextWordPos = null
+            nextMappedAyah = null
+            nextBasmalaIntro = false
+        } else if (track != null && track.surah != null && latest.activeChannel == FfiAudioChannel.MAIN) {
             val rewayatId = track.rewayahId ?: track.reciterId
             if (!rewayatId.isNullOrBlank()) {
                 val tracked = repository.timingTrackPositionCached(
@@ -3376,7 +4222,7 @@ class BayaanPlaybackController(
                     } else {
                         null
                     }
-                } else if (tracked.inBasmalaIntro) {
+                } else {
                     nextVerseKey = null
                     nextWordPos = null
                 }
@@ -3427,18 +4273,24 @@ class BayaanPlaybackController(
 
     // ── Listening History Sync (Rust UserDb) ─────────────────────────────────
 
-    private fun recordListeningHistoryForTrack(track: AudioTrack, incrementPlays: Boolean) {
+    private fun recordListeningHistoryForTrack(
+        track: AudioTrack,
+        startPositionMs: Long,
+        incrementPlays: Boolean,
+    ) {
+        // An upload's entry is written by the screen that plays it.
+        if (track.source != AudioSourceKind.MAIN || track.uploadId != null) return
         val surah = track.surah ?: return
         val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return
-        if (track.source != AudioSourceKind.MAIN && track.source != AudioSourceKind.MUSHAF) return
 
         val now = clockMs()
         val entry = FfiListeningHistoryEntry(
-            id = "${reciterId}:${track.rewayahId ?: "default"}:$surah",
+            // The id Rust's `update_listening_position` builds.
+            id = "$reciterId:${track.rewayahId.orEmpty()}:$surah",
             reciterId = reciterId,
             rewayatId = track.rewayahId,
             surahNumber = surah.toUShort(),
-            positionMs = 0UL,
+            positionMs = startPositionMs.coerceAtLeast(0L).toULong(),
             durationMs = (track.durationMs ?: 0L).coerceAtLeast(0L).toULong(),
             isUserUpload = false,
             userRecitationId = null,
@@ -3450,8 +4302,14 @@ class BayaanPlaybackController(
         lastPersistedTrackId = track.id
         lastPersistedPositionAtMs = now
         scope.launch {
-            runSuspendCatching { repository.recordListeningHistory(entry, incrementPlays = incrementPlays) }
+            historyWriteMutex.withLock {
+                runSuspendCatching { repository.recordListeningHistory(entry, incrementPlays = incrementPlays) }
+            }
         }
+    }
+
+    private fun savePlaceIfPaused() {
+        if (_uiState.value.status == PlaybackStatus.PAUSED) persistListeningPositionIfEligible(force = true)
     }
 
     private fun persistListeningPositionIfEligible(
@@ -3460,9 +4318,8 @@ class BayaanPlaybackController(
     ) {
         val current = _uiState.value
         val track = current.currentTrack ?: return
-        if (track.source != AudioSourceKind.MAIN && track.source != AudioSourceKind.MUSHAF) return
-        val surah = track.surah ?: return
-        val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return
+        // Reading along in the Mushaf leaves the main player's place alone.
+        if (track.source != AudioSourceKind.MAIN || current.activeChannel == FfiAudioChannel.MUSHAF) return
 
         val now = clockMs()
         if (!force &&
@@ -3472,23 +4329,41 @@ class BayaanPlaybackController(
             return
         }
 
-        val posMs = primaryEngine.currentPositionMs.takeIf { it > 0L } ?: current.positionMs
+        val posMs = livePositionMs(current)
         val durMs = overrideDurationMs?.takeIf { it > 0L }
-            ?: primaryEngine.durationMs.takeIf { it > 0L }
+            ?: primaryEngine.durationMs.takeIf { it > 0L && playerHoldsCurrentTrack(current) }
             ?: current.durationMs
+        // A finished queue leaves its last track rewound; that is not "nothing heard".
+        if (current.status == PlaybackStatus.ENDED && posMs < durMs) return
 
         lastPersistedTrackId = track.id
         lastPersistedPositionAtMs = now
+        saveMainPlace(current, track, posMs, durMs)
+
+        val uploadId = track.uploadId
+        if (uploadId != null) {
+            scope.launch {
+                historyWriteMutex.withLock {
+                    runSuspendCatching { repository.updateUploadListeningPosition(uploadId, posMs, durMs) }
+                }
+            }
+            return
+        }
+
+        val surah = track.surah ?: return
+        val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return
         scope.launch {
-            runSuspendCatching {
-                repository.updateListeningPosition(
-                    reciterId = reciterId,
-                    rewayatId = track.rewayahId,
-                    surahNumber = surah,
-                    positionMs = posMs,
-                    durationMs = durMs,
-                    updatedAtMs = now,
-                )
+            historyWriteMutex.withLock {
+                runSuspendCatching {
+                    repository.updateListeningPosition(
+                        reciterId = reciterId,
+                        rewayatId = track.rewayahId,
+                        surahNumber = surah,
+                        positionMs = posMs,
+                        durationMs = durMs,
+                        updatedAtMs = now,
+                    )
+                }
             }
         }
     }
@@ -3497,11 +4372,8 @@ class BayaanPlaybackController(
 
     private suspend fun resolveAyahSeekPositionMs(ayah: Int): Long? {
         val current = _uiState.value
-        val surah = current.mushafState?.currentSurah?.toInt() ?: current.currentTrack?.surah ?: return null
-        val rewayatId = current.mushafState?.rewayatId
-            ?: current.currentTrack?.rewayahId
-            ?: current.currentTrack?.reciterId
-            ?: return null
+        val surah = current.recitedSurah() ?: return null
+        val rewayatId = current.recitedRewayatId() ?: return null
         val reciterRewayahName = if (current.activeChannel == FfiAudioChannel.MUSHAF) {
             lastLoadedMushafReciterRewayahName
         } else {
@@ -3525,10 +4397,19 @@ class BayaanPlaybackController(
     private suspend fun buildMushafPlaybackRequest(
         command: AudioCommand.PlayMushafFromVerse,
     ): Pair<FfiMushafPlaybackRequest, String>? {
+        val saved = MushafPlayerPreferences.load(repository)
+        val savedStream = saved.rewayatId
+            ?.takeIf { command.reciterId.isNullOrBlank() && command.rewayatId.isNullOrBlank() }
+            ?.let { id -> repository.getReciters().flatMap { it.rewayat }.firstOrNull { it.id == id } }
         val reciterId = command.reciterId?.takeIf { it.isNotBlank() }
+            ?: savedStream?.reciterId
             ?: repository.observePreferences().value.reciterId
         // Shares the stream choice of every other surah start (a rewayah that has this surah).
-        val track = repository.buildSurahTrack(command.start.surah, reciterId, command.rewayatId)
+        val track = repository.buildSurahTrack(
+            surahId = command.start.surah,
+            reciterId = reciterId,
+            rewayahId = command.rewayatId ?: savedStream?.id,
+        )
         val resolvedReciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return null
         val rewayah = repository.getReciter(resolvedReciterId)
             ?.rewayat
@@ -3546,7 +4427,7 @@ class BayaanPlaybackController(
             rangeEndAyah = command.rangeEnd?.ayah?.toUShort(),
             verseRepeat = command.verseRepeat.coerceAtLeast(0).toUInt(),
             rangeRepeat = command.rangeRepeat.coerceAtLeast(0).toUInt(),
-            rate = command.rate ?: _uiState.value.mushafState?.rate ?: 1.0f,
+            rate = command.rate ?: saved.rate ?: _uiState.value.mushafState?.rate ?: 1.0f,
             // Rust resolves the catalogue name from the stream id; `rewayah.name` is a display label.
             reciterRewayahName = null,
             mushafRewayah = displayedMushafRewayah.toFfi(),
@@ -3592,11 +4473,13 @@ class BayaanPlaybackController(
         if (channel == FfiAudioChannel.IDLE || channel == FfiAudioChannel.ADHKAR) {
             return null
         }
-        if (track == null) return null
+        if (track == null || (track.source == AudioSourceKind.MAIN && !followAlongEnabled)) return null
         return if (trackOrChannelChanged) {
-            if (track.surah != null && track.ayah != null) VerseKey(track.surah, track.ayah) else null
+            // A whole surah may carry verse 1, which says nothing about what is recited.
+            if (track.source != AudioSourceKind.MAIN && track.surah != null && track.ayah != null) VerseKey(track.surah, track.ayah) else null
         } else {
-            previous ?: if (track.surah != null && track.ayah != null) VerseKey(track.surah, track.ayah) else null
+            // Without a verse here, follow-along found none: the track's first verse is no answer.
+            previous
         }
     }
 
@@ -3618,7 +4501,8 @@ class BayaanPlaybackController(
                 remainingMs = ffi.remainingMs?.toLong() ?: (mode.minutes.toLong() * 60_000L),
                 stopAtEndOfSurah = false,
                 durationMinutes = mode.minutes.toInt(),
-                selectedOptionKey = selectedOptionKey ?: mode.minutes.toString(),
+                // Null between two offered lengths: the menu marks the one that is nearly left.
+                selectedOptionKey = selectedOptionKey,
             )
         }
     }
@@ -3653,6 +4537,66 @@ class BayaanPlaybackController(
             capabilities = capabilities,
             canDismiss = visible,
         )
+    }
+
+    /** [metadata] in the app's language, with a picture from the app when it has no address of its own. */
+    private suspend fun presentLockScreen(
+        metadata: LockScreenMetadata,
+        track: AudioTrack?,
+        adhkar: FfiAdhkarSessionState?,
+    ): LockScreenMetadata {
+        val shown = playerText.lockScreen(metadata, track, adhkar)
+        val resolver = lockScreenArtwork ?: return shown
+        if (RemoteCapabilitiesMapper.sanitizeArtworkUriString(shown.artworkUrl) != null) return shown
+        val url = when (metadata.source) {
+            AudioSourceKind.MAIN -> {
+                val recitation = track?.takeIf { it.source == AudioSourceKind.MAIN && it.uploadId == null }
+                recitation?.reciterId?.takeIf { it.isNotBlank() }?.let { id ->
+                    localArtworkUrl("reciter:$id") {
+                        resolver.reciter(playerText.englishReciterName(id) ?: recitation.artist)
+                    }
+                }
+            }
+            AudioSourceKind.ADHKAR -> adhkar?.categoryId?.let { listId ->
+                localArtworkUrl("adhkar:$listId") { resolver.adhkar(listId) }
+            }
+            AudioSourceKind.MUSHAF, AudioSourceKind.AMBIENT -> null
+        }
+        return if (url == null) shown else shown.copy(artworkUrl = url)
+    }
+
+    /** A picture that is missing is looked for again: the app's files may still be unpacked. */
+    private suspend fun localArtworkUrl(key: String, find: suspend () -> String?): String? =
+        localArtworkUrls[key]
+            ?: withContext(ioDispatcher) { runSuspendCatching { find() }.getOrNull() }
+                ?.also { localArtworkUrls[key] = it }
+
+    /** Repeats what is on screen and on the lock screen after a change of language. */
+    private suspend fun showInCurrentLanguage() {
+        val track = trackAsQueued ?: return
+        playerText.loadReciters(queueAsQueued + track)
+        val shownTrack = playerText.localize(track)
+        val lockScreen = lockScreenAsQueued?.let {
+            presentLockScreen(it, track, _uiState.value.adhkarSession)
+        }
+        val state = _uiState.value
+        publishState(
+            state.copy(
+                currentTrack = shownTrack,
+                queue = queueAsQueued.map(playerText::localize),
+                lockScreen = lockScreen,
+                miniPlayer = state.miniPlayer.copy(title = shownTrack.title, artist = shownTrack.artist),
+            ),
+        )
+        if (lockScreen != null) {
+            lockScreenSink.updateLockScreen(
+                metadata = lockScreen,
+                capabilities = state.capabilities,
+                channel = state.activeChannel,
+                adhkarTrackControls = state.adhkarTrackControls,
+                carMode = state.carMode,
+            )
+        }
     }
 
     private fun publishState(state: PlayerUiState) {
@@ -3693,6 +4637,7 @@ class BayaanPlaybackController(
         current: PlayerUiState,
         pending: PendingPreBindPrimaryState?,
     ): PendingPreBindPrimaryState? {
+        if (restoredTrackAwaitsLoad && current.status == PlaybackStatus.PAUSED) return null
         val channel = current.activeChannel
         if (channel != FfiAudioChannel.MAIN &&
             channel != FfiAudioChannel.MUSHAF &&
@@ -3734,7 +4679,10 @@ class BayaanPlaybackController(
                     it.surah == mushaf.currentSurah.toInt() && it.rewayahId == mushaf.rewayatId
                 }
             }
-            else -> current.currentTrack
+            // The state names the track as it was queued; a download is only known from its last load.
+            else -> current.currentTrack?.let { track ->
+                lastLoadedQueueTrack?.takeIf { it.id == track.id && it.source == track.source } ?: track
+            }
         } ?: return null
         val trackHasMedia = fallbackTrack.url.isNotBlank() || !fallbackTrack.localPath.isNullOrBlank()
         if (!trackHasMedia) return null
@@ -3804,11 +4752,46 @@ class BayaanPlaybackController(
         /** Periodic Rust `UserDb` listening position persistence interval (`10 s`). */
         const val POSITION_PERSIST_INTERVAL_MS: Long = 10_000L
 
+        /** Quiet time after the last volume change before the ambient choice is saved. */
+        const val AMBIENT_SAVE_DELAY_MS: Long = 500L
+
         /** Transient OS audio-focus ducking gain for primary speech player (`20%`). */
         const val DUCKED_PRIMARY_VOLUME: Float = 0.20f
 
         private fun resolveBayaanApplication(context: Context): BayaanApplication? =
             (context as? BayaanApplication) ?: (context.applicationContext as? BayaanApplication)
+
+        private fun createPlayerText(context: Context, repository: BayaanRepository): PlayerTextLocalizer {
+            val appName = { context.getString(R.string.app_name) }
+            val app = resolveBayaanApplication(context) ?: return PlayerTextLocalizer(repository, appName)
+            return PlayerTextLocalizer(
+                repository = repository,
+                appName = appName,
+                languages = flow {
+                    // The controller is created while the application is still starting.
+                    yield()
+                    emitAll(app.localizationController.activeLanguage)
+                },
+                isArabic = { app.localizationController.activeLanguage.value == LanguageCode.AR },
+                reciterName = { id, arabic ->
+                    withContext(Dispatchers.IO) { app.nativeEngine.engine.reciterDisplayName(id, arabic) }
+                },
+            )
+        }
+
+        /** The launcher icon as a file, which is what a media session can show. */
+        private fun appIconFile(context: Context): File? = runCatching {
+            val file = File(context.cacheDir, "lock-screen-app-icon.png")
+            if (!file.isFile || file.length() == 0L) {
+                val icon = context.packageManager.getApplicationIcon(context.packageName)
+                file.outputStream().use { output ->
+                    icon.toBitmap(APP_ICON_SIZE_PX, APP_ICON_SIZE_PX).compress(Bitmap.CompressFormat.PNG, 100, output)
+                }
+            }
+            file
+        }.getOrNull()
+
+        private const val APP_ICON_SIZE_PX = 512
 
         private fun resolveAssetsRootDir(context: Context): File {
             val app = resolveBayaanApplication(context)

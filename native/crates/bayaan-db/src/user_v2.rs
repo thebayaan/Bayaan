@@ -12,13 +12,15 @@
 //!   `Wbw` / `MushafDb` / `Font` / `Adhkar`) with storage breakdown
 //! - Key-value User Preferences store
 
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use bayaan_models::{
     AdhkarDailyEntry, AdhkarDailySummary, BayaanError, BayaanResult, LocalTimeContext, RewayahId,
     VerseHighlight, VerseKey, VerseNote,
 };
+use bayaan_quran::{RewayahVerseUnits, StoredVerseRef, VerseUnit};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +54,18 @@ pub const SEARCH_HISTORY_MAX_ITEMS: usize = 25;
 
 /// Maximum typed recent search items retained (`SearchView.tsx::MAX_RECENT_SEARCHES`).
 pub const RECENT_SEARCH_ITEMS_MAX: usize = 10;
+
+/// Maximum recent reading places retained (`mushafSettingsStore.ts::startNewChain`).
+pub const RECENT_READS_MAX: usize = 10;
+
+/// Preference holding the recent reading places in RN's format (filled by the RN import).
+const RECENT_READS_PREFERENCE_KEY: &str = "mushaf.recentPages";
+
+/// Preference holding RN's `dismissedKey` (`"reciter:surah"`): the catalogue track that was in the
+/// player when the user cleared Continue Listening or removed the track's card. Set until another
+/// track reports or a new play starts. A JSON list of keys when more than one track was loaded,
+/// such as a paused surah under the mushaf player; the engine notes those before it clears.
+const DISMISSED_RECITATION_PREFERENCE_KEY: &str = "player.recently_played_dismissed_key";
 
 /// Subdirectory under `Documents/` holding uploaded audio files (`UploadsService.ts`).
 pub const UPLOADS_SUBDIR: &str = "user-recitations";
@@ -101,6 +115,7 @@ use crate::sqlite::{
 };
 use crate::user::{FavoriteReciter, UserDb, read_highlights_pub, read_notes_pub};
 use crate::user_dates::{compute_streaks, parse_ymd, ymd_to_epoch_day};
+use crate::user_migrate::{RECITER_MERGES, canonical_reciter_id};
 
 // ── 5-Color Verse Highlights ────────────────────────────────────────────────
 
@@ -258,6 +273,20 @@ pub struct SurahAnnotationsBundle {
     pub highlights: Vec<AnnotatedHighlight>,
 }
 
+/// Annotations marking one verse of a shown rewayah ([`UserDb::unit_annotations_for_surah`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitAnnotationMarks {
+    /// `"S:A"` in the shown rewayah's own numbering.
+    pub unit_key: String,
+    /// `verse_key` of every bookmark row marking the verse.
+    pub bookmark_row_keys: Vec<String>,
+    /// `verse_key` of every highlight row marking the verse.
+    pub highlight_row_keys: Vec<String>,
+    /// The colour to show.
+    pub highlight_color: Option<HighlightColor>,
+    pub note_ids: Vec<String>,
+}
+
 /// Exact 7-category Collection home badge counts (`origin/develop`: NO Highlights screen).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CollectionCounts {
@@ -278,6 +307,7 @@ pub struct ReciterRemapReport {
     pub playlist_items_updated: usize,
     pub user_uploads_updated: usize,
     pub downloaded_surahs_updated: usize,
+    pub listening_history_updated: usize,
 }
 
 // ── Search History (for M5 Search & Explore) ────────────────────────────────
@@ -647,6 +677,38 @@ pub struct TasbihStats {
     pub active_days_count: u32,
 }
 
+/// Queued resets and taps of one dhikr ([`UserDb::apply_tasbih_ops`]); the reset comes first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TasbihOp {
+    pub dhikr_key: String,
+    pub reset: bool,
+    pub increments: u32,
+    pub target_count: u32,
+}
+
+// ── Recent Reads ────────────────────────────────────────────────────────────
+
+/// One recent reading place in the mushaf (`mushafSettingsStore.ts::RecentRead`, stored as RN does).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentRead {
+    /// `None` only for a place imported without one.
+    #[serde(rename = "surahId")]
+    pub surah_id: Option<u16>,
+    pub page: u16,
+    #[serde(rename = "timestamp")]
+    pub timestamp_ms: i64,
+}
+
+impl RecentRead {
+    fn new(surah_id: u16, page: u16, timestamp_ms: i64) -> Self {
+        Self {
+            surah_id: Some(surah_id),
+            page,
+            timestamp_ms,
+        }
+    }
+}
+
 // ── Listening History ───────────────────────────────────────────────────────
 
 /// Persisted audio listening entry supporting resume-last across reciters, surahs, and uploads.
@@ -997,8 +1059,7 @@ impl UserDb {
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
         };
-        self.upsert_highlight(&hl, page_number)?;
-        Ok(hl)
+        self.upsert_highlight(&hl, page_number)
     }
 
     /// Lists all highlights matching one of the 5 canonical [`HighlightColor`] values.
@@ -1031,19 +1092,14 @@ impl UserDb {
         read_notes_pub(&mut stmt, [i64::from(surah)])
     }
 
-    /// Returns the number of notes attached to `verse_key` (including multi-verse notes whose
-    /// comma-separated `verse_keys` contains `verse_key`).
+    /// Returns the number of notes that [`Self::notes_for_verse`] lists for `verse_key`.
     pub fn notes_count_for_verse(&self, verse_key: VerseKey) -> BayaanResult<u32> {
         verse_key.validate()?;
-        let key_str = verse_key.as_key_string();
-        let like_pattern = format!("%,{key_str},%");
         self.with_read_conn(|conn| {
             let count: i64 = conn
                 .query_row(
-                    "SELECT COUNT(*) FROM verse_notes
-                      WHERE verse_key = ?1
-                         OR (verse_keys IS NOT NULL AND (',' || verse_keys || ',') LIKE ?2)",
-                    (&key_str, &like_pattern),
+                    &format!("SELECT COUNT(*) FROM verse_notes WHERE {NOTE_COVERS_VERSE}"),
+                    (verse_key.surah, verse_key.ayah),
                     |row| row.get(0),
                 )
                 .map_err(map_sqlite_err)?;
@@ -1457,8 +1513,8 @@ impl UserDb {
         })
     }
 
-    /// Remaps a merged reciter ID across playlists, uploads, favorites, loved surahs, and
-    /// downloaded surahs in one atomic transaction (`DatabaseService.remapReciterId` +
+    /// Remaps a merged reciter ID across playlists, uploads, favorites, loved surahs, downloaded
+    /// surahs and listening history in one atomic transaction (`DatabaseService.remapReciterId` +
     /// `UploadsDatabaseService.remapReciterId`).
     pub fn remap_reciter_id(&self, from_id: &str, to_id: &str) -> BayaanResult<ReciterRemapReport> {
         if from_id.trim().is_empty() || to_id.trim().is_empty() || from_id == to_id {
@@ -1522,6 +1578,34 @@ impl UserDb {
             )
             .map_err(map_sqlite_err)?;
 
+        let listening_history = tx
+            .execute(
+                "UPDATE listening_history SET reciter_id = ?1 WHERE reciter_id = ?2",
+                (to_id, from_id),
+            )
+            .map_err(map_sqlite_err)?;
+        // Both ids may hold the same recitation: keep the newest position.
+        tx.execute(
+            "DELETE FROM listening_history AS old
+              WHERE old.reciter_id = ?1 AND old.is_user_upload = 0 AND EXISTS (
+                    SELECT 1 FROM listening_history AS new
+                     WHERE new.reciter_id = old.reciter_id AND new.is_user_upload = 0
+                       AND new.rewayat_id = old.rewayat_id AND new.surah_number = old.surah_number
+                       AND (new.updated_at_ms, new.id) > (old.updated_at_ms, old.id))",
+            [to_id],
+        )
+        .map_err(map_sqlite_err)?;
+        let from_prefix = format!("{from_id}:");
+        let mut dismissed = dismissed_recitations(&tx)?;
+        if dismissed.iter().any(|key| key.starts_with(&from_prefix)) {
+            for key in &mut dismissed {
+                if let Some(surah) = key.strip_prefix(&from_prefix) {
+                    *key = format!("{to_id}:{surah}");
+                }
+            }
+            set_dismissed_recitations(&tx, &dismissed)?;
+        }
+
         tx.commit().map_err(map_sqlite_err)?;
         Ok(ReciterRemapReport {
             favorite_reciters_updated: fav_reciters,
@@ -1529,6 +1613,7 @@ impl UserDb {
             playlist_items_updated: playlist_items,
             user_uploads_updated: user_uploads,
             downloaded_surahs_updated: downloaded_surahs,
+            listening_history_updated: listening_history,
         })
     }
 
@@ -2156,6 +2241,51 @@ impl UserDb {
         Ok(())
     }
 
+    /// Applies queued Tasbih resets and taps for `date_ymd` in one transaction: after an error none
+    /// of them is applied, so the caller can queue them all again.
+    pub fn apply_tasbih_ops(
+        &self,
+        date_ymd: &str,
+        ops: &[TasbihOp],
+        now_ms: i64,
+    ) -> BayaanResult<()> {
+        let _ = parse_ymd(date_ymd)?;
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        for op in ops {
+            if op.reset {
+                tx.execute(
+                    "UPDATE tasbih_daily_counts
+                        SET count = 0, completed = 0, updated_at_ms = ?1
+                      WHERE dhikr_key = ?2 AND date_ymd = ?3",
+                    (now_ms, &op.dhikr_key, date_ymd),
+                )
+                .map_err(map_sqlite_err)?;
+            }
+            if op.increments > 0 {
+                tx.execute(
+                    "INSERT INTO tasbih_daily_counts (
+                        dhikr_key, date_ymd, count, target_count, completed, updated_at_ms
+                     ) VALUES (?1, ?2, ?3, ?4, ?3 >= ?4, ?5)
+                     ON CONFLICT(dhikr_key, date_ymd) DO UPDATE SET
+                        count = MIN(MAX(count, 0) + excluded.count, 4294967295),
+                        target_count = excluded.target_count,
+                        completed = MAX(count, 0) + excluded.count >= excluded.target_count,
+                        updated_at_ms = excluded.updated_at_ms",
+                    (
+                        &op.dhikr_key,
+                        date_ymd,
+                        op.increments,
+                        op.target_count.max(1),
+                        now_ms,
+                    ),
+                )
+                .map_err(map_sqlite_err)?;
+            }
+        }
+        tx.commit().map_err(map_sqlite_err)
+    }
+
     /// Gets the Tasbih progress for one `dhikr_key` on `date_ymd`.
     pub fn get_tasbih_progress(
         &self,
@@ -2418,18 +2548,64 @@ impl UserDb {
 
     // ── Listening History ───────────────────────────────────────────────────
 
-    /// Records or updates a listening history entry (incrementing `play_count` when `increment_plays` is true).
+    /// Records a listening history entry: a new play when `increment_plays` is true, otherwise a
+    /// position report from the track in the player.
+    ///
+    /// Rows are one per recitation: (reciter, rewayah, surah), or the upload. Callers and the RN
+    /// import build ids differently, so an existing row of the same recitation is updated and takes
+    /// `entry.id`, and duplicates stored earlier are merged into it. As in RN's
+    /// `recentlyPlayedStore.ts`:
+    /// - a position report never brings back a card the user removed or cleared; a new play does,
+    ///   and so does a report after another track has reported;
+    /// - a position report of an upload only updates the row that its play created, in place.
     pub fn record_listening_history(
         &self,
         entry: &ListeningHistoryEntry,
         increment_plays: bool,
+    ) -> BayaanResult<()> {
+        self.write_listening_history(entry, increment_plays, false)
+    }
+
+    /// `keep_stored_id`: an existing row of the recitation keeps its id instead of taking `entry.id`.
+    fn write_listening_history(
+        &self,
+        entry: &ListeningHistoryEntry,
+        increment_plays: bool,
+        keep_stored_id: bool,
     ) -> BayaanResult<()> {
         if let Some(s) = entry.surah_number {
             let _ = VerseKey::max_ayah_for_surah(s)?;
         }
         let pos_i = i64::try_from(entry.position_ms).unwrap_or(i64::MAX);
         let dur_i = i64::try_from(entry.duration_ms).unwrap_or(i64::MAX);
-        let conn = lock_mutex(&self.conn, "user")?;
+        let upload_id = history_upload_id(entry);
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+
+        let stored = same_recitation_rows(&tx, entry)?;
+        if increment_plays {
+            set_dismissed_recitations(&tx, &[])?;
+        } else {
+            let dismissed = dismissed_recitations(&tx)?;
+            if !dismissed.is_empty() {
+                if history_recitation_key(entry).is_none_or(|key| !dismissed.contains(&key)) {
+                    set_dismissed_recitations(&tx, &[])?;
+                } else if stored.is_empty() {
+                    return Ok(());
+                }
+            }
+            if upload_id.is_some() && stored.is_empty() {
+                return tx.commit().map_err(map_sqlite_err);
+            }
+        }
+
+        let mut row_id = entry.id.as_str();
+        if let Some((newest, older)) = stored.split_first() {
+            if keep_stored_id {
+                row_id = &newest.id;
+            }
+            merge_history_rows(&tx, newest, older, row_id)?;
+        }
 
         let sql = if increment_plays {
             "INSERT INTO listening_history (
@@ -2465,13 +2641,13 @@ impl UserDb {
                 user_recitation_id = excluded.user_recitation_id,
                 title_override = COALESCE(excluded.title_override, listening_history.title_override),
                 artist_override = COALESCE(excluded.artist_override, listening_history.artist_override),
-                updated_at_ms = excluded.updated_at_ms"
+                updated_at_ms = CASE WHEN excluded.is_user_upload = 1 THEN listening_history.updated_at_ms ELSE excluded.updated_at_ms END"
         };
 
-        conn.execute(
+        tx.execute(
             sql,
             (
-                &entry.id,
+                row_id,
                 &entry.reciter_id,
                 entry.rewayat_id.as_deref().unwrap_or(""),
                 i64::from(entry.surah_number.unwrap_or(0)),
@@ -2486,7 +2662,7 @@ impl UserDb {
             ),
         )
         .map_err(map_sqlite_err)?;
-        Ok(())
+        tx.commit().map_err(map_sqlite_err)
     }
 
     /// Convenience helper updating playback position for a standard `(reciter_id, rewayat_id, surah)`.
@@ -2501,7 +2677,7 @@ impl UserDb {
     ) -> BayaanResult<()> {
         let _ = VerseKey::max_ayah_for_surah(surah_number)?;
         let id = format!("{}:{}:{surah_number}", reciter_id, rewayat_id.unwrap_or(""));
-        self.record_listening_history(
+        self.write_listening_history(
             &ListeningHistoryEntry {
                 id,
                 reciter_id: reciter_id.to_owned(),
@@ -2517,6 +2693,7 @@ impl UserDb {
                 updated_at_ms,
             },
             false,
+            true,
         )
     }
 
@@ -2526,7 +2703,46 @@ impl UserDb {
         Ok(items.pop())
     }
 
-    /// Lists listening history entries ordered most-recently-played first.
+    /// Lists the Continue Listening cards, most recent first: the newest entry of each reciter and
+    /// of each upload (`recentlyPlayedStore.ts`: one card per reciter). Entries that name no
+    /// recitation are left out.
+    pub fn list_recent_listening_cards(
+        &self,
+        limit: u32,
+    ) -> BayaanResult<Vec<ListeningHistoryEntry>> {
+        let newest_per_stored_id = self.with_read_conn(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, reciter_id, rewayat_id, surah_number, position_ms, duration_ms,
+                            is_user_upload, user_recitation_id, title_override, artist_override,
+                            play_count, updated_at_ms
+                       FROM (SELECT *, ROW_NUMBER() OVER (
+                                    PARTITION BY is_user_upload,
+                                        CASE WHEN is_user_upload = 1 THEN user_recitation_id
+                                             ELSE reciter_id END
+                                    ORDER BY updated_at_ms DESC, id) AS nth
+                               FROM listening_history
+                              WHERE (is_user_upload = 1 AND TRIM(COALESCE(user_recitation_id, '')) != '')
+                                 OR (is_user_upload = 0 AND TRIM(reciter_id) != ''
+                                     AND surah_number BETWEEN 1 AND 114))
+                      WHERE nth = 1
+                      ORDER BY updated_at_ms DESC, id",
+                )
+                .map_err(map_sqlite_err)?;
+            read_listening_history(&mut stmt, [])
+        })?;
+        let mut seen: HashSet<String> = HashSet::new();
+        Ok(newest_per_stored_id
+            .into_iter()
+            .filter(|row| {
+                row.is_user_upload || seen.insert(canonical_reciter_id(&row.reciter_id).to_owned())
+            })
+            .take(limit as usize)
+            .collect())
+    }
+
+    /// Lists every listening history entry, one per recitation, most recently played first. These
+    /// hold the resume positions; for cards use [`Self::list_recent_listening_cards`].
     pub fn list_listening_history(&self, limit: u32) -> BayaanResult<Vec<ListeningHistoryEntry>> {
         let conn = lock_mutex(&self.conn, "user")?;
         let mut stmt = conn
@@ -2557,7 +2773,8 @@ impl UserDb {
                         is_user_upload, user_recitation_id, title_override, artist_override,
                         play_count, updated_at_ms
                    FROM listening_history
-                  WHERE reciter_id = ?1 AND rewayat_id = ?2 AND surah_number = ?3
+                  WHERE is_user_upload = 0
+                    AND reciter_id = ?1 AND rewayat_id = ?2 AND surah_number = ?3
                   ORDER BY updated_at_ms DESC
                   LIMIT 1",
             )
@@ -2573,20 +2790,138 @@ impl UserDb {
         Ok(list.pop())
     }
 
-    /// Removes one listening history record by `id`.
+    /// Removes the Continue Listening card that shows entry `id`: every entry of its reciter, or of
+    /// its upload, so that no older surah takes its place. Position reports of a removed card that
+    /// is still in the player do not make it again (see [`Self::record_listening_history`]).
     pub fn remove_listening_history_entry(&self, id: &str) -> BayaanResult<bool> {
-        let conn = lock_mutex(&self.conn, "user")?;
-        let deleted = conn
-            .execute("DELETE FROM listening_history WHERE id = ?1", [id])
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        let Some(row) = history_row_for_card_id(&tx, id)? else {
+            return Ok(false);
+        };
+        dismiss_loaded_track(&tx, Some(&row))?;
+        if let Some(upload_id) = history_upload_id(&row) {
+            tx.execute(
+                "DELETE FROM listening_history WHERE is_user_upload = 1 AND user_recitation_id = ?1",
+                [upload_id],
+            )
             .map_err(map_sqlite_err)?;
-        Ok(deleted > 0)
+        } else if !row.is_user_upload && !row.reciter_id.trim().is_empty() {
+            let reciter = canonical_reciter_id(&row.reciter_id);
+            let merged = RECITER_MERGES
+                .iter()
+                .map(|rule| rule.from_id)
+                .filter(|from| canonical_reciter_id(from) == reciter);
+            for reciter_id in std::iter::once(reciter).chain(merged) {
+                tx.execute(
+                    "DELETE FROM listening_history WHERE is_user_upload = 0 AND reciter_id = ?1",
+                    [reciter_id],
+                )
+                .map_err(map_sqlite_err)?;
+            }
+        } else {
+            tx.execute("DELETE FROM listening_history WHERE id = ?1", [&row.id])
+                .map_err(map_sqlite_err)?;
+        }
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(true)
     }
 
-    /// Clears all listening history entries.
+    /// Clears all listening history entries. Position reports of the track in the player do not
+    /// bring its entry back (see [`Self::record_listening_history`]).
     pub fn clear_listening_history(&self) -> BayaanResult<usize> {
-        let conn = lock_mutex(&self.conn, "user")?;
-        conn.execute("DELETE FROM listening_history", [])
-            .map_err(map_sqlite_err)
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        dismiss_loaded_track(&tx, None)?;
+        let deleted = tx
+            .execute("DELETE FROM listening_history", [])
+            .map_err(map_sqlite_err)?;
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(deleted)
+    }
+
+    // ── Recent Reads ────────────────────────────────────────────────────────
+
+    /// Lists the recent reading places, active one first (`mushafSettingsStore.ts::recentPages`).
+    pub fn list_recent_reads(&self) -> BayaanResult<Vec<RecentRead>> {
+        self.with_read_conn(stored_recent_reads)
+    }
+
+    /// Moves the active reading place as pages turn (`updateActiveChain`).
+    pub fn update_active_read(
+        &self,
+        surah_id: u16,
+        page: u16,
+        now_ms: i64,
+    ) -> BayaanResult<Vec<RecentRead>> {
+        self.edit_recent_reads(now_ms, |reads| {
+            reads.splice(
+                ..reads.len().min(1),
+                [RecentRead::new(surah_id, page, now_ms)],
+            );
+        })
+    }
+
+    /// Starts a new reading place after a jump, leaving the old one behind it (`startNewChain`).
+    /// A jump to the active page changes nothing; an older place on that page moves to the front.
+    pub fn start_recent_read(
+        &self,
+        surah_id: u16,
+        page: u16,
+        now_ms: i64,
+    ) -> BayaanResult<Vec<RecentRead>> {
+        self.edit_recent_reads(now_ms, |reads| {
+            match reads.iter().position(|read| read.page == page) {
+                Some(0) => return,
+                Some(at) => {
+                    reads.remove(at);
+                }
+                None => {}
+            }
+            reads.insert(0, RecentRead::new(surah_id, page, now_ms));
+            reads.truncate(RECENT_READS_MAX);
+        })
+    }
+
+    /// Goes back to the reading place at `index`, moving it to the front (`resumeChain`).
+    pub fn resume_recent_read(&self, index: usize, now_ms: i64) -> BayaanResult<Vec<RecentRead>> {
+        self.edit_recent_reads(now_ms, |reads| {
+            if index > 0 && index < reads.len() {
+                let mut read = reads.remove(index);
+                read.timestamp_ms = now_ms;
+                reads.insert(0, read);
+            }
+        })
+    }
+
+    /// Forgets all recent reading places (`clearRecentPages`).
+    pub fn clear_recent_reads(&self) -> BayaanResult<()> {
+        self.delete_preference(RECENT_READS_PREFERENCE_KEY)?;
+        Ok(())
+    }
+
+    fn edit_recent_reads(
+        &self,
+        now_ms: i64,
+        edit: impl FnOnce(&mut Vec<RecentRead>),
+    ) -> BayaanResult<Vec<RecentRead>> {
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        let mut reads = stored_recent_reads(&tx)?;
+        edit(&mut reads);
+        let encoded =
+            serde_json::to_string(&reads).map_err(|e| BayaanError::SerializationError {
+                message: format!("failed to serialize recent reads: {e}"),
+            })?;
+        tx.execute(
+            "INSERT INTO user_preferences (key, value_json, updated_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET
+                value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
+            (RECENT_READS_PREFERENCE_KEY, encoded, now_ms),
+        )
+        .map_err(map_sqlite_err)?;
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(reads)
     }
 
     // ── Khatmah & Reading Plans ─────────────────────────────────────────────
@@ -3587,16 +3922,7 @@ impl UserDb {
         let mut conn = lock_mutex(&self.conn, "user")?;
         let tx = conn.transaction().map_err(map_sqlite_err)?;
 
-        let existing: Option<(String, i64)> = tx
-            .query_row(
-                "SELECT id, created_at_ms FROM verse_highlights
-                  WHERE verse_key = ?1 AND word_from IS NULL AND word_to IS NULL
-                  LIMIT 1",
-                [anchor],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
-            .map_err(map_sqlite_err)?;
+        let existing = single_whole_verse_highlight(&tx, anchor)?;
 
         let saved = if let Some((existing_id, existing_created)) = existing {
             tx.execute(
@@ -3790,18 +4116,7 @@ impl UserDb {
                 .as_deref()
                 .and_then(|k| carried_created_at.get(k).copied())
                 .unwrap_or(now_ms);
-            let existing_id: Option<String> = tx
-                .query_row(
-                    "SELECT id FROM verse_highlights
-                      WHERE verse_key = ?1 AND word_from IS NULL AND word_to IS NULL
-                      LIMIT 1",
-                    [anchor],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(map_sqlite_err)?;
-
-            if let Some(existing_id) = existing_id {
+            if let Some((existing_id, _)) = single_whole_verse_highlight(&tx, anchor)? {
                 tx.execute(
                     "UPDATE verse_highlights
                         SET color_hex = ?1,
@@ -4021,6 +4336,84 @@ impl UserDb {
         })
     }
 
+    /// Maps the stored annotations of `surah` onto the verses of the shown rewayah (`units`), as RN
+    /// `unitAnnotations.ts::deriveUnitAnnotations`. Rows are saved at Hafs anchors, and one of them
+    /// can mark several verses, or a part of a Hafs verse.
+    ///
+    /// Removing a mark from a verse means deleting all of its `bookmark_row_keys` or
+    /// `highlight_row_keys` (see [`Self::apply_annotation_changes`]). Only marked verses are
+    /// returned, in reading order. In Hafs, only rows saved for the whole verse mark it, as in RN.
+    pub fn unit_annotations_for_surah(
+        &self,
+        units: &RewayahVerseUnits,
+        surah: u16,
+    ) -> BayaanResult<Vec<UnitAnnotationMarks>> {
+        let rows = self.annotations_for_surah(surah)?;
+        let marked = |verse_key: &str, rewayah_id: RewayahId| -> Vec<VerseUnit> {
+            if units.rewayah() == RewayahId::Hafs {
+                return units.unit_by_key(verse_key).cloned().into_iter().collect();
+            }
+            let row = StoredVerseRef {
+                verse_key,
+                rewayah_id: Some(rewayah_id),
+            };
+            units.units_for_stored_verse(row, None).units
+        };
+        fn marks_of<'a>(
+            out: &'a mut BTreeMap<usize, UnitAnnotationMarks>,
+            unit: &VerseUnit,
+        ) -> &'a mut UnitAnnotationMarks {
+            out.entry(unit.index)
+                .or_insert_with(|| UnitAnnotationMarks {
+                    unit_key: unit.key.clone(),
+                    ..UnitAnnotationMarks::default()
+                })
+        }
+
+        let mut out = BTreeMap::new();
+        for row in &rows.bookmarks {
+            for unit in marked(&row.verse_key, row.rewayah_id) {
+                marks_of(&mut out, &unit)
+                    .bookmark_row_keys
+                    .push(row.verse_key.clone());
+            }
+        }
+        for note in &rows.notes {
+            let anchors = std::iter::once(&note.verse_key).chain(&note.verse_keys);
+            for unit in anchors.flat_map(|key| marked(key, note.rewayah_id)) {
+                let ids = &mut marks_of(&mut out, &unit).note_ids;
+                if !ids.contains(&note.id) {
+                    ids.push(note.id.clone());
+                }
+            }
+        }
+        // The colour a verse shows: the row at its own anchor, then other rows of the shown
+        // rewayah, Hafs rows, and rows of other rewayat; ties go to the earlier anchor.
+        let mut shown: HashMap<usize, (u8, Reverse<u32>)> = HashMap::new();
+        for row in &rows.highlights {
+            let order = units.word_id_for_anchor(&row.verse_key).unwrap_or(u32::MAX);
+            for unit in marked(&row.verse_key, row.rewayah_id) {
+                let rank = if row.rewayah_id != units.rewayah() {
+                    u8::from(row.rewayah_id == RewayahId::Hafs)
+                } else if units.hafs_anchor(&unit)?.key == row.verse_key {
+                    3
+                } else {
+                    2
+                };
+                let marks = marks_of(&mut out, &unit);
+                if !marks.highlight_row_keys.contains(&row.verse_key) {
+                    marks.highlight_row_keys.push(row.verse_key.clone());
+                }
+                let priority = (rank, Reverse(order));
+                if shown.get(&unit.index).is_none_or(|best| priority > *best) {
+                    shown.insert(unit.index, priority);
+                    marks.highlight_color = Some(row.color);
+                }
+            }
+        }
+        Ok(out.into_values().collect())
+    }
+
     /// Returns live counts for all 7 Collection screen categories (`origin/develop` order;
     /// zero Highlights category per `no_highlights_collection_screen_invariant`).
     pub fn collection_counts(&self) -> BayaanResult<CollectionCounts> {
@@ -4080,6 +4473,16 @@ impl UserDb {
         {
             let mut conn = lock_mutex(&self.conn, "user")?;
             let tx = conn.transaction().map_err(map_sqlite_err)?;
+            // The new entry is always first, even if the clock was ahead when older ones were saved.
+            let newest_other: Option<i64> = tx
+                .query_row(
+                    "SELECT MAX(updated_at_ms) FROM search_history
+                      WHERE scope = ?1 AND query_norm != ?2",
+                    (scope_clean, &query_norm),
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite_err)?;
+            let updated_at_ms = newest_other.map_or(now_ms, |ts| now_ms.max(ts.saturating_add(1)));
             tx.execute(
                 "INSERT INTO search_history (scope, query, query_norm, payload_json, updated_at_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5)
@@ -4087,7 +4490,13 @@ impl UserDb {
                     query = excluded.query,
                     payload_json = COALESCE(excluded.payload_json, search_history.payload_json),
                     updated_at_ms = excluded.updated_at_ms",
-                (scope_clean, query_clean, &query_norm, payload_json, now_ms),
+                (
+                    scope_clean,
+                    query_clean,
+                    &query_norm,
+                    payload_json,
+                    updated_at_ms,
+                ),
             )
             .map_err(map_sqlite_err)?;
 
@@ -4301,8 +4710,9 @@ impl UserDb {
     }
 
     /// Applies an [`OrganizeRecitationSheet`]-compatible metadata update to an existing upload
-    /// (validating surah/verse bounds and 100-char title ceiling, supporting explicit clear of
-    /// optional fields) and returns the updated [`UserUpload`].
+    /// (validating surah/verse bounds, supporting explicit clear of optional fields) and returns
+    /// the updated [`UserUpload`]. A new title is cut at [`UPLOAD_OTHER_TITLE_MAX_LEN`] characters,
+    /// as RN's `maxLength` does; the imported file name, which may be longer, is kept.
     pub fn organize_user_upload(
         &self,
         id: &str,
@@ -4313,6 +4723,7 @@ impl UserDb {
             return Ok(None);
         };
 
+        let stored_title = upload.title.clone();
         apply_field_patch(&mut upload.upload_type, &update.upload_type);
         apply_field_patch(&mut upload.title, &update.title);
         apply_field_patch(&mut upload.category, &update.category);
@@ -4329,20 +4740,15 @@ impl UserDb {
             upload.is_personal = personal;
         }
 
-        if let Some(ref mut t) = upload.title {
-            let trimmed = t.trim().to_owned();
-            if trimmed.chars().count() > UPLOAD_OTHER_TITLE_MAX_LEN {
-                return Err(BayaanError::InvalidArgument {
-                    message: format!(
-                        "upload title exceeds maximum of {UPLOAD_OTHER_TITLE_MAX_LEN} characters"
-                    ),
-                });
-            }
-            if trimmed.is_empty() {
-                upload.title = None;
+        if let Some(title) = upload.title.take() {
+            let trimmed = title.trim();
+            let kept = if stored_title.as_deref().map(str::trim) == Some(trimmed) {
+                trimmed.to_owned()
             } else {
-                *t = trimmed;
-            }
+                let cut: String = trimmed.chars().take(UPLOAD_OTHER_TITLE_MAX_LEN).collect();
+                cut.trim_end().to_owned()
+            };
+            upload.title = (!kept.is_empty()).then_some(kept);
         }
 
         if let (Some(start), Some(end)) = (upload.start_verse, upload.end_verse)
@@ -4458,6 +4864,19 @@ impl UserDb {
         &self,
         uploads_dir: &Path,
     ) -> BayaanResult<UploadOrphanReport> {
+        // Directory first, rows second: a file whose row is committed in between is tracked.
+        let mut files: Vec<(PathBuf, String)> = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(uploads_dir) {
+            for path in entries.flatten().map(|entry| entry.path()) {
+                if path.is_file()
+                    && let Some(name) = path.file_name().and_then(|n| n.to_str())
+                {
+                    let name = name.to_owned();
+                    files.push((path, name));
+                }
+            }
+        }
+
         let tracked: Vec<(String, String)> = self.with_read_conn(|conn| {
             let mut stmt = conn
                 .prepare("SELECT id, local_path FROM user_uploads")
@@ -4494,22 +4913,13 @@ impl UserDb {
         }
         report.missing_tracked_ids.sort();
 
-        if let Ok(entries) = std::fs::read_dir(uploads_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                    continue;
-                };
-                if !known_filenames.contains(name) {
-                    let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-                    report.orphan_bytes = report.orphan_bytes.saturating_add(bytes);
-                    report
-                        .orphan_paths
-                        .push(path.to_string_lossy().into_owned());
-                }
+        for (path, name) in files {
+            if !known_filenames.contains(&name) {
+                let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+                report.orphan_bytes = report.orphan_bytes.saturating_add(bytes);
+                report
+                    .orphan_paths
+                    .push(path.to_string_lossy().into_owned());
             }
         }
         report.orphan_paths.sort();
@@ -4883,6 +5293,32 @@ pub(crate) fn ensure_m7_schema(conn: &mut Connection) -> BayaanResult<()> {
         }
     }
 
+    // Range notes used to be saved with their verses in a `verse_keys:` tag that nothing read.
+    let tagged: Vec<(String, String)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, tags_json FROM verse_notes
+                  WHERE COALESCE(verse_keys, '') = '' AND tags_json LIKE '%\"verse_keys:%'",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(map_sqlite_err)?;
+        rows.collect::<Result<_, _>>().map_err(map_sqlite_err)?
+    };
+    for (id, tags_json) in tagged {
+        if let Ok(tags) = serde_json::from_str::<Vec<String>>(&tags_json)
+            && let Some((verse_keys, rest)) = split_verse_range_tag(&tags)
+            && let Ok(rest_json) = serde_json::to_string(&rest)
+        {
+            tx.execute(
+                "UPDATE verse_notes SET verse_keys = ?1, tags_json = ?2 WHERE id = ?3",
+                (verse_keys, rest_json, id),
+            )
+            .map_err(map_sqlite_err)?;
+        }
+    }
+
     // 2. Rebuild `favorite_surahs` if the legacy 3-column UNIQUE(surah_number, reciter_id, rewayat_id)
     //    constraint exists so personal uploads never collide with catalogue recitations.
     if has_legacy_favorite_surahs_unique(&tx)? {
@@ -5188,6 +5624,261 @@ const USER_UPLOAD_SELECT: &str = "SELECT id, local_path, original_filename, titl
 const DOWNLOAD_PACK_SELECT: &str = "SELECT pack_id, kind, status, bytes_downloaded, total_bytes,
     local_path, sha256, metadata_json, error_message, created_at_ms, updated_at_ms
     FROM offline_downloads";
+
+/// SQL condition on `verse_notes` for a note that covers verse `?1:?2` or a part of it.
+pub(crate) const NOTE_COVERS_VERSE: &str = "((surah_number = ?1 AND ayah_number = ?2)
+    OR (',' || verse_keys || ',') LIKE '%,' || ?1 || ':' || ?2 || ',%'
+    OR (',' || verse_keys || ',') LIKE '%,' || ?1 || ':' || ?2 || ':%')";
+
+/// Splits a `verse_keys:S:A,S:A,...` tag off `tags`: the range as stored in `verse_notes.verse_keys`
+/// and the other tags. `None` if there is no such tag or one of its keys is invalid.
+pub(crate) fn split_verse_range_tag(tags: &[String]) -> Option<(String, Vec<String>)> {
+    let at = tags.iter().position(|t| t.starts_with("verse_keys:"))?;
+    let keys: Vec<&str> = tags[at]
+        .strip_prefix("verse_keys:")?
+        .split(',')
+        .map(str::trim)
+        .collect();
+    if keys.iter().any(|key| validate_hafs_anchor(key).is_err()) {
+        return None;
+    }
+    let mut rest = tags.to_vec();
+    rest.remove(at);
+    Some((keys.join(","), rest))
+}
+
+/// `(id, created_at_ms)` of the whole-verse highlight at `anchor`. A verse has one: if older
+/// versions stored several, the newest is kept and the others are deleted.
+pub(crate) fn single_whole_verse_highlight(
+    tx: &Connection,
+    anchor: &str,
+) -> BayaanResult<Option<(String, i64)>> {
+    let newest: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT id, created_at_ms FROM verse_highlights
+              WHERE verse_key = ?1 AND word_from IS NULL AND word_to IS NULL
+              ORDER BY updated_at_ms DESC, id
+              LIMIT 1",
+            [anchor],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(map_sqlite_err)?;
+    if let Some((id, _)) = &newest {
+        tx.execute(
+            "DELETE FROM verse_highlights
+              WHERE verse_key = ?1 AND word_from IS NULL AND word_to IS NULL AND id != ?2",
+            (anchor, id),
+        )
+        .map_err(map_sqlite_err)?;
+    }
+    Ok(newest)
+}
+
+const LISTENING_HISTORY_SELECT: &str = "SELECT id, reciter_id, rewayat_id, surah_number,
+    position_ms, duration_ms, is_user_upload, user_recitation_id, title_override, artist_override,
+    play_count, updated_at_ms
+    FROM listening_history";
+
+/// The upload an entry belongs to, or `None` for a catalogue entry.
+fn history_upload_id(entry: &ListeningHistoryEntry) -> Option<&str> {
+    entry
+        .user_recitation_id
+        .as_deref()
+        .filter(|id| entry.is_user_upload && !id.trim().is_empty())
+}
+
+/// RN's `reciterId:surahId` key of a catalogue entry.
+fn history_recitation_key(entry: &ListeningHistoryEntry) -> Option<String> {
+    let surah = entry.surah_number.filter(|_| !entry.is_user_upload)?;
+    Some(format!("{}:{surah}", entry.reciter_id))
+}
+
+/// Stored rows of the same recitation as `entry`, newest first, whatever their ids.
+fn same_recitation_rows(
+    conn: &Connection,
+    entry: &ListeningHistoryEntry,
+) -> BayaanResult<Vec<ListeningHistoryEntry>> {
+    let identity = if entry.is_user_upload {
+        "is_user_upload = 1 AND user_recitation_id = ?1"
+    } else {
+        "is_user_upload = 0 AND reciter_id = ?1 AND rewayat_id = ?2 AND surah_number = ?3"
+    };
+    let mut stmt = conn
+        .prepare(&format!(
+            "{LISTENING_HISTORY_SELECT} WHERE {identity} ORDER BY updated_at_ms DESC, id"
+        ))
+        .map_err(map_sqlite_err)?;
+    if entry.is_user_upload {
+        match history_upload_id(entry) {
+            Some(upload_id) => read_listening_history(&mut stmt, [upload_id]),
+            None => Ok(Vec::new()),
+        }
+    } else {
+        read_listening_history(
+            &mut stmt,
+            (
+                &entry.reciter_id,
+                entry.rewayat_id.as_deref().unwrap_or(""),
+                entry.surah_number.unwrap_or(0),
+            ),
+        )
+    }
+}
+
+/// Merges `older` duplicates of a recitation into its `newest` row and gives that row `row_id`.
+fn merge_history_rows(
+    conn: &Connection,
+    newest: &ListeningHistoryEntry,
+    older: &[ListeningHistoryEntry],
+    row_id: &str,
+) -> BayaanResult<()> {
+    if older.is_empty() && newest.id == row_id {
+        return Ok(());
+    }
+    let mut merged = newest.clone();
+    for row in older {
+        merged.play_count = merged.play_count.saturating_add(row.play_count);
+        merged.title_override = merged.title_override.or_else(|| row.title_override.clone());
+        merged.artist_override = merged
+            .artist_override
+            .or_else(|| row.artist_override.clone());
+        if merged.duration_ms == 0 {
+            merged.duration_ms = row.duration_ms;
+        }
+        conn.execute("DELETE FROM listening_history WHERE id = ?1", [&row.id])
+            .map_err(map_sqlite_err)?;
+    }
+    conn.execute(
+        "UPDATE OR REPLACE listening_history
+            SET id = ?1, play_count = ?2, duration_ms = ?3, title_override = ?4, artist_override = ?5
+          WHERE id = ?6",
+        (
+            row_id,
+            merged.play_count,
+            i64::try_from(merged.duration_ms).unwrap_or(i64::MAX),
+            merged.title_override,
+            merged.artist_override,
+            &newest.id,
+        ),
+    )
+    .map_err(map_sqlite_err)?;
+    Ok(())
+}
+
+/// The row a card with `id` shows. A row takes the id of its last writer, so a card drawn earlier
+/// can hold another form of the id.
+fn history_row_for_card_id(
+    conn: &Connection,
+    id: &str,
+) -> BayaanResult<Option<ListeningHistoryEntry>> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "{LISTENING_HISTORY_SELECT}
+              WHERE id = ?1
+                 OR (is_user_upload = 1
+                     AND ?1 IN ('upload:' || user_recitation_id, 'upload-' || user_recitation_id))
+                 OR (is_user_upload = 0
+                     AND ?1 IN (reciter_id || ':' || rewayat_id || ':' || surah_number,
+                                reciter_id || '-' || rewayat_id || '-' || surah_number))
+              ORDER BY id = ?1 DESC, updated_at_ms DESC
+              LIMIT 1"
+        ))
+        .map_err(map_sqlite_err)?;
+    Ok(read_listening_history(&mut stmt, [id])?.pop())
+}
+
+fn dismissed_recitations(conn: &Connection) -> BayaanResult<Vec<String>> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM user_preferences WHERE key = ?1",
+            [DISMISSED_RECITATION_PREFERENCE_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite_err)?;
+    Ok(stored
+        .and_then(|json| {
+            serde_json::from_str(&json)
+                .or_else(|_| serde_json::from_str(&json).map(|key| vec![key]))
+                .ok()
+        })
+        .unwrap_or_default())
+}
+
+fn set_dismissed_recitations(conn: &Connection, keys: &[String]) -> BayaanResult<()> {
+    let json = match keys {
+        [] => {
+            conn.execute(
+                "DELETE FROM user_preferences WHERE key = ?1",
+                [DISMISSED_RECITATION_PREFERENCE_KEY],
+            )
+            .map_err(map_sqlite_err)?;
+            return Ok(());
+        }
+        [key] => serde_json::to_string(key),
+        keys => serde_json::to_string(keys),
+    }
+    .map_err(|e| BayaanError::SerializationError {
+        message: format!("failed to serialize dismissed recitations: {e}"),
+    })?;
+    conn.execute(
+        "INSERT INTO user_preferences (key, value_json, updated_at_ms)
+         VALUES (?1, ?2, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+         ON CONFLICT(key) DO UPDATE SET
+            value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
+        (DISMISSED_RECITATION_PREFERENCE_KEY, json),
+    )
+    .map_err(map_sqlite_err)?;
+    Ok(())
+}
+
+/// Notes the track in the player as dismissed before its card is removed (`removed`) or the list is
+/// cleared (`None`). The track in the player is the last one to have written its position, so it has
+/// the newest row; or none, if it was dismissed before and nothing else has reported since. Uploads
+/// need no note: their position reports never make a card.
+fn dismiss_loaded_track(
+    conn: &Connection,
+    removed: Option<&ListeningHistoryEntry>,
+) -> BayaanResult<()> {
+    if !dismissed_recitations(conn)?.is_empty() {
+        return Ok(());
+    }
+    let mut stmt = conn
+        .prepare(&format!(
+            "{LISTENING_HISTORY_SELECT} ORDER BY updated_at_ms DESC, id LIMIT 1"
+        ))
+        .map_err(map_sqlite_err)?;
+    let Some(loaded) = read_listening_history(&mut stmt, [])?.pop() else {
+        return Ok(());
+    };
+    let is_removed = removed.is_none_or(|row| {
+        canonical_reciter_id(&row.reciter_id) == canonical_reciter_id(&loaded.reciter_id)
+            && !row.is_user_upload
+    });
+    if is_removed && let Some(key) = history_recitation_key(&loaded) {
+        set_dismissed_recitations(conn, &[key])?;
+    }
+    Ok(())
+}
+
+fn stored_recent_reads(conn: &Connection) -> BayaanResult<Vec<RecentRead>> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM user_preferences WHERE key = ?1",
+            [RECENT_READS_PREFERENCE_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite_err)?;
+    let items: Vec<serde_json::Value> = stored
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    Ok(items
+        .into_iter()
+        .filter_map(|item| serde_json::from_value(item).ok())
+        .collect())
+}
 
 fn validate_khatmah_plan(plan: &KhatmahPlan) -> BayaanResult<()> {
     if plan.id.trim().is_empty() || plan.title.trim().is_empty() {

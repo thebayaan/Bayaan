@@ -1027,6 +1027,120 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_adhkar_limited(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_dispatch(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_load_queue(
@@ -1083,6 +1197,84 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_mic_active(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_cancel(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_enqueue(
@@ -1122,6 +1314,22 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_font_download_spec(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_asset_status(
     ): Int
@@ -1289,21 +1497,45 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_number(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_language_configs(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_language(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_supported_languages(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_plural(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_classify_widget_prefs_keys(
     ): Int
@@ -1653,6 +1885,114 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_text(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot_with_options(
@@ -1735,6 +2075,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_word_audio_url(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps(
@@ -1815,6 +2171,70 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_get_consent(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_daily_listening(
@@ -1859,431 +2279,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_whats_new_should_show(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh_detailed(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_widget_command(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_widget_command_drain(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_append_pending_tasbeeh(
     ): Int
@@ -2307,17 +2307,27 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits(
     ): Int
@@ -2333,17 +2343,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_recognized_text(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session_le(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_drain_tail_windows(
     ): Int
@@ -2353,11 +2375,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le_at(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed(
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open(
     ): Int
@@ -2366,58 +2392,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_le(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_stats(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits(
     ): Int
@@ -2433,9 +2407,35 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_le(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_tick_judge_timeouts_le(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_fficancellationtoken_cancel(
     ): Int
@@ -2524,6 +2524,120 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_adhkar_limited(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(`ptr`: Long,`section`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(`ptr`: Long,`superId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(`ptr`: Long,`arabic`: RustBuffer.ByValue,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(`ptr`: Long,`arabic`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,`superCategoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(`ptr`: Long,`superId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(`ptr`: Long,`listId`: RustBuffer.ByValue,`lastActiveAtMs`: Long,`tzOffsetSeconds`: Int,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(`ptr`: Long,`span`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(`ptr`: Long,`arabic`: RustBuffer.ByValue,`quranRanges`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(`ptr`: Long,`period`: RustBufferAdhkarTimeWindow.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(`ptr`: Long,`session`: RustBuffer.ByValue,`listId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(`ptr`: Long,`arabic`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(`ptr`: Long,`state`: RustBuffer.ByValue,`event`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(`ptr`: Long,`session`: RustBuffer.ByValue,`tzOffsetSeconds`: Int,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(`ptr`: Long,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(`ptr`: Long,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(`ptr`: Long,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferAdhkarTimeWindow.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(`ptr`: Long,`superId`: RustBuffer.ByValue,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(`ptr`: Long,`current`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`period`: RustBuffer.ByValue,`sessionDay`: RustBuffer.ByValue,`itemTargets`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(`ptr`: Long,`bookmark`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(`ptr`: Long,`note`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(`ptr`: Long,`track`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(`ptr`: Long,`changes`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(`ptr`: Long,`surahNumber`: Short,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`userRecitationId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(`ptr`: Long,`existingColors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(`ptr`: Long,`oldId`: RustBuffer.ByValue,`newId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(`ptr`: Long,`reciterIds`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(`ptr`: Long,`surahNumber`: Short,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`userRecitationId`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(`ptr`: Long,`id`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,`updatedAtMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(`ptr`: Long,`highlight`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_dispatch(`ptr`: Long,`command`: RustBufferPlayerCommand.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audio_load_queue(`ptr`: Long,`source`: RustBufferAudioSourceKind.ByValue,`tracks`: RustBuffer.ByValue,`startIndex`: Int,`autoPlay`: Byte,uniffi_out_err: Pointer, 
@@ -2580,6 +2694,84 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_mic_active(`ptr`: Long,`active`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(`ptr`: Long,`filter`: RustBuffer.ByValue,`arabic`: Byte,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(`ptr`: Long,`playlistId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(`ptr`: Long,`arabic`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(`ptr`: Long,`name`: RustBuffer.ByValue,`arabic`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(`ptr`: Long,`teacher`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`arabic`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(`ptr`: Long,`playlistId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(`ptr`: Long,`rawOrSlug`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(`ptr`: Long,`rawName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(`ptr`: Long,`reciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(`ptr`: Long,`baseOverride`: RustBuffer.ByValue,`surahId`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(`ptr`: Long,`baseOverride`: RustBuffer.ByValue,`surahId`: Short,`isLight`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(`ptr`: Long,`current`: Double,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(`ptr`: Long,`siriEnabled`: Byte,`maxTabCount`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(`ptr`: Long,`query`: RustBuffer.ByValue,`artistHint`: RustBuffer.ByValue,`wantsPlaylist`: Byte,`shuffle`: Byte,`maxResults`: Int,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,`seed`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`surahNumber`: Short,`rewayatId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahId`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(`ptr`: Long,`breakdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahNumber`: Short,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(`ptr`: Long,`docsDir`: RustBuffer.ByValue,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferOrphanSweepPlan.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(`ptr`: Long,`reciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahNumber`: Short,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(`ptr`: Long,`download`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_cancel(`ptr`: Long,`taskId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferDownloadStatus.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_enqueue(`ptr`: Long,`spec`: RustBufferDownloadSpec.ByValue,uniffi_out_err: Pointer, 
@@ -2620,6 +2812,22 @@ internal object UniffiLib {
     ): RustBufferDownloadStatus.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qcf_font_download_spec(`ptr`: Long,`pageNumber`: Short,`fontsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferDownloadSpec.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(`ptr`: Long,`time`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(`ptr`: Long,`paneWidth`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(`ptr`: Long,`remainingSeconds`: Double,`effectiveDurationSeconds`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(`ptr`: Long,`surahId`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(`ptr`: Long,`sessionSeed`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(`ptr`: Long,`count`: Int,`seed`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_asset_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_observer(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -2786,21 +2994,45 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_custom_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_current_language(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferLanguageCode.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`value`: Double,`decimals`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`seconds`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_number(`ptr`: Long,`value`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(`ptr`: Long,`currentLanguage`: RustBufferLanguageCode.ByValue,`sessionIsRtl`: Byte,`nextPreference`: RustBuffer.ByValue,`deviceLocaleTags`: RustBuffer.ByValue,`shippedOnly`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_language_configs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`value`: Float,uniffi_out_err: Pointer, 
+    ): Float
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(`ptr`: Long,`storedPreference`: RustBuffer.ByValue,`deviceLocaleTags`: RustBuffer.ByValue,`shippedOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_language(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_supported_languages(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(`ptr`: Long,`key`: RustBuffer.ByValue,`localizeDigits`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_plural(`ptr`: Long,`key`: RustBuffer.ByValue,`count`: Long,`params`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with(`ptr`: Long,`key`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(`ptr`: Long,`key`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`localizeDigits`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_classify_widget_prefs_keys(`ptr`: Long,`rawJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3150,6 +3382,114 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_text(`ptr`: Long,`text`: RustBuffer.ByValue,`limit`: Int,`offset`: Int,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(`ptr`: Long,`lang`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(`ptr`: Long,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferTextDirection.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(`ptr`: Long,`bytes`: Long,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(`ptr`: Long,`editionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(`ptr`: Long,`backgroundArgb`: Int,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(`ptr`: Long,`activeId`: RustBuffer.ByValue,`deletedId`: RustBuffer.ByValue,`remainingDownloadedIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(`ptr`: Long,`activeId`: RustBuffer.ByValue,`deletedId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(`ptr`: Long,`initialState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(`ptr`: Long,`wasBackgrounded`: Byte,`nextState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(`ptr`: Long,`platform`: RustBuffer.ByValue,`appStoreId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(`ptr`: Long,`buildAnalyticsEnabled`: Byte,`hasHydrated`: Byte,`userAnalyticsEnabled`: Byte,`posthogAttached`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(`ptr`: Long,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(`ptr`: Long,`isTablet`: Byte,`widthPt`: Int,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(`ptr`: Long,`target`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(`ptr`: Long,`kind`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(`ptr`: Long,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(`ptr`: Long,`appId`: RustBuffer.ByValue,`semanticVersion`: RustBuffer.ByValue,`buildNumber`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(`ptr`: Long,`paths`: RustBuffer.ByValue,`deviceTotalBytes`: Long,`deviceFreeBytes`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(`ptr`: Long,`currentId`: RustBuffer.ByValue,`targetMode`: RustBufferReadingThemeMode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBufferReadingThemeDef.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(`ptr`: Long,`codes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(`ptr`: Long,`codes`: RustBuffer.ByValue,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(`ptr`: Long,`code`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`script`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(`ptr`: Long,`route`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(`ptr`: Long,`route`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(`ptr`: Long,`rawUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(`ptr`: Long,`rawUrl`: RustBuffer.ByValue,`isInitial`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(`ptr`: Long,`path`: RustBuffer.ByValue,`isInitial`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(`ptr`: Long,`wireId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_widget_snapshot(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_widget_snapshot_with_options(`ptr`: Long,`time`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3232,6 +3572,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_word_audio_url(`ptr`: Long,`surah`: Short,`ayah`: Short,`wordPosition`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(`ptr`: Long,`mode`: RustBuffer.ByValue,`surahIdsOverride`: RustBuffer.ByValue,`isListView`: Byte,`numColumns`: Int,`juzHeaders`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(`ptr`: Long,`surahIds`: RustBuffer.ByValue,`isListView`: Byte,`numColumns`: Int,`juzHeaders`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(`ptr`: Long,`juz`: Byte,`arabic`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(`ptr`: Long,`page`: Short,`savedSurahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(`ptr`: Long,`surahIds`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_configure_timestamps_cache_db(`ptr`: Long,`dbPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_provide_cached_timestamps(`ptr`: Long,`rewayatId`: RustBuffer.ByValue,`surah`: Short,uniffi_out_err: Pointer, 
@@ -3312,6 +3668,70 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_chapter_next_page(`ptr`: Long,`pageJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(`ptr`: Long,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(`ptr`: Long,`kind`: RustBuffer.ByValue,`targetId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(`ptr`: Long,`root`: RustBuffer.ByValue,`keyword`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(`ptr`: Long,`scope`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(`ptr`: Long,`scope`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(`ptr`: Long,`prefix`: RustBuffer.ByValue,`limit`: Int,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,`catalogHitCount`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(`ptr`: Long,`uploadIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(`ptr`: Long,`customReciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(`ptr`: Long,`uploadType`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(`ptr`: Long,`id`: RustBuffer.ByValue,`processedAtMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(`ptr`: Long,`uploadId`: RustBuffer.ByValue,`update`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(`ptr`: Long,`handoffUrl`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(`ptr`: Long,`id`: RustBuffer.ByValue,`handoff`: RustBuffer.ByValue,`receivedAtMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(`ptr`: Long,`importedUploadIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(`ptr`: Long,`fileSizeBytes`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_get_consent(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_record_daily_listening(`ptr`: Long,`dateYmd`: RustBuffer.ByValue,`durationMs`: Long,uniffi_out_err: Pointer, 
@@ -3356,431 +3776,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_whats_new_should_show(`ptr`: Long,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(`ptr`: Long,`bookmark`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(`ptr`: Long,`note`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(`ptr`: Long,`track`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(`ptr`: Long,`section`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(`ptr`: Long,`superId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(`ptr`: Long,`arabic`: RustBuffer.ByValue,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(`ptr`: Long,`arabic`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,`superCategoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(`ptr`: Long,`superId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(`ptr`: Long,`listId`: RustBuffer.ByValue,`lastActiveAtMs`: Long,`tzOffsetSeconds`: Int,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(`ptr`: Long,`span`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(`ptr`: Long,`arabic`: RustBuffer.ByValue,`quranRanges`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(`ptr`: Long,`period`: RustBufferAdhkarTimeWindow.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(`ptr`: Long,`session`: RustBuffer.ByValue,`listId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(`ptr`: Long,`arabic`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(`ptr`: Long,`state`: RustBuffer.ByValue,`event`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(`ptr`: Long,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(`ptr`: Long,`session`: RustBuffer.ByValue,`tzOffsetSeconds`: Int,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(`ptr`: Long,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(`ptr`: Long,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(`ptr`: Long,`translation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBufferAdhkarTimeWindow.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(`ptr`: Long,`changes`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(`ptr`: Long,`filter`: RustBuffer.ByValue,`arabic`: Byte,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,`seed`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`surahNumber`: Short,`rewayatId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(`ptr`: Long,`time`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(`ptr`: Long,`mode`: RustBuffer.ByValue,`surahIdsOverride`: RustBuffer.ByValue,`isListView`: Byte,`numColumns`: Int,`juzHeaders`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(`ptr`: Long,`surahIds`: RustBuffer.ByValue,`isListView`: Byte,`numColumns`: Int,`juzHeaders`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(`ptr`: Long,`paneWidth`: Double,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(`ptr`: Long,`breakdown`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahNumber`: Short,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(`ptr`: Long,`uploadIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(`ptr`: Long,`documentsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(`ptr`: Long,`reciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(`ptr`: Long,`remainingSeconds`: Double,`effectiveDurationSeconds`: Double,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(`ptr`: Long,`playlistId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(`ptr`: Long,`surahNumber`: Short,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`userRecitationId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(`ptr`: Long,`juz`: Byte,`arabic`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(`ptr`: Long,`page`: Short,`savedSurahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(`ptr`: Long,`arabic`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(`ptr`: Long,`customReciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(`ptr`: Long,`uploadType`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(`ptr`: Long,`id`: RustBuffer.ByValue,`processedAtMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(`ptr`: Long,`surahId`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(`ptr`: Long,`uploadId`: RustBuffer.ByValue,`update`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(`ptr`: Long,`handoffUrl`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(`ptr`: Long,`sessionSeed`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(`ptr`: Long,`existingColors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(`ptr`: Long,`count`: Int,`seed`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(`ptr`: Long,`name`: RustBuffer.ByValue,`arabic`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(`ptr`: Long,`teacher`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(`ptr`: Long,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(`ptr`: Long,`kind`: RustBuffer.ByValue,`targetId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`arabic`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(`ptr`: Long,`id`: RustBuffer.ByValue,`handoff`: RustBuffer.ByValue,`receivedAtMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(`ptr`: Long,`oldId`: RustBuffer.ByValue,`newId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahNumber`: Short,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(`ptr`: Long,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(`ptr`: Long,`superId`: RustBuffer.ByValue,`dhikrId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(`ptr`: Long,`playlistId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(`ptr`: Long,`rawOrSlug`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(`ptr`: Long,`rawName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(`ptr`: Long,`root`: RustBuffer.ByValue,`keyword`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(`ptr`: Long,`scope`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(`ptr`: Long,`scope`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(`ptr`: Long,`prefix`: RustBuffer.ByValue,`limit`: Int,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(`ptr`: Long,`query`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(`ptr`: Long,`reciterIds`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(`ptr`: Long,`importedUploadIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(`ptr`: Long,`reciterId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(`ptr`: Long,`surahIds`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`script`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,`catalogHitCount`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(`ptr`: Long,`surahNumber`: Short,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`userRecitationId`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(`ptr`: Long,`id`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,`updatedAtMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(`ptr`: Long,`fileSizeBytes`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(`ptr`: Long,`highlight`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(`ptr`: Long,`download`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(`ptr`: Long,`route`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(`ptr`: Long,`route`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(`ptr`: Long,`baseOverride`: RustBuffer.ByValue,`surahId`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(`ptr`: Long,`baseOverride`: RustBuffer.ByValue,`surahId`: Short,`isLight`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`rewayatId`: RustBuffer.ByValue,`surahId`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(`ptr`: Long,`current`: Double,uniffi_out_err: Pointer, 
-    ): Double
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(`ptr`: Long,`siriEnabled`: Byte,`maxTabCount`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(`ptr`: Long,`query`: RustBuffer.ByValue,`artistHint`: RustBuffer.ByValue,`wantsPlaylist`: Byte,`shuffle`: Byte,`maxResults`: Int,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(`ptr`: Long,`lang`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(`ptr`: Long,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBufferTextDirection.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(`ptr`: Long,`docsDir`: RustBuffer.ByValue,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBufferOrphanSweepPlan.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_drain_pending_widget_tasbeeh_detailed(`ptr`: Long,`pendingJson`: RustBuffer.ByValue,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`value`: Double,`decimals`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`seconds`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(`ptr`: Long,`bytes`: Long,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(`ptr`: Long,`editionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(`ptr`: Long,`currentLanguage`: RustBufferLanguageCode.ByValue,`sessionIsRtl`: Byte,`nextPreference`: RustBuffer.ByValue,`deviceLocaleTags`: RustBuffer.ByValue,`shippedOnly`: Byte,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`value`: Float,uniffi_out_err: Pointer, 
-    ): Float
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(`ptr`: Long,`backgroundArgb`: Int,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(`ptr`: Long,`rawUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(`ptr`: Long,`rawUrl`: RustBuffer.ByValue,`isInitial`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_widget_command(`ptr`: Long,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(`ptr`: Long,`cachesDir`: RustBuffer.ByValue,`bundledAssetsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_plan_widget_command_drain(`ptr`: Long,`commandsJson`: RustBuffer.ByValue,`nowMs`: Long,`maxAgeMs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(`ptr`: Long,`storedPreference`: RustBuffer.ByValue,`deviceLocaleTags`: RustBuffer.ByValue,`shippedOnly`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(`ptr`: Long,`activeId`: RustBuffer.ByValue,`deletedId`: RustBuffer.ByValue,`remainingDownloadedIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(`ptr`: Long,`activeId`: RustBuffer.ByValue,`deletedId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(`ptr`: Long,`path`: RustBuffer.ByValue,`isInitial`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(`ptr`: Long,`initialState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(`ptr`: Long,`wasBackgrounded`: Byte,`nextState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(`ptr`: Long,`platform`: RustBuffer.ByValue,`appStoreId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(`ptr`: Long,`buildAnalyticsEnabled`: Byte,`hasHydrated`: Byte,`userAnalyticsEnabled`: Byte,`posthogAttached`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(`ptr`: Long,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(`ptr`: Long,`isTablet`: Byte,`widthPt`: Int,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,`currentVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(`ptr`: Long,`target`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(`ptr`: Long,`kind`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(`ptr`: Long,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(`ptr`: Long,`appId`: RustBuffer.ByValue,`semanticVersion`: RustBuffer.ByValue,`buildNumber`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(`ptr`: Long,`lastSeenVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(`ptr`: Long,`wireId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(`ptr`: Long,`paths`: RustBuffer.ByValue,`deviceTotalBytes`: Long,`deviceFreeBytes`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(`ptr`: Long,`currentId`: RustBuffer.ByValue,`targetMode`: RustBufferReadingThemeMode.ByValue,uniffi_out_err: Pointer, 
-    ): RustBufferReadingThemeDef.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(`ptr`: Long,`key`: RustBuffer.ByValue,`localizeDigits`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(`ptr`: Long,`key`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`localizeDigits`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(`ptr`: Long,`codes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(`ptr`: Long,`codes`: RustBuffer.ByValue,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(`ptr`: Long,`code`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(`ptr`: Long,`current`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`period`: RustBuffer.ByValue,`sessionDay`: RustBuffer.ByValue,`itemTargets`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_widget_append_pending_tasbeeh(`ptr`: Long,`existingJson`: RustBuffer.ByValue,`dhikrId`: RustBuffer.ByValue,`todayYmd`: RustBuffer.ByValue,`reset`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3812,17 +3812,27 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_check_auto_page_turn(`ptr`: Long,`script`: RustBufferMushafScript.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(`ptr`: Long,`surah`: Short,`ayah`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(`ptr`: Long,`wordIndex`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(`ptr`: Long,`surah`: Short,`ayah`: Short,`position1based`: Short,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(`ptr`: Long,`wordIndex`: Int,`added`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(`ptr`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(`ptr`: Long,`page`: Short,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(`ptr`: Long,`hidden`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_drain_tail_windows(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_feed_ctc_logits(`ptr`: Long,`logits`: RustBuffer.ByValue,`frames`: Int,`vocab`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3838,17 +3848,29 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_feed_recognized_text(`ptr`: Long,`arabicText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_session(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_session_le(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(`ptr`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(`ptr`: Long,`surah`: Short,`ayah`: Short,uniffi_out_err: Pointer, 
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(`ptr`: Long,`v1ConstantsJson`: RustBuffer.ByValue,`followerConstantsNplJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(`ptr`: Long,`fromSurah`: Short,`fromAyah`: Short,`toSurah`: Short,`toAyah`: Short,`hideText`: Byte,`enableSecondLook`: Byte,`checkMistakes`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(`ptr`: Long,`hintSurah`: RustBuffer.ByValue,`hintAyah`: RustBuffer.ByValue,`pageAyat`: RustBuffer.ByValue,`hideText`: Byte,`enableSecondLook`: Byte,`checkMistakes`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(`ptr`: Long,`surah`: Short,`startAyah`: Short,`endAyah`: Short,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(`ptr`: Long,`fromSurah`: Short,`fromAyah`: Short,`toSurah`: Short,`toAyah`: Short,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_identify_drain_tail_windows(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3858,12 +3880,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_identify_feed_pcm_chunk_le_at(`ptr`: Long,`pcmI16Le`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(`ptr`: Long,`surah`: Short,`ayah`: Short,`position1based`: Short,uniffi_out_err: Pointer, 
-    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(`ptr`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(`ptr`: Long,`wordIndex`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(`ptr`: Long,`wordIndex`: Int,`added`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_fail_open(`ptr`: Long,`wordIndex`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_fail_open_for_check_le(`ptr`: Long,`wordIndex`: Int,`checkId`: Long,`isAdded`: Byte,uniffi_out_err: Pointer, 
@@ -3871,58 +3897,6 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_fail_open_le(`ptr`: Long,`wordIndex`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_stats(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(`ptr`: Long,`v1ConstantsJson`: RustBuffer.ByValue,`followerConstantsNplJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(`ptr`: Long,`nowMs`: Long,`micResumed`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(`ptr`: Long,`logitsF32Le`: RustBuffer.ByValue,`frames`: Int,`vocab`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(`ptr`: Long,`pcmI16Le`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(`ptr`: Long,`pcmI16Le`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(`ptr`: Long,`page`: Short,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(`ptr`: Long,`hidden`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(`ptr`: Long,`fromSurah`: Short,`fromAyah`: Short,`toSurah`: Short,`toAyah`: Short,`hideText`: Byte,`enableSecondLook`: Byte,`checkMistakes`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(`ptr`: Long,`hintSurah`: RustBuffer.ByValue,`hintAyah`: RustBuffer.ByValue,`pageAyat`: RustBuffer.ByValue,`hideText`: Byte,`enableSecondLook`: Byte,`checkMistakes`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(`ptr`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(`ptr`: Long,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(`ptr`: Long,`surah`: Short,`startAyah`: Short,`endAyah`: Short,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(`ptr`: Long,`fromSurah`: Short,`fromAyah`: Short,`toSurah`: Short,`toAyah`: Short,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_submit_judge_logits(`ptr`: Long,`wordIndex`: Int,`logProbs`: RustBuffer.ByValue,`frames`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3938,9 +3912,35 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_submit_padded_judge_logits_le(`ptr`: Long,`wordIndex`: Int,`logProbsF32Le`: RustBuffer.ByValue,`frames`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_tick_judge_timeouts_le(`ptr`: Long,`elapsedMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(`ptr`: Long,`nowMs`: Long,`micResumed`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(`ptr`: Long,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(`ptr`: Long,`logitsF32Le`: RustBuffer.ByValue,`frames`: Int,`vocab`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(`ptr`: Long,`pcmI16Le`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(`ptr`: Long,`pcmI16Le`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(`ptr`: Long,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_clone_fficancellationtoken(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -4157,7 +4157,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_func_core_version() and 0xFFFF) != 45844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_default_engine_config() and 0xFFFF) != 18475) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_default_engine_config() and 0xFFFF) != 21945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_func_initial_playback_state() and 0xFFFF) != 33455) {
@@ -4178,82 +4178,82 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_func_verse_key_to_index() and 0xFFFF) != 16523) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() and 0xFFFF) != 45823) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() and 0xFFFF) != 12616) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() and 0xFFFF) != 54849) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() and 0xFFFF) != 26585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_plan_share_card() and 0xFFFF) != 50688) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_plan_share_card() and 0xFFFF) != 15926) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_plan_studio_share_card() and 0xFFFF) != 52813) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_plan_studio_share_card() and 0xFFFF) != 26688) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_adhkar_url() and 0xFFFF) != 30340) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_adhkar_url() and 0xFFFF) != 13682) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_anchor_url() and 0xFFFF) != 45429) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_anchor_url() and 0xFFFF) != 20348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_canvas_size() and 0xFFFF) != 31838) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_canvas_size() and 0xFFFF) != 12990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_dhikr_url() and 0xFFFF) != 55123) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_dhikr_url() and 0xFFFF) != 44078) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_extract_surah_id_from_url() and 0xFFFF) != 52438) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_extract_surah_id_from_url() and 0xFFFF) != 48699) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_as_text_message() and 0xFFFF) != 50760) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_as_text_message() and 0xFFFF) != 10582) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_citation() and 0xFFFF) != 51799) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_citation() and 0xFFFF) != 11749) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_quran_text_citation() and 0xFFFF) != 25455) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_format_quran_text_citation() and 0xFFFF) != 36556) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_infer_content_type() and 0xFFFF) != 37894) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_infer_content_type() and 0xFFFF) != 46429) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_mushaf_url() and 0xFFFF) != 37600) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_mushaf_url() and 0xFFFF) != 48407) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_recitation_url() and 0xFFFF) != 6898) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_recitation_url() and 0xFFFF) != 25590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_reciter_url() and 0xFFFF) != 44432) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_reciter_url() and 0xFFFF) != 15463) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_resolve_theme() and 0xFFFF) != 30462) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_resolve_theme() and 0xFFFF) != 47646) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_starburst_path_data() and 0xFFFF) != 12209) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_starburst_path_data() and 0xFFFF) != 15199) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_surah_url() and 0xFFFF) != 4795) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_surah_url() and 0xFFFF) != 49944) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_share_verse_url() and 0xFFFF) != 43150) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_share_verse_url() and 0xFFFF) != 63771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_add_verse_marker() and 0xFFFF) != 20601) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_add_verse_marker() and 0xFFFF) != 31586) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_qcf_surah_name_char() and 0xFFFF) != 3318) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_qcf_surah_name_char() and 0xFFFF) != 28416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_share_card_colors() and 0xFFFF) != 44413) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_studio_share_card_colors() and 0xFFFF) != 8818) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_wrap_share_words() and 0xFFFF) != 35193) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_wrap_share_words() and 0xFFFF) != 27072) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_analyze_text_tajweed_spans() and 0xFFFF) != 17576) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_analyze_text_tajweed_spans() and 0xFFFF) != 58419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_func_find_text_allah_name_spans() and 0xFFFF) != 38736) {
+    if ((lib.uniffi_bayaan_ffi_checksum_func_find_text_allah_name_spans() and 0xFFFF) != 33763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_func_is_divine_name_word() and 0xFFFF) != 54263) {
@@ -4268,16 +4268,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_func_word_audio_url() and 0xFFFF) != 54972) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_daily_summary() and 0xFFFF) != 39599) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_daily_summary() and 0xFFFF) != 25017) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_for_super_category() and 0xFFFF) != 13617) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_time_window() and 0xFFFF) != 2797) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_time_window() and 0xFFFF) != 3831) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_situational_adhkar_super_category() and 0xFFFF) != 63448) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_situational_adhkar_super_category() and 0xFFFF) != 44513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_tasbih_daily_progress() and 0xFFFF) != 27030) {
@@ -4286,7 +4286,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_tasbih_stats() and 0xFFFF) != 36248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_adhkar_progress() and 0xFFFF) != 18434) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_adhkar_progress() and 0xFFFF) != 47750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_increment_tasbih() and 0xFFFF) != 23793) {
@@ -4298,7 +4298,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json() and 0xFFFF) != 24330) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_adhkar_progress() and 0xFFFF) != 9951) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_adhkar_progress() and 0xFFFF) != 55871) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reset_all_adhkar_for_date() and 0xFFFF) != 34077) {
@@ -4316,88 +4316,376 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_adhkar_limited() and 0xFFFF) != 59832) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_dispatch() and 0xFFFF) != 42580) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations() and 0xFFFF) != 38034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_load_queue() and 0xFFFF) != 45989) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved() and 0xFFFF) != 46121) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved() and 0xFFFF) != 5459) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category() and 0xFFFF) != 9234) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window() and 0xFFFF) != 15719) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label() and 0xFFFF) != 64748) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text() and 0xFFFF) != 55433) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key() and 0xFFFF) != 44806) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category() and 0xFFFF) != 2966) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired() and 0xFFFF) != 6599) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9() and 0xFFFF) != 57454) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text() and 0xFFFF) != 38277) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms() and 0xFFFF) != 9430) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments() and 0xFFFF) != 9998) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec() and 0xFFFF) != 20278) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state() and 0xFFFF) != 38710) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text() and 0xFFFF) != 60738) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr() and 0xFFFF) != 57307) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session() and 0xFFFF) != 39243) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages() and 0xFFFF) != 59647) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session() and 0xFFFF) != 51653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation() and 0xFFFF) != 42020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title() and 0xFFFF) != 14777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text() and 0xFFFF) != 29263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period() and 0xFFFF) != 3219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio() and 0xFFFF) != 52917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids() and 0xFFFF) != 46478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9() and 0xFFFF) != 51751) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed() and 0xFFFF) != 19267) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce() and 0xFFFF) != 6347) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark() and 0xFFFF) != 40769) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note() and 0xFFFF) != 25435) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup() and 0xFFFF) != 29586) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah() and 0xFFFF) != 28765) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah() and 0xFFFF) != 15995) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes() and 0xFFFF) != 63443) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs() and 0xFFFF) != 37792) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts() and 0xFFFF) != 30933) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah() and 0xFFFF) != 34474) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note() and 0xFFFF) != 45766) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() and 0xFFFF) != 56344) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation() and 0xFFFF) != 13623) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights() and 0xFFFF) != 31206) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks() and 0xFFFF) != 61139) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes() and 0xFFFF) != 35668) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse() and 0xFFFF) != 63849) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah() and 0xFFFF) != 9991) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse() and 0xFFFF) != 35965) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color() and 0xFFFF) != 56730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id() and 0xFFFF) != 49500) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark() and 0xFFFF) != 14753) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor() and 0xFFFF) != 13457) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch() and 0xFFFF) != 18006) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() and 0xFFFF) != 61614) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() and 0xFFFF) != 49919) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight() and 0xFFFF) != 62544) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name() and 0xFFFF) != 11023) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_dispatch() and 0xFFFF) != 41709) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_load_queue() and 0xFFFF) != 7426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_lock_screen_metadata() and 0xFFFF) != 44242) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_load_failed() and 0xFFFF) != 62195) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_load_failed() and 0xFFFF) != 169) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_sleep_timer_tick() and 0xFFFF) != 41530) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_sleep_timer_tick() and 0xFFFF) != 3758) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ended() and 0xFFFF) != 22127) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ended() and 0xFFFF) != 55053) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ready() and 0xFFFF) != 64187) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_track_ready() and 0xFFFF) != 13042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_word_ended() and 0xFFFF) != 34448) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_on_word_ended() and 0xFFFF) != 63642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_play_word() and 0xFFFF) != 47022) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_play_word() and 0xFFFF) != 10223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() and 0xFFFF) != 30832) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_remote_capabilities() and 0xFFFF) != 63573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() and 0xFFFF) != 709) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_ambient() and 0xFFFF) != 12011) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_sleep_timer() and 0xFFFF) != 24054) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_sleep_timer() and 0xFFFF) != 39974) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_start_adhkar_session() and 0xFFFF) != 11454) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_start_adhkar_session() and 0xFFFF) != 738) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_state() and 0xFFFF) != 50137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_all_ambient() and 0xFFFF) != 16334) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_all_ambient() and 0xFFFF) != 13486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_word() and 0xFFFF) != 26569) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_stop_word() and 0xFFFF) != 33137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sync_position_ms() and 0xFFFF) != 9438) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sync_position_ms() and 0xFFFF) != 16978) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_dispatch() and 0xFFFF) != 57767) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_dispatch() and 0xFFFF) != 19086) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_load_queue() and 0xFFFF) != 25249) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_load_queue() and 0xFFFF) != 60837) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_buffering() and 0xFFFF) != 12183) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_buffering() and 0xFFFF) != 7395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_external_pause() and 0xFFFF) != 62243) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_external_pause() and 0xFFFF) != 9330) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_load_failed() and 0xFFFF) != 34934) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_load_failed() and 0xFFFF) != 33828) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ended() and 0xFFFF) != 41880) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ended() and 0xFFFF) != 17805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ready() and 0xFFFF) != 57900) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_on_track_ready() and 0xFFFF) != 64217) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_snapshot() and 0xFFFF) != 32408) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_snapshot() and 0xFFFF) != 27693) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_start_adhkar_session() and 0xFFFF) != 62845) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_start_adhkar_session() and 0xFFFF) != 5472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_sync_position_ms() and 0xFFFF) != 57788) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_unified_sync_position_ms() and 0xFFFF) != 50162) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_mic_active() and 0xFFFF) != 271) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_mic_active() and 0xFFFF) != 15296) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips() and 0xFFFF) != 23074) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() and 0xFFFF) != 35125) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry() and 0xFFFF) != 65092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() and 0xFFFF) != 50748) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name() and 0xFFFF) != 15880) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized() and 0xFFFF) != 45122) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label() and 0xFFFF) != 35636) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher() and 0xFFFF) != 10090) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() and 0xFFFF) != 45302) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() and 0xFFFF) != 30083) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() and 0xFFFF) != 19813) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() and 0xFFFF) != 43393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() and 0xFFFF) != 42264) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student() and 0xFFFF) != 52326) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile() and 0xFFFF) != 45812) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url() and 0xFFFF) != 45541) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style() and 0xFFFF) != 23125) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate() and 0xFFFF) != 26812) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar() and 0xFFFF) != 14882) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage() and 0xFFFF) != 9310) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() and 0xFFFF) != 48682) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() and 0xFFFF) != 28234) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() and 0xFFFF) != 48816) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue() and 0xFFFF) != 54467) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track() and 0xFFFF) != 18759) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key() and 0xFFFF) != 35404) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe() and 0xFFFF) != 56152) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes() and 0xFFFF) != 63568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes() and 0xFFFF) != 29217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments() and 0xFFFF) != 50670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files() and 0xFFFF) != 1314) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files() and 0xFFFF) != 64941) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files() and 0xFFFF) != 19605) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets() and 0xFFFF) != 36153) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted() and 0xFFFF) != 6050) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() and 0xFFFF) != 43106) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs() and 0xFFFF) != 27099) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah() and 0xFFFF) != 55409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah() and 0xFFFF) != 13968) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_cancel() and 0xFFFF) != 19413) {
@@ -4460,22 +4748,46 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_font_download_spec() and 0xFFFF) != 44716) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_asset_status() and 0xFFFF) != 39193) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed() and 0xFFFF) != 19121) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout() and 0xFFFF) != 24793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time() and 0xFFFF) != 23567) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key() and 0xFFFF) != 51919) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah() and 0xFFFF) != 49638) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme() and 0xFFFF) != 9510) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations() and 0xFFFF) != 22250) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options() and 0xFFFF) != 37923) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_asset_status() and 0xFFFF) != 24142) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_observer() and 0xFFFF) != 51780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() and 0xFFFF) != 9739) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() and 0xFFFF) != 35137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() and 0xFFFF) != 57246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() and 0xFFFF) != 47215) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() and 0xFFFF) != 44387) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() and 0xFFFF) != 15423) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() and 0xFFFF) != 27010) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_bookmark() and 0xFFFF) != 12886) {
@@ -4538,7 +4850,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_playlist() and 0xFFFF) != 14112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_progress() and 0xFFFF) != 36395) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_progress() and 0xFFFF) != 20100) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_user_upload() and 0xFFFF) != 64020) {
@@ -4658,7 +4970,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reorder_playlist_items() and 0xFFFF) != 57945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_save_reading_progress() and 0xFFFF) != 39093) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_save_reading_progress() and 0xFFFF) != 38551) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_notes() and 0xFFFF) != 12007) {
@@ -4703,22 +5015,52 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_user_upload() and 0xFFFF) != 17620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() and 0xFFFF) != 1635) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() and 0xFFFF) != 20933) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters() and 0xFFFF) != 49372) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity() and 0xFFFF) != 55820) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language() and 0xFFFF) != 25119) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal() and 0xFFFF) != 36251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized() and 0xFFFF) != 11924) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_number() and 0xFFFF) != 41143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_language_configs() and 0xFFFF) != 147) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl() and 0xFFFF) != 6115) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl() and 0xFFFF) != 17493) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart() and 0xFFFF) != 35237) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_language_configs() and 0xFFFF) != 3472) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing() and 0xFFFF) != 23955) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits() and 0xFFFF) != 15391) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference() and 0xFFFF) != 41403) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_language() and 0xFFFF) != 63292) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages() and 0xFFFF) != 1450) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_supported_languages() and 0xFFFF) != 59120) {
@@ -4727,19 +5069,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate() and 0xFFFF) != 40178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_plural() and 0xFFFF) != 64697) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized() and 0xFFFF) != 55715) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() and 0xFFFF) != 44518) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_plural() and 0xFFFF) != 54834) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() and 0xFFFF) != 3261) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized() and 0xFFFF) != 60714) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_classify_widget_prefs_keys() and 0xFFFF) != 63905) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_android_rn_v2_legacy_data() and 0xFFFF) != 46071) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_android_rn_v2_legacy_data() and 0xFFFF) != 6624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() and 0xFFFF) != 31111) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() and 0xFFFF) != 49666) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() and 0xFFFF) != 31164) {
@@ -4748,79 +5096,79 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_migration_journal() and 0xFFFF) != 15072) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_android_rn_v2() and 0xFFFF) != 34513) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_android_rn_v2() and 0xFFFF) != 4865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_android_rk_storage() and 0xFFFF) != 12537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_rn_v2() and 0xFFFF) != 65434) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_from_rn_v2() and 0xFFFF) != 11981) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_ios_rn_v2() and 0xFFFF) != 58014) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_ios_rn_v2() and 0xFFFF) != 63700) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_migrate_rn_v2_json() and 0xFFFF) != 22981) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_android_rn_v2_migration() and 0xFFFF) != 22633) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_android_rn_v2_migration() and 0xFFFF) != 2482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_ios_rn_v2_migration() and 0xFFFF) != 35437) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verify_ios_rn_v2_migration() and 0xFFFF) != 60213) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_stats() and 0xFFFF) != 25974) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_stats() and 0xFFFF) != 42470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan() and 0xFFFF) != 16700) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan() and 0xFFFF) != 31379) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan_for_rewayah() and 0xFFFF) != 57984) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_auto_scroll_plan_for_rewayah() and 0xFFFF) != 2954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans() and 0xFFFF) != 54785) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans() and 0xFFFF) != 56330) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_basmala_meta() and 0xFFFF) != 22387) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_basmala_meta() and 0xFFFF) != 7002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations() and 0xFFFF) != 45767) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations() and 0xFFFF) != 19479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations_for_rewayah() and 0xFFFF) != 40290) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_decorations_for_rewayah() and 0xFFFF) != 46296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_spread() and 0xFFFF) != 29054) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_spread() and 0xFFFF) != 32482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans() and 0xFFFF) != 6445) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans() and 0xFFFF) != 63621) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans_for_rewayah() and 0xFFFF) != 5308) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_tajweed_spans_for_rewayah() and 0xFFFF) != 8827) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page() and 0xFFFF) != 40555) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page() and 0xFFFF) != 7838) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_for_rewayah() and 0xFFFF) != 13524) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_for_rewayah() and 0xFFFF) != 56639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_range() and 0xFFFF) != 4439) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_page_range() and 0xFFFF) != 7241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah() and 0xFFFF) != 1984) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah() and 0xFFFF) != 58267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah_numbered() and 0xFFFF) != 38576) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_by_verse_surah_numbered() and 0xFFFF) != 16854) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test() and 0xFFFF) != 52675) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test() and 0xFFFF) != 14129) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_normalized() and 0xFFFF) != 721) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_normalized() and 0xFFFF) != 29135) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_layout_page() and 0xFFFF) != 43068) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_layout_page() and 0xFFFF) != 2562) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_mushaf_fonts() and 0xFFFF) != 16152) {
@@ -4832,7 +5180,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_qpc_tajweed_json() and 0xFFFF) != 49620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_on_memory_pressure() and 0xFFFF) != 3835) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_on_memory_pressure() and 0xFFFF) != 46880) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_prefetch_mushaf_neighbors() and 0xFFFF) != 62347) {
@@ -4841,91 +5189,91 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_prefetch_pages() and 0xFFFF) != 4208) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page() and 0xFFFF) != 65410) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page() and 0xFFFF) != 10727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_rewayah() and 0xFFFF) != 31975) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_rewayah() and 0xFFFF) != 9872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_complete_timing_vote() and 0xFFFF) != 64534) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_complete_timing_vote() and 0xFFFF) != 23278) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_next_verse() and 0xFFFF) != 32135) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_next_verse() and 0xFFFF) != 19813) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_load_failed() and 0xFFFF) != 53818) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_load_failed() and 0xFFFF) != 38262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_surah_ended() and 0xFFFF) != 52079) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_on_surah_ended() and 0xFFFF) != 38343) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_pause() and 0xFFFF) != 20872) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_pause() and 0xFFFF) != 6388) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_previous_verse() and 0xFFFF) != 18450) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_previous_verse() and 0xFFFF) != 4167) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() and 0xFFFF) != 54412) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_timestamps_json() and 0xFFFF) != 27991) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() and 0xFFFF) != 32086) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_resume() and 0xFFFF) != 30179) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() and 0xFFFF) != 7679) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() and 0xFFFF) != 28099) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 10022) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 8669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() and 0xFFFF) != 22053) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() and 0xFFFF) != 39231) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() and 0xFFFF) != 58420) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() and 0xFFFF) != 10946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_stop() and 0xFFFF) != 59138) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_stop() and 0xFFFF) != 53433) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_tick() and 0xFFFF) != 16757) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_tick() and 0xFFFF) != 28309) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() and 0xFFFF) != 20233) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() and 0xFFFF) != 22895) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() and 0xFFFF) != 24611) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() and 0xFFFF) != 42255) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() and 0xFFFF) != 34957) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() and 0xFFFF) != 42223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_rewayah_basmala_text() and 0xFFFF) != 55680) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_detailed() and 0xFFFF) != 12110) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_detailed() and 0xFFFF) != 20440) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_page_for_renderer() and 0xFFFF) != 32634) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_page_for_renderer() and 0xFFFF) != 53634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_mushaf_renderer() and 0xFFFF) != 36382) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_mushaf_renderer() and 0xFFFF) != 1327) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayah_slug() and 0xFFFF) != 53005) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayah_slug() and 0xFFFF) != 18090) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_taxonomy() and 0xFFFF) != 60004) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_taxonomy() and 0xFFFF) != 12126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_by_points() and 0xFFFF) != 61846) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_by_points() and 0xFFFF) != 61375) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_in_range() and 0xFFFF) != 23027) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_select_verse_units_in_range() and 0xFFFF) != 6323) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_renderer() and 0xFFFF) != 53529) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shape_mushaf_page_for_renderer() and 0xFFFF) != 19110) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_highlight_palette() and 0xFFFF) != 43362) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_highlight_palette() and 0xFFFF) != 47577) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hit_test_qcf_page() and 0xFFFF) != 11003) {
@@ -4970,46 +5318,46 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_sweep_legacy_fonts() and 0xFFFF) != 54765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_cycle_repeat_mode() and 0xFFFF) != 19858) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_cycle_repeat_mode() and 0xFFFF) != 10216) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_playback_speed_presets() and 0xFFFF) != 12856) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_add() and 0xFFFF) != 37536) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_add() and 0xFFFF) != 49049) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear() and 0xFFFF) != 27540) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear() and 0xFFFF) != 4926) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear_up_next() and 0xFFFF) != 282) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_clear_up_next() and 0xFFFF) != 8996) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_jump_to() and 0xFFFF) != 36847) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_jump_to() and 0xFFFF) != 45664) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_play_next() and 0xFFFF) != 15310) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_play_next() and 0xFFFF) != 16913) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_remove() and 0xFFFF) != 29134) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_remove() and 0xFFFF) != 7750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_reorder() and 0xFFFF) != 59687) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_reorder() and 0xFFFF) != 39302) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle() and 0xFFFF) != 30326) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle() and 0xFFFF) != 54361) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle_up_next() and 0xFFFF) != 14594) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_shuffle_up_next() and 0xFFFF) != 9340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_snapshot() and 0xFFFF) != 58020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_unshuffle() and 0xFFFF) != 17335) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_queue_unshuffle() and 0xFFFF) != 45867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_attach_timings() and 0xFFFF) != 47308) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_attach_timings() and 0xFFFF) != 37467) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_set_timings() and 0xFFFF) != 5139) {
@@ -5018,16 +5366,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_snapshot() and 0xFFFF) != 38824) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_start() and 0xFFFF) != 41535) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_start() and 0xFFFF) != 51094) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_stop() and 0xFFFF) != 59988) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_stop() and 0xFFFF) != 17668) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_tick() and 0xFFFF) != 57334) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_repeat_studio_tick() and 0xFFFF) != 27807) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_report_saved_rewayah_fallback() and 0xFFFF) != 29078) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_report_saved_rewayah_fallback() and 0xFFFF) != 45825) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_resolve_track_rewayah() and 0xFFFF) != 10081) {
@@ -5036,16 +5384,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_selected_sleep_timer_option() and 0xFFFF) != 7044) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_ayah_label() and 0xFFFF) != 2738) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_ayah_label() and 0xFFFF) != 24525) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_mode() and 0xFFFF) != 52842) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_car_mode() and 0xFFFF) != 34851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_verse_repeat_range() and 0xFFFF) != 43417) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_set_verse_repeat_range() and 0xFFFF) != 33654) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_skip_mushaf_verse_if_held() and 0xFFFF) != 3891) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_skip_mushaf_verse_if_held() and 0xFFFF) != 55629) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audio_sleep_timer_presets() and 0xFFFF) != 10473) {
@@ -5060,13 +5408,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_share_text() and 0xFFFF) != 7038) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_surahs_sorted() and 0xFFFF) != 53595) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_surahs_sorted() and 0xFFFF) != 30676) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_map_hafs_to_rewayah_units() and 0xFFFF) != 144) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_map_hafs_to_rewayah_units() and 0xFFFF) != 34241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() and 0xFFFF) != 20909) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() and 0xFFFF) != 15182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() and 0xFFFF) != 37567) {
@@ -5075,19 +5423,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() and 0xFFFF) != 5627) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() and 0xFFFF) != 7966) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() and 0xFFFF) != 14219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_definitions() and 0xFFFF) != 48975) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_meta() and 0xFFFF) != 15145) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_meta() and 0xFFFF) != 58935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_verse_units_for_surah() and 0xFFFF) != 16904) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayah_verse_units_for_surah() and 0xFFFF) != 13870) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayat() and 0xFFFF) != 51250) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewayat() and 0xFFFF) != 60047) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surah() and 0xFFFF) != 43973) {
@@ -5096,7 +5444,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surahs() and 0xFFFF) != 55577) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() and 0xFFFF) != 15922) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() and 0xFFFF) != 5792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recitation_history() and 0xFFFF) != 59230) {
@@ -5135,7 +5483,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recitation_takes_since() and 0xFFFF) != 9527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tilawa_asset_manifest() and 0xFFFF) != 65393) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tilawa_asset_manifest() and 0xFFFF) != 19084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_reciter_merges() and 0xFFFF) != 5091) {
@@ -5249,25 +5597,187 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_unit_texts() and 0xFFFF) != 47260) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() and 0xFFFF) != 13017) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() and 0xFFFF) != 24297) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_text() and 0xFFFF) != 65447) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_text() and 0xFFFF) != 4325) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot() and 0xFFFF) != 20133) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta() and 0xFFFF) != 4516) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot_with_options() and 0xFFFF) != 65070) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient() and 0xFFFF) != 24660) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_snapshot() and 0xFFFF) != 9685) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer() and 0xFFFF) != 26143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh() and 0xFFFF) != 14642) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language() and 0xFFFF) != 23652) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_home_feed() and 0xFFFF) != 3663) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes() and 0xFFFF) != 16071) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable() and 0xFFFF) != 14339) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border() and 0xFFFF) != 3018) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id() and 0xFFFF) != 24736) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions() and 0xFFFF) != 3772) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label() and 0xFFFF) != 47000) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content() and 0xFFFF) != 44240) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() and 0xFFFF) != 54237) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() and 0xFFFF) != 28440) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() and 0xFFFF) != 48833) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount() and 0xFFFF) != 11151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition() and 0xFFFF) != 61979) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review() and 0xFFFF) != 37603) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections() and 0xFFFF) != 46373) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases() and 0xFFFF) != 57487) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections() and 0xFFFF) != 38629) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy() and 0xFFFF) != 17264) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user() and 0xFFFF) != 30325) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch() and 0xFFFF) != 48628) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links() and 0xFFFF) != 13551) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active() and 0xFFFF) != 58839) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release() and 0xFFFF) != 2596) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases() and 0xFFFF) != 15645) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav() and 0xFFFF) != 58794) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls() and 0xFFFF) != 33740) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route() and 0xFFFF) != 43019) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag() and 0xFFFF) != 1341) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config() and 0xFFFF) != 32157) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages() and 0xFFFF) != 26792) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages() and 0xFFFF) != 46243) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories() and 0xFFFF) != 8859) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys() and 0xFFFF) != 4373) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device() and 0xFFFF) != 17461) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode() and 0xFFFF) != 54421) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages() and 0xFFFF) != 59363) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker() and 0xFFFF) != 32136) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language() and 0xFFFF) != 60486) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() and 0xFFFF) != 32512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() and 0xFFFF) != 14783) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah() and 0xFFFF) != 57922) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url() and 0xFFFF) != 35167) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url() and 0xFFFF) != 10959) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link() and 0xFFFF) != 7004) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context() and 0xFFFF) != 5219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent() and 0xFFFF) != 44488) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id() and 0xFFFF) != 6514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled() and 0xFFFF) != 16082) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route() and 0xFFFF) != 59052) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs() and 0xFFFF) != 4131) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets() and 0xFFFF) != 43965) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot() and 0xFFFF) != 25090) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_widget_snapshot_with_options() and 0xFFFF) != 20531) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_snapshot() and 0xFFFF) != 35579) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh() and 0xFFFF) != 30134) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_home_feed() and 0xFFFF) != 41466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_cache_wbw_chapter_json() and 0xFFFF) != 24064) {
@@ -5279,7 +5789,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() and 0xFFFF) != 36412) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() and 0xFFFF) != 61725) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() and 0xFFFF) != 26190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() and 0xFFFF) != 37204) {
@@ -5291,7 +5801,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_words_tab() and 0xFFFF) != 55858) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_tajweed_spans() and 0xFFFF) != 36615) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_tajweed_spans() and 0xFFFF) != 57391) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_gharib_for_verse() and 0xFFFF) != 1329) {
@@ -5366,10 +5876,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_study_similar_verses() and 0xFFFF) != 9865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() and 0xFFFF) != 42228) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() and 0xFFFF) != 37637) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() and 0xFFFF) != 65364) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() and 0xFFFF) != 11204) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_wbw_for_verse() and 0xFFFF) != 7138) {
@@ -5378,25 +5888,49 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_word_audio_url() and 0xFFFF) != 4166) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections() and 0xFFFF) != 2715) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items() and 0xFFFF) != 61328) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order() and 0xFFFF) != 38257) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name() and 0xFFFF) != 19602) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page() and 0xFFFF) != 62265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids() and 0xFFFF) != 12899) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections() and 0xFFFF) != 63681) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day() and 0xFFFF) != 63076) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db() and 0xFFFF) != 376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() and 0xFFFF) != 13086) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() and 0xFFFF) != 62831) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() and 0xFFFF) != 26503) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() and 0xFFFF) != 6002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() and 0xFFFF) != 34591) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() and 0xFFFF) != 61890) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() and 0xFFFF) != 61975) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() and 0xFFFF) != 22113) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() and 0xFFFF) != 35546) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() and 0xFFFF) != 47068) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() and 0xFFFF) != 21223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_is_surah_cached_locally() and 0xFFFF) != 27465) {
@@ -5411,7 +5945,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_raw_for_surah() and 0xFFFF) != 12350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_at_position_ms() and 0xFFFF) != 10283) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_verse_at_position_ms() and 0xFFFF) != 34745) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_complete_set_vote() and 0xFFFF) != 26689) {
@@ -5441,7 +5975,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_lookup_word_at_position() and 0xFFFF) != 26350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_map_hafs_to_rewayah() and 0xFFFF) != 34828) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_map_hafs_to_rewayah() and 0xFFFF) != 34244) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_missing_sample_surahs() and 0xFFFF) != 35689) {
@@ -5492,10 +6026,106 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_translation_catalog() and 0xFFFF) != 17929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_translations() and 0xFFFF) != 62596) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_translations() and 0xFFFF) != 53400) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page() and 0xFFFF) != 40560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() and 0xFFFF) != 39489) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query() and 0xFFFF) != 39573) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters() and 0xFFFF) != 61250) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear() and 0xFFFF) != 2769) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list() and 0xFFFF) != 10565) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push() and 0xFFFF) != 44261) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove() and 0xFFFF) != 23668) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string() and 0xFFFF) != 62841) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries() and 0xFFFF) != 52894) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove() and 0xFFFF) != 47773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome() and 0xFFFF) != 20395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix() and 0xFFFF) != 17094) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs() and 0xFFFF) != 64012) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal() and 0xFFFF) != 57092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog() and 0xFFFF) != 61407) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query() and 0xFFFF) != 15957) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes() and 0xFFFF) != 5888) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade() and 0xFFFF) != 16222) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade() and 0xFFFF) != 42739) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files() and 0xFFFF) != 3614) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads() and 0xFFFF) != 11228) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs() and 0xFFFF) != 61348) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter() and 0xFFFF) != 57339) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type() and 0xFFFF) != 11287) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed() and 0xFFFF) != 29360) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran() and 0xFFFF) != 26292) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload() and 0xFFFF) != 39608) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff() and 0xFFFF) != 29873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff() and 0xFFFF) != 40757) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action() and 0xFFFF) != 22272) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check() and 0xFFFF) != 19627) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning() and 0xFFFF) != 43404) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_get_consent() and 0xFFFF) != 6346) {
@@ -5510,28 +6140,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_set_consent() and 0xFFFF) != 57512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reading_aids_for_language() and 0xFFFF) != 23464) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reading_aids_for_language() and 0xFFFF) != 42003) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_preference() and 0xFFFF) != 46875) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_app_settings() and 0xFFFF) != 25723) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_app_settings() and 0xFFFF) != 30842) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_mushaf_session_state() and 0xFFFF) != 58199) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_mushaf_session_state() and 0xFFFF) != 4476) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_preference() and 0xFFFF) != 33268) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_aids_for_language() and 0xFFFF) != 52340) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_aids_for_language() and 0xFFFF) != 32493) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_preferences() and 0xFFFF) != 43575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_save_mushaf_session_state() and 0xFFFF) != 43943) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_save_mushaf_session_state() and 0xFFFF) != 27032) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_clear() and 0xFFFF) != 39204) {
@@ -5549,13 +6179,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_protected_cache_exclusions() and 0xFFFF) != 25574) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_breakdown() and 0xFFFF) != 43745) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_breakdown() and 0xFFFF) != 47213) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() and 0xFFFF) != 35732) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() and 0xFFFF) != 52429) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_reading_aids_for_language() and 0xFFFF) != 65082) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_reading_aids_for_language() and 0xFFFF) != 55852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_whats_new_mark_seen() and 0xFFFF) != 54940) {
@@ -5564,901 +6194,271 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_whats_new_should_show() and 0xFFFF) != 1854) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_flat_bookmark() and 0xFFFF) != 33665) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh_detailed() and 0xFFFF) != 56654) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_multi_verse_note() and 0xFFFF) != 34240) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_widget_command() and 0xFFFF) != 16146) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_add_playlist_track_dedup() and 0xFFFF) != 10207) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_widget_command_drain() and 0xFFFF) != 9482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_all_illustrations() and 0xFFFF) != 14661) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_append_pending_tasbeeh() and 0xFFFF) != 44006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_bento_interleaved() and 0xFFFF) != 57244) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_default_artwork_surah_ids() and 0xFFFF) != 21199) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_saved() and 0xFFFF) != 44153) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_expand_reload_cascades() and 0xFFFF) != 63293) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_super_category() and 0xFFFF) != 9603) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_artwork_requests() and 0xFFFF) != 3234) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_build_play_all_queue_for_time_window() and 0xFFFF) != 58820) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_pending_events() and 0xFFFF) != 810) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_card_label() and 0xFFFF) != 61145) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_reciter_artwork_filename() and 0xFFFF) != 8635) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_copy_text() and 0xFFFF) != 21501) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_surah_artwork_filename() and 0xFFFF) != 58756) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_count_key() and 0xFFFF) != 28300) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_tasbeeh_display_count() and 0xFFFF) != 18109) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_illustration_for_super_category() and 0xFFFF) != 56497) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_validate_snapshot_coverage() and 0xFFFF) != 49112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_session_expired() and 0xFFFF) != 2371) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() and 0xFFFF) != 25486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_is_verified_v9() and 0xFFFF) != 4668) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() and 0xFFFF) != 20951) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_join_quran_span_text() and 0xFFFF) != 52550) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() and 0xFFFF) != 59797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_next_window_boundary_ms() and 0xFFFF) != 35494) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed() and 0xFFFF) != 29339) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_parse_arabic_segments() and 0xFFFF) != 29199) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah() and 0xFFFF) != 44548) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_period_spec() and 0xFFFF) != 38173) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word() and 0xFFFF) != 54501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_play_all_button_state() and 0xFFFF) != 39790) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 54834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_preview_text() and 0xFFFF) != 35305) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 53970) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_quran_passages_for_dhikr() and 0xFFFF) != 37052) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 57742) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_reduce_session() and 0xFFFF) != 65371) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() and 0xFFFF) != 43314) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_resolved_quran_passages() and 0xFFFF) != 20220) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() and 0xFFFF) != 28044) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_restore_session() and 0xFFFF) != 13127) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() and 0xFFFF) != 15991) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_segment_translation() and 0xFFFF) != 22248) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() and 0xFFFF) != 19197) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_shorten_category_title() and 0xFFFF) != 26786) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits() and 0xFFFF) != 43794) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_translation_copy_text() and 0xFFFF) != 33903) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le() and 0xFFFF) != 14365) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_adhkar_widget_period() and 0xFFFF) != 61333) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le_at() and 0xFFFF) != 32546) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_all_juz_sections() and 0xFFFF) != 49256) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk() and 0xFFFF) != 41604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_annotated_highlights_for_surah() and 0xFFFF) != 10173) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le() and 0xFFFF) != 2009) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_annotations_for_surah() and 0xFFFF) != 52385) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le_at() and 0xFFFF) != 16819) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_annotation_changes() and 0xFFFF) != 9983) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_recognized_text() and 0xFFFF) != 12848) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_adhkar_bundled_audio() and 0xFFFF) != 40580) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session() and 0xFFFF) != 33675) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_available_rewayat_chips() and 0xFFFF) != 53665) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session_le() and 0xFFFF) != 48428) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() and 0xFFFF) != 38315) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes() and 0xFFFF) != 8428) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() and 0xFFFF) != 60869) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked() and 0xFFFF) != 16844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() and 0xFFFF) != 25358) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json() and 0xFFFF) != 5361) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_play_all_queue() and 0xFFFF) != 56185) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json() and 0xFFFF) != 55854) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_reciter_downloads_queue_from_track() and 0xFFFF) != 51317) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes() and 0xFFFF) != 24319) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_rich_home_feed() and 0xFFFF) != 37529) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1() and 0xFFFF) != 47192) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items() and 0xFFFF) != 26694) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1() and 0xFFFF) != 16551) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_list_items_preserving_order() and 0xFFFF) != 2150) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session() and 0xFFFF) != 21455) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_canonical_rewayat_registry() and 0xFFFF) != 48951) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range() and 0xFFFF) != 55489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_safe() and 0xFFFF) != 11248) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session() and 0xFFFF) != 21856) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_favorite_surahs() and 0xFFFF) != 9347) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_drain_tail_windows() and 0xFFFF) != 60345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_collection_counts() and 0xFFFF) != 36597) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_ctc_logits_le() and 0xFFFF) != 1008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_cache_storage_bytes() and 0xFFFF) != 54021) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le() and 0xFFFF) != 48257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_downloads_storage_bytes() and 0xFFFF) != 29189) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le_at() and 0xFFFF) != 6452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_ipad_shelf_layout() and 0xFFFF) != 51617) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session() and 0xFFFF) != 22904) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_storage_bar_segments() and 0xFFFF) != 40439) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake() and 0xFFFF) != 9883) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_compute_uploads_storage_bytes() and 0xFFFF) != 13357) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind() and 0xFFFF) != 55954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_downloads_and_files() and 0xFFFF) != 34994) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes() and 0xFFFF) != 37674) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_all_user_uploads_cascade() and 0xFFFF) != 7042) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le() and 0xFFFF) != 63550) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_downloaded_surah_and_files() and 0xFFFF) != 57894) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open() and 0xFFFF) != 27857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_reciter_downloads_and_files() and 0xFFFF) != 46580) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_for_check_le() and 0xFFFF) != 21983) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_delete_user_uploads_cascade() and 0xFFFF) != 20276) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_le() and 0xFFFF) != 39398) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_detect_orphan_upload_files() and 0xFFFF) != 21071) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_stats() and 0xFFFF) != 50181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_downloads_for_reciter_sorted() and 0xFFFF) != 18231) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits() and 0xFFFF) != 38267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_flat_bookmarks_for_surah() and 0xFFFF) != 6273) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_le() and 0xFFFF) != 48160) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_remaining_time() and 0xFFFF) != 41317) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_for_check_le() and 0xFFFF) != 33502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_adhkar_by_ids() and 0xFFFF) != 14794) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le() and 0xFFFF) != 38498) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_multi_verse_note() and 0xFFFF) != 32593) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le_at() and 0xFFFF) != 61524) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() and 0xFFFF) != 16681) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_for_check_le() and 0xFFFF) != 41741) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() and 0xFFFF) != 45190) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_le() and 0xFFFF) != 16012) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() and 0xFFFF) != 64862) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_tick_judge_timeouts_le() and 0xFFFF) != 1863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_loved_recitation() and 0xFFFF) != 55504) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog() and 0xFFFF) != 35455) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() and 0xFFFF) != 23641) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session() and 0xFFFF) != 26927) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_juz_display_name() and 0xFFFF) != 55446) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began() and 0xFFFF) != 18428) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_last_read_surah_for_page() and 0xFFFF) != 29844) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended() and 0xFFFF) != 33248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_annotated_highlights() and 0xFFFF) != 12842) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session() and 0xFFFF) != 53553) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_downloaded_surahs() and 0xFFFF) != 30219) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state() and 0xFFFF) != 14635) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_flat_bookmarks() and 0xFFFF) != 7485) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session() and 0xFFFF) != 9935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_multi_verse_notes() and 0xFFFF) != 58298) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt() and 0xFFFF) != 58251) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_other_user_uploads() and 0xFFFF) != 38015) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows() and 0xFFFF) != 15361) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_pending_share_extension_handoffs() and 0xFFFF) != 29074) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() and 0xFFFF) != 15669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_reciters_sorted_by_name() and 0xFFFF) != 7539) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() and 0xFFFF) != 15895) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists_localized() and 0xFFFF) != 13961) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() and 0xFFFF) != 10888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_custom_reciter() and 0xFFFF) != 63319) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt() and 0xFFFF) != 21457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_user_uploads_by_type() and 0xFFFF) != 47818) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session() and 0xFFFF) != 53288) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_adhkar_json_verified_v9() and 0xFFFF) != 53444) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_fficancellationtoken_cancel() and 0xFFFF) != 63426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_share_extension_handoff_processed() and 0xFFFF) != 19576) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mark_upload_orphan_check_ran() and 0xFFFF) != 8768) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query() and 0xFFFF) != 37499) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_key() and 0xFFFF) != 42152) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mesh_palette_for_surah() and 0xFFFF) != 55591) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_count_for_verse() and 0xFFFF) != 35861) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_surah() and 0xFFFF) != 39391) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_multi_verse_notes_for_verse() and 0xFFFF) != 25187) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_organize_user_upload() and 0xFFFF) != 30222) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_share_extension_handoff() and 0xFFFF) != 14742) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_hero_theme() and 0xFFFF) != 42922) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_next_playlist_color() and 0xFFFF) != 62099) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_pick_random_recitations() and 0xFFFF) != 6380) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() and 0xFFFF) != 63423) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_person_label() and 0xFFFF) != 3307) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_students_for_teacher() and 0xFFFF) != 59926) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() and 0xFFFF) != 29005) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters() and 0xFFFF) != 10135) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear() and 0xFFFF) != 46666) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_list() and 0xFFFF) != 2067) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_push() and 0xFFFF) != 31668) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_remove() and 0xFFFF) != 55619) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() and 0xFFFF) != 26009) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_record_share_extension_handoff() and 0xFFFF) != 16254) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() and 0xFFFF) != 57088) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_reciter_id() and 0xFFFF) != 7820) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_downloaded_surah() and 0xFFFF) != 45205) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_flat_bookmark() and 0xFFFF) != 3523) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remove_highlight_by_anchor() and 0xFFFF) != 26705) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_adhkar_audio_detailed() and 0xFFFF) != 11763) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_home_card_options() and 0xFFFF) != 3043) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() and 0xFFFF) != 61314) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() and 0xFFFF) != 60700) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student() and 0xFFFF) != 28691) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_root_query_string() and 0xFFFF) != 39491) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_entries() and 0xFFFF) != 56255) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_history_remove() and 0xFFFF) != 62046) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_outcome() and 0xFFFF) != 7714) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran_prefix() and 0xFFFF) != 58737) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_surahs() and 0xFFFF) != 43277) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal() and 0xFFFF) != 26207) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_universal_catalog() and 0xFFFF) != 50461) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_favorite_reciters_batch() and 0xFFFF) != 14879) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_share_extension_post_import_action() and 0xFFFF) != 26749) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_should_run_upload_orphan_check() and 0xFFFF) != 26394) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_reciter_rewayat_for_profile() and 0xFFFF) != 39952) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_sort_surah_ids() and 0xFFFF) != 5277) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_studio_font_filename_for_rewayah() and 0xFFFF) != 65008) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_juz_sections() and 0xFFFF) != 16269) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_surah_of_the_day() and 0xFFFF) != 51645) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_swapped_quran_query() and 0xFFFF) != 22616) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() and 0xFFFF) != 46953) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() and 0xFFFF) != 21990) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upload_requires_large_file_warning() and 0xFFFF) != 17193) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_annotated_highlight() and 0xFFFF) != 3288) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_downloaded_surah() and 0xFFFF) != 40833) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_validate_playlist_name() and 0xFFFF) != 46084) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_audit_bundled_en_ar_parity() and 0xFFFF) != 41026) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_deep_link_url() and 0xFFFF) != 33465) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_universal_link_url() and 0xFFFF) != 56071) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_bundled_ibn_kathir_meta() and 0xFFFF) != 55934) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url() and 0xFFFF) != 54465) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_build_surah_artwork_url_for_style() and 0xFFFF) != 48455) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_download_key() and 0xFFFF) != 56147) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_next_playback_rate() and 0xFFFF) != 64881) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_resolve_tab_bar() and 0xFFFF) != 49144) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_validate_snapshot_coverage() and 0xFFFF) != 19555) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() and 0xFFFF) != 17884) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_cache_directory_resilient() and 0xFFFF) != 22337) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_default_translations_tab_is_tafseer() and 0xFFFF) != 23495) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_direction_for_content_language() and 0xFFFF) != 54289) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets() and 0xFFFF) != 41237) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_drain_pending_widget_tasbeeh_detailed() and 0xFFFF) != 21372) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_decimal() and 0xFFFF) != 39364) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_duration_localized() and 0xFFFF) != 25217) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_format_storage_bytes() and 0xFFFF) != 51335) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_current_language_rtl() and 0xFFFF) != 18618) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_language_rtl() and 0xFFFF) != 20779) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_translation_deletable() and 0xFFFF) != 45383) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_language_change_requires_restart() and 0xFFFF) != 10453) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_latin_letter_spacing() and 0xFFFF) != 40003) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_localize_digits() and 0xFFFF) != 64521) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_needs_dark_chip_subtle_border() and 0xFFFF) != 157) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_paired_reading_theme_id() and 0xFFFF) != 5008) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link() and 0xFFFF) != 30623) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_deep_link_with_context() and 0xFFFF) != 9938) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_widget_command() and 0xFFFF) != 58998) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_clear_cache_directory_with_exclusions() and 0xFFFF) != 25358) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_widget_command_drain() and 0xFFFF) != 37581) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_english_label() and 0xFFFF) != 37669) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_preview_content() and 0xFFFF) != 11606) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_language_preference() and 0xFFFF) != 48634) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() and 0xFFFF) != 55102) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() and 0xFFFF) != 25553) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rewrite_warm_native_intent() and 0xFFFF) != 17168) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() and 0xFFFF) != 4541) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_on_mount() and 0xFFFF) != 7892) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_analytics_lifecycle_transition() and 0xFFFF) != 60639) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_can_open_app_store_for_review() and 0xFFFF) != 27367) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_display_sections() and 0xFFFF) != 18856) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_changelog_releases() and 0xFFFF) != 20537) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_credits_sections() and 0xFFFF) != 16583) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_analytics_policy() and 0xFFFF) != 35560) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_for_current_user() and 0xFFFF) != 3950) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_evaluate_whats_new_launch() and 0xFFFF) != 63184) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_external_links() and 0xFFFF) != 46839) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_is_split_view_active() and 0xFFFF) != 47983) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_latest_changelog_release() and 0xFFFF) != 29166) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_missed_changelog_releases() and 0xFFFF) != 28) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_plan_split_nav() and 0xFFFF) != 17369) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_resolve_external_link_urls() and 0xFFFF) != 59715) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_selected_route() and 0xFFFF) != 25483) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_sentry_release_tag() and 0xFFFF) != 27326) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_telemetry_config() and 0xFFFF) != 50030) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_all_pages() and 0xFFFF) != 46199) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_whats_new_filter_pages() and 0xFFFF) != 36131) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_classify_sheet_id() and 0xFFFF) != 53712) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_hifz_tab_enabled() and 0xFFFF) != 43657) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_is_forbidden_route() and 0xFFFF) != 37035) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_primary_tabs() and 0xFFFF) != 656) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shell_registered_sheets() and 0xFFFF) != 31893) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_shipped_ios_languages() and 0xFFFF) != 46723) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_categories() and 0xFFFF) != 15252) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_clear_player_cache_keys() and 0xFFFF) != 41313) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_storage_usage_summary_for_device() and 0xFFFF) != 28012) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_switch_reading_theme_mode() and 0xFFFF) != 20705) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_static_languages() and 0xFFFF) != 55854) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_localized() and 0xFFFF) != 29466) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with_localized() and 0xFFFF) != 24721) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker() and 0xFFFF) != 6291) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_codes_for_picker_in_language() and 0xFFFF) != 41965) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() and 0xFFFF) != 12434) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_adhkar_session_reduce() and 0xFFFF) != 589) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_append_pending_tasbeeh() and 0xFFFF) != 45723) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_default_artwork_surah_ids() and 0xFFFF) != 28229) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_expand_reload_cascades() and 0xFFFF) != 25903) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_artwork_requests() and 0xFFFF) != 5754) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_parse_pending_events() and 0xFFFF) != 50500) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_reciter_artwork_filename() and 0xFFFF) != 60218) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_surah_artwork_filename() and 0xFFFF) != 36549) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_tasbeeh_display_count() and 0xFFFF) != 51757) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_validate_snapshot_coverage() and 0xFFFF) != 52626) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() and 0xFFFF) != 35753) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() and 0xFFFF) != 41209) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_watchdog() and 0xFFFF) != 23637) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake() and 0xFFFF) != 38948) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismiss_mistake_with_kind() and 0xFFFF) != 64441) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_dismissed_mistakes() and 0xFFFF) != 51915) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() and 0xFFFF) != 37021) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_fail_open_all_pending_judges_le() and 0xFFFF) != 35921) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits() and 0xFFFF) != 56635) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le() and 0xFFFF) != 37013) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_ctc_logits_le_at() and 0xFFFF) != 34239) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk() and 0xFFFF) != 57890) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le() and 0xFFFF) != 47379) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_pcm_chunk_le_at() and 0xFFFF) != 20538) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_feed_recognized_text() and 0xFFFF) != 14777) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_identify_session() and 0xFFFF) != 38869) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_practice_session() and 0xFFFF) != 53857) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session() and 0xFFFF) != 53660) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_finish_session_le() and 0xFFFF) != 50621) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_hold_session() and 0xFFFF) != 23310) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() and 0xFFFF) != 37562) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_drain_tail_windows() and 0xFFFF) != 54580) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_ctc_logits_le() and 0xFFFF) != 20018) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le() and 0xFFFF) != 3265) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_identify_feed_pcm_chunk_le_at() and 0xFFFF) != 14854) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes() and 0xFFFF) != 3410) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked() and 0xFFFF) != 31164) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed() and 0xFFFF) != 3630) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open() and 0xFFFF) != 28693) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_for_check_le() and 0xFFFF) != 3826) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_fail_open_le() and 0xFFFF) != 61743) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_judge_stats() and 0xFFFF) != 7989) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_follower_constants_json() and 0xFFFF) != 41006) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_load_second_look_alternatives_json() and 0xFFFF) != 18797) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_began() and 0xFFFF) != 49422) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_on_interruption_ended() and 0xFFFF) != 3431) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_ayah() and 0xFFFF) != 35479) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_peek_next_word() and 0xFFFF) != 28848) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_attempt() and 0xFFFF) != 38987) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_drain_tail_windows() and 0xFFFF) != 52975) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() and 0xFFFF) != 49602) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() and 0xFFFF) != 7962) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() and 0xFFFF) != 37919) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_retry_attempt() and 0xFFFF) != 24596) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_reference_resident_bytes() and 0xFFFF) != 30760) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_release_session() and 0xFFFF) != 9149) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 50447) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_session_lifecycle_state() and 0xFFFF) != 16569) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 63528) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 59922) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() and 0xFFFF) != 47439) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() and 0xFFFF) != 59834) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1() and 0xFFFF) != 42027) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1() and 0xFFFF) != 35078) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session() and 0xFFFF) != 3401) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_practice_session() and 0xFFFF) != 51158) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session() and 0xFFFF) != 40826) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_session_range() and 0xFFFF) != 41513) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits() and 0xFFFF) != 16347) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_le() and 0xFFFF) != 32410) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_for_check_le() and 0xFFFF) != 27751) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le() and 0xFFFF) != 17843) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_judge_logits_step_le_at() and 0xFFFF) != 48412) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_for_check_le() and 0xFFFF) != 47424) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_submit_padded_judge_logits_le() and 0xFFFF) != 28650) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() and 0xFFFF) != 38227) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_tick_judge_timeouts_le() and 0xFFFF) != 4854) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_fficancellationtoken_cancel() and 0xFFFF) != 4910) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_fficancellationtoken_is_cancelled() and 0xFFFF) != 18459) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_fficancellationtoken_is_cancelled() and 0xFFFF) != 58977) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_in_memory() and 0xFFFF) != 30357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_new() and 0xFFFF) != 38478) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_new() and 0xFFFF) != 56548) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_assets_dir() and 0xFFFF) != 7441) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_assets_dir() and 0xFFFF) != 1218) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_fast() and 0xFFFF) != 18563) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_bayaanengine_open_fast() and 0xFFFF) != 62000) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_bytes() and 0xFFFF) != 55929) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_bytes() and 0xFFFF) != 18278) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_json() and 0xFFFF) != 58942) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_ffihifzengine_new_from_ref_json() and 0xFFFF) != 25667) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_constructor_fficancellationtoken_new() and 0xFFFF) != 34045) {
+    if ((lib.uniffi_bayaan_ffi_checksum_constructor_fficancellationtoken_new() and 0xFFFF) != 46703) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengineobserver_on_engine_event() and 0xFFFF) != 14134) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengineobserver_on_engine_event() and 0xFFFF) != 9294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -7149,6 +7149,302 @@ public interface BayaanEngineInterface {
     fun `searchAdhkarLimited`(`query`: kotlin.String, `limit`: kotlin.UInt): FfiAdhkarSearchResults
     
     /**
+     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
+     */
+    fun `adhkarAllIllustrations`(): List<FfiAdhkarIllustrationSet>
+    
+    /**
+     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
+     */
+    fun `adhkarBentoInterleaved`(`section`: FfiSuperCategorySection): List<FfiAdhkarSuperCategory>
+    
+    /**
+     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
+     */
+    fun `adhkarBuildPlayAllQueueForSaved`(): FfiAdhkarPlayAllQueue
+    
+    /**
+     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
+     */
+    fun `adhkarBuildPlayAllQueueForSuperCategory`(`superId`: kotlin.String): FfiAdhkarPlayAllQueue
+    
+    /**
+     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
+     */
+    fun `adhkarBuildPlayAllQueueForTimeWindow`(`time`: FfiLocalTimeContext): FfiAdhkarPlayAllQueue
+    
+    /**
+     * Returns the combined screen reader label for an Adhkar list card
+     * (`utils/adhkarText.ts::adhkarCardLabel`).
+     */
+    fun `adhkarCardLabel`(`arabic`: kotlin.String, `translation`: kotlin.String?): kotlin.String
+    
+    /**
+     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
+     */
+    fun `adhkarCopyText`(`arabic`: kotlin.String): kotlin.String
+    
+    /**
+     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
+     * (`services/adhkar/dhikrCountKey.ts`).
+     */
+    fun `adhkarCountKey`(`dhikrId`: kotlin.String, `superCategoryId`: kotlin.String?): kotlin.String
+    
+    /**
+     * Returns dark & light bundled illustration keys/paths for `super_id`.
+     */
+    fun `adhkarIllustrationForSuperCategory`(`superId`: kotlin.String): FfiAdhkarIllustrationSet?
+    
+    /**
+     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
+     * boundary for morning/evening lists, or 24 hours for all other lists).
+     */
+    fun `adhkarIsSessionExpired`(`listId`: kotlin.String, `lastActiveAtMs`: kotlin.Long, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
+     */
+    fun `adhkarIsVerifiedV9`(): kotlin.Boolean
+    
+    /**
+     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
+     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
+     */
+    fun `adhkarJoinQuranSpanText`(`span`: FfiAdhkarQuranSpan): kotlin.String
+    
+    /**
+     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
+     */
+    fun `adhkarNextWindowBoundaryMs`(`time`: FfiLocalTimeContext): kotlin.Long
+    
+    /**
+     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
+     */
+    fun `adhkarParseArabicSegments`(`arabic`: kotlin.String, `quranRanges`: List<FfiAdhkarTextRange>): List<FfiAdhkarArabicSegment>
+    
+    /**
+     * Returns the featured period specification for `period` (`Morning` / `Evening`).
+     */
+    fun `adhkarPeriodSpec`(`period`: AdhkarTimeWindow): FfiAdhkarPeriodSpec
+    
+    /**
+     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
+     */
+    fun `adhkarPlayAllButtonState`(`session`: FfiAdhkarPlaybackSession?, `listId`: kotlin.String): FfiPlayAllButtonState
+    
+    /**
+     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
+     */
+    fun `adhkarPreviewText`(`arabic`: kotlin.String): kotlin.String
+    
+    /**
+     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
+     */
+    fun `adhkarQuranPassagesForDhikr`(`dhikrId`: kotlin.String): FfiAdhkarQuranPassages?
+    
+    /**
+     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
+     */
+    fun `adhkarReduceSession`(`state`: FfiAdhkarPlaybackSession?, `event`: FfiAdhkarSessionEvent, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession?
+    
+    /**
+     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
+     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
+     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
+     */
+    fun `adhkarResolvedQuranPassages`(`dhikrId`: kotlin.String): FfiResolvedAdhkarQuranPassages?
+    
+    /**
+     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
+     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
+     */
+    fun `adhkarRestoreSession`(`session`: FfiAdhkarPlaybackSession, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession?
+    
+    /**
+     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
+     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
+     */
+    fun `adhkarSegmentTranslation`(`translation`: kotlin.String): List<FfiAdhkarTranslationSegment>
+    
+    /**
+     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
+     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
+     */
+    fun `adhkarShortenCategoryTitle`(`title`: kotlin.String): kotlin.String
+    
+    /**
+     * Returns cleaned English translation text for copy and share
+     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
+     */
+    fun `adhkarTranslationCopyText`(`translation`: kotlin.String): kotlin.String
+    
+    /**
+     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
+     */
+    fun `adhkarWidgetPeriod`(`time`: FfiLocalTimeContext): AdhkarTimeWindow
+    
+    /**
+     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
+     */
+    fun `auditAdhkarBundledAudio`(): FfiAdhkarAudioAudit
+    
+    /**
+     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
+     */
+    fun `getAdhkarByIds`(`ids`: List<kotlin.String>): List<FfiDhikrEntry>
+    
+    /**
+     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
+     */
+    fun `loadAdhkarJsonVerifiedV9`(`json`: kotlin.String): kotlin.UInt
+    
+    /**
+     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
+     */
+    fun `resolveAdhkarAudioDetailed`(`superId`: kotlin.String?, `dhikrId`: kotlin.String): FfiResolvedAdhkarAudio?
+    
+    /**
+     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
+     */
+    fun `widgetAdhkarSessionReduce`(`current`: FfiWidgetAdhkarSessionState?, `action`: FfiWidgetAdhkarSessionAction, `period`: FfiWidgetAdhkarPeriodKind, `sessionDay`: kotlin.String, `itemTargets`: List<kotlin.UInt>, `nowMs`: kotlin.Long): FfiWidgetAdhkarSessionStep
+    
+    /**
+     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
+     */
+    fun `addFlatBookmark`(`bookmark`: FfiFlatBookmark): kotlin.Boolean
+    
+    /**
+     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
+     */
+    fun `addMultiVerseNote`(`note`: FfiMultiVerseNote)
+    
+    /**
+     * Atomically adds a track to a playlist with duplicate prevention on
+     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
+     */
+    fun `addPlaylistTrackDedup`(`track`: FfiPlaylistTrack, `nowMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
+     */
+    fun `annotatedHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiAnnotatedHighlight>
+    
+    /**
+     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
+     */
+    fun `annotationsForSurah`(`surah`: kotlin.UShort): FfiSurahAnnotationsBundle
+    
+    /**
+     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
+     */
+    fun `applyAnnotationChanges`(`changes`: FfiAnnotationBatchChanges, `nowMs`: kotlin.Long)
+    
+    /**
+     * Removes all Loved surahs (`lovedScreen.unloveAll`).
+     */
+    fun `clearFavoriteSurahs`(): kotlin.UInt
+    
+    /**
+     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
+     */
+    fun `collectionCounts`(): FfiCollectionCounts
+    
+    /**
+     * Lists all flat bookmarks inside `surah` (`1..=114`).
+     */
+    fun `flatBookmarksForSurah`(`surah`: kotlin.UShort): List<FfiFlatBookmark>
+    
+    /**
+     * Fetches one multi-verse note by `id`.
+     */
+    fun `getMultiVerseNote`(`id`: kotlin.String): FfiMultiVerseNote?
+    
+    /**
+     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
+     */
+    fun `isFlatBookmarked`(`anchor`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
+     */
+    fun `isLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?): kotlin.Boolean
+    
+    /**
+     * Lists all 5-color annotated highlights.
+     */
+    fun `listAnnotatedHighlights`(): List<FfiAnnotatedHighlight>
+    
+    /**
+     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
+     */
+    fun `listFlatBookmarks`(): List<FfiFlatBookmark>
+    
+    /**
+     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
+     */
+    fun `listMultiVerseNotes`(): List<FfiMultiVerseNote>
+    
+    /**
+     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
+     */
+    fun `multiVerseNotesCountForVerse`(`anchor`: kotlin.String): kotlin.UInt
+    
+    /**
+     * Lists all multi-verse notes inside `surah` (`1..=114`).
+     */
+    fun `multiVerseNotesForSurah`(`surah`: kotlin.UShort): List<FfiMultiVerseNote>
+    
+    /**
+     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
+     */
+    fun `multiVerseNotesForVerse`(`anchor`: kotlin.String): List<FfiMultiVerseNote>
+    
+    /**
+     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
+     */
+    fun `pickNextPlaylistColor`(`existingColors`: List<kotlin.String>): kotlin.String
+    
+    /**
+     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
+     */
+    fun `remapReciterId`(`oldId`: kotlin.String, `newId`: kotlin.String): FfiReciterRemapReport
+    
+    /**
+     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
+     */
+    fun `removeFlatBookmark`(`anchor`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    fun `removeHighlightByAnchor`(`anchor`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
+     */
+    fun `setFavoriteRecitersBatch`(`reciterIds`: List<kotlin.String>, `nowMs`: kotlin.Long)
+    
+    /**
+     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
+     */
+    fun `toggleLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?, `nowMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Updates a note's text content and `updated_at_ms`.
+     */
+    fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    fun `upsertAnnotatedHighlight`(`highlight`: FfiAnnotatedHighlight): FfiAnnotatedHighlight
+    
+    /**
+     * Validates and trims a playlist name (non-empty, `<= 50` chars).
+     */
+    fun `validatePlaylistName`(`name`: kotlin.String): kotlin.String
+    
+    /**
      * Dispatches a [`PlayerCommand`] into Rust's unified audio state machine, returning the
      * backward-compatible [`FfiAudioTransition`] projection.
      */
@@ -7300,6 +7596,212 @@ public interface BayaanEngineInterface {
     fun `setMicActive`(`active`: kotlin.Boolean): FfiUnifiedAudioTransition
     
     /**
+     * Derives deduplicated rewayah filter chips present in the loaded catalog
+     * (`FilterModal.tsx:69-100`).
+     */
+    fun `availableRewayatChips`(): List<FfiAvailableRewayatChip>
+    
+    /**
+     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
+     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
+     */
+    fun `browseReciters`(`filter`: FfiBrowseRecitersFilter, `arabic`: kotlin.Boolean, `cancel`: FfiCancellationToken? = null): List<FfiCatalogReciter>
+    
+    /**
+     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
+     */
+    fun `canonicalRewayatRegistry`(): List<FfiCanonicalRewayahEntry>
+    
+    /**
+     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
+     */
+    fun `getSystemPlaylist`(`playlistId`: kotlin.String): FfiSystemPlaylistLocalizedMeta?
+    
+    /**
+     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
+     */
+    fun `listRecitersSortedByName`(`arabic`: kotlin.Boolean): List<FfiCatalogReciter>
+    
+    /**
+     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
+     */
+    fun `listSystemPlaylistsLocalized`(): List<FfiSystemPlaylistLocalizedMeta>
+    
+    /**
+     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
+     */
+    fun `qiraatPersonLabel`(`name`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String
+    
+    /**
+     * Dynamically derives sorted students present in the loaded catalog for `teacher`
+     * (`BrowseReciters.tsx:106-125`).
+     */
+    fun `qiraatStudentsForTeacher`(`teacher`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
+     */
+    fun `qiraatTeachers`(): List<FfiQiraatTeacherInfo>
+    
+    /**
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     */
+    fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String?
+    
+    /**
+     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
+     */
+    fun `remapMergedReciterJson`(`json`: kotlin.String): kotlin.String
+    
+    /**
+     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
+     */
+    fun `resolveReciterForSystemPlaylist`(`playlistId`: kotlin.String): FfiResolvedPlaylistReciter?
+    
+    /**
+     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
+     * to its canonical registry entry (used by Home "Explore by Rewayah").
+     */
+    fun `resolveRewayatInput`(`rawOrSlug`: kotlin.String): FfiCanonicalRewayahEntry?
+    
+    /**
+     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
+     */
+    fun `resolveRewayatTeacherStudent`(`rawName`: kotlin.String): FfiResolvedRewayatTeacherStudent?
+    
+    /**
+     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
+     */
+    fun `sortReciterRewayatForProfile`(`reciterId`: kotlin.String): List<FfiCatalogRewayahStream>
+    
+    /**
+     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
+     */
+    fun `carBuildSurahArtworkUrl`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort): kotlin.String?
+    
+    /**
+     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
+     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
+     * dark/default style (`M9-B2`).
+     */
+    fun `carBuildSurahArtworkUrlForStyle`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort, `isLight`: kotlin.Boolean): kotlin.String?
+    
+    /**
+     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+     */
+    fun `carNextPlaybackRate`(`current`: kotlin.Double): kotlin.Double
+    
+    /**
+     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
+     */
+    fun `carResolveTabBar`(`siriEnabled`: kotlin.Boolean, `maxTabCount`: kotlin.UInt): FfiCarPlayTabBarPlan
+    
+    /**
+     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
+     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
+     */
+    fun `carValidateSnapshotCoverage`(`time`: FfiLocalTimeContext): FfiCarCoverageReport
+    
+    /**
+     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
+     */
+    fun `carVoiceSearch`(`query`: kotlin.String?, `artistHint`: kotlin.String?, `wantsPlaylist`: kotlin.Boolean, `shuffle`: kotlin.Boolean, `maxResults`: kotlin.UInt, `time`: FfiLocalTimeContext): List<FfiCarVoiceMatch>
+    
+    /**
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
+     */
+    fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
+    
+    /**
+     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
+     */
+    fun `buildDownloadsShuffleQueue`(`reciterId`: kotlin.String?, `documentsDir`: kotlin.String, `seed`: kotlin.ULong): List<FfiDownloadQueueItem>
+    
+    /**
+     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
+     */
+    fun `buildReciterDownloadsPlayAllQueue`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
+    
+    /**
+     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
+     */
+    fun `buildReciterDownloadsQueueFromTrack`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
+    
+    /**
+     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
+     */
+    fun `carDownloadKey`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahId`: kotlin.UShort): kotlin.String
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
+     */
+    fun `clearCacheDirectorySafe`(`cachesDir`: kotlin.String): kotlin.ULong
+    
+    /**
+     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
+     */
+    fun `computeCacheStorageBytes`(`cachesDir`: kotlin.String): kotlin.ULong
+    
+    /**
+     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
+     */
+    fun `computeDownloadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong
+    
+    /**
+     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
+     */
+    fun `computeStorageBarSegments`(`breakdown`: FfiStorageUsageBreakdownInput): FfiStorageBarSegments
+    
+    /**
+     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
+     */
+    fun `deleteAllDownloadsAndFiles`(`documentsDir`: kotlin.String): FfiDownloadDeleteReport
+    
+    /**
+     * Deletes one downloaded surah's files on disk and removes its DB row.
+     */
+    fun `deleteDownloadedSurahAndFiles`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort, `documentsDir`: kotlin.String): FfiDownloadDeleteReport
+    
+    /**
+     * Deletes all downloaded surah files and DB rows for `reciter_id`.
+     */
+    fun `deleteReciterDownloadsAndFiles`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): FfiDownloadDeleteReport
+    
+    /**
+     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
+     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
+     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
+     */
+    fun `downloadPlanOrphanSweepWithBundledAssets`(`docsDir`: kotlin.String, `cachesDir`: kotlin.String?, `bundledAssetsDir`: kotlin.String?): OrphanSweepPlan
+    
+    /**
+     * Returns a reciter's downloaded surahs sorted ascending by surah number.
+     */
+    fun `downloadsForReciterSorted`(`reciterId`: kotlin.String): List<FfiDownloadedSurah>
+    
+    /**
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     */
+    fun `groupDownloadsForView`(): List<FfiDownloadsListRow>
+    
+    /**
+     * Lists all downloaded surah records from `UserDb`.
+     */
+    fun `listDownloadedSurahs`(): List<FfiDownloadedSurah>
+    
+    /**
+     * Removes one downloaded surah record from `UserDb` (metadata only).
+     */
+    fun `removeDownloadedSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort): kotlin.Boolean
+    
+    /**
+     * Records or updates a downloaded surah entry in `UserDb`.
+     */
+    fun `upsertDownloadedSurah`(`download`: FfiDownloadedSurah)
+    
+    /**
      * Cancels a download, deletes its staged `.part` file, and releases its destination lock.
      */
     fun `downloadCancel`(`taskId`: kotlin.String): DownloadStatus
@@ -7407,6 +7909,48 @@ public interface BayaanEngineInterface {
      * (`FFI_SPEC.md` §3.3 — `Documents/qcf-fonts/p{page}-v4.ttf`).
      */
     fun `qcfFontDownloadSpec`(`pageNumber`: kotlin.UShort, `fontsDir`: kotlin.String): DownloadSpec
+    
+    /**
+     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
+     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
+     * Recent Activity, and Pinned items.
+     */
+    fun `buildRichHomeFeed`(`time`: FfiLocalTimeContext, `options`: FfiHomeFeedOptions): FfiHomeRichFeed
+    
+    /**
+     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
+     */
+    fun `computeIpadShelfLayout`(`paneWidth`: kotlin.Double): FfiIpadShelfLayout
+    
+    /**
+     * Formats remaining listening time label for `RecentReciterCard`.
+     */
+    fun `formatRemainingTime`(`remainingSeconds`: kotlin.Double, `effectiveDurationSeconds`: kotlin.Double): kotlin.String
+    
+    /**
+     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
+     */
+    fun `meshPaletteForKey`(`key`: kotlin.String): FfiSurahMeshPalette
+    
+    /**
+     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
+     */
+    fun `meshPaletteForSurah`(`surahId`: kotlin.UShort): FfiSurahMeshPalette
+    
+    /**
+     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
+     */
+    fun `pickHeroTheme`(`sessionSeed`: kotlin.Long): FfiHeroColorTheme
+    
+    /**
+     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
+     */
+    fun `pickRandomRecitations`(`count`: kotlin.UInt, `seed`: kotlin.Long): List<FfiRandomRecitationPick>
+    
+    /**
+     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
+     */
+    fun `resolveHomeCardOptions`(`input`: FfiHomeCardOptionsInput): FfiHomeCardOptionsPlan
     
     /**
      * Returns a live diagnostic snapshot of currently loaded databases and catalogs.
@@ -7709,9 +8253,24 @@ public interface BayaanEngineInterface {
     fun `searchCustomReciters`(`query`: kotlin.String, `limit`: kotlin.UInt? = null): List<FfiCustomReciter>
     
     /**
+     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
+     */
+    fun `auditBundledEnArParity`(): List<FfiLocaleParityReport>
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
     fun `currentLanguage`(): LanguageCode
+    
+    /**
+     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
+     */
+    fun `formatDecimal`(`language`: LanguageCode, `value`: kotlin.Double, `decimals`: kotlin.UInt): kotlin.String
+    
+    /**
+     * Formats a playback duration in seconds using `language`'s localized digits.
+     */
+    fun `formatDurationLocalized`(`language`: LanguageCode, `seconds`: kotlin.ULong): kotlin.String
     
     /**
      * Formats an integer with localized digits and grouping separators for the active language.
@@ -7719,14 +8278,51 @@ public interface BayaanEngineInterface {
     fun `formatNumber`(`value`: kotlin.Long): kotlin.String
     
     /**
+     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
+     */
+    fun `isCurrentLanguageRtl`(): kotlin.Boolean
+    
+    /**
+     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
+     */
+    fun `isLanguageRtl`(`language`: LanguageCode): kotlin.Boolean
+    
+    /**
+     * Returns `true` when selecting `next_preference` requires a process restart to apply
+     * (`i18n/language.ts::languageChangeRequiresRestart`).
+     */
+    fun `languageChangeRequiresRestart`(`currentLanguage`: LanguageCode, `sessionIsRtl`: kotlin.Boolean, `nextPreference`: kotlin.String, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): kotlin.Boolean
+    
+    /**
      * Returns complete static configuration metadata for all 20 shipped languages.
      */
     fun `languageConfigs`(): List<FfiLanguageConfig>
     
     /**
+     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
+     */
+    fun `latinLetterSpacing`(`language`: LanguageCode, `value`: kotlin.Float): kotlin.Float
+    
+    /**
+     * Converts ASCII digits in `text` into the localized digit script for `language`.
+     */
+    fun `localizeDigits`(`language`: LanguageCode, `text`: kotlin.String): kotlin.String
+    
+    /**
+     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
+     * into an active [`LanguageCode`] and reading-aid defaults.
+     */
+    fun `resolveLanguagePreference`(`storedPreference`: kotlin.String?, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): FfiResolvedLanguagePreference
+    
+    /**
      * Switches the active UI language, immediately evicting the previous non-English bundle.
      */
     fun `setLanguage`(`language`: LanguageCode)
+    
+    /**
+     * Returns the languages shipped on iOS (`[En, Ar]`).
+     */
+    fun `shippedIosLanguages`(): List<LanguageCode>
     
     /**
      * Returns all 20 shipped UI languages in display order.
@@ -7739,6 +8335,12 @@ public interface BayaanEngineInterface {
     fun `translate`(`key`: kotlin.String): kotlin.String
     
     /**
+     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
+     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
+     */
+    fun `translateLocalized`(`key`: kotlin.String, `localizeDigits`: kotlin.Boolean): kotlin.String
+    
+    /**
      * Translates a pluralized key using exact CLDR rules for the active language.
      */
     fun `translatePlural`(`key`: kotlin.String, `count`: kotlin.Long, `params`: List<FfiTranslationParam>): kotlin.String
@@ -7747,6 +8349,11 @@ public interface BayaanEngineInterface {
      * Translates `"ns:key.path"` and interpolates `{{var}}` placeholders.
      */
     fun `translateWith`(`key`: kotlin.String, `params`: List<FfiTranslationParam>): kotlin.String
+    
+    /**
+     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
+     */
+    fun `translateWithLocalized`(`key`: kotlin.String, `params`: List<FfiTranslationParam>, `localizeDigits`: kotlin.Boolean): kotlin.String
     
     /**
      * Classifies keys inside an Android `bayaan_widgets.xml` or iOS App Group `UserDefaults` JSON
@@ -8721,6 +9328,298 @@ public interface BayaanEngineInterface {
     fun `searchQuranText`(`text`: kotlin.String, `limit`: kotlin.UInt, `offset`: kotlin.UInt, `cancel`: FfiCancellationToken? = null): List<SearchHit>
     
     /**
+     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
+     */
+    fun `bundledIbnKathirMeta`(): FfiBundledIbnKathirMeta
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
+     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
+     */
+    fun `clearCacheDirectoryResilient`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): FfiClearCacheReport
+    
+    /**
+     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
+     * (Arabic UI opens directly on Tafaseer).
+     */
+    fun `defaultTranslationsTabIsTafseer`(`lang`: LanguageCode): kotlin.Boolean
+    
+    /**
+     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
+     */
+    fun `directionForContentLanguage`(`language`: kotlin.String): TextDirection
+    
+    /**
+     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
+     * (defaults to the active UI language when `None`).
+     */
+    fun `formatStorageBytes`(`bytes`: kotlin.ULong, `language`: LanguageCode?): FfiFormattedStorageBytes
+    
+    /**
+     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
+     */
+    fun `isTranslationDeletable`(`editionId`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
+     * (RGB channel sum `< 120`).
+     */
+    fun `needsDarkChipSubtleBorder`(`backgroundArgb`: kotlin.UInt): kotlin.Boolean
+    
+    /**
+     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
+     */
+    fun `pairedReadingThemeId`(`id`: kotlin.String): kotlin.String?
+    
+    /**
+     * Lists top-level cache entries eligible for deletion while protecting all 6
+     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
+     */
+    fun `planClearCacheDirectoryWithExclusions`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): List<kotlin.String>
+    
+    /**
+     * Returns the canonical English label for reading theme `id`.
+     */
+    fun `readingThemeEnglishLabel`(`id`: kotlin.String): kotlin.String?
+    
+    /**
+     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
+     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
+     * text when Mushaf SQLite is not mounted.
+     */
+    fun `readingThemePreviewContent`(`rewayah`: RewayahId): FfiReadingThemePreviewContent
+    
+    /**
+     * Resolves the active Tafseer fallback after deleting `deleted_id`.
+     */
+    fun `resolveTafseerFallbackAfterDelete`(`activeId`: kotlin.String?, `deletedId`: kotlin.String, `remainingDownloadedIds`: List<kotlin.String>): kotlin.String?
+    
+    /**
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     */
+    fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String
+    
+    /**
+     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
+     */
+    fun `settingsAboutMetadata`(): FfiAboutSettingsMetadata
+    
+    /**
+     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
+     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
+     */
+    fun `settingsAnalyticsLifecycleOnMount`(`initialState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep
+    
+    /**
+     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
+     */
+    fun `settingsAnalyticsLifecycleTransition`(`wasBackgrounded`: kotlin.Boolean, `nextState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep
+    
+    /**
+     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
+     */
+    fun `settingsCanOpenAppStoreForReview`(`platform`: FfiTargetPlatform, `appStoreId`: kotlin.String?): kotlin.Boolean
+    
+    /**
+     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
+     */
+    fun `settingsChangelogDisplaySections`(): List<FfiChangelogSectionDisplaySpec>
+    
+    /**
+     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
+     */
+    fun `settingsChangelogReleases`(): List<FfiChangelogRelease>
+    
+    /**
+     * Returns all 6 canonical Credits sections (26 total items).
+     */
+    fun `settingsCreditsSections`(): List<FfiCreditSectionSpec>
+    
+    /**
+     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
+     */
+    fun `settingsEvaluateAnalyticsPolicy`(`buildAnalyticsEnabled`: kotlin.Boolean, `hasHydrated`: kotlin.Boolean, `userAnalyticsEnabled`: kotlin.Boolean, `posthogAttached`: kotlin.Boolean): FfiAnalyticsPolicyStatus
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
+     */
+    fun `settingsEvaluateWhatsNewForCurrentUser`(`currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
+     */
+    fun `settingsEvaluateWhatsNewLaunch`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision
+    
+    /**
+     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
+     * `github`, `terms`, `privacy`).
+     */
+    fun `settingsExternalLinks`(): List<FfiExternalLinkSpec>
+    
+    /**
+     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
+     */
+    fun `settingsIsSplitViewActive`(`isTablet`: kotlin.Boolean, `widthPt`: kotlin.UInt): kotlin.Boolean
+    
+    /**
+     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
+     */
+    fun `settingsLatestChangelogRelease`(): FfiChangelogRelease
+    
+    /**
+     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
+     */
+    fun `settingsMissedChangelogReleases`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): List<FfiChangelogRelease>
+    
+    /**
+     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
+     */
+    fun `settingsPlanSplitNav`(`target`: kotlin.String, `current`: kotlin.String): FfiSettingsSplitNavAction
+    
+    /**
+     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
+     */
+    fun `settingsResolveExternalLinkUrls`(`kind`: FfiExternalLinkKind, `platform`: FfiTargetPlatform): FfiResolvedExternalLinkUrls
+    
+    /**
+     * Resolves which Settings sidebar row should highlight for `current`.
+     */
+    fun `settingsSelectedRoute`(`current`: kotlin.String): kotlin.String
+    
+    /**
+     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
+     */
+    fun `settingsSentryReleaseTag`(`appId`: kotlin.String, `semanticVersion`: kotlin.String, `buildNumber`: kotlin.String): kotlin.String
+    
+    /**
+     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
+     */
+    fun `settingsTelemetryConfig`(): FfiTelemetryConfig
+    
+    /**
+     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
+     */
+    fun `settingsWhatsNewAllPages`(): List<FfiWhatsNewPageSpec>
+    
+    /**
+     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
+     */
+    fun `settingsWhatsNewFilterPages`(`lastSeenVersion`: kotlin.String?): List<FfiWhatsNewPageSpec>
+    
+    /**
+     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
+     */
+    fun `storageCategories`(): List<FfiStorageCategorySpec>
+    
+    /**
+     * Returns the 4 player cache storage keys cleared alongside cache deletion.
+     */
+    fun `storageClearPlayerCacheKeys`(): List<kotlin.String>
+    
+    /**
+     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
+     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
+     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
+     */
+    fun `storageUsageSummaryForDevice`(`paths`: FfiStoragePaths, `deviceTotalBytes`: kotlin.ULong, `deviceFreeBytes`: kotlin.ULong): FfiStorageUsageSummary
+    
+    /**
+     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
+     */
+    fun `switchReadingThemeMode`(`currentId`: kotlin.String, `targetMode`: ReadingThemeMode): ReadingThemeDef
+    
+    /**
+     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
+     */
+    fun `tafseerStaticLanguages`(): List<kotlin.String>
+    
+    /**
+     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
+     * remaining codes sorted alphabetically by their localized display name in the active UI
+     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
+     */
+    fun `translationLanguageCodesForPicker`(`codes`: List<kotlin.String>?): List<kotlin.String>
+    
+    /**
+     * Returns language codes sorted for the Translations language picker in an explicit
+     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
+     */
+    fun `translationLanguageCodesForPickerInLanguage`(`codes`: List<kotlin.String>?, `language`: LanguageCode): List<kotlin.String>
+    
+    /**
+     * Resolves the localized display name (`home:languages.{code}`) for a translation language
+     * code in `language` (defaults to active UI language when `None`), falling back to a
+     * capitalized code (`TranslationsContent.tsx:170-175`).
+     */
+    fun `translationLanguageDisplayName`(`code`: kotlin.String, `language`: LanguageCode?): kotlin.String
+    
+    /**
+     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
+     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
+     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
+     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
+     */
+    fun `planStudioShareCardForRewayah`(`rewayah`: RewayahId, `request`: FfiStudioShareCardRequest): FfiStudioShareCardPlan
+    
+    /**
+     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
+     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
+     */
+    fun `studioFontFilenameForRewayah`(`rewayah`: RewayahId, `script`: MushafScript? = null): kotlin.String
+    
+    /**
+     * Builds the canonical `bayaan://...` deep-link URL for `route`.
+     */
+    fun `buildDeepLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String
+    
+    /**
+     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
+     */
+    fun `buildUniversalLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String?
+    
+    /**
+     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
+     * using cold-launch semantics (`is_initial = true`).
+     */
+    fun `parseDeepLink`(`rawUrl`: kotlin.String): FfiParsedDeepLink
+    
+    /**
+     * Parses a deep link or universal link with explicit cold/warm launch context
+     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
+     */
+    fun `parseDeepLinkWithContext`(`rawUrl`: kotlin.String, `isInitial`: kotlin.Boolean): FfiParsedDeepLink
+    
+    /**
+     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
+     */
+    fun `rewriteWarmNativeIntent`(`path`: kotlin.String, `isInitial`: kotlin.Boolean): kotlin.String
+    
+    /**
+     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
+     */
+    fun `shellClassifySheetId`(`wireId`: kotlin.String): FfiSheetClassification
+    
+    /**
+     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
+     */
+    fun `shellHifzTabEnabled`(): kotlin.Boolean
+    
+    /**
+     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
+     */
+    fun `shellIsForbiddenRoute`(`path`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
+     */
+    fun `shellPrimaryTabs`(): List<FfiPrimaryTabSpec>
+    
+    /**
+     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
+     */
+    fun `shellRegisteredSheets`(): List<FfiRegisteredSheetSpec>
+    
+    /**
      * Builds the deterministic Widget snapshot from `UserDb` + `UnifiedAudioState` + catalogs
      * covering all 14 iOS widgets, 12 Android Glance widgets, 5 config activities, 2 ControlWidgets,
      * and 2 Live Activities (`IR-AND-003`).
@@ -8928,6 +9827,49 @@ public interface BayaanEngineInterface {
      * strictly skipping stop marks (`origin/develop` `services/wbw/wordAudio.ts:6-31`).
      */
     fun `wordAudioUrl`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `wordPosition`: kotlin.UShort): kotlin.String
+    
+    /**
+     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
+     */
+    fun `allJuzSections`(): List<FfiJuzHeaderSection>
+    
+    /**
+     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
+     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+    fun `buildSurahListItems`(`mode`: FfiSurahSortMode, `surahIdsOverride`: List<kotlin.UShort>?, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList
+    
+    /**
+     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
+     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
+     */
+    fun `buildSurahListItemsPreservingOrder`(`surahIds`: List<kotlin.UShort>, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList
+    
+    /**
+     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
+     */
+    fun `juzDisplayName`(`juz`: kotlin.UByte, `arabic`: kotlin.Boolean): kotlin.String
+    
+    /**
+     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
+     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
+     */
+    fun `lastReadSurahForPage`(`page`: kotlin.UShort, `savedSurahId`: kotlin.UShort? = null): kotlin.UShort
+    
+    /**
+     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */
+    fun `sortSurahIds`(`surahIds`: List<kotlin.UShort>, `mode`: FfiSurahSortMode): List<kotlin.UShort>
+    
+    /**
+     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
+     */
+    fun `surahJuzSections`(`mode`: FfiSurahSortMode): List<FfiJuzHeaderSection>
+    
+    /**
+     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
+     */
+    fun `surahOfTheDay`(`time`: FfiLocalTimeContext): kotlin.UShort
     
     /**
      * Configures an explicit writable local `timestamps_v5.db` cache path (for iOS/Android
@@ -9176,6 +10118,172 @@ public interface BayaanEngineInterface {
     fun `tafseerChapterNextPage`(`pageJson`: kotlin.String): kotlin.UInt?
     
     /**
+     * Returns `true` when `query` is eligible for Quran text/root search.
+     */
+    fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Returns `true` when `query` may be interpreted as an Arabic root query.
+     */
+    fun `mayBeRootQuery`(`query`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
+     * fallback + featured tie-break + cancellation).
+     */
+    fun `rankReciters`(`query`: kotlin.String, `limit`: kotlin.UInt? = null, `cancel`: FfiCancellationToken? = null): List<FfiCatalogSearchHitReciter>
+    
+    /**
+     * Clears all typed recent search items.
+     */
+    fun `recentSearchItemsClear`(): kotlin.UInt
+    
+    /**
+     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
+     */
+    fun `recentSearchItemsList`(): List<FfiRecentSearchItem>
+    
+    /**
+     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
+     */
+    fun `recentSearchItemsPush`(`item`: FfiRecentSearchItem): List<FfiRecentSearchItem>
+    
+    /**
+     * Removes one typed recent search item by `(kind, target_id)`.
+     */
+    fun `recentSearchItemsRemove`(`kind`: FfiRecentSearchItemKind, `targetId`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
+     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
+     */
+    fun `rootQueryString`(`root`: kotlin.String, `keyword`: kotlin.String? = null): kotlin.String
+    
+    /**
+     * Lists structured search history rows for `scope` newest-first.
+     */
+    fun `searchHistoryEntries`(`scope`: kotlin.String): List<FfiSearchHistoryEntry>
+    
+    /**
+     * Removes one query from `scope`'s search history (case-insensitive).
+     */
+    fun `searchHistoryRemove`(`scope`: kotlin.String, `query`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
+     * with cooperative cancellation.
+     */
+    fun `searchQuranOutcome`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): FfiQuranSearchOutcome
+    
+    /**
+     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
+     */
+    fun `searchQuranPrefix`(`prefix`: kotlin.String, `limit`: kotlin.UInt, `cancel`: FfiCancellationToken? = null): List<SearchHit>
+    
+    /**
+     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
+     */
+    fun `searchSurahs`(`query`: kotlin.String, `limit`: kotlin.UInt? = null, `cancel`: FfiCancellationToken? = null): List<FfiCatalogSearchHitSurah>
+    
+    /**
+     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
+     * text/root outcome) in one cooperatively cancellable Rust pass.
+     */
+    fun `searchUniversal`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): FfiUniversalSearchResult
+    
+    /**
+     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
+     */
+    fun `searchUniversalCatalog`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): List<FfiUnifiedCatalogHit>
+    
+    /**
+     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
+     * `query` was typed on an English QWERTY keyboard instead of Arabic.
+     */
+    fun `swappedQuranQuery`(`query`: kotlin.String, `catalogHitCount`: kotlin.UInt): kotlin.String?
+    
+    /**
+     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
+     */
+    fun `computeUploadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong
+    
+    /**
+     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
+     */
+    fun `deleteAllUserUploadsCascade`(): FfiUploadDeletionCascadeReport
+    
+    /**
+     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
+     */
+    fun `deleteUserUploadsCascade`(`uploadIds`: List<kotlin.String>): FfiUploadDeletionCascadeReport
+    
+    /**
+     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
+     */
+    fun `detectOrphanUploadFiles`(`documentsDir`: kotlin.String): FfiUploadOrphanReport
+    
+    /**
+     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
+     */
+    fun `listOtherUserUploads`(): List<FfiUserUpload>
+    
+    /**
+     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
+     */
+    fun `listPendingShareExtensionHandoffs`(): List<FfiShareExtensionHandoffRecord>
+    
+    /**
+     * Lists user uploads attributed to `custom_reciter_id`.
+     */
+    fun `listUserUploadsByCustomReciter`(`customReciterId`: kotlin.String): List<FfiUserUpload>
+    
+    /**
+     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
+     */
+    fun `listUserUploadsByType`(`uploadType`: FfiUserUploadType): List<FfiUserUpload>
+    
+    /**
+     * Marks a ShareExtension handoff record as processed.
+     */
+    fun `markShareExtensionHandoffProcessed`(`id`: kotlin.String, `processedAtMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Records `now_ms` as the timestamp of the latest upload orphan check.
+     */
+    fun `markUploadOrphanCheckRan`(`nowMs`: kotlin.Long)
+    
+    /**
+     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
+     */
+    fun `organizeUserUpload`(`uploadId`: kotlin.String, `update`: FfiUserUploadOrganizeUpdate, `nowMs`: kotlin.Long): FfiUserUpload?
+    
+    /**
+     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
+     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
+     */
+    fun `parseShareExtensionHandoff`(`handoffUrl`: kotlin.String?, `payloadJson`: kotlin.String): FfiShareExtensionHandoff
+    
+    /**
+     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
+     */
+    fun `recordShareExtensionHandoff`(`id`: kotlin.String, `handoff`: FfiShareExtensionHandoff, `receivedAtMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
+     */
+    fun `shareExtensionPostImportAction`(`importedUploadIds`: List<kotlin.String>): FfiShareExtensionPostImportAction
+    
+    /**
+     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
+     */
+    fun `shouldRunUploadOrphanCheck`(`nowMs`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
+     */
+    fun `uploadRequiresLargeFileWarning`(`fileSizeBytes`: kotlin.ULong): kotlin.Boolean
+    
+    /**
      * Returns the opt-out analytics consent flag (`true` by default).
      */
     fun `analyticsGetConsent`(): kotlin.Boolean
@@ -9282,879 +10390,10 @@ public interface BayaanEngineInterface {
     fun `whatsNewShouldShow`(`currentVersion`: kotlin.String): kotlin.Boolean
     
     /**
-     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
-     */
-    fun `addFlatBookmark`(`bookmark`: FfiFlatBookmark): kotlin.Boolean
-    
-    /**
-     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
-     */
-    fun `addMultiVerseNote`(`note`: FfiMultiVerseNote)
-    
-    /**
-     * Atomically adds a track to a playlist with duplicate prevention on
-     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
-     */
-    fun `addPlaylistTrackDedup`(`track`: FfiPlaylistTrack, `nowMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
-     */
-    fun `adhkarAllIllustrations`(): List<FfiAdhkarIllustrationSet>
-    
-    /**
-     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
-     */
-    fun `adhkarBentoInterleaved`(`section`: FfiSuperCategorySection): List<FfiAdhkarSuperCategory>
-    
-    /**
-     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
-     */
-    fun `adhkarBuildPlayAllQueueForSaved`(): FfiAdhkarPlayAllQueue
-    
-    /**
-     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
-     */
-    fun `adhkarBuildPlayAllQueueForSuperCategory`(`superId`: kotlin.String): FfiAdhkarPlayAllQueue
-    
-    /**
-     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
-     */
-    fun `adhkarBuildPlayAllQueueForTimeWindow`(`time`: FfiLocalTimeContext): FfiAdhkarPlayAllQueue
-    
-    /**
-     * Returns the combined screen reader label for an Adhkar list card
-     * (`utils/adhkarText.ts::adhkarCardLabel`).
-     */
-    fun `adhkarCardLabel`(`arabic`: kotlin.String, `translation`: kotlin.String?): kotlin.String
-    
-    /**
-     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
-     */
-    fun `adhkarCopyText`(`arabic`: kotlin.String): kotlin.String
-    
-    /**
-     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
-     * (`services/adhkar/dhikrCountKey.ts`).
-     */
-    fun `adhkarCountKey`(`dhikrId`: kotlin.String, `superCategoryId`: kotlin.String?): kotlin.String
-    
-    /**
-     * Returns dark & light bundled illustration keys/paths for `super_id`.
-     */
-    fun `adhkarIllustrationForSuperCategory`(`superId`: kotlin.String): FfiAdhkarIllustrationSet?
-    
-    /**
-     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
-     * boundary for morning/evening lists, or 24 hours for all other lists).
-     */
-    fun `adhkarIsSessionExpired`(`listId`: kotlin.String, `lastActiveAtMs`: kotlin.Long, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
-     */
-    fun `adhkarIsVerifiedV9`(): kotlin.Boolean
-    
-    /**
-     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
-     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
-     */
-    fun `adhkarJoinQuranSpanText`(`span`: FfiAdhkarQuranSpan): kotlin.String
-    
-    /**
-     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
-     */
-    fun `adhkarNextWindowBoundaryMs`(`time`: FfiLocalTimeContext): kotlin.Long
-    
-    /**
-     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
-     */
-    fun `adhkarParseArabicSegments`(`arabic`: kotlin.String, `quranRanges`: List<FfiAdhkarTextRange>): List<FfiAdhkarArabicSegment>
-    
-    /**
-     * Returns the featured period specification for `period` (`Morning` / `Evening`).
-     */
-    fun `adhkarPeriodSpec`(`period`: AdhkarTimeWindow): FfiAdhkarPeriodSpec
-    
-    /**
-     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
-     */
-    fun `adhkarPlayAllButtonState`(`session`: FfiAdhkarPlaybackSession?, `listId`: kotlin.String): FfiPlayAllButtonState
-    
-    /**
-     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
-     */
-    fun `adhkarPreviewText`(`arabic`: kotlin.String): kotlin.String
-    
-    /**
-     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
-     */
-    fun `adhkarQuranPassagesForDhikr`(`dhikrId`: kotlin.String): FfiAdhkarQuranPassages?
-    
-    /**
-     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
-     */
-    fun `adhkarReduceSession`(`state`: FfiAdhkarPlaybackSession?, `event`: FfiAdhkarSessionEvent, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession?
-    
-    /**
-     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
-     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
-     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
-     */
-    fun `adhkarResolvedQuranPassages`(`dhikrId`: kotlin.String): FfiResolvedAdhkarQuranPassages?
-    
-    /**
-     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
-     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
-     */
-    fun `adhkarRestoreSession`(`session`: FfiAdhkarPlaybackSession, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession?
-    
-    /**
-     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
-     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
-     */
-    fun `adhkarSegmentTranslation`(`translation`: kotlin.String): List<FfiAdhkarTranslationSegment>
-    
-    /**
-     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
-     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
-     */
-    fun `adhkarShortenCategoryTitle`(`title`: kotlin.String): kotlin.String
-    
-    /**
-     * Returns cleaned English translation text for copy and share
-     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
-     */
-    fun `adhkarTranslationCopyText`(`translation`: kotlin.String): kotlin.String
-    
-    /**
-     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
-     */
-    fun `adhkarWidgetPeriod`(`time`: FfiLocalTimeContext): AdhkarTimeWindow
-    
-    /**
-     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
-     */
-    fun `allJuzSections`(): List<FfiJuzHeaderSection>
-    
-    /**
-     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
-     */
-    fun `annotatedHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiAnnotatedHighlight>
-    
-    /**
-     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
-     */
-    fun `annotationsForSurah`(`surah`: kotlin.UShort): FfiSurahAnnotationsBundle
-    
-    /**
-     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
-     */
-    fun `applyAnnotationChanges`(`changes`: FfiAnnotationBatchChanges, `nowMs`: kotlin.Long)
-    
-    /**
-     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
-     */
-    fun `auditAdhkarBundledAudio`(): FfiAdhkarAudioAudit
-    
-    /**
-     * Derives deduplicated rewayah filter chips present in the loaded catalog
-     * (`FilterModal.tsx:69-100`).
-     */
-    fun `availableRewayatChips`(): List<FfiAvailableRewayatChip>
-    
-    /**
-     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
-     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
-     */
-    fun `browseReciters`(`filter`: FfiBrowseRecitersFilter, `arabic`: kotlin.Boolean, `cancel`: FfiCancellationToken? = null): List<FfiCatalogReciter>
-    
-    /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
-     * order they were downloaded.
-     */
-    fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
-    
-    /**
-     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
-     */
-    fun `buildDownloadsShuffleQueue`(`reciterId`: kotlin.String?, `documentsDir`: kotlin.String, `seed`: kotlin.ULong): List<FfiDownloadQueueItem>
-    
-    /**
-     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
-     */
-    fun `buildReciterDownloadsPlayAllQueue`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
-    
-    /**
-     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
-     */
-    fun `buildReciterDownloadsQueueFromTrack`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
-    
-    /**
-     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
-     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
-     * Recent Activity, and Pinned items.
-     */
-    fun `buildRichHomeFeed`(`time`: FfiLocalTimeContext, `options`: FfiHomeFeedOptions): FfiHomeRichFeed
-    
-    /**
-     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
-     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-    fun `buildSurahListItems`(`mode`: FfiSurahSortMode, `surahIdsOverride`: List<kotlin.UShort>?, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList
-    
-    /**
-     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
-     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
-     */
-    fun `buildSurahListItemsPreservingOrder`(`surahIds`: List<kotlin.UShort>, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList
-    
-    /**
-     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
-     */
-    fun `canonicalRewayatRegistry`(): List<FfiCanonicalRewayahEntry>
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
-     */
-    fun `clearCacheDirectorySafe`(`cachesDir`: kotlin.String): kotlin.ULong
-    
-    /**
-     * Removes all Loved surahs (`lovedScreen.unloveAll`).
-     */
-    fun `clearFavoriteSurahs`(): kotlin.UInt
-    
-    /**
-     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
-     */
-    fun `collectionCounts`(): FfiCollectionCounts
-    
-    /**
-     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
-     */
-    fun `computeCacheStorageBytes`(`cachesDir`: kotlin.String): kotlin.ULong
-    
-    /**
-     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
-     */
-    fun `computeDownloadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong
-    
-    /**
-     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
-     */
-    fun `computeIpadShelfLayout`(`paneWidth`: kotlin.Double): FfiIpadShelfLayout
-    
-    /**
-     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
-     */
-    fun `computeStorageBarSegments`(`breakdown`: FfiStorageUsageBreakdownInput): FfiStorageBarSegments
-    
-    /**
-     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
-     */
-    fun `computeUploadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong
-    
-    /**
-     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
-     */
-    fun `deleteAllDownloadsAndFiles`(`documentsDir`: kotlin.String): FfiDownloadDeleteReport
-    
-    /**
-     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
-     */
-    fun `deleteAllUserUploadsCascade`(): FfiUploadDeletionCascadeReport
-    
-    /**
-     * Deletes one downloaded surah's files on disk and removes its DB row.
-     */
-    fun `deleteDownloadedSurahAndFiles`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort, `documentsDir`: kotlin.String): FfiDownloadDeleteReport
-    
-    /**
-     * Deletes all downloaded surah files and DB rows for `reciter_id`.
-     */
-    fun `deleteReciterDownloadsAndFiles`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): FfiDownloadDeleteReport
-    
-    /**
-     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
-     */
-    fun `deleteUserUploadsCascade`(`uploadIds`: List<kotlin.String>): FfiUploadDeletionCascadeReport
-    
-    /**
-     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
-     */
-    fun `detectOrphanUploadFiles`(`documentsDir`: kotlin.String): FfiUploadOrphanReport
-    
-    /**
-     * Returns a reciter's downloaded surahs sorted ascending by surah number.
-     */
-    fun `downloadsForReciterSorted`(`reciterId`: kotlin.String): List<FfiDownloadedSurah>
-    
-    /**
-     * Lists all flat bookmarks inside `surah` (`1..=114`).
-     */
-    fun `flatBookmarksForSurah`(`surah`: kotlin.UShort): List<FfiFlatBookmark>
-    
-    /**
-     * Formats remaining listening time label for `RecentReciterCard`.
-     */
-    fun `formatRemainingTime`(`remainingSeconds`: kotlin.Double, `effectiveDurationSeconds`: kotlin.Double): kotlin.String
-    
-    /**
-     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
-     */
-    fun `getAdhkarByIds`(`ids`: List<kotlin.String>): List<FfiDhikrEntry>
-    
-    /**
-     * Fetches one multi-verse note by `id`.
-     */
-    fun `getMultiVerseNote`(`id`: kotlin.String): FfiMultiVerseNote?
-    
-    /**
-     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
-     */
-    fun `getSystemPlaylist`(`playlistId`: kotlin.String): FfiSystemPlaylistLocalizedMeta?
-    
-    /**
-     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
-     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
-     */
-    fun `groupDownloadsForView`(): List<FfiDownloadsListRow>
-    
-    /**
-     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
-     */
-    fun `isFlatBookmarked`(`anchor`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
-     */
-    fun `isLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?): kotlin.Boolean
-    
-    /**
-     * Returns `true` when `query` is eligible for Quran text/root search.
-     */
-    fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
-     */
-    fun `juzDisplayName`(`juz`: kotlin.UByte, `arabic`: kotlin.Boolean): kotlin.String
-    
-    /**
-     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
-     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
-     */
-    fun `lastReadSurahForPage`(`page`: kotlin.UShort, `savedSurahId`: kotlin.UShort? = null): kotlin.UShort
-    
-    /**
-     * Lists all 5-color annotated highlights.
-     */
-    fun `listAnnotatedHighlights`(): List<FfiAnnotatedHighlight>
-    
-    /**
-     * Lists all downloaded surah records from `UserDb`.
-     */
-    fun `listDownloadedSurahs`(): List<FfiDownloadedSurah>
-    
-    /**
-     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
-     */
-    fun `listFlatBookmarks`(): List<FfiFlatBookmark>
-    
-    /**
-     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
-     */
-    fun `listMultiVerseNotes`(): List<FfiMultiVerseNote>
-    
-    /**
-     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
-     */
-    fun `listOtherUserUploads`(): List<FfiUserUpload>
-    
-    /**
-     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
-     */
-    fun `listPendingShareExtensionHandoffs`(): List<FfiShareExtensionHandoffRecord>
-    
-    /**
-     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
-     */
-    fun `listRecitersSortedByName`(`arabic`: kotlin.Boolean): List<FfiCatalogReciter>
-    
-    /**
-     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
-     */
-    fun `listSystemPlaylistsLocalized`(): List<FfiSystemPlaylistLocalizedMeta>
-    
-    /**
-     * Lists user uploads attributed to `custom_reciter_id`.
-     */
-    fun `listUserUploadsByCustomReciter`(`customReciterId`: kotlin.String): List<FfiUserUpload>
-    
-    /**
-     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
-     */
-    fun `listUserUploadsByType`(`uploadType`: FfiUserUploadType): List<FfiUserUpload>
-    
-    /**
-     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
-     */
-    fun `loadAdhkarJsonVerifiedV9`(`json`: kotlin.String): kotlin.UInt
-    
-    /**
-     * Marks a ShareExtension handoff record as processed.
-     */
-    fun `markShareExtensionHandoffProcessed`(`id`: kotlin.String, `processedAtMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Records `now_ms` as the timestamp of the latest upload orphan check.
-     */
-    fun `markUploadOrphanCheckRan`(`nowMs`: kotlin.Long)
-    
-    /**
-     * Returns `true` when `query` may be interpreted as an Arabic root query.
-     */
-    fun `mayBeRootQuery`(`query`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
-     */
-    fun `meshPaletteForKey`(`key`: kotlin.String): FfiSurahMeshPalette
-    
-    /**
-     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
-     */
-    fun `meshPaletteForSurah`(`surahId`: kotlin.UShort): FfiSurahMeshPalette
-    
-    /**
-     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
-     */
-    fun `multiVerseNotesCountForVerse`(`anchor`: kotlin.String): kotlin.UInt
-    
-    /**
-     * Lists all multi-verse notes inside `surah` (`1..=114`).
-     */
-    fun `multiVerseNotesForSurah`(`surah`: kotlin.UShort): List<FfiMultiVerseNote>
-    
-    /**
-     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
-     */
-    fun `multiVerseNotesForVerse`(`anchor`: kotlin.String): List<FfiMultiVerseNote>
-    
-    /**
-     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
-     */
-    fun `organizeUserUpload`(`uploadId`: kotlin.String, `update`: FfiUserUploadOrganizeUpdate, `nowMs`: kotlin.Long): FfiUserUpload?
-    
-    /**
-     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
-     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
-     */
-    fun `parseShareExtensionHandoff`(`handoffUrl`: kotlin.String?, `payloadJson`: kotlin.String): FfiShareExtensionHandoff
-    
-    /**
-     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
-     */
-    fun `pickHeroTheme`(`sessionSeed`: kotlin.Long): FfiHeroColorTheme
-    
-    /**
-     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
-     */
-    fun `pickNextPlaylistColor`(`existingColors`: List<kotlin.String>): kotlin.String
-    
-    /**
-     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
-     */
-    fun `pickRandomRecitations`(`count`: kotlin.UInt, `seed`: kotlin.Long): List<FfiRandomRecitationPick>
-    
-    /**
-     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
-     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
-     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
-     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
-     */
-    fun `planStudioShareCardForRewayah`(`rewayah`: RewayahId, `request`: FfiStudioShareCardRequest): FfiStudioShareCardPlan
-    
-    /**
-     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
-     */
-    fun `qiraatPersonLabel`(`name`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String
-    
-    /**
-     * Dynamically derives sorted students present in the loaded catalog for `teacher`
-     * (`BrowseReciters.tsx:106-125`).
-     */
-    fun `qiraatStudentsForTeacher`(`teacher`: kotlin.String): List<kotlin.String>
-    
-    /**
-     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
-     */
-    fun `qiraatTeachers`(): List<FfiQiraatTeacherInfo>
-    
-    /**
-     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
-     * fallback + featured tie-break + cancellation).
-     */
-    fun `rankReciters`(`query`: kotlin.String, `limit`: kotlin.UInt? = null, `cancel`: FfiCancellationToken? = null): List<FfiCatalogSearchHitReciter>
-    
-    /**
-     * Clears all typed recent search items.
-     */
-    fun `recentSearchItemsClear`(): kotlin.UInt
-    
-    /**
-     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
-     */
-    fun `recentSearchItemsList`(): List<FfiRecentSearchItem>
-    
-    /**
-     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
-     */
-    fun `recentSearchItemsPush`(`item`: FfiRecentSearchItem): List<FfiRecentSearchItem>
-    
-    /**
-     * Removes one typed recent search item by `(kind, target_id)`.
-     */
-    fun `recentSearchItemsRemove`(`kind`: FfiRecentSearchItemKind, `targetId`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
-     */
-    fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String?
-    
-    /**
-     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
-     */
-    fun `recordShareExtensionHandoff`(`id`: kotlin.String, `handoff`: FfiShareExtensionHandoff, `receivedAtMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
-     */
-    fun `remapMergedReciterJson`(`json`: kotlin.String): kotlin.String
-    
-    /**
-     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
-     */
-    fun `remapReciterId`(`oldId`: kotlin.String, `newId`: kotlin.String): FfiReciterRemapReport
-    
-    /**
-     * Removes one downloaded surah record from `UserDb` (metadata only).
-     */
-    fun `removeDownloadedSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort): kotlin.Boolean
-    
-    /**
-     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
-     */
-    fun `removeFlatBookmark`(`anchor`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    fun `removeHighlightByAnchor`(`anchor`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
-     */
-    fun `resolveAdhkarAudioDetailed`(`superId`: kotlin.String?, `dhikrId`: kotlin.String): FfiResolvedAdhkarAudio?
-    
-    /**
-     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
-     */
-    fun `resolveHomeCardOptions`(`input`: FfiHomeCardOptionsInput): FfiHomeCardOptionsPlan
-    
-    /**
-     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
-     */
-    fun `resolveReciterForSystemPlaylist`(`playlistId`: kotlin.String): FfiResolvedPlaylistReciter?
-    
-    /**
-     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
-     * to its canonical registry entry (used by Home "Explore by Rewayah").
-     */
-    fun `resolveRewayatInput`(`rawOrSlug`: kotlin.String): FfiCanonicalRewayahEntry?
-    
-    /**
-     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
-     */
-    fun `resolveRewayatTeacherStudent`(`rawName`: kotlin.String): FfiResolvedRewayatTeacherStudent?
-    
-    /**
-     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
-     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
-     */
-    fun `rootQueryString`(`root`: kotlin.String, `keyword`: kotlin.String? = null): kotlin.String
-    
-    /**
-     * Lists structured search history rows for `scope` newest-first.
-     */
-    fun `searchHistoryEntries`(`scope`: kotlin.String): List<FfiSearchHistoryEntry>
-    
-    /**
-     * Removes one query from `scope`'s search history (case-insensitive).
-     */
-    fun `searchHistoryRemove`(`scope`: kotlin.String, `query`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
-     * with cooperative cancellation.
-     */
-    fun `searchQuranOutcome`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): FfiQuranSearchOutcome
-    
-    /**
-     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
-     */
-    fun `searchQuranPrefix`(`prefix`: kotlin.String, `limit`: kotlin.UInt, `cancel`: FfiCancellationToken? = null): List<SearchHit>
-    
-    /**
-     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
-     */
-    fun `searchSurahs`(`query`: kotlin.String, `limit`: kotlin.UInt? = null, `cancel`: FfiCancellationToken? = null): List<FfiCatalogSearchHitSurah>
-    
-    /**
-     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
-     * text/root outcome) in one cooperatively cancellable Rust pass.
-     */
-    fun `searchUniversal`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): FfiUniversalSearchResult
-    
-    /**
-     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
-     */
-    fun `searchUniversalCatalog`(`query`: kotlin.String, `cancel`: FfiCancellationToken? = null): List<FfiUnifiedCatalogHit>
-    
-    /**
-     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
-     */
-    fun `setFavoriteRecitersBatch`(`reciterIds`: List<kotlin.String>, `nowMs`: kotlin.Long)
-    
-    /**
-     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
-     */
-    fun `shareExtensionPostImportAction`(`importedUploadIds`: List<kotlin.String>): FfiShareExtensionPostImportAction
-    
-    /**
-     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
-     */
-    fun `shouldRunUploadOrphanCheck`(`nowMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
-     */
-    fun `sortReciterRewayatForProfile`(`reciterId`: kotlin.String): List<FfiCatalogRewayahStream>
-    
-    /**
-     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */
-    fun `sortSurahIds`(`surahIds`: List<kotlin.UShort>, `mode`: FfiSurahSortMode): List<kotlin.UShort>
-    
-    /**
-     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
-     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
-     */
-    fun `studioFontFilenameForRewayah`(`rewayah`: RewayahId, `script`: MushafScript? = null): kotlin.String
-    
-    /**
-     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
-     */
-    fun `surahJuzSections`(`mode`: FfiSurahSortMode): List<FfiJuzHeaderSection>
-    
-    /**
-     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
-     */
-    fun `surahOfTheDay`(`time`: FfiLocalTimeContext): kotlin.UShort
-    
-    /**
-     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
-     * `query` was typed on an English QWERTY keyboard instead of Arabic.
-     */
-    fun `swappedQuranQuery`(`query`: kotlin.String, `catalogHitCount`: kotlin.UInt): kotlin.String?
-    
-    /**
-     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
-     */
-    fun `toggleLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?, `nowMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Updates a note's text content and `updated_at_ms`.
-     */
-    fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
-     */
-    fun `uploadRequiresLargeFileWarning`(`fileSizeBytes`: kotlin.ULong): kotlin.Boolean
-    
-    /**
-     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    fun `upsertAnnotatedHighlight`(`highlight`: FfiAnnotatedHighlight): FfiAnnotatedHighlight
-    
-    /**
-     * Records or updates a downloaded surah entry in `UserDb`.
-     */
-    fun `upsertDownloadedSurah`(`download`: FfiDownloadedSurah)
-    
-    /**
-     * Validates and trims a playlist name (non-empty, `<= 50` chars).
-     */
-    fun `validatePlaylistName`(`name`: kotlin.String): kotlin.String
-    
-    /**
-     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
-     */
-    fun `auditBundledEnArParity`(): List<FfiLocaleParityReport>
-    
-    /**
-     * Builds the canonical `bayaan://...` deep-link URL for `route`.
-     */
-    fun `buildDeepLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String
-    
-    /**
-     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
-     */
-    fun `buildUniversalLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String?
-    
-    /**
-     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
-     */
-    fun `bundledIbnKathirMeta`(): FfiBundledIbnKathirMeta
-    
-    /**
-     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
-     */
-    fun `carBuildSurahArtworkUrl`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort): kotlin.String?
-    
-    /**
-     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
-     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
-     * dark/default style (`M9-B2`).
-     */
-    fun `carBuildSurahArtworkUrlForStyle`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort, `isLight`: kotlin.Boolean): kotlin.String?
-    
-    /**
-     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
-     */
-    fun `carDownloadKey`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahId`: kotlin.UShort): kotlin.String
-    
-    /**
-     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
-     */
-    fun `carNextPlaybackRate`(`current`: kotlin.Double): kotlin.Double
-    
-    /**
-     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
-     */
-    fun `carResolveTabBar`(`siriEnabled`: kotlin.Boolean, `maxTabCount`: kotlin.UInt): FfiCarPlayTabBarPlan
-    
-    /**
-     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
-     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
-     */
-    fun `carValidateSnapshotCoverage`(`time`: FfiLocalTimeContext): FfiCarCoverageReport
-    
-    /**
-     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
-     */
-    fun `carVoiceSearch`(`query`: kotlin.String?, `artistHint`: kotlin.String?, `wantsPlaylist`: kotlin.Boolean, `shuffle`: kotlin.Boolean, `maxResults`: kotlin.UInt, `time`: FfiLocalTimeContext): List<FfiCarVoiceMatch>
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
-     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
-     */
-    fun `clearCacheDirectoryResilient`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): FfiClearCacheReport
-    
-    /**
-     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
-     * (Arabic UI opens directly on Tafaseer).
-     */
-    fun `defaultTranslationsTabIsTafseer`(`lang`: LanguageCode): kotlin.Boolean
-    
-    /**
-     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
-     */
-    fun `directionForContentLanguage`(`language`: kotlin.String): TextDirection
-    
-    /**
-     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
-     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
-     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
-     */
-    fun `downloadPlanOrphanSweepWithBundledAssets`(`docsDir`: kotlin.String, `cachesDir`: kotlin.String?, `bundledAssetsDir`: kotlin.String?): OrphanSweepPlan
-    
-    /**
      * Reconciles queued App Group / SharedPreferences Tasbeeh deltas into `UserDb` and returns
      * the full structured reconciliation report (`applied_increments`, `resets_applied`, `stale_entries_dropped`).
      */
     fun `drainPendingWidgetTasbeehDetailed`(`pendingJson`: kotlin.String, `time`: FfiLocalTimeContext): FfiTasbeehReconciliationReport
-    
-    /**
-     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
-     */
-    fun `formatDecimal`(`language`: LanguageCode, `value`: kotlin.Double, `decimals`: kotlin.UInt): kotlin.String
-    
-    /**
-     * Formats a playback duration in seconds using `language`'s localized digits.
-     */
-    fun `formatDurationLocalized`(`language`: LanguageCode, `seconds`: kotlin.ULong): kotlin.String
-    
-    /**
-     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
-     * (defaults to the active UI language when `None`).
-     */
-    fun `formatStorageBytes`(`bytes`: kotlin.ULong, `language`: LanguageCode?): FfiFormattedStorageBytes
-    
-    /**
-     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
-     */
-    fun `isCurrentLanguageRtl`(): kotlin.Boolean
-    
-    /**
-     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
-     */
-    fun `isLanguageRtl`(`language`: LanguageCode): kotlin.Boolean
-    
-    /**
-     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
-     */
-    fun `isTranslationDeletable`(`editionId`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Returns `true` when selecting `next_preference` requires a process restart to apply
-     * (`i18n/language.ts::languageChangeRequiresRestart`).
-     */
-    fun `languageChangeRequiresRestart`(`currentLanguage`: LanguageCode, `sessionIsRtl`: kotlin.Boolean, `nextPreference`: kotlin.String, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): kotlin.Boolean
-    
-    /**
-     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
-     */
-    fun `latinLetterSpacing`(`language`: LanguageCode, `value`: kotlin.Float): kotlin.Float
-    
-    /**
-     * Converts ASCII digits in `text` into the localized digit script for `language`.
-     */
-    fun `localizeDigits`(`language`: LanguageCode, `text`: kotlin.String): kotlin.String
-    
-    /**
-     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
-     * (RGB channel sum `< 120`).
-     */
-    fun `needsDarkChipSubtleBorder`(`backgroundArgb`: kotlin.UInt): kotlin.Boolean
-    
-    /**
-     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
-     */
-    fun `pairedReadingThemeId`(`id`: kotlin.String): kotlin.String?
-    
-    /**
-     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
-     * using cold-launch semantics (`is_initial = true`).
-     */
-    fun `parseDeepLink`(`rawUrl`: kotlin.String): FfiParsedDeepLink
-    
-    /**
-     * Parses a deep link or universal link with explicit cold/warm launch context
-     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
-     */
-    fun `parseDeepLinkWithContext`(`rawUrl`: kotlin.String, `isInitial`: kotlin.Boolean): FfiParsedDeepLink
     
     /**
      * Parses a widget command from either JSON or a `bayaan://widget/...` URI.
@@ -10162,249 +10401,10 @@ public interface BayaanEngineInterface {
     fun `parseWidgetCommand`(`raw`: kotlin.String): FfiWidgetCommand
     
     /**
-     * Lists top-level cache entries eligible for deletion while protecting all 6
-     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
-     */
-    fun `planClearCacheDirectoryWithExclusions`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): List<kotlin.String>
-    
-    /**
      * Plans deterministic draining of queued App Group / SharedPreferences widget commands,
      * filtering expired commands (`> max_age_ms`, default 60s) and deduplicating playback toggles.
      */
     fun `planWidgetCommandDrain`(`commandsJson`: kotlin.String, `nowMs`: kotlin.Long, `maxAgeMs`: kotlin.Long?): FfiWidgetCommandDrainPlan
-    
-    /**
-     * Returns the canonical English label for reading theme `id`.
-     */
-    fun `readingThemeEnglishLabel`(`id`: kotlin.String): kotlin.String?
-    
-    /**
-     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
-     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
-     * text when Mushaf SQLite is not mounted.
-     */
-    fun `readingThemePreviewContent`(`rewayah`: RewayahId): FfiReadingThemePreviewContent
-    
-    /**
-     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
-     * into an active [`LanguageCode`] and reading-aid defaults.
-     */
-    fun `resolveLanguagePreference`(`storedPreference`: kotlin.String?, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): FfiResolvedLanguagePreference
-    
-    /**
-     * Resolves the active Tafseer fallback after deleting `deleted_id`.
-     */
-    fun `resolveTafseerFallbackAfterDelete`(`activeId`: kotlin.String?, `deletedId`: kotlin.String, `remainingDownloadedIds`: List<kotlin.String>): kotlin.String?
-    
-    /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
-     */
-    fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String
-    
-    /**
-     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
-     */
-    fun `rewriteWarmNativeIntent`(`path`: kotlin.String, `isInitial`: kotlin.Boolean): kotlin.String
-    
-    /**
-     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
-     */
-    fun `settingsAboutMetadata`(): FfiAboutSettingsMetadata
-    
-    /**
-     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
-     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
-     */
-    fun `settingsAnalyticsLifecycleOnMount`(`initialState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep
-    
-    /**
-     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
-     */
-    fun `settingsAnalyticsLifecycleTransition`(`wasBackgrounded`: kotlin.Boolean, `nextState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep
-    
-    /**
-     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
-     */
-    fun `settingsCanOpenAppStoreForReview`(`platform`: FfiTargetPlatform, `appStoreId`: kotlin.String?): kotlin.Boolean
-    
-    /**
-     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
-     */
-    fun `settingsChangelogDisplaySections`(): List<FfiChangelogSectionDisplaySpec>
-    
-    /**
-     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
-     */
-    fun `settingsChangelogReleases`(): List<FfiChangelogRelease>
-    
-    /**
-     * Returns all 6 canonical Credits sections (26 total items).
-     */
-    fun `settingsCreditsSections`(): List<FfiCreditSectionSpec>
-    
-    /**
-     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
-     */
-    fun `settingsEvaluateAnalyticsPolicy`(`buildAnalyticsEnabled`: kotlin.Boolean, `hasHydrated`: kotlin.Boolean, `userAnalyticsEnabled`: kotlin.Boolean, `posthogAttached`: kotlin.Boolean): FfiAnalyticsPolicyStatus
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
-     */
-    fun `settingsEvaluateWhatsNewForCurrentUser`(`currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
-     */
-    fun `settingsEvaluateWhatsNewLaunch`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision
-    
-    /**
-     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
-     * `github`, `terms`, `privacy`).
-     */
-    fun `settingsExternalLinks`(): List<FfiExternalLinkSpec>
-    
-    /**
-     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
-     */
-    fun `settingsIsSplitViewActive`(`isTablet`: kotlin.Boolean, `widthPt`: kotlin.UInt): kotlin.Boolean
-    
-    /**
-     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
-     */
-    fun `settingsLatestChangelogRelease`(): FfiChangelogRelease
-    
-    /**
-     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
-     */
-    fun `settingsMissedChangelogReleases`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): List<FfiChangelogRelease>
-    
-    /**
-     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
-     */
-    fun `settingsPlanSplitNav`(`target`: kotlin.String, `current`: kotlin.String): FfiSettingsSplitNavAction
-    
-    /**
-     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
-     */
-    fun `settingsResolveExternalLinkUrls`(`kind`: FfiExternalLinkKind, `platform`: FfiTargetPlatform): FfiResolvedExternalLinkUrls
-    
-    /**
-     * Resolves which Settings sidebar row should highlight for `current`.
-     */
-    fun `settingsSelectedRoute`(`current`: kotlin.String): kotlin.String
-    
-    /**
-     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
-     */
-    fun `settingsSentryReleaseTag`(`appId`: kotlin.String, `semanticVersion`: kotlin.String, `buildNumber`: kotlin.String): kotlin.String
-    
-    /**
-     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
-     */
-    fun `settingsTelemetryConfig`(): FfiTelemetryConfig
-    
-    /**
-     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
-     */
-    fun `settingsWhatsNewAllPages`(): List<FfiWhatsNewPageSpec>
-    
-    /**
-     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
-     */
-    fun `settingsWhatsNewFilterPages`(`lastSeenVersion`: kotlin.String?): List<FfiWhatsNewPageSpec>
-    
-    /**
-     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
-     */
-    fun `shellClassifySheetId`(`wireId`: kotlin.String): FfiSheetClassification
-    
-    /**
-     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
-     */
-    fun `shellHifzTabEnabled`(): kotlin.Boolean
-    
-    /**
-     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
-     */
-    fun `shellIsForbiddenRoute`(`path`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
-     */
-    fun `shellPrimaryTabs`(): List<FfiPrimaryTabSpec>
-    
-    /**
-     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
-     */
-    fun `shellRegisteredSheets`(): List<FfiRegisteredSheetSpec>
-    
-    /**
-     * Returns the languages shipped on iOS (`[En, Ar]`).
-     */
-    fun `shippedIosLanguages`(): List<LanguageCode>
-    
-    /**
-     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
-     */
-    fun `storageCategories`(): List<FfiStorageCategorySpec>
-    
-    /**
-     * Returns the 4 player cache storage keys cleared alongside cache deletion.
-     */
-    fun `storageClearPlayerCacheKeys`(): List<kotlin.String>
-    
-    /**
-     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
-     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
-     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
-     */
-    fun `storageUsageSummaryForDevice`(`paths`: FfiStoragePaths, `deviceTotalBytes`: kotlin.ULong, `deviceFreeBytes`: kotlin.ULong): FfiStorageUsageSummary
-    
-    /**
-     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
-     */
-    fun `switchReadingThemeMode`(`currentId`: kotlin.String, `targetMode`: ReadingThemeMode): ReadingThemeDef
-    
-    /**
-     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
-     */
-    fun `tafseerStaticLanguages`(): List<kotlin.String>
-    
-    /**
-     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
-     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
-     */
-    fun `translateLocalized`(`key`: kotlin.String, `localizeDigits`: kotlin.Boolean): kotlin.String
-    
-    /**
-     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
-     */
-    fun `translateWithLocalized`(`key`: kotlin.String, `params`: List<FfiTranslationParam>, `localizeDigits`: kotlin.Boolean): kotlin.String
-    
-    /**
-     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
-     * remaining codes sorted alphabetically by their localized display name in the active UI
-     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
-     */
-    fun `translationLanguageCodesForPicker`(`codes`: List<kotlin.String>?): List<kotlin.String>
-    
-    /**
-     * Returns language codes sorted for the Translations language picker in an explicit
-     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
-     */
-    fun `translationLanguageCodesForPickerInLanguage`(`codes`: List<kotlin.String>?, `language`: LanguageCode): List<kotlin.String>
-    
-    /**
-     * Resolves the localized display name (`home:languages.{code}`) for a translation language
-     * code in `language` (defaults to active UI language when `None`), falling back to a
-     * capitalized code (`TranslationsContent.tsx:170-175`).
-     */
-    fun `translationLanguageDisplayName`(`code`: kotlin.String, `language`: LanguageCode?): kotlin.String
-    
-    /**
-     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
-     */
-    fun `widgetAdhkarSessionReduce`(`current`: FfiWidgetAdhkarSessionState?, `action`: FfiWidgetAdhkarSessionAction, `period`: FfiWidgetAdhkarPeriodKind, `sessionDay`: kotlin.String, `itemTargets`: List<kotlin.UInt>, `nowMs`: kotlin.Long): FfiWidgetAdhkarSessionStep
     
     /**
      * Appends one Tasbeeh tap or reset to `existing_json`, returning updated canonical JSON.
@@ -10877,6 +10877,1046 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`query`),
         FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
+     */override fun `adhkarAllIllustrations`(): List<FfiAdhkarIllustrationSet> {
+            return FfiConverterSequenceTypeFfiAdhkarIllustrationSet.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
+     */
+    @Throws(BayaanException::class)override fun `adhkarBentoInterleaved`(`section`: FfiSuperCategorySection): List<FfiAdhkarSuperCategory> {
+            return FfiConverterSequenceTypeFfiAdhkarSuperCategory.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(
+        it,
+        
+        FfiConverterTypeFfiSuperCategorySection.lower(`section`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
+     */
+    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForSaved`(): FfiAdhkarPlayAllQueue {
+            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
+     */
+    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForSuperCategory`(`superId`: kotlin.String): FfiAdhkarPlayAllQueue {
+            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
+        it,
+        
+        FfiConverterString.lower(`superId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
+     */
+    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForTimeWindow`(`time`: FfiLocalTimeContext): FfiAdhkarPlayAllQueue {
+            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the combined screen reader label for an Adhkar list card
+     * (`utils/adhkarText.ts::adhkarCardLabel`).
+     */override fun `adhkarCardLabel`(`arabic`: kotlin.String, `translation`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(
+        it,
+        
+        FfiConverterString.lower(`arabic`),
+        FfiConverterOptionalString.lower(`translation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
+     */override fun `adhkarCopyText`(`arabic`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(
+        it,
+        
+        FfiConverterString.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
+     * (`services/adhkar/dhikrCountKey.ts`).
+     */
+    @Throws(BayaanException::class)override fun `adhkarCountKey`(`dhikrId`: kotlin.String, `superCategoryId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(
+        it,
+        
+        FfiConverterString.lower(`dhikrId`),
+        FfiConverterOptionalString.lower(`superCategoryId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns dark & light bundled illustration keys/paths for `super_id`.
+     */override fun `adhkarIllustrationForSuperCategory`(`superId`: kotlin.String): FfiAdhkarIllustrationSet? {
+            return FfiConverterOptionalTypeFfiAdhkarIllustrationSet.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(
+        it,
+        
+        FfiConverterString.lower(`superId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
+     * boundary for morning/evening lists, or 24 hours for all other lists).
+     */override fun `adhkarIsSessionExpired`(`listId`: kotlin.String, `lastActiveAtMs`: kotlin.Long, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(
+        it,
+        
+        FfiConverterString.lower(`listId`),
+        FfiConverterLong.lower(`lastActiveAtMs`),
+        FfiConverterInt.lower(`tzOffsetSeconds`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
+     */
+    @Throws(BayaanException::class)override fun `adhkarIsVerifiedV9`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
+     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
+     */
+    @Throws(BayaanException::class)override fun `adhkarJoinQuranSpanText`(`span`: FfiAdhkarQuranSpan): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(
+        it,
+        
+        FfiConverterTypeFfiAdhkarQuranSpan.lower(`span`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
+     */
+    @Throws(BayaanException::class)override fun `adhkarNextWindowBoundaryMs`(`time`: FfiLocalTimeContext): kotlin.Long {
+            return FfiConverterLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
+     */override fun `adhkarParseArabicSegments`(`arabic`: kotlin.String, `quranRanges`: List<FfiAdhkarTextRange>): List<FfiAdhkarArabicSegment> {
+            return FfiConverterSequenceTypeFfiAdhkarArabicSegment.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(
+        it,
+        
+        FfiConverterString.lower(`arabic`),
+        FfiConverterSequenceTypeFfiAdhkarTextRange.lower(`quranRanges`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the featured period specification for `period` (`Morning` / `Evening`).
+     */override fun `adhkarPeriodSpec`(`period`: AdhkarTimeWindow): FfiAdhkarPeriodSpec {
+            return FfiConverterTypeFfiAdhkarPeriodSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(
+        it,
+        
+        FfiConverterTypeAdhkarTimeWindow.lower(`period`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
+     */override fun `adhkarPlayAllButtonState`(`session`: FfiAdhkarPlaybackSession?, `listId`: kotlin.String): FfiPlayAllButtonState {
+            return FfiConverterTypeFfiPlayAllButtonState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(
+        it,
+        
+        FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lower(`session`),
+        FfiConverterString.lower(`listId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
+     */override fun `adhkarPreviewText`(`arabic`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(
+        it,
+        
+        FfiConverterString.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
+     */
+    @Throws(BayaanException::class)override fun `adhkarQuranPassagesForDhikr`(`dhikrId`: kotlin.String): FfiAdhkarQuranPassages? {
+            return FfiConverterOptionalTypeFfiAdhkarQuranPassages.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(
+        it,
+        
+        FfiConverterString.lower(`dhikrId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
+     */override fun `adhkarReduceSession`(`state`: FfiAdhkarPlaybackSession?, `event`: FfiAdhkarSessionEvent, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession? {
+            return FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(
+        it,
+        
+        FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lower(`state`),
+        FfiConverterTypeFfiAdhkarSessionEvent.lower(`event`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
+     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
+     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
+     */
+    @Throws(BayaanException::class)override fun `adhkarResolvedQuranPassages`(`dhikrId`: kotlin.String): FfiResolvedAdhkarQuranPassages? {
+            return FfiConverterOptionalTypeFfiResolvedAdhkarQuranPassages.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(
+        it,
+        
+        FfiConverterString.lower(`dhikrId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
+     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
+     */
+    @Throws(BayaanException::class)override fun `adhkarRestoreSession`(`session`: FfiAdhkarPlaybackSession, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession? {
+            return FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(
+        it,
+        
+        FfiConverterTypeFfiAdhkarPlaybackSession.lower(`session`),
+        FfiConverterInt.lower(`tzOffsetSeconds`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
+     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
+     */override fun `adhkarSegmentTranslation`(`translation`: kotlin.String): List<FfiAdhkarTranslationSegment> {
+            return FfiConverterSequenceTypeFfiAdhkarTranslationSegment.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(
+        it,
+        
+        FfiConverterString.lower(`translation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
+     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
+     */override fun `adhkarShortenCategoryTitle`(`title`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(
+        it,
+        
+        FfiConverterString.lower(`title`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns cleaned English translation text for copy and share
+     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
+     */override fun `adhkarTranslationCopyText`(`translation`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(
+        it,
+        
+        FfiConverterString.lower(`translation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
+     */
+    @Throws(BayaanException::class)override fun `adhkarWidgetPeriod`(`time`: FfiLocalTimeContext): AdhkarTimeWindow {
+            return FfiConverterTypeAdhkarTimeWindow.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
+     */
+    @Throws(BayaanException::class)override fun `auditAdhkarBundledAudio`(): FfiAdhkarAudioAudit {
+            return FfiConverterTypeFfiAdhkarAudioAudit.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
+     */
+    @Throws(BayaanException::class)override fun `getAdhkarByIds`(`ids`: List<kotlin.String>): List<FfiDhikrEntry> {
+            return FfiConverterSequenceTypeFfiDhikrEntry.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
+     */
+    @Throws(BayaanException::class)override fun `loadAdhkarJsonVerifiedV9`(`json`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(
+        it,
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
+     */
+    @Throws(BayaanException::class)override fun `resolveAdhkarAudioDetailed`(`superId`: kotlin.String?, `dhikrId`: kotlin.String): FfiResolvedAdhkarAudio? {
+            return FfiConverterOptionalTypeFfiResolvedAdhkarAudio.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(
+        it,
+        
+        FfiConverterOptionalString.lower(`superId`),
+        FfiConverterString.lower(`dhikrId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
+     */override fun `widgetAdhkarSessionReduce`(`current`: FfiWidgetAdhkarSessionState?, `action`: FfiWidgetAdhkarSessionAction, `period`: FfiWidgetAdhkarPeriodKind, `sessionDay`: kotlin.String, `itemTargets`: List<kotlin.UInt>, `nowMs`: kotlin.Long): FfiWidgetAdhkarSessionStep {
+            return FfiConverterTypeFfiWidgetAdhkarSessionStep.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(
+        it,
+        
+        FfiConverterOptionalTypeFfiWidgetAdhkarSessionState.lower(`current`),
+        FfiConverterTypeFfiWidgetAdhkarSessionAction.lower(`action`),
+        FfiConverterTypeFfiWidgetAdhkarPeriodKind.lower(`period`),
+        FfiConverterString.lower(`sessionDay`),
+        FfiConverterSequenceUInt.lower(`itemTargets`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
+     */
+    @Throws(BayaanException::class)override fun `addFlatBookmark`(`bookmark`: FfiFlatBookmark): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(
+        it,
+        
+        FfiConverterTypeFfiFlatBookmark.lower(`bookmark`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
+     */
+    @Throws(BayaanException::class)override fun `addMultiVerseNote`(`note`: FfiMultiVerseNote)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(
+        it,
+        
+        FfiConverterTypeFfiMultiVerseNote.lower(`note`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Atomically adds a track to a playlist with duplicate prevention on
+     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
+     */
+    @Throws(BayaanException::class)override fun `addPlaylistTrackDedup`(`track`: FfiPlaylistTrack, `nowMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(
+        it,
+        
+        FfiConverterTypeFfiPlaylistTrack.lower(`track`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
+     */
+    @Throws(BayaanException::class)override fun `annotatedHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiAnnotatedHighlight> {
+            return FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
+     */
+    @Throws(BayaanException::class)override fun `annotationsForSurah`(`surah`: kotlin.UShort): FfiSurahAnnotationsBundle {
+            return FfiConverterTypeFfiSurahAnnotationsBundle.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
+     */
+    @Throws(BayaanException::class)override fun `applyAnnotationChanges`(`changes`: FfiAnnotationBatchChanges, `nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(
+        it,
+        
+        FfiConverterTypeFfiAnnotationBatchChanges.lower(`changes`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Removes all Loved surahs (`lovedScreen.unloveAll`).
+     */
+    @Throws(BayaanException::class)override fun `clearFavoriteSurahs`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
+     */
+    @Throws(BayaanException::class)override fun `collectionCounts`(): FfiCollectionCounts {
+            return FfiConverterTypeFfiCollectionCounts.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all flat bookmarks inside `surah` (`1..=114`).
+     */
+    @Throws(BayaanException::class)override fun `flatBookmarksForSurah`(`surah`: kotlin.UShort): List<FfiFlatBookmark> {
+            return FfiConverterSequenceTypeFfiFlatBookmark.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Fetches one multi-verse note by `id`.
+     */
+    @Throws(BayaanException::class)override fun `getMultiVerseNote`(`id`: kotlin.String): FfiMultiVerseNote? {
+            return FfiConverterOptionalTypeFfiMultiVerseNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
+     */
+    @Throws(BayaanException::class)override fun `isFlatBookmarked`(`anchor`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(
+        it,
+        
+        FfiConverterString.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
+     */
+    @Throws(BayaanException::class)override fun `isLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(
+        it,
+        
+        FfiConverterUShort.lower(`surahNumber`),
+        FfiConverterOptionalString.lower(`reciterId`),
+        FfiConverterOptionalString.lower(`rewayatId`),
+        FfiConverterOptionalString.lower(`userRecitationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all 5-color annotated highlights.
+     */
+    @Throws(BayaanException::class)override fun `listAnnotatedHighlights`(): List<FfiAnnotatedHighlight> {
+            return FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
+     */
+    @Throws(BayaanException::class)override fun `listFlatBookmarks`(): List<FfiFlatBookmark> {
+            return FfiConverterSequenceTypeFfiFlatBookmark.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
+     */
+    @Throws(BayaanException::class)override fun `listMultiVerseNotes`(): List<FfiMultiVerseNote> {
+            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
+     */
+    @Throws(BayaanException::class)override fun `multiVerseNotesCountForVerse`(`anchor`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(
+        it,
+        
+        FfiConverterString.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all multi-verse notes inside `surah` (`1..=114`).
+     */
+    @Throws(BayaanException::class)override fun `multiVerseNotesForSurah`(`surah`: kotlin.UShort): List<FfiMultiVerseNote> {
+            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
+     */
+    @Throws(BayaanException::class)override fun `multiVerseNotesForVerse`(`anchor`: kotlin.String): List<FfiMultiVerseNote> {
+            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(
+        it,
+        
+        FfiConverterString.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
+     */override fun `pickNextPlaylistColor`(`existingColors`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(
+        it,
+        
+        FfiConverterSequenceString.lower(`existingColors`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
+     */
+    @Throws(BayaanException::class)override fun `remapReciterId`(`oldId`: kotlin.String, `newId`: kotlin.String): FfiReciterRemapReport {
+            return FfiConverterTypeFfiReciterRemapReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(
+        it,
+        
+        FfiConverterString.lower(`oldId`),
+        FfiConverterString.lower(`newId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
+     */
+    @Throws(BayaanException::class)override fun `removeFlatBookmark`(`anchor`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(
+        it,
+        
+        FfiConverterString.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    @Throws(BayaanException::class)override fun `removeHighlightByAnchor`(`anchor`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(
+        it,
+        
+        FfiConverterString.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
+     */
+    @Throws(BayaanException::class)override fun `setFavoriteRecitersBatch`(`reciterIds`: List<kotlin.String>, `nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(
+        it,
+        
+        FfiConverterSequenceString.lower(`reciterIds`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
+     */
+    @Throws(BayaanException::class)override fun `toggleLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?, `nowMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(
+        it,
+        
+        FfiConverterUShort.lower(`surahNumber`),
+        FfiConverterOptionalString.lower(`reciterId`),
+        FfiConverterOptionalString.lower(`rewayatId`),
+        FfiConverterOptionalString.lower(`userRecitationId`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Updates a note's text content and `updated_at_ms`.
+     */
+    @Throws(BayaanException::class)override fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`content`),
+        FfiConverterLong.lower(`updatedAtMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
+     */
+    @Throws(BayaanException::class)override fun `upsertAnnotatedHighlight`(`highlight`: FfiAnnotatedHighlight): FfiAnnotatedHighlight {
+            return FfiConverterTypeFfiAnnotatedHighlight.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(
+        it,
+        
+        FfiConverterTypeFfiAnnotatedHighlight.lower(`highlight`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Validates and trims a playlist name (non-empty, `<= 50` chars).
+     */
+    @Throws(BayaanException::class)override fun `validatePlaylistName`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
 }
     }
     )
@@ -11418,6 +12458,726 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Derives deduplicated rewayah filter chips present in the loaded catalog
+     * (`FilterModal.tsx:69-100`).
+     */
+    @Throws(BayaanException::class)override fun `availableRewayatChips`(): List<FfiAvailableRewayatChip> {
+            return FfiConverterSequenceTypeFfiAvailableRewayatChip.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
+     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
+     */
+    @Throws(BayaanException::class)override fun `browseReciters`(`filter`: FfiBrowseRecitersFilter, `arabic`: kotlin.Boolean, `cancel`: FfiCancellationToken?): List<FfiCatalogReciter> {
+            return FfiConverterSequenceTypeFfiCatalogReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(
+        it,
+        
+        FfiConverterTypeFfiBrowseRecitersFilter.lower(`filter`),
+        FfiConverterBoolean.lower(`arabic`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
+     */override fun `canonicalRewayatRegistry`(): List<FfiCanonicalRewayahEntry> {
+            return FfiConverterSequenceTypeFfiCanonicalRewayahEntry.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
+     */override fun `getSystemPlaylist`(`playlistId`: kotlin.String): FfiSystemPlaylistLocalizedMeta? {
+            return FfiConverterOptionalTypeFfiSystemPlaylistLocalizedMeta.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(
+        it,
+        
+        FfiConverterString.lower(`playlistId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
+     */
+    @Throws(BayaanException::class)override fun `listRecitersSortedByName`(`arabic`: kotlin.Boolean): List<FfiCatalogReciter> {
+            return FfiConverterSequenceTypeFfiCatalogReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(
+        it,
+        
+        FfiConverterBoolean.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
+     */override fun `listSystemPlaylistsLocalized`(): List<FfiSystemPlaylistLocalizedMeta> {
+            return FfiConverterSequenceTypeFfiSystemPlaylistLocalizedMeta.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
+     */override fun `qiraatPersonLabel`(`name`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterBoolean.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Dynamically derives sorted students present in the loaded catalog for `teacher`
+     * (`BrowseReciters.tsx:106-125`).
+     */
+    @Throws(BayaanException::class)override fun `qiraatStudentsForTeacher`(`teacher`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(
+        it,
+        
+        FfiConverterString.lower(`teacher`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
+     */override fun `qiraatTeachers`(): List<FfiQiraatTeacherInfo> {
+            return FfiConverterSequenceTypeFfiQiraatTeacherInfo.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     */
+    @Throws(BayaanException::class)override fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterBoolean.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
+     */override fun `remapMergedReciterJson`(`json`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(
+        it,
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
+     */
+    @Throws(BayaanException::class)override fun `resolveReciterForSystemPlaylist`(`playlistId`: kotlin.String): FfiResolvedPlaylistReciter? {
+            return FfiConverterOptionalTypeFfiResolvedPlaylistReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(
+        it,
+        
+        FfiConverterString.lower(`playlistId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
+     * to its canonical registry entry (used by Home "Explore by Rewayah").
+     */override fun `resolveRewayatInput`(`rawOrSlug`: kotlin.String): FfiCanonicalRewayahEntry? {
+            return FfiConverterOptionalTypeFfiCanonicalRewayahEntry.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(
+        it,
+        
+        FfiConverterString.lower(`rawOrSlug`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
+     */override fun `resolveRewayatTeacherStudent`(`rawName`: kotlin.String): FfiResolvedRewayatTeacherStudent? {
+            return FfiConverterOptionalTypeFfiResolvedRewayatTeacherStudent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(
+        it,
+        
+        FfiConverterString.lower(`rawName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
+     */
+    @Throws(BayaanException::class)override fun `sortReciterRewayatForProfile`(`reciterId`: kotlin.String): List<FfiCatalogRewayahStream> {
+            return FfiConverterSequenceTypeFfiCatalogRewayahStream.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
+     */override fun `carBuildSurahArtworkUrl`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(
+        it,
+        
+        FfiConverterOptionalString.lower(`baseOverride`),
+        FfiConverterUShort.lower(`surahId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
+     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
+     * dark/default style (`M9-B2`).
+     */override fun `carBuildSurahArtworkUrlForStyle`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort, `isLight`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(
+        it,
+        
+        FfiConverterOptionalString.lower(`baseOverride`),
+        FfiConverterUShort.lower(`surahId`),
+        FfiConverterBoolean.lower(`isLight`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+     */override fun `carNextPlaybackRate`(`current`: kotlin.Double): kotlin.Double {
+            return FfiConverterDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(
+        it,
+        
+        FfiConverterDouble.lower(`current`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
+     */override fun `carResolveTabBar`(`siriEnabled`: kotlin.Boolean, `maxTabCount`: kotlin.UInt): FfiCarPlayTabBarPlan {
+            return FfiConverterTypeFfiCarPlayTabBarPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(
+        it,
+        
+        FfiConverterBoolean.lower(`siriEnabled`),
+        FfiConverterUInt.lower(`maxTabCount`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
+     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
+     */
+    @Throws(BayaanException::class)override fun `carValidateSnapshotCoverage`(`time`: FfiLocalTimeContext): FfiCarCoverageReport {
+            return FfiConverterTypeFfiCarCoverageReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
+     */
+    @Throws(BayaanException::class)override fun `carVoiceSearch`(`query`: kotlin.String?, `artistHint`: kotlin.String?, `wantsPlaylist`: kotlin.Boolean, `shuffle`: kotlin.Boolean, `maxResults`: kotlin.UInt, `time`: FfiLocalTimeContext): List<FfiCarVoiceMatch> {
+            return FfiConverterSequenceTypeFfiCarVoiceMatch.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(
+        it,
+        
+        FfiConverterOptionalString.lower(`query`),
+        FfiConverterOptionalString.lower(`artistHint`),
+        FfiConverterBoolean.lower(`wantsPlaylist`),
+        FfiConverterBoolean.lower(`shuffle`),
+        FfiConverterUInt.lower(`maxResults`),
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
+     */
+    @Throws(BayaanException::class)override fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
+            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(
+        it,
+        
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
+     */
+    @Throws(BayaanException::class)override fun `buildDownloadsShuffleQueue`(`reciterId`: kotlin.String?, `documentsDir`: kotlin.String, `seed`: kotlin.ULong): List<FfiDownloadQueueItem> {
+            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(
+        it,
+        
+        FfiConverterOptionalString.lower(`reciterId`),
+        FfiConverterString.lower(`documentsDir`),
+        FfiConverterULong.lower(`seed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
+     */
+    @Throws(BayaanException::class)override fun `buildReciterDownloadsPlayAllQueue`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
+            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
+     */
+    @Throws(BayaanException::class)override fun `buildReciterDownloadsQueueFromTrack`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
+            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterUShort.lower(`surahNumber`),
+        FfiConverterString.lower(`rewayatId`),
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
+     */override fun `carDownloadKey`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahId`: kotlin.UShort): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterString.lower(`rewayatId`),
+        FfiConverterUShort.lower(`surahId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
+     */
+    @Throws(BayaanException::class)override fun `clearCacheDirectorySafe`(`cachesDir`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(
+        it,
+        
+        FfiConverterString.lower(`cachesDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
+     */override fun `computeCacheStorageBytes`(`cachesDir`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(
+        it,
+        
+        FfiConverterString.lower(`cachesDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
+     */
+    @Throws(BayaanException::class)override fun `computeDownloadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(
+        it,
+        
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
+     */override fun `computeStorageBarSegments`(`breakdown`: FfiStorageUsageBreakdownInput): FfiStorageBarSegments {
+            return FfiConverterTypeFfiStorageBarSegments.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(
+        it,
+        
+        FfiConverterTypeFfiStorageUsageBreakdownInput.lower(`breakdown`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
+     */
+    @Throws(BayaanException::class)override fun `deleteAllDownloadsAndFiles`(`documentsDir`: kotlin.String): FfiDownloadDeleteReport {
+            return FfiConverterTypeFfiDownloadDeleteReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(
+        it,
+        
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes one downloaded surah's files on disk and removes its DB row.
+     */
+    @Throws(BayaanException::class)override fun `deleteDownloadedSurahAndFiles`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort, `documentsDir`: kotlin.String): FfiDownloadDeleteReport {
+            return FfiConverterTypeFfiDownloadDeleteReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterString.lower(`rewayatId`),
+        FfiConverterUShort.lower(`surahNumber`),
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes all downloaded surah files and DB rows for `reciter_id`.
+     */
+    @Throws(BayaanException::class)override fun `deleteReciterDownloadsAndFiles`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): FfiDownloadDeleteReport {
+            return FfiConverterTypeFfiDownloadDeleteReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
+     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
+     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
+     */
+    @Throws(BayaanException::class)override fun `downloadPlanOrphanSweepWithBundledAssets`(`docsDir`: kotlin.String, `cachesDir`: kotlin.String?, `bundledAssetsDir`: kotlin.String?): OrphanSweepPlan {
+            return FfiConverterTypeOrphanSweepPlan.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
+        it,
+        
+        FfiConverterString.lower(`docsDir`),
+        FfiConverterOptionalString.lower(`cachesDir`),
+        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns a reciter's downloaded surahs sorted ascending by surah number.
+     */
+    @Throws(BayaanException::class)override fun `downloadsForReciterSorted`(`reciterId`: kotlin.String): List<FfiDownloadedSurah> {
+            return FfiConverterSequenceTypeFfiDownloadedSurah.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     */
+    @Throws(BayaanException::class)override fun `groupDownloadsForView`(): List<FfiDownloadsListRow> {
+            return FfiConverterSequenceTypeFfiDownloadsListRow.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all downloaded surah records from `UserDb`.
+     */
+    @Throws(BayaanException::class)override fun `listDownloadedSurahs`(): List<FfiDownloadedSurah> {
+            return FfiConverterSequenceTypeFfiDownloadedSurah.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes one downloaded surah record from `UserDb` (metadata only).
+     */
+    @Throws(BayaanException::class)override fun `removeDownloadedSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterString.lower(`rewayatId`),
+        FfiConverterUShort.lower(`surahNumber`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Records or updates a downloaded surah entry in `UserDb`.
+     */
+    @Throws(BayaanException::class)override fun `upsertDownloadedSurah`(`download`: FfiDownloadedSurah)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(
+        it,
+        
+        FfiConverterTypeFfiDownloadedSurah.lower(`download`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Cancels a download, deletes its staged `.part` file, and releases its destination lock.
      */
     @Throws(BayaanException::class)override fun `downloadCancel`(`taskId`: kotlin.String): DownloadStatus {
@@ -11799,6 +13559,149 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterUShort.lower(`pageNumber`),
         FfiConverterString.lower(`fontsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
+     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
+     * Recent Activity, and Pinned items.
+     */
+    @Throws(BayaanException::class)override fun `buildRichHomeFeed`(`time`: FfiLocalTimeContext, `options`: FfiHomeFeedOptions): FfiHomeRichFeed {
+            return FfiConverterTypeFfiHomeRichFeed.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),
+        FfiConverterTypeFfiHomeFeedOptions.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
+     */override fun `computeIpadShelfLayout`(`paneWidth`: kotlin.Double): FfiIpadShelfLayout {
+            return FfiConverterTypeFfiIpadShelfLayout.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(
+        it,
+        
+        FfiConverterDouble.lower(`paneWidth`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats remaining listening time label for `RecentReciterCard`.
+     */override fun `formatRemainingTime`(`remainingSeconds`: kotlin.Double, `effectiveDurationSeconds`: kotlin.Double): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(
+        it,
+        
+        FfiConverterDouble.lower(`remainingSeconds`),
+        FfiConverterDouble.lower(`effectiveDurationSeconds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
+     */override fun `meshPaletteForKey`(`key`: kotlin.String): FfiSurahMeshPalette {
+            return FfiConverterTypeFfiSurahMeshPalette.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
+     */override fun `meshPaletteForSurah`(`surahId`: kotlin.UShort): FfiSurahMeshPalette {
+            return FfiConverterTypeFfiSurahMeshPalette.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(
+        it,
+        
+        FfiConverterUShort.lower(`surahId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
+     */override fun `pickHeroTheme`(`sessionSeed`: kotlin.Long): FfiHeroColorTheme {
+            return FfiConverterTypeFfiHeroColorTheme.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(
+        it,
+        
+        FfiConverterLong.lower(`sessionSeed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
+     */
+    @Throws(BayaanException::class)override fun `pickRandomRecitations`(`count`: kotlin.UInt, `seed`: kotlin.Long): List<FfiRandomRecitationPick> {
+            return FfiConverterSequenceTypeFfiRandomRecitationPick.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(
+        it,
+        
+        FfiConverterUInt.lower(`count`),
+        FfiConverterLong.lower(`seed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
+     */override fun `resolveHomeCardOptions`(`input`: FfiHomeCardOptionsInput): FfiHomeCardOptionsPlan {
+            return FfiConverterTypeFfiHomeCardOptionsPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(
+        it,
+        
+        FfiConverterTypeFfiHomeCardOptionsInput.lower(`input`),_status)
 }
     }
     )
@@ -13203,6 +15106,23 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
+     */
+    @Throws(BayaanException::class)override fun `auditBundledEnArParity`(): List<FfiLocaleParityReport> {
+            return FfiConverterSequenceTypeFfiLocaleParityReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */override fun `currentLanguage`(): LanguageCode {
             return FfiConverterTypeLanguageCode.lift(
@@ -13211,6 +15131,43 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_current_language(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
+     */override fun `formatDecimal`(`language`: LanguageCode, `value`: kotlin.Double, `decimals`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`language`),
+        FfiConverterDouble.lower(`value`),
+        FfiConverterUInt.lower(`decimals`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats a playback duration in seconds using `language`'s localized digits.
+     */override fun `formatDurationLocalized`(`language`: LanguageCode, `seconds`: kotlin.ULong): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`language`),
+        FfiConverterULong.lower(`seconds`),_status)
 }
     }
     )
@@ -13236,6 +15193,61 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
+     */override fun `isCurrentLanguageRtl`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
+     */override fun `isLanguageRtl`(`language`: LanguageCode): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when selecting `next_preference` requires a process restart to apply
+     * (`i18n/language.ts::languageChangeRequiresRestart`).
+     */override fun `languageChangeRequiresRestart`(`currentLanguage`: LanguageCode, `sessionIsRtl`: kotlin.Boolean, `nextPreference`: kotlin.String, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`currentLanguage`),
+        FfiConverterBoolean.lower(`sessionIsRtl`),
+        FfiConverterString.lower(`nextPreference`),
+        FfiConverterSequenceString.lower(`deviceLocaleTags`),
+        FfiConverterBoolean.lower(`shippedOnly`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns complete static configuration metadata for all 20 shipped languages.
      */override fun `languageConfigs`(): List<FfiLanguageConfig> {
             return FfiConverterSequenceTypeFfiLanguageConfig.lift(
@@ -13244,6 +15256,62 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_language_configs(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
+     */override fun `latinLetterSpacing`(`language`: LanguageCode, `value`: kotlin.Float): kotlin.Float {
+            return FfiConverterFloat.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`language`),
+        FfiConverterFloat.lower(`value`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Converts ASCII digits in `text` into the localized digit script for `language`.
+     */override fun `localizeDigits`(`language`: LanguageCode, `text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`language`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
+     * into an active [`LanguageCode`] and reading-aid defaults.
+     */override fun `resolveLanguagePreference`(`storedPreference`: kotlin.String?, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): FfiResolvedLanguagePreference {
+            return FfiConverterTypeFfiResolvedLanguagePreference.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(
+        it,
+        
+        FfiConverterOptionalString.lower(`storedPreference`),
+        FfiConverterSequenceString.lower(`deviceLocaleTags`),
+        FfiConverterBoolean.lower(`shippedOnly`),_status)
 }
     }
     )
@@ -13264,6 +15332,22 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 }
     }
     
+    
+
+    
+    /**
+     * Returns the languages shipped on iOS (`[En, Ar]`).
+     */override fun `shippedIosLanguages`(): List<LanguageCode> {
+            return FfiConverterSequenceTypeLanguageCode.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -13301,6 +15385,25 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
+     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
+     */override fun `translateLocalized`(`key`: kotlin.String, `localizeDigits`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterBoolean.lower(`localizeDigits`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Translates a pluralized key using exact CLDR rules for the active language.
      */override fun `translatePlural`(`key`: kotlin.String, `count`: kotlin.Long, `params`: List<FfiTranslationParam>): kotlin.String {
             return FfiConverterString.lift(
@@ -13330,6 +15433,25 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`key`),
         FfiConverterSequenceTypeFfiTranslationParam.lower(`params`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
+     */override fun `translateWithLocalized`(`key`: kotlin.String, `params`: List<FfiTranslationParam>, `localizeDigits`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterSequenceTypeFfiTranslationParam.lower(`params`),
+        FfiConverterBoolean.lower(`localizeDigits`),_status)
 }
     }
     )
@@ -16723,6 +18845,964 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
+     */override fun `bundledIbnKathirMeta`(): FfiBundledIbnKathirMeta {
+            return FfiConverterTypeFfiBundledIbnKathirMeta.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
+     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
+     */override fun `clearCacheDirectoryResilient`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): FfiClearCacheReport {
+            return FfiConverterTypeFfiClearCacheReport.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(
+        it,
+        
+        FfiConverterString.lower(`cachesDir`),
+        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
+     * (Arabic UI opens directly on Tafaseer).
+     */override fun `defaultTranslationsTabIsTafseer`(`lang`: LanguageCode): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(
+        it,
+        
+        FfiConverterTypeLanguageCode.lower(`lang`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
+     */override fun `directionForContentLanguage`(`language`: kotlin.String): TextDirection {
+            return FfiConverterTypeTextDirection.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(
+        it,
+        
+        FfiConverterString.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
+     * (defaults to the active UI language when `None`).
+     */override fun `formatStorageBytes`(`bytes`: kotlin.ULong, `language`: LanguageCode?): FfiFormattedStorageBytes {
+            return FfiConverterTypeFfiFormattedStorageBytes.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(
+        it,
+        
+        FfiConverterULong.lower(`bytes`),
+        FfiConverterOptionalTypeLanguageCode.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
+     */override fun `isTranslationDeletable`(`editionId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(
+        it,
+        
+        FfiConverterString.lower(`editionId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
+     * (RGB channel sum `< 120`).
+     */override fun `needsDarkChipSubtleBorder`(`backgroundArgb`: kotlin.UInt): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(
+        it,
+        
+        FfiConverterUInt.lower(`backgroundArgb`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
+     */override fun `pairedReadingThemeId`(`id`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists top-level cache entries eligible for deletion while protecting all 6
+     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
+     */override fun `planClearCacheDirectoryWithExclusions`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
+        it,
+        
+        FfiConverterString.lower(`cachesDir`),
+        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the canonical English label for reading theme `id`.
+     */override fun `readingThemeEnglishLabel`(`id`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
+     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
+     * text when Mushaf SQLite is not mounted.
+     */override fun `readingThemePreviewContent`(`rewayah`: RewayahId): FfiReadingThemePreviewContent {
+            return FfiConverterTypeFfiReadingThemePreviewContent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the active Tafseer fallback after deleting `deleted_id`.
+     */override fun `resolveTafseerFallbackAfterDelete`(`activeId`: kotlin.String?, `deletedId`: kotlin.String, `remainingDownloadedIds`: List<kotlin.String>): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(
+        it,
+        
+        FfiConverterOptionalString.lower(`activeId`),
+        FfiConverterString.lower(`deletedId`),
+        FfiConverterSequenceString.lower(`remainingDownloadedIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     */override fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(
+        it,
+        
+        FfiConverterString.lower(`activeId`),
+        FfiConverterString.lower(`deletedId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
+     */override fun `settingsAboutMetadata`(): FfiAboutSettingsMetadata {
+            return FfiConverterTypeFfiAboutSettingsMetadata.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
+     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
+     */override fun `settingsAnalyticsLifecycleOnMount`(`initialState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep {
+            return FfiConverterTypeFfiAnalyticsLifecycleStep.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(
+        it,
+        
+        FfiConverterTypeFfiAppLifecycleState.lower(`initialState`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
+     */override fun `settingsAnalyticsLifecycleTransition`(`wasBackgrounded`: kotlin.Boolean, `nextState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep {
+            return FfiConverterTypeFfiAnalyticsLifecycleStep.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(
+        it,
+        
+        FfiConverterBoolean.lower(`wasBackgrounded`),
+        FfiConverterTypeFfiAppLifecycleState.lower(`nextState`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
+     */override fun `settingsCanOpenAppStoreForReview`(`platform`: FfiTargetPlatform, `appStoreId`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(
+        it,
+        
+        FfiConverterTypeFfiTargetPlatform.lower(`platform`),
+        FfiConverterOptionalString.lower(`appStoreId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
+     */override fun `settingsChangelogDisplaySections`(): List<FfiChangelogSectionDisplaySpec> {
+            return FfiConverterSequenceTypeFfiChangelogSectionDisplaySpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
+     */
+    @Throws(BayaanException::class)override fun `settingsChangelogReleases`(): List<FfiChangelogRelease> {
+            return FfiConverterSequenceTypeFfiChangelogRelease.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 6 canonical Credits sections (26 total items).
+     */override fun `settingsCreditsSections`(): List<FfiCreditSectionSpec> {
+            return FfiConverterSequenceTypeFfiCreditSectionSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
+     */override fun `settingsEvaluateAnalyticsPolicy`(`buildAnalyticsEnabled`: kotlin.Boolean, `hasHydrated`: kotlin.Boolean, `userAnalyticsEnabled`: kotlin.Boolean, `posthogAttached`: kotlin.Boolean): FfiAnalyticsPolicyStatus {
+            return FfiConverterTypeFfiAnalyticsPolicyStatus.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(
+        it,
+        
+        FfiConverterBoolean.lower(`buildAnalyticsEnabled`),
+        FfiConverterBoolean.lower(`hasHydrated`),
+        FfiConverterBoolean.lower(`userAnalyticsEnabled`),
+        FfiConverterBoolean.lower(`posthogAttached`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
+     */
+    @Throws(BayaanException::class)override fun `settingsEvaluateWhatsNewForCurrentUser`(`currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision {
+            return FfiConverterTypeFfiWhatsNewLaunchDecision.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
+        it,
+        
+        FfiConverterString.lower(`currentVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
+     */override fun `settingsEvaluateWhatsNewLaunch`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision {
+            return FfiConverterTypeFfiWhatsNewLaunchDecision.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(
+        it,
+        
+        FfiConverterOptionalString.lower(`lastSeenVersion`),
+        FfiConverterString.lower(`currentVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
+     * `github`, `terms`, `privacy`).
+     */override fun `settingsExternalLinks`(): List<FfiExternalLinkSpec> {
+            return FfiConverterSequenceTypeFfiExternalLinkSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
+     */override fun `settingsIsSplitViewActive`(`isTablet`: kotlin.Boolean, `widthPt`: kotlin.UInt): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(
+        it,
+        
+        FfiConverterBoolean.lower(`isTablet`),
+        FfiConverterUInt.lower(`widthPt`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
+     */
+    @Throws(BayaanException::class)override fun `settingsLatestChangelogRelease`(): FfiChangelogRelease {
+            return FfiConverterTypeFfiChangelogRelease.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
+     */
+    @Throws(BayaanException::class)override fun `settingsMissedChangelogReleases`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): List<FfiChangelogRelease> {
+            return FfiConverterSequenceTypeFfiChangelogRelease.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(
+        it,
+        
+        FfiConverterOptionalString.lower(`lastSeenVersion`),
+        FfiConverterString.lower(`currentVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
+     */override fun `settingsPlanSplitNav`(`target`: kotlin.String, `current`: kotlin.String): FfiSettingsSplitNavAction {
+            return FfiConverterTypeFfiSettingsSplitNavAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(
+        it,
+        
+        FfiConverterString.lower(`target`),
+        FfiConverterString.lower(`current`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
+     */override fun `settingsResolveExternalLinkUrls`(`kind`: FfiExternalLinkKind, `platform`: FfiTargetPlatform): FfiResolvedExternalLinkUrls {
+            return FfiConverterTypeFfiResolvedExternalLinkUrls.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(
+        it,
+        
+        FfiConverterTypeFfiExternalLinkKind.lower(`kind`),
+        FfiConverterTypeFfiTargetPlatform.lower(`platform`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves which Settings sidebar row should highlight for `current`.
+     */override fun `settingsSelectedRoute`(`current`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(
+        it,
+        
+        FfiConverterString.lower(`current`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
+     */override fun `settingsSentryReleaseTag`(`appId`: kotlin.String, `semanticVersion`: kotlin.String, `buildNumber`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(
+        it,
+        
+        FfiConverterString.lower(`appId`),
+        FfiConverterString.lower(`semanticVersion`),
+        FfiConverterString.lower(`buildNumber`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
+     */override fun `settingsTelemetryConfig`(): FfiTelemetryConfig {
+            return FfiConverterTypeFfiTelemetryConfig.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
+     */override fun `settingsWhatsNewAllPages`(): List<FfiWhatsNewPageSpec> {
+            return FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
+     */override fun `settingsWhatsNewFilterPages`(`lastSeenVersion`: kotlin.String?): List<FfiWhatsNewPageSpec> {
+            return FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(
+        it,
+        
+        FfiConverterOptionalString.lower(`lastSeenVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
+     */override fun `storageCategories`(): List<FfiStorageCategorySpec> {
+            return FfiConverterSequenceTypeFfiStorageCategorySpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the 4 player cache storage keys cleared alongside cache deletion.
+     */override fun `storageClearPlayerCacheKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
+     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
+     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
+     */override fun `storageUsageSummaryForDevice`(`paths`: FfiStoragePaths, `deviceTotalBytes`: kotlin.ULong, `deviceFreeBytes`: kotlin.ULong): FfiStorageUsageSummary {
+            return FfiConverterTypeFfiStorageUsageSummary.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(
+        it,
+        
+        FfiConverterTypeFfiStoragePaths.lower(`paths`),
+        FfiConverterULong.lower(`deviceTotalBytes`),
+        FfiConverterULong.lower(`deviceFreeBytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
+     */override fun `switchReadingThemeMode`(`currentId`: kotlin.String, `targetMode`: ReadingThemeMode): ReadingThemeDef {
+            return FfiConverterTypeReadingThemeDef.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(
+        it,
+        
+        FfiConverterString.lower(`currentId`),
+        FfiConverterTypeReadingThemeMode.lower(`targetMode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
+     */override fun `tafseerStaticLanguages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
+     * remaining codes sorted alphabetically by their localized display name in the active UI
+     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
+     */override fun `translationLanguageCodesForPicker`(`codes`: List<kotlin.String>?): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(
+        it,
+        
+        FfiConverterOptionalSequenceString.lower(`codes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns language codes sorted for the Translations language picker in an explicit
+     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
+     */override fun `translationLanguageCodesForPickerInLanguage`(`codes`: List<kotlin.String>?, `language`: LanguageCode): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(
+        it,
+        
+        FfiConverterOptionalSequenceString.lower(`codes`),
+        FfiConverterTypeLanguageCode.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the localized display name (`home:languages.{code}`) for a translation language
+     * code in `language` (defaults to active UI language when `None`), falling back to a
+     * capitalized code (`TranslationsContent.tsx:170-175`).
+     */override fun `translationLanguageDisplayName`(`code`: kotlin.String, `language`: LanguageCode?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(
+        it,
+        
+        FfiConverterString.lower(`code`),
+        FfiConverterOptionalTypeLanguageCode.lower(`language`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
+     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
+     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
+     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
+     */override fun `planStudioShareCardForRewayah`(`rewayah`: RewayahId, `request`: FfiStudioShareCardRequest): FfiStudioShareCardPlan {
+            return FfiConverterTypeFfiStudioShareCardPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),
+        FfiConverterTypeFfiStudioShareCardRequest.lower(`request`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
+     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
+     */override fun `studioFontFilenameForRewayah`(`rewayah`: RewayahId, `script`: MushafScript?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),
+        FfiConverterOptionalTypeMushafScript.lower(`script`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds the canonical `bayaan://...` deep-link URL for `route`.
+     */override fun `buildDeepLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(
+        it,
+        
+        FfiConverterTypeFfiDeepLinkRoute.lower(`route`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
+     */override fun `buildUniversalLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(
+        it,
+        
+        FfiConverterTypeFfiDeepLinkRoute.lower(`route`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
+     * using cold-launch semantics (`is_initial = true`).
+     */
+    @Throws(BayaanException::class)override fun `parseDeepLink`(`rawUrl`: kotlin.String): FfiParsedDeepLink {
+            return FfiConverterTypeFfiParsedDeepLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(
+        it,
+        
+        FfiConverterString.lower(`rawUrl`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parses a deep link or universal link with explicit cold/warm launch context
+     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
+     */
+    @Throws(BayaanException::class)override fun `parseDeepLinkWithContext`(`rawUrl`: kotlin.String, `isInitial`: kotlin.Boolean): FfiParsedDeepLink {
+            return FfiConverterTypeFfiParsedDeepLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(
+        it,
+        
+        FfiConverterString.lower(`rawUrl`),
+        FfiConverterBoolean.lower(`isInitial`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
+     */override fun `rewriteWarmNativeIntent`(`path`: kotlin.String, `isInitial`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(
+        it,
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterBoolean.lower(`isInitial`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
+     */override fun `shellClassifySheetId`(`wireId`: kotlin.String): FfiSheetClassification {
+            return FfiConverterTypeFfiSheetClassification.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(
+        it,
+        
+        FfiConverterString.lower(`wireId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
+     */override fun `shellHifzTabEnabled`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
+     */override fun `shellIsForbiddenRoute`(`path`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
+     */override fun `shellPrimaryTabs`(): List<FfiPrimaryTabSpec> {
+            return FfiConverterSequenceTypeFfiPrimaryTabSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
+     */override fun `shellRegisteredSheets`(): List<FfiRegisteredSheetSpec> {
+            return FfiConverterSequenceTypeFfiRegisteredSheetSpec.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Builds the deterministic Widget snapshot from `UserDb` + `UnifiedAudioState` + catalogs
      * covering all 14 iOS widgets, 12 Android Glance widgets, 5 config activities, 2 ControlWidgets,
      * and 2 Live Activities (`IR-AND-003`).
@@ -17479,6 +20559,155 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         FfiConverterUShort.lower(`surah`),
         FfiConverterUShort.lower(`ayah`),
         FfiConverterUShort.lower(`wordPosition`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
+     */override fun `allJuzSections`(): List<FfiJuzHeaderSection> {
+            return FfiConverterSequenceTypeFfiJuzHeaderSection.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
+     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */override fun `buildSurahListItems`(`mode`: FfiSurahSortMode, `surahIdsOverride`: List<kotlin.UShort>?, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList {
+            return FfiConverterTypeFfiBuiltSurahList.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(
+        it,
+        
+        FfiConverterTypeFfiSurahSortMode.lower(`mode`),
+        FfiConverterOptionalSequenceUShort.lower(`surahIdsOverride`),
+        FfiConverterBoolean.lower(`isListView`),
+        FfiConverterUInt.lower(`numColumns`),
+        FfiConverterBoolean.lower(`juzHeaders`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
+     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
+     */override fun `buildSurahListItemsPreservingOrder`(`surahIds`: List<kotlin.UShort>, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList {
+            return FfiConverterTypeFfiBuiltSurahList.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(
+        it,
+        
+        FfiConverterSequenceUShort.lower(`surahIds`),
+        FfiConverterBoolean.lower(`isListView`),
+        FfiConverterUInt.lower(`numColumns`),
+        FfiConverterBoolean.lower(`juzHeaders`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
+     */override fun `juzDisplayName`(`juz`: kotlin.UByte, `arabic`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(
+        it,
+        
+        FfiConverterUByte.lower(`juz`),
+        FfiConverterBoolean.lower(`arabic`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
+     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
+     */override fun `lastReadSurahForPage`(`page`: kotlin.UShort, `savedSurahId`: kotlin.UShort?): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(
+        it,
+        
+        FfiConverterUShort.lower(`page`),
+        FfiConverterOptionalUShort.lower(`savedSurahId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
+     */override fun `sortSurahIds`(`surahIds`: List<kotlin.UShort>, `mode`: FfiSurahSortMode): List<kotlin.UShort> {
+            return FfiConverterSequenceUShort.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(
+        it,
+        
+        FfiConverterSequenceUShort.lower(`surahIds`),
+        FfiConverterTypeFfiSurahSortMode.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
+     */override fun `surahJuzSections`(`mode`: FfiSurahSortMode): List<FfiJuzHeaderSection> {
+            return FfiConverterSequenceTypeFfiJuzHeaderSection.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(
+        it,
+        
+        FfiConverterTypeFfiSurahSortMode.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
+     */
+    @Throws(BayaanException::class)override fun `surahOfTheDay`(`time`: FfiLocalTimeContext): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
 }
     }
     )
@@ -18298,6 +21527,595 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Returns `true` when `query` is eligible for Quran text/root search.
+     */override fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(
+        it,
+        
+        FfiConverterString.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when `query` may be interpreted as an Arabic root query.
+     */override fun `mayBeRootQuery`(`query`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(
+        it,
+        
+        FfiConverterString.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
+     * fallback + featured tie-break + cancellation).
+     */
+    @Throws(BayaanException::class)override fun `rankReciters`(`query`: kotlin.String, `limit`: kotlin.UInt?, `cancel`: FfiCancellationToken?): List<FfiCatalogSearchHitReciter> {
+            return FfiConverterSequenceTypeFfiCatalogSearchHitReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalUInt.lower(`limit`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Clears all typed recent search items.
+     */
+    @Throws(BayaanException::class)override fun `recentSearchItemsClear`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
+     */
+    @Throws(BayaanException::class)override fun `recentSearchItemsList`(): List<FfiRecentSearchItem> {
+            return FfiConverterSequenceTypeFfiRecentSearchItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
+     */
+    @Throws(BayaanException::class)override fun `recentSearchItemsPush`(`item`: FfiRecentSearchItem): List<FfiRecentSearchItem> {
+            return FfiConverterSequenceTypeFfiRecentSearchItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(
+        it,
+        
+        FfiConverterTypeFfiRecentSearchItem.lower(`item`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes one typed recent search item by `(kind, target_id)`.
+     */
+    @Throws(BayaanException::class)override fun `recentSearchItemsRemove`(`kind`: FfiRecentSearchItemKind, `targetId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(
+        it,
+        
+        FfiConverterTypeFfiRecentSearchItemKind.lower(`kind`),
+        FfiConverterString.lower(`targetId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
+     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
+     */override fun `rootQueryString`(`root`: kotlin.String, `keyword`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(
+        it,
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterOptionalString.lower(`keyword`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists structured search history rows for `scope` newest-first.
+     */
+    @Throws(BayaanException::class)override fun `searchHistoryEntries`(`scope`: kotlin.String): List<FfiSearchHistoryEntry> {
+            return FfiConverterSequenceTypeFfiSearchHistoryEntry.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(
+        it,
+        
+        FfiConverterString.lower(`scope`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Removes one query from `scope`'s search history (case-insensitive).
+     */
+    @Throws(BayaanException::class)override fun `searchHistoryRemove`(`scope`: kotlin.String, `query`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(
+        it,
+        
+        FfiConverterString.lower(`scope`),
+        FfiConverterString.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
+     * with cooperative cancellation.
+     */
+    @Throws(BayaanException::class)override fun `searchQuranOutcome`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): FfiQuranSearchOutcome {
+            return FfiConverterTypeFfiQuranSearchOutcome.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
+     */
+    @Throws(BayaanException::class)override fun `searchQuranPrefix`(`prefix`: kotlin.String, `limit`: kotlin.UInt, `cancel`: FfiCancellationToken?): List<SearchHit> {
+            return FfiConverterSequenceTypeSearchHit.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(
+        it,
+        
+        FfiConverterString.lower(`prefix`),
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
+     */
+    @Throws(BayaanException::class)override fun `searchSurahs`(`query`: kotlin.String, `limit`: kotlin.UInt?, `cancel`: FfiCancellationToken?): List<FfiCatalogSearchHitSurah> {
+            return FfiConverterSequenceTypeFfiCatalogSearchHitSurah.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalUInt.lower(`limit`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
+     * text/root outcome) in one cooperatively cancellable Rust pass.
+     */
+    @Throws(BayaanException::class)override fun `searchUniversal`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): FfiUniversalSearchResult {
+            return FfiConverterTypeFfiUniversalSearchResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
+     */
+    @Throws(BayaanException::class)override fun `searchUniversalCatalog`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): List<FfiUnifiedCatalogHit> {
+            return FfiConverterSequenceTypeFfiUnifiedCatalogHit.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
+     * `query` was typed on an English QWERTY keyboard instead of Arabic.
+     */override fun `swappedQuranQuery`(`query`: kotlin.String, `catalogHitCount`: kotlin.UInt): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`catalogHitCount`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
+     */
+    @Throws(BayaanException::class)override fun `computeUploadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(
+        it,
+        
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
+     */
+    @Throws(BayaanException::class)override fun `deleteAllUserUploadsCascade`(): FfiUploadDeletionCascadeReport {
+            return FfiConverterTypeFfiUploadDeletionCascadeReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
+     */
+    @Throws(BayaanException::class)override fun `deleteUserUploadsCascade`(`uploadIds`: List<kotlin.String>): FfiUploadDeletionCascadeReport {
+            return FfiConverterTypeFfiUploadDeletionCascadeReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(
+        it,
+        
+        FfiConverterSequenceString.lower(`uploadIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
+     */
+    @Throws(BayaanException::class)override fun `detectOrphanUploadFiles`(`documentsDir`: kotlin.String): FfiUploadOrphanReport {
+            return FfiConverterTypeFfiUploadOrphanReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(
+        it,
+        
+        FfiConverterString.lower(`documentsDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
+     */
+    @Throws(BayaanException::class)override fun `listOtherUserUploads`(): List<FfiUserUpload> {
+            return FfiConverterSequenceTypeFfiUserUpload.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
+     */
+    @Throws(BayaanException::class)override fun `listPendingShareExtensionHandoffs`(): List<FfiShareExtensionHandoffRecord> {
+            return FfiConverterSequenceTypeFfiShareExtensionHandoffRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists user uploads attributed to `custom_reciter_id`.
+     */
+    @Throws(BayaanException::class)override fun `listUserUploadsByCustomReciter`(`customReciterId`: kotlin.String): List<FfiUserUpload> {
+            return FfiConverterSequenceTypeFfiUserUpload.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(
+        it,
+        
+        FfiConverterString.lower(`customReciterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
+     */
+    @Throws(BayaanException::class)override fun `listUserUploadsByType`(`uploadType`: FfiUserUploadType): List<FfiUserUpload> {
+            return FfiConverterSequenceTypeFfiUserUpload.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(
+        it,
+        
+        FfiConverterTypeFfiUserUploadType.lower(`uploadType`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Marks a ShareExtension handoff record as processed.
+     */
+    @Throws(BayaanException::class)override fun `markShareExtensionHandoffProcessed`(`id`: kotlin.String, `processedAtMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterLong.lower(`processedAtMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Records `now_ms` as the timestamp of the latest upload orphan check.
+     */
+    @Throws(BayaanException::class)override fun `markUploadOrphanCheckRan`(`nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
+     */
+    @Throws(BayaanException::class)override fun `organizeUserUpload`(`uploadId`: kotlin.String, `update`: FfiUserUploadOrganizeUpdate, `nowMs`: kotlin.Long): FfiUserUpload? {
+            return FfiConverterOptionalTypeFfiUserUpload.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(
+        it,
+        
+        FfiConverterString.lower(`uploadId`),
+        FfiConverterTypeFfiUserUploadOrganizeUpdate.lower(`update`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
+     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
+     */
+    @Throws(BayaanException::class)override fun `parseShareExtensionHandoff`(`handoffUrl`: kotlin.String?, `payloadJson`: kotlin.String): FfiShareExtensionHandoff {
+            return FfiConverterTypeFfiShareExtensionHandoff.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(
+        it,
+        
+        FfiConverterOptionalString.lower(`handoffUrl`),
+        FfiConverterString.lower(`payloadJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
+     */
+    @Throws(BayaanException::class)override fun `recordShareExtensionHandoff`(`id`: kotlin.String, `handoff`: FfiShareExtensionHandoff, `receivedAtMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeFfiShareExtensionHandoff.lower(`handoff`),
+        FfiConverterLong.lower(`receivedAtMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
+     */override fun `shareExtensionPostImportAction`(`importedUploadIds`: List<kotlin.String>): FfiShareExtensionPostImportAction {
+            return FfiConverterTypeFfiShareExtensionPostImportAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(
+        it,
+        
+        FfiConverterSequenceString.lower(`importedUploadIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
+     */
+    @Throws(BayaanException::class)override fun `shouldRunUploadOrphanCheck`(`nowMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
+     */override fun `uploadRequiresLargeFileWarning`(`fileSizeBytes`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(
+        it,
+        
+        FfiConverterULong.lower(`fileSizeBytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns the opt-out analytics consent flag (`true` by default).
      */
     @Throws(BayaanException::class)override fun `analyticsGetConsent`(): kotlin.Boolean {
@@ -18684,2786 +22502,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Idempotently inserts a flat bookmark anchored by Hafs `"S:A"` or `"S:A:W"` (zero folders).
-     */
-    @Throws(BayaanException::class)override fun `addFlatBookmark`(`bookmark`: FfiFlatBookmark): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_flat_bookmark(
-        it,
-        
-        FfiConverterTypeFfiFlatBookmark.lower(`bookmark`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Adds a single-verse or multi-verse note (multiple notes per verse permitted).
-     */
-    @Throws(BayaanException::class)override fun `addMultiVerseNote`(`note`: FfiMultiVerseNote)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_multi_verse_note(
-        it,
-        
-        FfiConverterTypeFfiMultiVerseNote.lower(`note`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Atomically adds a track to a playlist with duplicate prevention on
-     * `(surah_number, reciter_id, rewayat_id, user_recitation_id)`. Returns `true` if inserted.
-     */
-    @Throws(BayaanException::class)override fun `addPlaylistTrackDedup`(`track`: FfiPlaylistTrack, `nowMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_add_playlist_track_dedup(
-        it,
-        
-        FfiConverterTypeFfiPlaylistTrack.lower(`track`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all 29 super-category dark/light illustration sets (58 bundled illustrations total).
-     */override fun `adhkarAllIllustrations`(): List<FfiAdhkarIllustrationSet> {
-            return FfiConverterSequenceTypeFfiAdhkarIllustrationSet.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_all_illustrations(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns row-interleaved bento super-categories for `section` (`Main` or `Other`).
-     */
-    @Throws(BayaanException::class)override fun `adhkarBentoInterleaved`(`section`: FfiSuperCategorySection): List<FfiAdhkarSuperCategory> {
-            return FfiConverterSequenceTypeFfiAdhkarSuperCategory.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_bento_interleaved(
-        it,
-        
-        FfiConverterTypeFfiSuperCategorySection.lower(`section`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a Play-All audio queue from the user's Saved Adhkar in `UserDb`.
-     */
-    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForSaved`(): FfiAdhkarPlayAllQueue {
-            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_saved(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a Play-All audio queue for `super_id` with evening audio overrides already applied.
-     */
-    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForSuperCategory`(`superId`: kotlin.String): FfiAdhkarPlayAllQueue {
-            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_super_category(
-        it,
-        
-        FfiConverterString.lower(`superId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a Play-All audio queue for the active Morning/Evening clock window at `time`.
-     */
-    @Throws(BayaanException::class)override fun `adhkarBuildPlayAllQueueForTimeWindow`(`time`: FfiLocalTimeContext): FfiAdhkarPlayAllQueue {
-            return FfiConverterTypeFfiAdhkarPlayAllQueue.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_build_play_all_queue_for_time_window(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the combined screen reader label for an Adhkar list card
-     * (`utils/adhkarText.ts::adhkarCardLabel`).
-     */override fun `adhkarCardLabel`(`arabic`: kotlin.String, `translation`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_card_label(
-        it,
-        
-        FfiConverterString.lower(`arabic`),
-        FfiConverterOptionalString.lower(`translation`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns cleaned copyable Arabic dhikr text (`adhkar_copy_text`).
-     */override fun `adhkarCopyText`(`arabic`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_copy_text(
-        it,
-        
-        FfiConverterString.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes the canonical Tasbih count key for `(dhikr_id, super_category_id)`
-     * (`services/adhkar/dhikrCountKey.ts`).
-     */
-    @Throws(BayaanException::class)override fun `adhkarCountKey`(`dhikrId`: kotlin.String, `superCategoryId`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_count_key(
-        it,
-        
-        FfiConverterString.lower(`dhikrId`),
-        FfiConverterOptionalString.lower(`superCategoryId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns dark & light bundled illustration keys/paths for `super_id`.
-     */override fun `adhkarIllustrationForSuperCategory`(`superId`: kotlin.String): FfiAdhkarIllustrationSet? {
-            return FfiConverterOptionalTypeFfiAdhkarIllustrationSet.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_illustration_for_super_category(
-        it,
-        
-        FfiConverterString.lower(`superId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when an Adhkar playback session has expired (`04:00`/`15:00` local window
-     * boundary for morning/evening lists, or 24 hours for all other lists).
-     */override fun `adhkarIsSessionExpired`(`listId`: kotlin.String, `lastActiveAtMs`: kotlin.Long, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_session_expired(
-        it,
-        
-        FfiConverterString.lower(`listId`),
-        FfiConverterLong.lower(`lastActiveAtMs`),
-        FfiConverterInt.lower(`tzOffsetSeconds`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` if the loaded `adhkar.json` matches the pinned v9 SHA-256 fingerprint.
-     */
-    @Throws(BayaanException::class)override fun `adhkarIsVerifiedV9`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_is_verified_v9(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves a single [`FfiAdhkarQuranSpan`] into its Hafs Digital Khatt Arabic words
-     * (`utils/adhkarQuran.ts::joinSpanText`). Returns `""` if Mushaf DB is unavailable.
-     */
-    @Throws(BayaanException::class)override fun `adhkarJoinQuranSpanText`(`span`: FfiAdhkarQuranSpan): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_join_quran_span_text(
-        it,
-        
-        FfiConverterTypeFfiAdhkarQuranSpan.lower(`span`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes the next Morning/Evening Adhkar window transition boundary in Unix ms.
-     */
-    @Throws(BayaanException::class)override fun `adhkarNextWindowBoundaryMs`(`time`: FfiLocalTimeContext): kotlin.Long {
-            return FfiConverterLong.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_next_window_boundary_ms(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Parses Hisn al-Muslim Arabic markers into styled `Dhikr` / `Narration` / `Addition` segments.
-     */override fun `adhkarParseArabicSegments`(`arabic`: kotlin.String, `quranRanges`: List<FfiAdhkarTextRange>): List<FfiAdhkarArabicSegment> {
-            return FfiConverterSequenceTypeFfiAdhkarArabicSegment.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_parse_arabic_segments(
-        it,
-        
-        FfiConverterString.lower(`arabic`),
-        FfiConverterSequenceTypeFfiAdhkarTextRange.lower(`quranRanges`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the featured period specification for `period` (`Morning` / `Evening`).
-     */override fun `adhkarPeriodSpec`(`period`: AdhkarTimeWindow): FfiAdhkarPeriodSpec {
-            return FfiConverterTypeFfiAdhkarPeriodSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_period_spec(
-        it,
-        
-        FfiConverterTypeAdhkarTimeWindow.lower(`period`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes Play-All button presentation state (`Idle` / `Playing` / `Paused`) for `list_id`.
-     */override fun `adhkarPlayAllButtonState`(`session`: FfiAdhkarPlaybackSession?, `listId`: kotlin.String): FfiPlayAllButtonState {
-            return FfiConverterTypeFfiPlayAllButtonState.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_play_all_button_state(
-        it,
-        
-        FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lower(`session`),
-        FfiConverterString.lower(`listId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns concise Arabic preview text for Adhkar Play-All / cards (`adhkar_preview_text`).
-     */override fun `adhkarPreviewText`(`arabic`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_preview_text(
-        it,
-        
-        FfiConverterString.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves Digital Khatt Quran passage byte ranges & verse spans for `dhikr_id` (55 mapped rows).
-     */
-    @Throws(BayaanException::class)override fun `adhkarQuranPassagesForDhikr`(`dhikrId`: kotlin.String): FfiAdhkarQuranPassages? {
-            return FfiConverterOptionalTypeFfiAdhkarQuranPassages.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_quran_passages_for_dhikr(
-        it,
-        
-        FfiConverterString.lower(`dhikrId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Pure state transition reducer for Adhkar Play-All / card playback sessions.
-     */override fun `adhkarReduceSession`(`state`: FfiAdhkarPlaybackSession?, `event`: FfiAdhkarSessionEvent, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession? {
-            return FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_reduce_session(
-        it,
-        
-        FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lower(`state`),
-        FfiConverterTypeFfiAdhkarSessionEvent.lower(`event`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves all Quran passages for `dhikr_id` AND materializes each span's exact Hafs Digital
-     * Khatt Mushaf Arabic words (including whole-ayah `U+06DD` end rosettes and partial word
-     * ranges, matching `utils/adhkarQuran.ts::joinSpanText`).
-     */
-    @Throws(BayaanException::class)override fun `adhkarResolvedQuranPassages`(`dhikrId`: kotlin.String): FfiResolvedAdhkarQuranPassages? {
-            return FfiConverterOptionalTypeFfiResolvedAdhkarQuranPassages.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_resolved_quran_passages(
-        it,
-        
-        FfiConverterString.lower(`dhikrId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Re-hydrates a persisted Adhkar playback session against live catalog/saved items,
-     * discarding expired/empty sessions and strictly coercing `status` to `Paused`.
-     */
-    @Throws(BayaanException::class)override fun `adhkarRestoreSession`(`session`: FfiAdhkarPlaybackSession, `tzOffsetSeconds`: kotlin.Int, `nowMs`: kotlin.Long): FfiAdhkarPlaybackSession? {
-            return FfiConverterOptionalTypeFfiAdhkarPlaybackSession.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_restore_session(
-        it,
-        
-        FfiConverterTypeFfiAdhkarPlaybackSession.lower(`session`),
-        FfiConverterInt.lower(`tzOffsetSeconds`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Parses Hisn al-Muslim English translation into ordered `Dhikr` / `Narration` / `Reference`
-     * segments (`utils/adhkarText.ts::segmentAdhkarTranslation`).
-     */override fun `adhkarSegmentTranslation`(`translation`: kotlin.String): List<FfiAdhkarTranslationSegment> {
-            return FfiConverterSequenceTypeFfiAdhkarTranslationSegment.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_segment_translation(
-        it,
-        
-        FfiConverterString.lower(`translation`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Shortens verbose Hisnul Muslim category titles into crisp 1–3 word labels
-     * (`utils/adhkarUtils.ts::shortenCategoryTitle`).
-     */override fun `adhkarShortenCategoryTitle`(`title`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_shorten_category_title(
-        it,
-        
-        FfiConverterString.lower(`title`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns cleaned English translation text for copy and share
-     * (`utils/adhkarText.ts::adhkarTranslationCopyText`).
-     */override fun `adhkarTranslationCopyText`(`translation`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_translation_copy_text(
-        it,
-        
-        FfiConverterString.lower(`translation`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the widget Adhkar period (`Morning` / `Evening`) for `time`.
-     */
-    @Throws(BayaanException::class)override fun `adhkarWidgetPeriod`(`time`: FfiLocalTimeContext): AdhkarTimeWindow {
-            return FfiConverterTypeAdhkarTimeWindow.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_adhkar_widget_period(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 30 Juz sections (`1..=30`) with exact Madani start pages & EN/AR labels.
-     */override fun `allJuzSections`(): List<FfiJuzHeaderSection> {
-            return FfiConverterSequenceTypeFfiJuzHeaderSection.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_all_juz_sections(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all 5-color annotated highlights inside `surah` (`1..=114`).
-     */
-    @Throws(BayaanException::class)override fun `annotatedHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiAnnotatedHighlight> {
-            return FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_annotated_highlights_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all flat bookmarks, multi-verse notes, and 5-color highlights for `surah`.
-     */
-    @Throws(BayaanException::class)override fun `annotationsForSurah`(`surah`: kotlin.UShort): FfiSurahAnnotationsBundle {
-            return FfiConverterTypeFfiSurahAnnotationsBundle.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_annotations_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Applies bookmark removals/additions and highlight removals/upserts atomically in one transaction.
-     */
-    @Throws(BayaanException::class)override fun `applyAnnotationChanges`(`changes`: FfiAnnotationBatchChanges, `nowMs`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_apply_annotation_changes(
-        it,
-        
-        FfiConverterTypeFfiAnnotationBatchChanges.lower(`changes`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Audits all 425 bundled Adhkar MP3s (406 regular + 19 evening) against the loaded catalog.
-     */
-    @Throws(BayaanException::class)override fun `auditAdhkarBundledAudio`(): FfiAdhkarAudioAudit {
-            return FfiConverterTypeFfiAdhkarAudioAudit.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audit_adhkar_bundled_audio(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Derives deduplicated rewayah filter chips present in the loaded catalog
-     * (`FilterModal.tsx:69-100`).
-     */
-    @Throws(BayaanException::class)override fun `availableRewayatChips`(): List<FfiAvailableRewayatChip> {
-            return FfiConverterSequenceTypeFfiAvailableRewayatChip.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_available_rewayat_chips(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes composable Browse All Reciters filtering & sorting (`Featured` / `Alphabetical` /
-     * `Favorites`) with exact canonical Qira'at matching and cooperative search cancellation.
-     */
-    @Throws(BayaanException::class)override fun `browseReciters`(`filter`: FfiBrowseRecitersFilter, `arabic`: kotlin.Boolean, `cancel`: FfiCancellationToken?): List<FfiCatalogReciter> {
-            return FfiConverterSequenceTypeFfiCatalogReciter.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_browse_reciters(
-        it,
-        
-        FfiConverterTypeFfiBrowseRecitersFilter.lower(`filter`),
-        FfiConverterBoolean.lower(`arabic`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
-     * order they were downloaded.
-     */
-    @Throws(BayaanException::class)override fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
-            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_play_all_queue(
-        it,
-        
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a deterministic Fisher-Yates shuffled download queue (optionally scoped to `reciter_id`).
-     */
-    @Throws(BayaanException::class)override fun `buildDownloadsShuffleQueue`(`reciterId`: kotlin.String?, `documentsDir`: kotlin.String, `seed`: kotlin.ULong): List<FfiDownloadQueueItem> {
-            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_downloads_shuffle_queue(
-        it,
-        
-        FfiConverterOptionalString.lower(`reciterId`),
-        FfiConverterString.lower(`documentsDir`),
-        FfiConverterULong.lower(`seed`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a Play-All queue for one reciter's downloaded surahs sorted ascending by surah.
-     */
-    @Throws(BayaanException::class)override fun `buildReciterDownloadsPlayAllQueue`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
-            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_play_all_queue(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a rotated queue `[selected, ...after, ...before]` starting from a tapped download.
-     */
-    @Throws(BayaanException::class)override fun `buildReciterDownloadsQueueFromTrack`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String, `documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
-            return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_reciter_downloads_queue_from_track(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterUShort.lower(`surahNumber`),
-        FfiConverterString.lower(`rewayatId`),
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds the full deterministic M6 Home feed covering all 12 `branding.js` shelves
-     * (NO Khatmah shelf), Hero cards, situational picks/ordering, Continue Reading,
-     * Recent Activity, and Pinned items.
-     */
-    @Throws(BayaanException::class)override fun `buildRichHomeFeed`(`time`: FfiLocalTimeContext, `options`: FfiHomeFeedOptions): FfiHomeRichFeed {
-            return FfiConverterTypeFfiHomeRichFeed.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_rich_home_feed(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),
-        FfiConverterTypeFfiHomeFeedOptions.lower(`options`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds flattened Surah list/grid rows and sticky Juz header indices (`buildSurahListItems`),
-     * always sorting `surah_ids_override` (when provided) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */override fun `buildSurahListItems`(`mode`: FfiSurahSortMode, `surahIdsOverride`: List<kotlin.UShort>?, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList {
-            return FfiConverterTypeFfiBuiltSurahList.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items(
-        it,
-        
-        FfiConverterTypeFfiSurahSortMode.lower(`mode`),
-        FfiConverterOptionalSequenceUShort.lower(`surahIdsOverride`),
-        FfiConverterBoolean.lower(`isListView`),
-        FfiConverterUInt.lower(`numColumns`),
-        FfiConverterBoolean.lower(`juzHeaders`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds flattened Surah list/grid rows preserving the exact caller-supplied relevance order
-     * of `surah_ids` (for active search results in `ReciterProfile` / `BrowseAllSurahs`).
-     */override fun `buildSurahListItemsPreservingOrder`(`surahIds`: List<kotlin.UShort>, `isListView`: kotlin.Boolean, `numColumns`: kotlin.UInt, `juzHeaders`: kotlin.Boolean): FfiBuiltSurahList {
-            return FfiConverterTypeFfiBuiltSurahList.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_surah_list_items_preserving_order(
-        it,
-        
-        FfiConverterSequenceUShort.lower(`surahIds`),
-        FfiConverterBoolean.lower(`isListView`),
-        FfiConverterUInt.lower(`numColumns`),
-        FfiConverterBoolean.lower(`juzHeaders`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the complete 21-entry canonical Qira'at rewayat registry (`data/rewayat.ts`).
-     */override fun `canonicalRewayatRegistry`(): List<FfiCanonicalRewayahEntry> {
-            return FfiConverterSequenceTypeFfiCanonicalRewayahEntry.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_canonical_rewayat_registry(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` and returns reclaimed bytes.
-     */
-    @Throws(BayaanException::class)override fun `clearCacheDirectorySafe`(`cachesDir`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_safe(
-        it,
-        
-        FfiConverterString.lower(`cachesDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes all Loved surahs (`lovedScreen.unloveAll`).
-     */
-    @Throws(BayaanException::class)override fun `clearFavoriteSurahs`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_favorite_surahs(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns exact badge counts for all 7 Collection categories (zero Highlights category).
-     */
-    @Throws(BayaanException::class)override fun `collectionCounts`(): FfiCollectionCounts {
-            return FfiConverterTypeFfiCollectionCounts.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_collection_counts(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes cache storage bytes while excluding the 4 `PROTECTED_CACHE_ENTRIES`.
-     */override fun `computeCacheStorageBytes`(`cachesDir`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_cache_storage_bytes(
-        it,
-        
-        FfiConverterString.lower(`cachesDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes total downloaded surah audio bytes (statting disk when `file_size_bytes == 0`).
-     */
-    @Throws(BayaanException::class)override fun `computeDownloadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_downloads_storage_bytes(
-        it,
-        
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes exact iPad horizontal shelf column/card/avatar metrics for `pane_width`.
-     */override fun `computeIpadShelfLayout`(`paneWidth`: kotlin.Double): FfiIpadShelfLayout {
-            return FfiConverterTypeFfiIpadShelfLayout.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_ipad_shelf_layout(
-        it,
-        
-        FfiConverterDouble.lower(`paneWidth`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes the 5-segment stacked storage bar percentages with the exact 2% min-sliver rule.
-     */override fun `computeStorageBarSegments`(`breakdown`: FfiStorageUsageBreakdownInput): FfiStorageBarSegments {
-            return FfiConverterTypeFfiStorageBarSegments.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_storage_bar_segments(
-        it,
-        
-        FfiConverterTypeFfiStorageUsageBreakdownInput.lower(`breakdown`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes total disk bytes occupied by tracked user uploads under `Documents/user-recitations/`.
-     */
-    @Throws(BayaanException::class)override fun `computeUploadsStorageBytes`(`documentsDir`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_compute_uploads_storage_bytes(
-        it,
-        
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deletes ALL downloaded surah files on disk and clears the `downloaded_surahs` table.
-     */
-    @Throws(BayaanException::class)override fun `deleteAllDownloadsAndFiles`(`documentsDir`: kotlin.String): FfiDownloadDeleteReport {
-            return FfiConverterTypeFfiDownloadDeleteReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_downloads_and_files(
-        it,
-        
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deletes ALL uploaded recitations with full cascade (`confirmRemoveAllUploads`).
-     */
-    @Throws(BayaanException::class)override fun `deleteAllUserUploadsCascade`(): FfiUploadDeletionCascadeReport {
-            return FfiConverterTypeFfiUploadDeletionCascadeReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_all_user_uploads_cascade(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deletes one downloaded surah's files on disk and removes its DB row.
-     */
-    @Throws(BayaanException::class)override fun `deleteDownloadedSurahAndFiles`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort, `documentsDir`: kotlin.String): FfiDownloadDeleteReport {
-            return FfiConverterTypeFfiDownloadDeleteReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_downloaded_surah_and_files(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterString.lower(`rewayatId`),
-        FfiConverterUShort.lower(`surahNumber`),
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deletes all downloaded surah files and DB rows for `reciter_id`.
-     */
-    @Throws(BayaanException::class)override fun `deleteReciterDownloadsAndFiles`(`reciterId`: kotlin.String, `documentsDir`: kotlin.String): FfiDownloadDeleteReport {
-            return FfiConverterTypeFfiDownloadDeleteReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_reciter_downloads_and_files(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deletes uploaded recitations and cascades removal across Loved, Playlists, and Listening History.
-     */
-    @Throws(BayaanException::class)override fun `deleteUserUploadsCascade`(`uploadIds`: List<kotlin.String>): FfiUploadDeletionCascadeReport {
-            return FfiConverterTypeFfiUploadDeletionCascadeReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_delete_user_uploads_cascade(
-        it,
-        
-        FfiConverterSequenceString.lower(`uploadIds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Scans `Documents/user-recitations/` against `user_uploads` to report orphan & missing files.
-     */
-    @Throws(BayaanException::class)override fun `detectOrphanUploadFiles`(`documentsDir`: kotlin.String): FfiUploadOrphanReport {
-            return FfiConverterTypeFfiUploadOrphanReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_detect_orphan_upload_files(
-        it,
-        
-        FfiConverterString.lower(`documentsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns a reciter's downloaded surahs sorted ascending by surah number.
-     */
-    @Throws(BayaanException::class)override fun `downloadsForReciterSorted`(`reciterId`: kotlin.String): List<FfiDownloadedSurah> {
-            return FfiConverterSequenceTypeFfiDownloadedSurah.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_downloads_for_reciter_sorted(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all flat bookmarks inside `surah` (`1..=114`).
-     */
-    @Throws(BayaanException::class)override fun `flatBookmarksForSurah`(`surah`: kotlin.UShort): List<FfiFlatBookmark> {
-            return FfiConverterSequenceTypeFfiFlatBookmark.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_flat_bookmarks_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats remaining listening time label for `RecentReciterCard`.
-     */override fun `formatRemainingTime`(`remainingSeconds`: kotlin.Double, `effectiveDurationSeconds`: kotlin.Double): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_remaining_time(
-        it,
-        
-        FfiConverterDouble.lower(`remainingSeconds`),
-        FfiConverterDouble.lower(`effectiveDurationSeconds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Looks up multiple dhikr items by ID in a single FFI round-trip (preserving requested order).
-     */
-    @Throws(BayaanException::class)override fun `getAdhkarByIds`(`ids`: List<kotlin.String>): List<FfiDhikrEntry> {
-            return FfiConverterSequenceTypeFfiDhikrEntry.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_adhkar_by_ids(
-        it,
-        
-        FfiConverterSequenceString.lower(`ids`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches one multi-verse note by `id`.
-     */
-    @Throws(BayaanException::class)override fun `getMultiVerseNote`(`id`: kotlin.String): FfiMultiVerseNote? {
-            return FfiConverterOptionalTypeFfiMultiVerseNote.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_multi_verse_note(
-        it,
-        
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Looks up one curated System Playlist by ID with EN + AR metadata and estimated duration.
-     */override fun `getSystemPlaylist`(`playlistId`: kotlin.String): FfiSystemPlaylistLocalizedMeta? {
-            return FfiConverterOptionalTypeFfiSystemPlaylistLocalizedMeta.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_system_playlist(
-        it,
-        
-        FfiConverterString.lower(`playlistId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
-     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
-     */
-    @Throws(BayaanException::class)override fun `groupDownloadsForView`(): List<FfiDownloadsListRow> {
-            return FfiConverterSequenceTypeFfiDownloadsListRow.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_group_downloads_for_view(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` if `anchor` (`"S:A"` or `"S:A:W"`) is bookmarked.
-     */
-    @Throws(BayaanException::class)override fun `isFlatBookmarked`(`anchor`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_flat_bookmarked(
-        it,
-        
-        FfiConverterString.lower(`anchor`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Checks whether a recitation is Loved with strict upload isolation (`isSameLovedRecitation`).
-     */
-    @Throws(BayaanException::class)override fun `isLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_loved_recitation(
-        it,
-        
-        FfiConverterUShort.lower(`surahNumber`),
-        FfiConverterOptionalString.lower(`reciterId`),
-        FfiConverterOptionalString.lower(`rewayatId`),
-        FfiConverterOptionalString.lower(`userRecitationId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when `query` is eligible for Quran text/root search.
-     */override fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(
-        it,
-        
-        FfiConverterString.lower(`query`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the canonical display name for `juz` (`1..=30`), using `"Juz 'Amma"` / `"جزء عمّ"` for 30.
-     */override fun `juzDisplayName`(`juz`: kotlin.UByte, `arabic`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_juz_display_name(
-        it,
-        
-        FfiConverterUByte.lower(`juz`),
-        FfiConverterBoolean.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the last-read surah for a Mushaf page (`utils/quranPages.ts:46-60`), fixing
-     * mid-page surah starts (e.g., page 440 -> Ya-Sin 36 rather than Fatir 35).
-     */override fun `lastReadSurahForPage`(`page`: kotlin.UShort, `savedSurahId`: kotlin.UShort?): kotlin.UShort {
-            return FfiConverterUShort.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_last_read_surah_for_page(
-        it,
-        
-        FfiConverterUShort.lower(`page`),
-        FfiConverterOptionalUShort.lower(`savedSurahId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all 5-color annotated highlights.
-     */
-    @Throws(BayaanException::class)override fun `listAnnotatedHighlights`(): List<FfiAnnotatedHighlight> {
-            return FfiConverterSequenceTypeFfiAnnotatedHighlight.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_annotated_highlights(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all downloaded surah records from `UserDb`.
-     */
-    @Throws(BayaanException::class)override fun `listDownloadedSurahs`(): List<FfiDownloadedSurah> {
-            return FfiConverterSequenceTypeFfiDownloadedSurah.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_downloaded_surahs(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all flat bookmarks ordered newest-first (`ORDER BY created_at_ms DESC`).
-     */
-    @Throws(BayaanException::class)override fun `listFlatBookmarks`(): List<FfiFlatBookmark> {
-            return FfiConverterSequenceTypeFfiFlatBookmark.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_flat_bookmarks(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all multi-verse notes ordered by `updated_at_ms DESC`.
-     */
-    @Throws(BayaanException::class)override fun `listMultiVerseNotes`(): List<FfiMultiVerseNote> {
-            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_multi_verse_notes(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all `'other'` user uploads (duas, lectures, tafsir, other).
-     */
-    @Throws(BayaanException::class)override fun `listOtherUserUploads`(): List<FfiUserUpload> {
-            return FfiConverterSequenceTypeFfiUserUpload.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_other_user_uploads(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists unprocessed iOS ShareExtension handoffs awaiting host import.
-     */
-    @Throws(BayaanException::class)override fun `listPendingShareExtensionHandoffs`(): List<FfiShareExtensionHandoffRecord> {
-            return FfiConverterSequenceTypeFfiShareExtensionHandoffRecord.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_pending_share_extension_handoffs(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all catalog reciters sorted alphabetically by EN or AR display name.
-     */
-    @Throws(BayaanException::class)override fun `listRecitersSortedByName`(`arabic`: kotlin.Boolean): List<FfiCatalogReciter> {
-            return FfiConverterSequenceTypeFfiCatalogReciter.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_reciters_sorted_by_name(
-        it,
-        
-        FfiConverterBoolean.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all 12 curated System Playlists with EN + AR metadata and estimated duration.
-     */override fun `listSystemPlaylistsLocalized`(): List<FfiSystemPlaylistLocalizedMeta> {
-            return FfiConverterSequenceTypeFfiSystemPlaylistLocalizedMeta.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_system_playlists_localized(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists user uploads attributed to `custom_reciter_id`.
-     */
-    @Throws(BayaanException::class)override fun `listUserUploadsByCustomReciter`(`customReciterId`: kotlin.String): List<FfiUserUpload> {
-            return FfiConverterSequenceTypeFfiUserUpload.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_custom_reciter(
-        it,
-        
-        FfiConverterString.lower(`customReciterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists user uploads filtered by `upload_type` (`Surah` or `Other`).
-     */
-    @Throws(BayaanException::class)override fun `listUserUploadsByType`(`uploadType`: FfiUserUploadType): List<FfiUserUpload> {
-            return FfiConverterSequenceTypeFfiUserUpload.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_list_user_uploads_by_type(
-        it,
-        
-        FfiConverterTypeFfiUserUploadType.lower(`uploadType`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Verifies `adhkar.json` against the pinned v9 SHA-256 fingerprint and loads it.
-     */
-    @Throws(BayaanException::class)override fun `loadAdhkarJsonVerifiedV9`(`json`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_load_adhkar_json_verified_v9(
-        it,
-        
-        FfiConverterString.lower(`json`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Marks a ShareExtension handoff record as processed.
-     */
-    @Throws(BayaanException::class)override fun `markShareExtensionHandoffProcessed`(`id`: kotlin.String, `processedAtMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mark_share_extension_handoff_processed(
-        it,
-        
-        FfiConverterString.lower(`id`),
-        FfiConverterLong.lower(`processedAtMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Records `now_ms` as the timestamp of the latest upload orphan check.
-     */
-    @Throws(BayaanException::class)override fun `markUploadOrphanCheckRan`(`nowMs`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mark_upload_orphan_check_ran(
-        it,
-        
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Returns `true` when `query` may be interpreted as an Arabic root query.
-     */override fun `mayBeRootQuery`(`query`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(
-        it,
-        
-        FfiConverterString.lower(`query`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the deterministic 4-blob gradient mesh palette for an arbitrary string `key`.
-     */override fun `meshPaletteForKey`(`key`: kotlin.String): FfiSurahMeshPalette {
-            return FfiConverterTypeFfiSurahMeshPalette.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_key(
-        it,
-        
-        FfiConverterString.lower(`key`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the deterministic 4-blob Surah gradient mesh palette for `surah_id`.
-     */override fun `meshPaletteForSurah`(`surahId`: kotlin.UShort): FfiSurahMeshPalette {
-            return FfiConverterTypeFfiSurahMeshPalette.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mesh_palette_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surahId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Counts all notes covering Hafs `anchor` (including multi-verse notes).
-     */
-    @Throws(BayaanException::class)override fun `multiVerseNotesCountForVerse`(`anchor`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_count_for_verse(
-        it,
-        
-        FfiConverterString.lower(`anchor`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all multi-verse notes inside `surah` (`1..=114`).
-     */
-    @Throws(BayaanException::class)override fun `multiVerseNotesForSurah`(`surah`: kotlin.UShort): List<FfiMultiVerseNote> {
-            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists all notes covering Hafs `anchor` (matching primary `verse_key` OR CSV `verse_keys`).
-     */
-    @Throws(BayaanException::class)override fun `multiVerseNotesForVerse`(`anchor`: kotlin.String): List<FfiMultiVerseNote> {
-            return FfiConverterSequenceTypeFfiMultiVerseNote.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_multi_verse_notes_for_verse(
-        it,
-        
-        FfiConverterString.lower(`anchor`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Applies a partial metadata organize update (`OrganizeRecitationSheet.tsx`).
-     */
-    @Throws(BayaanException::class)override fun `organizeUserUpload`(`uploadId`: kotlin.String, `update`: FfiUserUploadOrganizeUpdate, `nowMs`: kotlin.Long): FfiUserUpload? {
-            return FfiConverterOptionalTypeFfiUserUpload.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_organize_user_upload(
-        it,
-        
-        FfiConverterString.lower(`uploadId`),
-        FfiConverterTypeFfiUserUploadOrganizeUpdate.lower(`update`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Parses an iOS ShareExtension handoff URL (`bayaan://dataUrl=bayaanShareKey?nonce=...`)
-     * and App Group UserDefaults JSON payload, filtering strictly to `audio/\*` files (max 10).
-     */
-    @Throws(BayaanException::class)override fun `parseShareExtensionHandoff`(`handoffUrl`: kotlin.String?, `payloadJson`: kotlin.String): FfiShareExtensionHandoff {
-            return FfiConverterTypeFfiShareExtensionHandoff.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_share_extension_handoff(
-        it,
-        
-        FfiConverterOptionalString.lower(`handoffUrl`),
-        FfiConverterString.lower(`payloadJson`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deterministically picks one of the 6 shared Hero color themes from `session_seed`.
-     */override fun `pickHeroTheme`(`sessionSeed`: kotlin.Long): FfiHeroColorTheme {
-            return FfiConverterTypeFfiHeroColorTheme.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_hero_theme(
-        it,
-        
-        FfiConverterLong.lower(`sessionSeed`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Picks the next unused playlist accent hex color from the 12 canonical palette colors.
-     */override fun `pickNextPlaylistColor`(`existingColors`: List<kotlin.String>): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_next_playlist_color(
-        it,
-        
-        FfiConverterSequenceString.lower(`existingColors`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Generates `count` deterministic weighted random recitation picks (`RandomRecitationHero`).
-     */
-    @Throws(BayaanException::class)override fun `pickRandomRecitations`(`count`: kotlin.UInt, `seed`: kotlin.Long): List<FfiRandomRecitationPick> {
-            return FfiConverterSequenceTypeFfiRandomRecitationPick.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_pick_random_recitations(
-        it,
-        
-        FfiConverterUInt.lower(`count`),
-        FfiConverterLong.lower(`seed`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
-     * layout, automatically resolving each surah's rewayah-specific Basmallah opening text,
-     * missing rewayah-accurate ayah-end markers (`\u{06DD}` + digits), and non-Hafs rewayah
-     * short label from Rust's Mushaf/Quran metadata when omitted by the caller.
-     */override fun `planStudioShareCardForRewayah`(`rewayah`: RewayahId, `request`: FfiStudioShareCardRequest): FfiStudioShareCardPlan {
-            return FfiConverterTypeFfiStudioShareCardPlan.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_plan_studio_share_card_for_rewayah(
-        it,
-        
-        FfiConverterTypeRewayahId.lower(`rewayah`),
-        FfiConverterTypeFfiStudioShareCardRequest.lower(`request`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the localized label for a Qira'at teacher or student (`getRewayatPersonLabel`).
-     */override fun `qiraatPersonLabel`(`name`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_person_label(
-        it,
-        
-        FfiConverterString.lower(`name`),
-        FfiConverterBoolean.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Dynamically derives sorted students present in the loaded catalog for `teacher`
-     * (`BrowseReciters.tsx:106-125`).
-     */
-    @Throws(BayaanException::class)override fun `qiraatStudentsForTeacher`(`teacher`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_students_for_teacher(
-        it,
-        
-        FfiConverterString.lower(`teacher`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 10 Qira'at teachers in exact canonical order (`data/rewayat.ts::QIRAAT_TEACHERS`).
-     */override fun `qiraatTeachers`(): List<FfiQiraatTeacherInfo> {
-            return FfiConverterSequenceTypeFfiQiraatTeacherInfo.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_qiraat_teachers(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Ranks reciters with exact `origin/develop` `rankReciters` fuzzy engine (`allow_one_missing_word`
-     * fallback + featured tie-break + cancellation).
-     */
-    @Throws(BayaanException::class)override fun `rankReciters`(`query`: kotlin.String, `limit`: kotlin.UInt?, `cancel`: FfiCancellationToken?): List<FfiCatalogSearchHitReciter> {
-            return FfiConverterSequenceTypeFfiCatalogSearchHitReciter.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalUInt.lower(`limit`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Clears all typed recent search items.
-     */
-    @Throws(BayaanException::class)override fun `recentSearchItemsClear`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_clear(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists typed recent search items (Surah / Reciter / Verse, capped at 10) newest-first.
-     */
-    @Throws(BayaanException::class)override fun `recentSearchItemsList`(): List<FfiRecentSearchItem> {
-            return FfiConverterSequenceTypeFfiRecentSearchItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_list(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Pushes a typed recent search item to the front of the deduplicated recents list (max 10).
-     */
-    @Throws(BayaanException::class)override fun `recentSearchItemsPush`(`item`: FfiRecentSearchItem): List<FfiRecentSearchItem> {
-            return FfiConverterSequenceTypeFfiRecentSearchItem.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_push(
-        it,
-        
-        FfiConverterTypeFfiRecentSearchItem.lower(`item`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes one typed recent search item by `(kind, target_id)`.
-     */
-    @Throws(BayaanException::class)override fun `recentSearchItemsRemove`(`kind`: FfiRecentSearchItemKind, `targetId`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_recent_search_items_remove(
-        it,
-        
-        FfiConverterTypeFfiRecentSearchItemKind.lower(`kind`),
-        FfiConverterString.lower(`targetId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
-     */
-    @Throws(BayaanException::class)override fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reciter_display_name(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterBoolean.lower(`arabic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Records a ShareExtension handoff in `UserDb` (deduplicated by `nonce`). Returns `true` if new.
-     */
-    @Throws(BayaanException::class)override fun `recordShareExtensionHandoff`(`id`: kotlin.String, `handoff`: FfiShareExtensionHandoff, `receivedAtMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_record_share_extension_handoff(
-        it,
-        
-        FfiConverterString.lower(`id`),
-        FfiConverterTypeFfiShareExtensionHandoff.lower(`handoff`),
-        FfiConverterLong.lower(`receivedAtMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Deep-rewrites any merged legacy reciter IDs/slugs inside an arbitrary JSON payload.
-     */override fun `remapMergedReciterJson`(`json`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(
-        it,
-        
-        FfiConverterString.lower(`json`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Atomically remaps a merged reciter ID across favorites, playlists, uploads, and downloads.
-     */
-    @Throws(BayaanException::class)override fun `remapReciterId`(`oldId`: kotlin.String, `newId`: kotlin.String): FfiReciterRemapReport {
-            return FfiConverterTypeFfiReciterRemapReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remap_reciter_id(
-        it,
-        
-        FfiConverterString.lower(`oldId`),
-        FfiConverterString.lower(`newId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes one downloaded surah record from `UserDb` (metadata only).
-     */
-    @Throws(BayaanException::class)override fun `removeDownloadedSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahNumber`: kotlin.UShort): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_downloaded_surah(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterString.lower(`rewayatId`),
-        FfiConverterUShort.lower(`surahNumber`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes a flat bookmark by its Hafs storage anchor (`"S:A"` or `"S:A:W"`).
-     */
-    @Throws(BayaanException::class)override fun `removeFlatBookmark`(`anchor`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_flat_bookmark(
-        it,
-        
-        FfiConverterString.lower(`anchor`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes a highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    @Throws(BayaanException::class)override fun `removeHighlightByAnchor`(`anchor`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_remove_highlight_by_anchor(
-        it,
-        
-        FfiConverterString.lower(`anchor`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves detailed audio metadata for `dhikr_id` including override & bundled flags.
-     */
-    @Throws(BayaanException::class)override fun `resolveAdhkarAudioDetailed`(`superId`: kotlin.String?, `dhikrId`: kotlin.String): FfiResolvedAdhkarAudio? {
-            return FfiConverterOptionalTypeFfiResolvedAdhkarAudio.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_adhkar_audio_detailed(
-        it,
-        
-        FfiConverterOptionalString.lower(`superId`),
-        FfiConverterString.lower(`dhikrId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves `HomeCardOptionsSheet` capability flags and ordered actions.
-     */override fun `resolveHomeCardOptions`(`input`: FfiHomeCardOptionsInput): FfiHomeCardOptionsPlan {
-            return FfiConverterTypeFfiHomeCardOptionsPlan.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_home_card_options(
-        it,
-        
-        FfiConverterTypeFfiHomeCardOptionsInput.lower(`input`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
-     */
-    @Throws(BayaanException::class)override fun `resolveReciterForSystemPlaylist`(`playlistId`: kotlin.String): FfiResolvedPlaylistReciter? {
-            return FfiConverterOptionalTypeFfiResolvedPlaylistReciter.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(
-        it,
-        
-        FfiConverterString.lower(`playlistId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
-     * to its canonical registry entry (used by Home "Explore by Rewayah").
-     */override fun `resolveRewayatInput`(`rawOrSlug`: kotlin.String): FfiCanonicalRewayahEntry? {
-            return FfiConverterOptionalTypeFfiCanonicalRewayahEntry.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(
-        it,
-        
-        FfiConverterString.lower(`rawOrSlug`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves `(teacher, student)` for any DB rewayah name or alias (`BrowseReciters.tsx:78-98`).
-     */override fun `resolveRewayatTeacherStudent`(`rawName`: kotlin.String): FfiResolvedRewayatTeacherStudent? {
-            return FfiConverterOptionalTypeFfiResolvedRewayatTeacherStudent.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_teacher_student(
-        it,
-        
-        FfiConverterString.lower(`rawName`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats an explicit root search query (`root:ر ح م` / `جذر:ر ح م`) without triple-spacing
-     * already space-separated roots (`utils/search/quranText.ts::rootQuery`).
-     */override fun `rootQueryString`(`root`: kotlin.String, `keyword`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_root_query_string(
-        it,
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterOptionalString.lower(`keyword`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Lists structured search history rows for `scope` newest-first.
-     */
-    @Throws(BayaanException::class)override fun `searchHistoryEntries`(`scope`: kotlin.String): List<FfiSearchHistoryEntry> {
-            return FfiConverterSequenceTypeFfiSearchHistoryEntry.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_entries(
-        it,
-        
-        FfiConverterString.lower(`scope`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes one query from `scope`'s search history (case-insensitive).
-     */
-    @Throws(BayaanException::class)override fun `searchHistoryRemove`(`scope`: kotlin.String, `query`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_history_remove(
-        it,
-        
-        FfiConverterString.lower(`scope`),
-        FfiConverterString.lower(`query`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes full `origin/develop` Quran search (`Text` Phrase/AllWords OR `Root` hits)
-     * with cooperative cancellation.
-     */
-    @Throws(BayaanException::class)override fun `searchQuranOutcome`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): FfiQuranSearchOutcome {
-            return FfiConverterTypeFfiQuranSearchOutcome.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_outcome(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes cancellable Arabic prefix search against `quran-search-v1.db`.
-     */
-    @Throws(BayaanException::class)override fun `searchQuranPrefix`(`prefix`: kotlin.String, `limit`: kotlin.UInt, `cancel`: FfiCancellationToken?): List<SearchHit> {
-            return FfiConverterSequenceTypeSearchHit.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_prefix(
-        it,
-        
-        FfiConverterString.lower(`prefix`),
-        FfiConverterUInt.lower(`limit`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes fuzzy Surah search (EN/AR/transliteration/aliases/typos/keyboard-swap) with cancellation.
-     */
-    @Throws(BayaanException::class)override fun `searchSurahs`(`query`: kotlin.String, `limit`: kotlin.UInt?, `cancel`: FfiCancellationToken?): List<FfiCatalogSearchHitSurah> {
-            return FfiConverterSequenceTypeFfiCatalogSearchHitSurah.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_surahs(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalUInt.lower(`limit`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes complete Universal Search (Surahs + Reciters + keyboard-swapped/direct Quran
-     * text/root outcome) in one cooperatively cancellable Rust pass.
-     */
-    @Throws(BayaanException::class)override fun `searchUniversal`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): FfiUniversalSearchResult {
-            return FfiConverterTypeFfiUniversalSearchResult.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Executes unified Surahs + Reciters fuzzy catalog search (`createCatalogSearch`) with cancellation.
-     */
-    @Throws(BayaanException::class)override fun `searchUniversalCatalog`(`query`: kotlin.String, `cancel`: FfiCancellationToken?): List<FfiUnifiedCatalogHit> {
-            return FfiConverterSequenceTypeFfiUnifiedCatalogHit.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_universal_catalog(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Atomically replaces the user's favorite reciters set (`FavoriteRecitersSheet` Done button).
-     */
-    @Throws(BayaanException::class)override fun `setFavoriteRecitersBatch`(`reciterIds`: List<kotlin.String>, `nowMs`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_set_favorite_reciters_batch(
-        it,
-        
-        FfiConverterSequenceString.lower(`reciterIds`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Determines post-import UX routing (`OpenOrganizeSheet` for 1 file, `NavigateToUploadsList` for >1).
-     */override fun `shareExtensionPostImportAction`(`importedUploadIds`: List<kotlin.String>): FfiShareExtensionPostImportAction {
-            return FfiConverterTypeFfiShareExtensionPostImportAction.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_share_extension_post_import_action(
-        it,
-        
-        FfiConverterSequenceString.lower(`importedUploadIds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when `>= 7 days` have elapsed since the last upload orphan check.
-     */
-    @Throws(BayaanException::class)override fun `shouldRunUploadOrphanCheck`(`nowMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_should_run_upload_orphan_check(
-        it,
-        
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns a reciter's rewayat ordered for Reciter Profile (Hafs first, then surah count).
-     */
-    @Throws(BayaanException::class)override fun `sortReciterRewayatForProfile`(`reciterId`: kotlin.String): List<FfiCatalogRewayahStream> {
-            return FfiConverterSequenceTypeFfiCatalogRewayahStream.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_sort_reciter_rewayat_for_profile(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Sorts an arbitrary subset of surah IDs (`1..=114`) according to `mode` (`Asc`/`Desc`/`Revelation`).
-     */override fun `sortSurahIds`(`surahIds`: List<kotlin.UShort>, `mode`: FfiSurahSortMode): List<kotlin.UShort> {
-            return FfiConverterSequenceUShort.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_sort_surah_ids(
-        it,
-        
-        FfiConverterSequenceUShort.lower(`surahIds`),
-        FfiConverterTypeFfiSurahSortMode.lower(`mode`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the exact Digital Khatt font filename (`DigitalKhattQuranicV1.otf`,
-     * `DigitalKhattIndoPak.otf`, or `DigitalKhattFont.otf`) matching `getDkFontFamily(renderer, rewayah)`.
-     */override fun `studioFontFilenameForRewayah`(`rewayah`: RewayahId, `script`: MushafScript?): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_studio_font_filename_for_rewayah(
-        it,
-        
-        FfiConverterTypeRewayahId.lower(`rewayah`),
-        FfiConverterOptionalTypeMushafScript.lower(`script`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns contiguous Juz header sections for `mode` (28 for `Asc`/`Desc`, empty for `Revelation`).
-     */override fun `surahJuzSections`(`mode`: FfiSurahSortMode): List<FfiJuzHeaderSection> {
-            return FfiConverterSequenceTypeFfiJuzHeaderSection.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_surah_juz_sections(
-        it,
-        
-        FfiConverterTypeFfiSurahSortMode.lower(`mode`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the exact Surah of the Day (`1..=114`) matching `utils/quranPages.ts:17-23`.
-     */
-    @Throws(BayaanException::class)override fun `surahOfTheDay`(`time`: FfiLocalTimeContext): kotlin.UShort {
-            return FfiConverterUShort.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_surah_of_the_day(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the Arabic keyboard-layout swapped query when `catalog_hit_count == 0` and
-     * `query` was typed on an English QWERTY keyboard instead of Arabic.
-     */override fun `swappedQuranQuery`(`query`: kotlin.String, `catalogHitCount`: kotlin.UInt): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_swapped_quran_query(
-        it,
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterUInt.lower(`catalogHitCount`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Toggles a Loved recitation with strict upload isolation (`lovedStore.ts`).
-     */
-    @Throws(BayaanException::class)override fun `toggleLovedRecitation`(`surahNumber`: kotlin.UShort, `reciterId`: kotlin.String?, `rewayatId`: kotlin.String?, `userRecitationId`: kotlin.String?, `nowMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_toggle_loved_recitation(
-        it,
-        
-        FfiConverterUShort.lower(`surahNumber`),
-        FfiConverterOptionalString.lower(`reciterId`),
-        FfiConverterOptionalString.lower(`rewayatId`),
-        FfiConverterOptionalString.lower(`userRecitationId`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Updates a note's text content and `updated_at_ms`.
-     */
-    @Throws(BayaanException::class)override fun `updateNoteContent`(`id`: kotlin.String, `content`: kotlin.String, `updatedAtMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_update_note_content(
-        it,
-        
-        FfiConverterString.lower(`id`),
-        FfiConverterString.lower(`content`),
-        FfiConverterLong.lower(`updatedAtMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when an imported audio file exceeds the 100 MiB warning threshold.
-     */override fun `uploadRequiresLargeFileWarning`(`fileSizeBytes`: kotlin.ULong): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upload_requires_large_file_warning(
-        it,
-        
-        FfiConverterULong.lower(`fileSizeBytes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Upserts a 5-color annotated highlight by Hafs anchor (`"S:A"` or `"S:A:W"`).
-     */
-    @Throws(BayaanException::class)override fun `upsertAnnotatedHighlight`(`highlight`: FfiAnnotatedHighlight): FfiAnnotatedHighlight {
-            return FfiConverterTypeFfiAnnotatedHighlight.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_annotated_highlight(
-        it,
-        
-        FfiConverterTypeFfiAnnotatedHighlight.lower(`highlight`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Records or updates a downloaded surah entry in `UserDb`.
-     */
-    @Throws(BayaanException::class)override fun `upsertDownloadedSurah`(`download`: FfiDownloadedSurah)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_downloaded_surah(
-        it,
-        
-        FfiConverterTypeFfiDownloadedSurah.lower(`download`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Validates and trims a playlist name (non-empty, `<= 50` chars).
-     */
-    @Throws(BayaanException::class)override fun `validatePlaylistName`(`name`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_validate_playlist_name(
-        it,
-        
-        FfiConverterString.lower(`name`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Audits exact EN/AR key and placeholder parity across all 8 bundled namespaces.
-     */
-    @Throws(BayaanException::class)override fun `auditBundledEnArParity`(): List<FfiLocaleParityReport> {
-            return FfiConverterSequenceTypeFfiLocaleParityReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_audit_bundled_en_ar_parity(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds the canonical `bayaan://...` deep-link URL for `route`.
-     */override fun `buildDeepLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_deep_link_url(
-        it,
-        
-        FfiConverterTypeFfiDeepLinkRoute.lower(`route`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds the canonical `https://app.thebayaan.com/...` Universal Link for shareable routes.
-     */override fun `buildUniversalLinkUrl`(`route`: FfiDeepLinkRoute): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_build_universal_link_url(
-        it,
-        
-        FfiConverterTypeFfiDeepLinkRoute.lower(`route`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns canonical metadata & pinned SHA-256 for the bundled Ibn Kathir compact Tafseer (`169`).
-     */override fun `bundledIbnKathirMeta`(): FfiBundledIbnKathirMeta {
-            return FfiConverterTypeFfiBundledIbnKathirMeta.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_bundled_ibn_kathir_meta(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds the canonical Car Surah artwork CDN URL (`https://cdn.thebayaan.com/assets/car/surah/{id}.png`) (`M9-B2`).
-     */override fun `carBuildSurahArtworkUrl`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url(
-        it,
-        
-        FfiConverterOptionalString.lower(`baseOverride`),
-        FfiConverterUShort.lower(`surahId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds a style-aware CarPlay / Android Auto Surah artwork CDN URL:
-     * `{base}{surah_id}-light.png` when `is_light == true`, or `{base}{surah_id}.png` for
-     * dark/default style (`M9-B2`).
-     */override fun `carBuildSurahArtworkUrlForStyle`(`baseOverride`: kotlin.String?, `surahId`: kotlin.UShort, `isLight`: kotlin.Boolean): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_build_surah_artwork_url_for_style(
-        it,
-        
-        FfiConverterOptionalString.lower(`baseOverride`),
-        FfiConverterUShort.lower(`surahId`),
-        FfiConverterBoolean.lower(`isLight`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Builds the canonical Car download lookup key (`"{reciter_id}:{rewayat_id}:{surah_id}"`).
-     */override fun `carDownloadKey`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String, `surahId`: kotlin.UShort): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_download_key(
-        it,
-        
-        FfiConverterString.lower(`reciterId`),
-        FfiConverterString.lower(`rewayatId`),
-        FfiConverterUShort.lower(`surahId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the next playback rate in the CarPlay cycle (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
-     */override fun `carNextPlaybackRate`(`current`: kotlin.Double): kotlin.Double {
-            return FfiConverterDouble.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_next_playback_rate(
-        it,
-        
-        FfiConverterDouble.lower(`current`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the CarPlay root tab bar plan honoring `CPTabBarTemplate.maximumTabCount`.
-     */override fun `carResolveTabBar`(`siriEnabled`: kotlin.Boolean, `maxTabCount`: kotlin.UInt): FfiCarPlayTabBarPlan {
-            return FfiConverterTypeFfiCarPlayTabBarPlan.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_resolve_tab_bar(
-        it,
-        
-        FfiConverterBoolean.lower(`siriEnabled`),
-        FfiConverterUInt.lower(`maxTabCount`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Validates that the live Car snapshot covers all 4 root tabs, reciter cap <= 250,
-     * 30 Juz groupings, valid CDN `surahArtworkBase`, and voice-search aliases (`IR-AND-003`).
-     */
-    @Throws(BayaanException::class)override fun `carValidateSnapshotCoverage`(`time`: FfiLocalTimeContext): FfiCarCoverageReport {
-            return FfiConverterTypeFfiCarCoverageReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_validate_snapshot_coverage(
-        it,
-        
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Runs CarPlay / Siri / Android Auto fuzzy voice search against the live Car snapshot.
-     */
-    @Throws(BayaanException::class)override fun `carVoiceSearch`(`query`: kotlin.String?, `artistHint`: kotlin.String?, `wantsPlaylist`: kotlin.Boolean, `shuffle`: kotlin.Boolean, `maxResults`: kotlin.UInt, `time`: FfiLocalTimeContext): List<FfiCarVoiceMatch> {
-            return FfiConverterSequenceTypeFfiCarVoiceMatch.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_car_voice_search(
-        it,
-        
-        FfiConverterOptionalString.lower(`query`),
-        FfiConverterOptionalString.lower(`artistHint`),
-        FfiConverterBoolean.lower(`wantsPlaylist`),
-        FfiConverterBoolean.lower(`shuffle`),
-        FfiConverterUInt.lower(`maxResults`),
-        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Clears non-protected entries inside `caches_dir` with per-entry error resilience,
-     * preserving all 6 `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and `bundled_assets_dir`.
-     */override fun `clearCacheDirectoryResilient`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): FfiClearCacheReport {
-            return FfiConverterTypeFfiClearCacheReport.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_clear_cache_directory_resilient(
-        it,
-        
-        FfiConverterString.lower(`cachesDir`),
-        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when the Translations & Tafaseer screen should default to the Tafaseer tab
-     * (Arabic UI opens directly on Tafaseer).
-     */override fun `defaultTranslationsTabIsTafseer`(`lang`: LanguageCode): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_default_translations_tab_is_tafseer(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`lang`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves text direction (`Ltr`/`Rtl`) for a translation or tafseer language code/name.
-     */override fun `directionForContentLanguage`(`language`: kotlin.String): TextDirection {
-            return FfiConverterTypeTextDirection.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_direction_for_content_language(
-        it,
-        
-        FfiConverterString.lower(`language`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Plans a safe orphan sweep across `docs_dir`, optional `caches_dir`, and optional explicit
-     * `bundled_assets_dir` (`IR-AND-002`), never touching `<docs_dir>/bayaan_data/`,
-     * `bundled_assets_dir`, or any of the 6 `PROTECTED_CACHE_ENTRIES`.
-     */
-    @Throws(BayaanException::class)override fun `downloadPlanOrphanSweepWithBundledAssets`(`docsDir`: kotlin.String, `cachesDir`: kotlin.String?, `bundledAssetsDir`: kotlin.String?): OrphanSweepPlan {
-            return FfiConverterTypeOrphanSweepPlan.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_orphan_sweep_with_bundled_assets(
-        it,
-        
-        FfiConverterString.lower(`docsDir`),
-        FfiConverterOptionalString.lower(`cachesDir`),
-        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Reconciles queued App Group / SharedPreferences Tasbeeh deltas into `UserDb` and returns
      * the full structured reconciliation report (`applied_increments`, `resets_applied`, `stale_entries_dropped`).
      */
@@ -21476,244 +22514,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`pendingJson`),
         FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats a floating-point value with `decimals` places using `language`'s separators & digits.
-     */override fun `formatDecimal`(`language`: LanguageCode, `value`: kotlin.Double, `decimals`: kotlin.UInt): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_decimal(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`language`),
-        FfiConverterDouble.lower(`value`),
-        FfiConverterUInt.lower(`decimals`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats a playback duration in seconds using `language`'s localized digits.
-     */override fun `formatDurationLocalized`(`language`: LanguageCode, `seconds`: kotlin.ULong): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_duration_localized(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`language`),
-        FfiConverterULong.lower(`seconds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats `bytes` into base-1024 value + unit i18n key using `language`'s decimal separator
-     * (defaults to the active UI language when `None`).
-     */override fun `formatStorageBytes`(`bytes`: kotlin.ULong, `language`: LanguageCode?): FfiFormattedStorageBytes {
-            return FfiConverterTypeFfiFormattedStorageBytes.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_format_storage_bytes(
-        it,
-        
-        FfiConverterULong.lower(`bytes`),
-        FfiConverterOptionalTypeLanguageCode.lower(`language`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when the currently active UI language is right-to-left (e.g. Arabic, Urdu).
-     */override fun `isCurrentLanguageRtl`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_current_language_rtl(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when `language` is right-to-left (`ar`, `ur`, `fa`, `ps`).
-     */override fun `isLanguageRtl`(`language`: LanguageCode): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_language_rtl(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`language`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when a translation edition can be deleted (`false` for bundled `saheeh`/`clear-quran`).
-     */override fun `isTranslationDeletable`(`editionId`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_is_translation_deletable(
-        it,
-        
-        FfiConverterString.lower(`editionId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when selecting `next_preference` requires a process restart to apply
-     * (`i18n/language.ts::languageChangeRequiresRestart`).
-     */override fun `languageChangeRequiresRestart`(`currentLanguage`: LanguageCode, `sessionIsRtl`: kotlin.Boolean, `nextPreference`: kotlin.String, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_language_change_requires_restart(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`currentLanguage`),
-        FfiConverterBoolean.lower(`sessionIsRtl`),
-        FfiConverterString.lower(`nextPreference`),
-        FfiConverterSequenceString.lower(`deviceLocaleTags`),
-        FfiConverterBoolean.lower(`shippedOnly`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `value` for Latin-script languages that permit tracking, or `0.0` for Arabic/Indic.
-     */override fun `latinLetterSpacing`(`language`: LanguageCode, `value`: kotlin.Float): kotlin.Float {
-            return FfiConverterFloat.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_latin_letter_spacing(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`language`),
-        FfiConverterFloat.lower(`value`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Converts ASCII digits in `text` into the localized digit script for `language`.
-     */override fun `localizeDigits`(`language`: LanguageCode, `text`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_localize_digits(
-        it,
-        
-        FfiConverterTypeLanguageCode.lower(`language`),
-        FfiConverterString.lower(`text`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when a dark reading-theme preview chip needs a subtle outline border
-     * (RGB channel sum `< 120`).
-     */override fun `needsDarkChipSubtleBorder`(`backgroundArgb`: kotlin.UInt): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_needs_dark_chip_subtle_border(
-        it,
-        
-        FfiConverterUInt.lower(`backgroundArgb`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the positional Light<->Dark paired reading theme ID for `id` (if valid).
-     */override fun `pairedReadingThemeId`(`id`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_paired_reading_theme_id(
-        it,
-        
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Parses a deep link, universal link, ShareExtension handoff, or widget action URI
-     * using cold-launch semantics (`is_initial = true`).
-     */
-    @Throws(BayaanException::class)override fun `parseDeepLink`(`rawUrl`: kotlin.String): FfiParsedDeepLink {
-            return FfiConverterTypeFfiParsedDeepLink.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link(
-        it,
-        
-        FfiConverterString.lower(`rawUrl`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Parses a deep link or universal link with explicit cold/warm launch context
-     * (`app/+native-intent.tsx` rewrites apply when `is_initial == false`).
-     */
-    @Throws(BayaanException::class)override fun `parseDeepLinkWithContext`(`rawUrl`: kotlin.String, `isInitial`: kotlin.Boolean): FfiParsedDeepLink {
-            return FfiConverterTypeFfiParsedDeepLink.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_parse_deep_link_with_context(
-        it,
-        
-        FfiConverterString.lower(`rawUrl`),
-        FfiConverterBoolean.lower(`isInitial`),_status)
 }
     }
     )
@@ -21740,25 +22540,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Lists top-level cache entries eligible for deletion while protecting all 6
-     * `PROTECTED_CACHE_ENTRIES`, `"bayaan_data"`, and optional `bundled_assets_dir`.
-     */override fun `planClearCacheDirectoryWithExclusions`(`cachesDir`: kotlin.String, `bundledAssetsDir`: kotlin.String?): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_plan_clear_cache_directory_with_exclusions(
-        it,
-        
-        FfiConverterString.lower(`cachesDir`),
-        FfiConverterOptionalString.lower(`bundledAssetsDir`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Plans deterministic draining of queued App Group / SharedPreferences widget commands,
      * filtering expired commands (`> max_age_ms`, default 60s) and deduplicating playback toggles.
      */override fun `planWidgetCommandDrain`(`commandsJson`: kotlin.String, `nowMs`: kotlin.Long, `maxAgeMs`: kotlin.Long?): FfiWidgetCommandDrainPlan {
@@ -21771,787 +22552,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         FfiConverterString.lower(`commandsJson`),
         FfiConverterLong.lower(`nowMs`),
         FfiConverterOptionalLong.lower(`maxAgeMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the canonical English label for reading theme `id`.
-     */override fun `readingThemeEnglishLabel`(`id`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_english_label(
-        it,
-        
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns rewayah-authentic Basmala and Surah 114 (An-Nas) preview verses (`114:1..=114:6`)
-     * for the Reading Theme live preview card (`M8-M4`), falling back to canonical Uthmani Hafs
-     * text when Mushaf SQLite is not mounted.
-     */override fun `readingThemePreviewContent`(`rewayah`: RewayahId): FfiReadingThemePreviewContent {
-            return FfiConverterTypeFfiReadingThemePreviewContent.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reading_theme_preview_content(
-        it,
-        
-        FfiConverterTypeRewayahId.lower(`rewayah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves a persisted language preference (`"system"` or BCP-47 tag) + device locale tags
-     * into an active [`LanguageCode`] and reading-aid defaults.
-     */override fun `resolveLanguagePreference`(`storedPreference`: kotlin.String?, `deviceLocaleTags`: List<kotlin.String>, `shippedOnly`: kotlin.Boolean): FfiResolvedLanguagePreference {
-            return FfiConverterTypeFfiResolvedLanguagePreference.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_language_preference(
-        it,
-        
-        FfiConverterOptionalString.lower(`storedPreference`),
-        FfiConverterSequenceString.lower(`deviceLocaleTags`),
-        FfiConverterBoolean.lower(`shippedOnly`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the active Tafseer fallback after deleting `deleted_id`.
-     */override fun `resolveTafseerFallbackAfterDelete`(`activeId`: kotlin.String?, `deletedId`: kotlin.String, `remainingDownloadedIds`: List<kotlin.String>): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_tafseer_fallback_after_delete(
-        it,
-        
-        FfiConverterOptionalString.lower(`activeId`),
-        FfiConverterString.lower(`deletedId`),
-        FfiConverterSequenceString.lower(`remainingDownloadedIds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
-     */override fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_translation_fallback_after_delete(
-        it,
-        
-        FfiConverterString.lower(`activeId`),
-        FfiConverterString.lower(`deletedId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Applies the exact `app/+native-intent.tsx` warm-link rewrite (`mushaf?page=N` -> `mushaf/N`).
-     */override fun `rewriteWarmNativeIntent`(`path`: kotlin.String, `isInitial`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rewrite_warm_native_intent(
-        it,
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterBoolean.lower(`isInitial`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns static brand, About feature/coming-soon keys, subpage routes, and iPad split metrics.
-     */override fun `settingsAboutMetadata`(): FfiAboutSettingsMetadata {
-            return FfiConverterTypeFfiAboutSettingsMetadata.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_about_metadata(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates mount-time `app_opened` gating (suppresses `app_opened` when launched headless
-     * in `.background`, e.g. CarPlay cold launch, and emits on first `.active`) (`M8-B2`).
-     */override fun `settingsAnalyticsLifecycleOnMount`(`initialState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep {
-            return FfiConverterTypeFfiAnalyticsLifecycleStep.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_on_mount(
-        it,
-        
-        FfiConverterTypeFfiAppLifecycleState.lower(`initialState`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates one OS lifecycle transition for `app_opened` / `app_backgrounded` gating.
-     */override fun `settingsAnalyticsLifecycleTransition`(`wasBackgrounded`: kotlin.Boolean, `nextState`: FfiAppLifecycleState): FfiAnalyticsLifecycleStep {
-            return FfiConverterTypeFfiAnalyticsLifecycleStep.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_analytics_lifecycle_transition(
-        it,
-        
-        FfiConverterBoolean.lower(`wasBackgrounded`),
-        FfiConverterTypeFfiAppLifecycleState.lower(`nextState`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when the platform can open the store review page (`reviewUtils.ts`).
-     */override fun `settingsCanOpenAppStoreForReview`(`platform`: FfiTargetPlatform, `appStoreId`: kotlin.String?): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_can_open_app_store_for_review(
-        it,
-        
-        FfiConverterTypeFfiTargetPlatform.lower(`platform`),
-        FfiConverterOptionalString.lower(`appStoreId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the 3 user-facing Changelog section descriptors (`features`, `improvements`, `fixes`).
-     */override fun `settingsChangelogDisplaySections`(): List<FfiChangelogSectionDisplaySpec> {
-            return FfiConverterSequenceTypeFfiChangelogSectionDisplaySpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_display_sections(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 5 canonical Changelog releases (`v2.3`..`v1.3`).
-     */
-    @Throws(BayaanException::class)override fun `settingsChangelogReleases`(): List<FfiChangelogRelease> {
-            return FfiConverterSequenceTypeFfiChangelogRelease.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_changelog_releases(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 6 canonical Credits sections (26 total items).
-     */override fun `settingsCreditsSections`(): List<FfiCreditSectionSpec> {
-            return FfiConverterSequenceTypeFfiCreditSectionSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_credits_sections(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates PostHog & Sentry fail-closed consent gates (`analyticsConsentStore.ts`).
-     */override fun `settingsEvaluateAnalyticsPolicy`(`buildAnalyticsEnabled`: kotlin.Boolean, `hasHydrated`: kotlin.Boolean, `userAnalyticsEnabled`: kotlin.Boolean, `posthogAttached`: kotlin.Boolean): FfiAnalyticsPolicyStatus {
-            return FfiConverterTypeFfiAnalyticsPolicyStatus.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_analytics_policy(
-        it,
-        
-        FfiConverterBoolean.lower(`buildAnalyticsEnabled`),
-        FfiConverterBoolean.lower(`hasHydrated`),
-        FfiConverterBoolean.lower(`userAnalyticsEnabled`),
-        FfiConverterBoolean.lower(`posthogAttached`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating using `UserDb`'s persisted last-seen version.
-     */
-    @Throws(BayaanException::class)override fun `settingsEvaluateWhatsNewForCurrentUser`(`currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision {
-            return FfiConverterTypeFfiWhatsNewLaunchDecision.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_for_current_user(
-        it,
-        
-        FfiConverterString.lower(`currentVersion`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates launch-time `WhatsNewModal` gating for explicit `(last_seen_version, current_version)`.
-     */override fun `settingsEvaluateWhatsNewLaunch`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): FfiWhatsNewLaunchDecision {
-            return FfiConverterTypeFfiWhatsNewLaunchDecision.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_evaluate_whats_new_launch(
-        it,
-        
-        FfiConverterOptionalString.lower(`lastSeenVersion`),
-        FfiConverterString.lower(`currentVersion`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 6 canonical external Settings links (`rateApp`, `featureRequest`, `support`,
-     * `github`, `terms`, `privacy`).
-     */override fun `settingsExternalLinks`(): List<FfiExternalLinkSpec> {
-            return FfiConverterSequenceTypeFfiExternalLinkSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_external_links(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when iPad Split-View Settings activates (`is_tablet && width_pt >= 900`).
-     */override fun `settingsIsSplitViewActive`(`isTablet`: kotlin.Boolean, `widthPt`: kotlin.UInt): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_is_split_view_active(
-        it,
-        
-        FfiConverterBoolean.lower(`isTablet`),
-        FfiConverterUInt.lower(`widthPt`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the latest Changelog release (`v2.3` "Wherever You Are").
-     */
-    @Throws(BayaanException::class)override fun `settingsLatestChangelogRelease`(): FfiChangelogRelease {
-            return FfiConverterTypeFfiChangelogRelease.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_latest_changelog_release(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns missed Changelog releases (`last_seen < version <= current_version`), newest first.
-     */
-    @Throws(BayaanException::class)override fun `settingsMissedChangelogReleases`(`lastSeenVersion`: kotlin.String?, `currentVersion`: kotlin.String): List<FfiChangelogRelease> {
-            return FfiConverterSequenceTypeFfiChangelogRelease.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_missed_changelog_releases(
-        it,
-        
-        FfiConverterOptionalString.lower(`lastSeenVersion`),
-        FfiConverterString.lower(`currentVersion`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Evaluates the iPad Split-View navigation state machine when picking `target` on `current`.
-     */override fun `settingsPlanSplitNav`(`target`: kotlin.String, `current`: kotlin.String): FfiSettingsSplitNavAction {
-            return FfiConverterTypeFfiSettingsSplitNavAction.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_plan_split_nav(
-        it,
-        
-        FfiConverterString.lower(`target`),
-        FfiConverterString.lower(`current`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves `(primary_url, fallback_url, marks_as_rated_before_open)` for `kind` on `platform`.
-     */override fun `settingsResolveExternalLinkUrls`(`kind`: FfiExternalLinkKind, `platform`: FfiTargetPlatform): FfiResolvedExternalLinkUrls {
-            return FfiConverterTypeFfiResolvedExternalLinkUrls.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_resolve_external_link_urls(
-        it,
-        
-        FfiConverterTypeFfiExternalLinkKind.lower(`kind`),
-        FfiConverterTypeFfiTargetPlatform.lower(`platform`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves which Settings sidebar row should highlight for `current`.
-     */override fun `settingsSelectedRoute`(`current`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_selected_route(
-        it,
-        
-        FfiConverterString.lower(`current`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Formats the canonical Sentry release tag (`{app_id}@{semantic_version}+{build_number}`).
-     */override fun `settingsSentryReleaseTag`(`appId`: kotlin.String, `semanticVersion`: kotlin.String, `buildNumber`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_sentry_release_tag(
-        it,
-        
-        FfiConverterString.lower(`appId`),
-        FfiConverterString.lower(`semanticVersion`),
-        FfiConverterString.lower(`buildNumber`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns canonical PostHog, Sentry, and ErrorBoundary telemetry configuration (`M8-B2`).
-     */override fun `settingsTelemetryConfig`(): FfiTelemetryConfig {
-            return FfiConverterTypeFfiTelemetryConfig.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_telemetry_config(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 21 `WhatsNewOnboarding` pages (`14` first-launch + `7` update-only).
-     */override fun `settingsWhatsNewAllPages`(): List<FfiWhatsNewPageSpec> {
-            return FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_all_pages(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Filters `WhatsNewOnboarding` pages for `last_seen_version` (`None` -> 14 first-launch pages).
-     */override fun `settingsWhatsNewFilterPages`(`lastSeenVersion`: kotlin.String?): List<FfiWhatsNewPageSpec> {
-            return FfiConverterSequenceTypeFfiWhatsNewPageSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_settings_whats_new_filter_pages(
-        it,
-        
-        FfiConverterOptionalString.lower(`lastSeenVersion`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Classifies `wire_id` as Registered, Retired (with replacement), or Unknown.
-     */override fun `shellClassifySheetId`(`wireId`: kotlin.String): FfiSheetClassification {
-            return FfiConverterTypeFfiSheetClassification.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_classify_sheet_id(
-        it,
-        
-        FfiConverterString.lower(`wireId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Authoritative invariant from `origin/develop`: the Hifz tab is disabled (`false`).
-     */override fun `shellHifzTabEnabled`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_hifz_tab_enabled(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when `path` references a disabled/removed route (`hifz`, `khatmah`, `khatma`).
-     */override fun `shellIsForbiddenRoute`(`path`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_is_forbidden_route(
-        it,
-        
-        FfiConverterString.lower(`path`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 5 canonical primary shell tabs (NO Hifz tab, NO Khatmah tab).
-     */override fun `shellPrimaryTabs`(): List<FfiPrimaryTabSpec> {
-            return FfiConverterSequenceTypeFfiPrimaryTabSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_primary_tabs(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns all 32 registered modal sheets (`components/sheets/sheets.tsx`).
-     */override fun `shellRegisteredSheets`(): List<FfiRegisteredSheetSpec> {
-            return FfiConverterSequenceTypeFfiRegisteredSheetSpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shell_registered_sheets(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the languages shipped on iOS (`[En, Ar]`).
-     */override fun `shippedIosLanguages`(): List<LanguageCode> {
-            return FfiConverterSequenceTypeLanguageCode.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_shipped_ios_languages(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the 5 ordered Storage Manager category descriptors (colors & i18n keys).
-     */override fun `storageCategories`(): List<FfiStorageCategorySpec> {
-            return FfiConverterSequenceTypeFfiStorageCategorySpec.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_categories(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the 4 player cache storage keys cleared alongside cache deletion.
-     */override fun `storageClearPlayerCacheKeys`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_clear_player_cache_keys(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Computes the complete Storage Manager summary (`disk`, 5-category `usage`, and 5-segment
-     * stacked-bar `segments`) in pure Rust (`M8-M1`), ensuring `usage.downloads_bytes` strictly
-     * equals `disk.surah_audio_bytes` (never adding `disk.qcf_fonts_bytes`).
-     */override fun `storageUsageSummaryForDevice`(`paths`: FfiStoragePaths, `deviceTotalBytes`: kotlin.ULong, `deviceFreeBytes`: kotlin.ULong): FfiStorageUsageSummary {
-            return FfiConverterTypeFfiStorageUsageSummary.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_storage_usage_summary_for_device(
-        it,
-        
-        FfiConverterTypeFfiStoragePaths.lower(`paths`),
-        FfiConverterULong.lower(`deviceTotalBytes`),
-        FfiConverterULong.lower(`deviceFreeBytes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Switches `current_id` to its paired counterpart in `target_mode` (7 Light <-> 7 Dark).
-     */override fun `switchReadingThemeMode`(`currentId`: kotlin.String, `targetMode`: ReadingThemeMode): ReadingThemeDef {
-            return FfiConverterTypeReadingThemeDef.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_switch_reading_theme_mode(
-        it,
-        
-        FfiConverterString.lower(`currentId`),
-        FfiConverterTypeReadingThemeMode.lower(`targetMode`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the 6 static Tafseer language labels (`["Arabic", "English", ...]`).
-     */override fun `tafseerStaticLanguages`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_static_languages(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Translates `"ns:key.path"` with explicit control over Arabic-Indic digit post-processing
-     * (pass `localize_digits = false` for license versions like `CC BY 4.0`).
-     */override fun `translateLocalized`(`key`: kotlin.String, `localizeDigits`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translate_localized(
-        it,
-        
-        FfiConverterString.lower(`key`),
-        FfiConverterBoolean.lower(`localizeDigits`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Translates `"ns:key.path"` with parameter interpolation and explicit digit-localization flag.
-     */override fun `translateWithLocalized`(`key`: kotlin.String, `params`: List<FfiTranslationParam>, `localizeDigits`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translate_with_localized(
-        it,
-        
-        FfiConverterString.lower(`key`),
-        FfiConverterSequenceTypeFfiTranslationParam.lower(`params`),
-        FfiConverterBoolean.lower(`localizeDigits`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns language codes sorted for the Translations language picker (`"en"` pinned first,
-     * remaining codes sorted alphabetically by their localized display name in the active UI
-     * language (`M8-M5`)). When `codes` is `None`, returns all 48 static translation languages.
-     */override fun `translationLanguageCodesForPicker`(`codes`: List<kotlin.String>?): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker(
-        it,
-        
-        FfiConverterOptionalSequenceString.lower(`codes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns language codes sorted for the Translations language picker in an explicit
-     * `language` (`"en"` pinned first, remaining sorted by localized display name in `language`).
-     */override fun `translationLanguageCodesForPickerInLanguage`(`codes`: List<kotlin.String>?, `language`: LanguageCode): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_codes_for_picker_in_language(
-        it,
-        
-        FfiConverterOptionalSequenceString.lower(`codes`),
-        FfiConverterTypeLanguageCode.lower(`language`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resolves the localized display name (`home:languages.{code}`) for a translation language
-     * code in `language` (defaults to active UI language when `None`), falling back to a
-     * capitalized code (`TranslationsContent.tsx:170-175`).
-     */override fun `translationLanguageDisplayName`(`code`: kotlin.String, `language`: LanguageCode?): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_translation_language_display_name(
-        it,
-        
-        FfiConverterString.lower(`code`),
-        FfiConverterOptionalTypeLanguageCode.lower(`language`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Applies one interactive button action (`Next`, `Prev`, `Count`, `Restart`) to `AdhkarWidget`.
-     */override fun `widgetAdhkarSessionReduce`(`current`: FfiWidgetAdhkarSessionState?, `action`: FfiWidgetAdhkarSessionAction, `period`: FfiWidgetAdhkarPeriodKind, `sessionDay`: kotlin.String, `itemTargets`: List<kotlin.UInt>, `nowMs`: kotlin.Long): FfiWidgetAdhkarSessionStep {
-            return FfiConverterTypeFfiWidgetAdhkarSessionStep.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_widget_adhkar_session_reduce(
-        it,
-        
-        FfiConverterOptionalTypeFfiWidgetAdhkarSessionState.lower(`current`),
-        FfiConverterTypeFfiWidgetAdhkarSessionAction.lower(`action`),
-        FfiConverterTypeFfiWidgetAdhkarPeriodKind.lower(`period`),
-        FfiConverterString.lower(`sessionDay`),
-        FfiConverterSequenceUInt.lower(`itemTargets`),
-        FfiConverterLong.lower(`nowMs`),_status)
 }
     }
     )
@@ -23227,37 +23227,63 @@ public interface FfiHifzEngineInterface {
      */
     fun `checkAutoPageTurn`(`script`: MushafScript): FfiHifzAutoPageTurn?
     
-    fun `checkWatchdog`(`nowMs`: kotlin.ULong): FfiHifzStopReason?
+    /**
+     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     */
+    fun `identicalAyatOf`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort): List<FfiHifzVerseRef>
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
-    fun `dismissMistake`(`wordIndex`: kotlin.UInt): FfiHifzStepDiffLe
+    fun `isWordRevealed`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `position1based`: kotlin.UShort): kotlin.Boolean
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
-     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
-     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     * Reveals the rest of the current ayah as a peek.
      */
-    fun `dismissMistakeWithKind`(`wordIndex`: kotlin.UInt, `added`: kotlin.Boolean): FfiHifzStepDiffLe
+    fun `peekNextAyah`(): List<FfiHifzWordState>
     
     /**
-     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
-     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     * Reveals the next unrecited word as a peek (half accuracy credit).
      */
-    fun `dismissedMistakes`(): List<FfiHifzMistakeLogEntry>
+    fun `peekNextWord`(): List<FfiHifzWordState>
+    
+    /**
+     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
+     */
+    fun `revealedThrough`(): FfiHifzRevealedThrough?
+    
+    /**
+     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     */
+    fun `setCurrentMushafPage`(`page`: kotlin.UShort)
+    
+    /**
+     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
+     *
+     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
+     */
+    fun `setHideText`(`hidden`: kotlin.Boolean): List<FfiHifzWordState>
+    
+    /**
+     * Changes masking mode mid-session and returns changed words.
+     */
+    fun `setMode`(`mode`: FfiHifzMode): List<FfiHifzWordState>
+    
+    /**
+     * Returns the full snapshot of all words in the active session.
+     */
+    fun `snapshot`(): List<FfiHifzWordState>
+    
+    /**
+     * Returns the live summary for the active session.
+     */
+    fun `summary`(): FfiHifzSessionSummary
     
     /**
      * Drains any trailing padded Tilawa fbank windows at end-of-take (`FFI_SPEC.md` §3.4)
      * so the final ~320–450 ms of every take are decoded before `finish_session()`.
      */
     fun `drainTailWindows`(): FfiHifzTailWindows
-    
-    /**
-     * Fails open every currently pending `secondLook` check and any remaining held suspects
-     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
-     */
-    fun `failOpenAllPendingJudgesLe`(): FfiHifzStepDiffLe
     
     /**
      * Legacy `Vec<f32>` CTC entrypoint retained for transitional compatibility.
@@ -23305,16 +23331,6 @@ public interface FfiHifzEngineInterface {
     fun `feedRecognizedText`(`arabicText`: kotlin.String): FfiHifzStepDiff
     
     /**
-     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
-     */
-    fun `finishIdentifySession`(): FfiIdentifySummary
-    
-    /**
-     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
-     */
-    fun `finishPracticeSession`(): FfiPracticeSummary
-    
-    /**
      * Legacy non-LE session finalize entrypoint retained for transitional compatibility.
      * Prefer [`finish_session_le`] on hot paths.
      */
@@ -23326,12 +23342,67 @@ public interface FfiHifzEngineInterface {
      */
     fun `finishSessionLe`(): FfiHifzStepDiffLe
     
-    fun `holdSession`(): kotlin.Boolean
+    /**
+     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
+     * follow-along take.
+     */
+    fun `isCheckMistakes`(): kotlin.Boolean
     
     /**
-     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
      */
-    fun `identicalAyatOf`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort): List<FfiHifzVerseRef>
+    fun `isFollowLocked`(): kotlin.Boolean
+    
+    /**
+     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
+     * attribution notice) for tuned 2-pass judge and follower thresholds.
+     */
+    fun `loadFollowerConstantsJson`(`v1ConstantsJson`: kotlin.String, `followerConstantsNplJson`: kotlin.String)
+    
+    /**
+     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
+     * 2-pass `secondLook` verification and returns the number of indexed word slots.
+     */
+    fun `loadSecondLookAlternativesJson`(`json`: kotlin.String): kotlin.UInt
+    
+    /**
+     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
+     */
+    fun `referenceResidentBytes`(): kotlin.ULong
+    
+    /**
+     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
+     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
+     * `secondLook` assets over a cross-surah range.
+     */
+    fun `startFollowSessionV1`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean = true): List<FfiHifzWordState>
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+    fun `startFreeFollowSessionV1`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean = true): List<FfiHifzWordState>
+    
+    /**
+     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
+     */
+    fun `startSession`(`surah`: kotlin.UShort, `startAyah`: kotlin.UShort, `endAyah`: kotlin.UShort, `mode`: FfiHifzMode): List<FfiHifzWordState>
+    
+    /**
+     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
+     */
+    fun `startSessionRange`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `config`: FfiHifzPipelineConfig): List<FfiHifzWordState>
+    
+    /**
+     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
+     */
+    fun `finishIdentifySession`(): FfiIdentifySummary
     
     /**
      * Drains trailing padded Tilawa fbank windows from the active Identify session.
@@ -23355,21 +23426,33 @@ public interface FfiHifzEngineInterface {
     fun `identifyFeedPcmChunkLeAt`(`pcmI16Le`: kotlin.ByteArray, `nowMs`: kotlin.ULong): FfiHifzPcmStepLe
     
     /**
-     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
-     * follow-along take.
+     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
      */
-    fun `isCheckMistakes`(): kotlin.Boolean
+    fun `startIdentifySession`(`config`: FfiIdentifyConfig)
     
     /**
-     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
-     * still searching / "Finding your place…" in free-recitation mode).
+     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
      */
-    fun `isFollowLocked`(): kotlin.Boolean
+    fun `dismissMistake`(`wordIndex`: kotlin.UInt): FfiHifzStepDiffLe
     
     /**
-     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
+     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
+     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
+     * collapsing coexisting marks on the same word and never marking them `.corrected`.
      */
-    fun `isWordRevealed`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `position1based`: kotlin.UShort): kotlin.Boolean
+    fun `dismissMistakeWithKind`(`wordIndex`: kotlin.UInt, `added`: kotlin.Boolean): FfiHifzStepDiffLe
+    
+    /**
+     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
+     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     */
+    fun `dismissedMistakes`(): List<FfiHifzMistakeLogEntry>
+    
+    /**
+     * Fails open every currently pending `secondLook` check and any remaining held suspects
+     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
+     */
+    fun `failOpenAllPendingJudgesLe`(): FfiHifzStepDiffLe
     
     /**
      * Legacy non-LE fail-open entrypoint retained for transitional compatibility.
@@ -23392,140 +23475,6 @@ public interface FfiHifzEngineInterface {
      * Returns 2-pass `secondLook` verification statistics for the active follow-along take.
      */
     fun `judgeStats`(): FfiHifzJudgeStats
-    
-    /**
-     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
-     * attribution notice) for tuned 2-pass judge and follower thresholds.
-     */
-    fun `loadFollowerConstantsJson`(`v1ConstantsJson`: kotlin.String, `followerConstantsNplJson`: kotlin.String)
-    
-    /**
-     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
-     * 2-pass `secondLook` verification and returns the number of indexed word slots.
-     */
-    fun `loadSecondLookAlternativesJson`(`json`: kotlin.String): kotlin.UInt
-    
-    fun `onInterruptionBegan`(`nowMs`: kotlin.ULong): kotlin.Boolean
-    
-    fun `onInterruptionEnded`(`nowMs`: kotlin.ULong, `micResumed`: kotlin.Boolean): FfiHifzStopReason?
-    
-    /**
-     * Reveals the rest of the current ayah as a peek.
-     */
-    fun `peekNextAyah`(): List<FfiHifzWordState>
-    
-    /**
-     * Reveals the next unrecited word as a peek (half accuracy credit).
-     */
-    fun `peekNextWord`(): List<FfiHifzWordState>
-    
-    /**
-     * Returns the active Practice session's authoritative 1-based attempt counter (works in
-     * both `Correction` and `Tracking` modes).
-     */
-    fun `practiceAttempt`(): kotlin.UInt
-    
-    /**
-     * Drains trailing padded Tilawa fbank windows from the active Practice session.
-     */
-    fun `practiceDrainTailWindows`(): FfiHifzTailWindows
-    
-    /**
-     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
-     * and emits word updates, verse matches, and `structural: correction` flags.
-     */
-    fun `practiceFeedCtcLogitsLe`(`logitsF32Le`: kotlin.ByteArray, `frames`: kotlin.UInt, `vocab`: kotlin.UInt): FfiPracticeUpdate
-    
-    /**
-     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
-     */
-    fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe
-    
-    /**
-     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
-     */
-    fun `practiceFeedPcmChunkLeAt`(`pcmI16Le`: kotlin.ByteArray, `nowMs`: kotlin.ULong): FfiHifzPcmStepLe
-    
-    /**
-     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
-     * and returning the reset passage word snapshot (empty in `Tracking` mode).
-     */
-    fun `practiceRetryAttempt`(): List<FfiHifzWordState>
-    
-    /**
-     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
-     */
-    fun `referenceResidentBytes`(): kotlin.ULong
-    
-    fun `releaseSession`(`nowMs`: kotlin.ULong): kotlin.Boolean
-    
-    /**
-     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
-     */
-    fun `revealedThrough`(): FfiHifzRevealedThrough?
-    
-    fun `sessionLifecycleState`(): FfiHifzLifecycleState
-    
-    /**
-     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
-     */
-    fun `setCurrentMushafPage`(`page`: kotlin.UShort)
-    
-    /**
-     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
-     *
-     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
-     */
-    fun `setHideText`(`hidden`: kotlin.Boolean): List<FfiHifzWordState>
-    
-    /**
-     * Changes masking mode mid-session and returns changed words.
-     */
-    fun `setMode`(`mode`: FfiHifzMode): List<FfiHifzWordState>
-    
-    /**
-     * Returns the full snapshot of all words in the active session.
-     */
-    fun `snapshot`(): List<FfiHifzWordState>
-    
-    /**
-     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
-     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
-     * `secondLook` assets over a cross-surah range.
-     */
-    fun `startFollowSessionV1`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean = true): List<FfiHifzWordState>
-    
-    /**
-     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
-     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
-     *
-     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
-     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
-     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
-     * + 2-pass `secondLook` checking + auto page-turn.
-     */
-    fun `startFreeFollowSessionV1`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean = true): List<FfiHifzWordState>
-    
-    /**
-     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
-     */
-    fun `startIdentifySession`(`config`: FfiIdentifyConfig)
-    
-    /**
-     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
-     * or `Tracking` with `accept` targets).
-     */
-    fun `startPracticeSession`(`target`: FfiPracticeTarget): List<FfiHifzWordState>
-    
-    /**
-     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
-     */
-    fun `startSession`(`surah`: kotlin.UShort, `startAyah`: kotlin.UShort, `endAyah`: kotlin.UShort, `mode`: FfiHifzMode): List<FfiHifzWordState>
-    
-    /**
-     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
-     */
-    fun `startSessionRange`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `config`: FfiHifzPipelineConfig): List<FfiHifzWordState>
     
     /**
      * Legacy `Vec<f32>` judge entrypoint retained for transitional compatibility.
@@ -23574,15 +23523,66 @@ public interface FfiHifzEngineInterface {
     fun `submitPaddedJudgeLogitsLe`(`wordIndex`: kotlin.UInt, `logProbsF32Le`: kotlin.ByteArray, `frames`: kotlin.UInt): FfiHifzStepDiffLe
     
     /**
-     * Returns the live summary for the active session.
-     */
-    fun `summary`(): FfiHifzSessionSummary
-    
-    /**
      * Expires any pending `secondLook` checks older than `CHECK_TIMEOUT_MS` (2000 ms) using
      * fail-open semantics (`checkWord.ts`).
      */
     fun `tickJudgeTimeoutsLe`(`elapsedMs`: kotlin.ULong): FfiHifzStepDiffLe
+    
+    fun `checkWatchdog`(`nowMs`: kotlin.ULong): FfiHifzStopReason?
+    
+    fun `holdSession`(): kotlin.Boolean
+    
+    fun `onInterruptionBegan`(`nowMs`: kotlin.ULong): kotlin.Boolean
+    
+    fun `onInterruptionEnded`(`nowMs`: kotlin.ULong, `micResumed`: kotlin.Boolean): FfiHifzStopReason?
+    
+    fun `releaseSession`(`nowMs`: kotlin.ULong): kotlin.Boolean
+    
+    fun `sessionLifecycleState`(): FfiHifzLifecycleState
+    
+    /**
+     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
+     */
+    fun `finishPracticeSession`(): FfiPracticeSummary
+    
+    /**
+     * Returns the active Practice session's authoritative 1-based attempt counter (works in
+     * both `Correction` and `Tracking` modes).
+     */
+    fun `practiceAttempt`(): kotlin.UInt
+    
+    /**
+     * Drains trailing padded Tilawa fbank windows from the active Practice session.
+     */
+    fun `practiceDrainTailWindows`(): FfiHifzTailWindows
+    
+    /**
+     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
+     * and emits word updates, verse matches, and `structural: correction` flags.
+     */
+    fun `practiceFeedCtcLogitsLe`(`logitsF32Le`: kotlin.ByteArray, `frames`: kotlin.UInt, `vocab`: kotlin.UInt): FfiPracticeUpdate
+    
+    /**
+     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     */
+    fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe
+    
+    /**
+     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
+     */
+    fun `practiceFeedPcmChunkLeAt`(`pcmI16Le`: kotlin.ByteArray, `nowMs`: kotlin.ULong): FfiHifzPcmStepLe
+    
+    /**
+     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
+     * and returning the reset passage word snapshot (empty in `Tracking` mode).
+     */
+    fun `practiceRetryAttempt`(): List<FfiHifzWordState>
+    
+    /**
+     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
+     * or `Tracking` with `accept` targets).
+     */
+    fun `startPracticeSession`(`target`: FfiPracticeTarget): List<FfiHifzWordState>
     
     companion object
 }
@@ -23739,14 +23739,17 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     
 
     
-    @Throws(BayaanException::class)override fun `checkWatchdog`(`nowMs`: kotlin.ULong): FfiHifzStopReason? {
-            return FfiConverterOptionalTypeFfiHifzStopReason.lift(
+    /**
+     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
+     */override fun `identicalAyatOf`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort): List<FfiHifzVerseRef> {
+            return FfiConverterSequenceTypeFfiHifzVerseRef.lift(
     callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(
         it,
         
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterUShort.lower(`ayah`),_status)
 }
     }
     )
@@ -23755,16 +23758,18 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
-    @Throws(BayaanException::class)override fun `dismissMistake`(`wordIndex`: kotlin.UInt): FfiHifzStepDiffLe {
-            return FfiConverterTypeFfiHifzStepDiffLe.lift(
+    @Throws(BayaanException::class)override fun `isWordRevealed`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `position1based`: kotlin.UShort): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(
         it,
         
-        FfiConverterUInt.lower(`wordIndex`),_status)
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterUShort.lower(`ayah`),
+        FfiConverterUShort.lower(`position1based`),_status)
 }
     }
     )
@@ -23773,19 +23778,15 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
-     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
-     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     * Reveals the rest of the current ayah as a peek.
      */
-    @Throws(BayaanException::class)override fun `dismissMistakeWithKind`(`wordIndex`: kotlin.UInt, `added`: kotlin.Boolean): FfiHifzStepDiffLe {
-            return FfiConverterTypeFfiHifzStepDiffLe.lift(
+    @Throws(BayaanException::class)override fun `peekNextAyah`(): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(
         it,
-        
-        FfiConverterUInt.lower(`wordIndex`),
-        FfiConverterBoolean.lower(`added`),_status)
+        _status)
 }
     }
     )
@@ -23794,14 +23795,119 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
-     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     * Reveals the next unrecited word as a peek (half accuracy credit).
      */
-    @Throws(BayaanException::class)override fun `dismissedMistakes`(): List<FfiHifzMistakeLogEntry> {
-            return FfiConverterSequenceTypeFfiHifzMistakeLogEntry.lift(
+    @Throws(BayaanException::class)override fun `peekNextWord`(): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
+     */
+    @Throws(BayaanException::class)override fun `revealedThrough`(): FfiHifzRevealedThrough? {
+            return FfiConverterOptionalTypeFfiHifzRevealedThrough.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     */
+    @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(
+        it,
+        
+        FfiConverterUShort.lower(`page`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
+     *
+     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
+     */
+    @Throws(BayaanException::class)override fun `setHideText`(`hidden`: kotlin.Boolean): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(
+        it,
+        
+        FfiConverterBoolean.lower(`hidden`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Changes masking mode mid-session and returns changed words.
+     */
+    @Throws(BayaanException::class)override fun `setMode`(`mode`: FfiHifzMode): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(
+        it,
+        
+        FfiConverterTypeFfiHifzMode.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the full snapshot of all words in the active session.
+     */
+    @Throws(BayaanException::class)override fun `snapshot`(): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the live summary for the active session.
+     */
+    @Throws(BayaanException::class)override fun `summary`(): FfiHifzSessionSummary {
+            return FfiConverterTypeFfiHifzSessionSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
         it,
         _status)
 }
@@ -23820,24 +23926,6 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_drain_tail_windows(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fails open every currently pending `secondLook` check and any remaining held suspects
-     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
-     */
-    @Throws(BayaanException::class)override fun `failOpenAllPendingJudgesLe`(): FfiHifzStepDiffLe {
-            return FfiConverterTypeFfiHifzStepDiffLe.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(
         it,
         _status)
 }
@@ -23992,40 +24080,6 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
-     */
-    @Throws(BayaanException::class)override fun `finishIdentifySession`(): FfiIdentifySummary {
-            return FfiConverterTypeFfiIdentifySummary.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
-     */
-    @Throws(BayaanException::class)override fun `finishPracticeSession`(): FfiPracticeSummary {
-            return FfiConverterTypeFfiPracticeSummary.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Legacy non-LE session finalize entrypoint retained for transitional compatibility.
      * Prefer [`finish_session_le`] on hot paths.
      */
@@ -24061,11 +24115,15 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     
 
     
-    @Throws(BayaanException::class)override fun `holdSession`(): kotlin.Boolean {
+    /**
+     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
+     * follow-along take.
+     */
+    @Throws(BayaanException::class)override fun `isCheckMistakes`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(
         it,
         _status)
 }
@@ -24076,16 +24134,185 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Returns all other ayahs in Mushaf order with identical wording (`identicalAyat.ts`).
-     */override fun `identicalAyatOf`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort): List<FfiHifzVerseRef> {
-            return FfiConverterSequenceTypeFfiHifzVerseRef.lift(
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
+     */
+    @Throws(BayaanException::class)override fun `isFollowLocked`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
+     * attribution notice) for tuned 2-pass judge and follower thresholds.
+     */
+    @Throws(BayaanException::class)override fun `loadFollowerConstantsJson`(`v1ConstantsJson`: kotlin.String, `followerConstantsNplJson`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(
+        it,
+        
+        FfiConverterString.lower(`v1ConstantsJson`),
+        FfiConverterString.lower(`followerConstantsNplJson`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
+     * 2-pass `secondLook` verification and returns the number of indexed word slots.
+     */
+    @Throws(BayaanException::class)override fun `loadSecondLookAlternativesJson`(`json`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(
+        it,
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
+     */override fun `referenceResidentBytes`(): kotlin.ULong {
+            return FfiConverterULong.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_identical_ayat_of(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
+     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
+     * `secondLook` assets over a cross-surah range.
+     */
+    @Throws(BayaanException::class)override fun `startFollowSessionV1`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(
+        it,
+        
+        FfiConverterUShort.lower(`fromSurah`),
+        FfiConverterUShort.lower(`fromAyah`),
+        FfiConverterUShort.lower(`toSurah`),
+        FfiConverterUShort.lower(`toAyah`),
+        FfiConverterBoolean.lower(`hideText`),
+        FfiConverterBoolean.lower(`enableSecondLook`),
+        FfiConverterBoolean.lower(`checkMistakes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+    @Throws(BayaanException::class)override fun `startFreeFollowSessionV1`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(
+        it,
+        
+        FfiConverterOptionalUShort.lower(`hintSurah`),
+        FfiConverterOptionalUShort.lower(`hintAyah`),
+        FfiConverterSequenceTypeFfiHifzVerseRef.lower(`pageAyat`),
+        FfiConverterBoolean.lower(`hideText`),
+        FfiConverterBoolean.lower(`enableSecondLook`),
+        FfiConverterBoolean.lower(`checkMistakes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
+     */
+    @Throws(BayaanException::class)override fun `startSession`(`surah`: kotlin.UShort, `startAyah`: kotlin.UShort, `endAyah`: kotlin.UShort, `mode`: FfiHifzMode): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(
         it,
         
         FfiConverterUShort.lower(`surah`),
-        FfiConverterUShort.lower(`ayah`),_status)
+        FfiConverterUShort.lower(`startAyah`),
+        FfiConverterUShort.lower(`endAyah`),
+        FfiConverterTypeFfiHifzMode.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
+     */
+    @Throws(BayaanException::class)override fun `startSessionRange`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `config`: FfiHifzPipelineConfig): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(
+        it,
+        
+        FfiConverterUShort.lower(`fromSurah`),
+        FfiConverterUShort.lower(`fromAyah`),
+        FfiConverterUShort.lower(`toSurah`),
+        FfiConverterUShort.lower(`toAyah`),
+        FfiConverterTypeFfiHifzPipelineConfig.lower(`config`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Finalizes the active Identify session and returns the summary with `twins` & `recited_ayat`.
+     */
+    @Throws(BayaanException::class)override fun `finishIdentifySession`(): FfiIdentifySummary {
+            return FfiConverterTypeFfiIdentifySummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_identify_session(
+        it,
+        _status)
 }
     }
     )
@@ -24169,54 +24396,90 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
-     * follow-along take.
+     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
      */
-    @Throws(BayaanException::class)override fun `isCheckMistakes`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
+    @Throws(BayaanException::class)override fun `startIdentifySession`(`config`: FfiIdentifyConfig)
+        = 
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_check_mistakes(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
-     * still searching / "Finding your place…" in free-recitation mode).
-     */
-    @Throws(BayaanException::class)override fun `isFollowLocked`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
-     */
-    @Throws(BayaanException::class)override fun `isWordRevealed`(`surah`: kotlin.UShort, `ayah`: kotlin.UShort, `position1based`: kotlin.UShort): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_is_word_revealed(
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(
         it,
         
-        FfiConverterUShort.lower(`surah`),
-        FfiConverterUShort.lower(`ayah`),
-        FfiConverterUShort.lower(`position1based`),_status)
+        FfiConverterTypeFfiIdentifyConfig.lower(`config`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Dismisses a live mistake mark ("I read it correctly") in the active follow-along take.
+     */
+    @Throws(BayaanException::class)override fun `dismissMistake`(`wordIndex`: kotlin.UInt): FfiHifzStepDiffLe {
+            return FfiConverterTypeFfiHifzStepDiffLe.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake(
+        it,
+        
+        FfiConverterUInt.lower(`wordIndex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Dismisses a live mistake mark ("I read it correctly") filtered strictly by `added`
+     * (`true` for an `Added` gap mark, `false` for a regular `Wrong`/`Omitted` mark), never
+     * collapsing coexisting marks on the same word and never marking them `.corrected`.
+     */
+    @Throws(BayaanException::class)override fun `dismissMistakeWithKind`(`wordIndex`: kotlin.UInt, `added`: kotlin.Boolean): FfiHifzStepDiffLe {
+            return FfiConverterTypeFfiHifzStepDiffLe.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismiss_mistake_with_kind(
+        it,
+        
+        FfiConverterUInt.lower(`wordIndex`),
+        FfiConverterBoolean.lower(`added`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns all mistakes explicitly dismissed by the reader during the active follow-along
+     * take (for persisting `result: .dismissed` rows in `RecitationLog` v4).
+     */
+    @Throws(BayaanException::class)override fun `dismissedMistakes`(): List<FfiHifzMistakeLogEntry> {
+            return FfiConverterSequenceTypeFfiHifzMistakeLogEntry.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_dismissed_mistakes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Fails open every currently pending `secondLook` check and any remaining held suspects
+     * (e.g. after `finish_session_le` and the `V1_SETTLE_CHECKS_MS` settle window).
+     */
+    @Throws(BayaanException::class)override fun `failOpenAllPendingJudgesLe`(): FfiHifzStepDiffLe {
+            return FfiConverterTypeFfiHifzStepDiffLe.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_fail_open_all_pending_judges_le(
+        it,
+        _status)
 }
     }
     )
@@ -24292,488 +24555,6 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_judge_stats(
         it,
         _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Loads bundled `v1/constants.json` and `followerConstants.npl.json` (preserving NPL-1.2
-     * attribution notice) for tuned 2-pass judge and follower thresholds.
-     */
-    @Throws(BayaanException::class)override fun `loadFollowerConstantsJson`(`v1ConstantsJson`: kotlin.String, `followerConstantsNplJson`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_load_follower_constants_json(
-        it,
-        
-        FfiConverterString.lower(`v1ConstantsJson`),
-        FfiConverterString.lower(`followerConstantsNplJson`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Loads bundled `secondLook/alternatives.json` (`1,364,715` B) into the engine for
-     * 2-pass `secondLook` verification and returns the number of indexed word slots.
-     */
-    @Throws(BayaanException::class)override fun `loadSecondLookAlternativesJson`(`json`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_load_second_look_alternatives_json(
-        it,
-        
-        FfiConverterString.lower(`json`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `onInterruptionBegan`(`nowMs`: kotlin.ULong): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(
-        it,
-        
-        FfiConverterULong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `onInterruptionEnded`(`nowMs`: kotlin.ULong, `micResumed`: kotlin.Boolean): FfiHifzStopReason? {
-            return FfiConverterOptionalTypeFfiHifzStopReason.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(
-        it,
-        
-        FfiConverterULong.lower(`nowMs`),
-        FfiConverterBoolean.lower(`micResumed`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Reveals the rest of the current ayah as a peek.
-     */
-    @Throws(BayaanException::class)override fun `peekNextAyah`(): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_ayah(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Reveals the next unrecited word as a peek (half accuracy credit).
-     */
-    @Throws(BayaanException::class)override fun `peekNextWord`(): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_peek_next_word(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the active Practice session's authoritative 1-based attempt counter (works in
-     * both `Correction` and `Tracking` modes).
-     */
-    @Throws(BayaanException::class)override fun `practiceAttempt`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Drains trailing padded Tilawa fbank windows from the active Practice session.
-     */
-    @Throws(BayaanException::class)override fun `practiceDrainTailWindows`(): FfiHifzTailWindows {
-            return FfiConverterTypeFfiHifzTailWindows.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
-     * and emits word updates, verse matches, and `structural: correction` flags.
-     */
-    @Throws(BayaanException::class)override fun `practiceFeedCtcLogitsLe`(`logitsF32Le`: kotlin.ByteArray, `frames`: kotlin.UInt, `vocab`: kotlin.UInt): FfiPracticeUpdate {
-            return FfiConverterTypeFfiPracticeUpdate.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(
-        it,
-        
-        FfiConverterByteArray.lower(`logitsF32Le`),
-        FfiConverterUInt.lower(`frames`),
-        FfiConverterUInt.lower(`vocab`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
-     */
-    @Throws(BayaanException::class)override fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe {
-            return FfiConverterTypeFfiHifzPcmStepLe.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(
-        it,
-        
-        FfiConverterByteArray.lower(`pcmI16Le`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
-     */
-    @Throws(BayaanException::class)override fun `practiceFeedPcmChunkLeAt`(`pcmI16Le`: kotlin.ByteArray, `nowMs`: kotlin.ULong): FfiHifzPcmStepLe {
-            return FfiConverterTypeFfiHifzPcmStepLe.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
-        it,
-        
-        FfiConverterByteArray.lower(`pcmI16Le`),
-        FfiConverterULong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
-     * and returning the reset passage word snapshot (empty in `Tracking` mode).
-     */
-    @Throws(BayaanException::class)override fun `practiceRetryAttempt`(): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Approximate resident memory of the loaded `ref-v3.json` index in bytes.
-     */override fun `referenceResidentBytes`(): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_reference_resident_bytes(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `releaseSession`(`nowMs`: kotlin.ULong): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(
-        it,
-        
-        FfiConverterULong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the monotonic `RevealedThrough` cursor for the active follow-along session.
-     */
-    @Throws(BayaanException::class)override fun `revealedThrough`(): FfiHifzRevealedThrough? {
-            return FfiConverterOptionalTypeFfiHifzRevealedThrough.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_revealed_through(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `sessionLifecycleState`(): FfiHifzLifecycleState {
-            return FfiConverterTypeFfiHifzLifecycleState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
-     */
-    @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_current_mushaf_page(
-        it,
-        
-        FfiConverterUShort.lower(`page`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Single-boolean `origin/develop` text hiding toggle (`recitationHideText`).
-     *
-     * When `hidden == false`, reveals EVERY word (`WordVisibility::Visible`) — no invented modes.
-     */
-    @Throws(BayaanException::class)override fun `setHideText`(`hidden`: kotlin.Boolean): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(
-        it,
-        
-        FfiConverterBoolean.lower(`hidden`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Changes masking mode mid-session and returns changed words.
-     */
-    @Throws(BayaanException::class)override fun `setMode`(`mode`: FfiHifzMode): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(
-        it,
-        
-        FfiConverterTypeFfiHifzMode.lower(`mode`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Returns the full snapshot of all words in the active session.
-     */
-    @Throws(BayaanException::class)override fun `snapshot`(): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts an `origin/develop` follow-along session using the single `hide_text` boolean
-     * (`recitationHideText`), `check_mistakes` (`recitationCheckMistakes`), and loaded 2-pass
-     * `secondLook` assets over a cross-surah range.
-     */
-    @Throws(BayaanException::class)override fun `startFollowSessionV1`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_follow_session_v1(
-        it,
-        
-        FfiConverterUShort.lower(`fromSurah`),
-        FfiConverterUShort.lower(`fromAyah`),
-        FfiConverterUShort.lower(`toSurah`),
-        FfiConverterUShort.lower(`toAyah`),
-        FfiConverterBoolean.lower(`hideText`),
-        FfiConverterBoolean.lower(`enableSecondLook`),
-        FfiConverterBoolean.lower(`checkMistakes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
-     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
-     *
-     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
-     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
-     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
-     * + 2-pass `secondLook` checking + auto page-turn.
-     */
-    @Throws(BayaanException::class)override fun `startFreeFollowSessionV1`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>, `hideText`: kotlin.Boolean, `enableSecondLook`: kotlin.Boolean, `checkMistakes`: kotlin.Boolean): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(
-        it,
-        
-        FfiConverterOptionalUShort.lower(`hintSurah`),
-        FfiConverterOptionalUShort.lower(`hintAyah`),
-        FfiConverterSequenceTypeFfiHifzVerseRef.lower(`pageAyat`),
-        FfiConverterBoolean.lower(`hideText`),
-        FfiConverterBoolean.lower(`enableSecondLook`),
-        FfiConverterBoolean.lower(`checkMistakes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
-     */
-    @Throws(BayaanException::class)override fun `startIdentifySession`(`config`: FfiIdentifyConfig)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_identify_session(
-        it,
-        
-        FfiConverterTypeFfiIdentifyConfig.lower(`config`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
-     * or `Tracking` with `accept` targets).
-     */
-    @Throws(BayaanException::class)override fun `startPracticeSession`(`target`: FfiPracticeTarget): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(
-        it,
-        
-        FfiConverterTypeFfiPracticeTarget.lower(`target`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts a single-surah Hifz recitation session (`surah:start_ayah..=surah:end_ayah`).
-     */
-    @Throws(BayaanException::class)override fun `startSession`(`surah`: kotlin.UShort, `startAyah`: kotlin.UShort, `endAyah`: kotlin.UShort, `mode`: FfiHifzMode): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),
-        FfiConverterUShort.lower(`startAyah`),
-        FfiConverterUShort.lower(`endAyah`),
-        FfiConverterTypeFfiHifzMode.lower(`mode`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts a Hifz recitation session over an arbitrary cross-surah range with full config.
-     */
-    @Throws(BayaanException::class)override fun `startSessionRange`(`fromSurah`: kotlin.UShort, `fromAyah`: kotlin.UShort, `toSurah`: kotlin.UShort, `toAyah`: kotlin.UShort, `config`: FfiHifzPipelineConfig): List<FfiHifzWordState> {
-            return FfiConverterSequenceTypeFfiHifzWordState.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_session_range(
-        it,
-        
-        FfiConverterUShort.lower(`fromSurah`),
-        FfiConverterUShort.lower(`fromAyah`),
-        FfiConverterUShort.lower(`toSurah`),
-        FfiConverterUShort.lower(`toAyah`),
-        FfiConverterTypeFfiHifzPipelineConfig.lower(`config`),_status)
 }
     }
     )
@@ -24938,23 +24719,6 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
-     * Returns the live summary for the active session.
-     */
-    @Throws(BayaanException::class)override fun `summary`(): FfiHifzSessionSummary {
-            return FfiConverterTypeFfiHifzSessionSummary.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Expires any pending `secondLook` checks older than `CHECK_TIMEOUT_MS` (2000 ms) using
      * fail-open semantics (`checkWord.ts`).
      */
@@ -24966,6 +24730,242 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
         it,
         
         FfiConverterULong.lower(`elapsedMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `checkWatchdog`(`nowMs`: kotlin.ULong): FfiHifzStopReason? {
+            return FfiConverterOptionalTypeFfiHifzStopReason.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_check_watchdog(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `holdSession`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_hold_session(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `onInterruptionBegan`(`nowMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_began(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `onInterruptionEnded`(`nowMs`: kotlin.ULong, `micResumed`: kotlin.Boolean): FfiHifzStopReason? {
+            return FfiConverterOptionalTypeFfiHifzStopReason.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_on_interruption_ended(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),
+        FfiConverterBoolean.lower(`micResumed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `releaseSession`(`nowMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_release_session(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BayaanException::class)override fun `sessionLifecycleState`(): FfiHifzLifecycleState {
+            return FfiConverterTypeFfiHifzLifecycleState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_session_lifecycle_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Finalizes the active Practice session and returns the verdict (`Clean`/`Flagged`/`Partial`/`Other`/`Nothing`).
+     */
+    @Throws(BayaanException::class)override fun `finishPracticeSession`(): FfiPracticeSummary {
+            return FfiConverterTypeFfiPracticeSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_finish_practice_session(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns the active Practice session's authoritative 1-based attempt counter (works in
+     * both `Correction` and `Tracking` modes).
+     */
+    @Throws(BayaanException::class)override fun `practiceAttempt`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_attempt(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Drains trailing padded Tilawa fbank windows from the active Practice session.
+     */
+    @Throws(BayaanException::class)override fun `practiceDrainTailWindows`(): FfiHifzTailWindows {
+            return FfiConverterTypeFfiHifzTailWindows.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_drain_tail_windows(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Feeds Tilawa CTC logits (packed LE `f32`, `[frames, vocab]`) into the active Practice session
+     * and emits word updates, verse matches, and `structural: correction` flags.
+     */
+    @Throws(BayaanException::class)override fun `practiceFeedCtcLogitsLe`(`logitsF32Le`: kotlin.ByteArray, `frames`: kotlin.UInt, `vocab`: kotlin.UInt): FfiPracticeUpdate {
+            return FfiConverterTypeFfiPracticeUpdate.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_ctc_logits_le(
+        it,
+        
+        FfiConverterByteArray.lower(`logitsF32Le`),
+        FfiConverterUInt.lower(`frames`),
+        FfiConverterUInt.lower(`vocab`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     */
+    @Throws(BayaanException::class)override fun `practiceFeedPcmChunkLe`(`pcmI16Le`: kotlin.ByteArray): FfiHifzPcmStepLe {
+            return FfiConverterTypeFfiHifzPcmStepLe.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le(
+        it,
+        
+        FfiConverterByteArray.lower(`pcmI16Le`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
+     */
+    @Throws(BayaanException::class)override fun `practiceFeedPcmChunkLeAt`(`pcmI16Le`: kotlin.ByteArray, `nowMs`: kotlin.ULong): FfiHifzPcmStepLe {
+            return FfiConverterTypeFfiHifzPcmStepLe.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_feed_pcm_chunk_le_at(
+        it,
+        
+        FfiConverterByteArray.lower(`pcmI16Le`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resets the active Practice session for a fresh retry attempt, incrementing `attempt`
+     * and returning the reset passage word snapshot (empty in `Tracking` mode).
+     */
+    @Throws(BayaanException::class)override fun `practiceRetryAttempt`(): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_practice_retry_attempt(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a targeted Ayah Practice session (`Correction` with `structural: true` retry loops,
+     * or `Tracking` with `accept` targets).
+     */
+    @Throws(BayaanException::class)override fun `startPracticeSession`(`target`: FfiPracticeTarget): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_start_practice_session(
+        it,
+        
+        FfiConverterTypeFfiPracticeTarget.lower(`target`),_status)
 }
     }
     )

@@ -6,8 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.bayaan.nativeapp.widget.bayaannow.BayaanNowWidget
-import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningWidget
+import com.bayaan.core.ffi.FfiWidgetKind
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,8 +21,10 @@ class OverrideExpiryWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext
         runCatching { WidgetEngineGateway.refreshSnapshotFromEngine(app) }
-        runCatching { ContinueListeningWidget.pushState(app) }
-        runCatching { GlanceState.push(app, BayaanNowWidget()) }
+        // Continue Listening goes last: it re-arms the track-end run, which cancels this one when it is that run.
+        val (continueListening, others) = BayaanWidgetSyncManager.PLAYBACK_WIDGET_KINDS
+            .partition { it == FfiWidgetKind.CONTINUE_LISTENING }
+        BayaanWidgetSyncManager.reloadWidgets(app, others + continueListening)
         return Result.success()
     }
 

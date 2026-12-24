@@ -44,11 +44,12 @@ public struct MushafPageCanvasView: View {
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands
+    /// The surah whose opening basmala is being recited.
+    public let playingBasmalaSurah: UInt16?
     public let tajweedEnabled: Bool
     public let showRewayahDiffs: Bool
     public let allahNameHighlightEnabled: Bool
     public let allahNamePalette: AllahNameHighlightPalette
-    public let fontScale: Float
     public let arabicTextWeight: MushafTextWeight
     public let enablePinchZoom: Bool
     public let showInnerPageBorder: Bool
@@ -106,11 +107,11 @@ public struct MushafPageCanvasView: View {
         highlightsByVerse: [VerseKey: VerseHighlight] = [:],
         bookmarkedVerses: Set<VerseKey> = [],
         verseBands: MushafVerseBands? = nil,
+        playingBasmalaSurah: UInt16? = nil,
         tajweedEnabled: Bool = false,
         showRewayahDiffs: Bool = true,
         allahNameHighlightEnabled: Bool = false,
         allahNamePalette: AllahNameHighlightPalette = .gold,
-        fontScale: Float = 1.0,
         arabicTextWeight: MushafTextWeight = .normal,
         enablePinchZoom: Bool = true,
         showInnerPageBorder: Bool = false,
@@ -170,11 +171,11 @@ public struct MushafPageCanvasView: View {
             highlightsByVerse: highlightsByVerse,
             bookmarkedVerses: bookmarkedVerses
         )
+        self.playingBasmalaSurah = playingBasmalaSurah
         self.tajweedEnabled = tajweedEnabled
         self.showRewayahDiffs = showRewayahDiffs
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
         self.allahNamePalette = allahNamePalette
-        self.fontScale = fontScale
         self.arabicTextWeight = arabicTextWeight
         self.enablePinchZoom = enablePinchZoom
         self.showInnerPageBorder = showInnerPageBorder
@@ -295,21 +296,12 @@ public struct MushafPageCanvasView: View {
             let lines = pageLayout.lines
             let nominalSlots = isShortCenteredPage ? max(8, lines.count) : max(15, lines.count)
             let lineHeight = contentHeight / CGFloat(max(1, nominalSlots))
-            let baseFontSize = min(max(13, lineHeight * 0.48 * CGFloat(min(max(0.75, fontScale), 1.6))), 34)
+            let baseFontSize = min(max(13, lineHeight * 0.48), 34)
 
-            let hasHarfBuzzGlyphs: Bool = {
-                guard let shapedPage, shapedPage.isShaped else { return false }
-                return shapedPage.lines.contains { !$0.glyphs.isEmpty }
-            }()
-            // Exact `origin/develop` `SkiaPage.tsx:187-189,312` Digital Khatt geometry:
-            // `contentWidth = pageWidth - 2*paddingHorizontal`, `scale = contentWidth / 17000`,
-            // `margin = 400 * scale`, `lineWidth = contentWidth - 2*margin`, `fontSize = 1000 * scale * 0.9`.
-            let dkContentWidth = max(120, size.width - pagePaddingHorizontal * 2)
-            let dkScale = dkContentWidth / 17000.0
-            let dkMargin = 400.0 * dkScale
-            let dkLineWidth = max(100, dkContentWidth - dkMargin * 2)
-            let dkWidthPx = Float(dkLineWidth)
-            let dkFontSizePx = Float(max(12.0, 1000.0 * dkScale * 0.9 * Double(min(max(0.8, fontScale), 1.4))))
+            // Exact `origin/develop` `SkiaPage.tsx:187-189,312` Digital Khatt geometry.
+            let dkMetrics = DigitalKhattPageMetrics(pageWidth: size.width, paddingHorizontal: pagePaddingHorizontal)
+            let dkWidthPx = Float(dkMetrics.lineWidth)
+            let dkFontSizePx = Float(dkMetrics.fontSize)
             let resolvedMarginLeftDelta: CGFloat = (contentLeft ?? pagePaddingHorizontal) - pagePaddingHorizontal
 
             let pageContent = ZStack {
@@ -334,6 +326,7 @@ public struct MushafPageCanvasView: View {
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
                             verseBands: verseBands,
+                            playingBasmalaSurah: playingBasmalaSurah,
                             themeZebraVerses: themeZebraVerses,
                             allahNameHighlightEnabled: allahNameHighlightEnabled,
                             allahNameColor: allahNamePalette.color(isDark: themeSpec.isDark),
@@ -376,7 +369,7 @@ public struct MushafPageCanvasView: View {
                         engine: resolvedEngine
                     )
                     .frame(width: size.width, height: size.height)
-                } else if let shapedPage, hasHarfBuzzGlyphs {
+                } else if let shapedPage, shapedPage.hasGlyphs {
                     DKMushafPageView(
                         model: DKMushafRenderModel(
                             shapedPage: shapedPage,
@@ -396,6 +389,7 @@ public struct MushafPageCanvasView: View {
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
                             verseBands: verseBands,
+                            playingBasmalaSurah: playingBasmalaSurah,
                             themeZebraVerses: themeZebraVerses,
                             arabicTextWeight: arabicTextWeight,
                             pagePaddingTop: pagePaddingTop,
@@ -433,6 +427,15 @@ public struct MushafPageCanvasView: View {
                         }
                     )
                     .frame(width: size.width, height: size.height)
+                } else if shapedPage == nil, dataSource != nil {
+                    // Still being shaped: an empty page, as in `SkiaPage.tsx`. The SwiftUI lines below have
+                    // another geometry and are only for a page whose glyphs cannot be shaped.
+                    Color.clear
+                        .frame(width: size.width, height: size.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            onToggleChrome?()
+                        }
                 } else {
                     let mushafFont = MushafFontLoader.shared.font(
                         for: scriptOption,
@@ -512,8 +515,8 @@ public struct MushafPageCanvasView: View {
                     onViewportMeasured?(dkWidthPx, dkFontSizePx)
                 }
             }
-            .onChange(of: fontScale) { _, _ in
-                if !drawsQcf {
+            .onChange(of: drawsQcf) { _, qcf in
+                if !qcf {
                     onViewportMeasured?(dkWidthPx, dkFontSizePx)
                 }
             }
@@ -606,7 +609,8 @@ public struct MushafPageCanvasView: View {
                 text: resolvedBasmala,
                 font: mushafFont,
                 lineHeight: lineHeight,
-                themeSpec: themeSpec
+                themeSpec: themeSpec,
+                isRecited: playingBasmalaSurah != nil && line.surahNumber == playingBasmalaSurah
             )
 
         case .ayah:
@@ -927,17 +931,20 @@ public struct BasmallahLineView: View {
     public let font: Font
     public let lineHeight: CGFloat
     public let themeSpec: MushafReadingThemeSpec
+    public let isRecited: Bool
 
     public init(
         text: String = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
         font: Font,
         lineHeight: CGFloat,
-        themeSpec: MushafReadingThemeSpec
+        themeSpec: MushafReadingThemeSpec,
+        isRecited: Bool = false
     ) {
         self.text = text
         self.font = font
         self.lineHeight = lineHeight
         self.themeSpec = themeSpec
+        self.isRecited = isRecited
     }
 
     public var body: some View {
@@ -955,6 +962,11 @@ public struct BasmallahLineView: View {
                 .fill(themeSpec.ayahOrnament.opacity(0.45))
                 .frame(width: 3.2, height: 3.2)
         }
+        .frame(maxHeight: lineHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(isRecited ? themeSpec.activeVerseFill : Color.clear)
+        )
         .frame(maxWidth: .infinity, maxHeight: lineHeight)
     }
 }

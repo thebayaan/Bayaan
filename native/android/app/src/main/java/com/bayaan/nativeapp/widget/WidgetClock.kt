@@ -27,6 +27,8 @@ object WidgetClock {
     /** Canonical 8 daily context boundaries mirrored from Rust `WIDGET_CONTEXT_BOUNDARY_HOURS`. */
     val CONTEXT_BOUNDARY_HOURS: List<Int> = listOf(0, 4, 11, 12, 15, 18, 20, 21)
 
+    private const val DAY_MS = 86_400_000L
+
     private fun gregorianCalendar(nowMs: Long, tz: TimeZone): GregorianCalendar =
         GregorianCalendar(tz, Locale.US).apply { timeInMillis = nowMs }
 
@@ -66,6 +68,12 @@ object WidgetClock {
             cal.get(Calendar.DAY_OF_MONTH),
         )
     }
+
+    /** Whole local days since 1970-01-01, for picks that change at local midnight. */
+    fun localDayNumber(
+        nowMs: Long = System.currentTimeMillis(),
+        tz: TimeZone = TimeZone.getDefault(),
+    ): Long = Math.floorDiv(nowMs + tz.getOffset(nowMs), DAY_MS)
 
     /** Local Gregorian hour of day (`0..23`). */
     fun localHour(

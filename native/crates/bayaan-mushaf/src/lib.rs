@@ -66,8 +66,9 @@ pub use justify::{
     layout_page_geometry, layout_page_geometry_with_widths,
 };
 pub use metadata::{
-    HIZB_STARTS, JUZ_STARTS, PageHeaderLabels, SURAH_NAMES, hizb_for_verse, juz_for_verse,
-    page_header_labels, surah_name_ar, surah_name_en, surah_names, to_arabic_indic_digits,
+    HIZB_STARTS, JUZ_STARTS, PageHeaderLabels, SURAH_NAMES, hizb_for_page, hizb_for_verse,
+    juz_for_page, juz_for_verse, page_header_labels, rub_for_page, surah_for_page, surah_name_ar,
+    surah_name_en, surah_names, to_arabic_indic_digits,
 };
 pub use qcf::{
     BoundedQcfLayoutCache, CachedQcfPageLayout, QCF_DEFAULT_LINE_EM, QCF_INK_ABOVE_EM,
