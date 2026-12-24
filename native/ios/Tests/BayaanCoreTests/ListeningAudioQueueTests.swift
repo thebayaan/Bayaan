@@ -491,6 +491,28 @@ final class ListeningAudioQueueTests: XCTestCase {
         XCTAssertEqual(try engine.getAppSettings().playbackSpeed, 1.0)
     }
 
+    @MainActor
+    func testTheQuranPlayersSeeksNeverMoveTheReader() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let (player, backend) = try makePlayer(engine: engine)
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1), surahName: "Al-Baqarah", reciterId: "rec")
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+        XCTAssertTrue(player.readerOwnsPlayback)
+        backend.recordedEffects.removeAll()
+
+        player.seekOwnTrack(toMs: 30_000)
+        player.skipForward15()
+        player.seekToAyah(3)
+        player.seekToRewayahUnit("2:3", rewayah: .warsh, fallbackHafsAyah: 4)
+
+        XCTAssertFalse(backend.recordedEffects.contains { effect in
+            if case .seekToMs = effect { return true }
+            return false
+        })
+    }
+
     // MARK: - Finished recitations
 
     @MainActor
