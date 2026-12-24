@@ -610,7 +610,7 @@ impl Aligner {
     /// Borderline "unsure" suspects (`soft_held`) that never received a judge verdict are released
     /// cleanly as `Revealed` rather than turned red unchecked.
     pub fn confirm_all_held(&mut self, out: &mut Vec<AlignEvent>) -> usize {
-        let remaining: Vec<(u32, MistakeKind)> = self.held.drain(..).collect();
+        let remaining: Vec<(u32, MistakeKind)> = std::mem::take(&mut self.held);
         let soft: Vec<u32> = std::mem::take(&mut self.soft_held);
         let mut count = 0usize;
         for (index, kind) in remaining {
