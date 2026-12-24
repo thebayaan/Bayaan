@@ -1136,9 +1136,10 @@ fn uploaded_audio_organize_cascade_share_extension_and_orphan_detection() {
     assert_eq!(other.category, Some(UserUploadCategory::Dua));
     assert_eq!(db.list_other_user_uploads().expect("other").len(), 1);
 
-    // Title > 100 chars rejected!
-    assert!(
-        db.organize_user_upload(
+    // @ai-start
+    // A title over 100 chars is cut, as the RN text field does; saving never fails on it.
+    let capped = db
+        .organize_user_upload(
             "up-1",
             &UserUploadOrganizeUpdate {
                 title: FieldPatch::Set("x".repeat(UPLOAD_OTHER_TITLE_MAX_LEN + 1)),
@@ -1146,8 +1147,13 @@ fn uploaded_audio_organize_cascade_share_extension_and_orphan_detection() {
             },
             450,
         )
-        .is_err()
+        .expect("organize long title")
+        .expect("present");
+    assert_eq!(
+        capped.title.as_deref(),
+        Some("x".repeat(UPLOAD_OTHER_TITLE_MAX_LEN).as_str())
     );
+    // @ai-end
 
     // 2. Orphan file detection + 7-day cadence + storage accounting
     let docs_dir = temp_path("uploads_docs");
