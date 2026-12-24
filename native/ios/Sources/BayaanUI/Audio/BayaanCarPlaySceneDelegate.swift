@@ -419,7 +419,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             BayaanCarArtworkCache.shared.image(
                 for: item.artwork,
                 isDark: isDarkStyle,
-                controller: activeController
+                controller: activeController,
+                reciterName: BayaanCarSnapshotController.reciterPhotoName(of: item)
             ) { loaded in
                 artwork.show(loaded, at: index)
             }
@@ -600,7 +601,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         let initialImg = BayaanCarArtworkCache.shared.image(
             for: reciter.artwork,
             isDark: isDarkStyle,
-            controller: activeController
+            controller: activeController,
+            reciterName: reciter.name
         ) { [weak item] loaded in
             item?.setImage(loaded)
         }
@@ -736,7 +738,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         let initialImg = BayaanCarArtworkCache.shared.image(
             for: model.artwork,
             isDark: isDarkStyle,
-            controller: activeController
+            controller: activeController,
+            reciterName: BayaanCarSnapshotController.reciterPhotoName(of: model)
         ) { [weak item] loaded in
             item?.setImage(loaded)
         }
@@ -899,30 +902,74 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             let img = BayaanCarArtworkCache.shared.image(
                 for: reciter.artwork,
                 isDark: isDarkStyle,
-                controller: activeController
+                controller: activeController,
+                reciterName: reciter.name
             ) { [weak item] loaded in
                 item?.setImage(loaded)
             }
             item.setImage(img)
-            item.handler = { [weak self] _, completion in
-                guard let self else {
-                    completion()
-                    return
-                }
-                let req = CarPlayRequestModel.surah(
-                    reciterId: reciter.id,
-                    rewayatId: rewayah.id,
-                    surahId: surahId,
-                    startAt: nil
-                )
-                self.activeController?.execute(playRequest: req)
-                self.pushNowPlayingTemplate()
-                completion()
-            }
+            playSurahOnTap(item, reciterId: reciter.id, rewayatId: rewayah.id, surahId: surahId)
             return item
         }
-        let template = CPListTemplate(title: surahTitle, sections: [CPListSection(items: items)])
+
+        var sections: [CPListSection] = []
+        if let shortcut = BayaanCarSnapshotController.surahShortcut(surahId: surahId, in: snapshot) {
+            let row = makeShortcutItem(shortcut, surahId: surahId, downloaded: downloadedSet)
+            sections.append(CPListSection(items: [row]))
+        }
+        if !items.isEmpty {
+            sections.append(
+                CPListSection(
+                    items: items,
+                    header: t("sheets:selectReciter.title", en: "Select Reciter", ar: "اختيار القارئ"),
+                    sectionIndexTitle: nil
+                )
+            )
+        }
+        let template = CPListTemplate(title: surahTitle, sections: sections)
         pushSafely(template)
+    }
+
+    private func makeShortcutItem(
+        _ shortcut: (reciter: CarReciterModel, rewayah: CarRewayahModel),
+        surahId: UInt16,
+        downloaded: Set<String>
+    ) -> CPListItem {
+        let reciterId = shortcut.reciter.id
+        let rewayatId = shortcut.rewayah.id
+        let title = BayaanPlayerStudyL10n.tWith(
+            "native:car.playWith",
+            params: [TranslationParam(key: "name", value: shortcut.reciter.name)],
+            engine: carEngine,
+            language: carLanguage,
+            en: "Play with {{name}}",
+            ar: "تشغيل بصوت {{name}}"
+        )
+        let dlKey = activeController?.downloadKey(reciterId: reciterId, rewayatId: rewayatId, surahId: surahId)
+            ?? "\(reciterId):\(rewayatId):\(surahId)"
+        let name = shortcut.rewayah.name
+        let detail = downloaded.contains(dlKey) ? "↓ \(name)" : name
+        let item = CPListItem(text: title, detailText: detail, image: UIImage(systemName: "play.circle.fill"))
+        playSurahOnTap(item, reciterId: reciterId, rewayatId: rewayatId, surahId: surahId)
+        return item
+    }
+
+    private func playSurahOnTap(_ item: CPListItem, reciterId: String, rewayatId: String, surahId: UInt16) {
+        item.handler = { [weak self] _, completion in
+            guard let self else {
+                completion()
+                return
+            }
+            let req = CarPlayRequestModel.surah(
+                reciterId: reciterId,
+                rewayatId: rewayatId,
+                surahId: surahId,
+                startAt: nil
+            )
+            self.activeController?.execute(playRequest: req)
+            self.pushNowPlayingTemplate()
+            completion()
+        }
     }
 
     private func pushNowPlayingTemplate() {

@@ -1,5 +1,6 @@
 // @ai-generated
 import BayaanCoreModels
+import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
 import XCTest
@@ -278,6 +279,188 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["saheeh", "en.arberry"]), ["en.arberry"])
         XCTAssertEqual(editions(chosen: ["en.arberry", "x"], onDevice: ["saheeh", "x"]), ["x"])
         XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: []), [])
+    }
+
+    // MARK: - Show differences
+
+    /// Rust places a difference in the text of a mushaf line; the list draws it in its word.
+    func testDifferencesMoveFromTheirLineToTheirWord() {
+        let layout = Self.layout(page: 3, lines: [[(10, "ab"), (11, "cde")], [(12, "f"), (13, "ghij")]])
+        var read: [UInt16] = []
+        let marks = ReadingListRewayahMarks.marks(
+            of: [11, 13],
+            page: 3,
+            totalPages: 604,
+            layout: { page in
+                read.append(page)
+                return page == 3 ? layout : nil
+            },
+            diffs: { page in
+                Self.diffs(page: page, tinted: [(11, 3, 6), (10, 0, 2)], silah: [(13, 3, 5), (13, 5, 6)])
+            }
+        )
+        XCTAssertEqual(read, [3])
+        XCTAssertEqual(Set(marks.keys), [11, 13])
+        XCTAssertEqual(marks[11]?.tint, 0..<3)
+        XCTAssertEqual(marks[11]?.silah, [])
+        XCTAssertNil(marks[13]?.tint)
+        XCTAssertEqual(marks[13]?.silah, [1..<3, 3..<4])
+        XCTAssertEqual(marks[13]?.silahArgb, 0xFF8A_4FFF)
+    }
+
+    /// A verse that runs over a page break has words of two pages in one row.
+    func testDifferencesOfAVerseOverAPageBreakAreRead() {
+        let pages: [UInt16: PageLayout] = [
+            2: Self.layout(page: 2, lines: [[(1, "ab")]]),
+            3: Self.layout(page: 3, lines: [[(2, "cd")]]),
+            4: Self.layout(page: 4, lines: [[(3, "ef")]]),
+        ]
+        let marks = ReadingListRewayahMarks.marks(
+            of: [1, 2, 3],
+            page: 3,
+            totalPages: 604,
+            layout: { pages[$0] },
+            diffs: { page in Self.diffs(page: page, tinted: [(UInt32(page - 1), 0, 2)]) }
+        )
+        XCTAssertEqual(marks.mapValues(\.tint), [1: 0..<2, 2: 0..<2, 3: 0..<2])
+    }
+
+    /// The ranges count Unicode scalars: an Arabic letter and its mark are two of them.
+    func testColouredRangesCountScalars() {
+        let text = "\u{0628}\u{0650}\u{0633}"
+        XCTAssertEqual(ReadingListRewayahMarks.utf16Range(1..<3, in: text), NSRange(location: 1, length: 2))
+        XCTAssertEqual(ReadingListRewayahMarks.utf16Range(2..<9, in: text), NSRange(location: 2, length: 1))
+        XCTAssertNil(ReadingListRewayahMarks.utf16Range(3..<5, in: text))
+    }
+
+    func testRowsOfAnotherRiwayahCarryItsDifferences() throws {
+        let assets = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets-linked")
+        guard FileManager.default.fileExists(atPath: assets.appendingPathComponent("mushaf").path) else {
+            throw XCTSkip("needs the staged mushaf assets")
+        }
+        let rust = try UniFfiBayaanEngine.openAssetsDir(assets.path)
+        let adapter = LiveRustMushafStudyAdapter(rust: rust)
+        func content(_ rewayah: RewayahId, page: UInt16, shown: Bool) -> ReadingListPageContent? {
+            var key = Self.key(rewayah: rewayah)
+            key.showRewayahDiffs = shown
+            return ReadingListRowBuilder.content(
+                page: page, key: key, dataSource: adapter, canceller: MushafOperationCanceller()
+            ) {
+                try? rust.loadPage(script: key.script, rewayah: key.rewayah, pageNumber: $0)
+            }
+        }
+        func mark(_ content: ReadingListPageContent?, ayah: UInt16, position: UInt16) -> ReadingListRewayahMark? {
+            let words = content?.rows.flatMap(\.readingWords) ?? []
+            let word = words.first { $0.verseKey == VerseKey(surah: 2, ayah: ayah) && $0.dkPosition == position }
+            return word.flatMap { content?.rewayahMarks[$0.wordId] }
+        }
+
+        let third = content(.warsh, page: 3, shown: true)
+        XCTAssertNotNil(mark(third, ayah: 9, position: 6)?.tint)
+        XCTAssertNotNil(mark(third, ayah: 10, position: 12)?.tint)
+        XCTAssertEqual(mark(content(.warsh, page: 13, shown: true), ayah: 85, position: 16)?.silah, [10..<12])
+        XCTAssertEqual(content(.warsh, page: 3, shown: false)?.rewayahMarks, [:])
+        XCTAssertEqual(content(.hafs, page: 3, shown: true)?.rewayahMarks, [:])
+    }
+
+    // MARK: - Basmala colours
+
+    func testEveryBasmalaGlyphHasItsCharacter() throws {
+        for font in ["DigitalKhattQuranicV1.otf", "DigitalKhattFont.otf", "DigitalKhattIndoPak.otf"] {
+            let glyphs = try XCTUnwrap(DigitalKhattBasmalaGlyphs.table(for: font)).glyphs
+            let characters = try XCTUnwrap(ReadingListBasmala.glyphCharacters(fontFilename: font))
+            XCTAssertEqual(characters.count, glyphs.count, font)
+        }
+        XCTAssertNil(ReadingListBasmala.glyphCharacters(fontFilename: "UthmanicHafs.ttf"))
+    }
+
+    /// The word Allah is characters 7..<14 of the basmala; a later colour wins over an earlier one.
+    func testBasmalaGlyphsTakeTheColourOfTheirCharacter() throws {
+        let inks = try XCTUnwrap(
+            ReadingListBasmala.glyphInks(
+                fontFilename: "DigitalKhattFont.otf",
+                spans: [(range: 7..<8, ink: "tajweed"), (range: 7..<14, ink: "name")]
+            )
+        )
+        // The glyphs the mushaf page colours for the name.
+        XCTAssertEqual(inks.indices.filter { inks[$0] == "name" }, Array(28..<36))
+        XCTAssertEqual(inks.compactMap { $0 }.count, 8)
+    }
+
+    /// Every basmala the other rewayat draw, as bundled: the second word is the name in each, at other
+    /// offsets than in Hafs (Warsh writes it in nine characters).
+    func testTheDivineNameOfEveryRewayahBasmalaIsFound() throws {
+        let data = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("data/mushaf/digitalkhatt")
+        for file in ["warsh", "qaloon", "bazzi", "qumbul", "doori", "soosi", "shouba"] {
+            let url = data.appendingPathComponent("\(file)-basmala.json")
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            let bySurah = json["bySurah"] as? [String: [String: String]] ?? [:]
+            for text in [json["dk"] as? String].compactMap({ $0 }) + bySurah.values.compactMap({ $0["dk"] }) {
+                let name = try XCTUnwrap(ReadingListBasmala.divineName(in: text), file)
+                let scalars = Array(text.unicodeScalars)[name]
+                // Alef (with or without wasla), lam, lam, heh.
+                let letters = scalars.map(\.value).filter { [0x0627, 0x0671, 0x0644, 0x0647].contains($0) }
+                XCTAssertEqual(Array(letters.dropFirst()), [0x0644, 0x0644, 0x0647], file)
+                XCTAssertFalse(scalars.contains(" "), file)
+            }
+        }
+        XCTAssertNil(ReadingListBasmala.divineName(in: "ab"))
+        XCTAssertNil(ReadingListBasmala.divineName(in: "ab "))
+        XCTAssertEqual(ReadingListBasmala.divineName(in: "ab cd"), 3..<5)
+    }
+
+    private static func layout(page: UInt16, lines: [[(id: UInt32, text: String)]]) -> PageLayout {
+        PageLayout(
+            pageNumber: page,
+            script: .madani1405,
+            rewayah: .warsh,
+            juzNumber: 1,
+            hizbNumber: 1,
+            lines: lines.enumerated().map { index, words in
+                MushafLine(
+                    lineNumber: UInt8(index + 1),
+                    lineType: .ayah,
+                    isCentered: false,
+                    words: words.enumerated().map { position, word in
+                        MushafWord(
+                            id: word.id, verseKey: VerseKey(surah: 2, ayah: 1),
+                            position: UInt16(position + 1), text: word.text, isAyahEnd: false
+                        )
+                    }
+                )
+            }
+        )
+    }
+
+    private static func diffs(
+        page: UInt16,
+        tinted: [(UInt32, UInt32, UInt32)],
+        silah: [(UInt32, UInt32, UInt32)] = []
+    ) -> PageRewayahDiffsModel {
+        let verse = VerseKey(surah: 2, ayah: 1)
+        return PageRewayahDiffsModel(
+            pageNumber: page,
+            script: .madani1405,
+            rewayah: .warsh,
+            wordDiffs: tinted.map {
+                RewayahWordDiffSpanModel(
+                    lineNumber: 1, wordId: $0.0, verseKey: verse, position: 1,
+                    startChar: $0.1, endChar: $0.2, colorArgb: 0x4DFF_6B35
+                )
+            },
+            silahSpans: silah.map {
+                RewayahSilahSpanModel(
+                    lineNumber: 1, wordId: $0.0, verseKey: verse, position: 1,
+                    startChar: $0.1, endChar: $0.2, colorArgb: 0xFF8A_4FFF
+                )
+            }
+        )
     }
 
     private static func word(_ verse: VerseKey, _ position: UInt16) -> WbwWord {

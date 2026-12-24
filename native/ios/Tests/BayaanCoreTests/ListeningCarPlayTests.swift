@@ -262,6 +262,22 @@ final class ListeningCarPlayTests: XCTestCase {
         XCTAssertEqual(car.player.playbackState.currentTrack?.rewayahId, "complete")
     }
 
+    func testADownloadedSurahInTheQueuePlaysFromItsFile() throws {
+        let car = try makeCar()
+        let file = car.documents.appendingPathComponent("067_full_complete.mp3")
+        try Data([0]).write(to: file)
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "complete", surahId: 67, startAt: nil)
+        )
+        let track = try XCTUnwrap(car.backend.lastLoad?.track)
+        let played = BayaanAudioURLResolver.resolvePlayableURL(
+            for: track,
+            unkeyedRewayatId: "short",
+            documentsDirectory: car.documents
+        )
+        XCTAssertEqual(played?.path, file.path)
+    }
+
     func testStartPositionIsNotClampedToTheEstimatedLength() throws {
         let car = try makeCar()
         // Al-Baqarah is estimated at 286 x 8 s = 2_288_000 ms until the player knows its length.
@@ -282,6 +298,68 @@ final class ListeningCarPlayTests: XCTestCase {
         try recordHistory(car.engine, surah: 2, positionMs: 1_200_000, at: 2_000)
         try car.play(row)
         XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 1_200_000)
+    }
+
+    /// Only Resume and Jump back in continue; every other row starts its surah from the top.
+    func testATappedSurahStartsAtTheBeginning() throws {
+        let car = try makeCar()
+        try recordHistory(car.engine, surah: 67, positionMs: 120_000, at: 1_000)
+        try car.engine.toggleFavoriteSurah(
+            surahNumber: 67,
+            reciterId: "full",
+            rewayatId: "complete",
+            userRecitationId: nil,
+            nowMs: 1_000
+        )
+
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "complete", surahId: 67, startAt: nil)
+        )
+        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 0)
+
+        let loved = try XCTUnwrap(try car.snapshot().lists.first(where: { $0.id == "loved" })?.items.first)
+        try car.play(loved)
+        XCTAssertEqual(car.backend.lastLoad?.track.surah, 67)
+        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 0)
+    }
+
+    // MARK: - Reciter rows
+
+    func testASurahOffersTheTopReciterInTheRewayahLastUsed() throws {
+        let car = try makeCar()
+        _ = try car.engine.updateAppSettings(
+            AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "full")
+        )
+        func offered(_ surahId: UInt16) throws -> String? {
+            BayaanCarSnapshotController.surahShortcut(surahId: surahId, in: try car.snapshot())
+                .map { "\($0.reciter.name)/\($0.rewayah.id)" }
+        }
+        // Nothing played yet: the fullest rewayah, not the first one holding the surah.
+        XCTAssertEqual(try offered(36), "Full Reciter/complete")
+
+        try recordHistory(car.engine, surah: 36, rewayatId: "short", positionMs: 0, at: 1_000)
+        XCTAssertEqual(try offered(36), "Full Reciter/short")
+        XCTAssertEqual(try offered(2), "Full Reciter/complete")
+    }
+
+    func testAReciterRowShowsItsInitialsAndAsksForItsPhoto() throws {
+        let car = try makeCar()
+        try car.engine.toggleFavoriteReciter(reciterId: "other", rewayatId: nil, nowMs: 1_000)
+        try recordHistory(car.engine, surah: 36, positionMs: 0, at: 2_000)
+        let snapshot = try car.snapshot()
+
+        let reciter = try XCTUnwrap(snapshot.reciters.first(where: { $0.id == "other" }))
+        guard case let .monogram(label, _) = reciter.artwork else {
+            return XCTFail("The test catalogue has no portraits")
+        }
+        XCTAssertEqual(label, "OR")
+        XCTAssertEqual(BayaanCarSnapshotController.monogramText(label), "OR")
+        XCTAssertEqual(BayaanCarSnapshotController.monogramText("  "), "B")
+
+        let rows = snapshot.homeSections.flatMap(\.items) + snapshot.libraryItems
+        let named = rows.compactMap { BayaanCarSnapshotController.reciterPhotoName(of: $0) }
+        XCTAssertFalse(named.isEmpty)
+        XCTAssertEqual(Set(named), ["Other Reciter"])
     }
 
     // MARK: - Resume
@@ -389,6 +467,16 @@ final class ListeningCarPlayTests: XCTestCase {
         let missing = try addUpload(car, id: "c", surah: 55, at: 3)
         _ = try addUpload(car, id: "d", surah: 36, at: 4)
         try FileManager.default.removeItem(at: missing)
+        // The newest upload, with no path: it has no row, so it must not take a place in the queue.
+        try car.engine.upsertUserUpload(
+            UserUploadRecord(
+                id: "blank",
+                localPath: " ",
+                originalFilename: "blank.mp3",
+                createdAtMs: 5,
+                updatedAtMs: 5
+            )
+        )
 
         let list = try XCTUnwrap(try car.snapshot().lists.first(where: { $0.id == "uploads" }))
         XCTAssertEqual(list.items.count, 4)

@@ -109,7 +109,8 @@ public struct VerseByVerseView: View {
             translationIds: selectedIds.isEmpty ? ["saheeh"] : selectedIds,
             language: store.language,
             showTransliteration: isHafs && (store.wbwShowTransliteration || store.showTransliterationInVerseMode),
-            showInlineWords: store.wbwInlineEnabled
+            showInlineWords: store.wbwInlineEnabled,
+            showRewayahDiffs: store.effectiveRewayahDiffsEnabled
         )
     }
 
@@ -121,8 +122,11 @@ public struct VerseByVerseView: View {
             radius: radius,
             totalPages: store.totalPages
         )
+        let engine = store.engine
         loader.configure(key: key) { page, key, canceller in
-            ReadingListRowBuilder.content(page: page, key: key, dataSource: dataSource, canceller: canceller)
+            ReadingListRowBuilder.content(page: page, key: key, dataSource: dataSource, canceller: canceller) {
+                try? engine.loadPage(script: key.script, rewayah: key.rewayah, pageNumber: $0)
+            }
         }
         loader.focus(on: store.currentPage, radius: radius, totalPages: store.totalPages)
         // Pages further off still have the rows of the earlier settings.
@@ -298,9 +302,8 @@ struct ReadingListSurfaceView: View {
     }
 
     private var juzLabel: String {
-        let juz = store.loadedPages[page]?.juzNumber
-            ?? store.pageDecorations[page]?.juzNumber
-            ?? MushafMetadata.juzForPage(page, script: store.script)
+        // Not the page's own juz number: that is the juz of its first verse.
+        let juz = MushafMetadata.juzForPage(page, script: store.script)
         return t(
             "common:labels.juzNumber",
             params: [TranslationParam(key: "number", value: "\(juz)")],
@@ -672,12 +675,18 @@ struct ReadingListSurfaceView: View {
                 )
             }
             if row.isUnnumberedBasmala {
-                unnumberedBasmalaRow(row: row, availableWidth: rowWidth, wordsAreCut: wordsAreCut)
+                unnumberedBasmalaRow(
+                    row: row,
+                    availableWidth: rowWidth,
+                    rewayahMarks: content?.rewayahMarks ?? [:],
+                    wordsAreCut: wordsAreCut
+                )
             } else {
                 verseRow(
                     row: row,
                     availableWidth: rowWidth,
                     bands: bands,
+                    rewayahMarks: content?.rewayahMarks ?? [:],
                     wordTajweedSpans: content?.wordTajweedSpans[row.rowKey] ?? [:],
                     wordsAreCut: wordsAreCut
                 )
@@ -731,7 +740,6 @@ struct ReadingListSurfaceView: View {
         basmalaText: String?
     ) -> some View {
         let theme = store.themeSpec
-        let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
 
         VStack(spacing: 0) {
             ReadingSurahDividerView(
@@ -745,25 +753,72 @@ struct ReadingListSurfaceView: View {
                     fallbackEn: "Surah \(surahId)",
                     fallbackAr: "سورة \(localizedDigits("\(surahId)"))"
                 ),
+                accessibilityName: surahName(surahId),
                 language: activeLanguage
             )
             .padding(.vertical, BayaanScale.vs(4))
 
             if showBismillah {
-                ReadingBasmalaHeaderView(
-                    text: basmalaText ?? defaultVerseModeBasmallah,
-                    fontFilename: fontFilename,
-                    fontSize: BayaanScale.ms(26),
-                    width: width,
-                    textColor: theme.text,
-                    arabicTextWeight: store.arabicTextWeight,
-                    useBasmFeature: VerseByVerseView.shouldUseBasmOpentypeFeature(
-                        pageNumber: pageNumber,
-                        surahId: surahId
-                    )
-                )
+                basmalaHeader(surahId: surahId, pageNumber: pageNumber, width: width, basmalaText: basmalaText)
             }
         }
+    }
+
+    private func surahName(_ surahId: UInt16) -> String? {
+        let meta = store.surahs.first { $0.id == surahId }
+        let name = isRTL ? meta?.nameArabic : meta?.name
+        return name?.isEmpty == false ? name : nil
+    }
+
+    private func basmalaHeader(
+        surahId: UInt16,
+        pageNumber: UInt16,
+        width: CGFloat,
+        basmalaText: String?
+    ) -> some View {
+        let theme = store.themeSpec
+        let shown = basmalaText ?? defaultVerseModeBasmallah
+        // Some Hafs sources spell it with a tatweel. The colours are placed in the spelling without one, as
+        // RN draws it (`BASMALLAH_TEXT`).
+        let isHafsSpelling = DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(shown)
+        let text = isHafsSpelling ? defaultVerseModeBasmallah : shown
+        // Lit while the recitation is in it, as a recited verse is.
+        let isRecited = store.playingBasmalaSurah == surahId
+
+        return ReadingBasmalaHeaderView(
+            text: text,
+            fontFilename: BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah),
+            fontSize: BayaanScale.ms(26),
+            width: width,
+            textColor: theme.text,
+            inks: basmalaInks(text: text, isHafsSpelling: isHafsSpelling),
+            arabicTextWeight: store.arabicTextWeight,
+            useBasmFeature: VerseByVerseView.shouldUseBasmOpentypeFeature(
+                pageNumber: pageNumber,
+                surahId: surahId
+            )
+        )
+        .background(
+            isRecited ? theme.text.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+        )
+    }
+
+    /// Tajweed colours (Hafs only), then the name of Allah over them.
+    private func basmalaInks(text: String, isHafsSpelling: Bool) -> [ReadingBasmalaInk] {
+        let isDark = store.themeSpec.isDark
+        var inks: [ReadingBasmalaInk] = []
+        if store.rewayah == .hafs && isHafsSpelling {
+            for span in store.rustSampleTajweedSpans(text: text, darkMode: isDark) where span.endChar > span.startChar {
+                let color = TajweedRule.fromRuleKey(span.ruleKey)?.color(isDarkMode: isDark)
+                    ?? Color(argb: span.colorArgb)
+                inks.append(ReadingBasmalaInk(range: Int(span.startChar)..<Int(span.endChar), ink: color))
+            }
+        }
+        if store.allahNameHighlightEnabled, let name = ReadingListBasmala.divineName(in: text) {
+            inks.append(ReadingBasmalaInk(range: name, ink: store.allahNamePalette.color(isDark: isDark)))
+        }
+        return inks
     }
 
     // MARK: - Unnumbered Fatiha Basmala Row (`1:0` in Warsh/Qalun/Al-Duri/Al-Susi)
@@ -772,11 +827,12 @@ struct ReadingListSurfaceView: View {
     private func unnumberedBasmalaRow(
         row: VerseByVerseRowItem,
         availableWidth: CGFloat,
+        rewayahMarks: [UInt32: ReadingListRewayahMark],
         wordsAreCut: Bool
     ) -> some View {
         let theme = store.themeSpec
         let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
-        let wordTokens = interactiveWordTokens(for: row)
+        let wordTokens = interactiveWordTokens(for: row, rewayahMarks: rewayahMarks)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
 
         VStack(alignment: .center, spacing: 8) {
@@ -793,12 +849,11 @@ struct ReadingListSurfaceView: View {
                 ReadingListArabicTextView(
                     words: wordTokens.map { token in
                         ReadingListArabicWord(
-                            verseKey: token.verseKey,
-                            position: token.position,
                             text: token.text,
                             isKaraoke: false,
                             tajweedSpans: [],
-                            allahSpans: token.allahSpans
+                            allahSpans: token.allahSpans,
+                            rewayahMark: token.rewayahMark
                         )
                     },
                     ayahMedallionText: nil,
@@ -816,17 +871,8 @@ struct ReadingListSurfaceView: View {
                     onTap: {
                         store.toggleImmersive()
                     },
-                    onLongPressWord: { verseKey, position in
-                        #if os(iOS)
-                        BayaanHaptics.impact(.medium)
-                        #endif
-                        store.openWordStudyFromReadingList(
-                            verseKey: verseKey,
-                            wordPosition: position,
-                            isUnnumberedBasmala: true
-                        )
-                    },
-                    onLongPressRow: {}
+                    // The unnumbered basmala is no verse: it has no actions (RN `VerseItem.tsx`).
+                    onLongPress: nil
                 )
                 .frame(maxWidth: .infinity)
             }
@@ -869,7 +915,15 @@ struct ReadingListSurfaceView: View {
         tajweedSpans: [UInt16: [LineTajweedSpanModel]] = [:],
         onWordPress: @escaping (WbwWord) -> Void
     ) -> some View {
-        VStack(alignment: isRTL ? .trailing : .leading, spacing: 6) {
+        // The mushaf face, size, Text Thickness and Allah-name colour of the verse line it stands for.
+        let style = StudyArabicStyle(
+            fontScale: store.fontScale,
+            weight: store.arabicTextWeight,
+            renderer: store.renderer,
+            divineNames: store.allahNameHighlightEnabled ? store.allahNamePalette : nil
+        )
+        let allahNames = store.dataSource as? any VerseTextAllahNameSource
+        return VStack(alignment: isRTL ? .trailing : .leading, spacing: 6) {
             ForEach(ReadingListWordGrid.grids(of: row.wbwWords)) { grid in
                 if store.rewayah != .hafs {
                     wordByWordNotice(
@@ -888,8 +942,8 @@ struct ReadingListSurfaceView: View {
                     showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
                     tajweedEnabled: store.effectiveTajweedEnabled,
                     tajweedSpansByPosition: tajweedSpans,
-                    // The size of the verse line it stands for.
-                    fontScale: store.fontScale * Float(BayaanScale.ms(26) / 22),
+                    arabicStyle: style,
+                    divineNamePositions: style.divineNamePositions(in: grid.words, source: allahNames),
                     selectOnTap: false,
                     onTapBackground: {
                         store.toggleImmersive()
@@ -923,6 +977,7 @@ struct ReadingListSurfaceView: View {
         row: VerseByVerseRowItem,
         availableWidth: CGFloat,
         bands: ReadingListBands,
+        rewayahMarks: [UInt32: ReadingListRewayahMark],
         wordTajweedSpans: [UInt16: [LineTajweedSpanModel]],
         wordsAreCut: Bool
     ) -> some View {
@@ -937,21 +992,21 @@ struct ReadingListSurfaceView: View {
         // mid-page search result highlighting).
         let isOpeningSurahStart = fixedPage != nil && row.isSurahStart && row.id == pageRows.first?.id
         let isSearchFlash = row.holds(store.searchHighlightedVerse) && !isOpeningSurahStart
-        // A rewayah's verse is marked by what is saved on any Hafs verse it holds.
-        let isBookmarked = row.holds(anyOf: store.bookmarkedVerses)
+        let isBookmarked = ReadingListTargets.isLit(row, in: bands.bookmarked)
         // The continuous list shows no themes (RN `ContinuousListView.tsx`).
         let isThemeZebra = store.showThemes && fixedPage != nil
             && (loader.pages[page]?.shadedThemeVerses.contains(row.verseKey) ?? false)
+        // A rewayah's verse carries the note of any Hafs verse it holds.
         let hasNote = row.holds(anyOf: store.notedVerses)
-        let highlight = row.hafsKeys.compactMap { store.highlightsByVerse[$0] }.first
+        let highlight = bands.highlightColor(of: row)
 
         // Exact `VerseItem.tsx` flat row highlight fills (transparent by default; NO grey card, NO cyan tint!)
         let rowTint: Color = {
             if isPlaying { return theme.text.opacity(0.12) }
             if isSelected { return theme.text.opacity(0.06) }
             if isSearchFlash { return theme.text.opacity(0.06) }
-            if let hl = highlight, !hl.colorHex.isEmpty {
-                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: hl.colorHex, isDark: theme.isDark)
+            if let highlight {
+                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: highlight, isDark: theme.isDark)
             }
             if isBookmarked { return theme.bookmarkHighlightFill }
             if isThemeZebra { return theme.text.opacity(0.12) }
@@ -959,8 +1014,6 @@ struct ReadingListSurfaceView: View {
         }()
 
         let translationSize = BayaanScale.ms(store.translationFontSizePt)
-        let transliterationSize = BayaanScale.ms(store.transliterationFontSizePt)
-        let unitKeys = row.unitKey.map { [$0] } ?? []
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Minimal header row (`VerseItem.tsx:716-757`): [1:1 pill] [optional bookmark/note] ... [bare ...]
@@ -998,12 +1051,7 @@ struct ReadingListSurfaceView: View {
 
                 // Exact `VerseItem.tsx:746-755, 936-939`: single bare Feather `more-horizontal` @ms(18) @ 0.50 alpha + padding @ms(4)
                 Button {
-                    store.openVerseActionsHub(
-                        verseKey: row.verseKey,
-                        rewayahUnitKeys: unitKeys,
-                        hafsKeys: row.hafsKeys,
-                        rangeLabel: row.displayVerseLabel
-                    )
+                    openVerseActions(for: row)
                 } label: {
                     BayaanExtendedIconView(
                         .featherMoreHorizontal,
@@ -1014,9 +1062,7 @@ struct ReadingListSurfaceView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(
-                    t("player:a11y.moreOptions", fallbackEn: "More options", fallbackAr: "خيارات إضافية")
-                )
+                .accessibilityLabel(moreOptionsLabel)
                 .accessibilityIdentifier("reading_list_options_\(row.rowKey)")
             }
             .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
@@ -1033,16 +1079,17 @@ struct ReadingListSurfaceView: View {
                     openWordStudy(verseKey: tapped.verseKey, wordPosition: tapped.position, in: row)
                 }
             } else {
-                verseLine(row: row, availableWidth: availableWidth, timedVerse: timedVerse)
+                verseLine(
+                    row: row,
+                    availableWidth: availableWidth,
+                    timedVerse: timedVerse,
+                    rewayahMarks: rewayahMarks
+                )
             }
 
             // 3. Hafs-only transliteration, with word by word or without (`VerseItem.tsx`)
             if store.rewayah == .hafs && store.showTransliterationInVerseMode && !row.transliteration.isEmpty {
-                Text(row.transliteration)
-                    .font(BayaanFont.ui(size: transliterationSize, weight: .regular).italic())
-                    .foregroundStyle(theme.textSecondary.opacity(0.85))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, BayaanScale.vs(8))
+                transliterationText(of: row)
             }
 
             // 4. Translation Stack (`VerseItem.tsx:861-910`, `FormattedText.tsx`):
@@ -1068,13 +1115,7 @@ struct ReadingListSurfaceView: View {
                                     store.toggleImmersive()
                                 },
                                 onLongPressRow: {
-                                    BayaanHaptics.impact(.medium)
-                                    store.openVerseActionsHub(
-                                        verseKey: row.verseKey,
-                                        rewayahUnitKeys: unitKeys,
-                                        hafsKeys: row.hafsKeys,
-                                        rangeLabel: row.displayVerseLabel
-                                    )
+                                    longPressVerse(row)
                                 }
                             )
                             .frame(maxWidth: .infinity, alignment: isRtl ? .trailing : .leading)
@@ -1127,19 +1168,66 @@ struct ReadingListSurfaceView: View {
         }
         .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: 0.40) {
-            #if os(iOS)
-            BayaanHaptics.impact(.medium)
-            #endif
-            store.openVerseActionsHub(
-                verseKey: row.verseKey,
-                rewayahUnitKeys: unitKeys,
-                hafsKeys: row.hafsKeys,
-                rangeLabel: row.displayVerseLabel
-            )
+            longPressVerse(row)
         }
         .onTapGesture {
             store.toggleImmersive()
         }
+    }
+
+    private var moreOptionsLabel: String {
+        t("player:a11y.moreOptions", fallbackEn: "More options", fallbackAr: "خيارات إضافية")
+    }
+
+    private func openVerseActions(for row: VerseByVerseRowItem) {
+        store.openVerseActionsHub(
+            verseKey: row.verseKey,
+            rewayahUnitKeys: row.unitKey.map { [$0] } ?? [],
+            hafsKeys: row.hafsKeys,
+            rangeLabel: row.displayVerseLabel
+        )
+    }
+
+    private func longPressVerse(_ row: VerseByVerseRowItem) {
+        #if os(iOS)
+        BayaanHaptics.impact(.medium)
+        #endif
+        openVerseActions(for: row)
+    }
+
+    /// The source marks letters with `<u>` and `<b>`, so it is drawn as a translation is (RN `VerseItem.tsx`).
+    @ViewBuilder
+    private func transliterationText(of row: VerseByVerseRowItem) -> some View {
+        let theme = store.themeSpec
+        let size = BayaanScale.ms(store.transliterationFontSizePt)
+        #if os(iOS)
+        ReadingTranslationLabelView(
+            html: row.transliteration,
+            baseFontSize: size,
+            textColor: theme.text,
+            isRtl: false,
+            onTapFootnote: { _ in },
+            onTapBackground: {
+                store.toggleImmersive()
+            },
+            onLongPressRow: {
+                longPressVerse(row)
+            }
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, BayaanScale.vs(8))
+        #else
+        Text(Self.buildFormattedTranslation(
+            html: row.transliteration,
+            baseFontSize: size,
+            textColor: theme.text,
+            rowId: row.id,
+            editionId: "transliteration"
+        ))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.top, BayaanScale.vs(8))
+        #endif
     }
 
     /// The continuous RTL Digital Khatt line of a verse row (`SkiaVerseText` 1:1 natural spacing +
@@ -1147,21 +1235,21 @@ struct ReadingListSurfaceView: View {
     private func verseLine(
         row: VerseByVerseRowItem,
         availableWidth: CGFloat,
-        timedVerse: VerseKey?
+        timedVerse: VerseKey?,
+        rewayahMarks: [UInt32: ReadingListRewayahMark]
     ) -> some View {
         let theme = store.themeSpec
         let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
         let medallionAyah = Int(row.rewayahAyah ?? row.verseKey.ayah)
         let medallionText = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(medallionAyah))"
-        let words = interactiveWordTokens(for: row).map { token in
+        let words = interactiveWordTokens(for: row, rewayahMarks: rewayahMarks).map { token in
             ReadingListArabicWord(
-                verseKey: token.verseKey,
-                position: token.position,
                 text: token.text,
                 isKaraoke: token.verseKey == timedVerse && store.activeWordPosition == token.position,
                 tajweedSpans: token.tajweedSpans,
-                allahSpans: token.allahSpans
+                allahSpans: token.allahSpans,
+                rewayahMark: token.rewayahMark
             )
         }
 
@@ -1179,25 +1267,13 @@ struct ReadingListSurfaceView: View {
             tajweedEnabled: store.effectiveTajweedEnabled,
             highlightDivineNames: store.allahNameHighlightEnabled,
             arabicTextWeight: store.arabicTextWeight,
+            accessibilityActionName: moreOptionsLabel,
             onTap: {
                 store.toggleImmersive()
             },
-            onLongPressWord: { verseKey, position in
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                openWordStudy(verseKey: verseKey, wordPosition: position, in: row)
-            },
-            onLongPressRow: {
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                store.openVerseActionsHub(
-                    verseKey: row.verseKey,
-                    rewayahUnitKeys: row.unitKey.map { [$0] } ?? [],
-                    hafsKeys: row.hafsKeys,
-                    rangeLabel: row.displayVerseLabel
-                )
+            // The verse's actions, as on the rest of the row. Word study is the word grid's.
+            onLongPress: {
+                longPressVerse(row)
             }
         )
         .frame(maxWidth: .infinity)
@@ -1450,11 +1526,15 @@ struct ReadingListSurfaceView: View {
         let text: String
         let tajweedSpans: [LineTajweedSpanModel]
         let allahSpans: [AllahNameSpanModel]
+        var rewayahMark: ReadingListRewayahMark? = nil
     }
 
     /// Projects structured Rust `ReadingWordProjectionModel` entries (preserving Rust `qulPosition`
     /// so `2:2` stop marks never corrupt word positions — NEVER splits `arabicText` by whitespace).
-    private func interactiveWordTokens(for row: VerseByVerseRowItem) -> [WordToken] {
+    private func interactiveWordTokens(
+        for row: VerseByVerseRowItem,
+        rewayahMarks: [UInt32: ReadingListRewayahMark]
+    ) -> [WordToken] {
         if !row.readingWords.isEmpty {
             return row.readingWords.compactMap { rw in
                 guard !rw.isAyahEnd else { return nil }
@@ -1475,7 +1555,8 @@ struct ReadingListSurfaceView: View {
                     position: rw.effectiveWordPosition,
                     text: rw.text,
                     tajweedSpans: spans,
-                    allahSpans: allahSpans
+                    allahSpans: allahSpans,
+                    rewayahMark: rewayahMarks[rw.wordId]
                 )
             }
         }
@@ -1500,7 +1581,13 @@ private struct ReadingSurahDividerView: View {
     let dividerColor: Color
     let nameColor: Color
     var fallbackLabel: String? = nil
+    /// Name of the surah, read after its number.
+    var accessibilityName: String? = nil
     var language: LanguageCode = .en
+
+    private var spokenName: String {
+        [fallbackLabel ?? "Surah \(surahNumber)", accessibilityName].compactMap { $0 }.joined(separator: ", ")
+    }
 
     private var computedHeight: CGFloat {
         // `quran-common.ttf` U+E000 has advance ~804.7 @100pt and ascent+descent = 100 @100pt -> ratio ~0.1243
@@ -1513,7 +1600,8 @@ private struct ReadingSurahDividerView: View {
             surahNumber: surahNumber,
             targetWidth: width,
             dividerColor: UIColor(dividerColor),
-            nameColor: UIColor(nameColor)
+            nameColor: UIColor(nameColor),
+            spokenName: spokenName
         )
         .frame(width: width, height: computedHeight)
         #else
@@ -1521,6 +1609,8 @@ private struct ReadingSurahDividerView: View {
             .font(BayaanFont.ui(size: 18, weight: .semibold, language: language))
             .foregroundStyle(nameColor)
             .frame(width: width, height: 36)
+            .accessibilityLabel(spokenName)
+            .accessibilityAddTraits(.isHeader)
         #endif
     }
 }
@@ -1531,6 +1621,7 @@ private struct ReadingSurahDividerUIViewRepresentable: UIViewRepresentable {
     let targetWidth: CGFloat
     let dividerColor: UIColor
     let nameColor: UIColor
+    let spokenName: String
 
     func makeUIView(context: Context) -> ReadingSurahDividerCanvasUIView {
         let view = ReadingSurahDividerCanvasUIView()
@@ -1538,10 +1629,13 @@ private struct ReadingSurahDividerUIViewRepresentable: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
         view.contentMode = .redraw
+        view.isAccessibilityElement = true
+        view.accessibilityTraits = .header
         return view
     }
 
     func updateUIView(_ uiView: ReadingSurahDividerCanvasUIView, context: Context) {
+        uiView.accessibilityLabel = spokenName
         uiView.configure(
             surahNumber: surahNumber,
             targetWidth: targetWidth,
@@ -1650,12 +1744,11 @@ private final class ReadingSurahDividerCanvasUIView: UIView {
 // MARK: - Continuous CoreText Digital Khatt Reading List Verse (`SkiaVerseText.tsx` 1:1)
 
 private struct ReadingListArabicWord: Equatable {
-    let verseKey: VerseKey
-    let position: UInt16
     let text: String
     let isKaraoke: Bool
     let tajweedSpans: [LineTajweedSpanModel]
     let allahSpans: [AllahNameSpanModel]
+    var rewayahMark: ReadingListRewayahMark? = nil
 }
 
 private struct ReadingListArabicTextView: View {
@@ -1672,9 +1765,10 @@ private struct ReadingListArabicTextView: View {
     let tajweedEnabled: Bool
     let highlightDivineNames: Bool
     let arabicTextWeight: MushafTextWeight
+    /// VoiceOver's name for what a long press does.
+    var accessibilityActionName: String? = nil
     let onTap: () -> Void
-    let onLongPressWord: (VerseKey, UInt16) -> Void
-    let onLongPressRow: () -> Void
+    let onLongPress: (() -> Void)?
 
     var body: some View {
         #if os(iOS)
@@ -1696,9 +1790,9 @@ private struct ReadingListArabicTextView: View {
         let measuredH = ReadingListArabicLayoutEngine.measureHeight(for: model)
         ReadingListArabicCanvasRepresentable(
             model: model,
+            accessibilityActionName: accessibilityActionName,
             onTap: onTap,
-            onLongPressWord: onLongPressWord,
-            onLongPressRow: onLongPressRow
+            onLongPress: onLongPress
         )
         .frame(width: model.availableWidth, height: measuredH)
         #else
@@ -1733,11 +1827,7 @@ private struct ReadingListArabicRenderModel: Equatable {
     let arabicTextWeight: MushafTextWeight
 
     var strokeWidth: CGFloat {
-        switch arabicTextWeight {
-        case .normal: return 0
-        case .medium: return 0.35
-        case .bold: return 0.70
-        }
+        arabicTextWeight.strokeWidth(fontSize: fontSize)
     }
 }
 
@@ -1800,6 +1890,14 @@ private enum ReadingListArabicLayoutEngine {
                     let color = TajweedRule.fromRuleKey(span.ruleKey)?.color(isDarkMode: model.isDark)
                         ?? Color(argb: span.colorArgb)
                     wordAttr.addAttribute(.foregroundColor, value: UIColor(color), range: nsRange)
+                }
+            }
+
+            if let mark = word.rewayahMark {
+                let silah = UIColor(Color(argb: mark.silahArgb))
+                for range in mark.silah {
+                    guard let nsRange = ReadingListRewayahMarks.utf16Range(range, in: word.text) else { continue }
+                    wordAttr.addAttribute(.foregroundColor, value: silah, range: nsRange)
                 }
             }
 
@@ -1903,9 +2001,9 @@ private enum ReadingListArabicLayoutEngine {
 
 private struct ReadingListArabicCanvasRepresentable: UIViewRepresentable {
     let model: ReadingListArabicRenderModel
+    let accessibilityActionName: String?
     let onTap: () -> Void
-    let onLongPressWord: (VerseKey, UInt16) -> Void
-    let onLongPressRow: () -> Void
+    let onLongPress: (() -> Void)?
 
     func makeUIView(context: Context) -> ReadingListArabicCanvasUIView {
         let view = ReadingListArabicCanvasUIView()
@@ -1913,16 +2011,16 @@ private struct ReadingListArabicCanvasRepresentable: UIViewRepresentable {
         view.backgroundColor = .clear
         view.contentMode = .redraw
         view.onTap = onTap
-        view.onLongPressWord = onLongPressWord
-        view.onLongPressRow = onLongPressRow
+        view.onLongPress = onLongPress
+        view.accessibilityActionName = accessibilityActionName
         view.model = model
         return view
     }
 
     func updateUIView(_ uiView: ReadingListArabicCanvasUIView, context: Context) {
         uiView.onTap = onTap
-        uiView.onLongPressWord = onLongPressWord
-        uiView.onLongPressRow = onLongPressRow
+        uiView.onLongPress = onLongPress
+        uiView.accessibilityActionName = accessibilityActionName
         if uiView.model != model {
             uiView.model = model
         }
@@ -1934,11 +2032,16 @@ private final class ReadingListArabicCanvasUIView: UIView {
         didSet {
             cachedLayout = nil
             setNeedsDisplay()
+            describeForAccessibility()
         }
     }
     var onTap: (() -> Void)?
-    var onLongPressWord: ((VerseKey, UInt16) -> Void)?
-    var onLongPressRow: (() -> Void)?
+    var onLongPress: (() -> Void)?
+    var accessibilityActionName: String? {
+        didSet {
+            if accessibilityActionName != oldValue { offerAccessibilityAction() }
+        }
+    }
 
     private var cachedLayout: ReadingListArabicLayoutResult?
 
@@ -1952,6 +2055,27 @@ private final class ReadingListArabicCanvasUIView: UIView {
         lp.minimumPressDuration = 0.40
         lp.cancelsTouchesInView = true
         addGestureRecognizer(lp)
+
+        // The glyphs are drawn, so VoiceOver has nothing to read unless the view says it.
+        isAccessibilityElement = true
+        accessibilityTraits = .staticText
+    }
+
+    private func describeForAccessibility() {
+        let text = model?.words.map(\.text).joined(separator: " ") ?? ""
+        accessibilityAttributedLabel = NSAttributedString(
+            string: text,
+            attributes: [.accessibilitySpeechLanguage: "ar"]
+        )
+    }
+
+    private func offerAccessibilityAction() {
+        accessibilityCustomActions = accessibilityActionName.map { name in
+            [UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                self?.onLongPress?()
+                return self != nil
+            }]
+        }
     }
 
     @available(*, unavailable)
@@ -1974,28 +2098,7 @@ private final class ReadingListArabicCanvasUIView: UIView {
 
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
-        let pt = recognizer.location(in: self)
-        if let hit = hitTestWord(at: pt) {
-            onLongPressWord?(hit.verseKey, hit.position)
-        } else {
-            onLongPressRow?()
-        }
-    }
-
-    private func hitTestWord(at point: CGPoint) -> ReadingListArabicWord? {
-        guard let layout = resolvedLayout(), !layout.lines.isEmpty else { return nil }
-        let lineIdx = max(0, min(layout.lines.count - 1, Int(floor((point.y - layout.yOffset) / layout.lineHeight))))
-        let entry = layout.lines[lineIdx]
-        let localX = point.x - entry.xOrigin
-        let charIdx = CTLineGetStringIndexForPosition(entry.line, CGPoint(x: localX, y: 0))
-        if charIdx != kCFNotFound {
-            for wr in layout.wordRanges {
-                if charIdx >= wr.range.location && charIdx <= wr.range.location + wr.range.length {
-                    return wr.word
-                }
-            }
-        }
-        return nil
+        onLongPress?()
     }
 
     override func draw(_ rect: CGRect) {
@@ -2006,54 +2109,82 @@ private final class ReadingListArabicCanvasUIView: UIView {
 
         ctx.clear(rect)
 
-        // 1. Karaoke active-word background highlight (behind glyphs)
+        // 1. Behind the glyphs: the words that differ from Hafs, then the karaoke active word.
+        for wr in layout.wordRanges {
+            guard let mark = wr.word.rewayahMark, let tint = mark.tint,
+                  let inWord = ReadingListRewayahMarks.utf16Range(tint, in: wr.word.text)
+            else { continue }
+            let range = NSRange(location: wr.range.location + inWord.location, length: inWord.length)
+            fillBehind(range, color: UIColor(Color(argb: mark.tintArgb)), layout: layout, in: ctx)
+        }
         for wr in layout.wordRanges where wr.word.isKaraoke {
-            let wStart = wr.range.location
-            let wEnd = wr.range.location + wr.range.length
-            for entry in layout.lines {
-                let lStart = entry.range.location
-                let lEnd = entry.range.location + entry.range.length
-                let interStart = max(wStart, lStart)
-                let interEnd = min(wEnd, lEnd)
-                guard interEnd > interStart else { continue }
-                let x1 = entry.xOrigin + CTLineGetOffsetForStringIndex(entry.line, interStart, nil)
-                let x2 = entry.xOrigin + CTLineGetOffsetForStringIndex(entry.line, interEnd, nil)
-                let minX = min(x1, x2)
-                let width = max(4, abs(x2 - x1))
-                let bandTop = entry.baselineY - layout.ascent
-                let hlRect = CGRect(x: minX, y: bandTop, width: width, height: layout.lineHeight)
-                let path = UIBezierPath(roundedRect: hlRect, cornerRadius: 4)
-                ctx.saveGState()
-                ctx.setFillColor(model.karaokeFillColor.cgColor)
-                ctx.addPath(path.cgPath)
-                ctx.fillPath()
-                ctx.restoreGState()
-            }
+            fillBehind(wr.range, color: model.karaokeFillColor, layout: layout, in: ctx)
         }
 
-        // 2. Continuous RTL Digital Khatt text lines (`CTLineDraw` in Y-flipped local context)
-        let strokeW = model.strokeWidth
+        // 2. Continuous RTL Digital Khatt text lines (in Y-flipped local context)
         for entry in layout.lines {
             ctx.saveGState()
             ctx.translateBy(x: entry.xOrigin, y: entry.baselineY)
             ctx.scaleBy(x: 1.0, y: -1.0)
-            ctx.textMatrix = .identity
-            if strokeW > 0 {
-                ctx.setLineWidth(strokeW)
-                ctx.setLineJoin(.round)
-                ctx.setTextDrawingMode(.fillStroke)
-            } else {
-                ctx.setTextDrawingMode(.fill)
-            }
-            ctx.textPosition = .zero
-            CTLineDraw(entry.line, ctx)
+            drawReadingListLine(entry.line, in: ctx, strokeWidth: model.strokeWidth, textColor: model.textColor)
             ctx.restoreGState()
         }
+    }
+
+    /// A rounded band behind `range` on each line it is on.
+    private func fillBehind(
+        _ range: NSRange,
+        color: UIColor,
+        layout: ReadingListArabicLayoutResult,
+        in ctx: CGContext
+    ) {
+        for entry in layout.lines {
+            let lStart = entry.range.location
+            let lEnd = entry.range.location + entry.range.length
+            let interStart = max(range.location, lStart)
+            let interEnd = min(range.location + range.length, lEnd)
+            guard interEnd > interStart else { continue }
+            let x1 = entry.xOrigin + CTLineGetOffsetForStringIndex(entry.line, interStart, nil)
+            let x2 = entry.xOrigin + CTLineGetOffsetForStringIndex(entry.line, interEnd, nil)
+            let bandTop = entry.baselineY - layout.ascent
+            let band = CGRect(x: min(x1, x2), y: bandTop, width: max(4, abs(x2 - x1)), height: layout.lineHeight)
+            ctx.saveGState()
+            ctx.setFillColor(color.cgColor)
+            ctx.addPath(UIBezierPath(roundedRect: band, cornerRadius: 4).cgPath)
+            ctx.fillPath()
+            ctx.restoreGState()
+        }
+    }
+}
+
+/// Draws a line at the context's origin, each run outlined in its own colour: `CTLineDraw` takes only
+/// the fill from the text, and would outline every glyph in the context's stroke colour.
+private func drawReadingListLine(_ line: CTLine, in ctx: CGContext, strokeWidth: CGFloat, textColor: UIColor) {
+    ctx.textMatrix = .identity
+    guard strokeWidth > 0 else {
+        ctx.setTextDrawingMode(.fill)
+        ctx.textPosition = .zero
+        CTLineDraw(line, ctx)
+        return
+    }
+    ctx.setLineWidth(strokeWidth)
+    ctx.setLineJoin(.round)
+    ctx.setTextDrawingMode(.fillStroke)
+    for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+        let attributes = CTRunGetAttributes(run) as NSDictionary
+        let ink = attributes.object(forKey: NSAttributedString.Key.foregroundColor.rawValue) as? UIColor ?? textColor
+        ctx.setFillColor(ink.cgColor)
+        ctx.setStrokeColor(ink.cgColor)
+        ctx.textPosition = .zero
+        CTRunDraw(run, ctx, CFRange(location: 0, length: 0))
     }
 }
 #endif
 
 // MARK: - Calligraphic `basm=1` Reading List Basmala (`BasmalaHeader.tsx` 1:1)
+
+/// Colour of a part of the basmala, in Unicode scalar offsets. Later ones are drawn over earlier ones.
+private typealias ReadingBasmalaInk = (range: Range<Int>, ink: Color)
 
 private struct ReadingBasmalaHeaderView: View {
     let text: String
@@ -2061,15 +2192,12 @@ private struct ReadingBasmalaHeaderView: View {
     let fontSize: CGFloat
     let width: CGFloat
     let textColor: Color
+    let inks: [ReadingBasmalaInk]
     let arabicTextWeight: MushafTextWeight
     let useBasmFeature: Bool
 
     private var strokeWidth: CGFloat {
-        switch arabicTextWeight {
-        case .normal: return 0
-        case .medium: return 0.35
-        case .bold: return 0.70
-        }
+        arabicTextWeight.strokeWidth(fontSize: fontSize)
     }
 
     private var computedHeight: CGFloat {
@@ -2088,6 +2216,7 @@ private struct ReadingBasmalaHeaderView: View {
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: UIColor(textColor),
+            inks: inks.map { (range: $0.range, ink: UIColor($0.ink)) },
             strokeWidth: strokeWidth,
             useBasmFeature: useBasmFeature
         )
@@ -2108,6 +2237,7 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
     let fontFilename: String
     let fontSize: CGFloat
     let textColor: UIColor
+    let inks: [(range: Range<Int>, ink: UIColor)]
     let strokeWidth: CGFloat
     let useBasmFeature: Bool
 
@@ -2117,15 +2247,22 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
         view.contentMode = .redraw
+        view.isAccessibilityElement = true
+        view.accessibilityTraits = .staticText
         return view
     }
 
     func updateUIView(_ uiView: ReadingBasmalaCanvasUIView, context: Context) {
+        uiView.accessibilityAttributedLabel = NSAttributedString(
+            string: text,
+            attributes: [.accessibilitySpeechLanguage: "ar"]
+        )
         uiView.configure(
             text: text,
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: textColor,
+            inks: inks,
             strokeWidth: strokeWidth,
             useBasmFeature: useBasmFeature
         )
@@ -2137,6 +2274,7 @@ private final class ReadingBasmalaCanvasUIView: UIView {
     private var fontFilename: String = "DigitalKhattQuranicV1.otf"
     private var fontSize: CGFloat = 26
     private var textColor: UIColor = .label
+    private var inks: [(range: Range<Int>, ink: UIColor)] = []
     private var strokeWidth: CGFloat = 0
     private var useBasmFeature: Bool = true
 
@@ -2145,6 +2283,7 @@ private final class ReadingBasmalaCanvasUIView: UIView {
         fontFilename: String,
         fontSize: CGFloat,
         textColor: UIColor,
+        inks: [(range: Range<Int>, ink: UIColor)],
         strokeWidth: CGFloat,
         useBasmFeature: Bool
     ) {
@@ -2152,6 +2291,7 @@ private final class ReadingBasmalaCanvasUIView: UIView {
         self.fontFilename = fontFilename
         self.fontSize = fontSize
         self.textColor = textColor
+        self.inks = inks
         self.strokeWidth = strokeWidth
         self.useBasmFeature = useBasmFeature
         setNeedsDisplay()
@@ -2176,7 +2316,11 @@ private final class ReadingBasmalaCanvasUIView: UIView {
             let effectiveFontSize = naturalWidth > maxWidth
                 ? fontSize * (maxWidth / naturalWidth)
                 : fontSize
-            if DigitalKhattBasmalaGlyphs.draw(
+            if !inks.isEmpty {
+                if drawColouredGlyphs(ctx: ctx, fontSize: effectiveFontSize, centerX: centerX, baselineY: baselineY) {
+                    return
+                }
+            } else if DigitalKhattBasmalaGlyphs.draw(
                 ctx: ctx,
                 fontFilename: fontFilename,
                 fontSize: effectiveFontSize,
@@ -2196,39 +2340,74 @@ private final class ReadingBasmalaCanvasUIView: UIView {
         para.alignment = .center
         para.baseWritingDirection = .rightToLeft
         var drawFont = ctFont
-        var attr = NSAttributedString(
-            string: text,
-            attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
-        )
-        var line = CTLineCreateWithAttributedString(attr)
+        var line = CTLineCreateWithAttributedString(attributedText(font: drawFont, paragraphStyle: para))
         let naturalLineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         let maxLineWidth = max(1, bounds.width * 0.96)
         if naturalLineWidth > maxLineWidth {
             let scaledSize = fontSize * (maxLineWidth / naturalLineWidth)
             drawFont = ReadingListArabicLayoutEngine.resolveFont(filename: fontFilename, size: scaledSize)
-            attr = NSAttributedString(
-                string: text,
-                attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
-            )
-            line = CTLineCreateWithAttributedString(attr)
+            line = CTLineCreateWithAttributedString(attributedText(font: drawFont, paragraphStyle: para))
         }
         let penX = CGFloat(CTLineGetPenOffsetForFlush(line, 0.5, Double(bounds.width)))
         ctx.saveGState()
         ctx.translateBy(x: penX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
+        drawReadingListLine(line, in: ctx, strokeWidth: strokeWidth, textColor: textColor)
+        ctx.restoreGState()
+    }
+
+    private func attributedText(font: CTFont, paragraphStyle: NSParagraphStyle) -> NSAttributedString {
+        let attributed = NSMutableAttributedString(
+            string: text,
+            attributes: [.font: font, .foregroundColor: textColor, .paragraphStyle: paragraphStyle]
+        )
+        for (range, ink) in inks {
+            guard let nsRange = ReadingListRewayahMarks.utf16Range(range, in: text) else { continue }
+            attributed.addAttribute(.foregroundColor, value: ink, range: nsRange)
+        }
+        return attributed
+    }
+
+    /// The `basm=1` glyph table with each glyph in its own colour, which `DigitalKhattBasmalaGlyphs.draw`
+    /// cannot do. Glyphs of one colour that follow each other are drawn together.
+    private func drawColouredGlyphs(
+        ctx: CGContext,
+        fontSize: CGFloat,
+        centerX: CGFloat,
+        baselineY: CGFloat
+    ) -> Bool {
+        guard let spec = DigitalKhattBasmalaGlyphs.table(for: fontFilename),
+              let glyphInks = ReadingListBasmala.glyphInks(fontFilename: fontFilename, spans: inks),
+              glyphInks.count == spec.glyphs.count,
+              let font = BayaanAssetResolver.shared.ctFont(filename: fontFilename, size: fontSize)
+        else { return false }
+        let scale = fontSize / 1000.0
+
+        ctx.saveGState()
         ctx.textMatrix = .identity
-        ctx.setFillColor(textColor.cgColor)
+        ctx.translateBy(x: centerX - spec.totalAdvance * scale * 0.5, y: baselineY)
+        ctx.scaleBy(x: 1.0, y: -1.0)
         if strokeWidth > 0 {
             ctx.setLineWidth(strokeWidth)
             ctx.setLineJoin(.round)
-            ctx.setStrokeColor(textColor.cgColor)
             ctx.setTextDrawingMode(.fillStroke)
         } else {
             ctx.setTextDrawingMode(.fill)
         }
-        ctx.textPosition = .zero
-        CTLineDraw(line, ctx)
+        var start = 0
+        while start < spec.glyphs.count {
+            var end = start + 1
+            while end < spec.glyphs.count, glyphInks[end] == glyphInks[start] { end += 1 }
+            var glyphs = spec.glyphs[start..<end].map(\.gid)
+            var positions = spec.glyphs[start..<end].map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
+            let ink = (glyphInks[start] ?? textColor).cgColor
+            ctx.setFillColor(ink)
+            ctx.setStrokeColor(ink)
+            CTFontDrawGlyphs(font, &glyphs, &positions, glyphs.count, ctx)
+            start = end
+        }
         ctx.restoreGState()
+        return true
     }
 }
 

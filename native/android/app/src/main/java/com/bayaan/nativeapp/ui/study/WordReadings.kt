@@ -59,7 +59,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Hafs verses whose word-by-word data writes بَعْدَ مَا as one word over two mushaf slots, and that
- * word's position. The readings index counts mushaf slots.
+ * word's position.
  */
 private val WBW_JOINED_WORDS = mapOf(VerseKey(2, 181) to 3, VerseKey(8, 6) to 4, VerseKey(13, 37) to 8)
 
@@ -106,13 +106,14 @@ internal fun readingOf(slot: WordReadingSlot, verseSlots: List<WordReadingSlot>)
         verseSlots.any { isOther(it, slot.position - 1) } -> ReadingSpan.PREVIOUS
         else -> null
     }
+    val positions = when (span) {
+        ReadingSpan.NEXT -> listOf(slot.position, slot.position + 1)
+        ReadingSpan.PREVIOUS -> listOf(slot.position - 1, slot.position)
+        null -> listOf(slot.position)
+    }
     return WordReading(
         verseKey = slot.verseKey,
-        slotPositions = when (span) {
-            ReadingSpan.NEXT -> listOf(slot.position, slot.position + 1)
-            ReadingSpan.PREVIOUS -> listOf(slot.position - 1, slot.position)
-            null -> listOf(slot.position)
-        },
+        slotPositions = positions.flatMap { slotPositionsOf(slot.verseKey, it) },
         slot = slot,
         span = span,
     )
@@ -120,9 +121,8 @@ internal fun readingOf(slot: WordReadingSlot, verseSlots: List<WordReadingSlot>)
 
 /** The readings of the word at word-by-word position [wbwPosition], from every row of its verse. */
 internal fun readingAt(verseKey: VerseKey, wbwPosition: Int, verseSlots: List<WordReadingSlot>): WordReading {
-    val positions = slotPositionsOf(verseKey, wbwPosition)
-    val slot = verseSlots.firstOrNull { it.position in positions }
-        ?: return WordReading(verseKey, positions, slot = null)
+    val slot = verseSlots.firstOrNull { it.position == wbwPosition }
+        ?: return WordReading(verseKey, slotPositionsOf(verseKey, wbwPosition), slot = null)
     return readingOf(slot, verseSlots)
 }
 
