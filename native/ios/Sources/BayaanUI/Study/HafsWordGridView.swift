@@ -77,7 +77,8 @@ public struct HafsWordGridView: View {
             isDarkMode: themeSpec.isDark,
             tajweedEnabled: tajweedEnabled
         )
-        let arabicSize = CGFloat(22 * min(max(0.8, fontScale), 1.5))
+        // List view's grid stands for the verse line, which grows to this size.
+        let arabicSize = CGFloat(22 * min(max(0.8, fontScale), 2.2))
 
         let chipContent = VStack(spacing: 3) {
             HStack(spacing: 4) {
