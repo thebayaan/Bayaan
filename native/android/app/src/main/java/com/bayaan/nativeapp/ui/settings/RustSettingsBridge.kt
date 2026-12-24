@@ -121,6 +121,8 @@ data class BayaanSettingsState(
     val tajweed: Boolean = false,
     val rewayahHighlights: Boolean = true,
     val allahHighlight: AllahHighlight = AllahHighlight.OFF,
+    /** Colour to use when the highlight is switched on again; never [AllahHighlight.OFF]. */
+    val lastAllahHighlight: AllahHighlight = AllahHighlight.GOLD,
     val keepScreenOn: Boolean = false,
     val dualPage: Boolean = true,
     val mushafViewMode: String = VIEW_MODE_MUSHAF,
@@ -132,13 +134,14 @@ data class BayaanSettingsState(
     val defaultReciterId: String? = null,
     val defaultRewayatId: String? = null,
     val askEveryTime: Boolean = true,
-    val defaultReciterSelection: String = RECITER_SELECTION_BROWSE_ALL,
+    /** `null` until the user picks a method, so playback asks for a reciter. */
+    val defaultReciterSelection: String? = null,
     val gapless: Boolean = true,
     val autoAdvance: Boolean = true,
     val ambientEnabled: Boolean = false,
     val ambientVolume: Float = 0.35f,
     val streamingQuality: StreamingQuality = StreamingQuality.AUTO,
-    val wifiOnlyDownloads: Boolean = true,
+    val wifiOnlyDownloads: Boolean = false,
     val activeTranslations: List<String> = emptyList(),
     val activeTafaseer: List<String> = emptyList(),
     val wbwEnabled: Boolean = false,
@@ -205,6 +208,7 @@ class RustSettingsBridge(
             val script: MushafScript,
             val rewayah: RewayahId,
             val requestGen: Long,
+            val onResult: ((Boolean) -> Unit)?,
         ) : WriteRequest
         data class SetDefaultReciter(val reciterId: String, val rewayatId: String?) : WriteRequest
         data class RefreshAndAwait(val deferred: CompletableDeferred<Unit>) : WriteRequest
@@ -381,22 +385,24 @@ class RustSettingsBridge(
         )
     }
 
-    /** Persists Mushaf script and Rewayah selection to Rust `UserDb` and [BayaanRepository]. */
-    fun setMushafScriptAndRewayah(script: MushafScript, rewayah: RewayahId) {
+    /**
+     * Persists Mushaf script and Rewayah selection to Rust `UserDb` and [BayaanRepository].
+     * The Tajweed setting is kept: Rust hides its colours outside Hafs. [onResult] receives whether
+     * the write succeeded, on the bridge dispatcher.
+     */
+    fun setMushafScriptAndRewayah(
+        script: MushafScript,
+        rewayah: RewayahId,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
         val normalized = normalizeScriptForRewayah(script, rewayah)
-        val tajweedAllowed = rewayah == RewayahId.HAFS
         val requestGen = synchronized(stateLock) {
             stateGeneration += 1L
-            val cur = _state.value
-            _state.value = cur.copy(tajweed = if (tajweedAllowed) cur.tajweed else false)
-            if (!hasHydratedFromRust) {
-                pendingPreHydrationTransforms.add { state ->
-                    state.copy(tajweed = if (tajweedAllowed) state.tajweed else false)
-                }
-            }
             stateGeneration
         }
-        writeChannel.trySend(WriteRequest.SetScriptAndRewayah(normalized, rewayah, requestGen))
+        writeChannel.trySend(
+            WriteRequest.SetScriptAndRewayah(normalized, rewayah, requestGen, onResult),
+        )
     }
 
     /** Persists default reciter choice to Rust `UserDb` and [BayaanRepository]. */
@@ -494,6 +500,7 @@ class RustSettingsBridge(
                     request.script,
                     request.rewayah,
                     request.requestGen,
+                    request.onResult,
                 )
                 is WriteRequest.SetDefaultReciter -> applySetDefaultReciterLocked(
                     request.reciterId,
@@ -604,7 +611,9 @@ class RustSettingsBridge(
         }
         val fresh = runCatching { readSnapshot(engine) }
             .onFailure { err -> Log.w(TAG, "Failed to refresh settings from Rust UserDb", err) }
-            .getOrNull() ?: return
+            .getOrNull()
+            ?.let { rememberAllahColourTurnedOffElsewhere(engine, it) }
+            ?: return
 
         synchronized(stateLock) {
             if (stateGeneration == lastPersistedGeneration) {
@@ -623,7 +632,9 @@ class RustSettingsBridge(
         }
         val fresh = runCatching { readSnapshot(engine) }
             .onFailure { err -> Log.w(TAG, "refreshFromRust failed", err) }
-            .getOrNull() ?: return
+            .getOrNull()
+            ?.let { rememberAllahColourTurnedOffElsewhere(engine, it) }
+            ?: return
         synchronized(stateLock) {
             hasHydratedFromRust = true
             lastKnownRustState = fresh
@@ -631,6 +642,24 @@ class RustSettingsBridge(
                 _state.value = fresh
             }
         }
+    }
+
+    /** Rust drops the Allah highlight colour once it is off, so keep the one the reader just hid. */
+    private fun rememberAllahColourTurnedOffElsewhere(
+        engine: BayaanEngine,
+        fresh: BayaanSettingsState,
+    ): BayaanSettingsState {
+        val hidden = lastKnownRustState?.allahHighlight ?: return fresh
+        if (fresh.allahHighlight != AllahHighlight.OFF ||
+            hidden == AllahHighlight.OFF ||
+            hidden == fresh.lastAllahHighlight
+        ) {
+            return fresh
+        }
+        runCatching {
+            engine.setPreference(KEY_ALLAH_HIGHLIGHT_COLOR, hidden.name.lowercase(), System.currentTimeMillis())
+        }.onFailure { err -> Log.w(TAG, "Failed to persist preference '$KEY_ALLAH_HIGHLIGHT_COLOR'", err) }
+        return fresh.copy(lastAllahHighlight = hidden)
     }
 
     private suspend fun applySetLanguageLocked(
@@ -691,32 +720,33 @@ class RustSettingsBridge(
         script: MushafScript,
         rewayah: RewayahId,
         requestGen: Long,
+        onResult: ((Boolean) -> Unit)?,
     ) {
         if (!hasHydratedFromRust) {
             hydrateAndFlushLocked()
         }
-        val tajweedAllowed = rewayah == RewayahId.HAFS
-        try {
+        val succeeded = try {
             repository.updateAppSettings(
                 appSettingsPatch(
                     mushafScript = script.toFfi(),
                     rewayah = rewayah.toFfi(),
-                    tajweedEnabled = if (tajweedAllowed) null else false,
                 ),
             )
-            synchronized(stateLock) {
-                if (!tajweedAllowed) {
-                    lastKnownRustState = lastKnownRustState?.copy(tajweed = false)
-                }
-                if (hasHydratedFromRust && lastPersistedGeneration == requestGen - 1L) {
-                    lastPersistedGeneration = requestGen
-                }
-            }
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (err: Throwable) {
             Log.w(TAG, "Failed to persist script=$script rewayah=$rewayah", err)
+            false
         }
+        // Also after a failure: this request changes no local state, so nothing is left to persist
+        // and external changes must not stay held back.
+        synchronized(stateLock) {
+            if (hasHydratedFromRust && lastPersistedGeneration == requestGen - 1L) {
+                lastPersistedGeneration = requestGen
+            }
+        }
+        onResult?.invoke(succeeded)
 
         if (pendingExternalRefresh) {
             pendingExternalRefresh = false
@@ -756,7 +786,7 @@ class RustSettingsBridge(
             ?: AppearanceMode.SYSTEM
         val storedLangChoice = AppLanguageChoice.fromStorage(engine.getPreference(KEY_LANGUAGE_PREFERENCE))
         val storedAppCompatSynced = parseMigratedBool(engine.getPreference(KEY_APPCOMPAT_LOCALE_SYNCED)) ?: false
-        val storedWbw = parseMigratedBool(engine.getPreference(KEY_WBW_ENABLED)) ?: snap.showWbw
+        val activeAllahHighlight = AllahHighlight.fromFfi(snap.allahNameHighlightColor)
         val resolvedAccent = cleanPrefString(engine.getPreference(KEY_ACCENT))
             ?: cleanPrefString(engine.getPreference(KEY_LEGACY_ACCENT))
             ?: PrimaryAccent.Default.id
@@ -779,7 +809,11 @@ class RustSettingsBridge(
                 ?: 1.0f,
             tajweed = snap.tajweedEnabled,
             rewayahHighlights = snap.rewayahHighlightsEnabled,
-            allahHighlight = AllahHighlight.fromFfi(snap.allahNameHighlightColor),
+            allahHighlight = activeAllahHighlight,
+            lastAllahHighlight = activeAllahHighlight.takeIf { it != AllahHighlight.OFF }
+                ?: allahColorOrNull(engine.getPreference(KEY_ALLAH_HIGHLIGHT_COLOR))
+                ?: allahColorOrNull(engine.getPreference(KEY_LEGACY_ALLAH_HIGHLIGHT_COLOR))
+                ?: AllahHighlight.GOLD,
             keepScreenOn = snap.keepScreenAwake,
             dualPage = parseMigratedBool(engine.getPreference(KEY_DUAL_PAGE)) ?: true,
             mushafViewMode = snap.viewMode.ifBlank { BayaanSettingsState.VIEW_MODE_MUSHAF },
@@ -791,8 +825,7 @@ class RustSettingsBridge(
             defaultReciterId = snap.defaultReciterId?.takeIf { it.isNotBlank() },
             defaultRewayatId = snap.defaultRewayatId?.takeIf { it.isNotBlank() },
             askEveryTime = parseMigratedBool(engine.getPreference(KEY_ASK_EVERY_TIME)) ?: true,
-            defaultReciterSelection = cleanPrefString(engine.getPreference(KEY_DEFAULT_RECITER_SELECTION))
-                ?: BayaanSettingsState.RECITER_SELECTION_BROWSE_ALL,
+            defaultReciterSelection = cleanPrefString(engine.getPreference(KEY_DEFAULT_RECITER_SELECTION)),
             gapless = parseMigratedBool(engine.getPreference(KEY_GAPLESS)) ?: true,
             autoAdvance = parseMigratedBool(engine.getPreference(KEY_AUTO_ADVANCE)) ?: true,
             ambientEnabled = parseMigratedBool(engine.getPreference(KEY_AMBIENT_ENABLED)) ?: false,
@@ -801,10 +834,10 @@ class RustSettingsBridge(
                 ?.coerceIn(0f, 1f)
                 ?: 0.35f,
             streamingQuality = enumOr(cleanPrefString(engine.getPreference(KEY_STREAMING_QUALITY)), StreamingQuality.AUTO),
-            wifiOnlyDownloads = parseMigratedBool(engine.getPreference(KEY_WIFI_ONLY_DOWNLOADS)) ?: true,
+            wifiOnlyDownloads = parseMigratedBool(engine.getPreference(KEY_WIFI_ONLY_DOWNLOADS)) ?: false,
             activeTranslations = snap.activeTranslationIds,
             activeTafaseer = listOfNotNull(snap.activeTafseerId?.takeIf { it.isNotBlank() }),
-            wbwEnabled = storedWbw,
+            wbwEnabled = snap.showWbw,
             hapticsEnabled = snap.hapticsEnabled,
             analyticsConsent = snap.analyticsConsent,
             hasHydrated = true,
@@ -974,8 +1007,10 @@ class RustSettingsBridge(
             writePrefIfChanged(baseline == null || next.askEveryTime != baseline.askEveryTime, KEY_ASK_EVERY_TIME, next.askEveryTime.toString()) {
                 it.copy(askEveryTime = next.askEveryTime)
             }
-            writePrefIfChanged(baseline == null || next.defaultReciterSelection != baseline.defaultReciterSelection, KEY_DEFAULT_RECITER_SELECTION, next.defaultReciterSelection) {
-                it.copy(defaultReciterSelection = next.defaultReciterSelection)
+            next.defaultReciterSelection?.let { selection ->
+                writePrefIfChanged(baseline == null || selection != baseline.defaultReciterSelection, KEY_DEFAULT_RECITER_SELECTION, selection) {
+                    it.copy(defaultReciterSelection = selection)
+                }
             }
             writePrefIfChanged(baseline == null || next.gapless != baseline.gapless, KEY_GAPLESS, next.gapless.toString()) {
                 it.copy(gapless = next.gapless)
@@ -995,8 +1030,9 @@ class RustSettingsBridge(
             writePrefIfChanged(baseline == null || next.wifiOnlyDownloads != baseline.wifiOnlyDownloads, KEY_WIFI_ONLY_DOWNLOADS, next.wifiOnlyDownloads.toString()) {
                 it.copy(wifiOnlyDownloads = next.wifiOnlyDownloads)
             }
-            writePrefIfChanged(baseline == null || next.wbwEnabled != baseline.wbwEnabled, KEY_WBW_ENABLED, next.wbwEnabled.toString()) {
-                it.copy(wbwEnabled = next.wbwEnabled)
+            // Also written when the highlight itself changes: Rust drops the colour once it is off.
+            writePrefIfChanged(allahHighlightChanged || next.lastAllahHighlight != baseline?.lastAllahHighlight, KEY_ALLAH_HIGHLIGHT_COLOR, next.lastAllahHighlight.name.lowercase()) {
+                it.copy(lastAllahHighlight = next.lastAllahHighlight)
             }
             writePrefIfChanged(baseline == null || next.tabletSidebarCollapsed != baseline.tabletSidebarCollapsed, KEY_TABLET_SIDEBAR_COLLAPSED, next.tabletSidebarCollapsed.toString()) {
                 it.copy(tabletSidebarCollapsed = next.tabletSidebarCollapsed)
@@ -1027,7 +1063,8 @@ class RustSettingsBridge(
         internal const val KEY_AMBIENT_VOLUME = "android.audio.ambient_volume"
         internal const val KEY_STREAMING_QUALITY = "android.audio.streaming_quality"
         internal const val KEY_WIFI_ONLY_DOWNLOADS = "android.downloads.wifi_only"
-        internal const val KEY_WBW_ENABLED = "android.study.wbw_enabled"
+        internal const val KEY_ALLAH_HIGHLIGHT_COLOR = "android.mushaf.allah_highlight_color"
+        internal const val KEY_LEGACY_ALLAH_HIGHLIGHT_COLOR = "mushaf.allahNameHighlightColor"
         internal const val KEY_TABLET_SIDEBAR_COLLAPSED = "tablet-sidebar.collapsed"
 
         /** Canonical RN v2 / Rust M10 keys preserved verbatim across upgrades. */
@@ -1065,6 +1102,13 @@ class RustSettingsBridge(
 
         private fun cleanPrefString(raw: String?): String? =
             raw?.trim()?.trim('"')?.trim()?.takeIf { it.isNotBlank() }
+
+        private fun allahColorOrNull(raw: String?): AllahHighlight? {
+            val name = cleanPrefString(raw) ?: return null
+            return AllahHighlight.entries.firstOrNull {
+                it != AllahHighlight.OFF && it.name.equals(name, ignoreCase = true)
+            }
+        }
 
         internal fun parseMigratedBool(raw: String?): Boolean? =
             when (cleanPrefString(raw)?.lowercase()) {

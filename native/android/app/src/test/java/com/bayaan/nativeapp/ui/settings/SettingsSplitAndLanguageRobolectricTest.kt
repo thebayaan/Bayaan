@@ -14,10 +14,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,6 +34,8 @@ import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAndroidMigrationPaths
+import com.bayaan.core.ffi.FfiAppSettingsPatch
+import com.bayaan.core.ffi.FfiAppSettingsSnapshot
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiCategoryVerification
 import com.bayaan.core.ffi.FfiEditionInstallState
@@ -40,6 +46,7 @@ import com.bayaan.core.ffi.FfiMigrationVerificationReport
 import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
 import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
@@ -63,6 +70,8 @@ import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +79,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +87,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Live-JNI + Robolectric test suite verifying:
@@ -508,7 +519,7 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.onNodeWithTag("mushaf_list_font_steppers").performScrollTo().assertIsDisplayed()
 
             // 3. Expanding Rewayah accordion displays canonical unavailable header; selecting Warsh reveals
-            //    Show Differences card + canonical Color legend & Word variant labels and disables Tajweed.
+            //    Show Differences card + canonical Color legend & Word variant labels and disables the Tajweed row.
             bridge.update { it.copy(tajweed = true) }
             composeRule.onNodeWithTag("mushaf_rewayah_accordion").performScrollTo().performClick()
             composeRule.waitForIdle()
@@ -517,7 +528,19 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.waitForIdle()
             runBlocking { bridge.awaitPendingWrites() }
             assertEquals(RewayahId.WARSH, repo.observePreferences().value.rewayah)
-            assertFalse("Switching to Warsh must force tajweed=false", bridge.state.value.tajweed)
+            assertTrue("Switching to Warsh must keep the Tajweed setting", bridge.state.value.tajweed)
+            // @ai-start
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mushaf_tajweed_toggle").assertIsNotEnabled()
+            assertEquals("Now reading: Warsh", ShadowToast.getTextOfLatestToast())
+            // Choosing the rewayah already shown only closes the list, as in RN.
+            composeRule.onNodeWithTag("mushaf_rewayah_accordion").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mushaf_rewayah_warsh").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mushaf_rewayah_warsh").assertDoesNotExist()
+            assertEquals(1, ShadowToast.shownToastCount())
+            // @ai-end
             composeRule.onNodeWithTag("mushaf_rewayah_diff_card").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("mushaf_rewayah_legend_toggle").performScrollTo().performClick()
             composeRule.waitForIdle()
@@ -528,6 +551,68 @@ class SettingsSplitAndLanguageRobolectricTest {
             repo.close()
         }
     }
+
+    // @ai-start
+    @Test
+    fun mushafSettingsRestoresTheAllahColourAndSaysWhenTheRewayahCouldNotChange() {
+        openFastEngine("mushaf_settings_colour_ui").use { nativeEngine ->
+            val realRepo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
+            var failRewayah = false
+            val repo = object : BayaanRepository by realRepo {
+                override suspend fun updateAppSettings(patch: FfiAppSettingsPatch): FfiAppSettingsSnapshot {
+                    check(!failRewayah || patch.rewayah == null) { "Simulated UserDb write error" }
+                    return realRepo.updateAppSettings(patch)
+                }
+            }
+            val bridge = RustSettingsBridge(repo, { nativeEngine.engine }, Dispatchers.Unconfined)
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { nativeEngine.engine }, LanguageCode.AR)
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalBayaanRepository provides repo) {
+                    BayaanLocalizationProvider(controller = i18n) {
+                        BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                            MushafSettingsPage(
+                                repository = repo,
+                                bridge = bridge,
+                                onOpenReadingTheme = {},
+                                onBack = {},
+                                engine = nativeEngine.engine,
+                                ioDispatcher = Dispatchers.Unconfined,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            fun toggleAllahHighlight(): AllahHighlight {
+                composeRule.onNodeWithTag("mushaf_allah_highlight_toggle").performScrollTo().performClick()
+                composeRule.waitForIdle()
+                return bridge.state.value.allahHighlight
+            }
+            assertEquals(AllahHighlight.GOLD, toggleAllahHighlight())
+            composeRule.onNodeWithTag("allah_swatch_blue").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(AllahHighlight.OFF, toggleAllahHighlight())
+            assertEquals(AllahHighlight.BLUE, toggleAllahHighlight())
+
+            failRewayah = true
+            composeRule.onNodeWithTag("mushaf_rewayah_accordion").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("mushaf_rewayah_warsh").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(RewayahId.HAFS, repo.observePreferences().value.rewayah)
+            assertEquals(
+                "تعذّر تحميل رواية ورش\nما زالت رواية حفص معروضة.",
+                ShadowToast.getTextOfLatestToast(),
+            )
+
+            bridge.close()
+            realRepo.close()
+        }
+    }
+    // @ai-end
 
     @Test
     fun readingThemeShowsActivePolarityOnlyAndPreservesSystemMode() = runBlocking {
@@ -599,6 +684,10 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.onNodeWithTag("reciter_choice_ask_every_time").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("reciter_choice_methods_section").assertIsDisplayed()
+            // @ai-start
+            assertNull("No method is selected until the user picks one", bridge.state.value.defaultReciterSelection)
+            composeRule.onAllNodesWithTag("reciter_choice_selected", useUnmergedTree = true).assertCountEquals(0)
+            // @ai-end
             composeRule.onNodeWithTag("reciter_choice_${BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT}").performClick()
             composeRule.waitForIdle()
             bridge.awaitPendingWrites()
@@ -606,6 +695,10 @@ class SettingsSplitAndLanguageRobolectricTest {
                 BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT,
                 bridge.state.value.defaultReciterSelection,
             )
+            // @ai-start
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("reciter_choice_selected", useUnmergedTree = true).assertCountEquals(1)
+            // @ai-end
 
             bridge.close()
             repo.close()
@@ -912,6 +1005,85 @@ class SettingsSplitAndLanguageRobolectricTest {
             bridge.close()
         }
     }
+
+    // @ai-start
+    @Test
+    fun manualImportSurvivesTheUpgradeOverlayReplacingTheMigrationPage() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("migration_overlay"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val engine = session.nativeEngine.engine
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val catalog = session.repository.getReadingThemeCatalog()
+            val release = CountDownLatch(1)
+            val realBridge = UniFfiAndroidMigrationBridge(engine)
+            val slowBridge = object : AndroidMigrationEngineBridge by realBridge {
+                override fun migrateAndroidRnV2(
+                    paths: FfiAndroidMigrationPaths,
+                    cancel: FfiCancellationToken?,
+                ): FfiRnV2FullMigrationReport {
+                    release.await(30, TimeUnit.SECONDS)
+                    return realBridge.migrateAndroidRnV2(paths, cancel)
+                }
+            }
+            val migrator = AndroidUpgradeMigrator(
+                engine = slowBridge,
+                discovery = AndroidLegacyMigrationDiscovery(context),
+                ioDispatcher = Dispatchers.IO,
+                mainDispatcher = Dispatchers.Unconfined,
+                drainLiveWidgetQueues = false,
+                localeApplier = {},
+            )
+
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        // Same rule as MainActivity: the overlay replaces the page.
+                        val state by migrator.state.collectAsState()
+                        if (state is AndroidUpgradeState.Migrating || state is AndroidUpgradeState.Failed) {
+                            Box(Modifier.testTag("upgrade_overlay"))
+                        } else {
+                            MigrationPage(
+                                runner = null,
+                                onBack = {},
+                                upgradeMigrator = migrator,
+                                settingsBridge = bridge,
+                                engine = engine,
+                                ioDispatcher = Dispatchers.IO,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            try {
+                composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
+                composeRule.waitUntil(10_000L) {
+                    composeRule.onAllNodesWithTag("upgrade_overlay").fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithTag("settings_migration_page").assertDoesNotExist()
+            } finally {
+                release.countDown()
+            }
+
+            composeRule.waitUntil(30_000L) {
+                composeRule.waitForIdle()
+                migrator.state.value !is AndroidUpgradeState.Migrating
+            }
+            assertTrue(
+                "Leaving the page must not cancel the import: ${migrator.state.value}",
+                migrator.state.value is AndroidUpgradeState.Completed,
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_migration_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("migration_error_banner").assertDoesNotExist()
+            bridge.close()
+        }
+    }
+    // @ai-end
 
     @Test
     fun contentManagerDefaultsToTafaseerInArabicAndHandlesPrefixedDownloadTaskIds() {
