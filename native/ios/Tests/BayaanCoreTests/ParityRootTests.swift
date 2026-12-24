@@ -76,4 +76,59 @@ final class ParityRootTests: XCTestCase {
         XCTAssertEqual(sent.first?.properties["period"], "morning")
         XCTAssertEqual(sent.first?.properties["completed_at_ms"], "1797426000000")
     }
+
+    private func press(
+        _ tab: BayaanTab,
+        from source: RootTabPress.Source,
+        on selectedTab: BayaanTab,
+        homeShowsAdhkar: Bool = false
+    ) -> RootTabPress {
+        RootTabPress.resolve(
+            tab,
+            from: source,
+            selectedTab: selectedTab,
+            homeShowsAdhkar: homeShowsAdhkar
+        )
+    }
+
+    func testPressingATabKeepsItsScreensUnlessItIsOnShow() {
+        for source in [RootTabPress.Source.phoneTabBar, .sidebar] {
+            for tab in [BayaanTab.home, .surahs, .search, .collection, .settings] {
+                XCTAssertEqual(press(tab, from: source, on: tab), .showFirstScreen(tab))
+                let other: BayaanTab = tab == .surahs ? .search : .surahs
+                XCTAssertEqual(press(tab, from: source, on: other), .show(tab))
+            }
+        }
+    }
+
+    func testAdhkarSidebarItemIsAHomeScreen() {
+        XCTAssertEqual(press(.adhkar, from: .sidebar, on: .surahs), .showAdhkarHub)
+        XCTAssertEqual(press(.adhkar, from: .sidebar, on: .home), .showAdhkarHub)
+        XCTAssertEqual(press(.adhkar, from: .sidebar, on: .surahs, homeShowsAdhkar: true), .show(.home))
+        XCTAssertEqual(press(.adhkar, from: .sidebar, on: .home, homeShowsAdhkar: true), .showAdhkarHub)
+        XCTAssertEqual(
+            press(.home, from: .sidebar, on: .surahs, homeShowsAdhkar: true),
+            .showFirstScreen(.home)
+        )
+        XCTAssertEqual(press(.home, from: .phoneTabBar, on: .surahs, homeShowsAdhkar: true), .show(.home))
+    }
+
+    func testCollectionSectionStaysOpenBehindAnotherTab() {
+        XCTAssertFalse(RootTabPress.sectionNeedsReset(.playlists, current: .playlists, selectedTab: .home))
+        XCTAssertTrue(RootTabPress.sectionNeedsReset(.playlists, current: .playlists, selectedTab: .collection))
+        XCTAssertTrue(RootTabPress.sectionNeedsReset(.playlists, current: .loved, selectedTab: .home))
+        XCTAssertTrue(RootTabPress.sectionNeedsReset(.playlists, current: nil, selectedTab: .home))
+    }
+
+    func testShellSizeIgnoresTheKeyboardButNotARotation() {
+        let window = CGSize(width: 700, height: 800)
+        let aboveKeyboard = CGSize(width: 700, height: 450)
+        XCTAssertEqual(RootShellSize.resolve(visible: aboveKeyboard, measured: window), window)
+        XCTAssertEqual(RootShellSize.resolve(visible: window, measured: .zero), window)
+        let landscapePhone = CGSize(width: 800, height: 380)
+        XCTAssertEqual(
+            RootShellSize.resolve(visible: landscapePhone, measured: CGSize(width: 390, height: 800)),
+            landscapePhone
+        )
+    }
 }
