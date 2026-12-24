@@ -338,6 +338,42 @@ final class ParitySearchTests: XCTestCase {
         XCTAssertEqual(quraysh([2, 3], units: units[106] ?? []), "Quraysh 106:4 · Warsh")
     }
 
+    // MARK: iPad surah result options
+
+    @MainActor
+    private func surahOptions(
+        hasRecitation: Bool,
+        isDownloaded: Bool = false,
+        engine: any BayaanEngineProtocol
+    ) -> [String] {
+        TabletSurahSearchOptions.items(
+            hasRecitation: hasRecitation,
+            isLoved: false,
+            isDownloaded: isDownloaded,
+            isDownloading: false,
+            downloadProgress: 0,
+            engine: engine,
+            language: .en,
+            perform: { _ in }
+        ).map(\.id)
+    }
+
+    @MainActor
+    func testSearchSurahOptionsOfTheDefaultReciter() throws {
+        let expected = [
+            "play", "mushaf", "love", "download", "queue", "collection", "share", "go_to_reciter", "surah_info",
+        ]
+        let engine = try openEngine()
+        XCTAssertEqual(surahOptions(hasRecitation: true, engine: engine), expected)
+        XCTAssertEqual(surahOptions(hasRecitation: true, isDownloaded: true, engine: engine), expected)
+    }
+
+    @MainActor
+    func testSearchSurahOptionsWithoutADefaultReciter() throws {
+        let engine = try openEngine()
+        XCTAssertEqual(surahOptions(hasRecitation: false, engine: engine), ["play", "mushaf", "share", "surah_info"])
+    }
+
     // MARK: Shared labels
 
     private func openEngine(filePath: StaticString = #filePath) throws -> UniFfiBayaanEngine {
