@@ -319,7 +319,7 @@ public struct CollectionPlaylistsView: View {
             : nil
 
         return HStack(spacing: 0) {
-            PlaylistRowPressZone(
+            CollectionRowPressZone(
                 menu: menu,
                 onPhoneFallback: showOptionsSheet,
                 onOpen: { openedPlaylistId = playlist.id }
@@ -380,9 +380,9 @@ public struct CollectionPlaylistsView: View {
     }
 }
 
-/// The part of a playlist row that opens it on a tap and shows its options on a long press,
-/// as `CollectionTrackRow` does.
-private struct PlaylistRowPressZone<Content: View>: View {
+/// The part of a playlist or favorite reciter row that opens it on a tap and shows its options on a
+/// long press, as `CollectionTrackRow` does.
+struct CollectionRowPressZone<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private let menu: OptionsMenuModel

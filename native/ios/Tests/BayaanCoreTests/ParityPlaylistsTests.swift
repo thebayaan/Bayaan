@@ -784,4 +784,28 @@ final class ParityPlaylistsTests: XCTestCase {
         let pasted = UserCollectionStore.clampPlaylistName("ab" + String(repeating: "c", count: 60), after: "ab")
         XCTAssertEqual(pasted, "ab" + String(repeating: "c", count: 48))
     }
+
+    @MainActor
+    func testFavoriteReciterRowsSkipUnknownIdsAndNameTheFirstRewayah() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let reciters = try engine.listRecitersSortedByName(arabic: false)
+        let several = try XCTUnwrap(
+            reciters.first { M5Formatting.uniqueRewayatNames(in: $0.rewayat).count > 1 }
+        )
+
+        let shown = CollectionFavoriteRecitersView.resolvedFavorites(
+            ids: ["left-the-catalogue", several.id],
+            engine: engine
+        )
+        XCTAssertEqual(shown.map(\.id), [several.id])
+
+        let names = M5Formatting.uniqueRewayatNames(in: several.rewayat, engine: engine, language: .en)
+        XCTAssertEqual(
+            M5Formatting.browseReciterCardSubtitle(several, engine: engine, language: .en),
+            "\(names.count) rewayat available"
+        )
+        let subtitle = CollectionFavoriteRecitersView.optionsSubtitle(several, engine: engine, language: .en)
+        XCTAssertEqual(subtitle, names.first)
+    }
 }
