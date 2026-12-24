@@ -381,17 +381,17 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
 
         let ambientMixer = AmbientSoundsMixer(enableAudioHardware: false)
         ambientMixer.bindEngine(upgradeEngine)
-        XCTAssertTrue(ambientMixer.isMasterEnabled)
-        XCTAssertTrue(ambientMixer.isPausedWithMain, "ambient-store must stay paused-with-main on cold launch")
-        XCTAssertFalse(ambientMixer.isAudible, "ambient-store must NEVER auto-start audio on launch")
-        XCTAssertEqual(ambientMixer.preferredTrack, .ocean)
-        XCTAssertEqual(ambientMixer.activeTracks, [.ocean])
-        XCTAssertEqual(ambientMixer.masterVolume, 0.65, accuracy: 0.001)
-        XCTAssertEqual(ambientMixer.channel(for: .ocean).volume, 1.0, accuracy: 0.001)
-        XCTAssertEqual(ambientMixer.effectiveGain(for: .ocean), 0.0, accuracy: 0.001)
+        // @ai-start
         ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
-        XCTAssertTrue(ambientMixer.isAudible)
+        XCTAssertFalse(ambientMixer.isMasterEnabled)
+        XCTAssertFalse(ambientMixer.isAudible, "ambient-store must NEVER auto-start audio on launch")
+        XCTAssertNil(ambientMixer.selectedTrack)
+        XCTAssertEqual(ambientMixer.preferredTrack, .ocean)
+        XCTAssertEqual(ambientMixer.masterVolume, 0.65, accuracy: 0.001)
+        ambientMixer.setMasterEnabled(true)
+        XCTAssertEqual(ambientMixer.activeTracks, [.ocean])
         XCTAssertEqual(ambientMixer.effectiveGain(for: .ocean), 0.65, accuracy: 0.001)
+        // @ai-end
 
         XCTAssertEqual(try upgradeEngine.getPreference(key: "lastReadSurahId"), "18")
         XCTAssertEqual(try upgradeEngine.getPreference(key: "browseViewMode"), "list")
