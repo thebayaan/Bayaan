@@ -41,6 +41,12 @@ public enum WordStudyTextFormatter {
         return cleaned
     }
 
+    /// A run of an i'rab or morphology line: plain text, or a quoted word with the word it quotes.
+    struct RefPiece {
+        let text: String
+        var ref: StudyWordRef?
+    }
+
     /// Resolves `{{W}}` (same-verse) and `{{S:A:W}}` (cross-verse) word-reference placeholders
     /// from `verseWords` or `engine.wbwForVerse(...)`, matching `irabFormat.ts:splitRefs`
     /// and `IrabContent.tsx:refText`.
@@ -52,23 +58,63 @@ public enum WordStudyTextFormatter {
         engine: (any BayaanEngineProtocol)?,
         language: LanguageCode = .en
     ) -> String {
-        guard text.contains("{{") else { return text }
+        wordRefPieces(text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language)
+            .map(\.text)
+            .joined()
+    }
+
+    /// The same line with each quoted word that `canOpen` allows as a link to it, in the accent colour.
+    @MainActor
+    static func resolveWordRefs(
+        _ text: String,
+        verseKey: VerseKey,
+        verseWords: [WbwWord],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode,
+        linkColor: Color,
+        canOpen: (StudyWordRef) -> Bool
+    ) -> AttributedString {
+        var result = AttributedString()
+        let pieces = wordRefPieces(text, verseKey: verseKey, verseWords: verseWords, engine: engine, language: language)
+        for piece in pieces {
+            var run = AttributedString(piece.text)
+            if let ref = piece.ref, canOpen(ref), let url = ref.url {
+                run.link = url
+                run.foregroundColor = linkColor
+                run.inlinePresentationIntent = .stronglyEmphasized
+            }
+            result.append(run)
+        }
+        return result
+    }
+
+    @MainActor
+    static func wordRefPieces(
+        _ text: String,
+        verseKey: VerseKey,
+        verseWords: [WbwWord],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> [RefPiece] {
+        let plain = [RefPiece(text: text)]
+        guard text.contains("{{") else { return plain }
         guard let regex = try? NSRegularExpression(pattern: #"\{\{(?:(\d+):(\d+):)?(\d+)\}\}"#) else {
-            return text
+            return plain
         }
         let nsText = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
-        guard !matches.isEmpty else { return text }
+        guard !matches.isEmpty else { return plain }
 
         var externalVerseCache: [VerseKey: [WbwWord]] = [:]
-        var result = ""
-        result.reserveCapacity(text.count + matches.count * 12)
+        var result: [RefPiece] = []
+        result.reserveCapacity(matches.count * 2 + 1)
         var cursor = 0
 
         for match in matches {
             let fullRange = match.range
             if fullRange.location > cursor {
-                result.append(nsText.substring(with: NSRange(location: cursor, length: fullRange.location - cursor)))
+                let between = NSRange(location: cursor, length: fullRange.location - cursor)
+                result.append(RefPiece(text: nsText.substring(with: between)))
             }
 
             let surahRange = match.range(at: 1)
@@ -120,8 +166,9 @@ public enum WordStudyTextFormatter {
                 quoted = fallbackWordLabel(position: position, engine: engine, language: language)
             }
 
+            let ref = StudyWordRef(verseKey: refVerseKey, position: position)
             if refVerseKey == verseKey {
-                result.append(quoted)
+                result.append(RefPiece(text: quoted, ref: ref))
             } else {
                 let refLabel = ListeningFormatting.localizeDigits(refVerseKey.keyString, language: language)
                 let otherRef = BayaanPlayerStudyL10n.tWith(
@@ -135,14 +182,14 @@ public enum WordStudyTextFormatter {
                     en: "\(quoted) (\(refLabel))",
                     ar: "\(quoted) (\(refLabel))"
                 )
-                result.append("\u{2068}\(otherRef)\u{2069}")
+                result.append(RefPiece(text: "\u{2068}\(otherRef)\u{2069}", ref: ref))
             }
 
             cursor = fullRange.location + fullRange.length
         }
 
         if cursor < nsText.length {
-            result.append(nsText.substring(from: cursor))
+            result.append(RefPiece(text: nsText.substring(from: cursor)))
         }
         return result
     }
@@ -203,7 +250,8 @@ public enum WordStudyTextFormatter {
         return output
     }
 
-    /// Formats the canonical Rasm source attribution matching `RasmSection.tsx:75-77`.
+    /// Formats the canonical Rasm source attribution matching `RasmSection.tsx:75-77`: the publisher the
+    /// data came through, or the source's own name and author when it names none.
     @MainActor
     public static func formatRasmSourceCitation(
         sources: [WordStudySourceModel],
@@ -221,8 +269,11 @@ public enum WordStudyTextFormatter {
             : (src.authorEn.isEmpty ? src.authorAr : src.authorEn)
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedAuthor = author.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return nil }
-        let via = trimmedAuthor.isEmpty ? trimmedName : "\(trimmedName) — \(trimmedAuthor)"
+        var via = WordStudyCitation.via(of: src, isRTL: language.isRTL)
+        if via.isEmpty, !trimmedName.isEmpty {
+            via = trimmedAuthor.isEmpty ? trimmedName : "\(trimmedName) — \(trimmedAuthor)"
+        }
+        guard !via.isEmpty else { return nil }
         let isolatedVia = "\u{2068}\(via)\u{2069}"
         return BayaanPlayerStudyL10n.tWith(
             "sheets:wordStudy.rasm.sources",
@@ -305,11 +356,11 @@ public struct WordByWordStudyView: View {
         tajweedEnabled && rewayah == .hafs
     }
 
-    private var showTransliteration: Bool {
-        rewayah == .hafs
-    }
-
     public var body: some View {
+        // The reader's Word by Word options; the transliteration is Hafs's alone.
+        let aids = WordReadingAids.of(language, engine: engine)
+        let showTranslation = aids.wbwShowTranslation
+        let showTransliteration = aids.wbwShowTransliteration && rewayah == .hafs
         let activePos = selectedPosition ?? words.first?.position
         let selectedWord = words.first { $0.position == activePos }
         let selectedIrab = wordStudy?.irabWords.first { $0.position == activePos }
@@ -342,7 +393,7 @@ public struct WordByWordStudyView: View {
                     selectedWordPosition: activePos,
                     themeSpec: themeSpec,
                     language: language,
-                    showTranslation: true,
+                    showTranslation: showTranslation,
                     showTransliteration: showTransliteration,
                     tajweedEnabled: effectiveTajweed,
                     tajweedSpansByPosition: tajweedSpansByPosition,
@@ -379,7 +430,7 @@ public struct WordByWordStudyView: View {
                                     .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
                                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
-                                if !selectedWord.translation.trimmingCharacters(in: .whitespaces).isEmpty {
+                                if showTranslation && !selectedWord.translation.trimmingCharacters(in: .whitespaces).isEmpty {
                                     Text(selectedWord.translation.trimmingCharacters(in: .whitespaces))
                                         .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
                                         .foregroundStyle(themeSpec.text)
@@ -479,7 +530,7 @@ public struct WordByWordStudyView: View {
 /// - Interactive `HafsWordGridView` (`selectOnTap = true`) + `"Whole Verse"` / `"Single Word"` toggle
 /// - Complete `WordCard`:
 ///   - Header calligraphy (Tajweed Hafs-only) + Hafs chip for non-Hafs + transliteration (Hafs-only) & meaning + 1-based word audio Play pill
-///   - **Readings Section**: how all 8 bundled rewayat read the word (from Rust `WordReadingSlotModel`, marking Current, diff bar `rgba(255,107,53,0.30)`, Silah `#8A4FFF`)
+///   - **Readings Section**: how all 8 bundled rewayat read the word, drawn for every word (from Rust `WordReadingSlotModel`, marking Current, diff bar `rgba(255,107,53,0.30)`, Silah `#8A4FFF`)
 ///   - **Collapsible I'rab** + Agreed badge
 ///   - **Collapsible Morphology** (tappable Root chip -> Root Search, Lemma, expandable Show more)
 ///   - **Inline Gharib al-Quran** (Arabic lexicon for focused word + classical source attribution)
@@ -496,6 +547,9 @@ public struct WordStudyContentView: View {
     @State private var morphExpanded: Bool = true
     @State private var morphShowMore: Bool = false
     @State private var expandedGharibIds: Set<String> = []
+    @State private var expandedPassageKeys: Set<String> = []
+    @State private var readingsAttempt: Int = 0
+    @State private var bookGroupsCache = IrabBookGroupsCache()
 
     public init(
         store: VerseStudyStore,
@@ -570,6 +624,43 @@ public struct WordStudyContentView: View {
         localizedVerseRef(store.verseKey.keyString)
     }
 
+    private var readingAids: ReadingAidsSettingsModel {
+        WordReadingAids.of(language, engine: store.engine)
+    }
+
+    // MARK: - Words quoted in i'rab and morphology lines
+
+    /// The line with its quoted words of the selection as links, which `wordLinkAction` opens.
+    private func linkedText(_ text: String) -> AttributedString {
+        let shownVerse = store.verseKey
+        let positions = orderedPositions
+        let selection = store.hafsKeys
+        return WordStudyTextFormatter.resolveWordRefs(
+            text,
+            verseKey: shownVerse,
+            verseWords: activeWords,
+            engine: store.engine,
+            language: language,
+            linkColor: themeSpec.accent,
+            canOpen: { $0.canOpen(shownVerse: shownVerse, positions: positions, selection: selection) }
+        )
+    }
+
+    private func openWord(_ ref: StudyWordRef) {
+        if ref.verseKey != store.verseKey {
+            store.selectStudyVerse(ref.verseKey)
+        }
+        store.selectWord(position: ref.position)
+    }
+
+    private var wordLinkAction: OpenURLAction {
+        OpenURLAction { url in
+            guard let ref = StudyWordRef(url: url) else { return .systemAction }
+            openWord(ref)
+            return .handled
+        }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -619,6 +710,7 @@ public struct WordStudyContentView: View {
                 rtlWordStepperFooter
             }
         }
+        .environment(\.openURL, wordLinkAction)
         .onAppear {
             syncWordStudyKeyboardLayer()
         }
@@ -787,50 +879,61 @@ public struct WordStudyContentView: View {
     @ViewBuilder
     private var wholeVerseCompactCards: some View {
         let irabByPos = Dictionary(activeIrabWords.map { ($0.position, $0) }, uniquingKeysWith: { first, _ in first })
+        let showTranslation = readingAids.wbwShowTranslation
         ForEach(orderedPositions, id: \.self) { pos in
-            let wbw = activeWords.first { $0.position == pos }
-            let irab = irabByPos[pos]
-            let posDigits = ListeningFormatting.localizeDigits("\(pos)", language: language)
+            compactCard(pos, irab: irabByPos[pos], showTranslation: showTranslation)
+        }
+    }
 
-            Button {
-                store.selectWord(position: pos)
-            } label: {
+    /// One word of the whole-verse list; a tap studies it.
+    private func compactCard(_ pos: UInt16, irab: IrabWordModel?, showTranslation: Bool) -> some View {
+        compactCardContent(pos, irab: irab, showTranslation: showTranslation)
+            .padding(12)
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+            )
+            .bayaanPointerHover(cornerRadius: 12)
+            // Not a Button: the links in the i'rab lines would take no taps inside its label.
+            .contentShape(Rectangle())
+            .onTapGesture { store.selectWord(position: pos) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { store.selectWord(position: pos) }
+    }
+
+    private func compactCardContent(_ pos: UInt16, irab: IrabWordModel?, showTranslation: Bool) -> some View {
+        let wbw = activeWords.first { $0.position == pos }
+        let posDigits = ListeningFormatting.localizeDigits("\(pos)", language: language)
+        let meaning = showTranslation ? (wbw?.translation.trimmingCharacters(in: .whitespaces) ?? "") : ""
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("#\(posDigits)")
+                    .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
+                Spacer()
+                Text(wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
+                    .font(MushafFontLoader.shared.arabicReadingFont(size: 22, weight: .semibold))
+                    .foregroundStyle(themeSpec.text)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+            if !meaning.isEmpty {
+                Text("“\(meaning)”")
+                    .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let irab {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("#\(posDigits)")
-                            .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
-                            .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
-                        Spacer()
-                        Text(wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
-                            .font(MushafFontLoader.shared.arabicReadingFont(size: 22, weight: .semibold))
-                            .foregroundStyle(themeSpec.text)
-                            .environment(\.layoutDirection, .rightToLeft)
-                    }
-                    if let wbw, !wbw.translation.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Text("“\(wbw.translation.trimmingCharacters(in: .whitespaces))”")
-                            .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
-                            .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if let irab {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
-                                irabEntryRow(entry)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .environment(\.layoutDirection, .rightToLeft)
+                    ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
+                        irabEntryRow(entry)
                     }
                 }
-                .padding(12)
-                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
-                )
-                .bayaanPointerHover(cornerRadius: 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -838,7 +941,6 @@ public struct WordStudyContentView: View {
     private var focusedWordCard: some View {
         let focusedWord = activeWords.first { $0.position == currentPosition }
         let focusedIrab = activeIrabWords.first { $0.position == currentPosition }
-        let focusedReading = store.rewayahReadings.first { $0.position == currentPosition }
         let wordGharib = activeGharibEntries.filter { e in
             guard let f = e.wordFrom else { return false }
             let t = e.wordTo ?? f
@@ -867,10 +969,13 @@ public struct WordStudyContentView: View {
             isDarkMode: themeSpec.isDark,
             tajweedEnabled: effectiveTajweed
         )
-        let trimmedTranslit = store.rewayah == .hafs
+        let aids = readingAids
+        let trimmedTranslit = store.rewayah == .hafs && aids.wbwShowTransliteration
             ? (focusedWord?.transliteration.trimmingCharacters(in: .whitespaces) ?? "")
             : ""
-        let trimmedGloss = focusedWord?.translation.trimmingCharacters(in: .whitespaces) ?? ""
+        let trimmedGloss = aids.wbwShowTranslation
+            ? (focusedWord?.translation.trimmingCharacters(in: .whitespaces) ?? "")
+            : ""
 
         VStack(alignment: .leading, spacing: 14) {
             // 1. Header: Hafs chip (if non-Hafs), calligraphy word, gloss, Play pill & reference
@@ -954,15 +1059,8 @@ public struct WordStudyContentView: View {
             .frame(maxWidth: .infinity)
 
             // 2. Cross-Rewayah Readings Section (`WordReadingsSection.tsx`)
-            if let focusedReading, !focusedReading.groups.isEmpty {
-                Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-                WordReadingsSectionView(
-                    slot: focusedReading,
-                    currentRewayah: store.rewayah,
-                    themeSpec: themeSpec,
-                    engine: store.engine
-                )
-            }
+            Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
+            readingsSection
 
             // 3. Collapsible I'rab (الإعراب)
             if let focusedIrab, (!focusedIrab.entries.isEmpty || focusedIrab.agreed) {
@@ -1037,13 +1135,7 @@ public struct WordStudyContentView: View {
                         }
 
                         if let lemmaFact {
-                            let resolvedLemma = WordStudyTextFormatter.resolveWordRefPlaceholders(
-                                lemmaFact.value,
-                                verseKey: store.verseKey,
-                                verseWords: activeWords,
-                                engine: store.engine,
-                                language: language
-                            )
+                            let resolvedLemma = linkedText(lemmaFact.value)
                             HStack {
                                 Text(lemmaFact.label)
                                     .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
@@ -1052,20 +1144,17 @@ public struct WordStudyContentView: View {
                                 Text(resolvedLemma)
                                     .font(BayaanFont.ui(size: 14, weight: .semibold, language: .ar))
                                     .foregroundStyle(themeSpec.text)
+                                    .tint(themeSpec.accent)
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
                         }
 
                         let visibleOthers = morphShowMore ? otherFacts : Array(otherFacts.prefix(rootFact == nil && lemmaFact == nil ? 2 : 0))
                         ForEach(visibleOthers) { fact in
-                            let resolvedFactValue = WordStudyTextFormatter.resolveWordRefPlaceholders(
-                                fact.value,
-                                verseKey: store.verseKey,
-                                verseWords: activeWords,
-                                engine: store.engine,
-                                language: language
+                            let resolvedFactValue = linkedText(fact.value)
+                            let isArabicValue = WordStudyTextFormatter.containsArabicScript(
+                                String(resolvedFactValue.characters)
                             )
-                            let isArabicValue = WordStudyTextFormatter.containsArabicScript(resolvedFactValue)
                             HStack {
                                 Text(fact.label)
                                     .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
@@ -1074,6 +1163,7 @@ public struct WordStudyContentView: View {
                                 Text(resolvedFactValue)
                                     .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: isArabicValue ? .ar : language))
                                     .foregroundStyle(themeSpec.text)
+                                    .tint(themeSpec.accent)
                                     .environment(\.layoutDirection, isArabicValue ? .rightToLeft : (language.isRTL ? .rightToLeft : .leftToRight))
                             }
                         }
@@ -1125,9 +1215,12 @@ public struct WordStudyContentView: View {
                             : entry.gloss
 
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("«\(entry.headword)»")
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: 20, weight: .semibold))
-                                .foregroundStyle(themeSpec.text)
+                            // The mushaf's own words of a longer span; never the book's headword.
+                            if let quote = GharibQuote.text(of: entry, in: activeWords) {
+                                Text("«\(quote)»")
+                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 20, weight: .semibold))
+                                    .foregroundStyle(themeSpec.text)
+                            }
                             Text(shownGloss)
                                 .font(BayaanFont.ui(size: CGFloat(14.5 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.text)
@@ -1158,6 +1251,8 @@ public struct WordStudyContentView: View {
                         .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .environment(\.layoutDirection, .rightToLeft)
                     }
+
+                    gharibPublisherLines(wordGharib, sources: gharibSourcesById)
                 }
             }
 
@@ -1172,6 +1267,61 @@ public struct WordStudyContentView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    /// "Text from …" under the Arabic meanings (`GharibSection.tsx`).
+    private func gharibPublisherLines(
+        _ entries: [GharibEntryModel],
+        sources: [UInt32: WordStudySourceModel]
+    ) -> some View {
+        let publishers = WordStudyCitation.publishers(of: entries, sources: sources, isRTL: language.isRTL)
+        return ForEach(publishers, id: \.self) { publisher in
+            let isolated = "\u{2068}\(publisher)\u{2069}"
+            Text(
+                BayaanPlayerStudyL10n.tWith(
+                    "sheets:wordStudy.gharib.sources",
+                    params: [TranslationParam(key: "source", value: isolated)],
+                    engine: store.engine,
+                    language: language,
+                    en: "Text from \(isolated).",
+                    ar: "النص من \(isolated)."
+                )
+            )
+            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var readingsSection: some View {
+        let verseKey = store.verseKey
+        let position = currentPosition
+        let rewayah = store.rewayah
+        let rows = WordReadings.rows(loaded: store.rewayahReadings, source: store.dataSource, verseKey: verseKey)
+        let slot = rows?.first { $0.position == position && !$0.groups.isEmpty }
+        let notes = slot.map { WordReadings.notes(of: $0, in: rows ?? []) }
+        let currentText: String? = rows.flatMap { rows in
+            WordReadings.currentText(
+                slot: slot,
+                rows: rows,
+                verseKey: verseKey,
+                position: position,
+                rewayah: rewayah,
+                mushafWords: { store.dataSource?.getMushafWordSlots(verseKey: verseKey, rewayah: rewayah) ?? [] }
+            )
+        }
+        return WordReadingsSectionView(
+            slot: slot,
+            currentRewayah: rewayah,
+            themeSpec: themeSpec,
+            engine: store.engine,
+            notes: notes,
+            currentText: currentText,
+            isUnreadable: rows == nil,
+            onRetry: { readingsAttempt += 1 }
+        )
+        // Try again reads the index once more.
+        .id(readingsAttempt)
     }
 
     @ViewBuilder
@@ -1220,93 +1370,169 @@ public struct WordStudyContentView: View {
 
     // MARK: - Tab 2: 'books' (Classical I'rab Books, Lazily Loaded)
 
+    /// The passages, grouped by the selected verses that they discuss.
+    private var bookGroups: [IrabBookGroup] {
+        let keys = store.hafsKeys
+        if keys.count > 1, let dataSource = store.dataSource {
+            return bookGroupsCache.groups(of: keys) { dataSource.getWordStudyBooksTab(verseKeys: [$0]).books }
+        }
+        let books = store.wordStudyBooksTab?.books ?? []
+        return books.isEmpty ? [] : [IrabBookGroup(verseKeys: keys, books: books)]
+    }
+
     @ViewBuilder
     private var booksTabContent: some View {
-        let books = store.wordStudyBooksTab?.books ?? []
-        if books.isEmpty {
-            EmptyStudyStateCard(
-                title: tr("sheets:irab.tabBooks", en: "I'rab books", ar: "كتب الإعراب"),
-                message: tr("sheets:irab.noBooks", en: "These books have no passage for this verse.", ar: "لا يوجد في هذه الكتب مقطع لهذه الآية."),
-                themeSpec: themeSpec
+        let groups = bookGroups
+        VStack(alignment: .leading, spacing: 12) {
+            booksFootnote(
+                tr(
+                    "sheets:irab.booksNote",
+                    en: "Each passage is the page of the book that discusses this verse, so it can also cover the verses around it.",
+                    ar: "كل مقطع هو صفحة الكتاب التي تتناول هذه الآية، فقد تشمل الآيات المجاورة أيضًا."
+                ),
+                size: 11.5
             )
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                if store.hafsKeys.count > 1 || store.rewayah != .hafs {
-                    // The passages are about Hafs verses, so never the rewayah's own `rangeLabel`.
-                    Text(localizedVerseRef(HafsVerseRange.label(of: store.hafsKeys)))
-                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                        .foregroundStyle(themeSpec.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            if groups.isEmpty {
+                EmptyStudyStateCard(
+                    title: tr("sheets:irab.tabBooks", en: "I'rab books", ar: "كتب الإعراب"),
+                    message: tr("sheets:irab.noBooks", en: "These books have no passage for this verse.", ar: "لا يوجد في هذه الكتب مقطع لهذه الآية."),
+                    themeSpec: themeSpec
+                )
+            }
+            ForEach(groups) { group in
+                bookGroupSection(group)
+            }
+            booksFootnote(
+                tr(
+                    "sheets:irab.booksSources",
+                    en: "Text from Quranpedia (quranpedia.net).",
+                    ar: "النص من الموسوعة القرآنية (quranpedia.net)."
+                ),
+                size: 11
+            )
+        }
+    }
+
+    private func booksFootnote(_ text: String, size: CGFloat) -> some View {
+        Text(text)
+            .font(BayaanFont.ui(size: size, weight: .regular, language: language))
+            .foregroundStyle(themeSpec.textSecondary.opacity(0.8))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func bookGroupSection(_ group: IrabBookGroup) -> some View {
+        if store.hafsKeys.count > 1 || store.rewayah != .hafs {
+            // The passages are about Hafs verses, so never the rewayah's own `rangeLabel`.
+            Text(localizedVerseRef(HafsVerseRange.label(of: group.verseKeys)))
+                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        ForEach(group.books) { book in
+            bookCard(book, groupId: group.id)
+        }
+    }
+
+    private func bookCard(_ book: IrabBookPassagesModel, groupId: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(book.bookNameAr)
+                    .font(BayaanFont.ui(size: 15, weight: .bold, language: .ar))
+                    .foregroundStyle(themeSpec.text)
+                if !book.authorAr.isEmpty {
+                    Text(book.authorAr)
+                        .font(BayaanFont.ui(size: 12, weight: .regular, language: .ar))
+                        .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-                ForEach(books) { book in
-                    VStack(alignment: .leading, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(book.bookNameAr)
-                                .font(BayaanFont.ui(size: 15, weight: .bold, language: .ar))
-                                .foregroundStyle(themeSpec.text)
-                            if !book.authorAr.isEmpty {
-                                Text(book.authorAr)
-                                    .font(BayaanFont.ui(size: 12, weight: .regular, language: .ar))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(book.passages.enumerated()), id: \.element.id) { idx, passage in
+                if idx > 0 {
+                    Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
+                }
+                passageText(passage, key: "\(groupId):\(passage.id)")
+                passageReference(passage)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+        )
+        .environment(\.layoutDirection, .rightToLeft)
+    }
 
-                        ForEach(Array(book.passages.enumerated()), id: \.element.id) { idx, passage in
-                            if idx > 0 {
-                                Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-                            }
-                            let resolvedPassage = WordStudyTextFormatter.resolveWordRefPlaceholders(
-                                passage.text,
-                                verseKey: store.verseKey,
-                                verseWords: activeWords,
-                                engine: store.engine,
-                                language: language
-                            )
-                            Text(resolvedPassage)
-                                .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
-                                .lineSpacing(6)
-                                .foregroundStyle(themeSpec.text)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder
+    private func passageText(_ passage: IrabPassageModel, key: String) -> some View {
+        let resolved = WordStudyTextFormatter.resolveWordRefPlaceholders(
+            passage.text,
+            verseKey: store.verseKey,
+            verseWords: activeWords,
+            engine: store.engine,
+            language: language
+        )
+        let isOpen = expandedPassageKeys.contains(key)
+        Text(IrabPassageCut.shown(resolved, open: isOpen))
+            .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
+            .lineSpacing(6)
+            .foregroundStyle(themeSpec.text)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if IrabPassageCut.isLong(resolved) {
+            readMoreButton(isOpen: isOpen, key: key)
+        }
+    }
 
-                            if let part = passage.part, !part.isEmpty {
-                                let partDigits = ListeningFormatting.localizeDigits(part, language: language)
-                                if let page = passage.page, !page.isEmpty {
-                                    let pageDigits = ListeningFormatting.localizeDigits(page, language: language)
-                                    Text(
-                                        BayaanPlayerStudyL10n.tWith(
-                                            "sheets:irab.passageRef",
-                                            params: [
-                                                TranslationParam(key: "part", value: partDigits),
-                                                TranslationParam(key: "page", value: pageDigits),
-                                            ],
-                                            engine: store.engine,
-                                            language: language,
-                                            en: "Vol. {{part}}, p. {{page}}",
-                                            ar: "الجزء {{part}}، الصفحة {{page}}"
-                                        )
-                                    )
-                                    .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
-                                } else {
-                                    Text("ج \(partDigits)")
-                                        .font(BayaanFont.ui(size: 11, weight: .regular, language: .ar))
-                                        .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+    private func readMoreButton(isOpen: Bool, key: String) -> some View {
+        Button {
+            if isOpen { expandedPassageKeys.remove(key) } else { expandedPassageKeys.insert(key) }
+        } label: {
+            Text(
+                isOpen
+                    ? tr("sheets:irab.readLess", en: "Show less", ar: "أقل")
+                    : tr("sheets:irab.readMore", en: "Read more", ar: "المزيد")
+            )
+            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+            .foregroundStyle(themeSpec.text)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .bayaanPointerHover(cornerRadius: 6)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+
+    @ViewBuilder
+    private func passageReference(_ passage: IrabPassageModel) -> some View {
+        if let part = passage.part, !part.isEmpty {
+            let partDigits = ListeningFormatting.localizeDigits(part, language: language)
+            if let page = passage.page, !page.isEmpty {
+                let pageDigits = ListeningFormatting.localizeDigits(page, language: language)
+                Text(
+                    BayaanPlayerStudyL10n.tWith(
+                        "sheets:irab.passageRef",
+                        params: [
+                            TranslationParam(key: "part", value: partDigits),
+                            TranslationParam(key: "page", value: pageDigits),
+                        ],
+                        engine: store.engine,
+                        language: language,
+                        en: "Vol. {{part}}, p. {{page}}",
+                        ar: "الجزء {{part}}، الصفحة {{page}}"
                     )
-                    .environment(\.layoutDirection, .rightToLeft)
-                }
+                )
+                .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
+            } else {
+                Text("ج \(partDigits)")
+                    .font(BayaanFont.ui(size: 11, weight: .regular, language: .ar))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
             }
         }
     }
@@ -1391,13 +1617,7 @@ public struct WordStudyContentView: View {
     }
 
     private func irabEntryRow(_ entry: IrabEntryModel) -> some View {
-        let resolvedText = WordStudyTextFormatter.resolveWordRefPlaceholders(
-            entry.text,
-            verseKey: store.verseKey,
-            verseWords: activeWords,
-            engine: store.engine,
-            language: language
-        )
+        let resolvedText = linkedText(entry.text)
         return VStack(alignment: .leading, spacing: 3) {
             if !entry.label.isEmpty {
                 Text(entry.label)
@@ -1407,6 +1627,7 @@ public struct WordStudyContentView: View {
             Text(resolvedText)
                 .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
                 .foregroundStyle(themeSpec.text)
+                .tint(themeSpec.accent)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1440,21 +1661,44 @@ public struct WordStudyContentView: View {
 public struct WordReadingsSectionView: View {
     @Environment(\.bayaanLanguage) private var language
 
-    public let slot: WordReadingSlotModel
+    /// The word's row of the readings index; `nil` for a word that every rewayah reads alike.
+    public let slot: WordReadingSlotModel?
     public let currentRewayah: RewayahId
     public let themeSpec: MushafReadingThemeSpec
     public let engine: (any BayaanEngineProtocol)?
+    private let notes: WordReadings.Notes?
+    /// How the current rewayah's mushaf writes the word, when the groups do not show it.
+    private let currentText: String?
+    private let isUnreadable: Bool
+    private let onRetry: () -> Void
 
     public init(
-        slot: WordReadingSlotModel,
+        slot: WordReadingSlotModel?,
         currentRewayah: RewayahId,
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil
+    ) {
+        self.init(slot: slot, currentRewayah: currentRewayah, themeSpec: themeSpec, engine: engine, notes: nil)
+    }
+
+    init(
+        slot: WordReadingSlotModel?,
+        currentRewayah: RewayahId,
+        themeSpec: MushafReadingThemeSpec,
+        engine: (any BayaanEngineProtocol)?,
+        notes: WordReadings.Notes?,
+        currentText: String? = nil,
+        isUnreadable: Bool = false,
+        onRetry: @escaping () -> Void = {}
     ) {
         self.slot = slot
         self.currentRewayah = currentRewayah
         self.themeSpec = themeSpec
         self.engine = engine
+        self.notes = notes
+        self.currentText = currentText
+        self.isUnreadable = isUnreadable
+        self.onRetry = onRetry
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -1462,19 +1706,16 @@ public struct WordReadingsSectionView: View {
     }
 
     private var summaryText: String {
-        if slot.groups.count > 1 {
+        if (slot?.groups.count ?? 0) > 1 {
             return tr(
                 "sheets:wordReadings.differs",
                 en: "Read differently across the rewayat",
                 ar: "تختلف قراءتها بين الروايات"
             )
         }
-        let silahRewayat = slot.memberOverrides.filter { !$0.silahIndices.isEmpty }.map(\.rewayah)
+        let silahRewayat = slot?.memberOverrides.filter { !$0.silahIndices.isEmpty }.map(\.rewayah) ?? []
         if !silahRewayat.isEmpty {
-            let sep = tr("sheets:wordReadings.listSeparator", en: ", ", ar: "، ")
-            let names = silahRewayat
-                .map { BayaanPlayerStudyL10n.shortRewayah($0, engine: engine, language: language) }
-                .joined(separator: sep)
+            let names = rewayahNames(silahRewayat)
             return BayaanPlayerStudyL10n.tWith(
                 "sheets:wordReadings.alikeWithSilah",
                 params: [TranslationParam(key: "names", value: names)],
@@ -1489,6 +1730,85 @@ public struct WordReadingsSectionView: View {
             en: "Read the same way in all 8 rewayat",
             ar: "تُقرأ بوجه واحد في الروايات الثماني"
         )
+    }
+
+    private func shortName(_ rewayah: RewayahId) -> String {
+        BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language)
+    }
+
+    private func rewayahNames(_ rewayat: [RewayahId]) -> String {
+        rewayat
+            .map { shortName($0) }
+            .joined(separator: tr("sheets:wordReadings.listSeparator", en: ", ", ar: "، "))
+    }
+
+    private func namesLine(_ key: String, _ rewayat: [RewayahId], en: String, ar: String) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            key,
+            params: [TranslationParam(key: "names", value: rewayahNames(rewayat))],
+            engine: engine,
+            language: language,
+            en: en,
+            ar: ar
+        )
+    }
+
+    private func verseEndLine(_ end: WordReadings.VerseEnd) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            "sheets:wordReadings.verseEndHere",
+            params: [
+                TranslationParam(key: "verse", value: ListeningFormatting.localizeDigits("\(end.verse)", language: language)),
+                TranslationParam(key: "names", value: rewayahNames(end.rewayat)),
+            ],
+            engine: engine,
+            language: language,
+            en: "Verse {{verse}} ends after this word in {{names}}",
+            ar: "تنتهي الآية {{verse}} بعد هذه الكلمة عند {{names}}"
+        )
+    }
+
+    /// What the readings alone do not say, in the order of `WordReadingsSection.tsx`.
+    private var noteLines: [String] {
+        guard let notes else { return [] }
+        var lines: [String] = []
+        if !notes.joined.isEmpty {
+            lines.append(namesLine(
+                "sheets:wordReadings.writtenJoined", notes.joined,
+                en: "Written as one word in {{names}}", ar: "تُكتب كلمةً واحدة عند {{names}}"
+            ))
+        }
+        if !notes.apart.isEmpty {
+            lines.append(namesLine(
+                "sheets:wordReadings.writtenApart", notes.apart,
+                en: "Written as two words in {{names}}", ar: "تُكتب كلمتين عند {{names}}"
+            ))
+        }
+        lines += notes.verseEnds.map { verseEndLine($0) }
+        if !notes.noVerseEnd.isEmpty {
+            lines.append(namesLine(
+                "sheets:wordReadings.noVerseEndHere", notes.noVerseEnd,
+                en: "No verse ends after this word in {{names}}", ar: "لا تنتهي آيةٌ بعد هذه الكلمة عند {{names}}"
+            ))
+        }
+        if !notes.basmalaUnnumbered.isEmpty {
+            lines.append(namesLine(
+                "sheets:wordReadings.basmalaUnnumbered", notes.basmalaUnnumbered,
+                en: "Bismillah is not counted as a verse of al-Fatiha in {{names}}",
+                ar: "لا تُعدّ البسملة آيةً من الفاتحة عند {{names}}"
+            ))
+        }
+        return lines
+    }
+
+    private var spanLine: String? {
+        switch notes?.span {
+        case .next:
+            return tr("sheets:wordReadings.readTogetherNext", en: "Read together with the next word", ar: "تُقرأ مع الكلمة التي بعدها")
+        case .previous:
+            return tr("sheets:wordReadings.readTogetherPrevious", en: "Read together with the previous word", ar: "تُقرأ مع الكلمة التي قبلها")
+        case nil:
+            return nil
+        }
     }
 
     /// The renderer chosen in the Mushaf settings.
@@ -1540,10 +1860,6 @@ public struct WordReadingsSectionView: View {
 
     public var body: some View {
         let titleText = tr("sheets:wordReadings.title", en: "Readings", ar: "القراءات")
-        let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
-        let notReadLabel = tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ")
-        let clusterSep = tr("sheets:wordReadings.clusterSeparator", en: " · ", ar: " · ")
-        let renderer = savedRenderer
 
         VStack(alignment: .leading, spacing: 8) {
             Text(language == .ar ? titleText : titleText.uppercased())
@@ -1551,60 +1867,157 @@ public struct WordReadingsSectionView: View {
                 .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
-            Text(summaryText)
-                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+            if isUnreadable {
+                loadFailedContent
+            } else {
+                readingsContent
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-            VStack(spacing: 0) {
-                ForEach(Array(slot.groups.enumerated()), id: \.offset) { idx, group in
-                    if idx > 0 {
-                        Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-                    }
-                    let isDiff = group.kind == .differs
-                    let isOmitted = group.kind == .omitted
-                    let includesCurrent = group.members.contains(currentRewayah)
-                    let memberLabels = group.members.map { rew -> String in
-                        let short = BayaanPlayerStudyL10n.shortRewayah(rew, engine: engine, language: language)
-                        return rew == currentRewayah ? "\(short) (\(currentTag))" : short
-                    }.joined(separator: clusterSep)
+    @ViewBuilder
+    private var loadFailedContent: some View {
+        smallText(tr("sheets:wordReadings.loadFailed", en: "Couldn't load the readings.", ar: "تعذّر تحميل القراءات."))
+        Button(action: onRetry) {
+            Text(tr("common:actions.tryAgain", en: "Try again", ar: "حاول مجددًا"))
+                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .bayaanPointerHover(cornerRadius: 8)
+        }
+        .buttonStyle(.plain)
+    }
 
-                    HStack(alignment: .top, spacing: 10) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(
-                                isDiff
-                                    ? TajweedRule.rewayahDiffBackground.opacity(2.6)
-                                    : (includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.25))
-                            )
-                            .frame(width: 3)
+    @ViewBuilder
+    private var readingsContent: some View {
+        let renderer = savedRenderer
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            if isOmitted {
-                                Text(notReadLabel)
-                                    .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
-                                    .italic()
-                                    .foregroundStyle(themeSpec.textSecondary)
-                            } else {
-                                readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
+        Text(summaryText)
+            .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+            .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+        if let spanLine {
+            smallText(spanLine)
+        }
+        if let slot {
+            groupCard(slot, renderer: renderer)
+        } else if let currentText {
+            currentRewayahCard(currentText, renderer: renderer)
+        }
+        ForEach(noteLines, id: \.self) { line in
+            smallText(line)
+        }
+        smallText(
+            tr(
+                "sheets:wordReadings.scope",
+                en: "Covers 8 rewayat from 4 of the 10 readers. Most differences in pronunciation rules, such as madd length and tashil, are not listed.",
+                ar: "تشمل ثماني روايات لأربعة من القرّاء العشرة. ولا يُذكر أكثر الفروق في أحكام الأداء كمقادير المد والتسهيل."
+            )
+        )
+        smallText(
+            tr(
+                "sheets:wordReadings.source",
+                en: "Text of each rewayah from the KFGQPC riwayah editions.",
+                ar: "نص كل رواية من إصدارات مجمع الملك فهد لطباعة المصحف الشريف."
+            )
+        )
+    }
 
-                            Text(memberLabels)
-                                .font(BayaanFont.ui(size: 11.5, weight: includesCurrent ? .semibold : .regular, language: language))
-                                .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+    private func smallText(_ text: String) -> some View {
+        Text(text)
+            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-                            ForEach(MemberReadingLine.lines(of: group, in: slot), id: \.rewayah) { line in
-                                memberLine(line, renderer: renderer)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 10)
-                    .bayaanPointerHover(cornerRadius: 8)
+    /// The current rewayah's own spelling of a word that has no row.
+    private func currentRewayahCard(_ text: String, renderer: MushafRenderer) -> some View {
+        let name = shortName(currentRewayah)
+        let label = BayaanPlayerStudyL10n.tWith(
+            "sheets:wordReadings.groupA11yCurrent",
+            params: [
+                TranslationParam(key: "text", value: text),
+                TranslationParam(key: "narrators", value: name),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{text}}, read by {{narrators}}, including the current rewayah",
+            ar: "{{text}}، بقراءة {{narrators}}، ومنها الرواية الحالية"
+        )
+        let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
+        return VStack(alignment: .leading, spacing: 4) {
+            readingText(MemberReadingLine(rewayah: currentRewayah, text: text), renderer: renderer, size: 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
+            Text("\(name) (\(currentTag))")
+                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private func groupCard(_ slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(slot.groups.enumerated()), id: \.offset) { idx, group in
+                if idx > 0 {
+                    Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
+                }
+                groupRow(group, in: slot, renderer: renderer)
+            }
+        }
+        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func groupRow(_ group: WordReadingGroupModel, in slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
+        let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
+        let notReadLabel = tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ")
+        let clusterSep = tr("sheets:wordReadings.clusterSeparator", en: " · ", ar: " · ")
+        let isDiff = group.kind == .differs
+        let includesCurrent = group.members.contains(currentRewayah)
+        let memberLabels = group.members
+            .map { rew in rew == currentRewayah ? "\(shortName(rew)) (\(currentTag))" : shortName(rew) }
+            .joined(separator: clusterSep)
+        let ownLines = MemberReadingLine.lines(of: group, in: slot, current: currentRewayah, mushafText: currentText)
+
+        return HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(
+                    isDiff
+                        ? TajweedRule.rewayahDiffBackground.opacity(2.6)
+                        : (includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.25))
+                )
+                .frame(width: 3)
+
+            VStack(alignment: .leading, spacing: 4) {
+                if group.kind == .omitted {
+                    Text(notReadLabel)
+                        .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                        .italic()
+                        .foregroundStyle(themeSpec.textSecondary)
+                } else {
+                    readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
+
+                Text(memberLabels)
+                    .font(BayaanFont.ui(size: 11.5, weight: includesCurrent ? .semibold : .regular, language: language))
+                    .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+
+                ForEach(ownLines, id: \.rewayah) { line in
+                    memberLine(line, renderer: renderer)
                 }
             }
-            .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .bayaanPointerHover(cornerRadius: 8)
     }
 }
 

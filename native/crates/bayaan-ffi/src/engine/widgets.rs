@@ -3,7 +3,6 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use bayaan_audio::UnifiedAudioState;
 use bayaan_content::translations::{
     capitalize_language_code_fallback, sort_translation_language_codes_by_display_name,
     static_translation_language_codes,
@@ -18,8 +17,7 @@ use bayaan_content::widget_car_planner::{
 };
 use bayaan_i18n::LocaleStore;
 use bayaan_models::{
-    AudioSourceKind, BayaanError, LanguageCode, MushafLineType, MushafScript, PlaybackState,
-    RewayahId,
+    BayaanError, LanguageCode, MushafLineType, MushafScript, PlaybackStatus, RewayahId,
 };
 
 use crate::engine::{
@@ -363,10 +361,19 @@ impl BayaanEngine {
         };
         let (audio_snapshot, main_queue, main_playback) = {
             let audio_guard = lock_state(&self.audio, "audio")?;
+            let mut snapshot = audio_guard.snapshot();
+            let coordinator = audio_guard.coordinator();
+            // A finished session stays loaded for Play to replay. Its Live Activity must go.
+            if matches!(
+                coordinator.adhkar_status(),
+                PlaybackStatus::Idle | PlaybackStatus::Ended
+            ) {
+                snapshot.adhkar_session = None;
+            }
             (
-                audio_guard.snapshot(),
-                audio_guard.coordinator().main_queue().tracks().to_vec(),
-                main_playback_state(&audio_guard),
+                snapshot,
+                coordinator.main_queue().tracks().to_vec(),
+                coordinator.main_playback_state(),
             )
         };
 
@@ -477,18 +484,4 @@ fn extract_page_opening_text(layout: &bayaan_models::PageLayout) -> String {
         .take(6)
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// The Main player's own state, whichever channel is active.
-///
-/// [`UnifiedAudioState::playback_state`] describes the active channel. The others pause Main when
-/// they start, so handing a copy of the coordinator back to Main reads its paused state.
-fn main_playback_state(audio: &UnifiedAudioState) -> PlaybackState {
-    let coordinator = audio.coordinator();
-    if coordinator.active_source() == Some(AudioSourceKind::Main) {
-        return coordinator.playback_state();
-    }
-    let mut paused_main = coordinator.clone();
-    let _ = paused_main.restore_main_paused_lock_screen();
-    paused_main.playback_state()
 }

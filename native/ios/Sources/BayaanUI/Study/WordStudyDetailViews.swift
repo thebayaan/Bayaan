@@ -767,13 +767,14 @@ public struct RootSearchStudyView: View {
         }
     }
 
-    /// The ayah with the words of the root tinted, as in the Quran search results.
+    /// The ayah with the words of the root tinted, cut to 20 words around them as in the Quran search results.
     private func markedSnippet(_ hit: SearchHit) -> AttributedString {
-        var result = AttributedString(hit.arabicSnippet)
+        let snippet = hit.verseSnippet
+        var result = AttributedString(snippet.text)
         let ranges = QuranSnippetWords.highlightRanges(
-            in: hit.arabicSnippet,
+            in: snippet.text,
             verseKey: hit.verseKey,
-            positions: hit.matchedPositions
+            positions: snippet.matchedPositions
         )
         for range in ranges {
             if let start = AttributedString.Index(range.lowerBound, within: result),
@@ -782,6 +783,8 @@ public struct RootSearchStudyView: View {
                 result[start..<end].backgroundColor = themeSpec.searchFlashFill
             }
         }
+        if snippet.cutStart { result = AttributedString("… ") + result }
+        if snippet.cutEnd { result += AttributedString(" …") }
         return result
     }
 
@@ -966,8 +969,32 @@ public struct GharibStudyView: View {
                     )
                     .environment(\.layoutDirection, .rightToLeft)
                 }
+
+                ForEach(
+                    WordStudyCitation.publishers(of: entries, sources: sourcesById, isRTL: language.isRTL),
+                    id: \.self
+                ) { publisher in
+                    publisherLine(publisher)
+                }
             }
         }
+    }
+
+    private func publisherLine(_ publisher: String) -> some View {
+        let isolated = "\u{2068}\(publisher)\u{2069}"
+        return Text(
+            BayaanPlayerStudyL10n.tWith(
+                "sheets:wordStudy.gharib.sources",
+                params: [TranslationParam(key: "source", value: isolated)],
+                engine: engine,
+                language: language,
+                en: "Text from \(isolated).",
+                ar: "النص من \(isolated)."
+            )
+        )
+        .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+        .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

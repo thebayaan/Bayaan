@@ -1021,3 +1021,45 @@ fn a_surah_asked_for_without_a_rewayah_plays_a_recording_that_has_it() -> TestRe
     assert_eq!(from_list(18, None)?, None);
     Ok(())
 }
+
+#[test]
+fn a_finished_adhkar_session_leaves_the_widgets() -> TestResult {
+    let start = |engine: &BayaanEngine| -> TestResult {
+        let _ = engine.audio_start_adhkar_session(
+            "morning-adhkar".to_owned(),
+            "Morning Adhkar".to_owned(),
+            vec![FfiAdhkarItemSpec {
+                track: track("adhkar:75", AudioSourceKind::Adhkar, "Morning Adhkar", None),
+                repeat_count: 1,
+            }],
+            0,
+            true,
+        )?;
+        let _ = engine.audio_on_track_ready(AudioSourceKind::Adhkar, 15_000)?;
+        assert!(
+            widget_bundle(engine)?
+                .live_activities
+                .adhkar_session
+                .is_some()
+        );
+        Ok(())
+    };
+    let assert_gone = |engine: &BayaanEngine, when: &str| -> TestResult {
+        let bundle = widget_bundle(engine)?;
+        assert!(bundle.live_activities.adhkar_session.is_none(), "{when}");
+        assert!(
+            bundle.snapshot.adhkar.is_none_or(|a| !a.is_playing),
+            "{when}"
+        );
+        Ok(())
+    };
+
+    let engine = BayaanEngine::in_memory()?;
+    start(&engine)?;
+    let _ = engine.audio_on_track_ended(AudioSourceKind::Adhkar)?;
+    assert_gone(&engine, "after the last dhikr")?;
+
+    start(&engine)?;
+    let _ = engine.audio_unified_dispatch(PlayerCommand::Stop)?;
+    assert_gone(&engine, "after Stop")
+}

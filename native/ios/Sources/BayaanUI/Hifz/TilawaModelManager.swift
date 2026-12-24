@@ -321,6 +321,13 @@ public final class TilawaModelManager {
     public func ensureModels(includeJudge: Bool = true) async -> Result<Void, Error> {
         if let existingTask = activeDownloadTask {
             let existingIncludedJudge = activeDownloadIncludesJudge
+            if !includeJudge, existingIncludedJudge {
+                // The judge comes last and its server may never answer: wait only for the files asked for.
+                while activeDownloadTask == existingTask, !state.isCoreReady, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                if state.isCoreReady { return .success(()) }
+            }
             let existingResult = await existingTask.value
             if !includeJudge || existingIncludedJudge {
                 return existingResult

@@ -80,7 +80,6 @@ private final class CollectionSurahInfoCatalog: @unchecked Sendable {
     }
 }
 
-// @ai-start
 // MARK: - Surah Article (`SurahOptionsSheet.tsx` & `PlayerOptionsSheet.tsx` surah info)
 
 /// The surah's name, meaning and article. The Learn About Surah sheets of the collection and of
@@ -273,4 +272,3 @@ public struct CollectionSurahInfoSheetView: View {
         )
     }
 }
-// @ai-end

@@ -4,6 +4,11 @@ import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
 import XCTest
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 @MainActor
 private final class AdhkarRecordingBackend: AudioExecutionBackend {
@@ -394,6 +399,21 @@ final class ParityAdhkarTests: XCTestCase {
         let restored = AdhkarPlaybackCoordinator()
         restored.hydrateIfNeeded(engine: engine)
         XCTAssertEqual(restored.session?.positionSec ?? 0, 7, accuracy: 0.1)
+
+        // Leaving the foreground saves it without a call from any screen.
+        player.audioBackendDidUpdatePosition(ms: 12_000, durationMs: 20_000)
+        #if os(iOS)
+        let leaving = UIApplication.willResignActiveNotification
+        #else
+        let leaving = NSApplication.willResignActiveNotification
+        #endif
+        // The observer holds both weakly.
+        withExtendedLifetime((coordinator, player)) {
+            NotificationCenter.default.post(name: leaving, object: nil)
+        }
+        let relaunched = AdhkarPlaybackCoordinator()
+        relaunched.hydrateIfNeeded(engine: engine)
+        XCTAssertEqual(relaunched.session?.positionSec ?? 0, 12, accuracy: 0.1)
     }
 
     @MainActor
@@ -497,14 +517,14 @@ final class ParityAdhkarTests: XCTestCase {
     func testAdhkarAnalyticsEventsMatchReactNative() {
         let opened = AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "Morning Adhkar")
         XCTAssertEqual(opened.name, "adhkar_session_started")
-        XCTAssertEqual(opened.properties, ["category": "Morning Adhkar"])
+        XCTAssertEqual(opened.properties, ["category": .string("Morning Adhkar")])
         XCTAssertEqual(
             AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "").properties,
-            ["category": "morning-adhkar"]
+            ["category": .string("morning-adhkar")]
         )
 
         let completed = AdhkarAnalyticsEvent.tasbeehCompleted(dhikrId: "76", targetCount: 33)
         XCTAssertEqual(completed.name, "tasbeeh_completed")
-        XCTAssertEqual(completed.properties, ["category": "76", "count": "33"])
+        XCTAssertEqual(completed.properties, ["category": .string("76"), "count": .int(33)])
     }
 }
