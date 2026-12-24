@@ -158,7 +158,7 @@ pub fn build_car_snapshot(
         jump_back_in.push(CarItem {
             id: format!("recent:{}:{}:{}", t.reciter_id, rewayat_id, t.surah_id),
             title: surah_name_of(t.surah_id),
-            subtitle: Some(t.reciter_name.clone()),
+            subtitle: Some(t.reciter_name.clone()).filter(|name| !name.is_empty()),
             artwork: CarArtwork::Surah {
                 surah_id: t.surah_id,
             },

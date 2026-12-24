@@ -22,6 +22,7 @@ use rusqlite::{Connection, OpenFlags};
 #[cfg(doc)]
 use crate::catalog_data::AVAILABLE_TAFASEER;
 use crate::recommended::BUNDLED_TAFSEER_ID;
+use crate::translations::set_corrupt_db_aside;
 
 mod catalog;
 mod html;
@@ -123,6 +124,9 @@ const _: fn() = || {
 
 impl TafseerEngine {
     /// Opens (or creates) `tafaseer.db` at `path` in WAL mode.
+    ///
+    /// A file that is not a database, or is corrupt, is moved to `<path>.corrupt` and replaced by
+    /// an empty one, so that the bundled edition can be imported again.
     pub fn open(path: impl AsRef<Path>) -> BayaanResult<Self> {
         let path_ref = path.as_ref();
         if let Some(parent) = path_ref.parent()
@@ -132,14 +136,34 @@ impl TafseerEngine {
                 message: format!("failed to create directory '{}': {e}", parent.display()),
             })?;
         }
+        match Self::open_checked(path_ref) {
+            Err(e) if is_corruption(&e) => {
+                set_corrupt_db_aside(path_ref)?;
+                Self::open_checked(path_ref)
+            }
+            opened => opened,
+        }
+    }
+
+    fn open_checked(path: &Path) -> BayaanResult<Self> {
         let conn = Connection::open_with_flags(
-            path_ref,
+            path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
                 | OpenFlags::SQLITE_OPEN_CREATE
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(map_db)?;
-        Self::from_connection(conn)
+        let engine = Self::from_connection(conn)?;
+        // The schema batch reads little beyond page 1. Every query needs this table, so damage in
+        // it makes the whole file useless.
+        lock_conn(&engine.conn)?
+            .query_row(
+                "SELECT COUNT(identifier || name) FROM tafseer_metadata",
+                [],
+                |_| Ok(()),
+            )
+            .map_err(map_db)?;
+        Ok(engine)
     }
 
     /// Opens an in-memory [`TafseerEngine`] for tests.
@@ -267,6 +291,12 @@ pub fn quran_com_chapter_tafseer_url(
 }
 
 // ── Private Helpers ─────────────────────────────────────────────────────────
+
+/// Whether SQLite says the file itself is damaged, and not merely locked or out of reach.
+fn is_corruption(e: &BayaanError) -> bool {
+    matches!(e, BayaanError::DatabaseError { message }
+        if message.contains("malformed") || message.contains("not a database"))
+}
 
 fn map_db(e: rusqlite::Error) -> BayaanError {
     BayaanError::DatabaseError {

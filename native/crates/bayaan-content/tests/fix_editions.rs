@@ -521,3 +521,40 @@ fn tafseer_without_block_tags_keeps_its_lines() {
     // Next to block tags a newline is only source formatting.
     assert_eq!(drawn_paragraphs("<p>a\r\n  b</p>\n<p>c</p>"), ["a b", "c"]);
 }
+
+#[test]
+fn damaged_tafaseer_db_is_set_aside_and_recreated() {
+    let dir = temp_dir("damaged_tafaseer");
+    let db = dir.join("tafaseer.db");
+    std::fs::write(&db, vec![b'x'; 8192]).expect("junk");
+    let engine = TafseerEngine::open(&db).expect("recovers");
+    assert!(!engine.is_installed("169").expect("is_installed"));
+    assert_eq!(
+        std::fs::read(dir.join("tafaseer.db.corrupt")).expect("set aside"),
+        vec![b'x'; 8192]
+    );
+    let verses = [TafseerVerseInput {
+        verse_key: key(1, 1),
+        text_html: "<p>text</p>".to_owned(),
+        group_verse_key: None,
+        from_ayah: None,
+        to_ayah: None,
+    }];
+    engine
+        .save_tafseer_verses(&tafseer_meta("169"), &verses, 1)
+        .expect("save");
+    drop(engine);
+
+    // A healthy database is left alone.
+    let engine = TafseerEngine::open(&db).expect("reopen");
+    assert!(engine.edition_verse_count("169").expect("count").is_some());
+    drop(engine);
+
+    // Page 1 is intact, so SQLite opens the file, but its tables are unreadable.
+    let mut bytes = std::fs::read(&db).expect("read");
+    let page_size = usize::from(u16::from_be_bytes([bytes[16], bytes[17]]));
+    bytes[page_size..].fill(0xFF);
+    std::fs::write(&db, &bytes).expect("damage");
+    let engine = TafseerEngine::open(&db).expect("recovers");
+    assert!(engine.edition_verse_count("169").expect("count").is_none());
+}
