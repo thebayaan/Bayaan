@@ -761,14 +761,25 @@ pub(crate) fn build_car_snapshot_document(
         })
         .collect();
 
+    let custom_reciter_names: HashMap<String, String> = user_db
+        .list_custom_reciters()?
+        .into_iter()
+        .map(|c| (c.id, c.name))
+        .collect();
     let uploads: Vec<PlannerUploadInput> = user_db
         .list_user_uploads()?
         .into_iter()
         .map(|u| PlannerUploadInput {
+            custom_reciter_name: u
+                .custom_reciter_id
+                .and_then(|id| custom_reciter_names.get(&id).cloned()),
             id: u.id,
-            title: u.title.unwrap_or(u.original_filename),
-            subtitle: u.rewayah.unwrap_or_else(|| "Upload".to_owned()),
+            original_filename: u.original_filename,
+            title: u.title,
+            upload_type: u.upload_type,
             surah_id: u.surah_number,
+            reciter_id: u.reciter_id,
+            created_at_ms: u.created_at_ms,
             playable: !u.local_path.trim().is_empty(),
         })
         .collect();
@@ -778,6 +789,7 @@ pub(crate) fn build_car_snapshot_document(
         reciters: planner_reciters,
         default_reciter_id,
         recent_tracks,
+        play_counts: Vec::new(),
         loved_tracks,
         downloads,
         user_playlists,

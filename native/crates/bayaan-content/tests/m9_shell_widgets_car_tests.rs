@@ -1527,15 +1527,22 @@ fn car_snapshot_enforces_4_tabs_250_reciter_cap_30_juz_artwork_base_and_6_recent
         ));
     }
 
+    // @ai-start
+    // One recent per reciter: a second surah by the same reciter would replace its card.
+    let recent_reciter = |i: u16| match i {
+        2 => "rec-mishary".to_owned(),
+        _ => format!("rec-{i:03}"),
+    };
+    // @ai-end
     // Build 10 recent tracks to verify Jump Back In keeps 10 and Search Recents caps at 6.
     let now_ms = 1_796_994_000_000i64;
     let recent_tracks: Vec<PlannerTrackInput> = (1u16..=10)
         .map(|i| PlannerTrackInput {
             surah_id: i,
             surah_name: None,
-            reciter_id: "rec-mishary".to_owned(),
+            reciter_id: recent_reciter(i), // @ai
             reciter_name: "Mishary Alafasi".to_owned(),
-            rewayat_id: Some("rw-rec-mishary-hafs".to_owned()),
+            rewayat_id: Some(format!("rw-{}-hafs", recent_reciter(i))), // @ai
             is_user_upload: false,
             user_recitation_id: None,
             progress: if i == 1 {
@@ -1593,13 +1600,16 @@ fn car_snapshot_enforces_4_tabs_250_reciter_cap_30_juz_artwork_base_and_6_recent
             order: 1,
             items: vec![(67, None), (36, None)],
         }],
+        // @ai-start
         uploads: vec![PlannerUploadInput {
             id: "up-1".to_owned(),
-            title: "Taraweeh Clip".to_owned(),
-            subtitle: "Local Recording".to_owned(),
+            original_filename: "taraweeh-clip.m4a".to_owned(),
             surah_id: Some(18),
             playable: true,
+            ..PlannerUploadInput::default()
         }],
+        play_counts: Vec::new(),
+        // @ai-end
         uploads_enabled: true,
         surah_artwork_base: None,
     };
@@ -1831,13 +1841,15 @@ fn car_voice_search_and_aliases_match_siri_and_android_auto_contract() -> TestRe
         }],
         user_playlists: Vec::new(),
         system_playlists: Vec::new(),
+        // @ai-start
         uploads: vec![PlannerUploadInput {
             id: "up-1".to_owned(),
-            title: "My Recitation".to_owned(),
-            subtitle: "Voice Memo".to_owned(),
-            surah_id: None,
+            original_filename: "my-recitation.m4a".to_owned(),
             playable: true,
+            ..PlannerUploadInput::default()
         }],
+        play_counts: Vec::new(),
+        // @ai-end
         uploads_enabled: true,
         surah_artwork_base: None,
     };
