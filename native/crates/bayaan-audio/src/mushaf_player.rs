@@ -437,6 +437,11 @@ impl MushafPlaybackController {
         self.mushaf_rewayah
     }
 
+    /// Follows a switch of the shown mushaf: verse labels and repeat units use its numbering.
+    pub fn set_mushaf_rewayah(&mut self, rewayah: RewayahId) {
+        self.mushaf_rewayah = rewayah;
+    }
+
     /// Returns the active [`TimingNumberingMode`] for the current surah.
     pub const fn numbering_mode(&self) -> TimingNumberingMode {
         self.numbering_mode
@@ -3219,6 +3224,15 @@ mod tests {
         );
         let fx = ctrl.tick(10_100);
         assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+    }
+
+    #[test]
+    fn switching_the_shown_mushaf_renumbers_the_recited_verse() {
+        let (mut ctrl, _) = start_warsh_fatihah(None, None, 1);
+        assert_eq!(ctrl.current_verse_label().as_deref(), Some("1:6"));
+        ctrl.set_mushaf_rewayah(RewayahId::Hafs);
+        assert_eq!(ctrl.mushaf_rewayah(), RewayahId::Hafs);
+        assert_eq!(ctrl.current_verse_label().as_deref(), Some("1:7"));
     }
     // @ai-end
 }
