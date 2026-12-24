@@ -1374,6 +1374,30 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Bool, shuffle: Bool, maxResults: UInt32, time: FfiLocalTimeContext) throws  -> [FfiCarVoiceMatch]
     
     /**
+     * The rewayah in which "Use Default Reciter" plays `surah`: `preferred_rewayat_id`, the one
+     * last chosen for this reciter, when it has the surah, else the first that has it, Hafs first
+     * (`hooks/useReciterSelection.ts`). `None` when the default reciter has not recorded the
+     * surah: open the reciter list then.
+     */
+    func defaultReciterRewayatIdForSurah(surah: UInt16, preferredRewayatId: String?) throws  -> String?
+    
+    /**
+     * The default reciter: the one picked in Settings, else Mishary Alafasi, else the first with
+     * a Hafs recording (`store/reciterStore.ts` `resolveDefaultReciter`). `None` only while the
+     * catalogue is empty.
+     */
+    func getDefaultReciter() throws  -> FfiCatalogReciter?
+    
+    /**
+     * The rewayah that a widget command without one plays, or `None` when the reciter is unknown
+     * or has not recorded `surah` (`services/widgets/handleWidgetCommand.ts` `rewayatForSurah`).
+     *
+     * Leave `reciter_id` out when the command names no reciter: it means the default one. Set
+     * `has_ayah` when the command starts at a verse, whose number is a Hafs one.
+     */
+    func widgetRewayatIdForSurah(surah: UInt16, reciterId: String?, hasAyah: Bool) throws  -> String?
+    
+    /**
      * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
      * order they were downloaded.
      */
@@ -5912,6 +5936,56 @@ open func carVoiceSearch(query: String?, artistHint: String?, wantsPlaylist: Boo
         FfiConverterBool.lower(shuffle),
         FfiConverterUInt32.lower(maxResults),
         FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The rewayah in which "Use Default Reciter" plays `surah`: `preferred_rewayat_id`, the one
+     * last chosen for this reciter, when it has the surah, else the first that has it, Hafs first
+     * (`hooks/useReciterSelection.ts`). `None` when the default reciter has not recorded the
+     * surah: open the reciter list then.
+     */
+open func defaultReciterRewayatIdForSurah(surah: UInt16, preferredRewayatId: String? = nil)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_default_reciter_rewayat_id_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),
+        FfiConverterOptionString.lower(preferredRewayatId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The default reciter: the one picked in Settings, else Mishary Alafasi, else the first with
+     * a Hafs recording (`store/reciterStore.ts` `resolveDefaultReciter`). `None` only while the
+     * catalogue is empty.
+     */
+open func getDefaultReciter()throws  -> FfiCatalogReciter?  {
+    return try  FfiConverterOptionTypeFfiCatalogReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_default_reciter(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The rewayah that a widget command without one plays, or `None` when the reciter is unknown
+     * or has not recorded `surah` (`services/widgets/handleWidgetCommand.ts` `rewayatForSurah`).
+     *
+     * Leave `reciter_id` out when the command names no reciter: it means the default one. Set
+     * `has_ayah` when the command starts at a verse, whose number is a Hafs one.
+     */
+open func widgetRewayatIdForSurah(surah: UInt16, reciterId: String? = nil, hasAyah: Bool = false)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_widget_rewayat_id_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surah),
+        FfiConverterOptionString.lower(reciterId),
+        FfiConverterBool.lower(hasAyah),uniffiCallStatus
     )
 })
 }
@@ -13491,8 +13565,11 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func activeMarks() throws  -> [FfiHifzWordMark]
     
     /**
-     * Checks whether the active locked recitation cursor crossed onto a different Mushaf page
-     * and emits an [`FfiHifzAutoPageTurn`] event when it did.
+     * Checks whether the active locked recitation moved onto a different Mushaf page and emits
+     * an [`FfiHifzAutoPageTurn`] event when it did (`hooks/useMushafAutoPageTurn.ts`).
+     *
+     * With the text shown, the page turns as its last word is recited. With the text hidden, it
+     * turns on the next page's first word, so that page is not given away.
      */
     func checkAutoPageTurn(script: MushafScript) throws  -> FfiHifzAutoPageTurn?
     
@@ -13523,6 +13600,9 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     *
+     * A page other than the one last set or turned to is one the reader opened by hand:
+     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
      */
     func setCurrentMushafPage(page: UInt16) throws 
     
@@ -13833,6 +13913,9 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     
     /**
      * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     *
+     * Stop the take once `should_stop_reason` is set: silence decodes no window, so
+     * [`practice_feed_ctc_logits_le`] never gets to report it.
      */
     func practiceFeedPcmChunkLe(pcmI16Le: Data) throws  -> FfiHifzPcmStepLe
     
@@ -13953,8 +14036,11 @@ open func activeMarks()throws  -> [FfiHifzWordMark]  {
 }
     
     /**
-     * Checks whether the active locked recitation cursor crossed onto a different Mushaf page
-     * and emits an [`FfiHifzAutoPageTurn`] event when it did.
+     * Checks whether the active locked recitation moved onto a different Mushaf page and emits
+     * an [`FfiHifzAutoPageTurn`] event when it did (`hooks/useMushafAutoPageTurn.ts`).
+     *
+     * With the text shown, the page turns as its last word is recited. With the text hidden, it
+     * turns on the next page's first word, so that page is not given away.
      */
 open func checkAutoPageTurn(script: MushafScript)throws  -> FfiHifzAutoPageTurn?  {
     return try  FfiConverterOptionTypeFfiHifzAutoPageTurn.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -14033,6 +14119,9 @@ open func revealedThrough()throws  -> FfiHifzRevealedThrough?  {
     
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+     *
+     * A page other than the one last set or turned to is one the reader opened by hand:
+     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
      */
 open func setCurrentMushafPage(page: UInt16)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
@@ -14825,6 +14914,9 @@ open func practiceFeedCtcLogitsLe(logitsF32Le: Data, frames: UInt32, vocab: UInt
     
     /**
      * Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+     *
+     * Stop the take once `should_stop_reason` is set: silence decodes no window, so
+     * [`practice_feed_ctc_logits_le`] never gets to report it.
      */
 open func practiceFeedPcmChunkLe(pcmI16Le: Data)throws  -> FfiHifzPcmStepLe  {
     return try  FfiConverterTypeFfiHifzPcmStepLe_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -23705,10 +23797,19 @@ public struct FfiHifzPcmStepLe: Equatable, Hashable {
     public var windowCount: UInt32
     public var wordUpdates: [FfiHifzWordState]
     public var judgeRequests: [FfiHifzJudgeRequestLe]
+    /**
+     * Set by the practice PCM calls once the take should stop, even when no window was decoded
+     * (`PRACTICE_TIMEOUT_MS` of silence). Always `None` for follow-along and Identify.
+     */
+    public var shouldStopReason: FfiPracticeStopReason?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(level: Float, isSpeech: Bool, snrDb: Float, fbankWindowsF32Le: Data, windowCount: UInt32, wordUpdates: [FfiHifzWordState], judgeRequests: [FfiHifzJudgeRequestLe]) {
+    public init(level: Float, isSpeech: Bool, snrDb: Float, fbankWindowsF32Le: Data, windowCount: UInt32, wordUpdates: [FfiHifzWordState], judgeRequests: [FfiHifzJudgeRequestLe], 
+        /**
+         * Set by the practice PCM calls once the take should stop, even when no window was decoded
+         * (`PRACTICE_TIMEOUT_MS` of silence). Always `None` for follow-along and Identify.
+         */shouldStopReason: FfiPracticeStopReason? = nil) {
         self.level = level
         self.isSpeech = isSpeech
         self.snrDb = snrDb
@@ -23716,6 +23817,7 @@ public struct FfiHifzPcmStepLe: Equatable, Hashable {
         self.windowCount = windowCount
         self.wordUpdates = wordUpdates
         self.judgeRequests = judgeRequests
+        self.shouldStopReason = shouldStopReason
     }
 
     
@@ -23740,7 +23842,8 @@ public struct FfiConverterTypeFfiHifzPcmStepLe: FfiConverterRustBuffer {
                 fbankWindowsF32Le: FfiConverterData.read(from: &buf), 
                 windowCount: FfiConverterUInt32.read(from: &buf), 
                 wordUpdates: FfiConverterSequenceTypeFfiHifzWordState.read(from: &buf), 
-                judgeRequests: FfiConverterSequenceTypeFfiHifzJudgeRequestLe.read(from: &buf)
+                judgeRequests: FfiConverterSequenceTypeFfiHifzJudgeRequestLe.read(from: &buf), 
+                shouldStopReason: FfiConverterOptionTypeFfiPracticeStopReason.read(from: &buf)
         )
     }
 
@@ -23752,6 +23855,7 @@ public struct FfiConverterTypeFfiHifzPcmStepLe: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.windowCount, into: &buf)
         FfiConverterSequenceTypeFfiHifzWordState.write(value.wordUpdates, into: &buf)
         FfiConverterSequenceTypeFfiHifzJudgeRequestLe.write(value.judgeRequests, into: &buf)
+        FfiConverterOptionTypeFfiPracticeStopReason.write(value.shouldStopReason, into: &buf)
     }
 }
 
@@ -24303,7 +24407,8 @@ public struct FfiHifzWordMark: Equatable, Hashable {
     public var surah: UInt16
     public var ayah: UInt16
     /**
-     * 0-based Tilawa word index within `(surah, ayah)`.
+     * 0-based Tilawa word index within `(surah, ayah)`. Its place on the page is
+     * [`hifz_mushaf_word_position`].
      */
     public var word: UInt16
     public var totalWords: UInt16
@@ -24315,7 +24420,8 @@ public struct FfiHifzWordMark: Equatable, Hashable {
     // declare one manually.
     public init(surah: UInt16, ayah: UInt16, 
         /**
-         * 0-based Tilawa word index within `(surah, ayah)`.
+         * 0-based Tilawa word index within `(surah, ayah)`. Its place on the page is
+         * [`hifz_mushaf_word_position`].
          */word: UInt16, totalWords: UInt16, kind: FfiHifzWordMarkKind, status: FfiHifzWordMarkStatus, sinceMs: UInt64) {
         self.surah = surah
         self.ayah = ayah
@@ -35122,10 +35228,28 @@ public struct FfiShapedLine: Equatable, Hashable {
     public var words: [FfiShapedWordRun]
     public var glyphs: [FfiPositionedGlyph]
     public var tajweedSpans: [FfiTajweedSpan]
+    /**
+     * Marks that `font_family` has no glyph for, positioned like `glyphs`. Their ids belong to
+     * `fallback_font_family`: draw them after `glyphs`, in that font, at `effective_font_size`.
+     * Leaving them out drops Quranic marks from IndoPak pages.
+     */
+    public var fallbackGlyphs: [FfiPositionedGlyph]
+    /**
+     * The font of `fallback_glyphs`; `None` when there are none.
+     */
+    public var fallbackFontFamily: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(lineNumber: UInt8, lineType: MushafLineType, alignment: FfiLineAlignment, surahNumber: UInt16?, isShaped: Bool, text: String, fontFamily: String?, fontSize: Float, effectiveFontSize: Float, ascent: Float, descent: Float, xOffset: Float, y: Float, width: Float, height: Float, basmFeatureEnabled: Bool, stretch: FfiKashidaStretchMetrics, words: [FfiShapedWordRun], glyphs: [FfiPositionedGlyph], tajweedSpans: [FfiTajweedSpan]) {
+    public init(lineNumber: UInt8, lineType: MushafLineType, alignment: FfiLineAlignment, surahNumber: UInt16?, isShaped: Bool, text: String, fontFamily: String?, fontSize: Float, effectiveFontSize: Float, ascent: Float, descent: Float, xOffset: Float, y: Float, width: Float, height: Float, basmFeatureEnabled: Bool, stretch: FfiKashidaStretchMetrics, words: [FfiShapedWordRun], glyphs: [FfiPositionedGlyph], tajweedSpans: [FfiTajweedSpan], 
+        /**
+         * Marks that `font_family` has no glyph for, positioned like `glyphs`. Their ids belong to
+         * `fallback_font_family`: draw them after `glyphs`, in that font, at `effective_font_size`.
+         * Leaving them out drops Quranic marks from IndoPak pages.
+         */fallbackGlyphs: [FfiPositionedGlyph] = [], 
+        /**
+         * The font of `fallback_glyphs`; `None` when there are none.
+         */fallbackFontFamily: String? = nil) {
         self.lineNumber = lineNumber
         self.lineType = lineType
         self.alignment = alignment
@@ -35146,6 +35270,8 @@ public struct FfiShapedLine: Equatable, Hashable {
         self.words = words
         self.glyphs = glyphs
         self.tajweedSpans = tajweedSpans
+        self.fallbackGlyphs = fallbackGlyphs
+        self.fallbackFontFamily = fallbackFontFamily
     }
 
     
@@ -35183,7 +35309,9 @@ public struct FfiConverterTypeFfiShapedLine: FfiConverterRustBuffer {
                 stretch: FfiConverterTypeFfiKashidaStretchMetrics.read(from: &buf), 
                 words: FfiConverterSequenceTypeFfiShapedWordRun.read(from: &buf), 
                 glyphs: FfiConverterSequenceTypeFfiPositionedGlyph.read(from: &buf), 
-                tajweedSpans: FfiConverterSequenceTypeFfiTajweedSpan.read(from: &buf)
+                tajweedSpans: FfiConverterSequenceTypeFfiTajweedSpan.read(from: &buf), 
+                fallbackGlyphs: FfiConverterSequenceTypeFfiPositionedGlyph.read(from: &buf), 
+                fallbackFontFamily: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -35208,6 +35336,8 @@ public struct FfiConverterTypeFfiShapedLine: FfiConverterRustBuffer {
         FfiConverterSequenceTypeFfiShapedWordRun.write(value.words, into: &buf)
         FfiConverterSequenceTypeFfiPositionedGlyph.write(value.glyphs, into: &buf)
         FfiConverterSequenceTypeFfiTajweedSpan.write(value.tajweedSpans, into: &buf)
+        FfiConverterSequenceTypeFfiPositionedGlyph.write(value.fallbackGlyphs, into: &buf)
+        FfiConverterOptionString.write(value.fallbackFontFamily, into: &buf)
     }
 }
 
@@ -62852,6 +62982,23 @@ public func hifzMarkAtChar(spans: [FfiHifzLineWordCharSpan], charIndex: UInt32, 
 })
 }
 /**
+ * 1-based Mushaf word position of Tilawa's 0-based `word`, for drawing and tapping marks and the
+ * word being recited (`components/mushaf/skia/recitedWord.ts::dkWordPosition`).
+ *
+ * Both count the words of every ayah alike but `37:130`, where Tilawa splits `إِلْ يَاسِينَ` in
+ * two: its fourth word is still the Mushaf's third, not the ayah medallion after it.
+ */
+public func hifzMushafWordPosition(surah: UInt16, ayah: UInt16, word: UInt16) -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_func_hifz_mushaf_word_position(
+        FfiConverterUInt16.lower(surah),
+        FfiConverterUInt16.lower(ayah),
+        FfiConverterUInt16.lower(word),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns all 14 reading themes available for Share Cards in picker order.
  */
 public func listShareReadingThemes() -> [FfiShareReadingTheme]  {
@@ -63249,6 +63396,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_func_hifz_mark_at_char() != 12616) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_func_hifz_mushaf_word_position() != 49504) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_func_list_share_reading_themes() != 26585) {
@@ -63702,6 +63852,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_car_voice_search() != 48682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_default_reciter_rewayat_id_for_surah() != 46914) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_default_reciter() != 10182) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_widget_rewayat_id_for_surah() != 32719) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() != 28234) {
@@ -65303,7 +65462,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_active_marks() != 25486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() != 20951) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_check_auto_page_turn() != 46576) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_identical_ayat_of() != 59797) {
@@ -65321,7 +65480,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() != 54834) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 53970) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 24867) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() != 57742) {
@@ -65489,7 +65648,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_ctc_logits_le() != 15669) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() != 15895) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le() != 27128) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_practice_feed_pcm_chunk_le_at() != 10888) {
