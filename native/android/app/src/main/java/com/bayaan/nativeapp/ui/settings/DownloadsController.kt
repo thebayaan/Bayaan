@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.ui.settings
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class DownloadState { QUEUED, RUNNING, PAUSED, FAILED, COMPLETED }
 
@@ -21,6 +23,8 @@ interface DownloadsController {
     val tasks: StateFlow<List<DownloadTask>>
     /** Identifiers of translation/tafseer editions currently installed on device. */
     val installed: StateFlow<Set<String>>
+    /** Identifiers passed to [enqueueEdition] for which no download could be started. */
+    val enqueueFailures: Flow<String> get() = emptyFlow()
     fun enqueueEdition(identifier: String)
     fun removeEdition(identifier: String)
     fun pause(id: String)
