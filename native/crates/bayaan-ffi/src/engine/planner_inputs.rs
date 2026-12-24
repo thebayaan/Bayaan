@@ -89,11 +89,19 @@ fn map_history_tracks_for_planner(
                 .title_override
                 .clone()
                 .or_else(|| quran_surah(surah_id).ok().map(|s| s.name.clone()));
-            let reciter_name = entry
+            // A reciter who has left the catalogue keeps the name saved with the recent, as in RN.
+            // An id is no name: without either, there is none.
+            let saved = entry
                 .artist_override
                 .clone()
-                .or_else(|| reciter_names.get(&entry.reciter_id).cloned())
-                .unwrap_or_else(|| entry.reciter_id.clone());
+                .filter(|name| !name.trim().is_empty());
+            let listed = reciter_names.get(&entry.reciter_id).cloned();
+            let reciter_name = if entry.is_user_upload {
+                saved.or(listed)
+            } else {
+                listed.or(saved)
+            }
+            .unwrap_or_default();
             let duration_sec = (entry.duration_ms as f64) / 1_000.0;
             let progress = if entry.duration_ms > 0 {
                 ((entry.position_ms as f64) / (entry.duration_ms as f64)).clamp(0.0, 1.0)
@@ -503,10 +511,7 @@ pub(crate) fn build_widget_bundle_snapshot(
             let reciter_name = if !t.artist.trim().is_empty() {
                 t.artist.clone()
             } else {
-                reciter_names
-                    .get(&reciter_id)
-                    .cloned()
-                    .unwrap_or_else(|| reciter_id.clone())
+                reciter_names.get(&reciter_id).cloned().unwrap_or_default()
             };
             PlannerTrackInput {
                 surah_id,
