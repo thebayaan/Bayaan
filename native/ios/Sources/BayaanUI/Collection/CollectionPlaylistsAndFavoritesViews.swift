@@ -1405,6 +1405,10 @@ public struct CollectionPlaylistDetailView: View {
             #if os(iOS)
             .environment(\.editMode, .constant(.active))
             #endif
+            // With one row left the Done button goes away, and this list has no header or Play.
+            .onChange(of: playlist.items.count) { _, count in
+                if count <= 1 { isReordering = false }
+            }
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 CollectionMaxWidthContainer {
@@ -2053,13 +2057,8 @@ public struct CollectionFavoriteRecitersView: View {
     }
 
     private var favoriteReciters: [CatalogReciter] {
-        let allFavs = collectionStore.favoriteReciterIds
+        let allFavs = collectionStore.favoriteRecitersOrdered
             .compactMap { try? engine.reciter(id: $0) }
-            .sorted { a, b in
-                let na = language == .ar ? (a.nameArabic ?? a.name) : a.name
-                let nb = language == .ar ? (b.nameArabic ?? b.name) : b.name
-                return na.localizedCaseInsensitiveCompare(nb) == .orderedAscending
-            }
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return allFavs }
         if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
@@ -2323,12 +2322,10 @@ public struct FavoriteRecitersPickerSheet: View {
     @Bindable public var collectionStore: UserCollectionStore
 
     @State private var searchQuery: String = ""
-    @State private var selectedIds: Set<String>
 
     public init(engine: any BayaanEngineProtocol, collectionStore: UserCollectionStore) {
         self.engine = engine
         self.collectionStore = collectionStore
-        self._selectedIds = State(initialValue: collectionStore.favoriteReciterIds)
     }
 
     private var displayedReciters: [CatalogReciter] {
@@ -2352,18 +2349,9 @@ public struct FavoriteRecitersPickerSheet: View {
         ) {
             VStack(spacing: 0) {
                 HStack {
-                    Button(
-                        CollectionCategoryKind.t(
-                            engine,
-                            "common:actions.cancel",
-                            fallback: "Cancel",
-                            arFallback: "إلغاء",
-                            language: language
-                        )
-                    ) { dismiss() }
-                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(minWidth: BayaanScale.ms(60), alignment: .leading)
+                    // Balances Done, so that the title stays centred.
+                    Color.clear
+                        .frame(width: BayaanScale.ms(60), height: 1)
 
                     Spacer()
 
@@ -2392,7 +2380,6 @@ public struct FavoriteRecitersPickerSheet: View {
                             language: language
                         )
                     ) {
-                        collectionStore.setFavoriteRecitersBatch(Array(selectedIds))
                         dismiss()
                     }
                     .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
@@ -2442,14 +2429,10 @@ public struct FavoriteRecitersPickerSheet: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(displayedReciters) { rec in
-                            let isSelected = selectedIds.contains(rec.id)
+                            let isSelected = collectionStore.favoriteReciterIds.contains(rec.id)
                             let displayName = language == .ar ? (rec.nameArabic ?? rec.name) : rec.name
                             Button {
-                                if isSelected {
-                                    selectedIds.remove(rec.id)
-                                } else {
-                                    selectedIds.insert(rec.id)
-                                }
+                                collectionStore.toggleFavoriteReciter(rec.id)
                             } label: {
                                 HStack(spacing: BayaanScale.ms(12)) {
                                     ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(46))

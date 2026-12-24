@@ -723,4 +723,27 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(message(.failed(isOffline: true), .loved, .en)?.title, "Download Error")
         XCTAssertNil(message(.alreadyDownloaded, .playlist(id: "deleted"), .en))
     }
+
+    @MainActor
+    func testFavoriteRecitersKeepTheOrderTheyWereAddedIn() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_favorites_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: directory)
+
+        for id in ["yasser", "alafasy", "maher"] {
+            store.toggleFavoriteReciter(id)
+        }
+        XCTAssertEqual(store.favoriteRecitersOrdered, ["yasser", "alafasy", "maher"])
+
+        // Removed and added again, a reciter goes to the end.
+        store.toggleFavoriteReciter("yasser")
+        store.toggleFavoriteReciter("yasser")
+        XCTAssertEqual(store.favoriteRecitersOrdered, ["alafasy", "maher", "yasser"])
+
+        let reopened = UserCollectionStore(engine: engine, documentsDirectory: directory)
+        XCTAssertEqual(reopened.favoriteRecitersOrdered, ["alafasy", "maher", "yasser"])
+        XCTAssertEqual(reopened.favoriteReciterIds, ["alafasy", "maher", "yasser"])
+    }
 }

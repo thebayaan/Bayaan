@@ -281,6 +281,8 @@ public final class UserCollectionStore {
     public private(set) var systemPlaylists: [SystemPlaylistLocalizedMetaModel] = []
     public private(set) var lovedTracks: [LovedTrack] = []
     public private(set) var favoriteReciterIds: Set<String> = []
+    /// The same reciters, oldest favorite first.
+    public private(set) var favoriteRecitersOrdered: [String] = []
     public private(set) var listeningHistory: [ListeningHistoryEntry] = []
     public private(set) var customReciters: [CustomReciterRecord] = []
     public private(set) var uploads: [UserAudioUpload] = []
@@ -1945,7 +1947,8 @@ public final class UserCollectionStore {
 
     private func loadFavoriteRecitersFromEngine() {
         let favs = (try? engine.listFavoriteReciters()) ?? []
-        favoriteReciterIds = Set(favs.map(\.reciterId))
+        favoriteRecitersOrdered = favs.map(\.reciterId)
+        favoriteReciterIds = Set(favoriteRecitersOrdered)
     }
 
     private func loadLovedTracksFromEngine() {
