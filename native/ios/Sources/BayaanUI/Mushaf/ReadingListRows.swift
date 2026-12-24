@@ -20,6 +20,11 @@ struct ReadingListPageContent: Equatable, Sendable {
     let rows: [VerseByVerseRowItem]
     /// Verses of the page's shaded themes; empty unless themes are shown.
     let shadedThemeVerses: Set<VerseKey>
+    /// Tajweed colours of the word-by-word words: row key, then word position. Their ranges count the
+    /// characters of `WbwWord.textUthmani`, which is spelled differently from the row's verse text.
+    var wordTajweedSpans: [String: [UInt16: [LineTajweedSpanModel]]] = [:]
+    /// Rows whose word-by-word words are only a part of a Hafs verse.
+    var cutWordRows: Set<String> = []
 }
 
 enum ReadingListRowBuilder {
@@ -51,6 +56,8 @@ enum ReadingListRowBuilder {
 
         var rows: [VerseByVerseRowItem] = []
         rows.reserveCapacity(projection.verses.count)
+        var wordTajweedSpans: [String: [UInt16: [LineTajweedSpanModel]]] = [:]
+        var cutWordRows: Set<String> = []
         var startedSurahs: Set<UInt16> = []
         for verse in projection.verses {
             if canceller.isCancelled { return nil }
@@ -86,12 +93,12 @@ enum ReadingListRowBuilder {
                 ? (projection.surahBasmalas[surah]
                     ?? dataSource.getRewayahBasmalaText(rewayah: key.rewayah, surah: surah))
                 : nil
-            let translations = VerseTranslationAggregator.aggregate(
-                verseKeys: hafsKeys,
-                editionIds: key.translationIds
-            ) { verseKey, editionIds in
-                dataSource.getParallelTranslations(verseKey: verseKey, editionIds: editionIds)
-            }
+            let hafsWords = words(of: hafsKeys, anchor: anchor, key: key, dataSource: dataSource)
+            // A rewayah's verse can be a part of a Hafs verse. A Hafs row always shows its whole verse.
+            let wbwWords = key.rewayah == .hafs ? hafsWords : words(hafsWords, ofSlots: verse.readingWords)
+            if wbwWords.count < hafsWords.count { cutWordRows.insert(verse.rowKey) }
+            let wordSpans = tajweedSpans(of: wbwWords, key: key, read: dataSource.getWordTajweedSpans)
+            if !wordSpans.isEmpty { wordTajweedSpans[verse.rowKey] = wordSpans }
             rows.append(
                 VerseByVerseRowItem(
                     rowKey: verse.rowKey,
@@ -105,8 +112,8 @@ enum ReadingListRowBuilder {
                     allahNameSpans: verse.allahNameSpans,
                     readingWords: verse.readingWords.filter { !$0.isAyahEnd },
                     basmalaText: basmalaText,
-                    translations: translations,
-                    wbwWords: words(of: hafsKeys, anchor: anchor, key: key, dataSource: dataSource),
+                    translations: translations(of: hafsKeys, key: key, read: dataSource.getParallelTranslations),
+                    wbwWords: wbwWords,
                     transliteration: transliteration(of: hafsKeys, anchor: anchor, key: key, dataSource: dataSource),
                     isSurahStart: isSurahStart,
                     showBismillah: showBismillah
@@ -119,7 +126,13 @@ enum ReadingListRowBuilder {
             let entries = dataSource.getPageThemeZebraEntries(script: key.script, rewayah: key.rewayah, page: page)
             shaded = Set(entries.filter(\.isEvenTheme).map(\.verseKey))
         }
-        return canceller.isCancelled ? nil : ReadingListPageContent(rows: rows, shadedThemeVerses: shaded)
+        if canceller.isCancelled { return nil }
+        return ReadingListPageContent(
+            rows: rows,
+            shadedThemeVerses: shaded,
+            wordTajweedSpans: wordTajweedSpans,
+            cutWordRows: cutWordRows
+        )
     }
 
     /// One verse can hold several Hafs verses (Warsh 2:1 is Hafs 2:1 and 2:2).
@@ -139,6 +152,52 @@ enum ReadingListRowBuilder {
         return sourceVerses(hafsKeys, anchor: anchor).flatMap {
             dataSource.getWbwWords(verseKey: $0, language: key.language)
         }
+    }
+
+    /// The words of the row's own slots, from the first to the last of them in each Hafs verse (RN
+    /// `wordRange`). A verse the row has no slots of is kept whole.
+    static func words(_ words: [WbwWord], ofSlots slots: [ReadingWordProjectionModel]) -> [WbwWord] {
+        var ranges: [VerseKey: ClosedRange<UInt16>] = [:]
+        for slot in slots where !slot.isAyahEnd {
+            let position = slot.effectiveWordPosition
+            let range = ranges[slot.verseKey] ?? position...position
+            ranges[slot.verseKey] = min(range.lowerBound, position)...max(range.upperBound, position)
+        }
+        return words.filter { ranges[$0.verseKey]?.contains($0.position) ?? true }
+    }
+
+    /// The colours belong to the drawn text. Only Hafs has tajweed colours.
+    static func tajweedSpans(
+        of words: [WbwWord],
+        key: ReadingListContentKey,
+        read: (_ verseKey: VerseKey, _ position: UInt16, _ text: String, _ isDark: Bool) -> [LineTajweedSpanModel]
+    ) -> [UInt16: [LineTajweedSpanModel]] {
+        guard key.tajweedEnabled, key.rewayah == .hafs else { return [:] }
+        var spans: [UInt16: [LineTajweedSpanModel]] = [:]
+        for word in words {
+            let wordSpans = read(word.verseKey, word.position, word.textUthmani, key.isDark)
+            if !wordSpans.isEmpty { spans[word.position] = wordSpans }
+        }
+        return spans
+    }
+
+    /// The chosen translations, or Saheeh International when none of them has the verse
+    /// (`utils/enhancedVerseData.ts`: an edition that is not on the device).
+    static func translations(
+        of hafsKeys: [VerseKey],
+        key: ReadingListContentKey,
+        read: (_ verseKey: VerseKey, _ editionIds: [String]) -> [VerseTranslationModel]
+    ) -> [VerseTranslationModel] {
+        func fetch(_ editionIds: [String]) -> [VerseTranslationModel] {
+            VerseTranslationAggregator.aggregate(verseKeys: hafsKeys, editionIds: editionIds, fetch: read)
+        }
+        func hasText(_ translations: [VerseTranslationModel]) -> Bool {
+            translations.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+        let chosen = fetch(key.translationIds)
+        guard !hasText(chosen), !key.translationIds.contains("saheeh") else { return chosen }
+        let fallback = fetch(["saheeh"])
+        return hasText(fallback) ? fallback : chosen
     }
 
     private static func transliteration(

@@ -11,18 +11,20 @@ struct ReadingListPager: UIViewControllerRepresentable {
     let loader: ReadingListRowLoader
     let currentPage: UInt16
     let totalPages: UInt16
+    let recitedVerse: VerseKey?
 
     func makeUIViewController(context: Context) -> ReadingListPagerController {
         ReadingListPagerController(
             store: store,
             loader: loader,
             initialPage: currentPage,
-            totalPages: Int(totalPages)
+            totalPages: Int(totalPages),
+            recitedVerse: recitedVerse
         )
     }
 
     func updateUIViewController(_ controller: ReadingListPagerController, context: Context) {
-        controller.sync(targetPage: currentPage, totalPages: Int(totalPages))
+        controller.sync(targetPage: currentPage, totalPages: Int(totalPages), recitedVerse: recitedVerse)
     }
 }
 
@@ -36,14 +38,31 @@ private final class ReadingListPagerCellState {
     }
 }
 
+/// Verse the reader is reciting to the app, shared by the pages of the pager.
+@MainActor
+@Observable
+private final class ReadingListPagerRecitation {
+    var verse: VerseKey?
+
+    init(verse: VerseKey?) {
+        self.verse = verse
+    }
+}
+
 private struct ReadingListPagerCellView: View {
     let store: MushafReaderStore
     let loader: ReadingListRowLoader
     let state: ReadingListPagerCellState
+    let recitation: ReadingListPagerRecitation
 
     var body: some View {
         // A new identity for each page: a reused cell must not keep the last page's scroll offset.
-        ReadingListSurfaceView(store: store, loader: loader, fixedPage: state.page)
+        ReadingListSurfaceView(
+            store: store,
+            loader: loader,
+            fixedPage: state.page,
+            recitedVerse: recitation.verse
+        )
             .id(state.page)
             .environment(\.bayaanLanguage, store.language)
     }
@@ -58,6 +77,7 @@ private final class ReadingListPagerCell: UICollectionViewCell {
         page: UInt16,
         store: MushafReaderStore,
         loader: ReadingListRowLoader,
+        recitation: ReadingListPagerRecitation,
         parent: UIViewController
     ) {
         if let state {
@@ -66,7 +86,12 @@ private final class ReadingListPagerCell: UICollectionViewCell {
         }
         let state = ReadingListPagerCellState(page: page)
         let host = UIHostingController(
-            rootView: ReadingListPagerCellView(store: store, loader: loader, state: state)
+            rootView: ReadingListPagerCellView(
+                store: store,
+                loader: loader,
+                state: state,
+                recitation: recitation
+            )
         )
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
@@ -86,6 +111,7 @@ private final class ReadingListPagerCell: UICollectionViewCell {
 final class ReadingListPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate {
     private let store: MushafReaderStore
     private let loader: ReadingListRowLoader
+    private let recitation: ReadingListPagerRecitation
     private var currentPage: UInt16
     private var totalPages: Int
     private var isUserSwiping = false
@@ -94,9 +120,16 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
     private let flowLayout = UICollectionViewFlowLayout()
     private var collectionView: UICollectionView?
 
-    init(store: MushafReaderStore, loader: ReadingListRowLoader, initialPage: UInt16, totalPages: Int) {
+    init(
+        store: MushafReaderStore,
+        loader: ReadingListRowLoader,
+        initialPage: UInt16,
+        totalPages: Int,
+        recitedVerse: VerseKey?
+    ) {
         self.store = store
         self.loader = loader
+        self.recitation = ReadingListPagerRecitation(verse: recitedVerse)
         self.currentPage = initialPage
         self.totalPages = max(1, totalPages)
         super.init(nibName: nil, bundle: nil)
@@ -152,7 +185,8 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
         showPage(currentPage)
     }
 
-    func sync(targetPage: UInt16, totalPages: Int) {
+    func sync(targetPage: UInt16, totalPages: Int, recitedVerse: VerseKey?) {
+        if recitation.verse != recitedVerse { recitation.verse = recitedVerse }
         let total = max(1, totalPages)
         if total != self.totalPages {
             self.totalPages = total
@@ -203,7 +237,13 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
             for: indexPath
         )
         let page = ReadingListPaging.page(atPagerIndex: indexPath.item, totalPages: totalPages)
-        (cell as? ReadingListPagerCell)?.configure(page: page, store: store, loader: loader, parent: self)
+        (cell as? ReadingListPagerCell)?.configure(
+            page: page,
+            store: store,
+            loader: loader,
+            recitation: recitation,
+            parent: self
+        )
         return cell
     }
 
