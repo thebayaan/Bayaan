@@ -13953,8 +13953,9 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
     func setCurrentMushafPage(page: UInt16) throws 
     
@@ -14472,8 +14473,9 @@ open func revealedThrough()throws  -> FfiHifzRevealedThrough?  {
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
 open func setCurrentMushafPage(page: UInt16)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
@@ -66626,7 +66628,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() != 54834) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 24867) {
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() != 10420) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() != 57742) {

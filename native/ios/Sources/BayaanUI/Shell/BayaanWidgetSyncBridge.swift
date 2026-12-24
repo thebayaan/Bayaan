@@ -1763,8 +1763,7 @@ public final class BayaanWidgetSyncBridge {
             rewayahId: rewayah?.id ?? BayaanAudioPlayer.defaultRewayahId,
             audioBaseUrl: rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer,
             rewayahSubtitle: rewayah?.displayName,
-            // Ayah 1 keeps the player from resuming a saved position.
-            seekToAyah: ayah ?? 1
+            seekToAyah: ayah
         )
     }
 

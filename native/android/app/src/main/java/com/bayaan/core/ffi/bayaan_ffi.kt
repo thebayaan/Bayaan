@@ -6391,7 +6391,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 54834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 24867) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 10420) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 57742) {
@@ -23918,8 +23918,9 @@ public interface FfiHifzEngineInterface {
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
     fun `setCurrentMushafPage`(`page`: kotlin.UShort)
     
@@ -24503,8 +24504,9 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
     @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
         = 
