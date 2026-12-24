@@ -358,18 +358,12 @@ extension LiveRustMushafStudyDataSource {
         }
     }
 
-    public func searchRootById(rootId: UInt32, lemmaId: UInt32?) -> RootSearchHitsModel? {
-        guard let ffi = try? rustEngine.rawEngine.searchRootById(rootId: rootId, lemmaId: lemmaId) else {
-            return nil
-        }
-        return mapRootSearchHits(ffi)
+    public func searchRootById(rootId: UInt32, lemmaId: UInt32?) throws -> RootSearchHitsModel? {
+        mapRootSearchHits(try rustEngine.rawEngine.searchRootById(rootId: rootId, lemmaId: lemmaId))
     }
 
-    public func searchRoot(rootText: String) -> RootSearchHitsModel? {
-        guard let ffi = try? rustEngine.rawEngine.searchRoot(rootText: rootText) else {
-            return nil
-        }
-        return mapRootSearchHits(ffi)
+    public func searchRoot(rootText: String) throws -> RootSearchHitsModel? {
+        try rustEngine.rawEngine.searchRoot(rootText: rootText).map { mapRootSearchHits($0) }
     }
 
     private func mapRootSearchHits(_ ffi: BayaanFFI.FfiRootSearchHits) -> RootSearchHitsModel {

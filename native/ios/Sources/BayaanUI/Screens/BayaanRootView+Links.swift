@@ -15,6 +15,26 @@ enum RootLinks {
         asSurahStart && page != nil && readingMode != .verseByVerse ? nil : verseKey
     }
 
+    /// What the root view asks of the reader when it opens a verse or a surah itself.
+    static func readerTarget(
+        _ verseKey: VerseKey,
+        page: UInt16?,
+        readingMode: MushafReadingMode,
+        savedRewayah: RewayahId? = nil,
+        savedAnchor: String? = nil,
+        flashWords: [UInt16] = [],
+        asSurahStart: Bool = false
+    ) -> MushafDeepLinkTarget {
+        MushafDeepLinkTarget(
+            page: page,
+            verseKey: readerVerse(verseKey, asSurahStart: asSurahStart, page: page, readingMode: readingMode),
+            anchor: savedAnchor,
+            rewayahHint: savedRewayah,
+            flashWords: flashWords,
+            surahId: asSurahStart ? verseKey.surah : nil
+        )
+    }
+
     /// A share arrives twice on a cold launch: from the App Group mailbox and as the launch link.
     /// The second one must not close the sheet that the first one opened.
     static func isConsumedShare(
