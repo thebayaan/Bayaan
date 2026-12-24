@@ -16,6 +16,7 @@ import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiAudioEffect
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
+import com.bayaan.core.ffi.FfiMushafPlaybackRequest
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
 import com.bayaan.core.ffi.FfiMushafPlayerEffect
 import com.bayaan.core.ffi.FfiRawAyahTiming
@@ -52,6 +53,7 @@ import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.core.toFfi
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.util.Locale
@@ -822,6 +824,9 @@ class BayaanPlaybackController(
     private var lastLoadedMushafSurah: Int? = null
     private var lastLoadedMushafRewayatId: String? = null
     private var lastLoadedMushafReciterRewayahName: String? = null
+
+    /** Reciter's rewayah as shown to the user; timing calls resolve theirs from the stream id. */
+    private var lastLoadedMushafRewayahLabel: String? = null
     private var lastLoadedMushafTrack: AudioTrack? = null
 
     private var currentSurahMapping: FfiSurahTimingMapping? = null
@@ -895,6 +900,11 @@ class BayaanPlaybackController(
             ambientMixer.state.collect { ambientState ->
                 _uiState.update { it.copy(ambient = ambientState) }
             }
+        }
+
+        // Verse labels and follow-along use the numbering of the Mushaf on screen.
+        scope.launch {
+            repository.observePreferences().collect { displayedMushafRewayah = it.rewayah }
         }
 
         // Observe Android OS audio-focus & becoming-noisy events from AudioFocusCoordinator.
@@ -1517,8 +1527,17 @@ class BayaanPlaybackController(
                 applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
             }
 
+            is AudioCommand.PlayMushafFromVerse -> {
+                val (request, rewayahLabel) = buildMushafPlaybackRequest(command) ?: return
+                lastLoadedMushafReciterRewayahName = null
+                lastLoadedMushafRewayahLabel = rewayahLabel
+                val transition = repository.mushafPlayerStart(request)
+                applyUnifiedTransition(transition = transition, owned = true)
+            }
+
             is AudioCommand.StartMushafPlayback -> {
                 lastLoadedMushafReciterRewayahName = command.request.reciterRewayahName?.takeIf { it.isNotBlank() }
+                lastLoadedMushafRewayahLabel = lastLoadedMushafReciterRewayahName
                 val transition = repository.mushafPlayerStart(command.request)
                 applyUnifiedTransition(transition = transition, owned = true)
             }
@@ -2309,7 +2328,7 @@ class BayaanPlaybackController(
                                 id = "mushaf:${transition.mushafState.rewayatId}:$surah",
                                 source = AudioSourceKind.MUSHAF,
                                 title = lockScreenMeta?.title ?: "Surah $surah",
-                                subtitle = lastLoadedMushafReciterRewayahName ?: "",
+                                subtitle = lastLoadedMushafRewayahLabel ?: "",
                                 artist = me.reciterName,
                                 url = me.url,
                                 localPath = localPath,
@@ -3503,17 +3522,50 @@ class BayaanPlaybackController(
             ?.toLong()
     }
 
+    private suspend fun buildMushafPlaybackRequest(
+        command: AudioCommand.PlayMushafFromVerse,
+    ): Pair<FfiMushafPlaybackRequest, String>? {
+        val reciterId = command.reciterId?.takeIf { it.isNotBlank() }
+            ?: repository.observePreferences().value.reciterId
+        // Shares the stream choice of every other surah start (a rewayah that has this surah).
+        val track = repository.buildSurahTrack(command.start.surah, reciterId, command.rewayatId)
+        val resolvedReciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return null
+        val rewayah = repository.getReciter(resolvedReciterId)
+            ?.rewayat
+            ?.firstOrNull { it.id == track.rewayahId }
+            ?: return null
+        val request = FfiMushafPlaybackRequest(
+            rewayatId = rewayah.id,
+            reciterName = track.artist,
+            serverUrl = rewayah.serverUrl,
+            surah = command.start.surah.toUShort(),
+            startAyah = command.start.ayah.toUShort(),
+            rangeStartSurah = command.rangeStart?.surah?.toUShort(),
+            rangeStartAyah = command.rangeStart?.ayah?.toUShort(),
+            rangeEndSurah = command.rangeEnd?.surah?.toUShort(),
+            rangeEndAyah = command.rangeEnd?.ayah?.toUShort(),
+            verseRepeat = command.verseRepeat.coerceAtLeast(0).toUInt(),
+            rangeRepeat = command.rangeRepeat.coerceAtLeast(0).toUInt(),
+            rate = command.rate ?: _uiState.value.mushafState?.rate ?: 1.0f,
+            // Rust resolves the catalogue name from the stream id; `rewayah.name` is a display label.
+            reciterRewayahName = null,
+            mushafRewayah = displayedMushafRewayah.toFfi(),
+            reciterId = resolvedReciterId,
+        )
+        return request to rewayah.name
+    }
+
     private fun buildMushafSyntheticTrack(
         mushaf: FfiMushafPlaybackSnapshot,
         lockScreen: LockScreenMetadata?,
     ): AudioTrack {
         val surah = mushaf.currentSurah.toInt()
-        val ayah = mushaf.currentAyah.toInt()
+        val ayah = mushaf.currentVerseKeys.firstOrNull()?.let(VerseKey::parse)?.ayah
         return AudioTrack(
             id = "mushaf:${mushaf.rewayatId}:$surah",
             source = AudioSourceKind.MUSHAF,
             title = lockScreen?.title ?: "Surah $surah",
-            subtitle = mushaf.currentVerseLabel ?: lastLoadedMushafReciterRewayahName.orEmpty(),
+            subtitle = mushaf.currentVerseLabel ?: lastLoadedMushafRewayahLabel.orEmpty(),
             artist = mushaf.reciterName,
             url = lastLoadedMushafUrl.orEmpty(),
             artworkUrl = lockScreen?.artworkUrl,
@@ -3534,9 +3586,8 @@ class BayaanPlaybackController(
     ): VerseKey? {
         if (channel == FfiAudioChannel.MUSHAF && mushafState != null) {
             if (mushafState.inBasmalaIntro) return null
-            val surah = mushafState.currentSurah.toInt()
-            val ayah = mushafState.currentAyah.toInt()
-            return if (surah in 1..114 && ayah > 0) VerseKey(surah, ayah) else null
+            // `currentAyah` counts in the reciter's own numbering; the keys are Hafs keys.
+            return mushafState.currentVerseKeys.firstOrNull()?.let(VerseKey::parse)
         }
         if (channel == FfiAudioChannel.IDLE || channel == FfiAudioChannel.ADHKAR) {
             return null

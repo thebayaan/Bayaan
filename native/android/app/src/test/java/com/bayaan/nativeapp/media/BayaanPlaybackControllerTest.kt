@@ -197,6 +197,47 @@ class BayaanPlaybackControllerTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun playMushafFromVerseStartsAtTheTappedVerseInsteadOfTheSurahStart() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("play_from_verse_session"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val repo = session.repository
+            val rewayah = repo.getReciters()
+                .flatMap { it.rewayat }
+                .first { it.rewayahId == RewayahId.HAFS && 2 in it.surahList }
+            val timestampsDbFile = File(tempFolder.newFolder("play_from_verse"), "timestamps_v5.db")
+            repo.configureTimestampsCacheDb(timestampsDbFile.absolutePath)
+            val surah2Json = buildSurahTimestampsJson(verseCount = 286, firstAyahStartMs = 1_000L, ayahStepMs = 1_000L)
+            assertEquals(286, repo.timestampsCacheSurahJson(rewayah.id, 2, surah2Json, "r2"))
+            val harness = createControllerHarness(repo = repo)
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.PlayMushafFromVerse(
+                    start = VerseKey(2, 255),
+                    rangeStart = VerseKey(2, 255),
+                    rangeEnd = VerseKey(2, 256),
+                    verseRepeat = 3,
+                    rangeRepeat = 0,
+                    reciterId = rewayah.reciterId,
+                    rewayatId = rewayah.id,
+                ),
+            )
+            runCurrent()
+
+            val state = harness.controller.uiState.value
+            assertEquals(FfiAudioChannel.MUSHAF, state.activeChannel)
+            assertEquals(rewayah.id, state.mushafState?.rewayatId)
+            assertEquals(VerseKey(2, 255), state.activeVerseKey)
+            val startedAtMs = harness.engine.seeks.lastOrNull() ?: harness.engine.loadedStartPositions.last()
+            assertEquals(255_000L, startedAtMs)
+        }
+    }
+    // @ai-end
+
     // ── 3. #503 Channel Handover (Main <-> Adhkar <-> Mushaf) ─────────────────
 
     @Test
