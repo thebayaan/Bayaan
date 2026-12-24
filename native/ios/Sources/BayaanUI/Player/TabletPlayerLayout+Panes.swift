@@ -719,6 +719,7 @@ struct TabletTextPaneView: View {
     @Binding var followAlongUserScrolled: Bool
     let onEditUploadDetails: (() -> Void)?
     let onOpenVerseStudy: (VerseSelectionPayload) -> Void
+    @Environment(\.bayaanTheme) private var theme
 
     private var activeVerseKeySet: Set<String> {
         if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
