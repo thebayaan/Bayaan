@@ -110,6 +110,10 @@ pub const CAR_SEARCH_RECENTS_LIMIT: usize = 6;
 /// Maximum "Jump back in" entries included in a Car snapshot (`buildCarSnapshot.ts`).
 pub const CAR_JUMP_BACK_IN_LIMIT: usize = 10;
 
+/// Newest history rows the car players read to resume a card by its upload id. For an older upload
+/// they play the newest row instead, so it must not get a card until they look it up by id.
+const CAR_RESUME_HISTORY_ROWS: usize = 20;
+
 /// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
 pub const CAR_BUILT_IN_DEFAULT_RECITER_ID: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
 
@@ -5700,10 +5704,12 @@ pub fn build_car_snapshot(
     let mut seen_recents: HashSet<(bool, &str)> = HashSet::new();
     let recent_cards: Vec<&PlannerTrackInput> = recent_sorted
         .into_iter()
-        .filter(|t| {
+        .enumerate()
+        .filter(|(row, t)| {
             if t.is_user_upload {
                 t.user_recitation_id.as_deref().is_some_and(|uid| {
-                    input.uploads.iter().any(|u| u.id == uid && u.playable)
+                    *row < CAR_RESUME_HISTORY_ROWS
+                        && input.uploads.iter().any(|u| u.id == uid && u.playable)
                         && seen_recents.insert((true, uid))
                 })
             } else {
@@ -5711,6 +5717,7 @@ pub fn build_car_snapshot(
                     && seen_recents.insert((false, t.reciter_id.as_str()))
             }
         })
+        .map(|(_, t)| t)
         .collect();
 
     // Top reciter: the latest catalog recent's, else the default reciter.
@@ -7001,6 +7008,17 @@ pub fn car_voice_search(
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
 
+    // RN Android Auto reads only the query. There the Assistant's artist hint is a fallback: it is
+    // used when the query names no reciter and the hint is a reciter we have.
+    if surface == CarVoiceSurface::AndroidAuto {
+        let query_names_reciter = car_voice_split_reciter(&name)
+            .1
+            .is_some_and(|tail| !tail.trim().is_empty());
+        artist = artist
+            .filter(|hint| !query_names_reciter && best_voice_reciter(hint, snapshot).is_some());
+    }
+    let artist_is_android_hint = surface == CarVoiceSurface::AndroidAuto && artist.is_some();
+
     if artist.is_none() && !name.is_empty() {
         let (head, tail) = car_voice_split_reciter(&name);
         name = head.trim().to_owned();
@@ -7086,7 +7104,7 @@ pub fn car_voice_search(
     }
 
     if results.is_empty()
-        && artist.is_none()
+        && (artist.is_none() || artist_is_android_hint)
         && let Some(spoken) = best_voice_reciter(&name, snapshot)
         && let Some(m) = voice_reciter_match(spoken, snapshot, 85)
     {

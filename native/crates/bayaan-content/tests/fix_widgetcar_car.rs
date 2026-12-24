@@ -549,6 +549,88 @@ fn android_auto_search_is_strict_on_reciters_and_lists_favorites() -> TestResult
     Ok(())
 }
 
+/// RN `CarSearch.search(query)` never sees the Assistant's artist extra, so that hint may help an
+/// Android Auto search but must not empty it or override the reciter named in the query.
+#[test]
+fn android_auto_artist_hint_never_empties_a_search() -> TestResult {
+    let snap = build_car_snapshot(
+        &CarSnapshotInput {
+            reciters: vec![
+                full("a", "Mishary Alafasi"),
+                full("b", "Abdulrahman Alsudaes"),
+            ],
+            default_reciter_id: Some("a".to_owned()),
+            ..CarSnapshotInput::default()
+        },
+        &at(TUESDAY, 8),
+    )?;
+    let found = |query, hint| -> Vec<(String, u16)> {
+        car_voice_search(
+            &snap,
+            CarVoiceSurface::AndroidAuto,
+            Some(query),
+            hint,
+            false,
+            false,
+            10,
+        )
+        .into_iter()
+        .filter_map(|m| match m.request {
+            CarPlayRequest::Surah {
+                reciter_id,
+                surah_id,
+                ..
+            } => Some((reciter_id, surah_id)),
+            _ => None,
+        })
+        .collect()
+    };
+    let one = |id: &str, surah| vec![(id.to_owned(), surah)];
+
+    assert_eq!(found("Al-Kahf", Some("Quran")), one("a", 18));
+    assert_eq!(found("Al-Kahf", Some("Abdulrahman Alsudaes")), one("b", 18));
+    // The query's own reciter wins, with or without a usable hint.
+    for hint in [None, Some("Quran"), Some("Mishary Alafasi")] {
+        assert_eq!(found("kahf by Alsudaes", hint), one("b", 18), "{hint:?}");
+        assert!(found("kahf by nobody", hint).is_empty(), "{hint:?}");
+    }
+    // "Play Alsudaes" arrives with the same name as query and hint.
+    assert_eq!(found("Alsudaes", Some("Alsudaes")), one("b", 1));
+    Ok(())
+}
+
+/// The players look for an upload card's id in the newest 20 history rows and play the newest row
+/// when it is not there, so an older upload must not get a card.
+#[test]
+fn upload_cards_stay_within_the_rows_the_players_read() -> TestResult {
+    let has_upload_card = |newer_rows: u16| -> Result<bool, Box<dyn Error>> {
+        let mut recent_tracks = vec![recent_upload("up-1", "a", 1)];
+        recent_tracks
+            .extend((1..=newer_rows).map(|s| recent("a", "rw-a", s, 1_000 + i64::from(s))));
+        let snap = build_car_snapshot(
+            &CarSnapshotInput {
+                reciters: vec![full("a", "Mishary Alafasi")],
+                recent_tracks,
+                uploads: vec![PlannerUploadInput {
+                    id: "up-1".to_owned(),
+                    playable: true,
+                    ..PlannerUploadInput::default()
+                }],
+                uploads_enabled: true,
+                ..CarSnapshotInput::default()
+            },
+            &at(TUESDAY, 8),
+        )?;
+        let cards = ids(section(&snap, "jump-back-in"));
+        assert!(cards.iter().any(|id| !id.starts_with("recent:upload:")));
+        Ok(cards.contains(&"recent:upload:up-1"))
+    };
+    assert!(has_upload_card(19)?);
+    assert!(!has_upload_card(20)?);
+    assert!(!has_upload_card(24)?);
+    Ok(())
+}
+
 /// c13-3: `bayaan://mushaf` opens the reader where the user left off.
 #[test]
 fn bare_mushaf_link_opens_the_reader() -> TestResult {
