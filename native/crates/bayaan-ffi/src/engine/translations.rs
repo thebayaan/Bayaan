@@ -12,7 +12,7 @@ use crate::content_types::{
     FfiRecommendedContent, FfiTafseerCatalogEntry, FfiTranslationCatalogEntry,
     FfiTranslationSearchHit, FfiVerseTafseer, FfiVerseTranslation,
 };
-use crate::engine_helpers::{
+use crate::engine::{
     parse_tafseer_chapter_or_compact, parse_tafseer_chapter_pages_or_compact, resolve_tafseer_meta,
 };
 use crate::types::{FfiCancellationToken, FfiUserDataDomain};

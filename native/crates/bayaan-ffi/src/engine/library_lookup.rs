@@ -4,7 +4,7 @@ use bayaan_content::find_download_for_playback;
 use bayaan_db::rank_names;
 use bayaan_models::BayaanError;
 
-use crate::m5_m6_m7_types::FfiDownloadedSurah;
+use crate::types::FfiDownloadedSurah;
 use crate::user_v2_types::FfiCustomReciter;
 
 use super::{BayaanEngine, read_lock};

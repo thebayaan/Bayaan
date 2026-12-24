@@ -40,9 +40,16 @@
 #![allow(deprecated)]
 
 mod adhkar;
+mod adhkar_sessions;
+mod annotations;
 mod audio;
+mod browse;
+mod car;
+mod download_lists;
 mod downloads;
 mod events;
+mod home;
+mod home_feed;
 mod launch;
 mod lazy_open;
 mod library;
@@ -52,6 +59,7 @@ mod migration;
 mod mushaf_layout;
 mod mushaf_playback;
 mod mushaf_rewayat;
+mod planner_inputs;
 mod qcf;
 mod queue;
 mod quran;
@@ -60,15 +68,24 @@ mod reciters;
 mod rn_legacy;
 mod saved_verses;
 mod search;
+mod settings_pages;
+mod settings_store;
+mod share_studio;
+mod shell;
 mod snapshots;
 mod study;
+mod surah_lists;
+mod tafseer_json;
 #[cfg(test)]
 mod tests;
 mod timestamps;
 mod timing_lookup;
 mod timings;
 mod translations;
+mod universal_search;
+mod uploads;
 mod user_data;
+mod widgets;
 
 pub use saved_verses::FfiSavedVerse;
 
@@ -103,9 +120,9 @@ use crate::types::{
 };
 
 /// Canonical reference viewport used by normalized hit-testing (`0.0..=1.0`).
-const NORMALIZED_VIEWPORT_WIDTH: f32 = 1000.0;
-const NORMALIZED_VIEWPORT_HEIGHT: f32 = 1500.0;
-const DEFAULT_ADHKAR_SEARCH_LIMIT: u32 = 50;
+pub(super) const NORMALIZED_VIEWPORT_WIDTH: f32 = 1000.0;
+pub(super) const NORMALIZED_VIEWPORT_HEIGHT: f32 = 1500.0;
+pub(super) const DEFAULT_ADHKAR_SEARCH_LIMIT: u32 = 50;
 
 /// Single-entry-point UniFFI engine uniting all Bayaan 4.0 Rust crates.
 #[derive(uniffi::Object)]
@@ -158,7 +175,7 @@ const _: fn() = || {
     assert_send_sync::<BayaanEngine>();
 };
 
-fn current_unix_ms() -> i64 {
+pub(super) fn current_unix_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -201,7 +218,9 @@ pub(crate) fn write_lock<'a, T>(
     })
 }
 
-fn legacy_transition_from_unified(unified: &UnifiedAudioTransition) -> FfiAudioTransition {
+pub(super) fn legacy_transition_from_unified(
+    unified: &UnifiedAudioTransition,
+) -> FfiAudioTransition {
     let effects: Vec<FfiAudioEffect> = unified
         .effects
         .iter()
@@ -218,21 +237,23 @@ fn legacy_transition_from_unified(unified: &UnifiedAudioTransition) -> FfiAudioT
     }
 }
 
-const LIVE_CONTENT_SYNC_SIG_META_KEY: &str = "migration_v2_live_content_sync_sig";
+pub(super) const LIVE_CONTENT_SYNC_SIG_META_KEY: &str = "migration_v2_live_content_sync_sig";
 
-fn content_dir_from_user_db(user_db_path: Option<&str>) -> Option<PathBuf> {
+pub(super) fn content_dir_from_user_db(user_db_path: Option<&str>) -> Option<PathBuf> {
     user_db_path
         .and_then(|p| Path::new(p).parent())
         .filter(|p| !p.as_os_str().is_empty())
         .map(Path::to_path_buf)
 }
 
-fn open_default_timestamps_cache(content_db_dir: Option<&Path>) -> Option<LocalTimestampCacheDb> {
+pub(super) fn open_default_timestamps_cache(
+    content_db_dir: Option<&Path>,
+) -> Option<LocalTimestampCacheDb> {
     let dir = content_db_dir?;
     LocalTimestampCacheDb::open_read_write(dir.join(TIMESTAMPS_CACHE_DB_FILENAME)).ok()
 }
 
-fn hydrate_timing_numbering_service(user_db: &UserDb) -> TimingNumberingService {
+pub(super) fn hydrate_timing_numbering_service(user_db: &UserDb) -> TimingNumberingService {
     let mut service = TimingNumberingService::new();
     if let Ok(Some(json)) = user_db.get_preference(REWAYAH_MEMORY_STORAGE_ID)
         && let Ok(map) = serde_json::from_str::<BTreeMap<String, String>>(&json)
@@ -242,7 +263,7 @@ fn hydrate_timing_numbering_service(user_db: &UserDb) -> TimingNumberingService 
     service
 }
 
-fn build_ffi_surah_timing_mapping(
+pub(super) fn build_ffi_surah_timing_mapping(
     numbering: &TimingNumbering,
     needs_set_class: bool,
     mushaf_rewayah: CanonicalRewayah,
@@ -301,4 +322,8 @@ fn build_ffi_surah_timing_mapping(
     }
 }
 
+pub(crate) use home_feed::*;
+pub(crate) use planner_inputs::*;
+pub(crate) use settings_store::*;
 pub(crate) use study::read_verse_words_with_script_fallback;
+pub(crate) use tafseer_json::*;

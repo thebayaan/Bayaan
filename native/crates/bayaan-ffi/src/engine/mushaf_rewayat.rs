@@ -14,13 +14,13 @@ use bayaan_mushaf::{
 };
 use bayaan_quran::is_tajweed_allowed_for_rewayah;
 
-use crate::mushaf_types::{
+use crate::types::FfiCancellationToken;
+use crate::types::{
     FfiAllahNameHighlightOption, FfiAllahNameSpan, FfiLineAllahNameSpans, FfiMushafTapHit,
     FfiPageRewayahDiffs, FfiRendererPageBundle, FfiRendererResolution, FfiRendererShapedPageBundle,
     FfiRewayahTaxonomyEntry, FfiShapedPage, FfiVerseHighlightColorSpec, FfiVerseUnitSelection,
     convert_tajweed_spans,
 };
-use crate::types::FfiCancellationToken;
 
 use super::{BayaanEngine, NORMALIZED_VIEWPORT_WIDTH, check_cancelled, read_lock};
 

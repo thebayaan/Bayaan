@@ -17,7 +17,7 @@ use bayaan_mushaf::{
 use bayaan_quran::is_tajweed_allowed_for_rewayah;
 
 use crate::assets::load_mushaf_fonts_from_dir;
-use crate::mushaf_types::{
+use crate::types::{
     FfiAllahNameSpan, FfiAutoScrollPlan, FfiBasmalaMarker, FfiLineTajweedSpans, FfiPageDecorations,
     FfiPageSpread, FfiReadingPageProjection, FfiReadingSurahProjection, FfiShapedPage,
     convert_tajweed_spans,

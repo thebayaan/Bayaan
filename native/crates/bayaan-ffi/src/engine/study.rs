@@ -14,8 +14,8 @@ use crate::mushaf_native_ffi::{
     FfiRootSearchHits, FfiSharedPhraseGroup, FfiWordReadingSlot, FfiWordStudyBooksTab,
     FfiWordStudyWordsTab,
 };
-use crate::mushaf_types::{FfiTajweedSpan, convert_tajweed_spans};
 use crate::types::FfiAyahTheme;
+use crate::types::{FfiTajweedSpan, convert_tajweed_spans};
 
 use super::{BayaanEngine, read_lock};
 

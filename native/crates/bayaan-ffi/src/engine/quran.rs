@@ -11,12 +11,12 @@ use bayaan_quran::{
     parse_navigation_command_for_script, rewayah_meta, surah,
 };
 
-use crate::engine_helpers::sort_surahs_into_sections;
-use crate::mushaf_types::{
-    FfiTajweedRuleMeta, FfiUnitKey, FfiVerseUnit, canonical_tajweed_rule_definitions,
-};
+use crate::engine::sort_surahs_into_sections;
 use crate::types::{
     FfiNavigationCommand, FfiPageBounds, FfiRewayahMeta, FfiSurahListSection, FfiSurahSortMode,
+};
+use crate::types::{
+    FfiTajweedRuleMeta, FfiUnitKey, FfiVerseUnit, canonical_tajweed_rule_definitions,
 };
 
 use super::{BayaanEngine, read_lock, read_verse_words_with_script_fallback};
