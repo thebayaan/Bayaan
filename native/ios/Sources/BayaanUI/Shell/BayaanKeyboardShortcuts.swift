@@ -199,19 +199,22 @@ public struct BayaanKeyLayerEntry: Sendable {
     public var bindings: [BayaanKeyBinding]
     public var covers: Set<BayaanKeyId>
     public let insertionOrder: UInt64
+    public let owner: UUID?
 
     public init(
         kind: BayaanKeyboardLayerKind,
         isBase: Bool? = nil,
         bindings: [BayaanKeyBinding],
         covers: Set<BayaanKeyId> = [],
-        insertionOrder: UInt64 = 0
+        insertionOrder: UInt64 = 0,
+        owner: UUID? = nil
     ) {
         self.kind = kind
         self.isBase = isBase ?? kind.isBase
         self.bindings = bindings
         self.covers = covers
         self.insertionOrder = insertionOrder
+        self.owner = owner
     }
 }
 
@@ -254,11 +257,13 @@ public final class BayaanKeyCommandRegistry {
         syncMenuSystem()
     }
 
-    /// Installs or replaces a layer in the 6-layer stack.
+    /// Installs or replaces a layer in the 6-layer stack. A view that can be replaced in place passes
+    /// its own `owner`, and the same one to `removeLayer(_:owner:)`.
     public func setLayer(
         _ kind: BayaanKeyboardLayerKind,
         bindings: [BayaanKeyBinding],
-        covers: Set<BayaanKeyId> = []
+        covers: Set<BayaanKeyId> = [],
+        owner: UUID? = nil
     ) {
         guard isSupported else { return }
         let order = layersByKind[kind]?.insertionOrder ?? {
@@ -271,13 +276,16 @@ public final class BayaanKeyCommandRegistry {
             isBase: kind.isBase,
             bindings: bindings,
             covers: covers,
-            insertionOrder: order
+            insertionOrder: order,
+            owner: owner
         )
         recomputeAndSync()
     }
 
-    /// Removes a layer from the 6-layer stack.
-    public func removeLayer(_ kind: BayaanKeyboardLayerKind) {
+    /// Removes a layer from the 6-layer stack. With an `owner`, only that owner's layer: SwiftUI can
+    /// call an outgoing view's `onDisappear` after its replacement has installed its own layer.
+    public func removeLayer(_ kind: BayaanKeyboardLayerKind, owner: UUID? = nil) {
+        if let owner, layersByKind[kind]?.owner != owner { return }
         guard layersByKind.removeValue(forKey: kind) != nil else { return }
         recomputeAndSync()
     }
@@ -541,12 +549,25 @@ public enum BayaanSearchFocusCoordinator {
         {
             return found
         }
-        for child in vc.children {
+        for child in vc.children where !isHiddenOnScreen(child) {
             if let found = findSearchController(in: child) {
                 return found
             }
         }
         return nil
+    }
+
+    /// The shells keep the other tabs mounted at zero opacity, each with its own search controller.
+    @MainActor
+    private static func isHiddenOnScreen(_ vc: UIViewController) -> Bool {
+        var view = vc.viewIfLoaded
+        while let current = view {
+            if current.isHidden || current.alpha <= 0.01 {
+                return true
+            }
+            view = current.superview
+        }
+        return false
     }
 
     @MainActor
