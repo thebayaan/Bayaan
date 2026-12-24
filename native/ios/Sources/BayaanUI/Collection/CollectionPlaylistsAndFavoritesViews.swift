@@ -745,6 +745,7 @@ public struct CollectionPlaylistsView: View {
     @State private var showCreateSheet: Bool = false
     @State private var editingPlaylist: UserPlaylist?
     @State private var deletingPlaylist: UserPlaylist?
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -863,15 +864,13 @@ public struct CollectionPlaylistsView: View {
                             }
                         }
                         .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.playlists.isEmpty, state: scrollTitle)
         .sheet(isPresented: sheetCoordinator == nil ? $showCreateSheet : Binding<Bool>.constant(false)) {
             CreatePlaylistSheetView(
                 engine: engine,
@@ -1113,6 +1112,7 @@ public struct CollectionPlaylistDetailView: View {
     @State private var shareURLItem: String?
     @State private var navigateToReciter: CatalogReciter?
     @State private var surahInfoTarget: SurahMeta?
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         playlistId: String,
@@ -1171,18 +1171,18 @@ public struct CollectionPlaylistDetailView: View {
                 .background(theme.background.ignoresSafeArea())
             }
         }
-        .navigationTitle(
+        .collectionScrollTitleBar(
             livePlaylist?.name ?? CollectionCategoryKind.t(
                 engine,
                 "common:terms.playlist",
                 fallback: "Playlist",
                 arFallback: "قائمة تشغيل",
                 language: language
-            )
+            ),
+            // The reorder list draws no large title.
+            hasContent: !isReordering && livePlaylist?.items.isEmpty == false,
+            state: scrollTitle
         )
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
             if let playlist = livePlaylist, playlist.items.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
@@ -1462,6 +1462,7 @@ public struct CollectionPlaylistDetailView: View {
                         }
                     }
                     .padding(.bottom, listBottomPadding)
+                    .collectionScrollTitleContent(scrollTitle)
                 }
             }
             .background(theme.background.ignoresSafeArea())
@@ -1745,16 +1746,7 @@ public struct CollectionSystemPlaylistDetailView: View {
                 VStack(spacing: 0) {
                     // Header with Bayaan Curated badge + description + reciter pill + Play/Shuffle
                     VStack(spacing: BayaanScale.ms(10)) {
-                        Text(
-                            CollectionCategoryKind.tWith(
-                                engine,
-                                "collection:systemPlaylist.curatedBadge",
-                                params: [TranslationParam(key: "appName", value: language == .ar ? "بيان" : "Bayaan")],
-                                fallback: "Bayaan Curated",
-                                arFallback: "مختارات بيان",
-                                language: language
-                            )
-                        )
+                        Text(SystemPlaylistText.curatedBadge(engine: engine, language: language))
                             .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .bold, language: language))
                             .foregroundStyle(accent)
                             .padding(.horizontal, BayaanScale.ms(10))
@@ -1868,6 +1860,7 @@ public struct CollectionSystemPlaylistDetailView: View {
                                 },
                                 isDownloaded: false,
                                 isCurrentTrack: player.currentTrackSummary?.surah == surahId && player.currentTrackSummary?.reciterId == rec?.id,
+                                isPlaying: player.isActivelyPlaying,
                                 optionsMenuModel: nil,
                                 accessibilityId: "system_playlist_surah_\(surahId)"
                             ) {
@@ -2037,6 +2030,7 @@ public struct CollectionFavoriteRecitersView: View {
     @State private var showSearchBar: Bool = false
     @State private var searchQuery: String = ""
     @State private var showAddPicker: Bool = false
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -2189,15 +2183,13 @@ public struct CollectionFavoriteRecitersView: View {
                             }
                         }
                         .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.favoriteReciterIds.isEmpty, state: scrollTitle)
         .toolbar {
             if !collectionStore.favoriteReciterIds.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -2499,6 +2491,7 @@ public struct CollectionLovedView: View {
     public let onOpenVerse: ((VerseKey) -> Void)?
 
     @State private var showUnloveAllConfirm: Bool = false
+    @State private var scrollTitle = CollectionScrollTitleState()
     @State private var selectPlaylistTrack: PlaylistTrackItem?
     @State private var shareURLItem: String?
     @State private var navigateToReciter: CatalogReciter?
@@ -2603,15 +2596,13 @@ public struct CollectionLovedView: View {
                             }
                         }
                         .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.lovedTracks.isEmpty, state: scrollTitle)
         .sheet(item: sheetCoordinator == nil ? $selectPlaylistTrack : Binding<PlaylistTrackItem?>.constant(nil)) { track in
             SelectPlaylistSheetView(engine: engine, collectionStore: collectionStore, track: track)
                 .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
