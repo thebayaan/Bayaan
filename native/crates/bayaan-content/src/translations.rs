@@ -32,6 +32,9 @@ pub const STATIC_REMOTE_TRANSLATION_LANGUAGES_COUNT: usize = 48;
 /// (`components/screens/TranslationsContent.tsx:334-336`).
 pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = "saheeh";
 
+const SAHEEH_ID: &str = "saheeh";
+const CLEAR_QURAN_ID: &str = "clear-quran";
+
 /// Exact RTL language codes recognized by `AlQuranCloudTranslationProvider.ts`.
 pub const RTL_TRANSLATION_LANGUAGES: [&str; 9] =
     ["ar", "fa", "ur", "he", "ps", "sd", "ku", "ug", "dv"];
@@ -90,7 +93,8 @@ pub struct VerseTranslation {
     pub verse_key: VerseKey,
     /// Clean display text with `<sup foot_note=...>` and HTML tags stripped.
     pub text: String,
-    /// Original raw text (retaining `<sup foot_note="...">` markers when present).
+    /// Original raw text (retaining `<sup foot_note="...">` markers when present). The Clear
+    /// Quran has no footnote texts to open, so its markers are removed as in RN.
     pub raw_text: String,
     /// Footnote map (`footnote_id -> footnote_text`, populated for Saheeh International).
     pub footnotes: BTreeMap<String, String>,
@@ -349,7 +353,7 @@ impl TranslationEngine {
         verses.sort_by_key(|v| (v.verse_key.surah, v.verse_key.ayah));
 
         let meta = TranslationEditionMeta {
-            identifier: "saheeh".to_owned(),
+            identifier: SAHEEH_ID.to_owned(),
             name: "Saheeh International".to_owned(),
             english_name: "Saheeh International".to_owned(),
             language: "en".to_owned(),
@@ -397,7 +401,7 @@ impl TranslationEngine {
         }
 
         let meta = TranslationEditionMeta {
-            identifier: "clear-quran".to_owned(),
+            identifier: CLEAR_QURAN_ID.to_owned(),
             name: "The Clear Quran".to_owned(),
             english_name: "The Clear Quran".to_owned(),
             language: "en".to_owned(),
@@ -667,15 +671,8 @@ impl TranslationEngine {
             let Some((raw_text, stored_plain, footnotes_opt)) = row else {
                 continue;
             };
-            let text = if stored_plain.is_empty() && !raw_text.is_empty() {
-                strip_translation_markup(&raw_text)
-            } else {
-                stored_plain
-            };
-            let footnotes: BTreeMap<String, String> = footnotes_opt
-                .as_deref()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_default();
+            let (text, raw_text, footnotes) =
+                resolve_verse_text(ed_id, raw_text, stored_plain, footnotes_opt.as_deref());
 
             let (name, language, direction) = resolve_edition_display(ed_id, &meta_map);
             out.push(VerseTranslation {
@@ -737,15 +734,8 @@ impl TranslationEngine {
                 if ayah == 0 || ayah > max_ayah {
                     continue;
                 }
-                let text = if stored_plain.is_empty() && !raw_text.is_empty() {
-                    strip_translation_markup(&raw_text)
-                } else {
-                    stored_plain
-                };
-                let footnotes: BTreeMap<String, String> = footnotes_opt
-                    .as_deref()
-                    .and_then(|s| serde_json::from_str(s).ok())
-                    .unwrap_or_default();
+                let (text, raw_text, footnotes) =
+                    resolve_verse_text(ed_id, raw_text, stored_plain, footnotes_opt.as_deref());
 
                 per_ayah[usize::from(ayah - 1)].push(VerseTranslation {
                     edition_id: ed_id.to_owned(),
@@ -1327,6 +1317,30 @@ fn resolve_edition_display(
         );
     }
     (ed_id.to_owned(), "en".to_owned(), TextDirection::Ltr)
+}
+
+/// Returns `(text, raw_text, footnotes)` for one stored row.
+fn resolve_verse_text(
+    ed_id: &str,
+    raw_text: String,
+    stored_plain: String,
+    footnotes_json: Option<&str>,
+) -> (String, String, BTreeMap<String, String>) {
+    let text = if stored_plain.is_empty() && !raw_text.is_empty() {
+        strip_translation_markup(&raw_text)
+    } else {
+        stored_plain
+    };
+    let footnotes: BTreeMap<String, String> = footnotes_json
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+    // Done on read so that databases filled before this rule are corrected too.
+    let raw_text = if ed_id == CLEAR_QURAN_ID && footnotes.is_empty() {
+        text.clone()
+    } else {
+        raw_text
+    };
+    (text, raw_text, footnotes)
 }
 
 fn parse_direction(raw: &str) -> TextDirection {

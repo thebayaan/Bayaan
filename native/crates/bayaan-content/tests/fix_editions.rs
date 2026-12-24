@@ -73,6 +73,37 @@ fn downloaded_translation_is_captioned_with_its_english_name() {
     }
 }
 
+// ── Clear Quran footnote markers (f09-7, c12-2) ─────────────────────────────
+
+#[test]
+fn clear_quran_raw_text_has_no_dead_footnote_markers() {
+    let engine = TranslationEngine::open_in_memory().expect("engine");
+    engine
+        .import_clear_quran_json_str(
+            r#"{"translations":[{"text":"Alif-Lam-Mim.<sup foot_note=76375>1</sup>"}]}"#,
+            1,
+        )
+        .expect("clear quran");
+    engine
+        .import_saheeh_json_str(
+            r#"{"1:1":{"t":"Name<sup foot_note=\"9\">1</sup>","f":{"9":"Note"}}}"#,
+            1,
+        )
+        .expect("saheeh");
+
+    let ids = ["clear-quran", "saheeh"];
+    let verse = engine
+        .get_verse_translations(key(1, 1), &ids)
+        .expect("verse");
+    let surah = engine.get_surah_translations(1, &ids).expect("surah");
+    for rows in [&verse, &surah[0].translations] {
+        assert_eq!(rows[0].raw_text, "Alif-Lam-Mim.");
+        assert_eq!(rows[0].text, "Alif-Lam-Mim.");
+        assert!(rows[1].raw_text.contains("<sup"));
+        assert_eq!(rows[1].footnotes.len(), 1);
+    }
+}
+
 // ── Partial tafseer downloads (c11-2) ───────────────────────────────────────
 
 fn tafseer_meta(id: &str) -> TafseerEditionMeta {
