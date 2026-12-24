@@ -184,6 +184,9 @@ impl BayaanEngine {
         let _ = self.ensure_mushaf();
 
         let app_settings = self.get_app_settings().ok();
+        // Only the user's own pick: a widget tap on a reciter whose first rewayah lacks the surah
+        // (Mishary Alafasi, the built-in default) plays nothing on Android until the tap picks the
+        // rewayah with `ReciterCatalog::widget_playback`.
         let default_reciter_id = app_settings
             .as_ref()
             .and_then(|s| s.default_reciter_id.clone());
