@@ -65,6 +65,25 @@ internal fun withMushafText(
     if (slots.isEmpty()) word else word.copy(textUthmani = slots.joinToString(" ") { it.text })
 }
 
+/** Text of each word by word-by-word position, from the mushaf words of one Hafs verse. */
+internal fun wordTexts(verseWords: List<FfiReadingWord>): Map<Int, String> = verseWords
+    .filter { !it.isAyahEnd }
+    .groupBy({ it.qulPosition.toInt() }, { it.text })
+    .mapValues { (_, texts) -> texts.joinToString(" ") }
+
+/** Pause marks, rub el hizb and sajdah sign belong to the place in the verse, not to the word. */
+private val PLACE_MARKS = Regex("[\u06D6-\u06DB\u06DE\u06E9]")
+private val WHITESPACE = Regex("\\s+")
+
+/** A word's mushaf text as other text quotes it (`services/irab/irabFormat.ts` `quotableWord`). */
+internal fun quotableWord(text: String): String = text.replace(PLACE_MARKS, "").replace(WHITESPACE, " ").trim()
+
+/** The mushaf's words [range] of one verse as a quote, or null when one of them is unknown. */
+internal fun quoteWords(range: IntRange, wordText: (Int) -> String?): String? {
+    val words = range.map { position -> wordText(position)?.let(::quotableWord)?.ifEmpty { null } ?: return null }
+    return words.joinToString(" ").ifEmpty { null }
+}
+
 /** Tajweed of each word by position, in the text [withMushafText] gives it. */
 internal fun mushafTajweed(
     words: List<WbwWord>,
@@ -126,6 +145,8 @@ internal data class MushafWords(
     val words: List<WbwWord>,
     /** Null when the mushaf could not be read: the words keep the text they came with. */
     val tajweed: Map<Int, List<TajweedColorSpan>>?,
+    /** The verse's own numbered marker, which closes the grid. */
+    val endMarker: String? = null,
 ) {
     val isLoading: Boolean get() = words.isEmpty() && source.isNotEmpty()
 }
@@ -149,7 +170,30 @@ internal fun rememberMushafWords(words: List<WbwWord>, isDark: Boolean, tajweedE
             source = words,
             words = withMushafText(words, hafsWords),
             tajweed = if (hafsWords.isEmpty()) null else mushafTajweed(words, hafsWords),
+            endMarker = hafsWords.values.singleOrNull()?.firstOrNull { it.isAyahEnd }?.text,
         )
     }
     return resolved?.takeIf { it.source == words } ?: MushafWords(words, emptyList(), tajweed = null)
+}
+
+/**
+ * Text of the mushaf's Hafs words of [verseKeys], by verse and word-by-word position. Empty until
+ * loaded; a verse that cannot be read stays absent.
+ */
+@Composable
+internal fun rememberHafsWordTexts(verseKeys: Set<VerseKey>): Map<VerseKey, Map<Int, String>> {
+    val repository = LocalBayaanRepository.current ?: return emptyMap()
+    val texts by produceState(emptyMap<VerseKey, Map<Int, String>>(), repository, verseKeys) {
+        val missing = verseKeys - value.keys
+        if (missing.isEmpty()) return@produceState
+        val loaded = try {
+            repository.loadHafsWords(missing)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return@produceState
+        }
+        value = value + loaded.mapValues { wordTexts(it.value) }
+    }
+    return texts
 }

@@ -71,6 +71,8 @@ data class ShareCardOptions(
     val showBasmallah: Boolean = false,
     val showWatermark: Boolean = true,
     val watermarkText: String = "made with Bayaan",
+    /** Name of a rewayah other than Hafs, printed after the citation. */
+    val rewayahLabel: String? = null,
     /** Digital Khatt / UthmanicHafs typeface; null uses [typefaces] or [Typeface.SERIF]. */
     val arabicTypeface: Typeface? = null,
     /** Manrope / IBM Plex Sans Arabic typeface for citation, translations, watermark. */
@@ -331,6 +333,7 @@ class ShareCardRenderer(
                 basmallahText = basmallahText,
                 translationWords = translationWords,
                 watermarkText = options.watermarkText,
+                rewayahLabel = options.rewayahLabel,
                 arabicFace = arabicFace,
                 basmallahFace = basmallahFace,
                 latinFace = latinFace,
@@ -532,6 +535,7 @@ class ShareCardRenderer(
         basmallahText: String,
         translationWords: List<List<String>>,
         watermarkText: String,
+        rewayahLabel: String?,
         arabicFace: Typeface,
         basmallahFace: Typeface,
         latinFace: Typeface,
@@ -559,7 +563,12 @@ class ShareCardRenderer(
             textSize = plan.header.citationFontSize
             textAlign = Paint.Align.CENTER
         }
-        drawLine(canvas, plan.citation, plan.header.citationRect, citationPaint, centerX)
+        val citation = aspectCitation(plan.citation, rewayahLabel)
+        val citationWidth = citationPaint.measureText(citation)
+        if (citationWidth > plan.contentRect.width) {
+            citationPaint.textSize *= plan.contentRect.width / citationWidth
+        }
+        drawLine(canvas, citation, plan.header.citationRect, citationPaint, centerX)
 
         fill.color = palette.divider
         fill.alpha = 255
@@ -1028,6 +1037,10 @@ class ShareCardRenderer(
         /** Replaces ordinary breakable space immediately before `U+06DD` with NBSP (`U+00A0`). */
         internal fun glueAyahMedallions(text: String): String =
             if (text.isEmpty()) text else text.replace(ayahMedallionSpace, "\u00A0")
+
+        /** Every card of another rewayah says which one: its numbers can name other Hafs verses. */
+        internal fun aspectCitation(citation: String, rewayahLabel: String?): String =
+            if (rewayahLabel.isNullOrBlank()) citation else "$citation · $rewayahLabel"
 
         internal fun splitWords(text: String): List<String> =
             normalizeDigitalKhattStopMarks(text).trim().split(whitespace).filter { it.isNotEmpty() }

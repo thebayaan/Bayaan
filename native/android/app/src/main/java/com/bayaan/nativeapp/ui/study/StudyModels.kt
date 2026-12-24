@@ -47,7 +47,6 @@ import com.bayaan.core.ffi.FfiVerseTranslation
 import com.bayaan.core.ffi.FfiWordReadingSlot
 import com.bayaan.core.ffi.FfiWordStudyWordsTab
 import com.bayaan.core.ffi.analyzeTextTajweedSpans as ffiAnalyzeTextTajweedSpans
-import com.bayaan.core.ffi.shareFormatCitation as ffiShareFormatCitation
 import com.bayaan.core.ffi.wordAudioUrl as ffiWordAudioUrl
 import com.bayaan.core.models.GharibEntry as FfiGharibEntry
 import com.bayaan.core.models.IrabEntry as FfiIrabEntry
@@ -66,7 +65,6 @@ import com.bayaan.core.models.WbwWord as FfiWbwWord
 import com.bayaan.core.models.WordRange as FfiWordRange
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.GharibEntry
 import com.bayaan.nativeapp.core.model.IrabEntry
 import com.bayaan.nativeapp.core.model.IrabEntryKind
@@ -76,7 +74,6 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MorphFact
 import com.bayaan.nativeapp.core.model.MushafLineType
 import com.bayaan.nativeapp.core.model.MushafScript
-import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.RasmBasis
 import com.bayaan.nativeapp.core.model.RasmKind
 import com.bayaan.nativeapp.core.model.RasmNote
@@ -420,7 +417,53 @@ data class RichVerseTranslation(
     val text: String,
     val direction: TextDirection,
     val footnotes: Map<String, String> = emptyMap(),
-)
+    /** [text] with each footnote's number where it belongs; blank when there is nothing to mark. */
+    val markedText: String = "",
+    /** The notes in reading order: the first is `[1]` in [markedText]. */
+    val orderedFootnotes: List<String> = emptyList(),
+) {
+    val displayText: String get() = markedText.ifBlank { text }
+}
+
+/**
+ * Footnotes come keyed by database id, and the plain text drops their markers. This numbers them in
+ * the order the stored text (`<sup foot_note="226408">1</sup>`) refers to them.
+ */
+object TranslationFootnotes {
+    private val MARKER = Regex(
+        """<sup[^>]*foot_note\s*=\s*["']?([^"'\s>]+)["']?[^>]*>.*?</sup>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+
+    fun number(translation: RichVerseTranslation, rawText: String): RichVerseTranslation {
+        if (translation.footnotes.isEmpty()) return translation
+        val order = linkedSetOf<String>()
+        val marked = MARKER.replace(rawText) { match ->
+            val id = match.groupValues[1]
+            if (id !in translation.footnotes) return@replace ""
+            order += id
+            "[${order.indexOf(id) + 1}]"
+        }
+        order += translation.footnotes.keys.filter { it !in order }
+            .sortedWith(compareBy<String>({ it.toLongOrNull() ?: Long.MAX_VALUE }, { it }))
+        return translation.copy(
+            markedText = VerseClipboardFormatter.stripHtmlTags(marked),
+            orderedFootnotes = order.map { translation.footnotes.getValue(it) },
+        )
+    }
+
+    /** [text] with its first [count] note numbers raised by [offset], for texts shown one after another. */
+    fun shift(text: String, count: Int, offset: Int): String = if (offset == 0) {
+        text
+    } else {
+        NUMBER.replace(text) { match ->
+            val number = match.groupValues[1].toInt()
+            if (number in 1..count) "[${number + offset}]" else match.value
+        }
+    }
+
+    private val NUMBER = Regex("""\[(\d{1,4})\]""")
+}
 
 enum class TafseerInlineKind {
     TEXT,
@@ -488,6 +531,7 @@ data class MemberReadingOverride(
 @Immutable
 data class WordReadingSlot(
     val verseKey: VerseKey,
+    /** Mushaf slot, not word-by-word position: [wbwPositionOf]. */
     val position: Int,
     val wordId: Long,
     val texts: List<String>,
@@ -631,6 +675,8 @@ data class RootSearchTarget(
     val initialLemma: String? = null,
     val returnVerseKey: VerseKey,
     val returnWordPosition: Int?,
+    /** The screen whose root was tapped. */
+    val returnScreen: VerseSheetScreen = VerseSheetScreen.WORD_STUDY,
 )
 
 @Immutable
@@ -810,7 +856,14 @@ object VerseTranslationAggregator {
         if (uniqueKeys.size == 1) {
             val note = noteFor(firstKey)
             return fetch(firstKey, editionIds).map { item ->
-                if (note == null || item.text.isBlank()) item else item.copy(text = "${item.text.trim()}\n$note")
+                if (note == null || item.text.isBlank()) {
+                    item
+                } else {
+                    item.copy(
+                        text = "${item.text.trim()}\n$note",
+                        markedText = "${item.displayText.trim()}\n$note",
+                    )
+                }
             }
         }
         val perVerse: List<List<RichVerseTranslation>> = coroutineScope {
@@ -823,15 +876,24 @@ object VerseTranslationAggregator {
         return orderedEditions.mapNotNull { editionId ->
             var template: RichVerseTranslation? = null
             val textParts = mutableListOf<String>()
+            val markedParts = mutableListOf<String>()
+            val orderedFootnotes = mutableListOf<String>()
             val mergedFootnotes = linkedMapOf<String, String>()
             perVerse.forEachIndexed { idx, list ->
                 val item = list.firstOrNull { it.editionId == editionId } ?: return@forEachIndexed
                 if (template == null) template = item
                 val trimmed = item.text.trim()
                 if (trimmed.isNotEmpty()) {
-                    textParts += trimmed
-                    noteFor(uniqueKeys[idx])?.let { textParts += it }
+                    val marked = TranslationFootnotes.shift(
+                        text = item.displayText.trim(),
+                        count = item.orderedFootnotes.size,
+                        offset = orderedFootnotes.size,
+                    )
+                    val note = noteFor(uniqueKeys[idx])
+                    textParts += listOfNotNull(trimmed, note)
+                    markedParts += listOfNotNull(marked, note)
                 }
+                orderedFootnotes += item.orderedFootnotes
                 item.footnotes.forEach { (k, v) ->
                     val targetKey = if (k in mergedFootnotes) "${uniqueKeys[idx].asKeyString()}:$k" else k
                     mergedFootnotes[targetKey] = v
@@ -841,25 +903,10 @@ object VerseTranslationAggregator {
                 verseKey = firstKey,
                 text = textParts.joinToString("\n"),
                 footnotes = mergedFootnotes,
+                markedText = markedParts.joinToString("\n"),
+                orderedFootnotes = orderedFootnotes,
             )
         }
-    }
-}
-
-enum class CopyFormatPreset {
-    ARABIC_ONLY,
-    TRANSLATION_ONLY,
-    BOTH_WITH_CITATION,
-}
-
-internal fun copyPresetLabel(preset: CopyFormatPreset, strings: BayaanStrings): String {
-    val arabic = strings.get("sheets:copy.arabic", "Arabic")
-    val translation = strings.get("sheets:verseActions.translation", "Translation")
-    return when (preset) {
-        CopyFormatPreset.ARABIC_ONLY -> arabic
-        CopyFormatPreset.TRANSLATION_ONLY -> translation
-        CopyFormatPreset.BOTH_WITH_CITATION ->
-            "$arabic + $translation + ${strings.get("sheets:copy.verseReference", "Verse Reference")}"
     }
 }
 
@@ -893,100 +940,20 @@ internal fun studyArabicScript(script: MushafScript, rewayah: RewayahId): Mushaf
 
 object VerseClipboardFormatter {
 
+    /**
+     * The copied text (`rewayahVerseSelection.ts` `formatVerseCopyText`): the verses with their own
+     * markers, the translation, then "Quran 2:1-3", or "Quran 2:1-3 · Warsh" in another rewayah.
+     */
     fun format(
-        verseKey: VerseKey,
         arabicText: String,
         translationText: String?,
-        transliterationText: String? = null,
-        includeArabic: Boolean = true,
-        includeTransliteration: Boolean = false,
-        includeTranslation: Boolean = true,
-        includeCitation: Boolean = true,
-        rewayah: RewayahId = RewayahId.HAFS,
-        ayahEnd: Int = verseKey.ayah,
-        rewayahLabel: String? = null,
-    ): String {
-        val parts = mutableListOf<String>()
-        if (includeArabic && arabicText.isNotBlank()) {
-            parts += arabicText.trim()
-        }
-        if (includeTransliteration && !transliterationText.isNullOrBlank()) {
-            parts += stripHtmlTags(transliterationText).trim()
-        }
-        if (includeTranslation && !translationText.isNullOrBlank()) {
-            parts += stripHtmlTags(translationText).trim()
-        }
-        if (includeCitation) {
-            val surahName = RustQuranMetadata.surahById(verseKey.surah)?.name ?: "Surah ${verseKey.surah}"
-            val effectiveEnd = maxOf(verseKey.ayah, ayahEnd)
-            val baseCitation = runCatching {
-                ffiShareFormatCitation(
-                    surahName = surahName,
-                    surahNumber = verseKey.surah.toUInt(),
-                    ayahStart = verseKey.ayah.toUInt(),
-                    ayahEnd = effectiveEnd.toUInt(),
-                )
-            }.getOrElse {
-                val range = if (effectiveEnd == verseKey.ayah) {
-                    "${verseKey.surah}:${verseKey.ayah}"
-                } else {
-                    "${verseKey.surah}:${verseKey.ayah}-$effectiveEnd"
-                }
-                "$surahName ($range)"
-            }
-            val citation = if (rewayah == RewayahId.HAFS) {
-                "— Quran $baseCitation"
-            } else {
-                "— Quran $baseCitation · ${rewayahLabel ?: rewayah.displayName}"
-            }
-            parts += citation
-        }
-        return parts.joinToString("\n\n")
-    }
-
-    fun formatPreset(
-        preset: CopyFormatPreset,
-        verseKey: VerseKey,
-        arabicText: String,
-        translationText: String?,
-        rewayah: RewayahId = RewayahId.HAFS,
-        ayahEnd: Int = verseKey.ayah,
-        rewayahLabel: String? = null,
-    ): String = when (preset) {
-        CopyFormatPreset.ARABIC_ONLY -> format(
-            verseKey = verseKey,
-            arabicText = arabicText,
-            translationText = null,
-            includeArabic = true,
-            includeTranslation = false,
-            includeCitation = true,
-            rewayah = rewayah,
-            ayahEnd = ayahEnd,
-            rewayahLabel = rewayahLabel,
-        )
-        CopyFormatPreset.TRANSLATION_ONLY -> format(
-            verseKey = verseKey,
-            arabicText = "",
-            translationText = translationText,
-            includeArabic = false,
-            includeTranslation = true,
-            includeCitation = true,
-            rewayah = rewayah,
-            ayahEnd = ayahEnd,
-            rewayahLabel = rewayahLabel,
-        )
-        CopyFormatPreset.BOTH_WITH_CITATION -> format(
-            verseKey = verseKey,
-            arabicText = arabicText,
-            translationText = translationText,
-            includeArabic = true,
-            includeTranslation = true,
-            includeCitation = true,
-            rewayah = rewayah,
-            ayahEnd = ayahEnd,
-            rewayahLabel = rewayahLabel,
-        )
-    }
+        reference: String,
+        rewayahLabel: String?,
+    ): String = listOfNotNull(
+        arabicText.trim(),
+        translationText?.let(::stripHtmlTags),
+        "Quran $reference" + if (rewayahLabel == null) "" else " · $rewayahLabel",
+    ).filter { it.isNotBlank() }.joinToString("\n\n")
 
     fun stripHtmlTags(input: String): String =
         input
@@ -1087,59 +1054,10 @@ private fun RichVerseTafseer.textSections(): List<TafseerSectionNode> =
         }
     }
 
-/**
- * Fills the word placeholders of i'rab and morphology texts with the app's own Hafs word text
- * (`services/irab/irabFormat.ts` `splitRefs`, `quotableWord`): `{{5}}` is word 5 of the text's
- * verse, `{{2:3:1}}` a word of another verse.
- */
-object IrabRefResolver {
-    private val REF = Regex("\\{\\{(?:(\\d+):(\\d+):)?(\\d+)\\}\\}")
-
-    /** Pause marks, rub el hizb and sajdah sign belong to the place in the verse, not to the word. */
-    private val PLACE_MARKS = Regex("[\u06D6-\u06DB\u06DE\u06E9]")
-
-    /** Word-by-word positions that join two mushaf words (`WBW_JOINED_WORDS`). */
-    private val JOINED_WORDS = mapOf(VerseKey(2, 181) to 3, VerseKey(8, 6) to 4, VerseKey(13, 37) to 8)
-
-    fun referencedVerses(text: String, verseKey: VerseKey): List<VerseKey> =
-        REF.findAll(text).map { it.verse(verseKey) }.toList()
-
-    fun resolve(
-        text: String,
-        verseKey: VerseKey,
-        wordText: (VerseKey, Int) -> String?,
-        verseRef: (VerseKey) -> String = { it.asKeyString() },
-    ): String = if ("{{" !in text) {
-        text
-    } else {
-        REF.replace(text) { match ->
-            val verse = match.verse(verseKey)
-            val position = match.groupValues[3].toInt()
-            val word = wordText(verse, position)
-                ?.replace(PLACE_MARKS, "")
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { "«$it»" }
-                ?: position.toString()
-            // Isolated, so that a reference keeps its order inside the right-to-left line.
-            if (verse == verseKey) word else "\u2068$word (${verseRef(verse)})\u2069"
-        }
-    }
-
-    /** Text of the word at [position], read from the verse's mushaf [slots] by slot position. */
-    fun wordAt(verseKey: VerseKey, position: Int, slots: Map<Int, String>): String? {
-        val joined = JOINED_WORDS[verseKey]
-        val positions = when {
-            joined == null || position < joined -> listOf(position)
-            position == joined -> listOf(joined, joined + 1)
-            else -> listOf(position + 1)
-        }
-        val words = positions.mapNotNull { slots[it] }
-        return if (words.size == positions.size) words.joinToString(" ") else null
-    }
-
-    private fun MatchResult.verse(own: VerseKey): VerseKey =
-        if (groupValues[1].isEmpty()) own else VerseKey(groupValues[1].toInt(), groupValues[2].toInt())
+/** Mushaf text of the word at word-by-word [position], from the verse's [slots] by slot position. */
+internal fun mushafWordAt(verseKey: VerseKey, position: Int, slots: Map<Int, String>): String? {
+    val words = slotPositionsOf(verseKey, position).map { slots[it] ?: return null }
+    return words.joinToString(" ")
 }
 
 /** Spans of consecutive texts joined with one space, from the spans of each text. */
@@ -1197,14 +1115,15 @@ interface VerseStudyGateway {
 
     /**
      * The verses of a non-Hafs [rewayah], in its own numbering, that [unitKeys] name or, without
-     * them, that hold words of [hafsKeys]. Empty when they cannot be named or read.
+     * them, that hold words of [hafsKeys]. Empty when none does (the unnumbered Fatiha basmala),
+     * null when they cannot be read.
      */
     suspend fun getRewayahVerses(
         rewayah: RewayahId,
         unitKeys: List<String>,
         hafsKeys: List<VerseKey>,
         cancel: FfiCancellationToken? = null,
-    ): List<RewayahVerse>
+    ): List<RewayahVerse>?
 
     /** The verse of [rewayah] before ([delta] < 0) or after [verse], or null at the ends. */
     suspend fun getAdjacentRewayahVerse(
@@ -1223,13 +1142,10 @@ interface VerseStudyGateway {
         cancel: FfiCancellationToken? = null,
     ): String
 
-    suspend fun getVerseTransliteration(
-        verseKey: VerseKey,
-        cancel: FfiCancellationToken? = null,
-    ): String
-
+    /** The translations with text on this device, and the active ones, whether or not they have. */
     suspend fun getAvailableTranslations(cancel: FfiCancellationToken? = null): List<TranslationEdition>
 
+    /** The tafaseer with text on this device. */
     suspend fun getAvailableTafaseer(cancel: FfiCancellationToken? = null): List<TafseerEdition>
 
     suspend fun getParallelTranslations(
@@ -1250,6 +1166,14 @@ interface VerseStudyGateway {
         cancel: FfiCancellationToken? = null,
     ): List<WbwWord>
 
+    /** Positions of the word-by-word words of a Hafs verse. */
+    suspend fun getWordPositions(
+        verseKey: VerseKey,
+        language: LanguageCode,
+        cancel: FfiCancellationToken? = null,
+    ): List<Int>
+
+    /** The i'rab texts name words by `{{position}}` placeholders ([splitIrabRefs]). */
     suspend fun getWordStudyWordsTab(
         verseKey: VerseKey,
         language: LanguageCode,
@@ -1263,7 +1187,6 @@ interface VerseStudyGateway {
 
     suspend fun getIrabForVerse(
         verseKey: VerseKey,
-        language: LanguageCode,
         cancel: FfiCancellationToken? = null,
     ): List<IrabWord>
 
@@ -1436,7 +1359,7 @@ class RustVerseStudyGateway(
         unitKeys: List<String>,
         hafsKeys: List<VerseKey>,
         cancel: FfiCancellationToken?,
-    ): List<RewayahVerse> = withContext(ioDispatcher) {
+    ): List<RewayahVerse>? = withContext(ioDispatcher) {
         checkNotCancelled(cancel)
         if (rewayah == RewayahId.HAFS) return@withContext emptyList()
         val surahs = if (unitKeys.isNotEmpty()) {
@@ -1445,7 +1368,9 @@ class RustVerseStudyGateway(
             hafsKeys.map { it.surah }
         }
         val unitsBySurah = surahs.distinct().associateWith { surah ->
-            safeSuspend { repository.rewayahVerseUnitsForSurah(rewayah, surah) }.orEmpty()
+            safeSuspend { repository.rewayahVerseUnitsForSurah(rewayah, surah) }
+                ?.takeIf { it.isNotEmpty() }
+                ?: return@withContext null
         }
         val units = RewayahVerseText.selectUnits(unitsBySurah, unitKeys, hafsKeys.map { it.asKeyString() })
         checkNotCancelled(cancel)
@@ -1455,7 +1380,7 @@ class RustVerseStudyGateway(
         val verses = units.map { unit ->
             RewayahVerseText.toVerse(unit, unitsBySurah.getValue(unit.surah.toInt())) { slots.getValue(it) }
         }
-        if (verses.any { it.text.isBlank() }) emptyList() else verses
+        verses.takeIf { list -> list.none { it.text.isBlank() } }
     }
 
     override suspend fun getAdjacentRewayahVerse(
@@ -1474,7 +1399,7 @@ class RustVerseStudyGateway(
             }
             else -> null
         } ?: return@withContext null
-        getRewayahVerses(rewayah, listOf(target), emptyList(), cancel).singleOrNull()
+        getRewayahVerses(rewayah, listOf(target), emptyList(), cancel)?.singleOrNull()
     }
 
     override suspend fun getPhraseText(
@@ -1493,55 +1418,31 @@ class RustVerseStudyGateway(
         )
     }
 
-    /** The words with every `{{word}}` placeholder of their texts replaced by the word it names. */
-    private suspend fun resolveIrabRefs(words: List<IrabWord>, language: LanguageCode): List<IrabWord> {
-        val verses = words.flatMap { word ->
-            (word.entries.map { it.text } + word.morph.map { it.value })
-                .flatMap { IrabRefResolver.referencedVerses(it, word.verseKey) }
-        }.distinct()
-        if (verses.isEmpty()) return words
-        val slots = verses.associateWith { verse ->
-            verseSlots(verse, RewayahId.HAFS).associate { it.position to it.text }
-        }
-        val wordText = { verse: VerseKey, position: Int ->
-            IrabRefResolver.wordAt(verse, position, slots[verse].orEmpty())
-        }
-        val verseRef = { verse: VerseKey ->
-            if (language.numberingSystem == NumberingSystem.ARAB) {
-                verse.asKeyString().map { if (it in '0'..'9') '\u0660' + (it - '0') else it }.joinToString("")
-            } else {
-                verse.asKeyString()
-            }
-        }
-        return words.map { word ->
-            val fill = { text: String -> IrabRefResolver.resolve(text, word.verseKey, wordText, verseRef) }
-            word.copy(
-                entries = word.entries.map { it.copy(text = fill(it.text)) },
-                morph = word.morph.map { it.copy(value = fill(it.value)) },
-            )
-        }
-    }
-
-    override suspend fun getVerseTransliteration(
-        verseKey: VerseKey,
-        cancel: FfiCancellationToken?,
-    ): String = withContext(ioDispatcher) {
-        checkNotCancelled(cancel)
-        safeSuspend { repository.getVerseTransliteration(verseKey) }.orEmpty()
-    }
-
     override suspend fun getAvailableTranslations(
         cancel: FfiCancellationToken?,
     ): List<TranslationEdition> = withContext(ioDispatcher) {
         checkNotCancelled(cancel)
-        repository.getAvailableTranslations()
+        val catalog = repository.getAvailableTranslations()
+        val ids = catalog.map { it.identifier }
+        // An edition is on the device when it has text: ids of others return no row.
+        val onDevice = PROBE_VERSES.flatMapTo(mutableSetOf()) { verse ->
+            repository.verseTranslations(verse, ids).map { it.editionId }
+        }
+        val prefs = repository.observePreferences().value
+        onDevice += prefs.activeTranslationIds.ifEmpty { listOf(prefs.translationEditionId) }
+        catalog.filter { it.identifier in onDevice }
     }
 
     override suspend fun getAvailableTafaseer(
         cancel: FfiCancellationToken?,
     ): List<TafseerEdition> = withContext(ioDispatcher) {
         checkNotCancelled(cancel)
-        repository.getAvailableTafaseer()
+        val catalog = repository.getAvailableTafaseer()
+        val ids = catalog.map { it.identifier }
+        val onDevice = PROBE_VERSES.flatMapTo(mutableSetOf()) { verse ->
+            repository.verseTafseers(verse, ids).map { it.editionId }
+        }
+        catalog.filter { it.identifier in onDevice }
     }
 
     override suspend fun getParallelTranslations(
@@ -1570,7 +1471,7 @@ class RustVerseStudyGateway(
                 text = tr.text,
                 direction = tr.direction,
                 footnotes = tr.footnotes,
-            )
+            ).let { TranslationFootnotes.number(it, tr.rawText) }
         }.filter { it.text.isNotBlank() }
     }
 
@@ -1620,9 +1521,18 @@ class RustVerseStudyGateway(
             verseSlots(verse, RewayahId.HAFS).associate { it.position to it.text }
         }
         return words.map { word ->
-            val text = IrabRefResolver.wordAt(word.verseKey, word.position, slots.getValue(word.verseKey))
+            val text = mushafWordAt(word.verseKey, word.position, slots.getValue(word.verseKey))
             if (text == null) word else word.copy(textUthmani = text)
         }
+    }
+
+    override suspend fun getWordPositions(
+        verseKey: VerseKey,
+        language: LanguageCode,
+        cancel: FfiCancellationToken?,
+    ): List<Int> = withContext(ioDispatcher) {
+        checkNotCancelled(cancel)
+        repository.wbwForVerse(verseKey, language).map { it.position }
     }
 
     override suspend fun getWordStudyWordsTab(
@@ -1635,10 +1545,7 @@ class RustVerseStudyGateway(
             repository.getWordStudyWordsTab(verseKey, language)?.toStudyModel()
         }
         if (tab != null) {
-            return@withContext tab.copy(
-                wbwWords = withMushafSpelling(tab.wbwWords),
-                irabWords = resolveIrabRefs(tab.irabWords, language),
-            )
+            return@withContext tab.copy(wbwWords = withMushafSpelling(tab.wbwWords))
         }
         checkNotCancelled(cancel)
         val wbw = repository.wbwForVerse(verseKey, language).map { it.copy(audioUrl = null) }
@@ -1653,7 +1560,7 @@ class RustVerseStudyGateway(
         WordStudyWordsTabData(
             verseKey = verseKey,
             wbwWords = withMushafSpelling(wbw),
-            irabWords = resolveIrabRefs(bundle.irabWords, language),
+            irabWords = bundle.irabWords,
             gharibEntries = bundle.gharibEntries,
             rasmNotes = bundle.rasmNotes,
             rewayahReadings = readings,
@@ -1685,7 +1592,10 @@ class RustVerseStudyGateway(
         }
         if (!bookGroups.isNullOrEmpty()) return bookGroups
         checkNotCancelled(cancel)
-        return repository.irabPassagesForVerse(verseKey).groupBy { it.bookId }.map { (bookId, list) ->
+        val passages = repository.irabPassagesForVerse(verseKey)
+        // The books database did not answer: not the same as a verse the books do not discuss.
+        check(passages.isNotEmpty()) { "I'rab books cannot be read" }
+        return passages.groupBy { it.bookId }.map { (bookId, list) ->
             val first = list.first()
             IrabBookPassagesGroup(
                 bookId = bookId,
@@ -1698,11 +1608,10 @@ class RustVerseStudyGateway(
 
     override suspend fun getIrabForVerse(
         verseKey: VerseKey,
-        language: LanguageCode,
         cancel: FfiCancellationToken?,
     ): List<IrabWord> = withContext(ioDispatcher) {
         checkNotCancelled(cancel)
-        resolveIrabRefs(repository.irabForVerse(verseKey), language)
+        repository.irabForVerse(verseKey)
     }
 
     override suspend fun getGharibForVerse(
@@ -1892,6 +1801,9 @@ class RustVerseStudyGateway(
 
     private companion object {
         const val LAST_SURAH = 114
+
+        /** Verses that show whether an edition is on the device; one may lack text for the first. */
+        val PROBE_VERSES = listOf(VerseKey(1, 1), VerseKey(2, 255), VerseKey(112, 1))
     }
 }
 
@@ -1921,7 +1833,7 @@ private fun FfiVerseTranslation.toRichModel(): RichVerseTranslation = RichVerseT
     text = text,
     direction = direction.toStudyAppModel(),
     footnotes = footnotes,
-)
+).let { TranslationFootnotes.number(it, rawText.ifBlank { text }) }
 
 private fun FfiTafseerSpanKind.toStudyKind(): TafseerInlineKind = when (this) {
     FfiTafseerSpanKind.TEXT -> TafseerInlineKind.TEXT
