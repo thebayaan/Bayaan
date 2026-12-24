@@ -52,7 +52,10 @@ sealed interface DeepLinkDestination {
         val startSeconds: Int? = null,
     ) : DeepLinkDestination
 
-    /** `quran/{surah}` or `quran/{surah}/{ayah}` (plus optional `?ayah=`, `?v=`, `?rewayah=`, `?word=`, `?theme=`). */
+    /**
+     * `quran/{surah}` or `quran/{surah}/{ayah}` (plus optional `?ayah=`, `?v=`, `?theme=`), and
+     * `mushaf?surah=S&ayah=A`, the only form whose `?rewayah=` is read into [rewayah].
+     */
     data class Quran(
         val surah: Int,
         val ayah: Int? = null,
@@ -71,11 +74,15 @@ sealed interface DeepLinkDestination {
         val themeHint: FfiDeepLinkThemeHint? = null,
     ) : DeepLinkDestination
 
-    /** `adhkar`, `adhkar/{superId}`, `adhkar/{superId}?dhikr={id}`, `adhkar/{superId}/{dhikrId}`, `adhkar/saved`. */
+    /**
+     * `adhkar`, `adhkar/{superId}`, `adhkar/{superId}?dhikr={id}`, `adhkar/{superId}/{dhikrId}`, `adhkar/saved`.
+     * [focusOnly] marks the `?dhikr=` form: it opens the list at [dhikrId], not the dhikr's reader.
+     */
     data class Adhkar(
         val category: String? = null,
         val dhikrId: String? = null,
         val openSaved: Boolean = false,
+        val focusOnly: Boolean = false,
     ) : DeepLinkDestination
 
     /** `bayaan://adhkar-playing` (lock-screen / active Adhkar session reader). */
@@ -254,6 +261,7 @@ object BayaanDeepLinkRouter {
                 category = route.superId,
                 dhikrId = route.focusDhikrId,
                 openSaved = isSaved,
+                focusOnly = route.focusDhikrId != null,
             )
         }
         is FfiDeepLinkRoute.AdhkarReader -> {
@@ -302,17 +310,17 @@ object BayaanDeepLinkRouter {
                 )
             }
         }
+        // `quran/...` links are shared between people, so they open in the reader's own rewayah, as in
+        // app/quran/[surah].tsx and [surah]/[ayah].tsx. Their `word` is no word to study either: it
+        // tells which part of a split verse was shared (anchorShareUrl in utils/shareUtils.ts).
         is FfiDeepLinkRoute.QuranSurah -> DeepLinkDestination.Quran(
             surah = route.surah.toInt(),
             ayah = route.ayah?.toInt(),
-            rewayah = route.rewayah?.toAppModel(),
             themeHint = route.theme,
         )
         is FfiDeepLinkRoute.QuranVerse -> DeepLinkDestination.Quran(
             surah = route.surah.toInt(),
             ayah = route.ayah.toInt(),
-            rewayah = route.rewayah?.toAppModel(),
-            wordPosition = route.word?.toInt(),
             themeHint = route.theme,
         )
         is FfiDeepLinkRoute.ReciterRecitation -> DeepLinkDestination.Reciter(
@@ -378,7 +386,7 @@ object BayaanDeepLinkRouter {
                 if (cat != null) {
                     append('/').append(cat)
                     destination.dhikrId?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        append('/').append(it)
+                        append(if (destination.focusOnly) "?dhikr=" else "/").append(it)
                     }
                 }
             }
@@ -425,6 +433,7 @@ object BayaanDeepLinkRouter {
             when {
                 cat == null -> FfiDeepLinkRoute.AdhkarRoot
                 dhikr == null -> FfiDeepLinkRoute.AdhkarCategory(superId = cat, focusDhikrId = null)
+                destination.focusOnly -> FfiDeepLinkRoute.AdhkarCategory(superId = cat, focusDhikrId = dhikr)
                 else -> FfiDeepLinkRoute.AdhkarReader(superId = cat, dhikrId = dhikr)
             }
         }

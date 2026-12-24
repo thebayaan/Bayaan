@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiLanguageConfig
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.theme.UiFontStrategy
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -133,6 +134,47 @@ class BayaanLocalizationTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun translatedTextUsesTheDigitsOfTheLanguage() {
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val controller = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { engine.engine },
+                initialLanguage = LanguageCode.EN,
+            )
+            val fontKey = "settings:mushafSettings.fonts.dkV1.label"
+            val rawCount = mapOf("count" to "12")
+            val rawPage = mapOf("number" to "12")
+
+            val en = controller.strings.value
+            assertEquals(engine.engine.translate(fontKey), en.get(fontKey))
+            assertEquals("Page 12", en.format("common:labels.pageNumber", rawPage))
+            assertEquals("2:255", en.verseRef(VerseKey(2, 255)))
+
+            controller.setLanguage(LanguageCode.AR, syncSystemLocale = false)
+            val ar = controller.strings.value
+            assertEquals("المدني ١٤٠٥", ar.get(fontKey))
+            assertEquals("صفحة ١٢", ar.format("common:labels.pageNumber", rawPage))
+            assertEquals("١٢ سورة", ar.plural("common:counts.surahs", 12, rawCount))
+            assertEquals("٢:٢٥٥", ar.verseRef(VerseKey(2, 255)))
+            assertEquals("fallback 1", ar.get("common:missing.key1", "fallback 1"))
+            assertEquals("fallback 1", ar.format("common:missing.key1", rawPage, "fallback 1"))
+            assertEquals("fallback 1", ar.plural("common:missing.key1", 12, fallback = "fallback 1"))
+        }
+    }
+
+    @Test
+    fun systemLanguageSkipsDeviceLanguagesBayaanDoesNotKnow() {
+        fun resolve(vararg tags: String) =
+            BayaanLocalizationController.resolveSystemShippedLanguage(systemLocaleTags = tags.toList())
+
+        assertEquals(LanguageCode.AR, resolve("so-SO", "ar-EG"))
+        assertEquals(LanguageCode.AR, resolve("zh-Hans-CN", "pt-BR", "ar", "en-US"))
+        assertEquals(LanguageCode.EN, resolve("ps-AF", "en-GB", "ar-SA"))
+        assertEquals(LanguageCode.EN, resolve("so-SO"))
+    }
+    // @ai-end
+
     @Test
     fun controllerDelegatesCustomRustBridgeCleanly() {
         var rustLang = LanguageCode.EN
@@ -159,6 +201,7 @@ class BayaanLocalizationTest {
             ): String = "$key#$count"
 
             override fun formatNumber(value: Long): String = "RUST-$value"
+            override fun localizeDigits(text: String): String = text
             override fun languageConfigs(): List<FfiLanguageConfig> = emptyList()
             override fun supportedLanguages(): List<LanguageCode> = LanguageCode.SHIPPED
         }
