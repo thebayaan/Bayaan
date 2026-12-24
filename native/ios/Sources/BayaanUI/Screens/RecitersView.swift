@@ -150,6 +150,7 @@ public struct BrowseAllRecitersView: View {
     @State private var selectedRewayatChipKeys: Set<String> = []
     @State private var sortBy: ReciterBrowseSortModeKind = .alphabetical
     @State private var showFilterModal: Bool = false
+    @State private var hasPickedReciter: Bool = false
 
     @State private var canonicalTeachers: [QiraatTeacherInfoModel] = []
     @State private var availableStudentsForSelectedTeacher: [String] = []
@@ -318,11 +319,7 @@ public struct BrowseAllRecitersView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(
-            initialTitle == "Browse All" && language == .ar
-                ? "تصفّح الكل"
-                : initialTitle
-        )
+        .navigationTitle(screenTitle(isTablet: isTablet))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -367,6 +364,21 @@ public struct BrowseAllRecitersView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("browse_reciters_screen")
+    }
+
+    private func screenTitle(isTablet: Bool) -> String {
+        if let surahId, let surah = try? engine.surah(number: surahId) {
+            let name = M5Formatting.surahDisplayName(surah, language: language)
+            return BayaanLocalizedText.tWith(
+                engine,
+                isTablet ? "home:browse.chooseReciterForSurah" : "home:browse.browseRecitersForSurah",
+                params: [TranslationParam(key: "surah", value: name)],
+                language: language,
+                en: isTablet ? "Choose a reciter · \(name)" : "Browse Reciters - \(name)",
+                ar: isTablet ? "اختر قارئًا · \(name)" : "تصفّح القرّاء - \(name)"
+            )
+        }
+        return initialTitle == "Browse All" && language == .ar ? "تصفّح الكل" : initialTitle
     }
 
     // MARK: - Inline Search Input & Rounded-Square Filter Button (`BrowseReciters.tsx:671-723`)
@@ -632,14 +644,13 @@ public struct BrowseAllRecitersView: View {
         .aspectRatio(isTablet ? 0.76 : (1.0 / 1.2), contentMode: .fit)
 
         if let pickSurahId = surahId {
-            Button {
-                playSurahForPickedReciter(reciter, surahId: pickSurahId)
-            } label: {
+            PickReciterButton(onPick: { playSurahForPickedReciter(reciter, surahId: pickSurahId) }) {
                 cardContent
             }
             .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.97))
             .accessibilityIdentifier("browse_reciter_card_\(reciter.id)")
         } else {
+            let filteredRewayatId = matchingRewayatId(in: reciter.rewayat)
             NavigationLink {
                 ReciterDetailView(
                     reciter: reciter,
@@ -647,21 +658,60 @@ public struct BrowseAllRecitersView: View {
                     player: player,
                     collectionStore: collectionStore,
                     downloadExecutor: downloadExecutor,
-                    onOpenSurahInMushaf: onOpenSurahInMushaf
+                    onOpenSurahInMushaf: onOpenSurahInMushaf,
+                    initialRewayatId: filteredRewayatId
                 )
             } label: {
                 cardContent
             }
             .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.97))
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    if let filteredRewayatId {
+                        savePreferredRewayat(filteredRewayatId, for: reciter)
+                    }
+                }
+            )
             .accessibilityIdentifier("browse_reciter_card_\(reciter.id)")
         }
     }
 
-    private func playSurahForPickedReciter(_ reciter: CatalogReciter, surahId: UInt16) {
-        guard let surah = try? engine.surah(number: surahId) else { return }
-        let sortedRews = (try? engine.sortReciterRewayatForProfile(reciterId: reciter.id)) ?? reciter.rewayat
-        let rew = sortedRews.first(where: { $0.surahList.isEmpty || $0.surahList.contains(surahId) }) ?? sortedRews.first
-        guard let rew else { return }
+    private func matchingRewayatId(in streams: [CatalogRewayatStream]) -> String? {
+        ReciterRewayahPick.matchingRewayatId(
+            in: streams,
+            teacher: selectedTeacherKey,
+            student: selectedStudentName,
+            engine: engine
+        )
+    }
+
+    private func savePreferredRewayat(_ rewayatId: String, for reciter: CatalogReciter) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(
+            key: ReciterRewayahPick.preferenceKeyPrefix + reciter.id,
+            value: rewayatId,
+            updatedAtMs: nowMs
+        )
+    }
+
+    /// Whether the surah started, so that the screen can close.
+    private func playSurahForPickedReciter(_ reciter: CatalogReciter, surahId: UInt16) -> Bool {
+        // One pick plays once: a second tap can land while the screen is closing.
+        guard !hasPickedReciter, let surah = try? engine.surah(number: surahId) else { return false }
+        let filteredId = matchingRewayatId(
+            in: ReciterRewayahPick.streams(reciter.rewayat, withSurah: surahId)
+        )
+        let savedId = try? engine.getPreference(key: ReciterRewayahPick.preferenceKeyPrefix + reciter.id)
+        guard let rew = ReciterRewayahPick.stream(
+            forSurah: surahId,
+            in: reciter.rewayat,
+            filteredId: filteredId,
+            preferredId: savedId
+        ) else { return false }
+        hasPickedReciter = true
+        if let filteredId {
+            savePreferredRewayat(filteredId, for: reciter)
+        }
         player.playSurah(
             surah,
             reciterId: reciter.id,
@@ -670,6 +720,7 @@ public struct BrowseAllRecitersView: View {
             audioBaseUrl: rew.serverUrl,
             rewayahSubtitle: rew.displayName
         )
+        return true
     }
 
     private func clearAllFilters() {
@@ -753,6 +804,25 @@ public struct BrowseAllRecitersView: View {
             guard !Task.isCancelled, !token.isCancelled, let result else { return }
             self.displayedReciters = result
             self.hasLoadedReciters = true
+        }
+    }
+}
+
+/// Closes the browse screen once a pick has started playing. It reads `dismiss` itself, so that
+/// pushing a profile from the normal browse screen does not redraw the whole grid.
+private struct PickReciterButton<Label: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let onPick: () -> Bool
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Button {
+            if onPick() {
+                dismiss()
+            }
+        } label: {
+            label()
         }
     }
 }
