@@ -102,6 +102,17 @@ public enum MushafScriptOption: String, CaseIterable, Codable, Sendable, Identif
     }
 }
 
+/// A surah the reader was sent to, and the page it was shown on.
+public struct MushafAskedSurah: Equatable, Sendable {
+    public let surahId: UInt16
+    public let page: UInt16
+
+    public init(surahId: UInt16, page: UInt16) {
+        self.surahId = surahId
+        self.page = page
+    }
+}
+
 /// Canonical Mushaf metadata matching `Bayaan/components/mushaf/constants.ts`:
 /// 60 Hizb start pages, 30 Juz start pages, Rub' quarter labels,
 /// Eastern Arabic numeral formatting, Rewayah short labels, and Dual-Page spread pairing.
@@ -271,6 +282,20 @@ public enum MushafMetadata {
         script: MushafScript = .madani1405
     ) -> SurahMeta? {
         surahOnPageFallback(pageNumber, surahs: surahs, script: script)
+    }
+
+    /// The surah the reader's header names: the one asked for while its page is shown, else the page's
+    /// own (`askedSurah` in `components/mushaf/main.tsx`). Several surahs can start on one page.
+    public static func headerSurah(
+        page: UInt16,
+        asked: MushafAskedSurah?,
+        surahs: [SurahMeta],
+        script: MushafScript = .madani1405
+    ) -> SurahMeta? {
+        if let asked, asked.page == page, let meta = surahs.first(where: { $0.id == asked.surahId }) {
+            return meta
+        }
+        return primarySurahForPage(page, surahs: surahs, script: script)
     }
 
     /// Exact `origin/develop` `getSurahNamesForPage` (`components/mushaf/main.tsx:151-181`):

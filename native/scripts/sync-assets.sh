@@ -67,7 +67,6 @@ CORE_DBS=(
   "matching-ayah.db"
   "mutashabihat.db"
   "ayah-themes.db"
-  "timestamps.db"
 )
 
 for db in "${CORE_DBS[@]}"; do

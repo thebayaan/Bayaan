@@ -11,6 +11,7 @@ struct MushafContinuousPageView: View {
     let recitationWordStatuses: [String: HifzWordStatus]
     let recitationMarks: [RecitationMistakeSelection]
     let recitationFlaggedAyahs: Set<VerseKey>
+    let recitedVerse: VerseKey?
     let mask: MushafReaderView.CanvasRecitationMask
 
     /// The last complete Digital Khatt page of this cell.
@@ -131,6 +132,8 @@ struct MushafContinuousPageView: View {
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
+            verseBands: store.verseBands.reciting(recitedVerse),
+            playingBasmalaSurah: store.playingBasmalaSurah,
             tajweedEnabled: store.effectiveTajweedEnabled,
             showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,

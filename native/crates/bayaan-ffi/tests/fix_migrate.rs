@@ -268,3 +268,76 @@ fn an_import_killed_before_its_last_step_is_finished_on_the_next_launch() {
     let count = "SELECT count FROM tasbih_daily_counts WHERE dhikr_key = '1'";
     assert_eq!(sb.query("user.db", count), 7);
 }
+
+// @ai-start
+#[test]
+fn content_the_disk_has_no_room_for_is_left_not_downloaded() {
+    let sb = Sandbox::new(&[(
+        "mushaf-settings",
+        json!({"state": {"recitationHideText": true}, "version": 22}),
+    )]);
+    sb.sql("tafaseer.db", TAFASEER);
+    sb.sql(
+        "translations.db",
+        &TAFASEER
+            .replace("tafseer_metadata", "translation_metadata")
+            .replace("tafaseer", "translations"),
+    );
+    sb.sql(
+        "timestamps_v5.db",
+        "CREATE TABLE cached_surahs (rewayat_id TEXT, surah_number INTEGER, source TEXT, \
+            fetched_at INTEGER, data_version INTEGER);
+         CREATE TABLE ayah_timestamps (rewayat_id TEXT, surah_number INTEGER, \
+            ayah_number INTEGER, timestamp_from INTEGER, timestamp_to INTEGER, duration_ms INTEGER);
+         INSERT INTO cached_surahs VALUES ('rw-a', 1, 'qdc', 1750000000000, 1);
+         INSERT INTO ayah_timestamps VALUES ('rw-a', 1, 1, 0, 100, 100);",
+    );
+    let engine = sb.engine();
+    // Creates the live databases, then makes writing to them fail as it does on a full disk.
+    engine.list_tafseer_catalog(None).expect("tafaseer.db");
+    engine
+        .list_translation_catalog(None)
+        .expect("translations.db");
+    for (db, table) in [
+        ("tafaseer.db", "tafaseer"),
+        ("translations.db", "translations"),
+        ("timestamps_v5.db", "ayah_timestamps"),
+    ] {
+        Connection::open(sb.0.join(db))
+            .expect("open")
+            .execute_batch(&format!(
+                "CREATE TRIGGER no_room BEFORE INSERT ON {table}
+                 BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;"
+            ))
+            .expect("trigger");
+    }
+
+    engine
+        .migrate_ios_rn_v2(sb.paths(None), None)
+        .expect("migrate");
+
+    let verification = engine
+        .verify_ios_rn_v2_migration(sb.paths(None))
+        .expect("verify");
+    assert!(verification.passed, "{:?}", verification.mismatches);
+    assert!(engine.is_rn_v2_migration_completed().expect("completed"));
+    let settings = engine.get_app_settings().expect("settings");
+    assert!(settings.recitation_hide_text);
+    for pack in ["tafseer:t", "translation:t"] {
+        let record = engine.get_download_pack(pack.to_owned()).expect("pack");
+        assert!(record.is_none(), "{pack} is not downloaded");
+    }
+    for staged in [
+        "migrated_tafaseer",
+        "migrated_translations",
+        "migrated_ayah_timestamps",
+    ] {
+        let sql = format!("SELECT COUNT(*) FROM {staged}");
+        assert_eq!(sb.query("user.db", &sql), 0, "{staged}");
+    }
+    let skipped = "SELECT COUNT(*) FROM user_meta WHERE key = 'migration_v2_skipped_sources' \
+        AND value LIKE '%tafaseer.db%' AND value LIKE '%translations.db%' \
+        AND value LIKE '%timestamps_v5.db%'";
+    assert_eq!(sb.query("user.db", skipped), 1);
+}
+// @ai-end

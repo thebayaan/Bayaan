@@ -162,7 +162,13 @@ public final class VerseStudyStore {
 
     // MARK: - Word Study ('words' & lazy 'books'), WBW, Readings & Sources
 
+    /// The words of `verseKey` that Word Study steps through: all of them, or in another rewayah those of
+    /// the selected verses.
     public var wbwWords: [WbwWord] = []
+    /// All words of `verseKey`, which Word by Word shows.
+    private(set) var verseWbwWords: [WbwWord] = []
+    /// The words of every selected Hafs verse, in reading order. Empty when there is only one.
+    private var selectionStudyWords: [StudyWordPosition] = []
     public var wordStudy: WordStudyBundleModel?
     public var wordStudyWordsTab: WordStudyWordsTabModel?
     public var wordStudyBooksTab: WordStudyBooksTabModel?
@@ -278,7 +284,7 @@ public final class VerseStudyStore {
         pagerPage == nil ? translations : pagerTranslations
     }
 
-    /// Translations of the whole selection, which Copy and Share use.
+    /// The first translation of the whole selection, as one paragraph.
     public var primaryTranslationText: String? {
         translations.first?.text
     }
@@ -427,11 +433,11 @@ public final class VerseStudyStore {
         let wordsTab = dataSource?.getWordStudyWordsTab(verseKey: key, language: resolvedLang)
         wordStudyWordsTab = wordsTab
         if let wordsTab, !wordsTab.wbwWords.isEmpty {
-            wbwWords = wordsTab.wbwWords
+            verseWbwWords = wordsTab.wbwWords
         } else {
-            wbwWords = dataSource?.getWbwWords(verseKey: key, language: resolvedLang)
-                ?? engine.wbwForVerse(verseKey: key, language: resolvedLang)
+            verseWbwWords = allWbwWords(of: key, language: resolvedLang)
         }
+        wbwWords = studyWords(verseWbwWords, of: key, units: units)
         rewayahReadings = wordsTab?.rewayahReadings ?? (dataSource?.getVerseReadings(verseKey: key) ?? [])
         if resolvedRewayah == .hafs {
             if keysToRead.count <= 1 {
@@ -469,6 +475,9 @@ public final class VerseStudyStore {
         if selectedWordPosition == nil || !orderedWordPositions.contains(selectedWordPosition!) {
             selectedWordPosition = orderedWordPositions.first
         }
+        selectionStudyWords = keysToRead.count > 1
+            ? keysToRead.flatMap { wordPositions(of: $0, units: units, language: resolvedLang) }
+            : []
 
         // 4. Separate `'similar'` (matching-ayah) & `'phrases'` (mutashabihat) availability gates
         //    QUL similarity is single whole Hafs verse only (`origin/develop` contract).
@@ -554,10 +563,33 @@ public final class VerseStudyStore {
     private func wordByWordPart(of key: VerseKey, language: LanguageCode) -> WordByWordPart {
         WordByWordPart(
             verseKey: key,
-            words: dataSource?.getWbwWords(verseKey: key, language: language)
-                ?? engine.wbwForVerse(verseKey: key, language: language),
+            words: allWbwWords(of: key, language: language),
             wordStudy: dataSource?.getWordStudy(verseKey: key)
         )
+    }
+
+    private func allWbwWords(of key: VerseKey, language: LanguageCode) -> [WbwWord] {
+        dataSource?.getWbwWords(verseKey: key, language: language)
+            ?? engine.wbwForVerse(verseKey: key, language: language)
+    }
+
+    /// The words of a Hafs verse that belong to the selected verses (`units`, empty for Hafs).
+    private func studyWords(_ words: [WbwWord], of key: VerseKey, units: [VerseUnitModel]) -> [WbwWord] {
+        guard !units.isEmpty else { return words }
+        let surahUnits = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: key.surah)) ?? []
+        let slots = WordStudySequence.heldSlots(of: key, selected: units, surahUnits: surahUnits)
+        return WordStudySequence.words(words, of: key, in: slots)
+    }
+
+    private func wordPositions(
+        of key: VerseKey,
+        units: [VerseUnitModel],
+        language: LanguageCode
+    ) -> [StudyWordPosition] {
+        let positions = key == verseKey
+            ? orderedWordPositions
+            : studyWords(allWbwWords(of: key, language: language), of: key, units: units).map(\.position)
+        return positions.map { StudyWordPosition(verseKey: key, position: $0) }
     }
 
     /// Text of the words of one Hafs verse in the shown rewayah.
@@ -596,7 +628,8 @@ public final class VerseStudyStore {
             .filter { $0.matchedVerseKey != verseKey }
         similarVerseMatches = matches
         hasSimilarVerses = !matches.isEmpty
-        populateArabicPreviews(for: matches.prefix(25).map(\.matchedVerseKey), script: script)
+        // At most 31 (the refrain verses of surah 55), and the cards cannot load their own.
+        populateArabicPreviews(for: matches.map(\.matchedVerseKey), script: script)
     }
 
     /// Loads `'phrases'` (`mutashabihat.db`) shared phrase groups distinct from `'similar'`.
@@ -842,9 +875,9 @@ public final class VerseStudyStore {
 
     /// Returns per-word Rust Tajweed spans keyed by exact 1-based word position for `HafsWordGridView`.
     public func rustWordTajweedSpansByPosition(darkMode: Bool) -> [UInt16: [LineTajweedSpanModel]] {
-        guard rewayah == .hafs, dataSource != nil, !wbwWords.isEmpty else { return [:] }
+        guard rewayah == .hafs, dataSource != nil, !verseWbwWords.isEmpty else { return [:] }
         var map: [UInt16: [LineTajweedSpanModel]] = [:]
-        for word in wbwWords {
+        for word in verseWbwWords {
             map[word.position] = rustWordTajweedSpans(
                 forText: word.textUthmani,
                 verseKey: word.verseKey,
@@ -876,9 +909,7 @@ public final class VerseStudyStore {
         case .note:
             startNewNoteDraft()
         case .wordStudy:
-            if wordStudyTab == .books {
-                loadBooksTabIfNeeded()
-            }
+            startWordStudy(at: wordPosition)
         case .similarVerses:
             if similarVerseMatches.isEmpty {
                 loadSimilarVerses()
@@ -890,6 +921,23 @@ public final class VerseStudyStore {
         default:
             break
         }
+    }
+
+    /// Word Study opens anew each time (`WordStudyContent` is mounted with its screen): on the Words tab,
+    /// one word at a time, on the given word or else the selection's first.
+    private func startWordStudy(at position: UInt16?) {
+        wordStudyTab = .words
+        wordStudyShowAll = false
+        if let position, hasStudyWord(position) { return }
+        if let first = hafsKeys.first, first != verseKey {
+            selectStudyVerse(first)
+        }
+        selectedWordPosition = orderedWordPositions.first
+    }
+
+    /// Whether `position` is a word of `verseKey` that Word Study shows; any is while none are loaded.
+    private func hasStudyWord(_ position: UInt16) -> Bool {
+        orderedWordPositions.isEmpty || orderedWordPositions.contains(position)
     }
 
     public func selectWordStudyTab(_ tab: WordStudyInternalTab) {
@@ -925,8 +973,8 @@ public final class VerseStudyStore {
         if activeScreen != .menu {
             activeScreen = .menu
             updatePager()
-            // Word Study of the second Hafs verse of one verse must not leave the menu on that half.
-            if !wordByWordParts.isEmpty {
+            // Word Study steps through the Hafs verses of the selection; the menu stays on its first.
+            if hafsKeys.count > 1 {
                 selectStudyVerse(selectionStartVerse)
             }
             return true
@@ -950,23 +998,43 @@ public final class VerseStudyStore {
     }
 
     public func selectWord(position: UInt16) {
-        selectedWordPosition = position
+        // A quoted word outside the selected verse has no card.
+        if hasStudyWord(position) {
+            selectedWordPosition = position
+        }
         wordStudyShowAll = false
     }
 
+    /// The words Next and Previous go through: those of every selected verse.
+    private var steppedWords: [StudyWordPosition] {
+        guard selectionStudyWords.isEmpty else { return selectionStudyWords }
+        return orderedWordPositions.map { StudyWordPosition(verseKey: verseKey, position: $0) }
+    }
+
+    private func stepIndex(in words: [StudyWordPosition]) -> Int {
+        let position = selectedWordPosition ?? orderedWordPositions.first
+        return words.firstIndex { $0.verseKey == verseKey && $0.position == position } ?? 0
+    }
+
+    /// The shown word's place in the selection, for the stepper's buttons and counter.
+    var wordStepPosition: WordStepPosition {
+        let words = steppedWords
+        return WordStepPosition(number: stepIndex(in: words) + 1, total: max(words.count, 1))
+    }
+
     /// Steps current word in reading order (`+1` = next word / physical Left arrow in RTL;
-    /// `-1` = previous word / physical Right arrow in RTL). Returns newly selected `WbwWord` if moved.
+    /// `-1` = previous word / physical Right arrow in RTL), on into the neighbouring verse of the
+    /// selection. Returns newly selected `WbwWord` if moved.
     @discardableResult
     public func stepWord(delta: Int) -> WbwWord? {
-        let positions = orderedWordPositions
-        guard !positions.isEmpty else { return nil }
-        let currentPos = selectedWordPosition ?? positions[0]
-        let currentIdx = positions.firstIndex(of: currentPos) ?? 0
-        let nextIdx = currentIdx + delta
-        guard positions.indices.contains(nextIdx) else { return nil }
-        let nextPos = positions[nextIdx]
-        selectedWordPosition = nextPos
-        return wbwWords.first { $0.position == nextPos }
+        let words = steppedWords
+        guard !words.isEmpty else { return nil }
+        let target = stepIndex(in: words) + delta
+        guard words.indices.contains(target) else { return nil }
+        let next = words[target]
+        selectStudyVerse(next.verseKey)
+        selectedWordPosition = next.position
+        return wbwWords.first { $0.position == next.position }
     }
 
     /// Switches active verse chip inside a multi-verse Word Study selection.
@@ -1544,7 +1612,7 @@ public final class VerseStudyStore {
             preset,
             verseKey: verseKey,
             arabicText: VerseCopyText.joined(copiedVerseTexts),
-            translationText: copiedTranslation(language: resolvedLanguage),
+            translationText: selectionTranslationText(language: resolvedLanguage),
             rewayah: resolvedRewayah,
             rangeLabel: rangeLabel,
             language: resolvedLanguage,
@@ -1560,9 +1628,10 @@ public final class VerseStudyStore {
         }
     }
 
-    /// The first selected translation of every Hafs verse the selection reads, one per line, with a note
-    /// under a Hafs verse whose other words belong to a verse that is not selected.
-    private func copiedTranslation(language: LanguageCode) -> String? {
+    /// The translation that Copy and Share send: the first selected edition of every Hafs verse the
+    /// selection reads, one per line without footnote numbers, with a note under a Hafs verse whose other
+    /// words belong to a verse that is not selected.
+    private func selectionTranslationText(language: LanguageCode) -> String? {
         guard let dataSource, let editionId = selectedTranslationIds.first else { return nil }
         let units = selectedRewayahVerses.map(\.unit)
         let selected = Set(units.map(\.key))
@@ -1586,14 +1655,13 @@ public final class VerseStudyStore {
     public func makeShareCardRequest(readingThemeId: String) -> ShareCardPresentationRequest {
         let firstKey = hafsKeys.first ?? verseKey
         let lastSameSurah = hafsKeys.last { $0.surah == firstKey.surah } ?? firstKey
-        let cleanTranslation = primaryTranslationText.map { VerseClipboardFormatter.stripHtmlTags($0) }
         return ShareCardPresentationRequest(
             surahNumber: firstKey.surah,
             surahName: surahTitle,
             ayahStart: firstKey.ayah,
             ayahEnd: lastSameSurah.ayah,
             arabicText: arabicText,
-            translationText: cleanTranslation,
+            translationText: selectionTranslationText(language: engine.currentLanguage()),
             rewayah: rewayah,
             readingThemeId: readingThemeId
         )
@@ -1609,7 +1677,7 @@ public final class VerseStudyStore {
         func reference(_ label: String) -> String {
             "\(surahName) \(ListeningFormatting.localizeDigits(label, language: language))"
         }
-        let translation = primaryTranslationText.map { VerseClipboardFormatter.stripHtmlTags($0) }
+        let translation = selectionTranslationText(language: language)
 
         if let first = selectedRewayahVerses.first?.unit {
             let anchorVerse = Self.verseKey(fromAnchor: first.anchorKey, fallback: verseKey)

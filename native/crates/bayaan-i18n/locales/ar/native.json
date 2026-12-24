@@ -10,5 +10,8 @@
   },
   "downloads": {
     "paused": "متوقف مؤقتًا"
+  },
+  "verseUnits": {
+    "sharedTranslation": "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
   }
 }

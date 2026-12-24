@@ -25,6 +25,8 @@ public struct MushafSpreadView: View {
     public let recitationFlaggedAyahs: Set<VerseKey>
     public let recitationRevealedWords: Set<String>
     public let recitationRevealedThrough: HifzRevealedThrough?
+    /// Verse the reader is reciting: banded in the player's place.
+    public let recitedVerse: VerseKey?
 
     public init(
         store: MushafReaderStore,
@@ -33,7 +35,8 @@ public struct MushafSpreadView: View {
         recitationMarks: [RecitationMistakeSelection] = [],
         recitationRevealedWords: Set<String> = [],
         recitationRevealedThrough: HifzRevealedThrough? = nil,
-        recitationFlaggedAyahs: Set<VerseKey> = []
+        recitationFlaggedAyahs: Set<VerseKey> = [],
+        recitedVerse: VerseKey? = nil
     ) {
         self.store = store
         self.isRecitationActive = isRecitationActive
@@ -42,6 +45,7 @@ public struct MushafSpreadView: View {
         self.recitationFlaggedAyahs = recitationFlaggedAyahs
         self.recitationRevealedWords = recitationRevealedWords
         self.recitationRevealedThrough = recitationRevealedThrough
+        self.recitedVerse = recitedVerse
     }
 
     private var activeSpreadIndex: Int {
@@ -82,7 +86,8 @@ public struct MushafSpreadView: View {
                 recitationMarks: recitationMarks,
                 recitationFlaggedAyahs: recitationFlaggedAyahs,
                 recitationRevealedWords: recitationRevealedWords,
-                recitationRevealedThrough: recitationRevealedThrough
+                recitationRevealedThrough: recitationRevealedThrough,
+                recitedVerse: recitedVerse
             )
             .ignoresSafeArea()
             #else
@@ -116,7 +121,8 @@ public struct MushafSpreadView: View {
             recitationMarks: recitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
     }
     #endif
@@ -131,6 +137,7 @@ private struct MushafSpreadFacingContentView: View {
     let recitationFlaggedAyahs: Set<VerseKey>
     let recitationRevealedWords: Set<String>
     let recitationRevealedThrough: HifzRevealedThrough?
+    let recitedVerse: VerseKey?
 
     var body: some View {
         let spreadBg = store.pageDesign == .book ? store.themeSpec.edgeBackground : store.themeSpec.background
@@ -205,6 +212,8 @@ private struct MushafSpreadFacingContentView: View {
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
+            verseBands: store.verseBands.reciting(recitedVerse),
+            playingBasmalaSurah: store.playingBasmalaSurah,
             tajweedEnabled: store.effectiveTajweedEnabled,
             showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
@@ -261,6 +270,7 @@ private final class MushafSpreadPagerRenderState {
     var recitationFlaggedAyahs: Set<VerseKey>
     var recitationRevealedWords: Set<String>
     var recitationRevealedThrough: HifzRevealedThrough?
+    var recitedVerse: VerseKey?
 
     init(
         language: LanguageCode,
@@ -269,7 +279,8 @@ private final class MushafSpreadPagerRenderState {
         recitationMarks: [RecitationMistakeSelection],
         recitationFlaggedAyahs: Set<VerseKey>,
         recitationRevealedWords: Set<String>,
-        recitationRevealedThrough: HifzRevealedThrough?
+        recitationRevealedThrough: HifzRevealedThrough?,
+        recitedVerse: VerseKey?
     ) {
         self.language = language
         self.isRecitationActive = isRecitationActive
@@ -278,6 +289,7 @@ private final class MushafSpreadPagerRenderState {
         self.recitationFlaggedAyahs = recitationFlaggedAyahs
         self.recitationRevealedWords = recitationRevealedWords
         self.recitationRevealedThrough = recitationRevealedThrough
+        self.recitedVerse = recitedVerse
     }
 }
 
@@ -306,7 +318,8 @@ private struct MushafSpreadPagedCellContentView: View {
             recitationMarks: renderState.recitationMarks,
             recitationFlaggedAyahs: renderState.recitationFlaggedAyahs,
             recitationRevealedWords: renderState.recitationRevealedWords,
-            recitationRevealedThrough: renderState.recitationRevealedThrough
+            recitationRevealedThrough: renderState.recitationRevealedThrough,
+            recitedVerse: renderState.recitedVerse
         )
         .environment(\.bayaanLanguage, renderState.language)
     }
@@ -488,7 +501,8 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
         recitationMarks: [RecitationMistakeSelection],
         recitationFlaggedAyahs: Set<VerseKey>,
         recitationRevealedWords: Set<String>,
-        recitationRevealedThrough: HifzRevealedThrough?
+        recitationRevealedThrough: HifzRevealedThrough?,
+        recitedVerse: VerseKey?
     ) {
         if renderState.language != language { renderState.language = language }
         if renderState.isRecitationActive != isRecitationActive { renderState.isRecitationActive = isRecitationActive }
@@ -497,6 +511,7 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
         if renderState.recitationFlaggedAyahs != recitationFlaggedAyahs { renderState.recitationFlaggedAyahs = recitationFlaggedAyahs }
         if renderState.recitationRevealedWords != recitationRevealedWords { renderState.recitationRevealedWords = recitationRevealedWords }
         if renderState.recitationRevealedThrough != recitationRevealedThrough { renderState.recitationRevealedThrough = recitationRevealedThrough }
+        if renderState.recitedVerse != recitedVerse { renderState.recitedVerse = recitedVerse }
 
         if let cv = collectionView, cv.isScrollEnabled != isScrollEnabled {
             cv.isScrollEnabled = isScrollEnabled
@@ -617,6 +632,7 @@ private struct MushafSpreadPagedCollectionHost: UIViewControllerRepresentable {
     let recitationFlaggedAyahs: Set<VerseKey>
     let recitationRevealedWords: Set<String>
     let recitationRevealedThrough: HifzRevealedThrough?
+    let recitedVerse: VerseKey?
 
     func makeUIViewController(context: Context) -> MushafSpreadPagedReaderController {
         let state = MushafSpreadPagerRenderState(
@@ -626,7 +642,8 @@ private struct MushafSpreadPagedCollectionHost: UIViewControllerRepresentable {
             recitationMarks: recitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
         return MushafSpreadPagedReaderController(
             store: store,
@@ -647,7 +664,8 @@ private struct MushafSpreadPagedCollectionHost: UIViewControllerRepresentable {
             recitationMarks: recitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
     }
 }

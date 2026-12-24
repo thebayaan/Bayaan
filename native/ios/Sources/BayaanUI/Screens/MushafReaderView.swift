@@ -72,12 +72,12 @@ public struct MushafReaderView: View {
     public let onNavigateBack: (() -> Void)?
     public let onShareVerseCard: ((VerseKey) -> Void)?
     public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
+    /// The surah the header names on the shown page, for Continue Reading.
+    public let onShownSurahChange: ((_ page: UInt16, _ surahId: UInt16) -> Void)?
 
     @State private var store: MushafReaderStore
     @State private var recitationAnnouncer = RecitationMarkAnnouncer()
     @State private var keyboardLayerOwner = UUID()
-    /// `keyboardLayerOwner` of the reader whose orientation lock is applied.
-    @MainActor private static var orientationLockOwner: UUID?
     @State private var showQuickJump: Bool = false
     @State private var showSettings: Bool = false
     @State private var showAudioOptions: Bool = false
@@ -88,6 +88,8 @@ public struct MushafReaderView: View {
     /// The root result to show once the verse sheet has closed.
     @State private var pendingWordTarget: (verseKey: VerseKey, position: UInt16?)? = nil
     @State private var isDualSpreadVisible: Bool = false
+    @State private var micOffMessage: String?
+    @Environment(\.openURL) private var openURL
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -110,7 +112,8 @@ public struct MushafReaderView: View {
         onReadingModeChanged: ((MushafReadingMode) -> Void)? = nil,
         onNavigateBack: (() -> Void)? = nil,
         onShareVerseCard: ((VerseKey) -> Void)? = nil,
-        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil,
+        onShownSurahChange: ((_ page: UInt16, _ surahId: UInt16) -> Void)? = nil
     ) {
         self.engine = engine
         self.player = player
@@ -132,6 +135,7 @@ public struct MushafReaderView: View {
         self.onNavigateBack = onNavigateBack
         self.onShareVerseCard = onShareVerseCard
         self.onSyncReadingTheme = onSyncReadingTheme
+        self.onShownSurahChange = onShownSurahChange
 
         let initialStore = MushafReaderStore(
             engine: engine,
@@ -245,7 +249,7 @@ public struct MushafReaderView: View {
         let rootBackdrop = isBookBackdrop ? theme.edgeBackground : theme.background
         let core = readerCoreSurface(theme: theme, marks: marks, rootBackdrop: rootBackdrop)
         let withLifecycle = applyLifecycleAndSyncModifiers(core, marks: marks)
-        return applyFallbackSheetModifiers(withLifecycle)
+        return applyFallbackSheetModifiers(applyStoreReportModifiers(withLifecycle))
     }
 
     private func readerCoreSurface(
@@ -267,7 +271,7 @@ public struct MushafReaderView: View {
 
                 ZStack {
                     if store.readingMode == .verseByVerse {
-                        VerseByVerseView(store: store)
+                        VerseByVerseView(store: store, recitedVerse: recitedVerse, surahJump: store.listSurahJump)
                     } else if showDualSpread {
                         MushafSpreadView(
                             store: store,
@@ -276,7 +280,8 @@ public struct MushafReaderView: View {
                             recitationMarks: marks,
                             recitationRevealedWords: recitationRevealedWords,
                             recitationRevealedThrough: recitationRevealedThrough,
-                            recitationFlaggedAyahs: recitationFlaggedAyahs
+                            recitationFlaggedAyahs: recitationFlaggedAyahs,
+                            recitedVerse: recitedVerse
                         )
                     } else {
                         classicPageReader
@@ -396,21 +401,11 @@ public struct MushafReaderView: View {
                 handleReaderAppear()
             }
             .onDisappear {
-                store.cancelPendingWork()
-                store.releaseKeepScreenOn()
-                BayaanKeyCommandRegistry.shared.removeLayer(.reader, owner: keyboardLayerOwner)
-                BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
-                BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
-                // A reader opened in place of this one appears first and has set its own lock.
-                if Self.orientationLockOwner == keyboardLayerOwner {
-                    Self.orientationLockOwner = nil
-                    BayaanOrientationPolicy.shared.setMushafOrientationLock(.auto)
-                }
-                hifzController?.handleDidLeaveMushaf()
+                handleReaderDisappear()
             }
             .onChange(of: deepLinkTarget?.id) { _, _ in
                 if let target = deepLinkTarget {
-                    applyDeepLinkTarget(target)
+                    store.openLink(target)
                 }
             }
             .onChange(of: store.orientationLock) { _, nextLock in
@@ -492,7 +487,7 @@ public struct MushafReaderView: View {
                 }
             }
             .onChange(of: store.rewayah) { _, internalRewayah in
-                if rewayah != internalRewayah {
+                if rewayah != internalRewayah && store.rewayahFallbackFrom == nil {
                     rewayah = internalRewayah
                 }
                 if internalRewayah != .hafs && isRecitationListening {
@@ -546,16 +541,7 @@ public struct MushafReaderView: View {
                 }
             }
             .onChange(of: hifzController?.uiState.errorMessage) { _, errorMessage in
-                if let errorMessage, !errorMessage.isEmpty {
-                    let title = RecitationL10n.tr(
-                        "reader:recitation.stoppedTitle",
-                        engine: engine,
-                        language: language,
-                        en: "Recitation stopped",
-                        ar: "توقفت المتابعة"
-                    )
-                    store.showToast(title: title, message: errorMessage, preset: .error)
-                }
+                showRecitationError(errorMessage)
             }
             .onChange(of: marks) { _, latestMarks in
                 recitationAnnouncer.announceNewMarks(
@@ -579,6 +565,70 @@ public struct MushafReaderView: View {
             }
     }
 
+    /// Microphone access that is off asks for Settings; every other failure is a notice.
+    private func showRecitationError(_ errorMessage: String?) {
+        guard let errorMessage, !errorMessage.isEmpty else { return }
+        if hifzController?.uiState.isPermissionError == true {
+            micOffMessage = errorMessage
+            return
+        }
+        let title = RecitationL10n.tr(
+            "reader:recitation.stoppedTitle",
+            engine: engine,
+            language: language,
+            en: "Recitation stopped",
+            ar: "توقفت المتابعة"
+        )
+        store.showToast(title: title, message: errorMessage, preset: .error)
+    }
+
+    private var micOffAlert: MicOffAlert {
+        MicOffAlert(message: $micOffMessage, engine: engine, language: language) {
+            SettingsExternalLinkOpener.openSystemAppSettings(openURL: openURL)
+        }
+    }
+
+    /// What the reader tells its host and the user about the store's state.
+    private func applyStoreReportModifiers<V: View>(_ content: V) -> some View {
+        content
+            // A rewayah whose words are missing is shown as Hafs and stays the saved one.
+            .onChange(of: store.missingTextRewayah, initial: true) { _, failed in
+                if let failed {
+                    store.recordRewayahStartupFallback(from: failed)
+                }
+            }
+            // Keep Hafs ends the fallback: the host takes over what the reader shows.
+            .onChange(of: store.rewayahFallbackFrom) { _, failed in
+                if failed == nil && rewayah != store.rewayah {
+                    rewayah = store.rewayah
+                }
+            }
+            .onChange(of: store.headerSurahId, initial: true) { _, _ in
+                reportShownSurah()
+            }
+            .onChange(of: store.currentPage) { _, _ in
+                reportShownSurah()
+            }
+            .modifier(micOffAlert)
+    }
+
+    private func reportShownSurah() {
+        if let surahId = store.headerSurahId {
+            onShownSurahChange?(store.currentPage, surahId)
+        }
+    }
+
+    private func handleReaderDisappear() {
+        store.cancelPendingWork()
+        BayaanKeyCommandRegistry.shared.removeLayer(.reader, owner: keyboardLayerOwner)
+        BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
+        BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
+        guard MushafReaderOwnership.release(keyboardLayerOwner) else { return }
+        store.releaseKeepScreenOn()
+        BayaanOrientationPolicy.shared.setMushafOrientationLock(.auto)
+        hifzController?.handleDidLeaveMushaf()
+    }
+
     private func handleReaderAppear() {
         store.hydrateCatalogAndSettingsIfNeeded()
         store.applyKeepScreenOn()
@@ -587,23 +637,19 @@ public struct MushafReaderView: View {
         store.onPageSettled(currentPage)
         hifzController?.setCurrentMushafPage(store.currentPage)
         if let deepLinkTarget {
-            applyDeepLinkTarget(deepLinkTarget)
+            store.openLink(deepLinkTarget)
         } else if let highlightVerse = initialHighlightVerse {
-            store.highlightSearchResult(verseKey: highlightVerse, wordPosition: initialFocusWord)
-            if let focusWord = initialFocusWord {
-                store.selectedHit = SelectedVerseHit(
-                    verseKey: highlightVerse,
-                    wordPosition: focusWord,
-                    initialScreen: .words,
-                    wordStudyOnly: false
-                )
-            }
+            store.openLink(MushafDeepLinkTarget(verseKey: highlightVerse, focusWord: initialFocusWord))
         }
-        Self.orientationLockOwner = keyboardLayerOwner
+        MushafReaderOwnership.take(keyboardLayerOwner)
         BayaanOrientationPolicy.shared.setMushafOrientationLock(store.orientationLock)
         hifzController?.setCheckMistakesEnabled(store.recitationCheckMistakes)
         hifzController?.setMistakeHapticsEnabled(store.recitationMistakeHaptics)
         hifzController?.handleDidEnterMushaf()
+        // A take outlives a reader rebuilt by a link, which may show a rewayah it cannot follow.
+        if !store.isRecitationAvailable && isRecitationListening {
+            handleStopRecitation()
+        }
         wireRecitationAutoPageTurn()
         syncReaderKeyboardLayer()
         #if DEBUG
@@ -734,7 +780,7 @@ public struct MushafReaderView: View {
                         engine: engine,
                         initialTab: store.recitationSummaryInitialTab,
                         onShowVerse: { vk in
-                            store.jumpToVerse(vk, openActionsSheet: false)
+                            store.highlightSearchResult(verseKey: vk)
                         },
                         onRetryTarget: { target in
                             store.openPracticeTarget(target)
@@ -764,7 +810,7 @@ public struct MushafReaderView: View {
                         studyService: store.dataSource,
                         isHafsMushaf: store.rewayah == .hafs,
                         onOpenInMushaf: { vk, playFromHere in
-                            store.jumpToVerse(vk, openActionsSheet: false)
+                            store.highlightSearchResult(verseKey: vk)
                             if playFromHere && store.rewayah == .hafs {
                                 let lastAyah = QuranCatalog.verseCount(forSurah: vk.surah)
                                 store.playMushafSelection(
@@ -789,13 +835,17 @@ public struct MushafReaderView: View {
         BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
         BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
         store.refreshAnnotations()
+        showVerseAskedFromSheet()
+    }
+
+    /// A verse or word picked in the verse sheet is lit on its page; the sheet stays closed, as in RN.
+    private func showVerseAskedFromSheet() {
         if let target = pendingJumpVerseTarget {
             pendingJumpVerseTarget = nil
             Task { @MainActor in
-                store.jumpToVerse(target, openActionsSheet: true)
+                store.highlightSearchResult(verseKey: target)
             }
         }
-        // A root result shows its word on the page; the verse sheet stays closed, as in RN.
         if let target = pendingWordTarget {
             pendingWordTarget = nil
             Task { @MainActor in
@@ -829,8 +879,9 @@ public struct MushafReaderView: View {
                 pendingJumpVerseTarget = target
                 store.selectedHit = nil
             },
-            onPlaySelection: { start, end in
-                store.playMushafSelection(startVerse: start, endVerse: end)
+            // Play goes on to the end of the surah (RN `startPlaybackForSelection`); Repeat keeps the end.
+            onPlaySelection: { start, _ in
+                store.playMushafSelection(startVerse: start)
             },
             onRepeatVerse: { vk in
                 store.configureAbRepeat(startVerse: vk, endVerse: vk, verseRepeatCount: 0)
@@ -849,6 +900,9 @@ public struct MushafReaderView: View {
                 store.reorderTranslationEdition(fromIndex: from, toIndex: to)
             },
             onShareVerseCard: onShareVerseCard,
+            onTranslationsChanged: { ids in
+                store.applySavedTranslationIds(ids)
+            },
             onOpenVerseWords: { target, positions in
                 pendingWordTarget = (target, positions.first.flatMap { UInt16(exactly: $0) })
                 store.selectedHit = nil
@@ -995,34 +1049,6 @@ public struct MushafReaderView: View {
         return (verseKey, nil)
     }
 
-    private func applyDeepLinkTarget(_ target: MushafDeepLinkTarget) {
-        if let hint = target.rewayahHint {
-            store.restoreSavedRewayah(hint)
-        }
-        let parsedAnchor = target.anchor.flatMap(Self.parseAnchor)
-        let resolvedVerseKey: VerseKey? = target.verseKey ?? parsedAnchor?.verseKey
-        let resolvedFocusWord: UInt16? = target.focusWord ?? parsedAnchor?.wordPosition
-        if let page = target.page {
-            store.onPageSettled(page)
-        }
-        if let vk = resolvedVerseKey {
-            if target.page == nil,
-               let resolvedPage = try? engine.pageForVerse(script: store.renderer.settingsScript, verseKey: vk)
-            {
-                store.onPageSettled(resolvedPage)
-            }
-            store.highlightSearchResult(verseKey: vk, wordPosition: resolvedFocusWord)
-            if let focusWord = resolvedFocusWord {
-                store.selectedHit = SelectedVerseHit(
-                    verseKey: vk,
-                    wordPosition: focusWord,
-                    initialScreen: .words,
-                    wordStudyOnly: false
-                )
-            }
-        }
-    }
-
     private func presentMushafSettingsSheet() {
         if let coordinator = sheetCoordinator {
             coordinator.present(
@@ -1143,8 +1169,8 @@ public struct MushafReaderView: View {
                     pendingJumpVerseTarget = target
                     coordinator.dismissActive()
                 },
-                onPlaySelection: { start, end in
-                    store.playMushafSelection(startVerse: start, endVerse: end)
+                onPlaySelection: { start, _ in
+                    store.playMushafSelection(startVerse: start)
                 },
                 onRepeatVerse: { vk in
                     store.configureAbRepeat(startVerse: vk, endVerse: vk, verseRepeatCount: 0)
@@ -1168,12 +1194,7 @@ public struct MushafReaderView: View {
             onDismiss: {
                 store.selectedHit = nil
                 store.refreshAnnotations()
-                if let target = pendingJumpVerseTarget {
-                    pendingJumpVerseTarget = nil
-                    Task { @MainActor in
-                        store.jumpToVerse(target, openActionsSheet: true)
-                    }
-                }
+                showVerseAskedFromSheet()
             }
         )
     }
@@ -1212,7 +1233,7 @@ public struct MushafReaderView: View {
                 initialTab: store.recitationSummaryInitialTab,
                 onShowVerse: { vk in
                     coordinator.dismissActive()
-                    store.jumpToVerse(vk, openActionsSheet: false)
+                    store.highlightSearchResult(verseKey: vk)
                 },
                 onRetryTarget: { target in
                     coordinator.dismissActive()
@@ -1257,7 +1278,7 @@ public struct MushafReaderView: View {
                 isHafsMushaf: store.rewayah == .hafs,
                 onOpenInMushaf: { vk, playFromHere in
                     coordinator.dismissActive()
-                    store.jumpToVerse(vk, openActionsSheet: false)
+                    store.highlightSearchResult(verseKey: vk)
                     if playFromHere && store.rewayah == .hafs {
                         let lastAyah = QuranCatalog.verseCount(forSurah: vk.surah)
                         store.playMushafSelection(
@@ -1365,7 +1386,8 @@ public struct MushafReaderView: View {
             recitationMarks: activeRecitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
         .ignoresSafeArea()
         #else
@@ -1455,6 +1477,25 @@ public struct MushafReaderView: View {
         return hifzController?.uiState.revealedThrough
     }
 
+    /// The verse the take is on: banded on the pages and followed by the list, in the player's place.
+    private var recitedVerse: VerseKey? {
+        guard let ui = hifzController?.uiState else { return nil }
+        return RecitationFollow.recitedVerse(
+            words: ui.words,
+            revealedThrough: ui.revealedThrough,
+            attempted: ui.summary.attempted,
+            isLocked: ui.isLocked,
+            isTakeActive: isRecitationListening
+        )
+    }
+
+    /// The verse the toolbar names: the recited one, or the one expected before anything is heard.
+    private func recitationPlace(_ ui: HifzUiState) -> VerseKey? {
+        if let recitedVerse { return recitedVerse }
+        let word = ui.words.first { $0.status == .current } ?? ui.words.first
+        return word.map { VerseKey(surah: $0.surah, ayah: $0.ayah) }
+    }
+
     private var recitationStatusBanner: String? {
         guard let ctrl = hifzController, isRecitationListening else { return nil }
         let ui = ctrl.uiState
@@ -1488,18 +1529,9 @@ public struct MushafReaderView: View {
                 ar: "جارٍ تحديد موضعك…"
             )
         }
-        let currentWord: HifzWordState? = ui.words.last { $0.status == .current }
-        let progressedWord: HifzWordState? = currentWord ?? ui.words.last { word in
-            switch word.status {
-            case .revealed, .mistake, .skipped:
-                return true
-            case .pending, .current:
-                return false
-            }
-        }
-        let activeLocWord: HifzWordState? = progressedWord ?? ui.words.first
+        let place = recitationPlace(ui)
         let positionLabel: String = {
-            if let w = activeLocWord {
+            if let w = place {
                 let surahMeta = store.surahs.first { $0.id == w.surah }
                 let surahName: String = {
                     if let meta = surahMeta {
@@ -1859,25 +1891,14 @@ public struct MushafReaderView: View {
     }
 
     private var recitationWordStatuses: [String: HifzWordStatus] {
-        guard let ctrl = hifzController else { return [:] }
-        let ui = ctrl.uiState
-        guard (isRecitationListening && ui.isLocked) || ui.summary.attempted > 0 else { return [:] }
-        // Exact `useRecitationLineHighlights.ts:45` (`[M3-CTRL-01]`): suppress `.current` on word 0
-        // until the recognizer locks onto spoken words (`revealedThrough != nil || summary.attempted > 0`).
-        let hasRecognizerLock = ui.revealedThrough != nil || ui.summary.attempted > 0
-        var map: [String: HifzWordStatus] = [:]
-        map.reserveCapacity(ui.words.count)
-        for w in ui.words where w.status != .pending {
-            if w.status == .current && !hasRecognizerLock {
-                continue
-            }
-            if !ui.activeTakeChecksMistakes && (w.status == .mistake || w.status == .skipped) {
-                continue
-            }
-            // 1-based Hafs word position matching DK & QCF Mushaf canvases!
-            map["\(w.surah):\(w.ayah):\(w.wordPosition1Based)"] = w.status
-        }
-        return map
+        guard let ui = hifzController?.uiState else { return [:] }
+        return RecitationFollow.wordStatuses(
+            words: ui.words,
+            recitedVerse: recitedVerse,
+            isLocked: ui.isLocked,
+            isTakeActive: isRecitationListening,
+            checksMistakes: ui.activeTakeChecksMistakes
+        )
     }
 
     /// Pure visibility resolver strictly mirroring Rust `HifzSession::visibility_of` (`session.rs:284-296`):
@@ -2034,6 +2055,8 @@ public struct MushafReaderView: View {
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
+            verseBands: store.verseBands.reciting(recitedVerse),
+            playingBasmalaSurah: store.playingBasmalaSurah,
             tajweedEnabled: store.effectiveTajweedEnabled,
             showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
@@ -2080,6 +2103,43 @@ public struct MushafReaderView: View {
     }
 }
 
+/// "Microphone is off", with the way to Settings (`components/mushaf/RecitationMicButton.tsx`).
+private struct MicOffAlert: ViewModifier {
+    @Binding var message: String?
+    let engine: any BayaanEngineProtocol
+    let language: LanguageCode
+    let openSettings: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: isPresented) {
+            Button(notNow, role: .cancel) {}
+            Button(open) { openSettings() }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private var isPresented: Binding<Bool> {
+        Binding(get: { message != nil }, set: { if !$0 { message = nil } })
+    }
+
+    private var title: String {
+        tr("reader:recitation.micOffTitle", en: "Microphone is off", ar: "الميكروفون غير مفعّل")
+    }
+
+    private var notNow: String {
+        tr("reader:recitation.notNow", en: "Not now", ar: "ليس الآن")
+    }
+
+    private var open: String {
+        tr("reader:recitation.openSettings", en: "Open Settings", ar: "فتح الإعدادات")
+    }
+
+    private func tr(_ key: String, en: String, ar: String) -> String {
+        RecitationL10n.tr(key, engine: engine, language: language, en: en, ar: ar)
+    }
+}
+
 #if os(iOS)
 // MARK: - Fixed-604-Page Lazy RTL `UICollectionView` Paging Host (`int_01_mushaf_page_turn`)
 
@@ -2097,6 +2157,7 @@ private final class MushafPagerRenderState {
     var recitationFlaggedAyahs: Set<VerseKey>
     var recitationRevealedWords: Set<String>
     var recitationRevealedThrough: HifzRevealedThrough?
+    var recitedVerse: VerseKey?
     /// Set by the pager in the vertical scroll, `nil` for the paged pages.
     var continuousGeometry: ContinuousMushafGeometry?
 
@@ -2109,7 +2170,8 @@ private final class MushafPagerRenderState {
         recitationMarks: [RecitationMistakeSelection],
         recitationFlaggedAyahs: Set<VerseKey>,
         recitationRevealedWords: Set<String>,
-        recitationRevealedThrough: HifzRevealedThrough?
+        recitationRevealedThrough: HifzRevealedThrough?,
+        recitedVerse: VerseKey?
     ) {
         self.language = language
         self.isRegularWidth = isRegularWidth
@@ -2120,6 +2182,7 @@ private final class MushafPagerRenderState {
         self.recitationFlaggedAyahs = recitationFlaggedAyahs
         self.recitationRevealedWords = recitationRevealedWords
         self.recitationRevealedThrough = recitationRevealedThrough
+        self.recitedVerse = recitedVerse
     }
 }
 
@@ -2167,6 +2230,7 @@ private struct MushafPagedCellContentView: View {
             recitationWordStatuses: renderState.recitationWordStatuses,
             recitationMarks: renderState.recitationMarks,
             recitationFlaggedAyahs: renderState.recitationFlaggedAyahs,
+            recitedVerse: renderState.recitedVerse,
             mask: recitationMask
         )
     }
@@ -2200,6 +2264,8 @@ private struct MushafPagedCellContentView: View {
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
+            verseBands: store.verseBands.reciting(renderState.recitedVerse),
+            playingBasmalaSurah: store.playingBasmalaSurah,
             tajweedEnabled: store.effectiveTajweedEnabled,
             showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
@@ -2476,7 +2542,8 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         recitationMarks: [RecitationMistakeSelection],
         recitationFlaggedAyahs: Set<VerseKey>,
         recitationRevealedWords: Set<String>,
-        recitationRevealedThrough: HifzRevealedThrough?
+        recitationRevealedThrough: HifzRevealedThrough?,
+        recitedVerse: VerseKey?
     ) {
         if renderState.language != language { renderState.language = language }
         if renderState.isRegularWidth != isRegularWidth { renderState.isRegularWidth = isRegularWidth }
@@ -2487,6 +2554,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         if renderState.recitationFlaggedAyahs != recitationFlaggedAyahs { renderState.recitationFlaggedAyahs = recitationFlaggedAyahs }
         if renderState.recitationRevealedWords != recitationRevealedWords { renderState.recitationRevealedWords = recitationRevealedWords }
         if renderState.recitationRevealedThrough != recitationRevealedThrough { renderState.recitationRevealedThrough = recitationRevealedThrough }
+        if renderState.recitedVerse != recitedVerse { renderState.recitedVerse = recitedVerse }
 
         if let cv = collectionView, cv.isScrollEnabled != isScrollEnabled {
             cv.isScrollEnabled = isScrollEnabled
@@ -2647,6 +2715,7 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     let recitationFlaggedAyahs: Set<VerseKey>
     let recitationRevealedWords: Set<String>
     let recitationRevealedThrough: HifzRevealedThrough?
+    let recitedVerse: VerseKey?
 
     func makeUIViewController(context: Context) -> MushafPagedReaderController {
         let state = MushafPagerRenderState(
@@ -2658,7 +2727,8 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             recitationMarks: recitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
         return MushafPagedReaderController(
             store: store,
@@ -2684,7 +2754,8 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             recitationMarks: recitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationRevealedWords: recitationRevealedWords,
-            recitationRevealedThrough: recitationRevealedThrough
+            recitationRevealedThrough: recitationRevealedThrough,
+            recitedVerse: recitedVerse
         )
     }
 }
