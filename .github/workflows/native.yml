@@ -161,6 +161,10 @@ jobs:
           ./scripts/sync-assets.sh
           cargo build -p bayaan-ffi
 
+      # The JNI and snapshot tests read the real databases, fonts and locales.
+      - name: Bundled assets
+        run: ./scripts/stage-android-assets.sh --profile phone
+
       - name: Unit tests
         working-directory: native/android
         run: ./gradlew testDebugUnitTest --no-daemon --continue -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
@@ -212,6 +216,10 @@ jobs:
           rustup default stable
           ./scripts/sync-assets.sh
           CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
+
+      # The live tests read the real databases, licenses and asset manifest.
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile phone
 
       - name: Swift tests
         working-directory: native/ios
