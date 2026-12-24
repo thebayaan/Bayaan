@@ -1777,6 +1777,9 @@ pub struct FfiCarSnapshot {
     /// Primary reciter resolved for quick-play actions on Car Home / Surahs.
     #[uniffi(default = None)]
     pub top_reciter_id: Option<String>,
+    /// The rewayah of `top_reciter_id` that system playlists are listed and played in.
+    #[uniffi(default = None)]
+    pub top_rewayat_id: Option<String>,
     /// Structured Car Home sections (Jump back in, Favorites, Playlists, etc.) with download & completion state.
     #[uniffi(default = [])]
     pub home_sections: Vec<FfiCarSection>,
