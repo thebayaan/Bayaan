@@ -1285,6 +1285,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_user_upload(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_format_number(
@@ -1638,6 +1642,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_bookmarks(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_unit_texts(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran(
     ): Int
@@ -2770,6 +2778,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_upsert_user_upload(`ptr`: Long,`upload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_find_download_for_playback(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`surahNumber`: Short,`rewayatId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_custom_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_current_language(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBufferLanguageCode.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_format_number(`ptr`: Long,`value`: Long,uniffi_out_err: Pointer, 
@@ -3124,6 +3136,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_highlights(`ptr`: Long,`verseKeys`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`rewayahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_describe_saved_verse(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`verseKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_unit_texts(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`unitKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran(`ptr`: Long,`query`: RustBufferSearchQuery.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_quran_text(`ptr`: Long,`text`: RustBuffer.ByValue,`limit`: Int,`offset`: Int,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -4679,6 +4695,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_user_upload() and 0xFFFF) != 17620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() and 0xFFFF) != 1635) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters() and 0xFFFF) != 49372) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language() and 0xFFFF) != 25119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -5208,6 +5230,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights() and 0xFFFF) != 49056) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse() and 0xFFFF) != 49518) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_unit_texts() and 0xFFFF) != 47260) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() and 0xFFFF) != 13017) {
@@ -7645,6 +7673,21 @@ public interface BayaanEngineInterface {
     fun `upsertUserUpload`(`upload`: FfiUserUpload)
     
     /**
+     * The downloaded surah that plays this recitation, or `None` when it has to be streamed.
+     *
+     * `rewayat_id` may be a stream id or slug. A download saved without a rewayah plays only for
+     * the reciter's first rewayah. Play the row's own `local_path`: files saved before two
+     * reciters were merged keep the old id in their name.
+     */
+    fun `findDownloadForPlayback`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String? = null): FfiDownloadedSurah?
+    
+    /**
+     * Custom reciters whose name matches `query`, best first, with the catalogue's matcher
+     * (Arabic folding, accents, typos).
+     */
+    fun `searchCustomReciters`(`query`: kotlin.String, `limit`: kotlin.UInt? = null): List<FfiCustomReciter>
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
     fun `currentLanguage`(): LanguageCode
@@ -8611,6 +8654,19 @@ public interface BayaanEngineInterface {
     fun `rnSetBookmarks`(`verseKeys`: List<kotlin.String>, `bookmarked`: kotlin.Boolean, `rewayahId`: kotlin.String)
     
     fun `rnSetHighlights`(`verseKeys`: List<kotlin.String>, `color`: kotlin.String?, `rewayahId`: kotlin.String)
+    
+    /**
+     * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
+     * anchors (`"S:A"` or `"S:A:W"`, Hafs numbering): one for a bookmark or highlight, several
+     * for a note.
+     */
+    fun `describeSavedVerse`(`rewayah`: RewayahId, `verseKeys`: List<kotlin.String>): FfiSavedVerse
+    
+    /**
+     * Arabic text of each verse in `unit_keys` (`"S:A"` in `rewayah`'s own numbering): exactly
+     * that verse's words, ending with its own verse marker.
+     */
+    fun `getVerseUnitTexts`(`rewayah`: RewayahId, `unitKeys`: List<kotlin.String>): List<kotlin.String>
     
     /**
      * Executes a structured Quran search (`Exact`, `Prefix`, `Phrase`, `AllWords`, `Root`, `Lemma`).
@@ -13030,6 +13086,50 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * The downloaded surah that plays this recitation, or `None` when it has to be streamed.
+     *
+     * `rewayat_id` may be a stream id or slug. A download saved without a rewayah plays only for
+     * the reciter's first rewayah. Play the row's own `local_path`: files saved before two
+     * reciters were merged keep the old id in their name.
+     */
+    @Throws(BayaanException::class)override fun `findDownloadForPlayback`(`reciterId`: kotlin.String, `surahNumber`: kotlin.UShort, `rewayatId`: kotlin.String?): FfiDownloadedSurah? {
+            return FfiConverterOptionalTypeFfiDownloadedSurah.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_find_download_for_playback(
+        it,
+        
+        FfiConverterString.lower(`reciterId`),
+        FfiConverterUShort.lower(`surahNumber`),
+        FfiConverterOptionalString.lower(`rewayatId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Custom reciters whose name matches `query`, best first, with the catalogue's matcher
+     * (Arabic folding, accents, typos).
+     */
+    @Throws(BayaanException::class)override fun `searchCustomReciters`(`query`: kotlin.String, `limit`: kotlin.UInt?): List<FfiCustomReciter> {
+            return FfiConverterSequenceTypeFfiCustomReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_search_custom_reciters(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */override fun `currentLanguage`(): LanguageCode {
             return FfiConverterTypeLanguageCode.lift(
@@ -16431,6 +16531,47 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 }
     }
     
+    
+
+    
+    /**
+     * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
+     * anchors (`"S:A"` or `"S:A:W"`, Hafs numbering): one for a bookmark or highlight, several
+     * for a note.
+     */
+    @Throws(BayaanException::class)override fun `describeSavedVerse`(`rewayah`: RewayahId, `verseKeys`: List<kotlin.String>): FfiSavedVerse {
+            return FfiConverterTypeFfiSavedVerse.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_describe_saved_verse(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),
+        FfiConverterSequenceString.lower(`verseKeys`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Arabic text of each verse in `unit_keys` (`"S:A"` in `rewayah`'s own numbering): exactly
+     * that verse's words, ending with its own verse marker.
+     */
+    @Throws(BayaanException::class)override fun `getVerseUnitTexts`(`rewayah`: RewayahId, `unitKeys`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_unit_texts(
+        it,
+        
+        FfiConverterTypeRewayahId.lower(`rewayah`),
+        FfiConverterSequenceString.lower(`unitKeys`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -28957,6 +29098,11 @@ data class FfiCarSnapshot (
     var `topReciterId`: kotlin.String? = null 
     , 
     /**
+     * The rewayah of `top_reciter_id` that system playlists are listed and played in.
+     */
+    var `topRewayatId`: kotlin.String? = null 
+    , 
+    /**
      * Structured Car Home sections (Jump back in, Favorites, Playlists, etc.) with download & completion state.
      */
     var `homeSections`: List<FfiCarSection> = listOf() 
@@ -29048,6 +29194,7 @@ public object FfiConverterTypeFfiCarSnapshot: FfiConverterRustBuffer<FfiCarSnaps
             FfiConverterUShort.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeFfiCarSection.read(buf),
             FfiConverterSequenceTypeFfiCarItem.read(buf),
             FfiConverterSequenceTypeFfiCarList.read(buf),
@@ -29081,6 +29228,7 @@ public object FfiConverterTypeFfiCarSnapshot: FfiConverterRustBuffer<FfiCarSnaps
             FfiConverterUShort.allocationSize(value.`surahsCount`) +
             FfiConverterString.allocationSize(value.`surahArtworkBase`) +
             FfiConverterOptionalString.allocationSize(value.`topReciterId`) +
+            FfiConverterOptionalString.allocationSize(value.`topRewayatId`) +
             FfiConverterSequenceTypeFfiCarSection.allocationSize(value.`homeSections`) +
             FfiConverterSequenceTypeFfiCarItem.allocationSize(value.`libraryItems`) +
             FfiConverterSequenceTypeFfiCarList.allocationSize(value.`lists`) +
@@ -29113,6 +29261,7 @@ public object FfiConverterTypeFfiCarSnapshot: FfiConverterRustBuffer<FfiCarSnaps
             FfiConverterUShort.write(value.`surahsCount`, buf)
             FfiConverterString.write(value.`surahArtworkBase`, buf)
             FfiConverterOptionalString.write(value.`topReciterId`, buf)
+            FfiConverterOptionalString.write(value.`topRewayatId`, buf)
             FfiConverterSequenceTypeFfiCarSection.write(value.`homeSections`, buf)
             FfiConverterSequenceTypeFfiCarItem.write(value.`libraryItems`, buf)
             FfiConverterSequenceTypeFfiCarList.write(value.`lists`, buf)
@@ -41654,6 +41803,63 @@ public object FfiConverterTypeFfiSavedAdhkarHeroCard: FfiConverterRustBuffer<Ffi
             FfiConverterUShort.write(value.`heightPt`, buf)
             FfiConverterUShort.write(value.`borderRadiusPt`, buf)
             FfiConverterTypeFfiHeroColorTheme.write(value.`theme`, buf)
+    }
+}
+
+
+
+/**
+ * How a saved bookmark, highlight or note reads in the rewayah it was saved in.
+ */
+data class FfiSavedVerse (
+    /**
+     * Its verses in that rewayah's own numbering (`"2:5"`), in reading order. Empty when no
+     * verse of the rewayah names it, as for the unnumbered basmala of al-Fatiha.
+     */
+    var `unitKeys`: List<kotlin.String>
+    , 
+    /**
+     * `"2:5"`, `"2:5-7"` or `"2:286 - 3:2"`. A Hafs reference (`"Hafs 1:1"`) when `unit_keys`
+     * is empty.
+     */
+    var `label`: kotlin.String
+    , 
+    /**
+     * The verses' own text, each ending with its verse marker. Empty when `unit_keys` is empty.
+     */
+    var `text`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSavedVerse: FfiConverterRustBuffer<FfiSavedVerse> {
+    override fun read(buf: ByteBuffer): FfiSavedVerse {
+        return FfiSavedVerse(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSavedVerse) = (
+            FfiConverterSequenceString.allocationSize(value.`unitKeys`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: FfiSavedVerse, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`unitKeys`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`text`, buf)
     }
 }
 
@@ -58205,6 +58411,38 @@ public object FfiConverterOptionalTypeFfiDownloadPackRecord: FfiConverterRustBuf
         } else {
             buf.put(1)
             FfiConverterTypeFfiDownloadPackRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiDownloadedSurah: FfiConverterRustBuffer<FfiDownloadedSurah?> {
+    override fun read(buf: ByteBuffer): FfiDownloadedSurah? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiDownloadedSurah.read(buf)
+    }
+
+    override fun allocationSize(value: FfiDownloadedSurah?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiDownloadedSurah.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiDownloadedSurah?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiDownloadedSurah.write(value, buf)
         }
     }
 }
