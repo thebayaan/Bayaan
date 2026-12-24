@@ -24,10 +24,20 @@ private let defaultVerseModeBasmallah = "بِسْمِ ٱللَّهِ ٱلرَّ�
 /// - Unnumbered Fatiha Basmala (`1:0` in Warsh/Qalun/Al-Duri/Al-Susi) contract preserved 1:1.
 public struct VerseByVerseView: View {
     public let store: MushafReaderStore
+    /// Verse the reader is reciting to the app. It is lit and followed in the player's place.
+    public let recitedVerse: VerseKey?
+    /// Latest jump to a surah, `nil` once the reader has gone elsewhere.
+    public let surahJump: ReadingListSurahJump?
     @State private var loader = ReadingListRowLoader()
 
-    public init(store: MushafReaderStore) {
+    public init(
+        store: MushafReaderStore,
+        recitedVerse: VerseKey? = nil,
+        surahJump: ReadingListSurahJump? = nil
+    ) {
         self.store = store
+        self.recitedVerse = recitedVerse
+        self.surahJump = surahJump
     }
 
     public var body: some View {
@@ -54,19 +64,31 @@ public struct VerseByVerseView: View {
     @ViewBuilder
     private var surface: some View {
         if store.isVerticalScroll {
-            ReadingListSurfaceView(store: store, loader: loader, fixedPage: nil)
+            ReadingListSurfaceView(
+                store: store,
+                loader: loader,
+                fixedPage: nil,
+                recitedVerse: recitedVerse,
+                surahJump: surahJump
+            )
         } else {
             #if os(iOS)
             ReadingListPager(
                 store: store,
                 loader: loader,
                 currentPage: store.currentPage,
-                totalPages: store.totalPages
+                totalPages: store.totalPages,
+                recitedVerse: recitedVerse
             )
             .ignoresSafeArea()
             #else
-            ReadingListSurfaceView(store: store, loader: loader, fixedPage: store.currentPage)
-                .id(store.currentPage)
+            ReadingListSurfaceView(
+                store: store,
+                loader: loader,
+                fixedPage: store.currentPage,
+                recitedVerse: recitedVerse
+            )
+            .id(store.currentPage)
             #endif
         }
     }
@@ -166,6 +188,9 @@ struct ReadingListSurfaceView: View {
     @Bindable var store: MushafReaderStore
     let loader: ReadingListRowLoader
     let fixedPage: UInt16?
+    let recitedVerse: VerseKey?
+    /// Only for the continuous list; a single page opens at its top, as in RN `main.tsx` `navigateToSurah`.
+    let surahJump: ReadingListSurahJump?
     @State private var expandedFootnote: ExpandedFootnote?
 
     private struct ExpandedFootnote: Equatable {
@@ -176,14 +201,28 @@ struct ReadingListSurfaceView: View {
         let text: String
     }
 
-    init(store: MushafReaderStore, loader: ReadingListRowLoader, fixedPage: UInt16?) {
+    init(
+        store: MushafReaderStore,
+        loader: ReadingListRowLoader,
+        fixedPage: UInt16?,
+        recitedVerse: VerseKey? = nil,
+        surahJump: ReadingListSurahJump? = nil
+    ) {
         self.store = store
         self.loader = loader
         self.fixedPage = fixedPage
+        self.recitedVerse = recitedVerse
+        self.surahJump = surahJump
     }
 
     private var page: UInt16 { fixedPage ?? store.currentPage }
     private var pageRows: [VerseByVerseRowItem] { loader.rows(on: page) }
+    private var recitation: ReadingListRecitation {
+        ReadingListRecitation(store: store, recitedVerse: recitedVerse)
+    }
+    private var rowBands: ReadingListBands {
+        ReadingListBands(store: store, recitedVerse: recitedVerse, rows: loader.pages.values.flatMap(\.rows))
+    }
     private var isBook: Bool { store.pageDesign == .book }
     private var isRightPage: Bool { page % 2 == 1 }
 
@@ -309,6 +348,7 @@ struct ReadingListSurfaceView: View {
     private var continuousBody: some View {
         let theme = store.themeSpec
         let pageColor = theme.pageSurface(isBookLayout: false)
+        let bands = rowBands
         return GeometryReader { geo in
             let size = geo.size
             let win = resolvedWindowMetrics(fallbackSize: size)
@@ -323,11 +363,13 @@ struct ReadingListSurfaceView: View {
                 ReadingListContinuousScroll(
                     store: store,
                     loader: loader,
+                    recitedVerse: recitedVerse,
+                    surahJump: surahJump,
                     topPad: topPad,
                     bottomPad: bottomPad,
                     horizontalPad: horizontalPad
                 ) { page, row in
-                    listRow(row, on: page, contentItemWidth: contentWidth)
+                    listRow(row, on: page, contentItemWidth: contentWidth, bands: bands)
                 }
                 edgeScrim(pageCardColor: pageColor, isDark: theme.isDark, topPad: topPad, bottomPad: bottomPad)
             }
@@ -535,7 +577,8 @@ struct ReadingListSurfaceView: View {
         topPad: CGFloat,
         bottomPad: CGFloat
     ) -> some View {
-        ScrollViewReader { proxy in
+        let bands = rowBands
+        return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 // Use eager `VStack` instead of `LazyVStack` because each Mushaf page contains
                 // at most ~35 verses (median ~10): `LazyVStack` with `UIViewRepresentable` Arabic
@@ -567,7 +610,7 @@ struct ReadingListSurfaceView: View {
                     .allowsHitTesting(false)
 
                     ForEach(pageRows) { row in
-                        listRow(row, on: page, contentItemWidth: contentItemWidth)
+                        listRow(row, on: page, contentItemWidth: contentItemWidth, bands: bands)
                             .id(row.id)
                     }
 
@@ -590,10 +633,12 @@ struct ReadingListSurfaceView: View {
                 store.toggleImmersive()
             }
             .onAppear {
-                scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
+                scrollToStart(using: proxy)
             }
-            .onChange(of: store.activePlayingVerse) { _, nextKey in
-                scrollToTargetIfLoaded(nextKey, using: proxy)
+            .onChange(of: recitation) { old, next in
+                // A take that ends leaves the page where it is, unless the player is reciting.
+                guard next.isReader || !old.isReader || store.isAudioPlaying else { return }
+                scrollToRecitation(next, using: proxy)
             }
             .onChange(of: store.searchHighlightedVerse) { _, nextKey in
                 scrollToTargetIfLoaded(nextKey, using: proxy)
@@ -602,7 +647,7 @@ struct ReadingListSurfaceView: View {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse, using: proxy)
             }
             .onChange(of: pageRows.map(\.id)) { _, _ in
-                scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
+                scrollToStart(using: proxy)
             }
         }
     }
@@ -610,8 +655,11 @@ struct ReadingListSurfaceView: View {
     private func listRow(
         _ row: VerseByVerseRowItem,
         on page: UInt16,
-        contentItemWidth: CGFloat
+        contentItemWidth: CGFloat,
+        bands: ReadingListBands
     ) -> some View {
+        let content = loader.pages[page]
+        let wordsAreCut = content?.cutWordRows.contains(row.rowKey) ?? false
         let rowWidth = max(120, contentItemWidth - BayaanScale.ms(8) * 2)
         return VStack(spacing: 0) {
             if row.isSurahStart {
@@ -624,17 +672,42 @@ struct ReadingListSurfaceView: View {
                 )
             }
             if row.isUnnumberedBasmala {
-                unnumberedBasmalaRow(row: row, availableWidth: rowWidth)
+                unnumberedBasmalaRow(row: row, availableWidth: rowWidth, wordsAreCut: wordsAreCut)
             } else {
-                verseRow(row: row, availableWidth: rowWidth)
+                verseRow(
+                    row: row,
+                    availableWidth: rowWidth,
+                    bands: bands,
+                    wordTajweedSpans: content?.wordTajweedSpans[row.rowKey] ?? [:],
+                    wordsAreCut: wordsAreCut
+                )
             }
         }
     }
 
+    /// What a freshly shown page scrolls to: the search result, else the recitation.
+    private func scrollToStart(using proxy: ScrollViewProxy) {
+        if let verse = store.searchHighlightedVerse {
+            scrollToTargetIfLoaded(verse, using: proxy)
+        } else {
+            scrollToRecitation(recitation, using: proxy)
+        }
+    }
+
+    private func scrollToRecitation(_ recitation: ReadingListRecitation, using proxy: ScrollViewProxy) {
+        let rows = pageRows
+        let band = recitation.band(rows: loader.pages.values.flatMap(\.rows), store: store)
+        let index = ReadingListTargets.followedRowIndex(in: rows, band: band, verse: recitation.verse)
+        scroll(toRow: index.map { rows[$0].id }, using: proxy)
+    }
+
     private func scrollToTargetIfLoaded(_ target: VerseKey?, using proxy: ScrollViewProxy) {
-        guard let target,
-              let rowId = VerseByVerseView.targetRowId(for: target, in: pageRows)
-        else { return }
+        let rowId = target.flatMap { VerseByVerseView.targetRowId(for: $0, in: pageRows) }
+        scroll(toRow: rowId, using: proxy)
+    }
+
+    private func scroll(toRow rowId: String?, using proxy: ScrollViewProxy) {
+        guard let rowId else { return }
         // When targeting the page's very first row (e.g. QuickJump `2:1` on Al-Baqarah), anchor cleanly
         // at the top of the page above the metadata row & Surah Header so the header is never clipped
         // behind the top floating nav bar (`[F-12]`).
@@ -696,95 +769,66 @@ struct ReadingListSurfaceView: View {
     // MARK: - Unnumbered Fatiha Basmala Row (`1:0` in Warsh/Qalun/Al-Duri/Al-Susi)
 
     @ViewBuilder
-    private func unnumberedBasmalaRow(row: VerseByVerseRowItem, availableWidth: CGFloat) -> some View {
+    private func unnumberedBasmalaRow(
+        row: VerseByVerseRowItem,
+        availableWidth: CGFloat,
+        wordsAreCut: Bool
+    ) -> some View {
         let theme = store.themeSpec
         let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
         let wordTokens = interactiveWordTokens(for: row)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
 
         VStack(alignment: .center, spacing: 8) {
-            ReadingListArabicTextView(
-                words: wordTokens.map { token in
-                    ReadingListArabicWord(
-                        verseKey: token.verseKey,
-                        position: token.position,
-                        text: token.text,
-                        isKaraoke: false,
-                        tajweedSpans: [],
-                        allahSpans: token.allahSpans
-                    )
-                },
-                ayahMedallionText: nil,
-                fontFilename: fontFilename,
-                fontSize: arabicSize,
-                availableWidth: availableWidth,
-                isCentered: true,
-                textColor: theme.text,
-                karaokeFillColor: theme.activeWordFill,
-                divineNameColor: store.allahNamePalette.color(isDark: theme.isDark),
-                isDark: theme.isDark,
-                tajweedEnabled: false,
-                highlightDivineNames: store.allahNameHighlightEnabled,
-                arabicTextWeight: store.arabicTextWeight,
-                onTap: {
-                    store.toggleImmersive()
-                },
-                onLongPressWord: { verseKey, position in
-                    #if os(iOS)
-                    BayaanHaptics.impact(.medium)
-                    #endif
+            if ReadingListTargets.showsWordGrid(inlineWords: store.wbwInlineEnabled, row: row) {
+                wordByWord(row: row, wordsAreCut: wordsAreCut) { tapped in
                     store.openWordStudyFromReadingList(
-                        verseKey: verseKey,
-                        wordPosition: position,
+                        verseKey: tapped.verseKey,
+                        wordPosition: tapped.position,
                         isUnnumberedBasmala: true
                     )
-                },
-                onLongPressRow: {}
-            )
-            .frame(maxWidth: .infinity)
-
-            if store.wbwInlineEnabled && !row.wbwWords.isEmpty {
-                VStack(alignment: isRTL ? .trailing : .leading, spacing: 6) {
-                    if store.rewayah != .hafs {
-                        Text(
-                            t(
-                                "player:verse.wbwHafsNotice",
-                                fallbackEn: "Word-by-word shown in Hafs",
-                                fallbackAr: "يُعرض كلمة بكلمة وفق رواية حفص"
-                            )
-                        )
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary.opacity(0.8))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(theme.pillBackground, in: Capsule())
-                    }
-
-                    HafsWordGridView(
-                        words: row.wbwWords,
-                        selectedWordPosition: nil,
-                        themeSpec: theme,
-                        language: store.language,
-                        showTranslation: store.wbwShowTranslation,
-                        showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
-                        tajweedEnabled: false,
-                        tajweedSpansByPosition: [:],
-                        fontScale: store.fontScale * 0.9,
-                        selectOnTap: false,
-                        onTapBackground: {
-                            store.toggleImmersive()
-                        },
-                        onWordPress: { tapped in
-                            store.openWordStudyFromReadingList(
-                                verseKey: tapped.verseKey,
-                                wordPosition: tapped.position,
-                                isUnnumberedBasmala: true
-                            )
-                        }
-                    )
-                    .accessibilityIdentifier("reading_list_basmala_wbw_grid")
                 }
-                .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+                .accessibilityIdentifier("reading_list_basmala_wbw_grid")
+            } else {
+                ReadingListArabicTextView(
+                    words: wordTokens.map { token in
+                        ReadingListArabicWord(
+                            verseKey: token.verseKey,
+                            position: token.position,
+                            text: token.text,
+                            isKaraoke: false,
+                            tajweedSpans: [],
+                            allahSpans: token.allahSpans
+                        )
+                    },
+                    ayahMedallionText: nil,
+                    fontFilename: fontFilename,
+                    fontSize: arabicSize,
+                    availableWidth: availableWidth,
+                    isCentered: true,
+                    textColor: theme.text,
+                    karaokeFillColor: theme.activeWordFill,
+                    divineNameColor: store.allahNamePalette.color(isDark: theme.isDark),
+                    isDark: theme.isDark,
+                    tajweedEnabled: false,
+                    highlightDivineNames: store.allahNameHighlightEnabled,
+                    arabicTextWeight: store.arabicTextWeight,
+                    onTap: {
+                        store.toggleImmersive()
+                    },
+                    onLongPressWord: { verseKey, position in
+                        #if os(iOS)
+                        BayaanHaptics.impact(.medium)
+                        #endif
+                        store.openWordStudyFromReadingList(
+                            verseKey: verseKey,
+                            wordPosition: position,
+                            isUnnumberedBasmala: true
+                        )
+                    },
+                    onLongPressRow: {}
+                )
+                .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, BayaanScale.ms(8))
@@ -815,25 +859,91 @@ struct ReadingListSurfaceView: View {
         )
     }
 
+    // MARK: - Word by Word
+
+    /// The words with their glosses in place of the verse line, one grid for each Hafs verse of the row.
+    private func wordByWord(
+        row: VerseByVerseRowItem,
+        wordsAreCut: Bool,
+        timedVerse: VerseKey? = nil,
+        tajweedSpans: [UInt16: [LineTajweedSpanModel]] = [:],
+        onWordPress: @escaping (WbwWord) -> Void
+    ) -> some View {
+        VStack(alignment: isRTL ? .trailing : .leading, spacing: 6) {
+            ForEach(ReadingListWordGrid.grids(of: row.wbwWords)) { grid in
+                if store.rewayah != .hafs {
+                    wordByWordNotice(
+                        grid.verseKey,
+                        namesVerse: ReadingListTargets.noticeNamesHafsVerse(
+                            grid.verseKey, row: row, wordsAreCut: wordsAreCut
+                        )
+                    )
+                }
+                HafsWordGridView(
+                    words: grid.words,
+                    selectedWordPosition: grid.verseKey == timedVerse ? store.activeWordPosition : nil,
+                    themeSpec: store.themeSpec,
+                    language: store.language,
+                    showTranslation: store.wbwShowTranslation,
+                    showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
+                    tajweedEnabled: store.effectiveTajweedEnabled,
+                    tajweedSpansByPosition: tajweedSpans,
+                    // The size of the verse line it stands for.
+                    fontScale: store.fontScale * Float(BayaanScale.ms(26) / 22),
+                    selectOnTap: false,
+                    onTapBackground: {
+                        store.toggleImmersive()
+                    },
+                    onWordPress: onWordPress
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+    }
+
+    private func wordByWordNotice(_ verse: VerseKey, namesVerse: Bool) -> some View {
+        let theme = store.themeSpec
+        let notice = t(
+            "player:verse.wbwHafsNotice",
+            fallbackEn: "Word-by-word shown in Hafs",
+            fallbackAr: "يُعرض كلمة بكلمة وفق رواية حفص"
+        )
+        return Text(namesVerse ? "\(notice) \(localizedDigits(verse.keyString))" : notice)
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: activeLanguage))
+            .foregroundStyle(theme.textSecondary.opacity(0.8))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(theme.pillBackground, in: Capsule())
+    }
+
     // MARK: - Flat Borderless Verse Row (`VerseItem.tsx` 1:1)
 
     @ViewBuilder
-    private func verseRow(row: VerseByVerseRowItem, availableWidth: CGFloat) -> some View {
+    private func verseRow(
+        row: VerseByVerseRowItem,
+        availableWidth: CGFloat,
+        bands: ReadingListBands,
+        wordTajweedSpans: [UInt16: [LineTajweedSpanModel]],
+        wordsAreCut: Bool
+    ) -> some View {
         let theme = store.themeSpec
-        let isPlaying = row.verseKey == store.activePlayingVerse
-        let isSelected = store.selectedVerseKeysOnCanvas.contains(row.verseKey)
-            || row.verseKey == store.selectedVerseForHighlight
+        let isPlaying = ReadingListTargets.isLit(row, in: bands.recited)
+        // The word timing is the player's, not the reader's.
+        let timedVerse = isPlaying ? bands.timedVerse : nil
+        let isSelected = ReadingListTargets.isLit(row, in: bands.selected)
+        let showsWordGrid = ReadingListTargets.showsWordGrid(inlineWords: store.wbwInlineEnabled, row: row)
         // Do not paint a transient 3.5s search-flash grey box over the opening ayah of a surah at the
         // very top of the page (eliminates `int_04` `t=1.3s` timer-expiry repaint pop-in while preserving
         // mid-page search result highlighting).
         let isOpeningSurahStart = fixedPage != nil && row.isSurahStart && row.id == pageRows.first?.id
-        let isSearchFlash = row.verseKey == store.searchHighlightedVerse && !isOpeningSurahStart
-        let isBookmarked = store.bookmarkedVerses.contains(row.verseKey)
+        let isSearchFlash = row.holds(store.searchHighlightedVerse) && !isOpeningSurahStart
+        // A rewayah's verse is marked by what is saved on any Hafs verse it holds.
+        let isBookmarked = row.holds(anyOf: store.bookmarkedVerses)
         // The continuous list shows no themes (RN `ContinuousListView.tsx`).
         let isThemeZebra = store.showThemes && fixedPage != nil
             && (loader.pages[page]?.shadedThemeVerses.contains(row.verseKey) ?? false)
-        let hasNote = store.notedVerses.contains(row.verseKey)
-        let highlight = store.highlightsByVerse[row.verseKey]
+        let hasNote = row.holds(anyOf: store.notedVerses)
+        let highlight = row.hafsKeys.compactMap { store.highlightsByVerse[$0] }.first
 
         // Exact `VerseItem.tsx` flat row highlight fills (transparent by default; NO grey card, NO cyan tint!)
         let rowTint: Color = {
@@ -848,14 +958,9 @@ struct ReadingListSurfaceView: View {
             return .clear
         }()
 
-        let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
         let translationSize = BayaanScale.ms(store.translationFontSizePt)
         let transliterationSize = BayaanScale.ms(store.transliterationFontSizePt)
-        let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
-        let wordTokens = interactiveWordTokens(for: row)
         let unitKeys = row.unitKey.map { [$0] } ?? []
-        let medallionAyah = Int(row.rewayahAyah ?? row.verseKey.ayah)
-        let medallionText = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(medallionAyah))"
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Minimal header row (`VerseItem.tsx:716-757`): [1:1 pill] [optional bookmark/note] ... [bare ...]
@@ -917,96 +1022,22 @@ struct ReadingListSurfaceView: View {
             .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
             .padding(.bottom, BayaanScale.vs(6))
 
-            // 2. Continuous RTL Digital Khatt Arabic verse (`SkiaVerseText` 1:1 natural spacing + DisableAll metrics)
-            ReadingListArabicTextView(
-                words: wordTokens.map { token in
-                    ReadingListArabicWord(
-                        verseKey: token.verseKey,
-                        position: token.position,
-                        text: token.text,
-                        isKaraoke: isPlaying && store.activeWordPosition == token.position,
-                        tajweedSpans: token.tajweedSpans,
-                        allahSpans: token.allahSpans
-                    )
-                },
-                ayahMedallionText: medallionText,
-                fontFilename: fontFilename,
-                fontSize: arabicSize,
-                availableWidth: availableWidth,
-                isCentered: false,
-                textColor: theme.text,
-                karaokeFillColor: theme.activeWordFill,
-                divineNameColor: store.allahNamePalette.color(isDark: theme.isDark),
-                isDark: theme.isDark,
-                tajweedEnabled: store.effectiveTajweedEnabled,
-                highlightDivineNames: store.allahNameHighlightEnabled,
-                arabicTextWeight: store.arabicTextWeight,
-                onTap: {
-                    store.toggleImmersive()
-                },
-                onLongPressWord: { verseKey, position in
-                    #if os(iOS)
-                    BayaanHaptics.impact(.medium)
-                    #endif
-                    openWordStudy(verseKey: verseKey, wordPosition: position, in: row)
-                },
-                onLongPressRow: {
-                    #if os(iOS)
-                    BayaanHaptics.impact(.medium)
-                    #endif
-                    store.openVerseActionsHub(
-                        verseKey: row.verseKey,
-                        rewayahUnitKeys: unitKeys,
-                        hafsKeys: row.hafsKeys,
-                        rangeLabel: row.displayVerseLabel
-                    )
+            // 2. The verse: word by word, or the continuous Arabic line
+            if showsWordGrid {
+                wordByWord(
+                    row: row,
+                    wordsAreCut: wordsAreCut,
+                    timedVerse: timedVerse,
+                    tajweedSpans: wordTajweedSpans
+                ) { tapped in
+                    openWordStudy(verseKey: tapped.verseKey, wordPosition: tapped.position, in: row)
                 }
-            )
-            .frame(maxWidth: .infinity)
+            } else {
+                verseLine(row: row, availableWidth: availableWidth, timedVerse: timedVerse)
+            }
 
-            // 3. Optional Inline RTL WBW Chips or Hafs-only Transliteration (off by default!)
-            if store.wbwInlineEnabled && !row.wbwWords.isEmpty {
-                VStack(alignment: isRTL ? .trailing : .leading, spacing: 6) {
-                    if store.rewayah != .hafs {
-                        Text(
-                            t(
-                                "player:verse.wbwHafsNotice",
-                                fallbackEn: "Word-by-word shown in Hafs",
-                                fallbackAr: "يُعرض كلمة بكلمة وفق رواية حفص"
-                            )
-                        )
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary.opacity(0.8))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(theme.pillBackground, in: Capsule())
-                    }
-
-                    let spansByPos = Dictionary(
-                        wordTokens.map { ($0.position, $0.tajweedSpans) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                    HafsWordGridView(
-                        words: row.wbwWords,
-                        selectedWordPosition: isPlaying ? store.activeWordPosition : nil,
-                        themeSpec: theme,
-                        language: store.language,
-                        showTranslation: store.wbwShowTranslation,
-                        showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
-                        tajweedEnabled: store.effectiveTajweedEnabled,
-                        tajweedSpansByPosition: spansByPos,
-                        fontScale: store.fontScale * 0.9,
-                        selectOnTap: false,
-                        onTapBackground: {
-                            store.toggleImmersive()
-                        },
-                        onWordPress: { tapped in
-                            openWordStudy(verseKey: tapped.verseKey, wordPosition: tapped.position, in: row)
-                        }
-                    )
-                }
-                .padding(.top, BayaanScale.vs(8))
-            } else if store.rewayah == .hafs && store.showTransliterationInVerseMode && !row.transliteration.isEmpty {
+            // 3. Hafs-only transliteration, with word by word or without (`VerseItem.tsx`)
+            if store.rewayah == .hafs && store.showTransliterationInVerseMode && !row.transliteration.isEmpty {
                 Text(row.transliteration)
                     .font(BayaanFont.ui(size: transliterationSize, weight: .regular).italic())
                     .foregroundStyle(theme.textSecondary.opacity(0.85))
@@ -1109,6 +1140,67 @@ struct ReadingListSurfaceView: View {
         .onTapGesture {
             store.toggleImmersive()
         }
+    }
+
+    /// The continuous RTL Digital Khatt line of a verse row (`SkiaVerseText` 1:1 natural spacing +
+    /// DisableAll metrics).
+    private func verseLine(
+        row: VerseByVerseRowItem,
+        availableWidth: CGFloat,
+        timedVerse: VerseKey?
+    ) -> some View {
+        let theme = store.themeSpec
+        let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
+        let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
+        let medallionAyah = Int(row.rewayahAyah ?? row.verseKey.ayah)
+        let medallionText = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(medallionAyah))"
+        let words = interactiveWordTokens(for: row).map { token in
+            ReadingListArabicWord(
+                verseKey: token.verseKey,
+                position: token.position,
+                text: token.text,
+                isKaraoke: token.verseKey == timedVerse && store.activeWordPosition == token.position,
+                tajweedSpans: token.tajweedSpans,
+                allahSpans: token.allahSpans
+            )
+        }
+
+        return ReadingListArabicTextView(
+            words: words,
+            ayahMedallionText: medallionText,
+            fontFilename: fontFilename,
+            fontSize: arabicSize,
+            availableWidth: availableWidth,
+            isCentered: false,
+            textColor: theme.text,
+            karaokeFillColor: theme.activeWordFill,
+            divineNameColor: store.allahNamePalette.color(isDark: theme.isDark),
+            isDark: theme.isDark,
+            tajweedEnabled: store.effectiveTajweedEnabled,
+            highlightDivineNames: store.allahNameHighlightEnabled,
+            arabicTextWeight: store.arabicTextWeight,
+            onTap: {
+                store.toggleImmersive()
+            },
+            onLongPressWord: { verseKey, position in
+                #if os(iOS)
+                BayaanHaptics.impact(.medium)
+                #endif
+                openWordStudy(verseKey: verseKey, wordPosition: position, in: row)
+            },
+            onLongPressRow: {
+                #if os(iOS)
+                BayaanHaptics.impact(.medium)
+                #endif
+                store.openVerseActionsHub(
+                    verseKey: row.verseKey,
+                    rewayahUnitKeys: row.unitKey.map { [$0] } ?? [],
+                    hafsKeys: row.hafsKeys,
+                    rangeLabel: row.displayVerseLabel
+                )
+            }
+        )
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Formatted Translation & Interactive Footnotes (`FormattedText.tsx` 1:1)

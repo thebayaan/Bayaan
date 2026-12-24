@@ -1684,6 +1684,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     @ObservationIgnored private var loadedPrimary: LoadedPrimaryItem?
+
+    @ObservationIgnored private var lastMushafLockScreenTitle: (surah: UInt16, title: String)?
     @ObservationIgnored private var lastMushafTrack: AudioTrack?
     private var activeSurahCachedInRust: Bool = false
     private var activeTrackId: String?
@@ -1730,6 +1732,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     private var lastHistoryPersistWallMs: Int64 = 0
     @ObservationIgnored
     private var suppressLockScreenForSilentRestore: Bool = false
+    /// The session restored at launch has not been played yet, so it stays off the lock screen.
+    @ObservationIgnored
+    private var silentRestoreAwaitingPlay: Bool = false
     @ObservationIgnored
     private var hasRestoredPersistedSession: Bool = false
 
@@ -1829,6 +1834,17 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
     }
 
+    /// Rust loads nothing for Main while another source owns playback, so after a change to Main's queue
+    /// no effect may name its track.
+    private func syncCuedMainTrack() {
+        guard !isMainPlayerActive, let snapshot = try? engine.audioQueueSnapshot(source: .main) else { return }
+        let index = Int(snapshot.currentIndex)
+        let next = snapshot.tracks.indices.contains(index) ? snapshot.tracks[index] : nil
+        if mainPlayerTrack != next {
+            mainPlayerTrack = next
+        }
+    }
+
     /// `true` while Main owns playback, so `currentPlaybackStatus` and `timeClock` describe `mainPlayerTrack`.
     public var isMainPlayerActive: Bool {
         discretePlaybackState.activeSource == .main
@@ -1860,6 +1876,15 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             || (isBuffering && currentPlaybackStatus != .paused && currentPlaybackStatus != .idle && currentPlaybackStatus != .ended)
     }
 
+    /// A paused reader session stays `active` while Main or adhkar plays, so ownership needs the channel too.
+    private func mushafOwnsPlayback(_ channel: AudioChannelKind, _ state: MushafPlaybackSnapshotModel) -> Bool {
+        channel == .mushaf && state.active
+    }
+
+    private var readerOwnsPlayback: Bool {
+        mushafOwnsPlayback(activeChannel, mushafState)
+    }
+
     public var activeVerseKey: VerseKey? {
         if isInBasmalaIntro {
             return nil
@@ -1873,7 +1898,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if let ts = currentAyahTimestamp, ts.ayahNumber > 0 {
             return VerseKey(surah: ts.surahNumber, ayah: ts.ayahNumber)
         }
-        if mushafState.active,
+        if readerOwnsPlayback,
            mushafState.numberingMode != .disabled,
            mushafState.currentSurah > 0,
            mushafState.currentAyah > 0 {
@@ -1923,7 +1948,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if let mapping = currentSurahMapping, mapping.mode == .disabled {
             return false
         }
-        if mushafState.active {
+        if readerOwnsPlayback {
             return mushafState.hasTimestamps && mushafState.numberingMode != .disabled
         }
         return !currentSurahTimestamps.isEmpty
@@ -2086,11 +2111,18 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 persistedPlaybackRate = speed
             }
         }
-        if let rawRepeat = (try? engine.getPreference(key: Self.repeatModePrefKey)) ?? nil,
-           let parsedRepeat = RepeatMode(rawValue: rawRepeat.trimmingCharacters(in: .whitespacesAndNewlines)),
-           parsedRepeat != .ayahRange
-        {
-            persistedRepeatMode = parsedRepeat
+        if let rawRepeat = (try? engine.getPreference(key: Self.repeatModePrefKey)) ?? nil {
+            if let parsedRepeat = RepeatMode(rawValue: rawRepeat.trimmingCharacters(in: .whitespacesAndNewlines)),
+               parsedRepeat != .ayahRange
+            {
+                persistedRepeatMode = parsedRepeat
+            }
+        } else if let rnSettings = rnPlayerState()?["settings"] as? [String: Any] {
+            switch rnSettings["repeatMode"] as? String {
+            case "queue": persistedRepeatMode = .all
+            case "track": persistedRepeatMode = .one
+            default: break
+            }
         }
         if let rawFollowAlong = (try? engine.getPreference(key: Self.followAlongPrefKey)) ?? nil,
            let parsedFollowAlong = Self.parseFollowAlongPreference(rawFollowAlong)
@@ -2215,6 +2247,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
         sessionPersistenceDefaults.removeObject(forKey: sessionPersistenceKey)
         _ = try? engine.deletePreference(key: sessionPersistenceKey)
+        // Otherwise the next launch would restore the queue and repeat mode of the RN app.
+        _ = try? engine.deletePreference(key: "player-store")
 
         savedPositionsByKey.removeAll()
         hasHydratedSavedPositions = false
@@ -2241,7 +2275,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             return
         }
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: false)
-        reloadMainTimestampsIfTrackChanged(for: transition)
+        reloadTimestampsIfTrackChanged(for: transition)
     }
 
     /// Synchronously applies a player-originated [`UnifiedAudioTransition`] with strict M3 ordering:
@@ -2259,15 +2293,15 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         isApplyingOwnTransition = false
 
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: true)
-        reloadMainTimestampsIfTrackChanged(for: transition)
+        reloadTimestampsIfTrackChanged(for: transition)
     }
 
     /// Reloads Follow-Along timestamps whenever a `.main` transition advances or skips to a new
     /// `(surah, rewayahId, reciterId)` (e.g. `.skipNext`, `.skipPrevious`, EOF auto-advance,
     /// queue removal, or lock-screen skip), preserving generation cancellation safety on rapid skips.
-    private func reloadMainTimestampsIfTrackChanged(for transition: UnifiedAudioTransition) {
+    private func reloadTimestampsIfTrackChanged(for transition: UnifiedAudioTransition) {
         guard transition.playbackState.activeSource == .main,
-              !transition.mushafState.active,
+              !mushafOwnsPlayback(transition.activeChannel, transition.mushafState),
               let track = transition.playbackState.currentTrack,
               track.source == .main,
               let surah = track.surah,
@@ -2278,7 +2312,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
         let key = LoadedTimestampsKey(surah: surah, rewayahId: rw, reciterId: track.reciterId)
         guard lastRequestedTimestampsKey != key else { return }
-        let rwName = track.reciterId.flatMap { resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rw) }
+        let rwName = track.reciterId.flatMap { timingRewayahName(reciterId: $0, rewayahId: rw) }
         loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil, reciterRewayahName: rwName)
     }
 
@@ -2317,6 +2351,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if self.lockScreen != transition.lockScreen {
             self.lockScreen = transition.lockScreen
         }
+        if transition.activeChannel != .mushaf {
+            lastMushafLockScreenTitle = nil
+        }
 
         // Track change cleanup: clear stale per-surah mapping/timings & rapid-seek target,
         // and sync persisted loved state for the newly active track.
@@ -2324,7 +2361,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             self.activeTrackId = nextTrackId
             self.pendingSeekTargetMs = nil
             self.pendingSeekTrackId = nil
-            if !transition.mushafState.active {
+            if !mushafOwnsPlayback(transition.activeChannel, transition.mushafState) {
                 let nextSurah = nextTrack?.surah
                 let currentTimingsSurah = self.currentSurahTimestamps.first?.surahNumber
                     ?? self.currentSurahMapping?.surah
@@ -2416,12 +2453,13 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             self.selectedSleepTimerOption = nextSelectedOption
         }
 
-        if transition.mushafState.active, self.isInBasmalaIntro != transition.mushafState.inBasmalaIntro {
+        if mushafOwnsPlayback(transition.activeChannel, transition.mushafState),
+           self.isInBasmalaIntro != transition.mushafState.inBasmalaIntro {
             self.isInBasmalaIntro = transition.mushafState.inBasmalaIntro
         }
 
         if self.repeatStudio.isActive,
-           !transition.mushafState.active,
+           !mushafOwnsPlayback(transition.activeChannel, transition.mushafState),
            transition.playbackState.repeatMode != .ayahRange {
             self.repeatStudio.isActive = false
             self.pendingRepeatStudioInitialSeekSurah = nil
@@ -2544,11 +2582,84 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 loadedPrimary = nil
             }
 
-        case .setAmbientVolume, .updateLockScreen, .clearLockScreen:
+        case let .updateLockScreen(metadata, capabilities):
+            executed = .updateLockScreen(metadata: presentedLockScreen(metadata), capabilities: capabilities)
+
+        case .setAmbientVolume, .clearLockScreen:
             break
         }
         backend.execute(effect: executed)
         return executed
+    }
+
+    // MARK: - Lock Screen Text
+
+    /// Rust's metadata with the texts the lock screen shows, which depend on the timings and the app language.
+    private func presentedLockScreen(_ metadata: LockScreenMetadata) -> LockScreenMetadata {
+        guard metadata.source == .mushaf, let title = mushafLockScreenTitle() else { return metadata }
+        lastMushafLockScreenTitle = (surah: mushafLockScreenSurah, title: title)
+        return LockScreenMetadata(
+            source: metadata.source,
+            title: title,
+            artist: metadata.artist,
+            album: metadata.album,
+            artworkUrl: metadata.artworkUrl,
+            durationMs: metadata.durationMs,
+            positionMs: metadata.positionMs,
+            isPlaying: metadata.isPlaying,
+            playbackRate: metadata.playbackRate
+        )
+    }
+
+    private var mushafLockScreenSurah: UInt16 {
+        mushafState.active ? mushafState.currentSurah : (discretePlaybackState.currentTrack?.surah ?? 0)
+    }
+
+    /// `mushafLockScreenTitle` in `LockScreenService.ts`: "Al-Baqarah · 2:4" in the numbering of the mushaf on
+    /// screen. The surah name alone without verse tracking, or when what is recited has no number there.
+    private func mushafLockScreenTitle() -> String? {
+        let surah = mushafLockScreenSurah
+        guard surah > 0, let meta = try? engine.surah(number: surah) else { return nil }
+        let name = localizedSurahTitle(meta)
+        if currentSurahMapping?.mode == .disabled
+            || (mushafState.active && mushafState.numberingMode == .disabled) {
+            return name
+        }
+        if let mapped = currentMappedAyah, mapped.surah == surah {
+            guard let label = mapped.displayLabel else { return name }
+            return "\(name) · \(label)"
+        }
+        // The session names its own verse until the first position update.
+        if mushafState.active { return nil }
+        // Unmapped timings are numbered as Hafs, which may be another verse in the mushaf on screen.
+        if displayedMushafRewayah == .hafs, let ayah = currentAyahTimestamp, ayah.surahNumber == surah {
+            return "\(name) · \(surah):\(ayah.ayahNumber)"
+        }
+        if let last = lastMushafLockScreenTitle, last.surah == surah { return last.title }
+        return name
+    }
+
+    /// Position updates carry no effects, so a new verse has to be sent to the lock screen from here.
+    private func republishMushafLockScreenIfTitleChanged() {
+        guard activeChannel == .mushaf,
+              let metadata = lockScreen, metadata.source == .mushaf,
+              let title = mushafLockScreenTitle(), title != lastMushafLockScreenTitle?.title
+        else { return }
+        let current = LockScreenMetadata(
+            source: metadata.source,
+            title: title,
+            artist: metadata.artist,
+            album: metadata.album,
+            artworkUrl: metadata.artworkUrl,
+            durationMs: max(metadata.durationMs, activeTrackDurationMs),
+            positionMs: activeSourcePositionMs,
+            isPlaying: metadata.isPlaying,
+            playbackRate: metadata.playbackRate
+        )
+        _ = executeOnBackend(
+            .updateLockScreen(metadata: current, capabilities: capabilities),
+            playback: playbackState
+        )
     }
 
     /// Live position of the active source; the player may be empty or hold another source's item.
@@ -3304,10 +3415,13 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             persistedPlaybackRate = clamped
             persistPlaybackSpeedToEngine(clamped)
         case let .setRepeatMode(mode):
-            if mode != .ayahRange {
+            // Only Main has a saved repeat mode; Mushaf and adhkar repeat on their own.
+            if mode != .ayahRange, playbackState.activeSource == nil || isMainPlayerActive {
                 persistedRepeatMode = mode
                 persistRepeatModeToEngine(mode)
             }
+        case .play, .togglePlayPause, .skipNext, .skipPrevious:
+            silentRestoreAwaitingPlay = false
         default:
             break
         }
@@ -3409,6 +3523,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 persistCurrentTrackProgress(force: true)
             }
             queueTracks = tracks
+            silentRestoreAwaitingPlay = false
         }
 
         let targetTrack: AudioTrack? = tracks.indices.contains(Int(startIndex))
@@ -3557,6 +3672,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             )
             apply(transition)
         }
+        if source == .main {
+            syncCuedMainTrack()
+        }
     }
 
     public static let defaultReciterId = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
@@ -3604,42 +3722,17 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         let effectiveRewayahId = (rewayahId?.isEmpty == false) ? rewayahId! : resolved.rewayahId
         let effectiveAudioBaseUrl = (audioBaseUrl?.isEmpty == false) ? audioBaseUrl! : resolved.audioBaseUrl
 
-        let padded = String(format: "%03d", surah.id)
-        let cleanBase = effectiveAudioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
-            serverUrl: effectiveAudioBaseUrl,
-            rewayatId: effectiveRewayahId,
-            surah: surah.id
-        )) ?? "\(cleanBase)/\(padded).mp3"
-        let offlineURL = remoteUrlString.contains("?v=")
-            ? nil
-            : BayaanAudioURLResolver.resolveOfflineSurahURL(
-                surah: surah.id,
-                reciterId: effectiveReciterId,
-                rewayatId: effectiveRewayahId,
-                unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: effectiveReciterId, engine: engine),
-                documentsDirectory: documentsDirectory
-            )
-        let catalogReciter = try? engine.reciter(id: effectiveReciterId)
-        let catalogRewayahName = resolveCatalogRewayahDisplayName(
+        let resolvedRewayahLabel = rewayahSubtitle ?? resolveCatalogRewayahDisplayName(
             reciterId: effectiveReciterId,
             rewayahId: effectiveRewayahId
         )
-        let resolvedRewayahLabel = rewayahSubtitle ?? catalogRewayahName
-        let track = AudioTrack(
-            id: "\(effectiveReciterId)-\(effectiveRewayahId)-\(surah.id)",
-            source: .main,
-            title: localizedSurahTitle(surah),
-            subtitle: resolvedRewayahLabel ?? surah.nameArabic,
-            artist: effectiveReciterName,
-            artworkUrl: catalogReciter?.imageUrl,
-            url: remoteUrlString,
-            durationMs: UInt64(surah.versesCount) * 8_000,
-            surah: surah.id,
-            ayah: 1,
-            localPath: offlineURL?.path,
+        let track = surahTrack(
+            surah,
             reciterId: effectiveReciterId,
-            rewayahId: effectiveRewayahId
+            reciterName: effectiveReciterName,
+            rewayahId: effectiveRewayahId,
+            audioBaseUrl: effectiveAudioBaseUrl,
+            rewayahLabel: resolvedRewayahLabel
         )
         activeRewayatIdForTimings = effectiveRewayahId
         activeReciterRewayahNameForTimings = resolvedRewayahLabel
@@ -3659,11 +3752,54 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         )
     }
 
+    private func surahTrack(
+        _ surah: SurahMeta,
+        reciterId: String,
+        reciterName: String,
+        rewayahId: String,
+        audioBaseUrl: String,
+        rewayahLabel: String?
+    ) -> AudioTrack {
+        let padded = String(format: "%03d", surah.id)
+        let cleanBase = audioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
+            serverUrl: audioBaseUrl,
+            rewayatId: rewayahId,
+            surah: surah.id
+        )) ?? "\(cleanBase)/\(padded).mp3"
+        let offlineURL = remoteUrlString.contains("?v=")
+            ? nil
+            : BayaanAudioURLResolver.resolveOfflineSurahURL(
+                surah: surah.id,
+                reciterId: reciterId,
+                rewayatId: rewayahId,
+                unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: reciterId, engine: engine),
+                documentsDirectory: documentsDirectory
+            )
+        let catalogReciter = try? engine.reciter(id: reciterId)
+        return AudioTrack(
+            id: "\(reciterId)-\(rewayahId)-\(surah.id)",
+            source: .main,
+            title: localizedSurahTitle(surah),
+            subtitle: rewayahLabel ?? surah.nameArabic,
+            artist: reciterName,
+            artworkUrl: catalogReciter?.imageUrl,
+            url: remoteUrlString,
+            durationMs: UInt64(surah.versesCount) * 8_000,
+            surah: surah.id,
+            ayah: 1,
+            localPath: offlineURL?.path,
+            reciterId: reciterId,
+            rewayahId: rewayahId
+        )
+    }
+
     /// Plays `surah` strictly honoring the user's "Reciter choice" & "Default reciter" settings
     /// (`develop-ref/utils/surahPlaybackChoice.ts` 1:1):
     /// - `askEveryTime == true` -> always presents `.selectReciter(surahNumber:)`
     /// - `defaultReciterSelection == .useDefault` -> plays with user's configured default reciter
     /// - `defaultReciterSelection == .randomReciter` -> plays with a random reciter carrying `surah`
+    /// - `defaultReciterSelection == .browseAll` -> presents the browse-for-this-surah screen
     /// - otherwise -> presents `.selectReciter(surahNumber:)`
     public func playSurahRespectingReciterChoice(
         _ surah: SurahMeta,
@@ -3676,7 +3812,13 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
         func openPicker(showChoiceMenu: Bool) {
             if let sheetCoordinator {
-                sheetCoordinator.present(.selectReciter(surahNumber: surah.id, showChoiceMenu: showChoiceMenu))
+                sheetCoordinator.present(
+                    .selectReciter(
+                        surahNumber: surah.id,
+                        showChoiceMenu: showChoiceMenu,
+                        browseForSurah: !showChoiceMenu
+                    )
+                )
             } else if let onNeedReciterPicker {
                 onNeedReciterPicker()
             } else {
@@ -3697,7 +3839,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             openPicker(showChoiceMenu: false)
         case "useDefault":
             if !playSurahWithDefaultReciter(surah) {
-                openPicker(showChoiceMenu: true)
+                // A default reciter without this surah is explained above the list of those who have it.
+                openPicker(showChoiceMenu: !postNoticeIfDefaultReciterLacks(surah))
             }
         case "randomReciter":
             if !playSurahWithRandomReciter(surah) {
@@ -3738,16 +3881,10 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     @discardableResult
     public func playSurahWithDefaultReciter(_ surah: SurahMeta) -> Bool {
-        guard let settings = try? engine.getAppSettings(),
-              let defId = settings.defaultReciterId,
-              !defId.isEmpty,
-              let reciter = try? engine.reciter(id: defId)
-        else {
-            return false
-        }
         // Strictly require a stream that covers `surah.id` (never fall back to an arbitrary
         // stream that lacks this surah and would 404 — return `false` so callers open the picker).
-        guard let stream = reciter.rewayat.first(where: { $0.surahList.contains(surah.id) || $0.surahTotal >= 114 })
+        guard let reciter = defaultCatalogReciter,
+              let stream = preferredStream(for: reciter, surah: surah.id)
         else {
             return false
         }
@@ -3852,21 +3989,20 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         guard playbackState.currentTrack == nil, playbackState.activeSource == nil else {
             return false
         }
-        let rawData: Data? = {
-            if let defaultsData = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey) {
-                return defaultsData
-            }
-            if sessionPersistenceDefaults === UserDefaults.standard,
-               let prefJson = (try? engine.getPreference(key: sessionPersistenceKey)) ?? nil,
-               !prefJson.isEmpty
-            {
-                return prefJson.data(using: .utf8)
-            }
-            return nil
-        }()
-        guard let data = rawData,
-              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
-        else {
+        // An empty preference means that the player was closed; only a missing one can be the first launch
+        // after the RN app.
+        let savedPreference: String? = sessionPersistenceDefaults === UserDefaults.standard
+            ? ((try? engine.getPreference(key: sessionPersistenceKey)) ?? nil)
+            : nil
+        let savedSession: PersistedMainPlayerSession?
+        if let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey)
+            ?? savedPreference.map({ Data($0.utf8) })
+        {
+            savedSession = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
+        } else {
+            savedSession = sessionFromRNPlayer()
+        }
+        guard let session = savedSession else {
             return false
         }
 
@@ -3881,8 +4017,26 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
 
         let safeIdx = min(Int(session.currentIndex), validTracks.count - 1)
-        let targetTrack = validTracks[safeIdx]
-        let knownDuration = max(session.durationMs, targetTrack.durationMs ?? 0)
+        // The track may only carry an estimate, and Rust clamps seeks to the duration of the track.
+        let savedTrack = validTracks[safeIdx]
+        let knownDuration = session.durationMs > 0 ? session.durationMs : (savedTrack.durationMs ?? 0)
+        let targetTrack = AudioTrack(
+            id: savedTrack.id,
+            source: savedTrack.source,
+            title: savedTrack.title,
+            subtitle: savedTrack.subtitle,
+            artist: savedTrack.artist,
+            artworkUrl: savedTrack.artworkUrl,
+            url: savedTrack.url,
+            durationMs: knownDuration > 0 ? knownDuration : nil,
+            surah: savedTrack.surah,
+            ayah: savedTrack.ayah,
+            localPath: savedTrack.localPath,
+            reciterId: savedTrack.reciterId,
+            rewayahId: savedTrack.rewayahId
+        )
+        var restoredTracks = validTracks
+        restoredTracks[safeIdx] = targetTrack
         let nearEnd = knownDuration > 10_000 && session.positionMs + 3_000 >= knownDuration
         let restoredPosMs: UInt64 = nearEnd ? 0 : session.positionMs
         let sessionRate = min(2.0, max(0.5, session.playbackRate))
@@ -3902,7 +4056,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
         loadQueue(
             source: .main,
-            tracks: validTracks,
+            tracks: restoredTracks,
             startIndex: UInt32(safeIdx),
             autoPlay: false,
             startPositionMs: restoredPosMs,
@@ -3917,19 +4071,166 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             dispatch(.setRepeatMode(mode: restoredRepeat))
         }
 
-        if knownDuration > activeTrackDurationMs {
-            activeTrackDurationMs = knownDuration
-        }
+        silentRestoreAwaitingPlay = true
         livePositionMs = restoredPosMs
         timeClock.update(positionMs: restoredPosMs, durationMs: effectiveDurationMs, immediate: true)
 
         if let rewId = targetTrack.rewayahId, !rewId.isEmpty, let surah = targetTrack.surah {
             let rwName = targetTrack.reciterId.flatMap {
-                resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rewId)
+                timingRewayahName(reciterId: $0, rewayahId: rewId)
             }
             loadLiveTimestamps(rewayahId: rewId, surah: surah, reciterRewayahName: rwName)
         }
         return true
+    }
+
+    /// `player-store` as the RN app saved it; the migration copies it into the user database.
+    private func rnPlayerState() -> [String: Any]? {
+        guard let raw = (try? engine.getPreference(key: "player-store")) ?? nil,
+              let root = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+        else { return nil }
+        return root["state"] as? [String: Any] ?? root
+    }
+
+    /// What the RN app would restore (`restoreSession.ts`): its saved queue, else the recitation on the newest
+    /// recent card. Every url is chosen afresh, because local paths point into the old app container.
+    private func sessionFromRNPlayer() -> PersistedMainPlayerSession? {
+        guard let state = rnPlayerState() else { return nil }
+        let queue = state["queue"] as? [String: Any]
+        let playback = state["playback"] as? [String: Any]
+        let uploads = (try? engine.listUserUploads()) ?? []
+        let recent = (try? engine.listListeningHistory(limit: 1))?.first
+
+        func milliseconds(_ key: String) -> UInt64 {
+            guard let seconds = (playback?[key] as? NSNumber)?.doubleValue,
+                  seconds > 0, seconds < 1_000_000
+            else { return 0 }
+            return UInt64(seconds * 1_000)
+        }
+        func session(_ tracks: [AudioTrack], at index: Int, positionMs: UInt64, durationMs: UInt64) -> PersistedMainPlayerSession {
+            PersistedMainPlayerSession(
+                tracks: tracks,
+                currentIndex: UInt32(index),
+                positionMs: positionMs,
+                durationMs: durationMs,
+                playbackRate: (playback?["rate"] as? NSNumber)?.floatValue ?? 1.0,
+                repeatModeRaw: persistedRepeatMode.rawValue,
+                updatedAtMs: clockMsProvider()
+            )
+        }
+
+        let savedIndex = (queue?["currentIndex"] as? NSNumber)?.intValue ?? 0
+        var tracks: [AudioTrack] = []
+        var currentIndex: Int?
+        for (offset, saved) in (queue?["tracks"] as? [[String: Any]] ?? []).enumerated() {
+            guard let track = trackFromRNPlayer(saved, uploads: uploads) else { continue }
+            if offset == savedIndex { currentIndex = tracks.count }
+            tracks.append(track)
+        }
+        if let currentIndex {
+            let current = tracks[currentIndex]
+            let positionMs = milliseconds("position")
+            // Some RN builds saved 0:00 for a track whose recent card kept the real place (`savedPlace`).
+            if positionMs == 0, let recent, !recent.isUserUpload,
+               recent.reciterId == current.reciterId,
+               recent.surahNumber == current.surah,
+               recent.rewayatId == current.rewayahId,
+               recent.positionMs < recent.durationMs
+            {
+                return session(
+                    tracks,
+                    at: currentIndex,
+                    positionMs: recent.positionMs,
+                    durationMs: recent.durationMs
+                )
+            }
+            return session(tracks, at: currentIndex, positionMs: positionMs, durationMs: milliseconds("duration"))
+        }
+
+        guard let recent else { return nil }
+        if recent.isUserUpload {
+            guard let upload = uploads.first(where: { $0.id == recent.userRecitationId }),
+                  let track = trackFromRNUpload(upload)
+            else { return nil }
+            return session([track], at: 0, positionMs: recent.positionMs, durationMs: recent.durationMs)
+        }
+        guard let surahNumber = recent.surahNumber,
+              let reciter = try? engine.reciter(id: recent.reciterId),
+              let stream = reciter.rewayat.first(where: { $0.id == recent.rewayatId })
+        else { return nil }
+        let recorded = stream.surahList.isEmpty ? Array(UInt16(1)...114) : stream.surahList
+        let start = recorded.firstIndex(of: surahNumber)
+        let ordered = start.map { Array(recorded[$0...] + recorded[..<$0]) } ?? [surahNumber]
+        let rest = ordered.compactMap { number in
+            (try? engine.surah(number: number)).map { catalogueTrack($0, reciter: reciter, stream: stream) }
+        }
+        guard !rest.isEmpty else { return nil }
+        return session(rest, at: 0, positionMs: recent.positionMs, durationMs: recent.durationMs)
+    }
+
+    private func trackFromRNPlayer(_ saved: [String: Any], uploads: [UserUploadRecord]) -> AudioTrack? {
+        if saved["isUserUpload"] as? Bool == true {
+            let id = saved["userRecitationId"] as? String
+            return uploads.first { $0.id == id }.flatMap { trackFromRNUpload($0) }
+        }
+        guard let reciterId = saved["reciterId"] as? String, !reciterId.isEmpty,
+              let surahNumber = (saved["surahId"] as? String).flatMap({ UInt16($0) }),
+              let surah = try? engine.surah(number: surahNumber)
+        else { return nil }
+        let reciter = try? engine.reciter(id: reciterId)
+        let rewayatId = (saved["rewayatId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let stream = reciter?.rewayat.first { stream in
+            guard let rewayatId else {
+                return stream.surahList.isEmpty || stream.surahList.contains(surahNumber)
+            }
+            return stream.id == rewayatId
+        }
+        if let reciter, let stream {
+            return catalogueTrack(surah, reciter: reciter, stream: stream)
+        }
+        // The catalogue no longer has this recording: keep what the queue has.
+        guard let url = saved["url"] as? String, url.hasPrefix("https://") else { return nil }
+        return AudioTrack(
+            id: "\(reciterId)-\(rewayatId ?? "default")-\(surahNumber)",
+            source: .main,
+            title: localizedSurahTitle(surah),
+            subtitle: surah.nameArabic,
+            artist: saved["reciterName"] as? String ?? "",
+            url: url,
+            surah: surahNumber,
+            ayah: 1,
+            reciterId: reciterId,
+            rewayahId: rewayatId
+        )
+    }
+
+    private func trackFromRNUpload(_ upload: UserUploadRecord) -> AudioTrack? {
+        guard let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(
+            localPath: upload.localPath,
+            documentsDirectory: documentsDirectory
+        ) else { return nil }
+        let reciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
+        return uploadTrack(
+            upload,
+            fileURL: fileURL,
+            reciterName: reciter.map { localizedReciterDisplayName($0) },
+            surahMeta: upload.surahNumber.flatMap { try? engine.surah(number: $0) }
+        )
+    }
+
+    private func catalogueTrack(
+        _ surah: SurahMeta,
+        reciter: CatalogReciter,
+        stream: CatalogRewayatStream
+    ) -> AudioTrack {
+        surahTrack(
+            surah,
+            reciterId: reciter.id,
+            reciterName: localizedReciterDisplayName(reciter),
+            rewayahId: stream.id,
+            audioBaseUrl: stream.serverUrl,
+            rewayahLabel: stream.displayName
+        )
     }
 
     private func persistMainSessionSnapshot(overridePositionMs: UInt64? = nil) {
@@ -3954,7 +4255,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             if let overridePositionMs { return overridePositionMs }
             return activeSourcePositionMs
         }()
-        let durMs = max(effectiveDurationMs, track.durationMs ?? 0)
+        let durMs = effectiveDurationMs > 0 ? effectiveDurationMs : (track.durationMs ?? 0)
         let clampedPos: UInt64 = (durMs > 10_000 && rawPos + 3_000 >= durMs) ? 0 : rawPos
 
         let session = PersistedMainPlayerSession(
@@ -4149,9 +4450,22 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         ) else {
             return false
         }
+        let track = uploadTrack(upload, fileURL: fileURL, reciterName: reciterName, surahMeta: surahMeta)
+        activeRewayatIdForTimings = upload.rewayah
+        activeReciterRewayahNameForTimings = upload.rewayah
+        loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, startPositionMs: startPositionMs)
+        return true
+    }
+
+    private func uploadTrack(
+        _ upload: UserUploadRecord,
+        fileURL: URL,
+        reciterName: String?,
+        surahMeta: SurahMeta?
+    ) -> AudioTrack {
         let title = upload.title ?? surahMeta?.name ?? upload.originalFilename
         let artist = reciterName ?? "Personal Recitation"
-        let track = AudioTrack(
+        return AudioTrack(
             id: "upload-\(upload.id)",
             source: .main,
             title: title,
@@ -4165,10 +4479,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             reciterId: upload.reciterId ?? upload.customReciterId,
             rewayahId: upload.rewayah
         )
-        activeRewayatIdForTimings = upload.rewayah
-        activeReciterRewayahNameForTimings = upload.rewayah
-        loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, startPositionMs: startPositionMs)
-        return true
     }
 
     /// Plays a multi-track playlist queue on `Main`.
@@ -4181,11 +4491,35 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         loadQueue(source: .main, tracks: tracks, startIndex: startIndex, autoPlay: autoPlay)
     }
 
+    /// The rewayah to play for `reciter` when none is asked for: the one the user last chose for them
+    /// (`pickRewayatId`), else Hafs (`withHafsFirst`), else the first in the catalogue.
+    /// - Returns: `nil` when none of them has `surah` (and its timings, when `needsTimings`).
+    func preferredStream(
+        for reciter: CatalogReciter,
+        surah: UInt16?,
+        needsTimings: Bool = false
+    ) -> CatalogRewayatStream? {
+        let candidates = reciter.rewayat.filter { stream in
+            if needsTimings {
+                guard stream.hasTimestamps else { return false }
+                if let surah, !stream.timestampsSurahList.isEmpty, !stream.timestampsSurahList.contains(surah) {
+                    return false
+                }
+            }
+            guard let surah else { return true }
+            return stream.surahList.isEmpty || stream.surahTotal >= 114 || stream.surahList.contains(surah)
+        }
+        let lastChosenId = (try? engine.getPreference(key: "reciterPreferences:\(reciter.id)")) ?? nil
+        return candidates.first { $0.id == lastChosenId }
+            ?? candidates.first { $0.slug == "hafs" }
+            ?? candidates.first
+    }
+
     /// Resolves the user's preferred reciter & audio stream in priority order:
     /// 1. `explicitReciterId` (if supplied),
-    /// 2. Mushaf reciter preference (`ui.mushafPlayerReciterId`),
+    /// 2. Mushaf reciter preference (`ui.mushafPlayerReciterId`), only with `preferMushafReciter`,
     /// 3. App Default Reciter (`app_settings.default_reciter_id`),
-    /// 4. Built-in Mishary fallback strictly when no user preference is configured.
+    /// 4. Built-in Mishary.
     public func resolvePreferredReciter(
         explicitReciterId: String? = nil,
         forSurah surah: UInt16? = nil,
@@ -4201,8 +4535,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let orderedPrefs: [String?] = preferMushafReciter
-            ? [savedMushafId, savedDefaultId]
-            : [savedDefaultId, savedMushafId]
+            ? [savedMushafId, savedDefaultId, Self.defaultReciterId]
+            : [savedDefaultId, Self.defaultReciterId]
         let candidates: [String] = ([explicitReciterId?.trimmingCharacters(in: .whitespacesAndNewlines)] + orderedPrefs)
             .compactMap { val in
                 guard let val, !val.isEmpty else { return nil }
@@ -4221,13 +4555,10 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                        let exact = rec.rewayat.first(where: { $0.id == preferredRewayahId && coversSurah($0) }) {
                         return exact
                     }
-                    if preferTimestamps {
-                        return rec.rewayat.first(where: { $0.hasTimestamps && coversSurah($0) })
-                            ?? rec.rewayat.first(where: \.hasTimestamps)
-                            ?? rec.rewayat.first(where: coversSurah)
-                            ?? rec.rewayat.first
+                    if preferTimestamps, let timed = preferredStream(for: rec, surah: surah, needsTimings: true) {
+                        return timed
                     }
-                    return rec.rewayat.first(where: coversSurah) ?? rec.rewayat.first
+                    return preferredStream(for: rec, surah: surah) ?? rec.rewayat.first
                 }()
                 if let stream, !stream.serverUrl.isEmpty {
                     let isArabic = engine.currentLanguage() == .ar
@@ -4270,49 +4601,28 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         let effectiveRewayahId = (rewayahId?.isEmpty == false) ? rewayahId! : resolved.rewayahId
         let effectiveAudioBaseUrl = (audioBaseUrl?.isEmpty == false) ? audioBaseUrl! : resolved.audioBaseUrl
 
-        let cleanBase = effectiveAudioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let padded = String(format: "%03d", verseKey.surah)
-        let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
-            serverUrl: effectiveAudioBaseUrl,
+        // A queue on the Mushaf channel would not end a reader session, which then takes this audio's positions.
+        if mushafState.active {
+            _ = try? mushafStop()
+        }
+        if repeatStudio.isActive {
+            stopVerseRepeatStudio()
+        }
+        _ = try? startMushafPlayback(MushafPlaybackRequestModel(
             rewayatId: effectiveRewayahId,
-            surah: verseKey.surah
-        )) ?? "\(cleanBase)/\(padded).mp3"
-        let offlineURL = remoteUrlString.contains("?v=")
-            ? nil
-            : BayaanAudioURLResolver.resolveOfflineSurahURL(
-                surah: verseKey.surah,
-                reciterId: effectiveReciterId,
-                rewayatId: effectiveRewayahId,
-                unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: effectiveReciterId, engine: engine),
-                documentsDirectory: documentsDirectory
-            )
-        let track = AudioTrack(
-            id: "mushaf-\(effectiveReciterId)-\(effectiveRewayahId)-\(verseKey.surah)",
-            source: .mushaf,
-            title: "\(surahName) \(verseKey.keyString)",
-            subtitle: effectiveReciterName,
-            artist: effectiveReciterName,
-            url: remoteUrlString,
-            durationMs: 0,
+            reciterName: effectiveReciterName,
+            serverUrl: effectiveAudioBaseUrl,
             surah: verseKey.surah,
-            ayah: verseKey.ayah,
-            localPath: offlineURL?.path,
-            reciterId: effectiveReciterId,
-            rewayahId: effectiveRewayahId
-        )
-        let catalogRewayahName = resolveCatalogRewayahDisplayName(
-            reciterId: effectiveReciterId,
-            rewayahId: effectiveRewayahId
-        )
-        activeRewayatIdForTimings = effectiveRewayahId
-        activeReciterRewayahNameForTimings = catalogRewayahName
-        loadQueue(source: .mushaf, tracks: [track], startIndex: 0, autoPlay: true)
-        loadLiveTimestamps(
-            rewayahId: effectiveRewayahId,
-            surah: verseKey.surah,
-            seekToAyah: verseKey.ayah,
-            reciterRewayahName: catalogRewayahName
-        )
+            startAyah: verseKey.ayah,
+            rangeStartSurah: verseKey.surah,
+            rangeStartAyah: verseKey.ayah,
+            rangeEndSurah: verseKey.surah,
+            rangeEndAyah: QuranCatalog.verseCount(forSurah: verseKey.surah),
+            rate: playbackState.playbackRate,
+            reciterRewayahName: timingRewayahName(reciterId: effectiveReciterId, rewayahId: effectiveRewayahId),
+            mushafRewayah: displayedMushafRewayah,
+            reciterId: effectiveReciterId
+        ))
     }
 
     // MARK: - Rust-Driven Mushaf Ayah-by-Ayah & Offline Cross-Surah Player
@@ -4520,7 +4830,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
         let catalogName: String? = {
             if let rid = track.reciterId, !rid.isEmpty, let rw = track.rewayahId, !rw.isEmpty {
-                return resolveCatalogRewayahDisplayName(reciterId: rid, rewayahId: rw)
+                return timingRewayahName(reciterId: rid, rewayahId: rw)
             }
             return nil
         }()
@@ -4554,19 +4864,30 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         return nil
     }
 
+    /// The catalogue's own name (`rewayat.name` in RN); Rust does not know every display name.
+    private func timingRewayahName(reciterId: String, rewayahId: String) -> String? {
+        guard !reciterId.isEmpty, !rewayahId.isEmpty,
+              let reciter = try? engine.reciter(id: reciterId),
+              let stream = reciter.rewayat.first(where: { $0.id == rewayahId }),
+              !stream.rawName.isEmpty
+        else { return nil }
+        return stream.rawName
+    }
+
     private func resolveReciterRewayahNameForTimings(
         explicit: String?,
         rewayahId: String
     ) -> String? {
-        if let explicit, !explicit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return explicit
-        }
+        // The catalogue comes first: screens pass the label they show, which Rust may not know.
         if let track = playbackState.currentTrack,
            track.rewayahId == rewayahId,
-           let reciterId = track.reciterId, !reciterId.isEmpty,
-           let catalogName = resolveCatalogRewayahDisplayName(reciterId: reciterId, rewayahId: rewayahId)
+           let reciterId = track.reciterId,
+           let catalogName = timingRewayahName(reciterId: reciterId, rewayahId: rewayahId)
         {
             return catalogName
+        }
+        if let explicit, !explicit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return explicit
         }
         if !rewayahId.isEmpty,
            let remembered = engine.timingGetRememberedRewayah(rewayatId: rewayahId),
@@ -4631,7 +4952,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                     rewayatId: rewayahId,
                     surah: surah,
                     raw: rawTimings,
-                    reciterRewayahName: reciterRewayahName ?? activeReciterRewayahNameForTimings
+                    reciterRewayahName: activeReciterRewayahNameForTimings
                 )
                 applyRustRawTimings(rawTimings, surah: surah, seekToAyah: seekToAyah)
                 if localStatus.isFresh {
@@ -4649,7 +4970,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             activeSurahCachedInRust = false
         }
 
-        let engineRef = self.engine
         let executor = self.downloadExecutor
         timestampsTask = Task { @MainActor [weak self] in
             // 2. Online CDN fallback / stale v0/v1 upgrade via shared executor.
@@ -4659,7 +4979,6 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                   let self,
                   self.timestampsLoadGeneration == generation
             else { return }
-            _ = engineRef
             self.applyCdnTimestampsJson(
                 rewayahId: rewayahId,
                 surah: surah,
@@ -4684,7 +5003,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         timestampsTask = nil
         activeRewayatIdForTimings = rewayahId
         if playbackState.activeSource == .main,
-           !mushafState.active,
+           !readerOwnsPlayback,
            let track = playbackState.currentTrack,
            track.surah == surah,
            track.rewayahId == rewayahId
@@ -4711,7 +5030,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             rewayatId: rewayahId,
             surah: surah,
             timingsJson: json,
-            reciterRewayahName: reciterRewayahName ?? activeReciterRewayahNameForTimings,
+            reciterRewayahName: activeReciterRewayahNameForTimings,
             mushafRewayah: timingDisplayRewayah
         ) {
             loadedTimingsRewayatId = rewayahId
@@ -4721,7 +5040,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                     rewayatId: rewayahId,
                     targetSurah: surah,
                     mapping: mapping,
-                    reciterRewayahName: reciterRewayahName ?? activeReciterRewayahNameForTimings
+                    reciterRewayahName: activeReciterRewayahNameForTimings
                 )
             }
         }
@@ -4767,7 +5086,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     private func applyRustRawTimings(_ raw: [RawAyahTimingModel], surah: UInt16, seekToAyah: UInt16?) {
-        let activeSurah = mushafState.active ? mushafState.currentSurah : playbackState.currentTrack?.surah
+        let activeSurah = readerOwnsPlayback ? mushafState.currentSurah : playbackState.currentTrack?.surah
         guard activeSurah == surah else { return }
         let mapped = raw
             .filter { $0.ayah > 0 }
@@ -4789,6 +5108,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                    hafsAyah: targetAyah,
                    reciterRewayahName: activeReciterRewayahNameForTimings
                )) ?? nil {
+                // First the verse, so that the lock screen update of the seek already names it.
+                updateActiveTimestamp(atMs: startEntry.timestampFromMs)
                 dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
             } else {
                 self.seekToAyah(targetAyah)
@@ -4797,7 +5118,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     private func applyRustTimings(_ timings: [AyahTimingModel], surah: UInt16, seekToAyah: UInt16?) {
-        let activeSurah = mushafState.active ? mushafState.currentSurah : playbackState.currentTrack?.surah
+        let activeSurah = readerOwnsPlayback ? mushafState.currentSurah : playbackState.currentTrack?.surah
         guard activeSurah == surah else { return }
         let mapped = timings.map { timing in
             AyahTimestamp(
@@ -4983,7 +5304,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: playbackState.activeSource ?? .main)
             let updatedMode = playbackState.repeatMode
-            if updatedMode != .ayahRange {
+            if updatedMode != .ayahRange, isMainPlayerActive {
                 persistedRepeatMode = updatedMode
                 persistRepeatModeToEngine(updatedMode)
             }
@@ -5231,6 +5552,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
+                syncCuedMainTrack()
                 persistMainSessionSnapshot()
             }
         }
@@ -5242,6 +5564,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
+                syncCuedMainTrack()
                 persistMainSessionSnapshot()
             }
         }
@@ -5292,6 +5615,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: targetSource)
             if targetSource == .main {
+                syncCuedMainTrack()
                 if queueTracks.isEmpty || playbackState.currentTrack == nil {
                     clearPersistedMainSession()
                 } else {
@@ -5314,6 +5638,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: targetSource)
             if targetSource == .main {
+                syncCuedMainTrack()
                 persistMainSessionSnapshot()
             }
             if let track = transition.playbackState.currentTrack,
@@ -5322,7 +5647,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                !rw.isEmpty {
                 let key = LoadedTimestampsKey(surah: surah, rewayahId: rw, reciterId: track.reciterId)
                 if lastRequestedTimestampsKey != key {
-                    let rwName = track.reciterId.flatMap { resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rw) }
+                    let rwName = track.reciterId.flatMap { timingRewayahName(reciterId: $0, rewayahId: rw) }
                     loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil, reciterRewayahName: rwName)
                 }
             }
@@ -5337,6 +5662,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             refreshQueueSnapshot(source: source)
         }
         if source == .main {
+            syncCuedMainTrack()
             clearPersistedMainSession()
         }
     }
@@ -5589,7 +5915,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     @discardableResult
     private func syncRepeatStudioTimingsToRust(surah: UInt16) -> Bool {
         guard repeatStudio.isActive,
-              !mushafState.active,
+              !readerOwnsPlayback,
               repeatStudio.surahNumber == surah
         else { return false }
         let rawTimings = currentRawTimingsForRepeatStudio(surah: surah)
@@ -5734,7 +6060,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         resolved.clampRange()
         repeatStudio = resolved
         if resolved.isActive {
-            if mushafState.active {
+            if readerOwnsPlayback {
                 _ = try? mushafSetRange(
                     start: VerseKey(surah: resolved.surahNumber, ayah: resolved.fromAyah),
                     end: VerseKey(surah: resolved.surahNumber, ayah: resolved.toAyah)
@@ -5782,7 +6108,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             }
         } else {
             pendingRepeatStudioInitialSeekSurah = nil
-            if mushafState.active {
+            if readerOwnsPlayback {
                 _ = try? mushafSetRange(start: nil, end: nil)
                 _ = try? mushafSetRepeatCounts(verseRepeat: 1, rangeRepeat: 1)
             } else if let transition = try? engine.audioRepeatStudioStop() {
@@ -5798,7 +6124,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
         // 1. Ensure the target surah is loaded FIRST (preserving active reciter/rewayah when
         //    already playing) so `loadQueue` NEVER resets the repeat range/rate configured below.
-        if !mushafState.active,
+        if !readerOwnsPlayback,
            playbackState.currentTrack?.surah != resolved.surahNumber,
            let surahMeta = try? engine.surah(number: resolved.surahNumber) {
             let cur = playbackState.currentTrack
@@ -5841,7 +6167,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public func stopVerseRepeatStudio() {
         repeatStudio.isActive = false
         pendingRepeatStudioInitialSeekSurah = nil
-        if mushafState.active {
+        if readerOwnsPlayback {
             _ = try? mushafSetRange(start: nil, end: nil)
             _ = try? mushafSetRepeatCounts(verseRepeat: 1, rangeRepeat: 1)
             if playbackState.repeatMode == .ayahRange {
@@ -5926,12 +6252,24 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                         playbackRate: meta.playbackRate
                     )
                     lockScreen = enriched
-                    backend.execute(effect: .updateLockScreen(metadata: enriched, capabilities: capabilities))
+                    _ = executeOnBackend(
+                        .updateLockScreen(metadata: enriched, capabilities: capabilities),
+                        playback: playbackState
+                    )
                 }
-            } else if playbackState.status != .paused,
-                      let source = playbackState.activeSource,
+            } else if let source = playbackState.activeSource,
                       let transition = try? engine.audioUnifiedOnTrackReady(source: source, durationMs: durationMs) {
+                let wasSuppressed = suppressLockScreenForSilentRestore
+                if silentRestoreAwaitingPlay, source == .main {
+                    // A queue jump also starts playback, without a `.play` command.
+                    if transition.playbackState.status == .paused {
+                        suppressLockScreenForSilentRestore = true
+                    } else {
+                        silentRestoreAwaitingPlay = false
+                    }
+                }
                 applyOwnedUnifiedTransition(transition)
+                suppressLockScreenForSilentRestore = wasSuppressed
             }
         }
     }
@@ -6149,12 +6487,21 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     private func updateActiveTimestamp(atMs ms: UInt64) {
-        let activeSurah = mushafState.active ? mushafState.currentSurah : playbackState.currentTrack?.surah
+        let previousMapped = currentMappedAyah
+        let previousAyah = currentAyahTimestamp
+        trackActiveTimestamp(atMs: ms)
+        if currentMappedAyah != previousMapped || currentAyahTimestamp != previousAyah {
+            republishMushafLockScreenIfTitleChanged()
+        }
+    }
+
+    private func trackActiveTimestamp(atMs ms: UInt64) {
+        let activeSurah = readerOwnsPlayback ? mushafState.currentSurah : playbackState.currentTrack?.surah
 
         // 1. Disabled / corrupt timing numbering (`TimingNumberingMode::Disabled`, e.g. doori-269/067):
         //    strictly suppress verse tracking ("no highlight is better than a wrong one").
         if currentSurahMapping?.mode == .disabled
-            || (mushafState.active && mushafState.numberingMode == .disabled) {
+            || (readerOwnsPlayback && mushafState.numberingMode == .disabled) {
             if isInBasmalaIntro { isInBasmalaIntro = false }
             if currentAyahTimestamp != nil { currentAyahTimestamp = nil }
             if currentMappedAyah != nil { currentMappedAyah = nil }

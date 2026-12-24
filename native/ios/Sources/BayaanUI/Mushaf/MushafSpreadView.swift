@@ -209,7 +209,6 @@ private struct MushafSpreadFacingContentView: View {
             showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
             allahNamePalette: store.allahNamePalette,
-            fontScale: store.fontScale,
             arabicTextWeight: store.arabicTextWeight,
             symmetricEdges: false,
             enablePinchZoom: false,

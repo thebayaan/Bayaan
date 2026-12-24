@@ -13,6 +13,9 @@ struct ReadingListFlowRow: Identifiable {
 struct ReadingListContinuousScroll<RowContent: View>: View {
     let store: MushafReaderStore
     let loader: ReadingListRowLoader
+    /// Verse the reader is reciting to the app; it takes the player's place.
+    let recitedVerse: VerseKey?
+    let surahJump: ReadingListSurahJump?
     let topPad: CGFloat
     let bottomPad: CGFloat
     let horizontalPad: CGFloat
@@ -31,6 +34,8 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     init(
         store: MushafReaderStore,
         loader: ReadingListRowLoader,
+        recitedVerse: VerseKey?,
+        surahJump: ReadingListSurahJump?,
         topPad: CGFloat,
         bottomPad: CGFloat,
         horizontalPad: CGFloat,
@@ -38,6 +43,8 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     ) {
         self.store = store
         self.loader = loader
+        self.recitedVerse = recitedVerse
+        self.surahJump = surahJump
         self.topPad = topPad
         self.bottomPad = bottomPad
         self.horizontalPad = horizontalPad
@@ -85,8 +92,14 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             .onChange(of: store.searchHighlightNonce) { _, _ in
                 jump(to: store.currentPage)
             }
-            .onChange(of: store.activePlayingVerse) { _, verse in
-                follow(verse)
+            .onChange(of: surahJump) { _, next in
+                guard let next else { return }
+                jump(to: next.page)
+            }
+            .onChange(of: recitation) { old, next in
+                // A take that ends leaves the list where it is, unless the player is reciting.
+                guard next.isReader || !old.isReader || store.isAudioPlaying else { return }
+                follow(next)
             }
             .onChange(of: loader.revision) { _, _ in
                 handleLoadedPages()
@@ -94,6 +107,10 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             .onChange(of: topRowID) { _, rowID in
                 reportPage(ofTopRow: rowID)
             }
+    }
+
+    private var recitation: ReadingListRecitation {
+        ReadingListRecitation(store: store, recitedVerse: recitedVerse)
     }
 
     private var listedPages: ClosedRange<UInt16>? {
@@ -122,9 +139,16 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         pendingPage = nil
         anchorPage = page
         let rows = loader.rows(on: page)
-        let verse = store.searchHighlightedVerse ?? store.activePlayingVerse
-        let verseRow = verse.flatMap { VerseByVerseView.targetRowId(for: $0, in: rows) }
-        if let rowKey = verseRow ?? rows.first?.rowKey {
+        let recitation = recitation
+        let startRow = ReadingListTargets.startRowKey(
+            page: page,
+            rows: rows,
+            searchVerse: store.searchHighlightedVerse,
+            surahJump: surahJump,
+            recitedBand: recitation.band(rows: rows, store: store),
+            followedVerse: recitation.verse
+        )
+        if let rowKey = startRow {
             moveToRow(rowKey, on: page, animated: false)
         }
         if let kept = ReadingListPaging.contiguousPages(around: page, loaded: loader.loadedPages) {
@@ -143,15 +167,16 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     }
 
     /// Scrolls to the recited verse when it is listed; for one further away the reader turns the page first.
-    private func follow(_ verse: VerseKey?) {
-        guard pendingPage == nil, let verse, let listedPages else { return }
-        for page in listedPages {
-            if let rowKey = VerseByVerseView.targetRowId(for: verse, in: loader.rows(on: page)) {
-                moveToRow(rowKey, on: page, animated: true)
-                if page != store.currentPage { settle(on: page) }
-                return
-            }
-        }
+    private func follow(_ recitation: ReadingListRecitation) {
+        guard pendingPage == nil else { return }
+        let listed = flowRows
+        let rows = listed.map(\.row)
+        let band = recitation.band(rows: rows, store: store)
+        guard let index = ReadingListTargets.followedRowIndex(in: rows, band: band, verse: recitation.verse)
+        else { return }
+        let item = listed[index]
+        moveToRow(item.row.rowKey, on: item.page, animated: true)
+        if item.page != store.currentPage { settle(on: item.page) }
     }
 
     private func handleLoadedPages() {
