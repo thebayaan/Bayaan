@@ -34,6 +34,9 @@ pub const QURAN_COM_API_BASE: &str = "https://api.quran.com/api/v4";
 /// Number of static curated tafseer editions (`data/availableTafaseer.ts`).
 pub const STATIC_TAFASEER_COUNT: usize = 20;
 
+/// Number of surahs a surah-by-surah download must save before its edition is installed.
+const SURAH_COUNT: i64 = 114;
+
 /// Exact 6 distinct languages represented across [`AVAILABLE_TAFASEER`] (sorted alphabetically).
 pub const STATIC_TAFASEER_LANGUAGES: [&str; 6] =
     ["Arabic", "Bengali", "English", "Kurdish", "Russian", "Urdu"];
@@ -249,7 +252,19 @@ impl TafseerEngine {
                 direction TEXT NOT NULL DEFAULT 'rtl',
                 downloaded_at INTEGER NOT NULL,
                 verse_count INTEGER NOT NULL DEFAULT 0,
-                author_name TEXT
+                author_name TEXT,
+                is_complete INTEGER NOT NULL DEFAULT 1
+             );
+
+             CREATE TABLE IF NOT EXISTS tafseer_import_progress (
+                identifier TEXT NOT NULL,
+                surah_number INTEGER NOT NULL,
+                PRIMARY KEY (identifier, surah_number)
+             ) WITHOUT ROWID;
+
+             CREATE TABLE IF NOT EXISTS bundled_sources (
+                identifier TEXT PRIMARY KEY,
+                sha256 TEXT NOT NULL
              );
 
              CREATE TABLE IF NOT EXISTS tafaseer (
@@ -283,6 +298,13 @@ impl TafseerEngine {
         if !col_exists(&conn, "tafseer_metadata", "author_name")? {
             conn.execute_batch("ALTER TABLE tafseer_metadata ADD COLUMN author_name TEXT;")
                 .map_err(map_db)?;
+        }
+        // Editions saved before this column existed count as complete (RN only ever wrote whole ones).
+        if !col_exists(&conn, "tafseer_metadata", "is_complete")? {
+            conn.execute_batch(
+                "ALTER TABLE tafseer_metadata ADD COLUMN is_complete INTEGER NOT NULL DEFAULT 1;",
+            )
+            .map_err(map_db)?;
         }
         for col_ddl in [
             (
@@ -338,6 +360,17 @@ impl TafseerEngine {
         .map_err(map_db)?;
         tx.execute(
             "DELETE FROM tafseer_metadata WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
+        tx.execute(
+            "DELETE FROM tafseer_import_progress WHERE identifier = ?1",
+            [&meta.identifier],
+        )
+        .map_err(map_db)?;
+        // Whatever is saved here is no longer known to come from the recorded bundled file.
+        tx.execute(
+            "DELETE FROM bundled_sources WHERE identifier = ?1",
             [&meta.identifier],
         )
         .map_err(map_db)?;
@@ -433,6 +466,10 @@ impl TafseerEngine {
     ///
     /// Replaces only rows matching `(meta.identifier, surah)` in `tafaseer` and `tafaseer_fts`
     /// and updates `tafseer_metadata.verse_count` incrementally in O(1) via delta arithmetic.
+    ///
+    /// A new edition only counts as installed once all 114 surahs have been saved, so an
+    /// interrupted download stays available for download (RN's `saveTafseer` writes the whole
+    /// edition or nothing). Its saved surahs stay readable.
     pub fn save_tafseer_chapter(
         &self,
         meta: &TafseerEditionMeta,
@@ -549,8 +586,8 @@ impl TafseerEngine {
         tx.execute(
             "INSERT INTO tafseer_metadata (
                 identifier, name, english_name, language, direction,
-                downloaded_at, verse_count, author_name
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                downloaded_at, verse_count, author_name, is_complete
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0)
              ON CONFLICT(identifier) DO UPDATE SET
                 name = excluded.name,
                 english_name = excluded.english_name,
@@ -570,6 +607,22 @@ impl TafseerEngine {
                 meta.author_name.as_deref(),
                 delta,
             ),
+        )
+        .map_err(map_db)?;
+
+        // Progress is recorded per saved surah, not per stored row: a surah whose entries are all
+        // empty upstream (edition 157, surah 114) stores no rows.
+        tx.execute(
+            "INSERT OR IGNORE INTO tafseer_import_progress (identifier, surah_number)
+             VALUES (?1, ?2)",
+            (&meta.identifier, surah_i),
+        )
+        .map_err(map_db)?;
+        tx.execute(
+            "UPDATE tafseer_metadata SET is_complete = 1
+              WHERE identifier = ?1
+                AND (SELECT COUNT(*) FROM tafseer_import_progress WHERE identifier = ?1) = ?2",
+            (&meta.identifier, SURAH_COUNT),
         )
         .map_err(map_db)?;
 
@@ -763,6 +816,11 @@ impl TafseerEngine {
             [edition_id],
         )
         .map_err(map_db)?;
+        tx.execute(
+            "DELETE FROM tafseer_import_progress WHERE identifier = ?1",
+            [edition_id],
+        )
+        .map_err(map_db)?;
         let deleted = tx
             .execute(
                 "DELETE FROM tafseer_metadata WHERE identifier = ?1",
@@ -775,11 +833,11 @@ impl TafseerEngine {
 
     // ── Catalog Manifest & Installation State ───────────────────────────────
 
-    /// Returns the set of all currently installed tafseer IDs in SQLite.
+    /// Returns the set of all fully installed tafseer IDs in SQLite.
     pub fn installed_edition_ids(&self) -> BayaanResult<HashSet<String>> {
         let conn = lock_conn(&self.conn)?;
         let mut stmt = conn
-            .prepare("SELECT identifier FROM tafseer_metadata")
+            .prepare("SELECT identifier FROM tafseer_metadata WHERE is_complete = 1")
             .map_err(map_db)?;
         let rows = stmt
             .query_map([], |row| row.get::<_, String>(0))
@@ -791,12 +849,12 @@ impl TafseerEngine {
         Ok(out)
     }
 
-    /// Returns `true` if `edition_id` is installed offline in SQLite.
+    /// Returns `true` if `edition_id` is fully installed offline in SQLite.
     pub fn is_installed(&self, edition_id: &str) -> BayaanResult<bool> {
         let conn = lock_conn(&self.conn)?;
         let found: Option<i64> = conn
             .query_row(
-                "SELECT 1 FROM tafseer_metadata WHERE identifier = ?1 LIMIT 1",
+                "SELECT 1 FROM tafseer_metadata WHERE identifier = ?1 AND is_complete = 1 LIMIT 1",
                 [edition_id],
                 |row| row.get(0),
             )
@@ -805,7 +863,8 @@ impl TafseerEngine {
         Ok(found.is_some())
     }
 
-    /// Returns the persisted verse count for `edition_id`, or `None` if not installed.
+    /// Returns the persisted verse count for `edition_id` (counting the surahs saved so far for
+    /// an incomplete download), or `None` if nothing is stored.
     pub fn edition_verse_count(&self, edition_id: &str) -> BayaanResult<Option<u32>> {
         let conn = lock_conn(&self.conn)?;
         let found: Option<i64> = conn
@@ -832,7 +891,8 @@ impl TafseerEngine {
         for static_ed in &AVAILABLE_TAFASEER {
             seen.insert(static_ed.identifier);
             let db_row = installed_meta.get(static_ed.identifier);
-            let install_state = match (static_ed.is_bundled, db_row.is_some()) {
+            let is_complete = db_row.is_some_and(|m| m.is_complete);
+            let install_state = match (static_ed.is_bundled, is_complete) {
                 (true, true) => EditionInstallState::Bundled,
                 (false, true) => EditionInstallState::Installed,
                 (_, false) => EditionInstallState::Available,
@@ -848,7 +908,7 @@ impl TafseerEngine {
                 is_recommended: user_lang
                     .is_some_and(|l| is_recommended_tafseer(static_ed.identifier, l)),
                 verse_count: db_row.map_or(0, |m| m.verse_count),
-                downloaded_at_ms: db_row.map(|m| m.downloaded_at_ms),
+                downloaded_at_ms: db_row.filter(|m| m.is_complete).map(|m| m.downloaded_at_ms),
             });
         }
 
@@ -863,14 +923,16 @@ impl TafseerEngine {
                 english_name: row.meta.english_name.clone(),
                 author_name: row.meta.author_name.clone(),
                 direction: row.meta.direction,
-                install_state: if ident == BUNDLED_TAFSEER_ID {
+                install_state: if !row.is_complete {
+                    EditionInstallState::Available
+                } else if ident == BUNDLED_TAFSEER_ID {
                     EditionInstallState::Bundled
                 } else {
                     EditionInstallState::Installed
                 },
                 is_recommended: user_lang.is_some_and(|l| is_recommended_tafseer(ident, l)),
                 verse_count: row.verse_count,
-                downloaded_at_ms: Some(row.downloaded_at_ms),
+                downloaded_at_ms: row.is_complete.then_some(row.downloaded_at_ms),
             });
         }
 
@@ -1100,7 +1162,7 @@ impl TafseerEngine {
         let mut stmt = conn
             .prepare(
                 "SELECT identifier, name, english_name, language, direction,
-                        downloaded_at, verse_count, author_name
+                        downloaded_at, verse_count, author_name, is_complete
                    FROM tafseer_metadata",
             )
             .map_err(map_db)?;
@@ -1115,6 +1177,7 @@ impl TafseerEngine {
                     r.get::<_, i64>(5)?,
                     r.get::<_, i64>(6)?,
                     r.get::<_, Option<String>>(7)?,
+                    r.get::<_, bool>(8)?,
                 ))
             })
             .map_err(map_db)?;
@@ -1130,6 +1193,7 @@ impl TafseerEngine {
                 downloaded_at_ms,
                 vc_i,
                 author_name,
+                is_complete,
             ) = row.map_err(map_db)?;
             let direction = if dir_s.trim().eq_ignore_ascii_case("rtl") {
                 TextDirection::Rtl
@@ -1149,6 +1213,7 @@ impl TafseerEngine {
                     },
                     downloaded_at_ms,
                     verse_count: u32::try_from(vc_i.max(0)).unwrap_or(0),
+                    is_complete,
                 },
             );
         }
@@ -1471,6 +1536,8 @@ struct StoredTafseerMeta {
     meta: TafseerEditionMeta,
     downloaded_at_ms: i64,
     verse_count: u32,
+    /// `false` while a surah-by-surah download has not saved all 114 surahs.
+    is_complete: bool,
 }
 
 #[derive(Debug, Deserialize)]
