@@ -16,6 +16,7 @@ use crate::constants::{AlternativesTable, FollowerConstants, V1Constants};
 use crate::ctc::{CtcDecoder, DecodedToken, FRAME_MS};
 use crate::fbank::{self, Fbank, HOP, NUM_BINS, SAMPLE_RATE};
 use crate::identify::{IdentifyIndex, align_prefix_phrase, align_suffix_phrase};
+use crate::istiadha::{self, IstiadhaFilter};
 use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
@@ -721,6 +722,8 @@ pub struct HifzPipeline {
     follower_constants: Arc<FollowerConstants>,
     frontend: AudioFrontend,
     ctc: CtcDecoder,
+    /// Keeps an isti'adha said while following from the aligner.
+    istiadha: IstiadhaFilter,
     aligner: Aligner,
     session: HifzSession,
     /// Take-wide archived progress from earlier locked segments in free-recitation mode.
@@ -813,6 +816,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -868,6 +872,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -931,6 +936,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -1556,6 +1562,8 @@ impl HifzPipeline {
             }
             self.ev_scratch.clear();
             self.flush_pending_basmala_into_aligner();
+            let held = self.istiadha.release(&self.reference, &self.aligner);
+            self.aligner.push_tokens(&held, &mut self.ev_scratch);
             self.aligner.on_pause(&mut self.ev_scratch);
             let audio_ms = self.audio_clock_ms();
             self.record_timeline_events(audio_ms);
@@ -1707,6 +1715,9 @@ impl HifzPipeline {
                 .try_acquire_lock(false)
                 .unwrap_or_else(|| self.noop_step_diff());
         }
+        self.tok_scratch = self
+            .istiadha
+            .push(&self.tok_scratch, &self.reference, &self.aligner);
         let prev_loc = if self.free_follow.is_some() {
             self.session.current_verse_location()
         } else {
@@ -2691,10 +2702,11 @@ impl HifzPipeline {
         }
         self.ev_scratch.clear();
         self.flush_pending_basmala_into_aligner();
-        if !self.tok_scratch.is_empty() {
-            self.aligner
-                .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
-        }
+        let mut tail = self
+            .istiadha
+            .push(&self.tok_scratch, &self.reference, &self.aligner);
+        tail.extend(self.istiadha.release(&self.reference, &self.aligner));
+        self.aligner.push_tokens(&tail, &mut self.ev_scratch);
         self.aligner.finish(&mut self.ev_scratch);
         self.apply_events_inner(Some(true))
     }
@@ -2945,6 +2957,11 @@ impl HifzPipeline {
             && let Some(acq) = self.acquire.as_mut()
         {
             acq.saw_basmala = true;
+        }
+
+        // Nothing is placed on an isti'adha still being said: `2:67` and `16:98` hold parts of it.
+        if !finishing && after_opening == 0 && istiadha::is_being_said(&hyp_ids) {
+            return None;
         }
 
         // Case 1: Leading Isti'adha and/or Basmala matched at the start of the buffer.
@@ -3390,7 +3407,7 @@ impl HifzPipeline {
     /// place until the next lock, so that its checks can still be answered.
     fn drop_lock_to_acquire(&mut self, basmala_start: Option<usize>) -> StepDiff {
         let saw_basmala = basmala_start.is_some();
-        let (hide_text, enable_second_look, seed_tokens) =
+        let (hide_text, enable_second_look, mut seed_tokens) =
             if let Some(ff) = self.free_follow.as_mut() {
                 ff.relocate_candidate = None;
                 ff.relocate_streak = 0;
@@ -3409,6 +3426,7 @@ impl HifzPipeline {
             } else {
                 (self.session.is_hide_text(), false, Vec::new())
             };
+        seed_tokens.extend(self.istiadha.take());
 
         if !saw_basmala {
             self.archive_current_session();

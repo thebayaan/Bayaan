@@ -37,7 +37,7 @@ const COMMIT_EDITS_SCALE: f32 = 30.0;
 /// (`tracker.js::jumpPhonemes`).
 const JUMP_PHONEMES: u64 = 8;
 /// Maximum per-phoneme cost of a complete Isti'adha or Basmala (`tracker.js::PHRASE_MAX_COST`).
-const PHRASE_MAX_COST: f32 = 0.30;
+pub(crate) const PHRASE_MAX_COST: f32 = 0.30;
 /// Shortest phrase opening that counts as a phrase in progress (`tracker.js::PHRASE_PREFIX`).
 const PHRASE_PREFIX: usize = 12;
 /// Tails of the hypothesis searched when all of it fits nothing well.
@@ -789,7 +789,7 @@ pub(crate) fn align_suffix_phrase(
 // ── Streaming AyahIdentifyEngine ────────────────────────────────────────────
 
 /// The Isti'adha as a take opens: naming As-Sami' Al-'Alim, and plain.
-fn istiadha_forms() -> [Vec<u8>; 2] {
+pub(crate) fn istiadha_forms() -> [Vec<u8>; 2] {
     let long = "ءaعUذuبiلAهiسaمIعiلعaلIمiمiنaشaيطAنiرaجIم";
     [
         long.chars().filter_map(id_of).collect(),
