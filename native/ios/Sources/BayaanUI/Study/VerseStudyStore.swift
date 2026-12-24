@@ -159,6 +159,9 @@ public final class VerseStudyStore {
     private(set) var pagerPage: VersePagerPage?
     private var pagerTranslations: [VerseTranslationModel] = []
     private var pagerArabicText: String = ""
+    /// The shown page in the editions that are not selected, which the Translation screen lists below
+    /// the selected ones; empty on every other screen.
+    private(set) var shownOtherTranslations: [VerseTranslationModel] = []
 
     // MARK: - Word Study ('words' & lazy 'books'), WBW, Readings & Sources
 
@@ -706,7 +709,7 @@ public final class VerseStudyStore {
         }
         rootSearchState = .searching
         runRootLookup {
-            RootLookup.find(root: cleanedRoot, initialLemma: initialLemma, in: ds)
+            try RootLookup.find(root: cleanedRoot, initialLemma: initialLemma, in: ds)
         } publish: { store, found in
             store.matchedRoot = found.root
             store.rootLemmas = found.lemmas
@@ -716,17 +719,23 @@ public final class VerseStudyStore {
         }
     }
 
-    /// Runs one root lookup off the main actor; a newer lookup drops the answer of an older one.
-    private func runRootLookup(
-        _ lookup: @escaping @Sendable () -> RootLookup,
+    /// Runs one root lookup off the main actor; a newer lookup drops the answer of an older one. A
+    /// lookup that fails publishes nothing, so the screen says that it failed, not that there is no root.
+    func runRootLookup(
+        _ lookup: @escaping @Sendable () throws -> RootLookup,
         publish: @escaping @MainActor (VerseStudyStore, RootLookup) -> Void
     ) {
         rootSearchTask?.cancel()
         rootSearchTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated, operation: lookup).value
+            let answer = await Task.detached(priority: .userInitiated) { Result { try lookup() } }.value
             guard !Task.isCancelled, let self else { return }
-            publish(self, found)
-            self.rootSearchState = .done
+            switch answer {
+            case .success(let found):
+                publish(self, found)
+                self.rootSearchState = .done
+            case .failure:
+                self.rootSearchState = .failed
+            }
         }
     }
 
@@ -744,7 +753,7 @@ public final class VerseStudyStore {
         selectedRootLemmaId = nil
         if let ds = dataSource, let rootId = matchedRoot?.id {
             runRootLookup {
-                RootLookup.filter(rootId: rootId, lemmaId: nil, rootText: nil, in: ds)
+                try RootLookup.filter(rootId: rootId, lemmaId: nil, rootText: nil, in: ds)
             } publish: { store, found in
                 store.rootSearchHits = found.hits
             }
@@ -772,7 +781,7 @@ public final class VerseStudyStore {
         let rootId = matchedRoot?.id
         let rootText = rootTarget?.root
         runRootLookup {
-            RootLookup.filter(rootId: rootId, lemmaId: lemmaId, rootText: rootText, in: ds)
+            try RootLookup.filter(rootId: rootId, lemmaId: lemmaId, rootText: rootText, in: ds)
         } publish: { store, found in
             store.rootSearchHits = found.hits
             if let root = found.root { store.matchedRoot = root }
@@ -1064,13 +1073,22 @@ public final class VerseStudyStore {
     private func reloadTranslations() {
         translations = loadAggregatedTranslations(for: effectiveSelectionKeys, editionIds: selectedTranslationIds)
         if let page = pagerPage {
-            pagerTranslations = translationTexts(of: page)
+            loadTranslations(of: page)
         }
     }
 
     /// A verse that spans several Hafs verses shows each translation on its own line (`joinPartTexts`).
-    private func translationTexts(of page: VersePagerPage) -> [VerseTranslationModel] {
-        loadAggregatedTranslations(for: page.hafsKeys, editionIds: selectedTranslationIds, separator: "\n")
+    private func loadTranslations(of page: VersePagerPage) {
+        pagerTranslations = loadAggregatedTranslations(
+            for: page.hafsKeys, editionIds: selectedTranslationIds, separator: "\n"
+        )
+        // Only the Translation screen lists the other editions (`otherTranslationIds`).
+        let others = activeScreen == .translation
+            ? availableTranslations.map(\.identifier).filter { !selectedTranslationIds.contains($0) }
+            : []
+        shownOtherTranslations = others.isEmpty
+            ? []
+            : loadAggregatedTranslations(for: page.hafsKeys, editionIds: others, separator: "\n")
     }
 
     private func reloadTafseer() {
@@ -1155,6 +1173,7 @@ public final class VerseStudyStore {
         guard activeScreen == .translation || activeScreen == .tafseer else {
             pagerPage = nil
             pagerTranslations = []
+            shownOtherTranslations = []
             pagerArabicText = ""
             return
         }
@@ -1177,7 +1196,7 @@ public final class VerseStudyStore {
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
         }
-        pagerTranslations = translationTexts(of: page)
+        loadTranslations(of: page)
         reloadTafseer()
     }
 
@@ -1198,9 +1217,9 @@ public final class VerseStudyStore {
         language: LanguageCode
     ) -> String {
         BayaanPlayerStudyL10n.tWith(
-            isTafseer ? "sheets:tafseerContent.dividedVerseNote" : "sheets:translationContent.dividedVerseNote",
+            isTafseer ? "native:verseUnits.sharedTafseer" : "native:verseUnits.sharedTranslation",
             params: [
-                TranslationParam(key: "hafsVerse", value: divided.hafsKey.keyString),
+                TranslationParam(key: "hafs", value: divided.hafsKey.keyString),
                 TranslationParam(
                     key: "rewayah",
                     value: BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language)
@@ -1210,11 +1229,11 @@ public final class VerseStudyStore {
             engine: engine,
             language: language,
             en: isTafseer
-                ? "Tafsir of all of Hafs {{hafsVerse}}, which {{rewayah}} divides between verses {{verses}}."
-                : "Translation of all of Hafs {{hafsVerse}}, which {{rewayah}} divides between verses {{verses}}.",
+                ? "Tafsir of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
+                : "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}.",
             ar: isTafseer
-                ? "تفسير الآية {{hafsVerse}} في عدّ حفص كاملةً، وهي مقسّمة في رواية {{rewayah}} على الآيات {{verses}}."
-                : "ترجمة الآية {{hafsVerse}} في عدّ حفص كاملةً، وهي مقسّمة في رواية {{rewayah}} على الآيات {{verses}}."
+                ? "تفسير الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+                : "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
         )
     }
 
@@ -1309,12 +1328,12 @@ public final class VerseStudyStore {
         let selection = annotationAnchors()
         let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
         if isBookmarked {
-            // Every row that marks the verse goes, or the verse would still look bookmarked.
+            // Every row that marks the verse goes, or the verse would still look bookmarked. They go in
+            // one transaction: after a failure the verse is still marked as before.
             let rows = ((try? engine.listFlatBookmarks()) ?? [])
                 .filter { selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
-            for key in Set(rows.map(\.verseKey) + selection.anchors) {
-                _ = try? engine.removeFlatBookmark(anchor: key)
-            }
+            let keys = Set(rows.map(\.verseKey) + selection.anchors).sorted()
+            guard removeMarks(AnnotationBatchChangesModel(removeBookmarks: keys)) else { return }
             for vk in targetKeys {
                 _ = engine.removeBookmark(verseKey: vk)
             }
@@ -1505,18 +1524,21 @@ public final class VerseStudyStore {
         let rows = Set(selection.anchors.compactMap { VerseAnnotationAnchors.Position($0)?.verseKey.surah })
             .flatMap { (try? engine.annotatedHighlightsForSurah($0)) ?? [] }
             .filter { selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
-        var removedAnnotated = false
-        for key in Set(rows.map(\.verseKey) + selection.anchors) {
-            if (try? engine.removeHighlightByAnchor(key)) == true {
-                removedAnnotated = true
-            }
-        }
-        if !removedAnnotated {
+        if rows.isEmpty {
             for vk in targetKeys {
                 _ = try? engine.deleteHighlightsForVerse(verseKey: vk)
             }
+        } else {
+            // Exactly the rows that mark the verse, in one transaction.
+            let keys = Set(rows.map(\.verseKey)).sorted()
+            guard removeMarks(AnnotationBatchChangesModel(removeHighlights: keys)) else { return }
         }
         activeHighlight = nil
+    }
+
+    private func removeMarks(_ changes: AnnotationBatchChangesModel) -> Bool {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        return (try? engine.applyAnnotationChanges(changes, nowMs: nowMs)) != nil
     }
 
     @discardableResult
