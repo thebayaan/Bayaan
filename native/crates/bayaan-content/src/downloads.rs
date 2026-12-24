@@ -824,6 +824,8 @@ struct TrackedDownload {
     generation: u64,
     spec: DownloadSpec,
     status: DownloadStatus,
+    /// The commit that set `Verifying` ended in an I/O error, so nothing is verifying any more.
+    commit_errored: bool,
     last_emitted_ms: i64,
     last_emitted_bps: u64,
 }
@@ -905,6 +907,7 @@ impl DownloadCoordinator {
                 generation,
                 spec,
                 status: status.clone(),
+                commit_errored: false,
                 last_emitted_ms: i64::MIN / 2,
                 last_emitted_bps: 0,
             },
@@ -997,7 +1000,11 @@ impl DownloadCoordinator {
     /// filesystem I/O, this method never resurrects the task to `Completed`, cleans up any
     /// newly committed file on disk, and returns the `Cancelled` status with a non-commit action.
     /// Only a cancel, a terminal failure or a newer enqueue discards the file; a pause, resume or
-    /// late transfer callback that lands during verification does not.
+    /// late transfer callback that lands during verification does not. A verification that fails
+    /// after the transfer was started again leaves the new transfer alone.
+    ///
+    /// On an I/O error the task stays `Verifying` until the host reports it with
+    /// [`Self::on_failed`], or the user pauses or cancels it.
     pub fn on_completed(
         &self,
         task_id: &str,
@@ -1037,6 +1044,7 @@ impl DownloadCoordinator {
                     )
                 } else {
                     tracked.status.state = DownloadState::Verifying;
+                    tracked.commit_errored = false;
                     tracked.status.updated_at_ms = now_ms;
                     (
                         state,
@@ -1086,10 +1094,16 @@ impl DownloadCoordinator {
         let commit_result = commit_fn(&spec);
 
         let mut guard = self.lock()?;
-        let still_live_same_gen = guard
-            .tasks
-            .get(task_id)
-            .is_some_and(|t| t.generation == expected_gen && !t.status.state.is_terminal());
+        let committed = matches!(
+            commit_result,
+            Ok(DownloadCommitAction::CommitAtomicRename { .. }
+                | DownloadCommitAction::AlreadyComplete { .. })
+        );
+        let still_live_same_gen = guard.tasks.get(task_id).is_some_and(|t| {
+            t.generation == expected_gen
+                && (t.status.state == DownloadState::Verifying
+                    || (committed && !t.status.state.is_terminal()))
+        });
         if !still_live_same_gen {
             let active_owns_path = guard.active_by_final_path.contains_key(&spec.final_path);
             let newer_completed_same_path = guard.tasks.values().any(|t| {
@@ -1135,11 +1149,12 @@ impl DownloadCoordinator {
             ));
         }
 
-        let action = commit_result?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
+        tracked.commit_errored = commit_result.is_err();
+        let action = commit_result?;
         match &action {
             DownloadCommitAction::CommitAtomicRename { verified_bytes, .. }
             | DownloadCommitAction::AlreadyComplete { verified_bytes, .. } => {
@@ -1255,14 +1270,16 @@ impl DownloadCoordinator {
     }
 
     /// Pauses an active or pending download. A download that is already being verified has
-    /// nothing left to pause, so it keeps its `Verifying` status and completes.
+    /// nothing left to pause, so it keeps its `Verifying` status and completes, unless its commit
+    /// already ended in an I/O error.
     pub fn pause(&self, task_id: &str, now_ms: i64) -> BayaanResult<DownloadStatus> {
         let mut guard = self.lock()?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
-        if !tracked.status.state.is_terminal() && tracked.status.state != DownloadState::Verifying {
+        let verifying = tracked.status.state == DownloadState::Verifying && !tracked.commit_errored;
+        if !tracked.status.state.is_terminal() && !verifying {
             tracked.status.state = DownloadState::Paused;
             tracked.status.updated_at_ms = now_ms;
         }
@@ -3105,6 +3122,45 @@ mod m7_downloads_tests {
             );
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn failed_verification_leaves_a_restarted_transfer_alone() {
+        let dir = make_temp_dir("restart_verify");
+        let plan = plan_qcf_font_download(&dir, 46).expect("plan");
+        let spec = plan.specs[0].clone();
+        std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+            .expect("mkdir qcf");
+        std::fs::write(&spec.part_path, b"first transfer").expect("write part");
+
+        let coord = DownloadCoordinator::new();
+        coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+        coord.mark_started(&spec.task_id, 1_010).expect("start");
+        let (action, status) = coord
+            .on_completed_with_commit(&spec.task_id, 1_100, |s| {
+                // The second worker gets HTTP 416 for the full `.part` and deletes it.
+                coord.mark_started(&s.task_id, 1_050)?;
+                std::fs::remove_file(&s.part_path).expect("reset part");
+                let failed = commit_staged_file_atomic(s, None)?;
+                std::fs::write(&s.part_path, b"second transfer").expect("write part");
+                Ok(failed)
+            })
+            .expect("first worker");
+        assert!(matches!(
+            action,
+            DownloadCommitAction::DeleteCorruptAndFail { .. }
+        ));
+        assert_eq!(status.state, DownloadState::Downloading);
+
+        let (_, done) = coord
+            .on_completed(&spec.task_id, None, 1_200)
+            .expect("second worker");
+        assert_eq!(done.state, DownloadState::Completed);
+        assert_eq!(
+            std::fs::read(&spec.final_path).expect("final file"),
+            b"second transfer"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
     // @ai-end
 

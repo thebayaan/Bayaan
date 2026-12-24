@@ -180,6 +180,46 @@ fn import_failure_after_commit_marks_the_task_failed() {
     assert_eq!(cancelled.state, DownloadState::Cancelled);
 }
 
+// c04-5
+#[test]
+fn commit_io_error_can_be_paused_resumed_and_retried() {
+    let docs = TempDir::new("commit_error");
+    let plan = plan_translation_download(&docs.0, "en.sahih").expect("plan");
+    let spec = &plan.specs[0];
+    let id = spec.task_id.as_str();
+    // A file cannot be renamed onto a directory that is not empty.
+    let blocker = docs.write(&format!("{}/blocker", spec.relative_path), 1);
+    docs.write(&format!("{}.part", spec.relative_path), 20);
+    let coord = DownloadCoordinator::new();
+    coord.enqueue(spec.clone(), 1).expect("enqueue");
+    coord.mark_started(id, 2).expect("start");
+    assert!(coord.on_completed(id, None, 3).is_err());
+
+    // Android reports nothing more, so pause and resume have to free the task.
+    assert_eq!(
+        coord.pause(id, 4).expect("pause").state,
+        DownloadState::Paused
+    );
+    assert_eq!(
+        coord.resume(id, 5).expect("resume").state,
+        DownloadState::Pending
+    );
+
+    // iOS reports the error and gets a retry.
+    coord.mark_started(id, 6).expect("start again");
+    assert!(coord.on_completed(id, None, 7).is_err());
+    let (decision, status) = coord
+        .on_failed(id, None, "io_commit", "rename failed", 8)
+        .expect("report");
+    assert!(matches!(decision, DownloadRetryDecision::Retry { .. }));
+    assert_eq!(status.state, DownloadState::Pending);
+
+    std::fs::remove_dir_all(blocker.parent().expect("parent")).expect("unblock");
+    coord.mark_started(id, 9).expect("retry");
+    let (_, done) = coord.on_completed(id, None, 10).expect("complete");
+    assert_eq!(done.state, DownloadState::Completed);
+}
+
 // c04-6
 #[test]
 fn pause_and_resume_do_not_use_up_retry_attempts() {
