@@ -23,6 +23,7 @@ import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.MushafPlaybackError
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
@@ -41,9 +42,11 @@ import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.model.VerseNote
 import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.media.MushafPlayerPreferences
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
@@ -57,8 +60,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -73,6 +78,9 @@ private const val KEY_MIGRATED_ALLAH_NAME_COLOR = "mushaf.allahNameHighlightColo
 
 /** The sizes the Settings page offers. */
 private val TRANSLATION_SCALE_RANGE = 0.55f..2.60f
+
+/** The translation that ships with the app. */
+private const val FALLBACK_TRANSLATION_ID = "saheeh"
 
 /** Digital Khatt type size for a line one unit wide (`SkiaPage.tsx` 1000 * 0.9 / 16200). */
 private const val DK_FONT_SIZE_PER_LINE_WIDTH = 900f / 16200f
@@ -172,6 +180,8 @@ data class MushafUiState(
     val playingBasmalaSurah: Int? = null,
     /** Hafs verses that [rewayah] joins into one, on the pages loaded so far. */
     val joinedHafsVerses: Map<VerseKey, Set<VerseKey>> = emptyMap(),
+    /** The marks by verse of a rewayah other than Hafs; null in Hafs and until they are read. */
+    val unitMarks: MushafUnitMarks? = null,
     val highlightsByVerse: Map<VerseKey, VerseHighlight> = emptyMap(),
     val bookmarkedVerses: Set<VerseKey> = emptySet(),
     val bookmarks: List<Bookmark> = emptyList(),
@@ -329,6 +339,7 @@ class MushafViewModel(
     initialSystemDark: Boolean = false,
     initialAppearanceMode: AppearanceMode? = null,
     private val readingAidsStore: MushafReadingAidsStore? = null,
+    private val unitMarksSource: MushafUnitMarksSource? = null,
 ) : ViewModel() {
 
     private val initialPrefs = repository.observePreferences().value
@@ -346,8 +357,11 @@ class MushafViewModel(
     private var restartOnResume = false
 
     /** A Mushaf start or surah change is waiting for verse timings. */
-    private var awaitingTimings = false
-    private var lastPlayerError: String? = null
+    private val mushafChoiceWrites = Mutex()
+
+    /** What the screen that opened the reader found for its verse. */
+    private val offeredFlash = initialHighlightedVerse?.let(MushafSearchFlash::take)
+    private val offeredPart = offeredFlash?.anchor?.let(HafsAnchor::parse)
 
     @Volatile
     private var currentSystemIsDark: Boolean = initialSystemDark
@@ -367,7 +381,9 @@ class MushafViewModel(
             recentReads = parseRecentReads(repository.getPreferenceSync(KEY_RECENT_READS)),
             renderer = MushafRenderer.fromScript(initialPrefs.mushafScript),
             rewayah = initialPrefs.rewayah,
-            searchHighlightedVerse = initialHighlightedVerse,
+            // A saved part of a verse is found once the verses are read: the whole verse is not lit first.
+            searchHighlightedVerse = initialHighlightedVerse.takeIf { offeredPart == null },
+            searchHighlightedWordPositions = offeredFlash?.wordPositions.orEmpty(),
             readingMode = parseReadingModePref(initialSettings.viewMode),
             scrollMode = parseScrollModePref(initialSettings.scrollDirection),
             pageDesign = MushafPageDesign.fromId(initialSettings.pageDesign),
@@ -446,17 +462,29 @@ class MushafViewModel(
     init {
         hydrateRustCatalogs()
         observeSharedState()
+        observeUnitMarks()
         observePlaybackNotices()
         observeHydration()
         refreshReadingAids()
+        observeReadingAids()
         checkStartupRendererResolution()
         loadWindowAround(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES), forceReload = true)
         if (_uiState.value.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
             refreshVerseByVerseEntries(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES))
         }
         rememberPlace(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES), isNewPlace = true)
-        if (initialHighlightedVerse != null) {
+        if (offeredPart != null) {
+            openSavedPart(offeredPart)
+        } else if (initialHighlightedVerse != null) {
             scheduleSearchFlashClear()
+        }
+    }
+
+    /** A mark on one part of a divided verse names it by the word it starts at (`routeAnchorSelection`). */
+    private fun openSavedPart(anchor: HafsAnchor) {
+        val rewayah = _uiState.value.rewayah
+        viewModelScope.launch {
+            openSearchTarget(storedVerseTarget(anchor, rewayah, unitsFor(rewayah, anchor.surah)))
         }
     }
 
@@ -486,6 +514,7 @@ class MushafViewModel(
                         fallbackReason = resolution.fallbackReason?.takeIf { it.isNotBlank() },
                         hafsOnlyGated = true,
                         rewayah = state.rewayah,
+                        fontName = fontLabel(),
                     ),
                 )
             }
@@ -507,6 +536,8 @@ class MushafViewModel(
         }
         viewModelScope.launch {
             repository.engineEvents.collect { event ->
+                // A downloaded catalogue has reciters and recordings the one before it lacks.
+                if (event is FfiEngineEvent.CatalogUpdated) hydrateRustCatalogs()
                 if (event !is FfiEngineEvent.AssetsHydrated) return@collect
                 val state = _uiState.value
                 val isPageMissing = state.pageDataMap[state.currentPage]?.decorations == null
@@ -547,12 +578,39 @@ class MushafViewModel(
         }
     }
 
+    /** The player's display options and Settings change them too, also while the reader stays on screen. */
+    private fun observeReadingAids() {
+        viewModelScope.launch {
+            repository.observeReadingAids().drop(1).collect { refreshReadingAids() }
+        }
+    }
+
+    /** Reads the translations and tafsirs on the phone again, as some may have been downloaded or removed. */
+    fun refreshDownloadedEditions() {
+        viewModelScope.launch {
+            val translations = repository.getAvailableTranslations()
+            val tafaseer = repository.getAvailableTafaseer()
+            val previous = _uiState.value
+            if (translations == previous.availableTranslations && tafaseer == previous.availableTafaseer) {
+                return@launch
+            }
+            _uiState.update { it.copy(availableTranslations = translations, availableTafaseer = tafaseer) }
+            // The list's text changes with the editions; before the first list of them it is already right.
+            val editionsChanged = previous.availableTranslations.isNotEmpty() &&
+                translations != previous.availableTranslations
+            if (editionsChanged && previous.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
+                refreshVerseByVerseEntries(_uiState.value.currentPage)
+            }
+        }
+    }
+
     /** Reads the options of the current language again, as Settings may have changed them. */
     fun refreshReadingAids() {
         val language = _uiState.value.language
         readingAidsJob?.cancel()
         readingAidsJob = viewModelScope.launch {
-            val saved = readingAidsStore?.load(language)
+            // After the reader's own changes that are still being saved.
+            val saved = settingsWrites.withLock { readingAidsStore?.load(language) }
             val showsEnglish = language != LanguageCode.AR
             _uiState.update {
                 it.copy(
@@ -601,17 +659,58 @@ class MushafViewModel(
         }
     }
 
+    /** The marks of the pages at hand, by the verses of the rewayah on screen. */
+    private fun observeUnitMarks() {
+        val source = unitMarksSource ?: return
+        val places = _uiState
+            .map { Triple(it.rewayah, it.script, activeWindowFor(it.currentPage, it.readingMode)) }
+            .distinctUntilChanged()
+        viewModelScope.launch {
+            combine(
+                places,
+                repository.observeBookmarks().distinctUntilChanged(),
+                repository.observeHighlights().distinctUntilChanged(),
+                repository.observeNotes().distinctUntilChanged(),
+            ) { place, _, highlights, _ -> place to highlights }.collectLatest { (place, highlights) ->
+                val (rewayah, script, pages) = place
+                val marks = if (rewayah == RewayahId.HAFS) null else readUnitMarks(source, rewayah, script, pages, highlights)
+                _uiState.update { if (it.rewayah == rewayah) it.copy(unitMarks = marks) else it }
+            }
+        }
+    }
+
+    private suspend fun readUnitMarks(
+        source: MushafUnitMarksSource,
+        rewayah: RewayahId,
+        script: MushafScript,
+        pages: Set<Int>,
+        highlights: List<VerseHighlight>,
+    ): MushafUnitMarks? {
+        val surahs = pages.mapNotNull { page -> orNull { repository.getPageBounds(script, page) } }
+            .flatMapTo(sortedSetOf()) { it.firstVerse.surah.toInt()..it.lastVerse.surah.toInt() }
+        var all = MushafUnitMarks(rewayah)
+        for (surah in surahs) {
+            val units = unitsFor(rewayah, surah)
+            val marks = source.marksOf(rewayah, surah)
+            if (units.isEmpty() || marks == null) return null
+            all += mushafUnitMarks(marks, units, highlights, rewayah)
+        }
+        return all
+    }
+
     private fun observeSharedState() {
         viewModelScope.launch {
             val bookmarksFlow = repository.observeBookmarks()
                 .distinctUntilChanged()
-                .map { list -> BookmarkProjection(list, list.mapTo(HashSet(list.size)) { it.verseKey }) }
-            val highlightsFlow = repository.observeHighlights()
-                .distinctUntilChanged()
-                .map { list -> list.associateBy { it.verseKey } }
-            val notesFlow = repository.observeNotes()
-                .distinctUntilChanged()
-                .map { list -> list.mapTo(HashSet(list.size)) { it.verseKey } }
+                .map { list ->
+                    BookmarkProjection(
+                        items = list,
+                        verseKeys = list.mapTo(HashSet(list.size)) { it.verseKey },
+                        hafsVerseKeys = list.shownIn(RewayahId.HAFS) { it.anchor }.mapTo(HashSet()) { it.verseKey },
+                    )
+                }
+            val highlightsFlow = repository.observeHighlights().distinctUntilChanged()
+            val notesFlow = repository.observeNotes().distinctUntilChanged()
             val audioSliceFlow = playerBridge.uiState
                 .map(::toAudioSlice)
                 .distinctUntilChanged()
@@ -628,8 +727,8 @@ class MushafViewModel(
                     prefs = values[0] as UserPreferences,
                     settings = values[1] as FfiAppSettingsSnapshot?,
                     bookmarks = values[2] as BookmarkProjection,
-                    highlightsByVerse = @Suppress("UNCHECKED_CAST") (values[3] as Map<VerseKey, VerseHighlight>),
-                    notedVerses = @Suppress("UNCHECKED_CAST") (values[4] as Set<VerseKey>),
+                    highlights = @Suppress("UNCHECKED_CAST") (values[3] as List<VerseHighlight>),
+                    notes = @Suppress("UNCHECKED_CAST") (values[4] as List<VerseNote>),
                     audio = values[5] as MushafAudioSlice,
                 )
             }.collect { observed ->
@@ -742,10 +841,14 @@ class MushafViewModel(
                         selectedTranslationIds = nextTranslationIds,
                         language = prefs.language,
                         mushafRewayatId = selectedRewayatId(state.availableReciters),
-                        bookmarkedVerses = observed.bookmarks.verseKeys,
+                        bookmarkedVerses = if (nextRewayah == RewayahId.HAFS) {
+                            observed.bookmarks.hafsVerseKeys
+                        } else {
+                            observed.bookmarks.verseKeys
+                        },
                         bookmarks = observed.bookmarks.items,
-                        highlightsByVerse = observed.highlightsByVerse,
-                        notedVerses = observed.notedVerses,
+                        highlightsByVerse = observed.highlights.shownIn(nextRewayah) { it.anchor }.associateBy { it.verseKey },
+                        notedVerses = observed.notes.shownIn(nextRewayah) { it.anchor }.mapTo(HashSet()) { it.verseKey },
                         activePlayingVerses = audio.activeVerses,
                         playingUnitKeys = playingUnits.mapTo(LinkedHashSet()) { it.key },
                         playingWordIds = playingUnits.flatMapTo(HashSet()) {
@@ -821,48 +924,26 @@ class MushafViewModel(
         val initial = playerBridge.uiState.value
         var lastFailure = initial.playbackFailureNotice
         var lastNotice = initial.activeNotice
-        var hadSession = initial.mushafState?.active == true
-        lastPlayerError = initial.errorMessage
+        var lastError = initial.errorMessage
+        // One that only another reciter clears stays on the bar, as React Native keeps it.
+        var lastMushafError = initial.mushafPlaybackError
+            ?.takeIf { it.canRetry || initial.mushafState?.active == true }
         viewModelScope.launch {
             playerBridge.uiState.collect { ps ->
                 val session = ps.mushafState?.takeIf { it.active }
+                val mushafError = ps.mushafPlaybackError
                 val failure = ps.playbackFailureNotice
                 val error = ps.errorMessage
                 val notice = ps.activeNotice
-                val isMushafStopped = session == null && (hadSession || awaitingTimings)
-                // The player emits one notice per burst of failures; a retry inside the burst counts too.
-                val isLoadLost = session == null && hadSession && awaitingTimings
-                val isNewFailure = failure != null && (failure != lastFailure || isLoadLost)
-                val isNewError = error != null && error != lastPlayerError
-                if (isNewFailure) {
-                    when {
-                        isMushafStopped && awaitingTimings -> emitToast(
-                            i18nKey = "reader:playback.timestampsLoadFailed",
-                            fallback = "Couldn't load the verse timings. Check your internet connection and try again.",
-                        )
-                        isMushafStopped -> emitToast(
-                            i18nKey = "reader:playback.audioLoadFailed",
-                            fallback = "Couldn't play the audio for this surah. Check your internet connection and try again.",
-                        )
-                        else -> emitToast(
-                            i18nKey = "player:playback.failedTitle",
-                            fallback = "Couldn't play this recitation",
-                        )
-                    }
-                } else if (isNewError) {
-                    // Without a failure notice, Rust refused to repeat verses it cannot track.
-                    if (isMushafStopped) {
-                        showPlaybackError(
-                            i18nKey = "reader:playback.verseTimingUnavailable",
-                            fallback = "Verse-by-verse playback isn't available for this reciter on this surah. " +
-                                "Try a different reciter.",
-                        )
-                    } else {
-                        emitToast(
-                            i18nKey = "player:playback.failedTitle",
-                            fallback = "Couldn't play this recitation",
-                        )
-                    }
+                val isNewFailure = (failure != null && failure != lastFailure) || (error != null && error != lastError)
+                if (mushafError != null && mushafError != lastMushafError) {
+                    showMushafError(mushafError, isSessionActive = session != null)
+                } else if (isNewFailure) {
+                    // Not named by the Mushaf player, or not yet: then its own message replaces this one.
+                    emitToast(
+                        i18nKey = "player:playback.failedTitle",
+                        fallback = "Couldn't play this recitation",
+                    )
                 } else if (
                     notice != null && notice != lastNotice &&
                     notice.kind == FfiAudioNoticeKind.MUSHAF_UNTRACKED_SURAH &&
@@ -876,19 +957,14 @@ class MushafViewModel(
                         params = mapOf("surah" to surahName.orEmpty()),
                     )
                 }
-                lastFailure = failure
-                lastNotice = notice
-                lastPlayerError = error
-                hadSession = session != null
-                if (session != null && _uiState.value.playbackError != null) {
+                val isErrorDismissed = mushafError == null && lastMushafError?.canRetry == false
+                if ((session != null || isErrorDismissed) && _uiState.value.playbackError != null) {
                     _uiState.update { it.copy(playbackError = null) }
                 }
-                awaitingTimings = when {
-                    session != null -> !session.hasTimestamps
-                    isLoadLost || isNewFailure || isNewError -> false
-                    // A start already asked for has not reached the player yet.
-                    else -> awaitingTimings
-                }
+                lastFailure = failure
+                lastNotice = notice
+                lastError = error
+                lastMushafError = mushafError
             }
         }
     }
@@ -940,9 +1016,38 @@ class MushafViewModel(
     private fun verseKeyOrNull(surah: UShort?, ayah: UShort?): VerseKey? =
         if (surah != null && ayah != null) VerseKey(surah.toInt(), ayah.toInt()) else null
 
-    /** Shown in the player bar with a way to another reciter: trying again would not help. */
-    private fun showPlaybackError(i18nKey: String, fallback: String) {
-        _uiState.update { it.copy(playbackError = MushafToastMessage(i18nKey = i18nKey, fallback = fallback)) }
+    /**
+     * A load failure may clear on another try: a notice, and Play stays. Only another reciter helps
+     * with the rest, so the idle bar offers that instead; a running session has no idle bar.
+     */
+    private fun showMushafError(error: MushafPlaybackError, isSessionActive: Boolean) {
+        val fallback = when (error) {
+            MushafPlaybackError.TIMESTAMPS_UNAVAILABLE ->
+                "Timestamps unavailable for this reciter on this surah. Try a different reciter."
+            MushafPlaybackError.TIMESTAMPS_LOAD_FAILED ->
+                "Couldn't load the verse timings. Check your internet connection and try again."
+            MushafPlaybackError.AUDIO_LOAD_FAILED ->
+                "Couldn't play the audio for this surah. Check your internet connection and try again."
+            MushafPlaybackError.VERSE_TIMING_UNAVAILABLE ->
+                "Verse-by-verse playback isn't available for this reciter on this surah. Try a different reciter."
+        }
+        if (error.canRetry || isSessionActive) {
+            emitToast(
+                i18nKey = "reader:playback.unavailable",
+                fallback = "Playback unavailable",
+                subtitle = repository.localizedString("reader", error.messageKey.substringAfter(':'), fallback),
+            )
+            return
+        }
+        _uiState.update { state ->
+            state.copy(
+                playbackError = MushafToastMessage(i18nKey = error.messageKey, fallback = fallback),
+                // The bar now says what a notice of the same failure said a moment ago.
+                toast = state.toast?.takeUnless {
+                    it.i18nKey == "player:playback.failedTitle" || it.i18nKey == "reader:playback.unavailable"
+                },
+            )
+        }
     }
 
     private suspend fun unitsFor(rewayah: RewayahId, surah: Int): List<FfiVerseUnit> =
@@ -1691,7 +1796,7 @@ class MushafViewModel(
                 emitToast(
                     i18nKey = "settings:mushafSettings.indopakHafsOnly",
                     fallback = "IndoPak shows Hafs only. Choosing another rewayah switches the font to Madani 1421.",
-                    params = mapOf("font" to "Madani 1421"),
+                    params = mapOf("font" to fontLabel()),
                 )
                 return@launch
             }
@@ -1746,13 +1851,13 @@ class MushafViewModel(
             emitToast(
                 i18nKey = "reader:savedRewayah.fontChanged",
                 fallback = "IndoPak shows Hafs only, so the font is now Madani 1421.",
-                params = mapOf("font" to "Madani 1421"),
+                params = mapOf("font" to fontLabel()),
             )
         } else if (resolution.usesDkFallback) {
             emitToast(
                 i18nKey = "settings:mushafSettings.qcfOtherRewayat",
                 fallback = "Mushaf 1440’s printed glyphs are Hafs. Other rewayat are shown in Madani 1421.",
-                params = mapOf("font" to "Madani 1421"),
+                params = mapOf("font" to fontLabel()),
             )
         } else if (rewayah != before.rewayah || isKeepingHafs) {
             emitToast(
@@ -1785,6 +1890,10 @@ class MushafViewModel(
         "rewayah.short.${rewayah.canonicalSlug}",
         if (_uiState.value.language.isRtl) rewayah.arabicName else rewayah.shortLabel,
     )
+
+    /** The name of the font that stands in for one without the rewayah. */
+    private fun fontLabel(): String =
+        repository.localizedString("settings", "mushafSettings.fonts.dkV2.label", "Madani 1421")
 
     private fun rewayahNotice(key: String, fallback: String, shown: RewayahId): String = repository
         .localizedString("settings", "mushafSettings.rewayahNotice.$key", fallback)
@@ -2009,18 +2118,6 @@ class MushafViewModel(
         }
     }
 
-    // ── Bookmarks Quick Toggle (Reading List Row Action) ──────────────────────
-
-    fun toggleBookmark(verseKey: VerseKey) {
-        viewModelScope.launch {
-            repository.toggleBookmark(
-                verseKey = verseKey,
-                pageNumber = _uiState.value.currentPage,
-                rewayah = _uiState.value.rewayah,
-            )
-        }
-    }
-
     // ── Mushaf Audio Playback, A-B Repeat, Word Audio & Reciter Controls ──────
 
     /** Plays from [verseKey] to the end of its surah. */
@@ -2060,8 +2157,6 @@ class MushafViewModel(
             if (player.activeChannel == FfiAudioChannel.MUSHAF && player.mushafState?.let { it.active && !it.paused } == true) {
                 playerBridge.dispatch(AudioCommand.MushafPause)
             }
-            awaitingTimings = true
-            lastPlayerError = null
             playerBridge.dispatch(
                 AudioCommand.PlayMushafFromVerse(
                     start = start,
@@ -2111,6 +2206,8 @@ class MushafViewModel(
 
     /** The options sheet opened: it answers a refusal, and lists reciters added meanwhile. */
     fun onAudioOptionsOpened() {
+        // Cleared in the player too, so the bar does not show it again when the reader is reopened.
+        if (_uiState.value.playbackError != null) playerBridge.dispatch(AudioCommand.DismissPlaybackFailure)
         _uiState.update { it.copy(playbackError = null) }
         hydrateRustCatalogs()
     }
@@ -2118,7 +2215,6 @@ class MushafViewModel(
     fun stopPlayback() {
         _uiState.update { it.copy(playbackError = null) }
         restartOnResume = false
-        awaitingTimings = false
         playbackStartJob?.cancel()
         playerBridge.dispatch(AudioCommand.MushafStop)
     }
@@ -2145,6 +2241,7 @@ class MushafViewModel(
         _uiState.update { it.copy(playbackRate = clamped) }
         viewModelScope.launch {
             repository.setPreference(KEY_MUSHAF_PLAYBACK_RATE, clamped.toString())
+            saveMushafChoice { it.copy(rate = clamped) }
         }
         if (_uiState.value.isAudioActive) {
             playerBridge.dispatch(AudioCommand.MushafSetRate(clamped))
@@ -2158,6 +2255,10 @@ class MushafViewModel(
         _uiState.update { it.copy(mushafRewayatId = rewayatId) }
         viewModelScope.launch {
             repository.setPreference(KEY_MUSHAF_REWAYAT_ID, rewayatId)
+            val reciterName = _uiState.value.availableReciters
+                .firstOrNull { reciter -> reciter.rewayat.any { it.id == rewayatId } }
+                ?.name
+            saveMushafChoice { it.copy(rewayatId = rewayatId, reciterName = reciterName) }
             val state = _uiState.value
             when {
                 !state.isAudioActive -> Unit
@@ -2165,6 +2266,11 @@ class MushafViewModel(
                 else -> restartOnResume = true
             }
         }
+    }
+
+    /** Kept where the Mushaf player looks too, so a start from outside the reader uses the choice. */
+    private suspend fun saveMushafChoice(transform: (MushafPlayerPreferences) -> MushafPlayerPreferences) {
+        mushafChoiceWrites.withLock { orNull { MushafPlayerPreferences.update(repository, transform) } }
     }
 
     private fun restartFromPlayingVerse() {
@@ -2187,6 +2293,9 @@ class MushafViewModel(
         viewModelScope.launch {
             repository.setPreference(KEY_MUSHAF_VERSE_REPEAT, verseRepeatCount.toString())
             repository.setPreference(KEY_MUSHAF_RANGE_REPEAT, rangeRepeatCount.toString())
+            saveMushafChoice {
+                it.copy(verseRepeatCount = verseRepeatCount, rangeRepeatCount = rangeRepeatCount)
+            }
         }
         configureAbRepeat(startVerse, endVerse, verseRepeatCount, rangeRepeatCount)
     }
@@ -2399,6 +2508,7 @@ class MushafViewModel(
                                         fallbackReason = fallbackReason,
                                         hafsOnlyGated = true,
                                         rewayah = rewayah,
+                                        fontName = fontLabel(),
                                     ),
                                 )
                             }
@@ -2537,16 +2647,27 @@ class MushafViewModel(
         entries: List<FfiReadingEntry>,
     ): List<VerseByVerseDisplayEntry> = coroutineScope {
         val isHafs = state.rewayah == RewayahId.HAFS
-        val diffs = if (state.showRewayahDiffs && !isHafs) {
-            orNull { repository.getPageRewayahDiffs(state.script, state.rewayah, pageNumber) }
+        // A verse that crosses a page is whole on both, so its marks come from both.
+        val diffsByPage = if (state.showRewayahDiffs && !isHafs) {
+            entries.asSequence()
+                .filterIsInstance<FfiReadingEntry.Verse>()
+                .flatMap { it.verse.words }
+                .mapTo(sortedSetOf(pageNumber)) { it.pageNumber.toInt() }
+                .mapNotNull { page ->
+                    orNull { repository.getPageRewayahDiffs(state.script, state.rewayah, page) }?.let { page to it }
+                }
         } else {
-            null
+            emptyList()
         }
-        val diffWordIds = diffs?.wordDiffs.orEmpty().mapTo(HashSet()) { it.wordId.toLong() }
-        val silahSpans = diffs?.silahSpans?.takeIf { it.isNotEmpty() }?.let { spans ->
-            orNull { repository.getMushafPage(pageNumber, state.script, state.rewayah) }
-                ?.let { silahRangesByWord(it.lines, spans) }
-        }.orEmpty()
+        val diffs = diffsByPage.firstOrNull()?.second
+        val diffWordIds = diffsByPage.flatMapTo(HashSet()) { (_, page) -> page.wordDiffs.map { it.wordId.toLong() } }
+        val silahSpans = buildMap {
+            for ((page, pageDiffs) in diffsByPage) {
+                if (pageDiffs.silahSpans.isEmpty()) continue
+                orNull { repository.getMushafPage(page, state.script, state.rewayah) }
+                    ?.let { putAll(silahRangesByWord(it.lines, pageDiffs.silahSpans)) }
+            }
+        }
         val evenThemes = if (state.showThemes) {
             evenThemeVerses(state.script, state.rewayah, pageNumber)
         } else {
@@ -2555,6 +2676,8 @@ class MushafViewModel(
         val editionIds = state.selectedTranslationIds.ifEmpty {
             listOf(repository.observePreferences().value.translationEditionId)
         }
+        suspend fun translationOf(verseKey: VerseKey, editionId: String) =
+            orNull { repository.getVerseTranslation(verseKey, editionId) }?.takeIf { it.text.isNotBlank() }
 
         entries.map { entry ->
             async {
@@ -2582,9 +2705,9 @@ class MushafViewModel(
                             readingVerse = verse,
                             verseKey = verseKey,
                             translations = parts.filter { it.showsTranslation }.flatMap { part ->
-                                editionIds
-                                    .mapNotNull { orNull { repository.getVerseTranslation(part.hafsKey, it) } }
-                                    .filter { it.text.isNotBlank() }
+                                // None of the chosen editions is on the phone: Saheeh, which always is.
+                                editionIds.mapNotNull { translationOf(part.hafsKey, it) }
+                                    .ifEmpty { listOfNotNull(translationOf(part.hafsKey, FALLBACK_TRANSLATION_ID)) }
                             },
                             wbwWords = if (state.wbwInlineEnabled && isHafs) {
                                 orNull { repository.getWbwWords(verseKey, state.language) }.orEmpty()
@@ -2676,6 +2799,7 @@ class MushafViewModel(
     private data class BookmarkProjection(
         val items: List<Bookmark>,
         val verseKeys: Set<VerseKey>,
+        val hafsVerseKeys: Set<VerseKey>,
     )
 
     @Immutable
@@ -2709,8 +2833,8 @@ class MushafViewModel(
         val prefs: UserPreferences,
         val settings: FfiAppSettingsSnapshot?,
         val bookmarks: BookmarkProjection,
-        val highlightsByVerse: Map<VerseKey, VerseHighlight>,
-        val notedVerses: Set<VerseKey>,
+        val highlights: List<VerseHighlight>,
+        val notes: List<VerseNote>,
         val audio: MushafAudioSlice,
     )
 
@@ -2727,6 +2851,7 @@ class MushafViewModel(
             initialSystemDark: Boolean = false,
             initialAppearanceMode: AppearanceMode? = null,
             readingAidsStore: MushafReadingAidsStore? = null,
+            unitMarksSource: MushafUnitMarksSource? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -2738,6 +2863,7 @@ class MushafViewModel(
                     initialSystemDark = initialSystemDark,
                     initialAppearanceMode = initialAppearanceMode,
                     readingAidsStore = readingAidsStore,
+                    unitMarksSource = unitMarksSource,
                 ) as T
         }
     }
@@ -2819,16 +2945,17 @@ internal fun mapRendererFallbackToast(
     fallbackReason: String?,
     hafsOnlyGated: Boolean,
     rewayah: RewayahId,
+    fontName: String = "Madani 1421",
 ): MushafToastMessage = when {
     fallbackReason == "dk_indopak_hafs_only" || hafsOnlyGated -> MushafToastMessage(
         i18nKey = "reader:savedRewayah.fontChanged",
         fallback = "IndoPak shows Hafs only, so the font is now Madani 1421.",
-        params = mapOf("font" to "Madani 1421"),
+        params = mapOf("font" to fontName),
     )
     fallbackReason == "qcf_non_hafs_dk_fallback" -> MushafToastMessage(
         i18nKey = "settings:mushafSettings.qcfOtherRewayat",
         fallback = "Mushaf 1440’s printed glyphs are Hafs. Other rewayat are shown in Madani 1421.",
-        params = mapOf("font" to "Madani 1421"),
+        params = mapOf("font" to fontName),
     )
     else -> MushafToastMessage(
         i18nKey = "settings:mushafSettings.rewayahNotice.showingInstead",

@@ -175,14 +175,27 @@ internal fun MushafReciterPicker(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Text(
-                text = strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = themeSpec.text,
-                textAlign = TextAlign.Center,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = themeSpec.text,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = strings.get(
+                        "sheets:mushafPlayer.reciterPickerSubtitle",
+                        fallback = "Reciters with verse-by-verse audio",
+                    ),
+                    fontSize = 12.sp,
+                    color = themeSpec.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(modifier = Modifier.width(44.dp))
         }
 

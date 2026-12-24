@@ -113,15 +113,16 @@ data class PlayerRecitedVerse(
 /** The verse this state's position is in, or null when none is known. */
 internal fun PlayerUiState.recitedVerse(): PlayerRecitedVerse? {
     val mapped = activeMappedAyah
-    val keys = when {
-        mapped != null -> mapped.hafsKeys
-        activeChannel == FfiAudioChannel.MUSHAF -> mushafState?.currentVerseKeys.orEmpty()
-        else -> emptyList()
-    }.mapNotNull { VerseKey.parse(it) }.ifEmpty { listOfNotNull(activeVerseKey) }
+    val mushaf = mushafState?.takeIf { activeChannel == FfiAudioChannel.MUSHAF }
+    val keys = (mapped?.hafsKeys ?: mushaf?.currentVerseKeys.orEmpty())
+        .mapNotNull { VerseKey.parse(it) }
+        .ifEmpty { listOfNotNull(activeVerseKey) }
     if (keys.isEmpty()) return null
+    // A Mushaf session's `currentAyah` counts in the numbering of its timings.
+    val ownKey = mapped?.reciterVerseKey ?: mushaf?.let { "${it.currentSurah}:${it.currentAyah}" }
     return PlayerRecitedVerse(
         hafsKeys = keys,
-        reciterVerseKey = mapped?.reciterVerseKey.takeIf { timingNumberingMode == FfiTimingNumberingMode.RIWAYAH },
+        reciterVerseKey = ownKey.takeIf { timingNumberingMode == FfiTimingNumberingMode.RIWAYAH },
     )
 }
 

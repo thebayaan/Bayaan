@@ -52,6 +52,22 @@ final class ListeningAudioBackendTests: XCTestCase {
                     "surah_total": 2
                 }
             ]
+        },
+        {
+            "id": "hasan-saleh",
+            "name": "Hasan Saleh",
+            "name_arabic": "حسن صالح",
+            "slug": "hasan-saleh",
+            "rewayat": [
+                {
+                    "id": "65962996-0864-4ef9-9001-932fdc87c8f8",
+                    "name": "Hafs A'n Assem",
+                    "style": "Murattal",
+                    "server": "https://server.example.com/saleh",
+                    "surah_list": [1, 2],
+                    "surah_total": 2
+                }
+            ]
         }
     ]
     """
@@ -241,6 +257,86 @@ final class ListeningAudioBackendTests: XCTestCase {
             bundledDataRoots: []
         )
         XCTAssertEqual(resolved?.absoluteString, "https://server7.mp3quran.net/basit/002.mp3")
+    }
+
+    func testASavedQueueTakesTheNewVersionOfAReplacedFileOnly() throws {
+        let engine = try makeEngine()
+        let docs = try makeTempDir()
+        let rewayah = "65962996-0864-4ef9-9001-932fdc87c8f8"
+        func resolve(_ saved: String) -> String? {
+            let queued = BayaanCoreModels.AudioTrack(
+                id: "saved-1", source: .main, title: "", subtitle: "", artist: "", url: saved, surah: 2,
+                reciterId: "hasan-saleh", rewayahId: rewayah
+            )
+            return BayaanAudioURLResolver.resolvePlayableURL(
+                for: queued,
+                catalogueStream: { BayaanAudioURLResolver.catalogueStreamURL(for: queued, engine: engine) },
+                documentsDirectory: docs,
+                bundledDataRoots: []
+            )?.absoluteString
+        }
+        let current = "https://server.example.com/saleh/002.mp3?v=2"
+        XCTAssertEqual(resolve("https://server.example.com/saleh/002.mp3"), current)
+        XCTAssertEqual(resolve("https://server.example.com/saleh/002.mp3?v=1"), current)
+        let elsewhere = "https://server.example.com/other/002.mp3"
+        XCTAssertEqual(resolve(elsewhere), elsewhere, "Another path is another recording")
+
+        // The download holds the file from before the replacement.
+        try Data([1]).write(to: docs.appendingPathComponent("002_hasan-saleh_\(rewayah).mp3"))
+        XCTAssertEqual(resolve("https://server.example.com/saleh/002.mp3"), current)
+    }
+
+    // MARK: - Ambient sounds
+
+    func testAmbientSoundsFollowTheQuranOnly() {
+        func followed(_ channel: AudioChannelKind, _ status: BayaanCoreModels.PlaybackStatus)
+            -> BayaanCoreModels.PlaybackStatus {
+            AudioPlaybackDecisions.ambientPrimaryStatus(channel: channel, status: status)
+        }
+        XCTAssertEqual(followed(.main, .playing), .playing)
+        XCTAssertEqual(followed(.main, .ended), .ended)
+        XCTAssertEqual(followed(.main, .error), .paused)
+        XCTAssertEqual(followed(.adhkar, .playing), .paused)
+        XCTAssertEqual(followed(.adhkar, .ended), .paused)
+    }
+
+    // MARK: - Other sources
+
+    @MainActor
+    func testAddToQueueDoesNotReplaceTheAudioOfAnotherSource() throws {
+        func cuedMain(_ effects: [AudioEffect]) -> Bool {
+            effects.contains { effect in
+                if case .loadPaused(source: .main, _, _, _) = effect { return true }
+                return false
+            }
+        }
+
+        let engine = try makeEngine()
+        let (player, backend, _) = try makePlayer(engine: engine)
+        try startAdhkar(player, listId: "morning-adhkar")
+        backend.recordedEffects = []
+        player.addToQueue([track()])
+        XCTAssertFalse(cuedMain(backend.recordedEffects))
+        XCTAssertEqual(player.queueTracks.count, 1)
+
+        let mushafEngine = try makeEngine()
+        let (reader, readerBackend, _) = try makePlayer(engine: mushafEngine)
+        let timings = (1...7).map { ayah in
+            #"{"surah_number":1,"ayah_number":\#(ayah),"timestamp_from":\#((ayah - 1) * 4000),"#
+                + #""timestamp_to":\#(ayah * 4000),"duration":4000}"#
+        }
+        _ = try mushafEngine.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf", surah: 1, json: "[\(timings.joined(separator: ","))]", source: "r2"
+        )
+        _ = try reader.startMushafPlayback(MushafPlaybackRequestModel(
+            rewayatId: "rw-mushaf", reciterName: "Mushaf Reciter", serverUrl: "https://example.com/mushaf",
+            surah: 1, startAyah: 3, reciterRewayahName: "Hafs", mushafRewayah: .hafs
+        ))
+        readerBackend.recordedEffects = []
+        reader.addToQueue([track()])
+        XCTAssertFalse(cuedMain(readerBackend.recordedEffects))
+        XCTAssertEqual(reader.activeChannel, .mushaf)
+        XCTAssertEqual(reader.mushafState.paused, false)
     }
 
     // MARK: - Lock screen text

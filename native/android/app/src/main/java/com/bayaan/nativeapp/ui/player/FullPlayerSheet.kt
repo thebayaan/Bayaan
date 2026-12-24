@@ -299,11 +299,12 @@ fun FullPlayerSheet(
                     if (latestState.currentTrack?.id != track.id) return@launch
                     if (ownStartMs != null) {
                         actions.onSeekTo(ownStartMs)
+                        if (!PlayerFormat.isPrimaryPlaybackActive(latestState.status)) {
+                            actions.onDispatch(AudioCommand.Play)
+                        }
                     } else {
-                        actions.onSeekToAyah(selection.verseKey.ayah)
-                    }
-                    if (!PlayerFormat.isPrimaryPlaybackActive(latestState.status)) {
-                        actions.onDispatch(AudioCommand.Play)
+                        // Starts a paused player too, but not from somewhere else when the verse has no timing.
+                        actions.onPlayFromAyah(selection.verseKey.ayah)
                     }
                 }
             }
@@ -608,6 +609,7 @@ fun FullPlayerSheet(
                         overlay = overlay.reduce(PlayerOverlayEvent.LockFollowAlong)
                     },
                     contentPadding = panePadding,
+                    trackingUnavailable = state.isVerseTrackingUnavailable,
                 )
             }
             uploadId != null -> {

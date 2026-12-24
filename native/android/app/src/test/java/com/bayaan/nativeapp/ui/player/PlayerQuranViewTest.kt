@@ -28,7 +28,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiMappedAyahTiming
+import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
 import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerUiState
@@ -136,6 +138,50 @@ class PlayerQuranViewTest {
         assertEquals(listOf("1:6"), lit(FfiTimingNumberingMode.RIWAYAH))
         assertEquals(listOf("1:6", "1:7"), lit(FfiTimingNumberingMode.HAFS))
     }
+
+    // @ai-start
+    @Test
+    fun aMushafSessionLightsOnlyTheRecitersOwnVerse() = withSession { session ->
+        val rows = warshFatiha(session)
+        fun lit(mode: FfiTimingNumberingMode): List<String?> {
+            val state = PlayerUiState(
+                activeChannel = FfiAudioChannel.MUSHAF,
+                mushafState = mushafAt(ayah = 6, hafsKeys = listOf("1:7")),
+                timingNumberingMode = mode,
+            )
+            return recitedRows(rows, RewayahId.WARSH, state.recitedVerse()).map { rows[it].label }
+        }
+        assertEquals(listOf("1:6"), lit(FfiTimingNumberingMode.RIWAYAH))
+        assertEquals(listOf("1:6", "1:7"), lit(FfiTimingNumberingMode.HAFS))
+    }
+
+    private fun mushafAt(ayah: Int, hafsKeys: List<String>) = FfiMushafPlaybackSnapshot(
+        active = true,
+        paused = false,
+        rewayatId = "warsh",
+        reciterId = null,
+        reciterName = "",
+        currentSurah = 1u,
+        currentAyah = ayah.toUShort(),
+        rate = 1f,
+        inBasmalaIntro = false,
+        hasTimestamps = true,
+        numberingMode = FfiTimingNumberingMode.RIWAYAH,
+        currentVerseKeys = hafsKeys,
+        currentVerseLabel = null,
+        rangeStartSurah = null,
+        rangeStartAyah = null,
+        rangeEndSurah = null,
+        rangeEndAyah = null,
+        verseRepeatCount = 1u,
+        rangeRepeatCount = 1u,
+        versePlayCount = 1u,
+        rangePlayCount = 1u,
+        durationMs = 0uL,
+        positionMs = 0uL,
+        ignoredStartVerseKey = null,
+    )
+    // @ai-end
 
     @Test
     fun everyHafsVerseOfTheRecitersVerseIsLit() = withSession { session ->

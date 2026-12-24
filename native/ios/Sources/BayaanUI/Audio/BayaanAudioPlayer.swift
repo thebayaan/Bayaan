@@ -212,6 +212,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     let sessionPersistenceKey: String
     @ObservationIgnored
     var savedPositionsByKey: [String: UInt64] = [:]
+    /// Where a recitation heard to its end was saved, which its card gives as the place to resume.
+    @ObservationIgnored
+    var finishedPositionsByKey: [String: UInt64] = [:]
     @ObservationIgnored
     var hasHydratedSavedPositions: Bool = false
     @ObservationIgnored

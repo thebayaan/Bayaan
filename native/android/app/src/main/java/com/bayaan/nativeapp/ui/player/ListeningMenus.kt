@@ -154,12 +154,11 @@ fun SleepTimerMenu(
     val (presetMinutes, _) = rememberRustSleepTimerPresets()
     var expanded by remember { mutableStateOf(false) }
 
-    val selectedMinutes: Int? = remember(timer.isActive, timer.stopAtEndOfSurah, timer.selectedOptionKey, timer.durationMinutes, presetMinutes) {
+    val selectedMinutes: Int? = remember(timer.isActive, timer.stopAtEndOfSurah, timer.selectedOptionKey, presetMinutes) {
         if (!timer.isActive || timer.stopAtEndOfSurah) {
             null
         } else {
             timer.selectedOptionKey?.toIntOrNull()?.takeIf { it in presetMinutes }
-                ?: timer.durationMinutes?.takeIf { it in presetMinutes }
         }
     }
     val endOfSurahSelected = timer.isActive && timer.stopAtEndOfSurah

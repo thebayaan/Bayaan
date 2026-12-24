@@ -244,6 +244,9 @@ class HifzRecitationControllerTest {
         var pcmWordUpdates: List<HifzWordState> = emptyList()
         var pendingJudges: Int = 0
         var practiceSummary: PracticeSummary? = null
+        /** Raised by the flush at the end of a take, as for a word only half said. */
+        var flushedMark: HifzWordMark? = null
+        var pcmStopReason: PracticeStopReason? = null
         // @ai-end
 
         override fun loadReference(refPath: String): Boolean {
@@ -303,6 +306,7 @@ class HifzRecitationControllerTest {
                 fbankWindowsF32Le = ByteArray(TilawaTensorSpec.TILAWA_WINDOW_BYTES),
                 windowCount = pcmWindows, // @ai
                 wordUpdates = pcmWordUpdates.also { pcmWordUpdates = emptyList() }, // @ai
+                shouldStopReason = pcmStopReason, // @ai
             )
         }
 
@@ -323,6 +327,7 @@ class HifzRecitationControllerTest {
 
         override fun finishSessionLe(): HifzStepDiffLe {
             calls.add("finishFollow") // @ai
+            flushedMark?.let { activeMarksList.add(it) } // @ai
             return HifzStepDiffLe(summary = currentSummary)
         }
 

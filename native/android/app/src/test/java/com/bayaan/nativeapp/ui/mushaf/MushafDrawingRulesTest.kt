@@ -1,0 +1,39 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.mushaf
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The sizes both Mushaf canvases draw with, against the React Native reader. */
+class MushafDrawingRulesTest {
+
+    @Test
+    fun textWeightStrokeGrowsWithTheType() {
+        fun strokeDp(weight: MushafTextWeight, sizeDp: Float) =
+            mushafStrokeWidthPx(weight, sizeDp * 3f, density = 3f) / 3f
+
+        assertEquals(0f, strokeDp(MushafTextWeight.NORMAL, 39.8f), 0f)
+        assertEquals(0.60f, strokeDp(MushafTextWeight.MEDIUM, 39.8f), 0.01f)
+        assertEquals(1.11f, strokeDp(MushafTextWeight.BOLD, 39.8f), 0.01f)
+        assertEquals(0.25f, strokeDp(MushafTextWeight.MEDIUM, 10f), 0.001f)
+        assertEquals(0.45f, strokeDp(MushafTextWeight.BOLD, 10f), 0.001f)
+    }
+
+    @Test
+    fun highlightBandsFillTheSlotLessTheirInset() {
+        assertEquals(100f..140f, highlightBand(yTopPx = 100f, heightPx = 40f))
+        assertEquals(4f..96f, highlightBand(yTopPx = 0f, heightPx = 100f, insetShare = 0.04f))
+    }
+
+    @Test
+    fun aMushaf1440LineCoversTheSameBlockAsADigitalKhattLine() {
+        val box = qcfContentBox(390f)
+        // Rust's margins: 400 of 17000 at each side of the box.
+        val rustLineWidth = box.widthDp * (1f - 800f / 17000f)
+        val rustLineLeft = box.leftDp + (box.widthDp - rustLineWidth) / 2f
+
+        assertEquals(390f - 2 * MUSHAF_CANVAS_PAD_H_DP, rustLineWidth, 0.01f)
+        assertEquals(MUSHAF_CANVAS_PAD_H_DP, rustLineLeft, 0.01f)
+        assertEquals(rustLineWidth, box.lineWidthDp, 0.01f)
+    }
+}

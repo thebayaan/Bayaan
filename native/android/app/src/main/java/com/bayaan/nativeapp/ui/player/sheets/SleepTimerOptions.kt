@@ -71,14 +71,12 @@ object SleepTimerOptions {
         "${language.numberingSystem.formatDigits(minutes)} $unit"
 
     /**
-     * Preset chip matching the running timer via authoritative Rust [SleepTimerState.selectedOptionKey]
-     * (falling back to [SleepTimerState.durationMinutes] when a pure Kotlin state snapshot is built in tests).
+     * The length to mark, from [SleepTimerState.selectedOptionKey] alone: Rust leaves it null while the time
+     * left is not near an offered length, and [SleepTimerState.durationMinutes] is the length chosen at the start.
      */
     fun selectedPreset(state: SleepTimerState): Int? {
         if (!state.isActive || state.stopAtEndOfSurah) return null
-        val fromRustKey = state.selectedOptionKey?.toIntOrNull()?.takeIf { it in presetMinutes }
-        if (fromRustKey != null) return fromRustKey
-        return state.durationMinutes?.takeIf { it in presetMinutes }
+        return state.selectedOptionKey?.toIntOrNull()?.takeIf { it in presetMinutes }
     }
 
     /** True when the running timer is the "End of Surah" mode. */
