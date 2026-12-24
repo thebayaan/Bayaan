@@ -33,6 +33,7 @@ public struct MushafSettingsSubpageView: View {
         themeMode: Binding<BayaanThemeMode>,
         script: Binding<MushafScript>,
         rewayah: Binding<RewayahId>,
+        studyService: (any MushafStudyDataSource)? = nil,
         hideBackButtonInSplit: Bool = false,
         onOpenReadingTheme: (() -> Void)? = nil,
         onOpenRecitationModels: (() -> Void)? = nil
@@ -55,6 +56,7 @@ public struct MushafSettingsSubpageView: View {
         let readerStore = MushafReaderStore(
             engine: engine,
             player: player,
+            dataSource: studyService,
             downloadExecutor: downloadExecutor,
             initialPage: settingsStore.lastReadPage,
             initialScript: settingsStore.mushafScript,
@@ -62,9 +64,9 @@ public struct MushafSettingsSubpageView: View {
             initialThemeMode: themeMode.wrappedValue,
             initialReadingThemeId: ReadingThemeId.fromId(settingsStore.readingTheme.rawValue),
             initialTajweedEnabled: settingsStore.tajweedEnabled,
-            initialReadingMode: settingsStore.readingMode,
             deferInitialLoad: true,
-            loadReciterCatalog: false
+            loadReciterCatalog: false,
+            deferCatalogAndSettingsHydration: true
         )
         readerStore.applyInitialSettingsSnapshot { store in
             store.showRewayahDiffs = settingsStore.rewayahDiffsEnabled
@@ -78,9 +80,11 @@ public struct MushafSettingsSubpageView: View {
             store.wbwShowTranslation = settingsStore.readingAids.wbwShowTranslation
             store.wbwShowTransliteration = settingsStore.readingAids.wbwShowTransliteration
             store.allahNameHighlightEnabled = (settingsStore.allahHighlight != .none)
-            if let palette = AllahNameHighlightPalette(rawValue: settingsStore.allahHighlight.rawValue) {
+            if let palette = settingsStore.lastAllahNamePalette {
                 store.allahNamePalette = palette
             }
+            // Last: in list mode a changed reading aid above would load verses for a page nobody sees.
+            store.readingMode = settingsStore.readingMode
         }
         self._store = State(initialValue: readerStore)
     }
@@ -107,9 +111,14 @@ public struct MushafSettingsSubpageView: View {
     }
 
     public var body: some View {
-        syncReadingAids(syncPageStyle(syncReadingTheme(page)))
+        syncReadingAids(syncPageStyle(syncMushafText(syncReadingTheme(page))))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("settings_subpage_mushaf_settings")
+            .onAppear {
+                // SwiftUI builds and drops this view often, so the catalogs load only once it shows.
+                store.hydrateCatalogAndSettingsIfNeeded()
+                Self.applySavedMushafText(from: settingsStore, to: store)
+            }
     }
 
     @ViewBuilder
@@ -133,6 +142,7 @@ public struct MushafSettingsSubpageView: View {
             )
             .settingsPageColumnCap()
         }
+        .overlay(alignment: .top) { toast }
         .settingsSubpageChrome(
             title: title,
             language: settingsStore.language,
@@ -140,7 +150,55 @@ public struct MushafSettingsSubpageView: View {
         )
     }
 
-    /// Two-way sync of theme, layout, rewayah and reading mode with `AppSettingsStore`.
+    private var toast: some View {
+        ZStack {
+            if let notice = store.activeToast {
+                MushafToastBannerView(
+                    notice: notice,
+                    themeSpec: store.themeSpec,
+                    onDismiss: { store.dismissToast() }
+                )
+                .padding(.top, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.activeToast?.id)
+    }
+
+    /// Shows the rewayah and font that were last chosen anywhere, such as in the Mushaf reader while
+    /// this page stayed open. The order avoids IndoPak with a rewayah it cannot draw, which the reader
+    /// store would refuse or change with a message.
+    @MainActor
+    static func applySavedMushafText(from settingsStore: AppSettingsStore, to store: MushafReaderStore) {
+        let rewayah = settingsStore.rewayah
+        let renderer = MushafRenderer.from(script: settingsStore.mushafScript).effective(for: rewayah)
+        if store.renderer != renderer, renderer.isCompatible(with: store.rewayah) {
+            store.setRenderer(renderer)
+        }
+        if store.rewayah != rewayah {
+            store.setRewayah(rewayah)
+        }
+        if store.renderer != renderer {
+            store.setRenderer(renderer)
+        }
+    }
+
+    /// Saves both values at once: a rewayah can change the font with it, and a half-saved pair would
+    /// come back through `applySavedMushafText`.
+    private func saveMushafText() {
+        let nextScript = store.renderer.settingsScript
+        let nextRewayah = store.rewayah
+        if settingsStore.mushafScript != nextScript {
+            settingsStore.mushafScript = nextScript
+        }
+        if settingsStore.rewayah != nextRewayah {
+            settingsStore.rewayah = nextRewayah
+        }
+        script = nextScript
+        rewayah = nextRewayah
+    }
+
+    /// Two-way sync of theme, highlighting and reading mode with `AppSettingsStore`.
     private func syncReadingTheme<Content: View>(_ content: Content) -> some View {
         content
             .onChange(of: store.readingThemeId) { _, next in
@@ -154,15 +212,6 @@ public struct MushafSettingsSubpageView: View {
                     store.readingThemeId = mapped
                 }
             }
-            .onChange(of: store.renderer) { _, nextRenderer in
-                let next = nextRenderer.settingsScript
-                script = next
-                settingsStore.mushafScript = next
-            }
-            .onChange(of: store.rewayah) { _, next in
-                rewayah = next
-                settingsStore.rewayah = next
-            }
             .onChange(of: store.tajweedEnabled) { _, next in
                 settingsStore.tajweedEnabled = next
             }
@@ -173,6 +222,18 @@ public struct MushafSettingsSubpageView: View {
                 if settingsStore.readingMode != next {
                     settingsStore.readingMode = next
                 }
+            }
+    }
+
+    private func syncMushafText<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.renderer) { _, _ in saveMushafText() }
+            .onChange(of: store.rewayah) { _, _ in saveMushafText() }
+            .onChange(of: settingsStore.mushafScript) { _, _ in
+                Self.applySavedMushafText(from: settingsStore, to: store)
+            }
+            .onChange(of: settingsStore.rewayah) { _, _ in
+                Self.applySavedMushafText(from: settingsStore, to: store)
             }
     }
 
