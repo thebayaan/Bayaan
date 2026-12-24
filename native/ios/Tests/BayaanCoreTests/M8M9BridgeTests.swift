@@ -350,6 +350,13 @@ final class M8M9BridgeTests: XCTestCase {
         XCTAssertEqual(v4.count, 1)
         XCTAssertTrue(v4[0].plainText.contains("Page 2 ayah 4"))
 
+        // @ai-start
+        // An edition counts as installed only when all 114 surahs are saved.
+        for surah in UInt16(1)...114 where surah != 2 {
+            _ = try engine.importTafseerChapterJson(editionId: "169", surah: surah, json: #"{"tafsirs":[]}"#)
+        }
+        // @ai-end
+
         // M8-M2: Deleting bundled Ibn Kathir ("169") transitions catalog state to .available.
         let beforeDel = try engine.listTafseerCatalog(language: .en).first(where: { $0.identifier == "169" })
         XCTAssertEqual(beforeDel?.installState, .bundled)

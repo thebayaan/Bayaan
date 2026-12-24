@@ -30,6 +30,27 @@ final class ListeningAppTests: XCTestCase {
             .appendingPathComponent("BayaanApp", isDirectory: true)
     }
 
+    private var bundledDataURL: URL {
+        appURL.appendingPathComponent("Resources/bayaan_data", isDirectory: true)
+    }
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_app_lane_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    private func makeBundledEngine() throws -> UniFfiBayaanEngine {
+        let engine = try UniFfiBayaanEngine.openFast(
+            bundledDataURL.path,
+            userDbPath: try makeTempDir().appendingPathComponent("user.db").path
+        )
+        _ = try engine.hydrateBackground(cancel: nil)
+        return engine
+    }
+
     // MARK: - Background widget refresh in a new process
 
     @MainActor
@@ -108,6 +129,85 @@ final class ListeningAppTests: XCTestCase {
         XCTAssertEqual((nowPlaying["track"] as? [String: Any])?["surahId"] as? Int, 1)
         let upNext = try XCTUnwrap(json["upNext"] as? [[String: Any]])
         XCTAssertEqual(upNext.first?["surahId"] as? Int, 2)
+    }
+
+    // MARK: - Start-up
+
+    /// `BayaanAppMain` shows its error screen for this. An in-memory engine would show an empty library
+    /// and let the launch sweep delete every uploaded recitation.
+    func testAUserDatabaseThatCannotBeOpenedIsReportedAndNeverReplacedByAnEmptyOne() throws {
+        let dir = try makeTempDir()
+        let unopenable = dir.appendingPathComponent("user.db", isDirectory: true)
+        try FileManager.default.createDirectory(at: unopenable, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try UniFfiBayaanEngine.openFast(dir.path, userDbPath: unopenable.path))
+        XCTAssertThrowsError(try UniFfiBayaanEngine(userDbPath: unopenable.path))
+
+        let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains("inMemory()"))
+        XCTAssertFalse(source.contains("try? UniFfiBayaanEngine"))
+    }
+
+    // MARK: - Data behind the study adapter (`RustAdapters.swift`, app target)
+
+    /// The adapter renumbers the readings of three verses. If the engine ever does it itself, this test
+    /// fails and `splitWordSlots` has to go.
+    func testReadingSlotsAreDigitalKhattSlotsWhereTheWordDataJoinsTwoWords() throws {
+        let engine = try makeBundledEngine()
+        func words(_ surah: UInt16, _ ayah: UInt16) -> [BayaanCoreModels.WbwWord] {
+            engine.wbwForVerse(verseKey: BayaanCoreModels.VerseKey(surah: surah, ayah: ayah), language: .en)
+        }
+        func slots(_ surah: UInt16, _ ayah: UInt16) throws -> [UInt16] {
+            try engine.rawEngine
+                .mushafVerseReadings(verseKey: BayaanFFI.VerseKey(surah: surah, ayah: ayah))
+                .map(\.position)
+        }
+        // 8:6 وَهُمْ and 13:37 وَاقٖ: one slot after the word.
+        XCTAssertEqual(try slots(8, 6), [11])
+        XCTAssertEqual(words(8, 6).count, 11)
+        XCTAssertEqual(words(8, 6).first { $0.position == 10 }?.transliteration, "wahum")
+        XCTAssertEqual(try slots(13, 37).last, 20)
+        XCTAssertEqual(words(13, 37).last?.position, 19)
+        // Before the split, and in other verses, slot and word agree.
+        XCTAssertEqual(try slots(13, 37).first, 2)
+        XCTAssertEqual(words(13, 37).first { $0.position == 2 }?.transliteration, "anzalnāhu")
+    }
+
+    func testThemePassagesHaveAnArabicTitleUnderTheirFirstVerse() throws {
+        struct Catalog: Decodable {
+            let themes: [String: String]
+        }
+        let engine = try makeBundledEngine()
+        let data = try Data(contentsOf: bundledDataURL.appendingPathComponent("data/quran-themes.ar.json"))
+        let titles = try JSONDecoder().decode(Catalog.self, from: data).themes
+        XCTAssertEqual(titles["1:1"], "دعاء بطلب الهداية علّمه الله لعباده")
+        for (surah, ayah) in [(1, 1), (2, 1), (2, 255), (18, 60), (36, 12), (114, 6)] as [(UInt16, UInt16)] {
+            let theme = try XCTUnwrap(
+                engine.rawEngine.themesForVerse(verseKey: BayaanFFI.VerseKey(surah: surah, ayah: ayah)).first
+            )
+            XCTAssertFalse(titles["\(theme.surahNumber):\(theme.ayahFrom)", default: ""].isEmpty)
+        }
+    }
+
+    /// The reader asks for a recording's rewayah by its catalogue id; its name leads to the taxonomy.
+    func testEveryRecordingOfOneRewayahResolvesToTheTaxonomyByItsName() throws {
+        let engine = try makeBundledEngine()
+        let recordings = try engine.searchReciters(
+            query: nil,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        ).flatMap(\.rewayat)
+        XCTAssertFalse(recordings.isEmpty)
+        for recording in recordings {
+            XCTAssertNil(engine.rawEngine.resolveRewayahSlug(input: recording.id))
+            guard let slug = engine.resolveRewayatTeacherStudent(rawName: recording.rawName)?.canonicalRewayahId else {
+                // Only a recording of two narrators has no single rewayah.
+                XCTAssertTrue(recording.rawName.contains(" and "), recording.rawName)
+                continue
+            }
+            let entry = try XCTUnwrap(engine.rawEngine.resolveRewayahSlug(input: slug), recording.rawName)
+            XCTAssertEqual(entry.bundledId == nil, recording.mushafRewayah == nil, recording.rawName)
+        }
     }
 
     // MARK: - App resources

@@ -25,6 +25,12 @@ pub const CORE_NAMESPACES: [&str; 8] = [
     "sheets",
 ];
 
+/// Namespace for texts that only the native apps show (`native:upgrade.failed`).
+///
+/// The 8 core files are byte-identical copies of the React Native app's, so a native-only text
+/// must not be added to them.
+pub const NATIVE_NAMESPACE: &str = "native";
+
 /// Authoritative M8 total base key count across all 8 core namespaces (`en`/`ar`).
 pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_741;
 
@@ -136,6 +142,7 @@ const EN_COLLECTION: &str = include_str!("../locales/en/collection.json");
 const EN_COMMON: &str = include_str!("../locales/en/common.json");
 const EN_CONTENT: &str = include_str!("../locales/en/content.json");
 const EN_HOME: &str = include_str!("../locales/en/home.json");
+const EN_NATIVE: &str = include_str!("../locales/en/native.json");
 const EN_PLAYER: &str = include_str!("../locales/en/player.json");
 const EN_READER: &str = include_str!("../locales/en/reader.json");
 const EN_SETTINGS: &str = include_str!("../locales/en/settings.json");
@@ -145,6 +152,7 @@ const AR_COLLECTION: &str = include_str!("../locales/ar/collection.json");
 const AR_COMMON: &str = include_str!("../locales/ar/common.json");
 const AR_CONTENT: &str = include_str!("../locales/ar/content.json");
 const AR_HOME: &str = include_str!("../locales/ar/home.json");
+const AR_NATIVE: &str = include_str!("../locales/ar/native.json");
 const AR_PLAYER: &str = include_str!("../locales/ar/player.json");
 const AR_READER: &str = include_str!("../locales/ar/reader.json");
 const AR_SETTINGS: &str = include_str!("../locales/ar/settings.json");
@@ -157,6 +165,7 @@ pub fn bundled_locale_json(lang: LanguageCode, namespace: &str) -> Option<&'stat
         (LanguageCode::En, "common") => Some(EN_COMMON),
         (LanguageCode::En, "content") => Some(EN_CONTENT),
         (LanguageCode::En, "home") => Some(EN_HOME),
+        (LanguageCode::En, NATIVE_NAMESPACE) => Some(EN_NATIVE),
         (LanguageCode::En, "player") => Some(EN_PLAYER),
         (LanguageCode::En, "reader") => Some(EN_READER),
         (LanguageCode::En, "settings") => Some(EN_SETTINGS),
@@ -165,6 +174,7 @@ pub fn bundled_locale_json(lang: LanguageCode, namespace: &str) -> Option<&'stat
         (LanguageCode::Ar, "common") => Some(AR_COMMON),
         (LanguageCode::Ar, "content") => Some(AR_CONTENT),
         (LanguageCode::Ar, "home") => Some(AR_HOME),
+        (LanguageCode::Ar, NATIVE_NAMESPACE) => Some(AR_NATIVE),
         (LanguageCode::Ar, "player") => Some(AR_PLAYER),
         (LanguageCode::Ar, "reader") => Some(AR_READER),
         (LanguageCode::Ar, "settings") => Some(AR_SETTINGS),
@@ -227,68 +237,68 @@ fn plural_stem(key: &str) -> Option<&str> {
 /// - Every plural stem in `ar` provides all 6 Arabic CLDR plural forms.
 /// - Every shared key preserves `{{placeholder}}` parity.
 pub fn audit_en_ar_parity() -> BayaanResult<Vec<LocaleParityReport>> {
-    let mut reports = Vec::with_capacity(CORE_NAMESPACES.len());
-    for ns in CORE_NAMESPACES {
-        let en_raw = bundled_locale_json(LanguageCode::En, ns).unwrap_or("{}");
-        let ar_raw = bundled_locale_json(LanguageCode::Ar, ns).unwrap_or("{}");
-        let en_map: BTreeMap<String, String> =
-            parse_and_flatten_json(en_raw)?.into_iter().collect();
-        let ar_map: BTreeMap<String, String> =
-            parse_and_flatten_json(ar_raw)?.into_iter().collect();
+    CORE_NAMESPACES
+        .iter()
+        .map(|ns| audit_namespace(ns))
+        .collect()
+}
 
-        let en_plural_stems: BTreeSet<&str> =
-            en_map.keys().filter_map(|k| plural_stem(k)).collect();
-        let base_keys: BTreeSet<&str> = en_map
-            .keys()
-            .map(|k| plural_stem(k).unwrap_or(k.as_str()))
-            .collect();
+/// Audits one embedded namespace by the rules of [`audit_en_ar_parity`].
+pub fn audit_namespace(ns: &str) -> BayaanResult<LocaleParityReport> {
+    let en_raw = bundled_locale_json(LanguageCode::En, ns).unwrap_or("{}");
+    let ar_raw = bundled_locale_json(LanguageCode::Ar, ns).unwrap_or("{}");
+    let en_map: BTreeMap<String, String> = parse_and_flatten_json(en_raw)?.into_iter().collect();
+    let ar_map: BTreeMap<String, String> = parse_and_flatten_json(ar_raw)?.into_iter().collect();
 
-        let mut missing_in_ar = Vec::new();
-        let mut placeholder_mismatches = Vec::new();
-        for (k, en_val) in &en_map {
-            match ar_map.get(k) {
-                None => missing_in_ar.push(k.clone()),
-                Some(ar_val) => {
-                    let is_plural = plural_stem(k).is_some();
-                    if !check_placeholder_parity(en_val, ar_val, is_plural) {
-                        placeholder_mismatches.push(k.clone());
-                    }
+    let en_plural_stems: BTreeSet<&str> = en_map.keys().filter_map(|k| plural_stem(k)).collect();
+    let base_keys: BTreeSet<&str> = en_map
+        .keys()
+        .map(|k| plural_stem(k).unwrap_or(k.as_str()))
+        .collect();
+
+    let mut missing_in_ar = Vec::new();
+    let mut placeholder_mismatches = Vec::new();
+    for (k, en_val) in &en_map {
+        match ar_map.get(k) {
+            None => missing_in_ar.push(k.clone()),
+            Some(ar_val) => {
+                let is_plural = plural_stem(k).is_some();
+                if !check_placeholder_parity(en_val, ar_val, is_plural) {
+                    placeholder_mismatches.push(k.clone());
                 }
             }
         }
-
-        let mut unexpected_in_ar = Vec::new();
-        for k in ar_map.keys() {
-            if en_map.contains_key(k) {
-                continue;
-            }
-            let is_valid_ar_plural =
-                plural_stem(k).is_some_and(|stem| en_plural_stems.contains(stem));
-            if !is_valid_ar_plural {
-                unexpected_in_ar.push(k.clone());
-            }
-        }
-
-        let mut incomplete_ar_plurals = Vec::new();
-        for stem in &en_plural_stems {
-            for suffix in PLURAL_SUFFIXES {
-                let full = format!("{stem}{suffix}");
-                if !ar_map.contains_key(&full) {
-                    incomplete_ar_plurals.push(full);
-                }
-            }
-        }
-
-        reports.push(LocaleParityReport {
-            namespace: ns.to_owned(),
-            base_key_count: base_keys.len(),
-            en_key_count: en_map.len(),
-            ar_key_count: ar_map.len(),
-            missing_in_ar,
-            unexpected_in_ar,
-            incomplete_ar_plurals,
-            placeholder_mismatches,
-        });
     }
-    Ok(reports)
+
+    let mut unexpected_in_ar = Vec::new();
+    for k in ar_map.keys() {
+        if en_map.contains_key(k) {
+            continue;
+        }
+        let is_valid_ar_plural = plural_stem(k).is_some_and(|stem| en_plural_stems.contains(stem));
+        if !is_valid_ar_plural {
+            unexpected_in_ar.push(k.clone());
+        }
+    }
+
+    let mut incomplete_ar_plurals = Vec::new();
+    for stem in &en_plural_stems {
+        for suffix in PLURAL_SUFFIXES {
+            let full = format!("{stem}{suffix}");
+            if !ar_map.contains_key(&full) {
+                incomplete_ar_plurals.push(full);
+            }
+        }
+    }
+
+    Ok(LocaleParityReport {
+        namespace: ns.to_owned(),
+        base_key_count: base_keys.len(),
+        en_key_count: en_map.len(),
+        ar_key_count: ar_map.len(),
+        missing_in_ar,
+        unexpected_in_ar,
+        incomplete_ar_plurals,
+        placeholder_mismatches,
+    })
 }

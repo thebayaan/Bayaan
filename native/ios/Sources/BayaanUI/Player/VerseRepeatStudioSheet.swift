@@ -67,6 +67,34 @@ public struct VerseRepeatStudioSheet: View {
         return (from, to)
     }
 
+    /// Repeating verses needs their timings (`TimestampFetchService.ts` `hasSurah`). Timings that have not
+    /// arrived yet count: the repeat waits for them.
+    @MainActor
+    static func canRepeat(
+        surah: UInt16,
+        player: BayaanAudioPlayer,
+        engine: any BayaanEngineProtocol
+    ) -> Bool {
+        if player.mushafState.active {
+            return player.mushafState.numberingMode != .disabled
+        }
+        guard let track = player.playbackState.currentTrack else { return true }
+        let isLoaded = track.surah == surah
+        if isLoaded {
+            if player.currentSurahMapping?.mode == .disabled { return false }
+            if !player.currentSurahTimestamps.isEmpty { return true }
+        }
+        // Without a rewayah the track is an upload or a dhikr; another surah then plays from the default reciter.
+        guard let rewayahId = track.rewayahId, !rewayahId.isEmpty else { return !isLoaded }
+        if engine.timestampsIsSurahCachedLocally(rewayatId: rewayahId, surah: surah) { return true }
+        guard let reciterId = track.reciterId,
+              let reciter = try? engine.reciter(id: reciterId),
+              let stream = reciter.rewayat.first(where: { $0.id == rewayahId })
+        else { return false }
+        return stream.hasTimestamps
+            && (stream.timestampsSurahList.isEmpty || stream.timestampsSurahList.contains(surah))
+    }
+
     /// Widens a single verse to two; the last verse can only grow backwards.
     static func widenedRange(from: UInt16, to: UInt16, totalVerses: UInt16) -> (from: UInt16, to: UInt16) {
         guard to <= from else { return (from, to) }
@@ -101,6 +129,7 @@ public struct VerseRepeatStudioSheet: View {
             : "\(config.surahNumber):\(config.fromAyah)–\(config.toAyah)"
         let refText = "\(surahName) \(ListeningFormatting.localizeDigits(rangeRaw, language: language))"
         let isSingleVerse = config.fromAyah == config.toAyah
+        let canRepeat = Self.canRepeat(surah: config.surahNumber, player: player, engine: engine)
 
         PlayerFlushActionSheet(
             title: tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار"),
@@ -217,6 +246,10 @@ public struct VerseRepeatStudioSheet: View {
                     .padding(.vertical, 18)
                 }
 
+                if !canRepeat {
+                    timingsUnavailableNotice
+                }
+
                 // Sticky Footer CTA
                 HStack(spacing: 12) {
                     if player.repeatStudio.isActive {
@@ -250,6 +283,8 @@ public struct VerseRepeatStudioSheet: View {
                         .background(theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(BayaanPressScaleStyle())
+                    .disabled(!canRepeat)
+                    .opacity(canRepeat ? 1.0 : 0.4)
                     .accessibilityIdentifier("repeat_studio_start_button")
                 }
                 .padding(.horizontal, 20)
@@ -259,6 +294,16 @@ public struct VerseRepeatStudioSheet: View {
                 }
             }
         }
+    }
+
+    private var timingsUnavailableNotice: some View {
+        Text(MushafPlaybackErrorCode.verseTimingUnavailable.localizedMessage(engine: engine, language: language))
+            .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
+            .accessibilityIdentifier("repeat_studio_unavailable")
     }
 
     private func sectionLabel(_ title: String) -> some View {

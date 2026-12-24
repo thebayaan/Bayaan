@@ -335,8 +335,8 @@ public final class AmbientSoundsMixer {
     public private(set) var masterVolume: Float = AmbientSoundsMixer.defaultMasterVolume
     public private(set) var channels: [AmbientSoundTrack: AmbientTrackChannel]
     public private(set) var activePresetId: String?
-    /// Preferred ambient track hydrated from migrated/persisted `ambient-store` (paused/disabled on launch
-    /// per `store/ambientStore.ts:102`, used when master enable is toggled on with no active tracks).
+    /// The last chosen sound, used when master enable is toggled on with no active tracks. It is restored on
+    /// launch, but stays off until it is chosen again (`store/ambientStore.ts` does not persist `isEnabled`).
     public private(set) var preferredTrack: AmbientSoundTrack?
 
     /// When `true` (default, matching `ExpoAudioProvider.tsx:646-700`), ambient audio pauses and
@@ -402,6 +402,12 @@ public final class AmbientSoundsMixer {
         AmbientSoundTrack.allCases.filter { channels[$0]?.isEnabled == true }
     }
 
+    /// The sound the controls show as on. It stays on while paused, also by the microphone.
+    public var selectedTrack: AmbientSoundTrack? {
+        guard isMasterEnabled || isPausedForMic else { return nil }
+        return activeTracks.first
+    }
+
     /// Returns `true` when ambient tracks are enabled AND currently audible (not paused for mic,
     /// not paused-with-main, and not interrupted).
     public var isAudible: Bool {
@@ -434,16 +440,14 @@ public final class AmbientSoundsMixer {
 
     /// Binds this mixer to the authoritative Rust `BayaanEngineProtocol` so user UI mutations
     /// mirror cleanly into Rust `UnifiedAudioState::ambient_mixer` (zero split-brain state),
-    /// and hydrates any persisted/migrated `ambient-store` selection & volume (paused on launch).
+    /// and restores the last sound and volume from `ambient-store`, with the sound off.
     public func bindEngine(_ engine: any BayaanEngineProtocol) {
         self.boundEngine = engine
         hydrateSavedPreferenceIfNeeded(from: engine)
     }
 
-    /// Reads persisted/migrated Fixed Key #5 (`ambient-store`) from Rust `UserDb` and stages
-    /// the saved track paused-with-main (`isMasterEnabled = true`, `isPausedWithMain = true`,
-    /// `channel.volume = 1.0`) so hardware stays silent on cold launch (`store/ambientStore.ts:102`)
-    /// while resuming cleanly at exact `masterVolume` (never squared) once Quran playback starts.
+    /// Reads Fixed Key #5 (`ambient-store`) from Rust `UserDb`. The saved sound is only remembered: a
+    /// recitation after a launch plays without it until the user turns it on (`store/ambientStore.ts`).
     private func hydrateSavedPreferenceIfNeeded(from engine: any BayaanEngineProtocol) {
         guard !hasHydratedPreferences else { return }
         hasHydratedPreferences = true
@@ -471,41 +475,23 @@ public final class AmbientSoundsMixer {
         if let savedPauseWithMain = state["pauseWithMain"] as? Bool {
             pauseWithMain = savedPauseWithMain
         }
-        if let savedPresetId = state["presetId"] as? String, !savedPresetId.isEmpty {
-            activePresetId = savedPresetId
-        }
         let rawSound = (state["currentSound"] as? String)
             ?? (state["selectedSound"] as? String)
-        if let soundName = rawSound?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-           let track = AmbientSoundTrack(rawValue: soundName)
-        {
-            preferredTrack = track
-            var ch = channel(for: track)
-            // Keep per-channel gain at unity so `effectiveGain == 1.0 * masterVolume` (never squared).
-            ch.volume = 1.0
-            ch.isEnabled = true
-            channels[track] = ch
-            isMasterEnabled = !isPausedForMic
-            isPausedWithMain = true
-            fadeMultiplier = 1.0
-        } else {
-            preferredTrack = nil
+        preferredTrack = rawSound.flatMap {
+            AmbientSoundTrack(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
     }
 
-    /// Persists the active/preferred ambient selection, volume, preset, and `pauseWithMain` flag
+    /// Persists the active/preferred ambient selection, volume, and `pauseWithMain` flag
     /// to Rust `UserDb` under Fixed Key #5 (`ambient-store`), matching the schema hydrated on launch.
     private func persistPreferenceToEngine() {
         guard !isHydratingPreferences, !isApplyingRustTransition, let boundEngine else { return }
         let selected = activeTracks.first ?? preferredTrack
-        var statePayload: [String: Any] = [
+        let statePayload: [String: Any] = [
             "currentSound": selected?.rawValue ?? NSNull(),
             "volume": Double(masterVolume),
             "pauseWithMain": pauseWithMain,
         ]
-        if let activePresetId {
-            statePayload["presetId"] = activePresetId
-        }
         let root: [String: Any] = [
             "state": statePayload,
             "version": 1,
