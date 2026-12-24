@@ -275,6 +275,49 @@ final class ParityCollectionTests: XCTestCase {
     func testTrackRowTitleLocalizesOnlyTheNumber() {
         XCTAssertEqual(CollectionTrackRow.titleText(surahId: 18, surahName: "Al-Kahf", language: .en), "18. Al-Kahf")
         XCTAssertEqual(CollectionTrackRow.titleText(surahId: 18, surahName: "الكهف", language: .ar), "١٨. الكهف")
+        XCTAssertEqual(CollectionTrackRow.titleText(surahId: 0, surahName: "My recording", language: .en), "My recording")
+    }
+
+    func testCollectionBarTitleFadesInAfterTheLargeTitle() {
+        XCTAssertEqual(CollectionScrollTitleState.opacity(scrollOffset: -60), 0)
+        XCTAssertEqual(CollectionScrollTitleState.opacity(scrollOffset: 80), 0)
+        XCTAssertEqual(CollectionScrollTitleState.opacity(scrollOffset: 100), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CollectionScrollTitleState.opacity(scrollOffset: 120), 1)
+        XCTAssertEqual(CollectionScrollTitleState.opacity(scrollOffset: 900), 1)
+    }
+
+    func testNoteEditorCountsANoteAsSavedOnlyWhenItWasWritten() throws {
+        let dataDir = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_collection_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        try engine.addMultiVerseNote(MultiVerseNoteModel(
+            id: "note_parity_edit",
+            verseKey: "2:255",
+            surahNumber: 2,
+            ayahNumber: 255,
+            content: "Before",
+            verseKeys: ["2:255"],
+            tags: [],
+            rewayahId: .hafs,
+            createdAtMs: 1_000,
+            updatedAtMs: 1_000
+        ))
+        XCTAssertFalse(VerseNoteEditorSheet.isSaved("After", noteId: "note_parity_edit", engine: engine))
+        XCTAssertTrue(try engine.updateNoteContent(id: "note_parity_edit", content: "After", updatedAtMs: 2_000))
+        XCTAssertTrue(VerseNoteEditorSheet.isSaved("After", noteId: "note_parity_edit", engine: engine))
+        XCTAssertFalse(VerseNoteEditorSheet.isSaved("After", noteId: "missing", engine: engine))
     }
 
     func testTrackRowAccessibilityTextNamesRecitationAndPlayback() {

@@ -300,4 +300,57 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertTrue(arabic.hasPrefix("سورة الفاتحة، "), arabic)
         XCTAssertTrue(arabic.hasSuffix("آيات، قيد التشغيل"), arabic)
     }
+
+    @MainActor
+    func testSurahCardGridKeepsTwoColumnsInNarrowIPadWindows() {
+        XCTAssertEqual(SurahsListView.cardColumnCount(paneWidth: 0, isTablet: true), 2)
+        XCTAssertEqual(SurahsListView.cardColumnCount(paneWidth: 287, isTablet: true), 2)
+        XCTAssertEqual(SurahsListView.cardColumnCount(paneWidth: 500, isTablet: true), 2)
+        XCTAssertGreaterThanOrEqual(SurahsListView.cardColumnCount(paneWidth: 1000, isTablet: true), 4)
+        XCTAssertEqual(SurahsListView.cardColumnCount(paneWidth: 1000, isTablet: false), 2)
+    }
+
+    func testReadingHeroUsesTheAppWords() throws {
+        let engine = try makeEngine()
+        func texts(_ language: LanguageCode) -> [String] {
+            engine.setLanguage(language)
+            return [
+                SurahsHeroText.continueReading(engine: engine, language: language),
+                SurahsHeroText.surahOfTheDay(engine: engine, language: language),
+                SurahsHeroText.verses(engine: engine, language: language),
+                SurahsHeroText.number(engine: engine, language: language),
+            ]
+        }
+        XCTAssertEqual(texts(.en), ["CONTINUE READING", "SURAH OF THE DAY", "VERSES", "NUMBER"])
+        XCTAssertEqual(texts(.ar), ["متابعة القراءة", "سورة اليوم", "آيات", "الرقم"])
+    }
+
+    func testSurahBrowseChoiceIsSharedAndAnnounced() throws {
+        let engine = try makeEngine()
+        XCTAssertNil(SurahBrowsePreferences.viewMode(engine: engine))
+        XCTAssertNil(SurahBrowsePreferences.sortOption(engine: engine))
+
+        let viewModeAnnounced = expectation(forNotification: SurahBrowsePreferences.didChange, object: nil)
+        SurahBrowsePreferences.save(SurahBrowseViewMode.list, engine: engine)
+        wait(for: [viewModeAnnounced], timeout: 1)
+
+        let sortAnnounced = expectation(forNotification: SurahBrowsePreferences.didChange, object: nil)
+        SurahBrowsePreferences.save(SurahBrowseSortOption.desc, engine: engine)
+        wait(for: [sortAnnounced], timeout: 1)
+
+        XCTAssertEqual(SurahBrowsePreferences.viewMode(engine: engine), .list)
+        XCTAssertEqual(SurahBrowsePreferences.sortOption(engine: engine), .desc)
+    }
+
+    func testSurahRowOptionsButtonIsNamedAsInRn() throws {
+        let engine = try makeEngine()
+        engine.setLanguage(.en)
+        XCTAssertEqual(SurahRowAccessibility.optionsLabel(engine: engine, language: .en), "More options")
+        XCTAssertEqual(
+            SurahRowAccessibility.optionsHint(engine: engine, language: .en),
+            "Opens menu with additional actions for this Surah"
+        )
+        engine.setLanguage(.ar)
+        XCTAssertEqual(SurahRowAccessibility.optionsLabel(engine: engine, language: .ar), "خيارات إضافية")
+    }
 }

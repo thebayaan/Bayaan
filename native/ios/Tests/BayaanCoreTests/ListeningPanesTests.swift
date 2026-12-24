@@ -91,6 +91,69 @@ final class ListeningPanesTests: XCTestCase {
     }
 
     @MainActor
+    func testChoosingAnAmbientSoundFadesItIn() throws {
+        let (_, mixer) = try makePlayer()
+        mixer.selectSingleTrack(.rain)
+        XCTAssertEqual(mixer.fadeInCount, 1)
+        XCTAssertEqual(mixer.effectiveGain(for: .rain), mixer.masterVolume, accuracy: 0.001)
+        mixer.selectSingleTrack(.ocean)
+        XCTAssertEqual(mixer.fadeInCount, 2)
+
+        mixer.setMasterEnabled(false)
+        mixer.setMasterVolume(0.5)
+        XCTAssertEqual(mixer.fadeInCount, 2)
+        mixer.setMasterEnabled(true)
+        XCTAssertEqual(mixer.fadeInCount, 3)
+        XCTAssertEqual(mixer.effectiveGain(for: .ocean), 0.5, accuracy: 0.001)
+    }
+
+    /// iOS does not promise an `.interruptionEnded` for every `.interruptionBegan`.
+    @MainActor
+    func testAmbientReturnsWithPlayAfterAnInterruptionThatNeverEnds() throws {
+        for pauseWithMain in [true, false] {
+            let coordinator = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+            let mixer = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coordinator)
+            mixer.pauseWithMain = pauseWithMain
+            mixer.selectSingleTrack(.rain)
+
+            coordinator.handleSystemEvent(.interruptionBegan)
+            mixer.syncWithPrimaryPlayback(isPrimaryPlaying: false)
+            XCTAssertFalse(mixer.isAudible)
+            mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+            XCTAssertTrue(mixer.isAudible)
+
+            coordinator.handleSystemEvent(.interruptionBegan)
+            XCTAssertFalse(mixer.isAudible)
+            mixer.selectSingleTrack(.ocean)
+            XCTAssertTrue(mixer.isAudible)
+        }
+    }
+
+    @MainActor
+    func testAmbientReturnsWithPlayAfterAnInterruptionThatDoesNotResume() throws {
+        for pauseWithMain in [true, false] {
+            let coordinator = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+            let mixer = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coordinator)
+            mixer.pauseWithMain = pauseWithMain
+            mixer.selectSingleTrack(.rain)
+
+            coordinator.handleSystemEvent(.interruptionBegan)
+            coordinator.handleSystemEvent(.interruptionEnded(shouldResume: false))
+            XCTAssertFalse(mixer.isAudible, "Nothing restarts the sound yet")
+            XCTAssertEqual(mixer.selectedTrack, .rain)
+            mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+            XCTAssertTrue(mixer.isAudible)
+            XCTAssertEqual(mixer.fadeInCount, 2)
+
+            // Reported late, after playback already took the audio back.
+            coordinator.handleSystemEvent(.interruptionBegan)
+            mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+            coordinator.handleSystemEvent(.interruptionEnded(shouldResume: false))
+            XCTAssertTrue(mixer.isAudible)
+        }
+    }
+
+    @MainActor
     func testAmbientControlsShowASoundOnlyWhileItIsOn() throws {
         let (player, mixer) = try makePlayer()
         XCTAssertNil(mixer.selectedTrack)
@@ -240,6 +303,67 @@ final class ListeningPanesTests: XCTestCase {
             language: .en
         )
         XCTAssertEqual(tracks.compactMap(\.surah), [36, 67, 1])
+    }
+
+    @MainActor
+    func testReciterPaneMarksOnlyTheLovedSurahsOfTheShownRecitation() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        func toggle(_ surah: UInt16, _ rewayatId: String?, reciterId: String = "panes-reciter", upload: String? = nil) throws {
+            try engine.toggleLovedRecitation(
+                surahNumber: surah,
+                reciterId: reciterId,
+                rewayatId: rewayatId,
+                userRecitationId: upload,
+                nowMs: 1
+            )
+        }
+        func loved() throws -> Set<UInt16> {
+            TabletReciterPaneQueue.lovedSurahs(
+                try engine.listFavoriteSurahs(),
+                reciterId: "panes-reciter",
+                rewayatId: "panes-hafs"
+            )
+        }
+        try toggle(2, "panes-hafs")
+        try toggle(3, "panes-warsh")
+        try toggle(4, "panes-hafs", reciterId: "someone-else")
+        try toggle(5, "panes-hafs", upload: "upload")
+        XCTAssertEqual(try loved(), [2])
+        try toggle(2, "panes-hafs")
+        XCTAssertEqual(try loved(), [])
+        // Loved by an older version, without a rewayah: the engine counts it for each, and removes it.
+        try toggle(6, nil)
+        XCTAssertEqual(try loved(), [6])
+        try toggle(6, "panes-hafs")
+        XCTAssertEqual(try loved(), [])
+    }
+
+    @MainActor
+    func testReciterPaneRowOptionsAreInTheOrderOfASurahRow() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        var chosen: [String] = []
+        func menu(isDownloaded: Bool) throws -> OptionsMenuModel {
+            TabletReciterPaneQueue.surahMenu(PlayerOptionsPayload(
+                surah: try engine.surah(number: 2),
+                reciterId: "panes-reciter",
+                rewayatId: "panes-hafs",
+                isDownloaded: isDownloaded,
+                onDownload: { chosen.append("download") },
+                onAddToCollection: { chosen.append("collection") },
+                onToggleLove: { chosen.append("love") },
+                onShare: { chosen.append("share") },
+                onLearnAboutSurah: { chosen.append("info") },
+                engine: engine,
+                language: .en
+            ))
+        }
+        let model = try menu(isDownloaded: false)
+        let ids = model.entries.map(\.id)
+        XCTAssertEqual(ids, ["love", "download", "collection", "share", "info"])
+        ids.forEach(model.onSelect)
+        XCTAssertEqual(chosen, ids)
+        XCTAssertFalse(model.entries.contains(where: \.isDisabled))
+        XCTAssertEqual(try menu(isDownloaded: true).entries.filter(\.isDisabled).map(\.id), ["download"])
     }
 
     // MARK: - Repeat settings
@@ -497,6 +621,19 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(style(uploadTrack(rewayah: "panes-hafs-m")), "Mojawwad")
         try engine.upsertUserUpload(upload(style: "hadr"))
         XCTAssertNil(style(uploadTrack(rewayah: "Hafs A'n Assem")))
+    }
+
+    @MainActor
+    func testRewayahIsLabelledOnlyWhenTheTrackNamesOne() throws {
+        let (player, _) = try makePlayer()
+        try loadTimedReciter(into: player.engine)
+        func namesRewayah(_ track: BayaanCoreModels.AudioTrack) -> Bool {
+            PlayerTrackMetadataHelper.namesRewayah(player.resolvedRewayah(for: track))
+        }
+        XCTAssertFalse(namesRewayah(uploadTrack()), "An upload without a rewayah tag is not Hafs")
+        XCTAssertTrue(namesRewayah(uploadTrack(rewayah: "Warsh A'n Nafi'")))
+        XCTAssertTrue(namesRewayah(uploadTrack(rewayah: "Khalaf A'n Hamzah")))
+        XCTAssertTrue(namesRewayah(mainTrack(surah: 2)))
     }
 
     // MARK: - iPad drag to close

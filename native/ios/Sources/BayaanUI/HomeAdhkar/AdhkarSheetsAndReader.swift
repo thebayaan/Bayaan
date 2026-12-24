@@ -46,7 +46,7 @@ public struct AdhkarLayoutSheetView: View {
                                 fontSizeControlBlock(
                                     label: AdhkarMetadataLookup.t(engine, "sheets:adhkarLayout.fontSize", fallback: language == .ar ? "حجم الخط" : "Font Size"),
                                     currentSize: settings.arabicFontSize,
-                                    sampleText: "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+                                    sampleText: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                     isArabic: true,
                                     identifierPrefix: "adhkar_layout_arabic"
                                 ) { nextSize in
@@ -78,7 +78,7 @@ public struct AdhkarLayoutSheetView: View {
                                     fontSizeControlBlock(
                                         label: AdhkarMetadataLookup.t(engine, "sheets:adhkarLayout.fontSize", fallback: language == .ar ? "حجم الخط" : "Font Size"),
                                         currentSize: settings.translationFontSize,
-                                        sampleText: "In the name of Allah, the Entirely Merciful, the Especially Merciful.",
+                                        sampleText: "In the name of Allah, the Most Gracious, the Most Merciful",
                                         isArabic: false,
                                         identifierPrefix: "adhkar_layout_translation"
                                     ) { nextSize in
@@ -111,9 +111,8 @@ public struct AdhkarLayoutSheetView: View {
                                     fontSizeControlBlock(
                                         label: AdhkarMetadataLookup.t(engine, "sheets:adhkarLayout.fontSize", fallback: language == .ar ? "حجم الخط" : "Font Size"),
                                         currentSize: settings.transliterationFontSize,
-                                        sampleText: "Bismillahi ar-Rahmani ar-Raheem",
+                                        sampleText: "Bismillahir Rahmanir Raheem",
                                         isArabic: false,
-                                        isItalic: true,
                                         identifierPrefix: "adhkar_layout_transliteration"
                                     ) { nextSize in
                                         settings.setTransliterationFontSize(nextSize, engine: engine)
@@ -160,7 +159,6 @@ public struct AdhkarLayoutSheetView: View {
         currentSize: CGFloat,
         sampleText: String,
         isArabic: Bool,
-        isItalic: Bool = false,
         identifierPrefix: String,
         onChange: @escaping (CGFloat) -> Void
     ) -> some View {
@@ -222,10 +220,9 @@ public struct AdhkarLayoutSheetView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environment(\.layoutDirection, .rightToLeft)
                 } else {
-                    let base = Text(sampleText)
+                    Text(sampleText)
                         .font(BayaanFont.ui(size: BayaanScale.ms(currentSize), weight: .regular, language: language))
-                        .foregroundStyle(isItalic ? theme.textSecondary : theme.text)
-                    (isItalic ? base.italic() : base)
+                        .foregroundStyle(theme.text)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environment(\.layoutDirection, .leftToRight)
@@ -308,26 +305,24 @@ public struct AdhkarCopyOptionsSheetView: View {
                         includeArabic.toggle()
                     }
 
-                    if hasTranslation {
-                        BayaanSheetCardDivider(textColor: theme.text, hairline: true)
-                        checkboxRow(
-                            label: AdhkarMetadataLookup.t(engine, "common:terms.translation", fallback: language == .ar ? "الترجمة" : "Translation"),
-                            checked: includeTranslation,
-                            identifier: "adhkar_copy_option_translation"
-                        ) {
-                            includeTranslation.toggle()
-                        }
+                    BayaanSheetCardDivider(textColor: theme.text, hairline: true)
+                    checkboxRow(
+                        label: AdhkarMetadataLookup.t(engine, "common:terms.translation", fallback: language == .ar ? "الترجمة" : "Translation"),
+                        checked: includeTranslation,
+                        enabled: hasTranslation,
+                        identifier: "adhkar_copy_option_translation"
+                    ) {
+                        includeTranslation.toggle()
                     }
 
-                    if hasTransliteration {
-                        BayaanSheetCardDivider(textColor: theme.text, hairline: true)
-                        checkboxRow(
-                            label: AdhkarMetadataLookup.t(engine, "sheets:copy.transliteration", fallback: language == .ar ? "النطق اللاتيني" : "Transliteration"),
-                            checked: includeTransliteration,
-                            identifier: "adhkar_copy_option_transliteration"
-                        ) {
-                            includeTransliteration.toggle()
-                        }
+                    BayaanSheetCardDivider(textColor: theme.text, hairline: true)
+                    checkboxRow(
+                        label: AdhkarMetadataLookup.t(engine, "sheets:copy.transliteration", fallback: language == .ar ? "النطق اللاتيني" : "Transliteration"),
+                        checked: includeTransliteration,
+                        enabled: hasTransliteration,
+                        identifier: "adhkar_copy_option_transliteration"
+                    ) {
+                        includeTransliteration.toggle()
                     }
                 }
                 .padding(.horizontal, BayaanScale.ms(16))
@@ -357,6 +352,7 @@ public struct AdhkarCopyOptionsSheetView: View {
     private func checkboxRow(
         label: String,
         checked: Bool,
+        enabled: Bool = true,
         identifier: String,
         onToggle: @escaping () -> Void
     ) -> some View {
@@ -375,6 +371,8 @@ public struct AdhkarCopyOptionsSheetView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
         .accessibilityIdentifier(identifier)
     }
 
@@ -1063,12 +1061,14 @@ public struct DhikrReaderPagerScreen: View {
         .onDisappear {
             copiedToastTask?.cancel()
             copiedToastTask = nil
+            copiedToastVisible = false
         }
-        .onChange(of: currentIndex) { _, newIndex in
-            guard newIndex >= 0 && newIndex < items.count else { return }
+        // The id and not the index: when the shown dhikr is unsaved, the next one takes its index.
+        .onChange(of: activeDhikr?.id) { previousId, shownId in
+            guard previousId != nil, let shownId else { return }
             coordinator.onReaderSwiped(
                 listId: listId,
-                dhikrId: items[newIndex].id,
+                dhikrId: shownId,
                 engine: engine,
                 player: player
             )
@@ -1135,43 +1135,65 @@ private struct DhikrReaderPageView: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    private var reciteTimesText: String {
+        AdhkarMetadataLookup.tPlural(
+            engine,
+            "player:adhkar.reciteTimes",
+            count: Int64(dhikr.repeatCount),
+            fallback: language == .ar
+                ? (dhikr.repeatCount == 1 ? "تُقال مرة واحدة" : (dhikr.repeatCount == 2 ? "تُقال مرتين" : "تُقال \(dhikr.repeatCount) مرات"))
+                : (dhikr.repeatCount == 1 ? "Recite 1 time" : "Recite \(dhikr.repeatCount) times")
+        )
+    }
+
+    /// "Recite N times". The chevron and the hint say that it opens the tasbeeh counter.
+    private var repeatBadge: some View {
+        Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                showTasbeehCounter.toggle()
+            }
+        } label: {
+            HStack(spacing: BayaanScale.ms(6)) {
+                Text(reciteTimesText)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                Image(systemName: showTasbeehCounter ? "chevron.up" : "chevron.down")
+                    .font(.system(size: BayaanScale.ms(10), weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, BayaanScale.ms(16))
+            // `+ 1pt` top & bottom matches Yoga `borderWidth: 1` box model (`119px @3x` exact height)
+            .padding(.vertical, BayaanScale.ms(8) + 1)
+            .background(
+                theme.textSecondary.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
+                    .strokeBorder(theme.border.opacity(0.15), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, BayaanScale.ms(16))
+        .accessibilityHint(repeatBadgeHint)
+        .accessibilityIdentifier("dhikr_reader_repeat_badge")
+    }
+
+    private var repeatBadgeHint: String {
+        guard !showTasbeehCounter else { return "" }
+        return AdhkarMetadataLookup.t(
+            engine,
+            "player:adhkar.tasbeeh.tapToCount",
+            fallback: language == .ar ? "اضغط للعدّ" : "Tap to count"
+        )
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
                 // 1. Neutral top Repeat Count pill badge — strictly shown ONLY when `repeatCount > 1` (`DhikrReader.tsx:116-124`)
                 if dhikr.repeatCount > 1 {
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            showTasbeehCounter.toggle()
-                        }
-                    } label: {
-                        Text(
-                            AdhkarMetadataLookup.tPlural(
-                                engine,
-                                "player:adhkar.reciteTimes",
-                                count: Int64(dhikr.repeatCount),
-                                fallback: language == .ar
-                                    ? (dhikr.repeatCount == 1 ? "تُقال مرة واحدة" : (dhikr.repeatCount == 2 ? "تُقال مرتين" : "تُقال \(dhikr.repeatCount) مرات"))
-                                    : (dhikr.repeatCount == 1 ? "Recite 1 time" : "Recite \(dhikr.repeatCount) times")
-                            )
-                        )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .padding(.horizontal, BayaanScale.ms(16))
-                            // `+ 1pt` top & bottom matches Yoga `borderWidth: 1` box model (`119px @3x` exact height)
-                            .padding(.vertical, BayaanScale.ms(8) + 1)
-                            .background(
-                                theme.textSecondary.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-                            )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-                                    .strokeBorder(theme.border.opacity(0.15), lineWidth: 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, BayaanScale.ms(16))
-                    .accessibilityIdentifier("dhikr_reader_repeat_badge")
+                    repeatBadge
 
                     if showTasbeehCounter {
                         TasbeehCounterView(
