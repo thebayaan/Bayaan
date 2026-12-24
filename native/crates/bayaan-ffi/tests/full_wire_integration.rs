@@ -391,6 +391,14 @@ fn synthetic_reload_assets_dir_and_content_engines() {
     );
 
     // 5. Recommended content (Arabic needs_translation=false)
+    // @ai-start
+    // An edition counts as installed once all 114 surahs are saved.
+    for surah in 3..=114u16 {
+        engine
+            .import_tafseer_chapter_json("16".into(), surah, r#"{"tafsirs":[]}"#.into())
+            .expect("import rest");
+    }
+    // @ai-end
     let rec_ar = engine
         .get_recommended_content(LanguageCode::Ar)
         .expect("rec ar");

@@ -127,6 +127,8 @@ public struct HomeView: View {
     public let onWillZoomFromSource: ((String?) -> Void)?
 
     @State private var feed: HomeRichFeedModel?
+    /// Continue Listening cards: one per reciter or upload, newest first.
+    @State private var recentEntries: [ListeningHistoryRecord] = []
     @State private var recitersById: [String: CatalogReciter] = [:]
     @State private var surahNamesById: [UInt16: String] = [:]
     @State private var favoriteReciterIds: Set<String> = []
@@ -322,6 +324,7 @@ public struct HomeView: View {
         .onAppear {
             isScreenActive = true
             coordinator.hydrateIfNeeded(engine: engine)
+            coordinator.dropStaleSession(engine: engine, player: player)
             if !hasIncrementedOpenCount {
                 hasIncrementedOpenCount = true
                 incrementAndLoadOpenCount()
@@ -450,7 +453,7 @@ public struct HomeView: View {
     private func shouldDisplayShelf(_ shelf: HomeRichShelfModel) -> Bool {
         guard shelf.enabled else { return false }
         if shelf.kind == .continueListening {
-            return (shelf.showAdhkarSessionTile && coordinator.session != nil) || !shelf.listeningHistory.isEmpty
+            return (shelf.showAdhkarSessionTile && coordinator.session != nil) || !recentEntries.isEmpty
         }
         return shelf.isVisible
     }
@@ -533,7 +536,7 @@ public struct HomeView: View {
 
                 Spacer(minLength: BayaanScale.ms(8))
 
-                if shelf.kind == .continueListening && !shelf.listeningHistory.isEmpty {
+                if shelf.kind == .continueListening && !recentEntries.isEmpty {
                     Button {
                         clearRecentListening()
                     } label: {
@@ -628,7 +631,7 @@ public struct HomeView: View {
                 })
             }
 
-            ForEach(shelf.listeningHistory) { entry in
+            ForEach(recentEntries) { entry in
                 let reciter = recitersById[entry.reciterId]
                 let surahTitle = entry.surahNumber.flatMap { surahNamesById[$0] } ?? localizedSurahNumber(entry.surahNumber ?? 1)
                 let durSec = Double(entry.durationMs) / 1000.0
@@ -841,6 +844,7 @@ public struct HomeView: View {
 
         let result: (
             feed: HomeRichFeedModel?,
+            recents: [ListeningHistoryRecord],
             reciters: [String: CatalogReciter],
             surahs: [UInt16: String],
             favIds: Set<String>,
@@ -854,9 +858,12 @@ public struct HomeView: View {
                 timestampsRegistryLoaded: true,
                 activeAdhkarSession: adhkarSummary,
                 isAudioPlaying: audioPlaying,
-                recentLimit: 20
+                recentLimit: HomeRecents.historyLimit
             )
             let built = try? engineRef.buildRichHomeFeed(time: now, options: options)
+            let recents = HomeRecents.collapse(
+                built?.shelves.first(where: { $0.kind == .continueListening })?.listeningHistory ?? []
+            )
 
             var rMap: [String: CatalogReciter] = [:]
             if let built {
@@ -864,11 +871,11 @@ public struct HomeView: View {
                     for r in shelf.reciters {
                         rMap[r.id] = r
                     }
-                    for hist in shelf.listeningHistory where rMap[hist.reciterId] == nil {
-                        if let rec = try? engineRef.reciter(id: hist.reciterId) {
-                            rMap[rec.id] = rec
-                        }
-                    }
+                }
+            }
+            for hist in recents where rMap[hist.reciterId] == nil {
+                if let rec = try? engineRef.reciter(id: hist.reciterId) {
+                    rMap[rec.id] = rec
                 }
             }
 
@@ -887,11 +894,12 @@ public struct HomeView: View {
                     lovedUploadPrefs.insert(upload.id)
                 }
             }
-            return (built, rMap, sMap, favs, uploadMap, loved, lovedUploadPrefs)
+            return (built, recents, rMap, sMap, favs, uploadMap, loved, lovedUploadPrefs)
         }.value
 
         guard !Task.isCancelled, generation == refreshFeedGeneration else { return }
         feed = result.feed
+        recentEntries = result.recents
         recitersById = result.reciters
         surahNamesById = result.surahs
         favoriteReciterIds = result.favIds
@@ -951,9 +959,13 @@ public struct HomeView: View {
             }.value
 
             isRandomLoading = false
-            if !tracks.isEmpty {
-                player.playPlaylist(tracks: tracks, startIndex: 0, autoPlay: true)
-            }
+            HomeRandomRecitation.play(
+                tracks,
+                tapId: String(seed),
+                engine: engine,
+                player: player,
+                language: activeLanguage
+            )
         }
     }
 
@@ -962,6 +974,8 @@ public struct HomeView: View {
         if entry.isUserUpload, let uploadId = entry.userRecitationId {
             return track.id == "upload-\(uploadId)"
         }
+        // The Mushaf player has its own track for the same surah, which a card must not pause.
+        guard track.source == .main else { return false }
         let rewayahMatches: Bool = {
             if let entryRev = entry.rewayatId, !entryRev.isEmpty,
                let trackRev = track.rewayahId, !trackRev.isEmpty
@@ -1003,41 +1017,17 @@ public struct HomeView: View {
             return
         }
 
-        let surahId = entry.surahNumber ?? 1
-        guard let surah = try? engine.surah(number: surahId) else { return }
-        let resolvedReciter = reciter ?? (try? engine.reciter(id: entry.reciterId))
-        let stream = resolvedReciter?.rewayat.first(where: { $0.id == entry.rewayatId })
-            ?? resolvedReciter?.rewayat.first
-        let rewayahId = stream?.id ?? entry.rewayatId ?? BayaanAudioPlayer.defaultRewayahId
-        let serverUrl = stream?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer
-        let reciterName: String = {
-            if let resolvedReciter {
-                return M5Formatting.reciterDisplayName(resolvedReciter, engine: engine, language: language)
-            }
-            if let localized = try? engine.reciterDisplayName(reciterId: entry.reciterId, arabic: language == .ar),
-               !localized.isEmpty
-            {
-                return localized
-            }
-            return entry.artistOverride ?? entry.reciterId
-        }()
-        let localizedRewayahSubtitle = stream.map {
-            M5Formatting.localizedRewayahName(
-                slug: $0.slug,
-                fallback: $0.displayName,
-                engine: engine,
-                language: language
-            )
-        }
-
-        player.playSurah(
-            surah,
-            reciterId: entry.reciterId,
-            reciterName: reciterName,
-            rewayahId: rewayahId,
-            audioBaseUrl: serverUrl,
-            rewayahSubtitle: localizedRewayahSubtitle,
-            startPositionMs: entry.positionMs > 1000 ? entry.positionMs : 0
+        guard let surahId = entry.surahNumber,
+              let resolvedReciter = reciter ?? (try? engine.reciter(id: entry.reciterId))
+        else { return }
+        HomeRecents.resume(
+            surahId: surahId,
+            reciter: resolvedReciter,
+            rewayatId: entry.rewayatId,
+            startPositionMs: entry.positionMs,
+            engine: engine,
+            player: player,
+            language: language
         )
     }
 
@@ -1208,7 +1198,7 @@ public struct HomeView: View {
                 || player.currentPlaybackStatus == .loading
                 || player.currentPlaybackStatus == .buffering
             if let entryId = request.recentEntryId,
-               let recent = feed?.shelves.first(where: { $0.kind == .continueListening })?.listeningHistory.first(where: { $0.id == entryId })
+               let recent = recentEntries.first(where: { $0.id == entryId })
             {
                 // Per `RecentReciterCard.tsx:194-200, 260`: "Continue playing" never pauses or
                 // reloads/rewinds an already-active track; if paused, resume in place.
@@ -1230,7 +1220,7 @@ public struct HomeView: View {
                     surahMeta: surahMeta,
                     startPositionMs: 0
                 )
-            } else if let surahId = input.surahId, let surah = try? engine.surah(number: surahId) {
+            } else if let surahId = input.surahId {
                 if let track = player.currentTrackSummary,
                    track.reciterId == input.reciterId,
                    track.surah == surahId
@@ -1240,22 +1230,15 @@ public struct HomeView: View {
                     }
                     return
                 }
-                let stream = reciter?.rewayat.first(where: { $0.id == input.rewayatId }) ?? reciter?.rewayat.first
-                let localizedRewayahSubtitle = stream.map {
-                    M5Formatting.localizedRewayahName(
-                        slug: $0.slug,
-                        fallback: $0.displayName,
-                        engine: engine,
-                        language: language
-                    )
-                }
-                player.playSurah(
-                    surah,
-                    reciterId: input.reciterId,
-                    reciterName: input.reciterName,
-                    rewayahId: stream?.id ?? input.rewayatId ?? BayaanAudioPlayer.defaultRewayahId,
-                    audioBaseUrl: stream?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer,
-                    rewayahSubtitle: localizedRewayahSubtitle
+                guard let reciter else { return }
+                HomeRecents.resume(
+                    surahId: surahId,
+                    reciter: reciter,
+                    rewayatId: input.rewayatId,
+                    startPositionMs: nil,
+                    engine: engine,
+                    player: player,
+                    language: language
                 )
             }
 
@@ -1494,14 +1477,25 @@ public struct HomeView: View {
 
         case .remove:
             guard let targetId = request.recentEntryId else { return }
-            removeSingleListeningHistoryEntry(id: targetId)
-            collectionStore?.refreshFromEngine()
-            scheduleRefreshFeed()
+            removeRecentCard(rowId: targetId)
         }
     }
 
-    private func removeSingleListeningHistoryEntry(id targetId: String) {
-        _ = try? engine.removeListeningHistoryEntry(id: targetId)
+    /// Deletes every history row behind the card. Otherwise the reciter's previous surah would
+    /// take the card's place.
+    private func removeRecentCard(rowId: String) {
+        let engineRef = engine
+        Task {
+            await Task.detached(priority: .userInitiated) {
+                let rows = (try? engineRef.listListeningHistory(limit: .max)) ?? []
+                // Oldest first, so that a refresh meanwhile still finds the row the card shows.
+                for id in HomeRecents.rowIds(sharingCardWith: rowId, in: rows).reversed() {
+                    _ = try? engineRef.removeListeningHistoryEntry(id: id)
+                }
+            }.value
+            collectionStore?.refreshFromEngine()
+            scheduleRefreshFeed()
+        }
     }
 
     // MARK: - Backwards-Compatible Default Fixtures

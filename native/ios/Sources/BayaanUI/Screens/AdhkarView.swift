@@ -127,6 +127,7 @@ public struct AdhkarView: View {
             loadCatalogFromRust()
             settings.hydrate(engine: engine, language: language)
             coordinator.hydrateIfNeeded(engine: engine)
+            coordinator.dropStaleSession(engine: engine, player: player)
             collectionStore.loadAdhkarDailySummary(at: .now())
         }
         .onChange(of: language) { _, newLang in

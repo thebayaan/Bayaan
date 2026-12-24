@@ -521,6 +521,20 @@ fn real_assets_end_to_end_bayaan_engine() {
     );
     assert!(!engine.themes_for_verse(fatiha1).expect("themes").is_empty());
 
+    // @ai-start
+    // Theme titles follow the app language.
+    let is_arabic = |text: &str| text.chars().any(|c| ('\u{0621}'..='\u{064A}').contains(&c));
+    let previous = engine.current_language();
+    for (language, arabic) in [(LanguageCode::Ar, true), (LanguageCode::En, false)] {
+        engine.set_language(language);
+        let verse = engine.themes_for_verse(fatiha1).expect("themes");
+        let surah = engine.themes_for_surah(1).expect("surah themes");
+        assert_eq!(is_arabic(&verse[0].theme), arabic);
+        assert_eq!(is_arabic(&surah[0].theme), arabic);
+    }
+    engine.set_language(previous);
+    // @ai-end
+
     // WBW + Quran.com v4 overlay caching
     let wbw_en = engine
         .wbw_for_verse(fatiha1, Some(LanguageCode::En))

@@ -331,13 +331,21 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
         XCTAssertEqual(outcome.report.shareHandoffsImported, 1)
 
         // 4. Now hydrate UI stores AFTER migration -> verify migrated settings & collections hydrate accurately!
+        // @ai-start
+        let languageSuiteName = "bayaan.test.language.\(UUID().uuidString)"
+        let languageDefaults = try XCTUnwrap(UserDefaults(suiteName: languageSuiteName))
+        defer { languageDefaults.removePersistentDomain(forName: languageSuiteName) }
         let settingsStore = AppSettingsStore(
             engine: upgradeEngine,
             deviceLocaleTags: ["en-US"],
-            initialSystemIsDark: false
+            initialSystemIsDark: false,
+            languageDefaults: languageDefaults
         )
         XCTAssertEqual(settingsStore.language, .ar, "Migrated MMKV i18n language 'ar' must survive AppSettingsStore init")
-        XCTAssertEqual(settingsStore.languagePreference, "ar")
+        // iOS owns the language, so the migrated choice moves to the per-app iOS setting.
+        XCTAssertEqual(settingsStore.languagePreference, "system")
+        XCTAssertEqual(languageDefaults.stringArray(forKey: "AppleLanguages"), ["ar"])
+        // @ai-end
         XCTAssertEqual(settingsStore.readingTheme, .sand)
         XCTAssertEqual(settingsStore.darkReadingTheme, .darkAmber)
         XCTAssertEqual(settingsStore.mushafScript, .indoPak)

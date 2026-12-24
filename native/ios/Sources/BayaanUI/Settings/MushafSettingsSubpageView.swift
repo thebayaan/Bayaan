@@ -89,7 +89,19 @@ public struct MushafSettingsSubpageView: View {
         Binding(
             get: { settingsStore.appearanceMode },
             set: { next in
-                settingsStore.appearanceMode = next
+                guard next == .system else {
+                    settingsStore.appearanceMode = next
+                    return
+                }
+                // Auto shows the theme saved for the device's mode; only an explicit Light/Dark
+                // pairs by position. Updating the reader store here leaves the sheet nothing to pair.
+                let resolved = settingsStore.setAppearanceMode(
+                    .system,
+                    systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark()
+                )
+                if let mapped = ReadingThemeId.fromId(resolved.rawValue), store.readingThemeId != mapped {
+                    store.readingThemeId = mapped
+                }
             }
         )
     }
