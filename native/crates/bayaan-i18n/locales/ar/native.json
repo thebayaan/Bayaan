@@ -12,6 +12,35 @@
     "paused": "متوقف مؤقتًا"
   },
   "verseUnits": {
-    "sharedTranslation": "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+    "sharedTranslation": "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}.",
+    "sharedTafseer": "تفسير الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+  },
+  "playlistColors": {
+    "indigo": "نيلي",
+    "purple": "بنفسجي",
+    "pink": "وردي",
+    "red": "أحمر",
+    "orange": "برتقالي",
+    "yellow": "أصفر",
+    "green": "أخضر",
+    "cyan": "سماوي",
+    "blue": "أزرق",
+    "lime": "ليموني",
+    "amber": "كهرماني",
+    "emerald": "زمردي"
+  },
+  "car": {
+    "playWith": "تشغيل بصوت {{name}}"
+  },
+  "playFromHere": {
+    "preparing": "جارٍ تجهيز توقيت الآيات",
+    "unavailable": "تعذّر البدء من هذه الآية",
+    "unmatched": "لا يمكن مطابقة توقيت هذا القارئ لهذه السورة مع آياتها.",
+    "noTiming": "لا يتوفر توقيت لآيات هذه السورة لدى هذا القارئ.",
+    "otherSurah": "المشغّل الآن على سورة أخرى."
+  },
+  "queue": {
+    "sectionExpanded": "موسّع",
+    "sectionCollapsed": "مطوي"
   }
 }

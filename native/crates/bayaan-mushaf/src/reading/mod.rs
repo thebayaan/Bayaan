@@ -22,6 +22,7 @@ pub use projection::{
 };
 pub use types::{
     ActiveAudioHighlight, AudioWordCue, ReadingEntry, ReadingPageProjection,
-    ReadingSurahProjection, ReadingVerse, ReadingWord, UNNUMBERED_BASMALA_ROW_KEY, WordAudioTiming,
+    ReadingSurahProjection, ReadingTranslationPart, ReadingVerse, ReadingWord,
+    UNNUMBERED_BASMALA_ROW_KEY, WordAudioTiming,
 };
 use verse_rows::*;

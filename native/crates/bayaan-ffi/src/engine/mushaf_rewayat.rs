@@ -4,13 +4,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bayaan_models::{
-    BayaanError, MushafLineType, MushafRenderer, MushafScript, RewayahId,
-    all_verse_highlight_colors,
+    BayaanError, MushafRenderer, MushafScript, RewayahId, all_verse_highlight_colors,
 };
 use bayaan_mushaf::{
     ALLAH_NAME_HIGHLIGHT_OPTIONS, AllahNameColor, PageMetrics, TajweedConfig, all_rewayah_taxonomy,
-    allah_name_color_hex, digital_khatt_metrics, find_allah_name_spans,
-    resolve_renderer_for_rewayah, resolve_rewayah_taxonomy,
+    allah_name_color_hex, find_allah_name_spans, resolve_renderer_for_rewayah,
+    resolve_rewayah_taxonomy,
 };
 use bayaan_quran::is_tajweed_allowed_for_rewayah;
 
@@ -22,6 +21,7 @@ use crate::types::{
     convert_tajweed_spans,
 };
 
+use super::mushaf_layout::{allah_name_line_text, line_metrics};
 use super::{BayaanEngine, NORMALIZED_VIEWPORT_WIDTH, check_cancelled, read_lock};
 
 #[uniffi::export]
@@ -103,20 +103,7 @@ impl BayaanEngine {
         } else {
             safe_w * 1.55
         };
-        let mut metrics = digital_khatt_metrics(safe_w, safe_h);
-        // Zero out internal padding so Rust shapes 1:1 edge-to-edge across the caller's
-        // inner line width (`safe_w`) instead of double-subtracting horizontal margins.
-        metrics.padding_horizontal = 0.0;
-        metrics.padding_top = 0.0;
-        metrics.padding_bottom = 0.0;
-        if let Some(fs) = font_size_px
-            && fs.is_finite()
-            && fs > 0.0
-        {
-            metrics.font_size = fs;
-            metrics.min_word_gap = (fs * 0.08).max(1.5);
-            metrics.preferred_word_gap = (fs * 0.16).max(3.0);
-        }
+        let metrics = line_metrics(safe_w, safe_h, font_size_px);
         let (shaped, resolution) = engine.shape_page_for_renderer_arc(
             renderer,
             rewayah,
@@ -218,16 +205,7 @@ impl BayaanEngine {
         let layout = engine.get_page(script, rewayah, page)?;
         let mut out = Vec::new();
         for line in &layout.lines {
-            // A basmallah line holds no words: the shaper draws the rewayah's basmala there.
-            let line_text = if line.line_type == MushafLineType::Basmallah {
-                engine.rewayah_basmala_text(rewayah, line.surah_number)
-            } else {
-                line.words
-                    .iter()
-                    .map(|w| w.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            };
+            let line_text = allah_name_line_text(engine, rewayah, line);
             let spans: Vec<FfiAllahNameSpan> = find_allah_name_spans(&line_text)
                 .into_iter()
                 .map(Into::into)

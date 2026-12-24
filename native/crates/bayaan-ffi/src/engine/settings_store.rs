@@ -6,10 +6,11 @@ use bayaan_db::UserDb;
 use bayaan_i18n::{LanguagePreference, resolve_language_preference, supported_languages};
 use bayaan_models::{
     AllahNameHighlightColor, BayaanError, LanguageCode, MushafRenderer, MushafScript,
-    ReadingThemeMode, RewayahId, reading_theme_by_id,
+    ReadingThemeMode, RewayahId, VerseKey, reading_theme_by_id,
 };
 use serde_json::Value;
 
+use super::{BayaanEngine, current_unix_ms};
 use crate::types::{
     FfiAppSettingsPatch, FfiAppSettingsSnapshot, FfiMushafSessionState, FfiReadingAidsPatch,
     FfiReadingAidsSettings,
@@ -22,6 +23,47 @@ pub(crate) const MUSHAF_SESSION_PREF_KEY: &str = "mushaf:session:v1";
 pub(crate) const READING_AIDS_PREF_KEY: &str = "app:reading_aids:v1";
 
 pub(crate) const LEGACY_APPEARANCE_MODE_PREF_KEY: &str = "ui.themeAppearanceMode";
+
+/// The Allah-name colour to come back to. The RN import writes the same key.
+const ALLAH_NAME_COLOR_PREF_KEY: &str = "mushaf.allahNameHighlightColor";
+
+#[uniffi::export]
+impl BayaanEngine {
+    /// The on/off switch of the Allah-name highlight (`showAllahNameHighlight` in RN). The
+    /// settings hold no colour while it is off, so turning it off saves the colour here and
+    /// turning it on brings it back, or gold when none was chosen.
+    pub fn set_allah_name_highlight_enabled(
+        &self,
+        enabled: bool,
+    ) -> Result<FfiAppSettingsSnapshot, BayaanError> {
+        let current = self.get_app_settings()?.allah_name_highlight_color;
+        let color = if enabled {
+            let color = match current {
+                Some(color) => color,
+                None => parse_pref_str(&self.user_db, ALLAH_NAME_COLOR_PREF_KEY)?
+                    .as_deref()
+                    .and_then(parse_allah_highlight_color)
+                    .unwrap_or(AllahNameHighlightColor::Gold),
+            };
+            Some(color)
+        } else {
+            if let Some(color) = current {
+                let value = format!("\"{}\"", color.as_id());
+                self.user_db.set_preference(
+                    ALLAH_NAME_COLOR_PREF_KEY,
+                    &value,
+                    current_unix_ms(),
+                )?;
+            }
+            None
+        };
+        self.update_app_settings(FfiAppSettingsPatch {
+            set_allah_name_highlight: true,
+            allah_name_highlight_color: color,
+            ..FfiAppSettingsPatch::default()
+        })
+    }
+}
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct SavedReadingAidsEntry {
@@ -311,6 +353,11 @@ fn parse_pref_f64(user_db: &UserDb, key: &str) -> Result<Option<f64>, BayaanErro
         .filter(|f| f.is_finite()))
 }
 
+fn parse_pref_u64(user_db: &UserDb, key: &str) -> Result<Option<u64>, BayaanError> {
+    Ok(parse_pref_json(user_db, key)?
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f.round() as u64))))
+}
+
 fn set_pref_if_absent(
     user_db: &UserDb,
     key: &str,
@@ -512,7 +559,7 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
         if let Some(show) = show_allah {
             any_migrated = true;
             if show {
-                let color = parse_pref_str(user_db, "mushaf.allahNameHighlightColor")?
+                let color = parse_pref_str(user_db, ALLAH_NAME_COLOR_PREF_KEY)?
                     .as_deref()
                     .and_then(parse_allah_highlight_color)
                     .unwrap_or(AllahNameHighlightColor::Gold);
@@ -667,8 +714,7 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
 
     // 3. Hydrate `mushaf:session:v1` if absent and a migrated last-read page exists.
     if user_db.get_preference(MUSHAF_SESSION_PREF_KEY)?.is_none() {
-        let session_page = parse_pref_json(user_db, "mushaf_session.lastReadPage")?
-            .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f.round() as u64)))
+        let session_page = parse_pref_u64(user_db, "mushaf_session.lastReadPage")?
             .filter(|&p| (1..=604).contains(&p))
             .map(|p| p as u16)
             .or_else(|| {
@@ -682,12 +728,22 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
         if let Some(page) = session_page
             && resolved_script.validate_page(page).is_ok()
         {
+            // The saved surah holds only for the page it was shown on. The session carries it
+            // as that surah's first verse.
+            let surah_page = parse_pref_u64(user_db, "mushaf_session.lastReadSurahPage")?;
+            let last_verse_key = if surah_page == Some(u64::from(page)) {
+                parse_pref_u64(user_db, "mushaf_session.lastReadSurahId")?
+                    .and_then(|surah| u16::try_from(surah).ok())
+                    .and_then(|surah| VerseKey::new(surah, 1).ok())
+            } else {
+                None
+            };
             let state = FfiMushafSessionState {
                 script: resolved_script,
                 rewayah: resolved_rewayah,
                 page,
                 view_mode: resolved_view_mode,
-                last_verse_key: None,
+                last_verse_key,
                 updated_at_ms: now_ms,
             };
             if let Ok(encoded) = serde_json::to_string(&state) {

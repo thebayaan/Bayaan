@@ -2,6 +2,9 @@ import Foundation
 
 /// Translations, tafaseer and reading themes.
 public protocol BayaanStudyContentBridge: AnyObject, Sendable {
+    /// The Arabic of each `"S:A"` verse in `rewayah`'s own numbering, ending with its marker.
+    func verseUnitTexts(rewayah: RewayahId, unitKeys: [String]) throws -> [String]
+
     func listTranslationCatalog(language: LanguageCode?) throws -> [TranslationCatalogEntryModel]
 
     func fetchVerseTranslations(

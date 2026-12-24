@@ -572,16 +572,6 @@ impl BayaanEngine {
         Ok(slots)
     }
 
-    /// Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-    pub fn get_verse_transliteration(&self, verse_key: VerseKey) -> Result<String, BayaanError> {
-        self.ensure_wbw()?;
-        let guard = read_lock(&self.wbw, "wbw")?;
-        let db = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
-            name: "wbw-en.db".to_owned(),
-        })?;
-        db.verse_transliteration(verse_key)
-    }
-
     /// Returns the complete Word Study `'words'` tab payload for `verse_key` (WBW words with
     /// 1-based word-only audio URLs, per-word I'rab, Gharib glosses, Rasm notes, cross-rewayah
     /// readings, and verse transliteration). Acquires each subsystem lock sequentially (never nested).

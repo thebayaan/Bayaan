@@ -154,3 +154,17 @@ public struct ParsedDeepLinkModel: Hashable, Codable, Sendable {
         self.cancelsColdMushafRestore = cancelsColdMushafRestore
     }
 }
+
+/// A recent reading place in the mushaf (`FfiRecentRead` mirror).
+public struct RecentReadModel: Hashable, Codable, Sendable {
+    /// `nil` only for a place imported without one.
+    public let surahId: UInt16?
+    public let page: UInt16
+    public let timestampMs: Int64
+
+    public init(surahId: UInt16?, page: UInt16, timestampMs: Int64) {
+        self.surahId = surahId
+        self.page = page
+        self.timestampMs = timestampMs
+    }
+}

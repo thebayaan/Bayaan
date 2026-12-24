@@ -101,7 +101,9 @@ public struct OrganizeRecitationSheetView: View {
     }
 
     var filteredCustomReciters: [CustomReciterRecord] {
-        Array(OrganizeSearch.customReciters(collectionStore.customReciters, matching: reciterQuery).prefix(3))
+        let query = reciterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return (try? engine.searchCustomReciters(query: query, limit: 3)) ?? []
     }
 
     var selectedReciterDisplay: String? {

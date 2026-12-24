@@ -61,6 +61,14 @@ public protocol BayaanBrowseBridge: AnyObject, Sendable {
         cancel: (any EngineCancellationToken)?
     ) throws -> [CatalogSearchHitReciterModel]
 
+    /// The ids of `reciterIds` that match `query`, best first. For a list that holds only some
+    /// reciters, such as the favourites.
+    func rankRecitersWithin(
+        query: String,
+        reciterIds: [String],
+        cancel: (any EngineCancellationToken)?
+    ) throws -> [String]
+
     func searchUniversalCatalog(
         query: String,
         cancel: (any EngineCancellationToken)?
@@ -76,6 +84,20 @@ public protocol BayaanBrowseBridge: AnyObject, Sendable {
     func mayBeRootQuery(_ query: String) -> Bool
 
     func swappedQuranQuery(_ query: String, catalogHitCount: UInt32) -> String?
+
+    /// Replaces the catalogue with every page of the reciters API, in order, and saves it.
+    /// Returns the number of reciters. Changes nothing when it throws.
+    @discardableResult
+    func replaceRecitersFromApiPages(_ pages: [String]) throws -> UInt32
+
+    /// The reciter picked in Settings, else the app's default. Nil only while the catalogue is empty.
+    func defaultReciter() throws -> CatalogReciter?
+
+    /// The rewayah the default reciter plays `surah` in. Nil when they have not recorded it.
+    func defaultReciterRewayatId(
+        forSurah surah: UInt16,
+        preferredRewayatId: String?
+    ) throws -> String?
 
     func reciterBySlug(slug: String) throws -> CatalogReciter?
 

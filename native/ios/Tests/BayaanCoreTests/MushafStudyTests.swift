@@ -3413,7 +3413,7 @@ final class MushafStudyTests: XCTestCase {
         // 3. Direct player.playVerse (e.g. VerseActionsSheet / Search 'Play from Here') plays Hussary.
         player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 255), surahName: "Al-Baqarah")
         XCTAssertEqual(
-            player.playbackState.currentTrack?.reciterId,
+            player.mushafState.reciterId,
             hussary.id,
             "BayaanAudioPlayer.playVerse with omitted reciter must honor user's default reciter (Hussary)"
         )

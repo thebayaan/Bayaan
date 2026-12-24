@@ -5,7 +5,7 @@ use std::path::Path;
 
 use bayaan_content::widget_car_planner::{
     PlannerDhikrCatalogInput, StaticAyahEntry, WidgetBundleInput, build_complete_widget_bundle,
-    build_widget_tasbeeh_catalog, bundled_ayat_of_the_day,
+    build_widget_tasbeeh_catalog, bundled_ayat_of_the_day, parse_queued_widget_commands,
 };
 use bayaan_models::LocalTimeContext;
 
@@ -192,4 +192,16 @@ fn ayah_of_the_day_uses_the_bundled_rn_list() {
     assert_eq!(today.ayah, rn[142]);
     assert_eq!(today.ayah.key, "21:35");
     assert_eq!(today.deep_link, "bayaan://quran/21?ayah=35");
+}
+
+#[test]
+fn a_fractional_enqueue_time_is_covered_by_the_watermark() {
+    let queue = |at: &str| {
+        format!(r#"[{{"command":{{"type":"setPlayback","playing":true}},"enqueuedAt":{at}}}]"#)
+    };
+    for (written, expected) in [("1000.4", 1001), ("1000.0", 1000), ("1000", 1000)] {
+        let commands = parse_queued_widget_commands(&queue(written));
+        assert_eq!(commands.len(), 1, "{written}");
+        assert_eq!(commands[0].enqueued_at, expected, "{written}");
+    }
 }

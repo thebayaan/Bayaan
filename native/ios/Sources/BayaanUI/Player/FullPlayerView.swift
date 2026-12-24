@@ -1000,6 +1000,74 @@ public struct FullPlayerView: View {
         }
     }
 
+    /// Play from Here moves the playing recitation to the verse and never starts another one
+    /// (`VerseActionsSheet.tsx` `handlePlayerPlayFromHere`). False when the reciter has no verse
+    /// timings, so Follow Along is to be offered. Timings still loading or unusable for this surah
+    /// are not that: the player says why it cannot start there.
+    @MainActor
+    static func playFromHere(
+        _ start: VerseKey,
+        payload: VerseSelectionPayload,
+        player: BayaanAudioPlayer
+    ) -> Bool {
+        let track = player.playbackState.currentTrack
+        guard player.isFollowAlongAvailable
+            || hasFollowAlongTimings(track: track, engine: player.engine)
+        else { return false }
+        // The queue can move on while the sheet is open.
+        guard track?.surah == start.surah else {
+            postOtherSurahNotice(player)
+            return true
+        }
+        // A refused seek posts a notice and nothing may play from the old position.
+        let notice = player.activeNotice?.id
+        if payload.rewayah != .hafs, payload.hafsKeys.contains(start), let unit = payload.unitKeys.first {
+            player.seekToRewayahUnit(unit, rewayah: payload.rewayah, fallbackHafsAyah: start.ayah)
+        } else {
+            player.seekToAyah(start.ayah)
+        }
+        guard player.activeNotice?.id == notice else { return true }
+        if player.playbackState.status != .playing {
+            player.dispatch(.play)
+        }
+        return true
+    }
+
+    @MainActor
+    private static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
+        let engine = player.engine
+        let language = engine.currentLanguage()
+        player.postNotice(AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: .error,
+            title: BayaanLocalizedText.t(
+                engine,
+                "native:playFromHere.unavailable",
+                language: language,
+                en: "Can't start at this verse",
+                ar: "تعذّر البدء من هذه الآية"
+            ),
+            message: BayaanLocalizedText.t(
+                engine,
+                "native:playFromHere.otherSurah",
+                language: language,
+                en: "The player is now on another surah.",
+                ar: "المشغّل الآن على سورة أخرى."
+            ),
+            dedupeKey: "play-from-here|\(UUID().uuidString)"
+        ))
+    }
+
+    @MainActor
+    private func playFromVerseSheet(_ start: VerseKey, payload: VerseSelectionPayload) {
+        guard !Self.playFromHere(start, payload: payload, player: player) else { return }
+        sheetCoordinator?.dismissActive()
+        selectedVerseStudyPayload = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            presentPlayerSheet(.followAlongExplainer)
+        }
+    }
+
     /// The rule of the verse sheet's own list (`VerseStudyStore`): the last edition stays selected.
     static func togglingTranslation(_ id: String, in ids: [String]) -> [String] {
         guard ids.contains(id) else { return ids + [id] }
@@ -1056,6 +1124,9 @@ public struct FullPlayerView: View {
                         sheetCoordinator.dismissActive()
                         closePlayer()
                         onJumpToVerse(key)
+                    },
+                    onPlaySelection: { start, _ in
+                        playFromVerseSheet(start, payload: payload)
                     },
                     onRepeatRange: { start, end in
                         openRepeatOptions(from: start, to: end)
@@ -1261,6 +1332,9 @@ public struct FullPlayerView: View {
                     selectedVerseStudyPayload = nil
                     closePlayer()
                     onJumpToVerse(key)
+                },
+                onPlaySelection: { start, _ in
+                    playFromVerseSheet(start, payload: payload)
                 },
                 onRepeatRange: { start, end in
                     openRepeatOptions(from: start, to: end)
@@ -2250,6 +2324,8 @@ struct PlayerTextStyle: Equatable, Sendable {
     var differences = false
     /// Nil hides the transliteration line, which spells the Hafs reading only.
     var transliterationSize: CGFloat?
+    var wordMeaning = true
+    var wordTransliteration = false
 
     @MainActor
     static func load(
@@ -2273,6 +2349,8 @@ struct PlayerTextStyle: Equatable, Sendable {
         let language = engine.currentLanguage()
         let aids = (try? engine.getReadingAidsForLanguage(language))
             ?? engine.defaultReadingAidsForLanguage(language)
+        style.wordMeaning = aids.wbwShowTranslation
+        style.wordTransliteration = rewayah == .hafs && aids.wbwShowTransliteration
         if rewayah == .hafs && aids.showTransliteration {
             let saved = (try? engine.getPreference(key: MushafReaderStore.transliterationFontSizePrefKey))
                 .flatMap { Int($0) }
@@ -2368,19 +2446,33 @@ enum PlayerVerseRows {
         let position: UInt16
     }
 
-    /// Meanings by Hafs verse and word position: a rewayah verse can hold words of several Hafs
-    /// verses, and positions restart in each of them.
+    /// Meanings (or another word-by-word `field`) by Hafs verse and word position: a rewayah
+    /// verse can hold words of several Hafs verses, and positions restart in each of them.
     static func glosses(
         for words: [WbwWord],
+        field: KeyPath<WbwWord, String> = \.translation,
         lookup: (VerseKey) -> [WbwWord]
     ) -> [WordSlot: String] {
         var result: [WordSlot: String] = [:]
         for verseKey in Set(words.map(\.verseKey)) {
             for word in lookup(verseKey) {
-                result[WordSlot(verseKey: verseKey, position: word.position)] = word.translation
+                result[WordSlot(verseKey: verseKey, position: word.position)] = word[keyPath: field]
             }
         }
         return result
+    }
+
+    /// The Hafs verses the notice over a rewayah row's word by word names, which is Hafs data:
+    /// nil when the row is exactly one Hafs verse (`verseUnitRows.ts` `wordByWordNotice`).
+    static func wordByWordHafsKeys(
+        of row: PlayerRewayahVerseModel,
+        holders: [VerseKey: [String]]
+    ) -> String? {
+        let keys = hafsKeys(of: row)
+        if keys.count == 1, keys[0].keyString == row.unitKey, (holders[keys[0]]?.count ?? 1) == 1 {
+            return nil
+        }
+        return keys.map(\.keyString).joined(separator: ", ")
     }
 
     static func hafsKeys(of row: PlayerRewayahVerseModel) -> [VerseKey] {
@@ -3225,11 +3317,12 @@ public struct PlayerQuranView: View {
         let parsedHafsKeys = PlayerVerseRows.hafsKeys(of: verse)
         let anchorKey = parsedHafsKeys[0]
         let marks = marksByRow[verse.rowKey] ?? PlayerVerseMarks()
-        let glosses: [PlayerVerseRows.WordSlot: String] = showWordByWord
-            ? PlayerVerseRows.glosses(for: verse.words) {
-                PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: $0, language: language)
-            }
-            : [:]
+        let glosses = wordByWordTexts(of: verse, field: \.translation, shown: textStyle.wordMeaning)
+        let transliterations = wordByWordTexts(
+            of: verse,
+            field: \.transliteration,
+            shown: textStyle.wordTransliteration && displayedRewayah == .hafs
+        )
         // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
         let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayAyahNum)))"
 
@@ -3293,31 +3386,19 @@ public struct PlayerQuranView: View {
 
             // Whole-verse follow-along ONLY — NO word-level karaoke highlight (`VerseItem.tsx`, `VISUAL_SPEC_M2_M3_M4.json:1367`)
             if showWordByWord && !verse.words.isEmpty {
+                if displayedRewayah != .hafs {
+                    wordByWordNotice(verse)
+                }
                 RtlFlowLayout(horizontalSpacing: 16, verticalSpacing: 8) {
                     ForEach(verse.words) { word in
-                        let wbwGloss = glosses[
-                            PlayerVerseRows.WordSlot(verseKey: word.verseKey, position: word.position)
-                        ] ?? ""
-                        VStack(spacing: 2) {
-                            wordText(word)
-                                .font(arabicDigitalKhattFont)
-
-                            if !wbwGloss.isEmpty {
-                                Text(wbwGloss)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
+                        let slot = PlayerVerseRows.WordSlot(verseKey: word.verseKey, position: word.position)
+                        wordCell(word, gloss: glosses[slot] ?? "", transliteration: transliterations[slot] ?? "")
+                            .onTapGesture {
+                                onOpenVerseStudy?(
+                                    PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah, word: word)
+                                )
                             }
-                        }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            onOpenVerseStudy?(
-                                PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah, word: word)
-                            )
-                        }
-                        .accessibilityIdentifier("player_word_\(surahNumber)_\(displayAyahNum)_\(word.position)")
+                            .accessibilityIdentifier("player_word_\(surahNumber)_\(displayAyahNum)_\(word.position)")
                     }
 
                     Text(ayahMedallion)
@@ -3368,6 +3449,59 @@ public struct PlayerQuranView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
+    }
+
+    private func wordByWordTexts(
+        of verse: PlayerRewayahVerseModel,
+        field: KeyPath<WbwWord, String>,
+        shown: Bool
+    ) -> [PlayerVerseRows.WordSlot: String] {
+        guard showWordByWord, shown else { return [:] }
+        return PlayerVerseRows.glosses(for: verse.words, field: field) {
+            PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: $0, language: language)
+        }
+    }
+
+    private func wordCell(_ word: WbwWord, gloss: String, transliteration: String) -> some View {
+        VStack(spacing: 2) {
+            wordText(word)
+                .font(arabicDigitalKhattFont)
+
+            if !transliteration.isEmpty {
+                wordCaption(transliteration)
+            }
+            if !gloss.isEmpty {
+                wordCaption(gloss)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    private func wordCaption(_ text: String) -> some View {
+        Text(text)
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+    }
+
+    private func wordByWordNotice(_ verse: PlayerRewayahVerseModel) -> some View {
+        let notice = BayaanPlayerStudyL10n.t(
+            "player:verse.wbwHafsNotice",
+            engine: engine,
+            language: language,
+            en: "Word-by-word shown in Hafs",
+            ar: "يُعرض كلمة بكلمة وفق رواية حفص"
+        )
+        let keys = PlayerVerseRows.wordByWordHafsKeys(of: verse, holders: translationHolders)
+        return Text(keys.map { "\(notice) · \(ListeningFormatting.localizeDigits($0, language: language))" } ?? notice)
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
+            .foregroundStyle(theme.text.opacity(0.8))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, BayaanScale.vs(4))
+            .accessibilityIdentifier("player_wbw_hafs_notice")
     }
 
     @ViewBuilder

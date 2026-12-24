@@ -72,10 +72,10 @@ public struct CollectionFavoriteRecitersView: View {
     private func matching(_ saved: [CatalogReciter]) -> [CatalogReciter] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return saved }
-        if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
-            // Two saved ids can name one reciter after a merge in the catalogue.
-            let favMap = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return ranked.compactMap { favMap[$0.reciterId] }
+        // Two saved ids can name one reciter after a merge in the catalogue.
+        let favMap = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if let ranked = try? engine.rankRecitersWithin(query: q, reciterIds: saved.map(\.id), cancel: nil) {
+            return ranked.compactMap { favMap[$0] }
         }
         return saved.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }

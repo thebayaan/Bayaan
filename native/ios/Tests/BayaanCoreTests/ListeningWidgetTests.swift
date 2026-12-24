@@ -651,6 +651,39 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertEqual(fixture.player.timeClock.positionMs, 0, "RN starts a playlist track from the beginning")
     }
 
+    @MainActor
+    func testPlaylistPlaysInTheOrderTheWidgetShows() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let engine = fixture.engine
+        try engine.createPlaylist(
+            UserPlaylistRecord(id: "playlist", name: "Playlist", createdAtMs: 1, updatedAtMs: 1)
+        )
+        for (index, surah) in [UInt16(18), 36, 67].enumerated() {
+            try engine.addPlaylistTrack(PlaylistTrackRecord(
+                id: "item-\(surah)",
+                playlistId: "playlist",
+                surahNumber: surah,
+                reciterId: Self.misharyId,
+                rewayatId: Self.misharyHafs,
+                orderIndex: UInt32(index),
+                addedAtMs: Int64(index + 1)
+            ))
+        }
+        XCTAssertEqual(
+            try engine.listPlaylistTracks(playlistId: "playlist").map(\.surahNumber),
+            [67, 36, 18],
+            "The database lists newest first"
+        )
+
+        fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: nil))
+        XCTAssertEqual(fixture.player.queueTracks.map(\.surah), [18, 36, 67])
+
+        fixture.bridge.execute(command: .playPlaylist(playlistId: "playlist", itemId: "item-36"))
+        XCTAssertEqual(fixture.player.queueTracks.map(\.surah), [36, 67, 18])
+        XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 36)
+    }
+
     // MARK: - Commands queued before the observers exist
 
     @MainActor

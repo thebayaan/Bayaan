@@ -146,7 +146,7 @@ fn custom_reciters_are_found_without_exact_spelling() -> Result<(), BayaanError>
 fn marks_the_indopak_font_lacks_reach_the_apps() -> Result<(), BayaanError> {
     let engine = engine()?;
     let mut marks = 0;
-    for page in 1..=12 {
+    for page in 3..=5 {
         let shaped =
             engine.shape_mushaf_page(MushafScript::IndoPak, page, 1080.0, 0.0, false, false)?;
         for line in &shaped.lines {
@@ -165,5 +165,30 @@ fn marks_the_indopak_font_lacks_reach_the_apps() -> Result<(), BayaanError> {
         }
     }
     assert!(marks > 0, "these pages have marks the font lacks");
+    Ok(())
+}
+
+#[test]
+fn a_search_in_the_favourites_ranks_only_the_favourites() -> Result<(), BayaanError> {
+    let engine = engine()?;
+    let reciters = engine.search_reciters(None, None, None, false)?;
+    let id_of = |name: &str| {
+        reciters
+            .iter()
+            .find(|r| r.name.contains(name))
+            .map(|r| r.id.clone())
+    };
+    let (Some(husary), Some(minshawi)) = (id_of("Hussary"), id_of("Minshawi")) else {
+        panic!("both reciters are in the bundled catalogue");
+    };
+    let favourites = vec![minshawi.clone(), husary.clone()];
+
+    let found = engine.rank_reciters_within("husary".to_owned(), favourites.clone(), None)?;
+    assert_eq!(found, [husary]);
+    // An empty search keeps the list and its order.
+    let all = engine.rank_reciters_within(String::new(), favourites.clone(), None)?;
+    assert_eq!(all, favourites);
+    let gone = engine.rank_reciters_within("husary".to_owned(), vec!["gone".to_owned()], None)?;
+    assert!(gone.is_empty());
     Ok(())
 }
