@@ -212,7 +212,8 @@ extension BayaanRootView {
                     ),
                     anchor: resolved.anchor,
                     focusWord: resolved.focusWord,
-                    rewayahHint: resolved.rewayahHint
+                    rewayahHint: resolved.rewayahHint,
+                    surahId: ayah == nil ? targetVerse.surah : nil
                 )
                 if showMushafModal
                     && (transientDeepLinkTheme != previousTransientTheme || transientDeepLinkRewayah != previousTransientRewayah)
