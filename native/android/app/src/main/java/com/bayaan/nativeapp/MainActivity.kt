@@ -76,6 +76,7 @@ import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.hifz.WhichAyahSheet
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.navigation.BayaanBackStackPolicy
@@ -185,6 +186,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Looks up the page of the last surah link; a newer link replaces it. */
     private var surahLinkJob: Job? = null
+
+    /** The dhikr a `?dhikr=` link asks to see in its list; the adhkar route cannot say so. */
+    private var listFocusDhikrId: String? = null
 
     /**
      * Level-6 root Back callback registered BEFORE `setContent` so all Compose `BackHandler`s
@@ -474,6 +478,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     search = { scope ->
+                        var isWhichAyahOpen by rememberSaveable { mutableStateOf(false) }
                         SearchScreen(
                             repository = scope.repository,
                             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
@@ -486,7 +491,16 @@ class MainActivity : AppCompatActivity() {
                             },
                             onOpenBrowseSurahs = scope.actions.openBrowseSurahs,
                             onOpenSystemPlaylist = scope.actions.openSystemPlaylist,
+                            onReciteToSearch = { isWhichAyahOpen = true },
                         )
+                        if (isWhichAyahOpen) {
+                            WhichAyahSheet(
+                                repository = scope.repository,
+                                playerBridge = scope.playerBridge,
+                                onOpenVerse = scope.actions.openVerse,
+                                onDismiss = { isWhichAyahOpen = false },
+                            )
+                        }
                     },
                     collection = { scope ->
                         key(scope.collectionNavNonce) {
@@ -519,6 +533,11 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     adhkar = { scope, args ->
+                        // Kept with this destination, so a later visit to the dhikr opens its reader.
+                        val focusInList = rememberSaveable {
+                            args.dhikrId != null && args.dhikrId == listFocusDhikrId
+                        }
+                        LaunchedEffect(Unit) { if (focusInList) listFocusDhikrId = null }
                         AdhkarScreen(
                             repository = scope.repository,
                             playerBridge = scope.playerBridge,
@@ -526,6 +545,7 @@ class MainActivity : AppCompatActivity() {
                             initialCategoryId = args.categoryId,
                             initialDhikrId = args.dhikrId,
                             openSavedInitially = args.openSaved,
+                            focusDhikrInList = focusInList,
                         )
                     },
                     mushaf = { scope, args ->
@@ -1121,6 +1141,7 @@ class MainActivity : AppCompatActivity() {
                 hasIncomingLaunchIntent = true
             }
             surahLinkJob?.cancel()
+            listFocusDhikrId = (destination as? DeepLinkDestination.Adhkar)?.takeIf { it.focusOnly }?.dhikrId
             if (destination is DeepLinkDestination.Quran && destination.ayah == null) {
                 openSurahLink(VerseKey(destination.surah, 1), destination.rewayah, app)
             } else {
