@@ -1016,7 +1016,7 @@ class MushafViewModel(
      * 1. First look up `(reciterId, streamUuid)` in the reciter catalog (availableReciters or
      *    `repository.getReciter(reciterId)`) and trust Rust's `ReciterRewayah.rewayahId`
      *    (`CatalogRewayahStream.mushaf_rewayah`).
-     * 2. Only when no catalog stream matches, fall back to canonical slug/alias matching.
+     * 2. Only when no catalog stream matches, let Rust read it as a name.
      */
     private suspend fun resolveTrackRewayah(
         reciterId: String?,
@@ -1042,7 +1042,7 @@ class MushafViewModel(
         if (catalogStream != null) {
             return catalogStream.rewayahId?.let { it to false } ?: (RewayahId.HAFS to true)
         }
-        val matched = matchSupportedRewayahSlug(rawRewayah)
+        val matched = repository.bundledRewayahNamed(rawRewayah)
         return if (matched != null) {
             matched to false
         } else {
@@ -2801,26 +2801,14 @@ private fun parseOrientationLockPref(raw: String?): MushafOrientationLock =
         }
     } ?: MushafOrientationLock.AUTO
 
-internal fun matchSupportedRewayahSlug(raw: String): RewayahId? {
-    val norm = raw.trim()
-        .lowercase()
-        .replace('_', '-')
-        .replace(' ', '-')
-        .replace(Regex("-+"), "-")
-    RewayahId.entries.firstOrNull { rew ->
-        rew.canonicalSlug.lowercase().replace('_', '-') == norm ||
-            rew.name.lowercase() == norm
-    }?.let { return it }
-    return when (norm) {
-        "qalon", "qaloon" -> RewayahId.QALUN
-        "al-duri-amr", "al-duri", "aldori", "doori", "duri" -> RewayahId.DURI
-        "al-susi", "assosi", "soosi", "susi" -> RewayahId.SUSI
-        "al-bazzi", "albizi", "bazzi" -> RewayahId.BAZZI
-        "shouba", "shu'bah", "shuba" -> RewayahId.SHUBAH
-        "qunbol", "qumbol", "qumbul" -> RewayahId.QUNBUL
-        else -> null
-    }
-}
+/**
+ * The rewayah a recording or upload names ("Warsh A'n Nafi'", "warsh"), or null when the name is unknown or this
+ * app has no text for it.
+ */
+internal fun BayaanRepository.bundledRewayahNamed(name: String): RewayahId? =
+    audioResolveTrackRewayah(rewayahName = name.replace('_', '-'), rawRewayahId = null, hadExplicitRewayah = true)
+        .takeIf { !it.isFallback }
+        ?.rewayah?.toAppModel()
 
 /**
  * Maps internal Rust `FfiRendererResolution.fallbackReason` machine tokens

@@ -21,7 +21,7 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.share.HafsVersePart
-import com.bayaan.nativeapp.ui.mushaf.matchSupportedRewayahSlug
+import com.bayaan.nativeapp.ui.mushaf.bundledRewayahNamed
 import com.bayaan.nativeapp.ui.mushaf.silahRangesByWord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -44,10 +44,13 @@ internal data class PlayerQuranRow(
     val dividedParts: List<HafsVersePart> = emptyList(),
 )
 
-/** The rows of the projected [verses]; a verse that continues on the next page is one row. */
+/**
+ * The rows of the projected [verses], one for each verse. The engine gives a verse that crosses a page whole on
+ * both pages, so a word counts once however often it comes.
+ */
 internal fun buildPlayerRows(verses: List<FfiReadingVerse>): List<PlayerQuranRow> {
     val rows = verses.groupBy { it.rowKey }.map { (key, parts) ->
-        val words = parts.flatMap { it.words }
+        val words = parts.flatMap { it.words }.distinctBy { Triple(it.wordId, it.isAyahEnd, it.text) }
         val hafsKeys = words.map { it.verseKey.toAppModel() }.distinct()
         PlayerQuranRow(
             key = key,
@@ -209,7 +212,7 @@ internal suspend fun BayaanRepository.loadSurahBanner(surah: SurahMeta, rewayah:
             ?.surahBanners?.firstOrNull { it.surahNumber.toInt() == surah.id }
     }
 
-/** The rewayah [track] recites (`useCurrentTrackRewayah.ts`): its catalog recording, else its own slug, else Hafs. */
+/** The rewayah [track] recites (`useCurrentTrackRewayah.ts`): its catalog recording, else its own name, else Hafs. */
 internal suspend fun BayaanRepository.resolveTrackRewayah(track: AudioTrack): RewayahId {
     val raw = track.rewayahId?.trim()?.takeIf { it.isNotEmpty() } ?: return RewayahId.HAFS
     val recording = try {
@@ -219,7 +222,7 @@ internal suspend fun BayaanRepository.resolveTrackRewayah(track: AudioTrack): Re
     } catch (_: Exception) {
         null
     }
-    return if (recording != null) recording.rewayahId ?: RewayahId.HAFS else matchSupportedRewayahSlug(raw) ?: RewayahId.HAFS
+    return if (recording != null) recording.rewayahId ?: RewayahId.HAFS else bundledRewayahNamed(raw) ?: RewayahId.HAFS
 }
 
 /** The rewayah of [track] for [PlayerQuranView], or null until it is known. */
