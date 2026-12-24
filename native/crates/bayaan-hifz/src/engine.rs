@@ -2381,12 +2381,7 @@ impl HifzPipeline {
                     .confirm_kind(word_index, true, &mut self.ev_scratch);
             }
             PendingCheckKind::SkippedPassage { word_indices } => {
-                for &idx in word_indices.iter().take(MAX_SKIPPED_WORDS_MARKED) {
-                    self.aligner.confirm_kind(idx, false, &mut self.ev_scratch);
-                }
-                for &idx in word_indices.iter().skip(MAX_SKIPPED_WORDS_MARKED) {
-                    self.aligner.drop_held_kind(idx, false);
-                }
+                fail_open_skip(&mut self.aligner, word_indices, &mut self.ev_scratch);
             }
         }
     }
@@ -4230,17 +4225,24 @@ impl HifzPipeline {
                         self.aligner.confirm_kind(idx, true, &mut fo_events);
                     }
                     PendingCheckKind::SkippedPassage { word_indices } => {
-                        for &w_idx in word_indices.iter().take(MAX_SKIPPED_WORDS_MARKED) {
-                            self.aligner.confirm_kind(w_idx, false, &mut fo_events);
-                        }
-                        for &w_idx in word_indices.iter().skip(MAX_SKIPPED_WORDS_MARKED) {
-                            self.aligner.drop_held_kind(w_idx, false);
-                        }
+                        fail_open_skip(&mut self.aligner, &word_indices, &mut fo_events);
                     }
                 }
             }
             self.session.apply(&fo_events, audio_now_ms, word_updates);
         }
+    }
+}
+
+/// A skip nothing verified shows one mark, on its first word, and the other words count as passed
+/// (`v1/marks.ts::shownV1` without a `resumedAt`).
+fn fail_open_skip(aligner: &mut Aligner, word_indices: &[u32], out: &mut Vec<AlignEvent>) {
+    let Some((&first, rest)) = word_indices.split_first() else {
+        return;
+    };
+    aligner.confirm_kind(first, false, out);
+    for &idx in rest {
+        aligner.dismiss_kind(idx, false, out);
     }
 }
 
@@ -5828,6 +5830,35 @@ mod tests {
                 check.word_index
             );
         }
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn an_unverified_skip_marks_only_its_first_word() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        let mut said = recited(&ref_idx, 0..4, &[], &[]);
+        said.extend(recited(&ref_idx, 7..11, &[], &[]));
+        let requests = feed(&mut pipe, &slow_logits_for(&said));
+        assert!(
+            requests.iter().any(|r| r.word_index == 4),
+            "the skip is checked"
+        );
+
+        let _ = pipe.expire_timed_out_checks(pipe.audio_clock_ms() + CHECK_TIMEOUT_MS);
+
+        let marks = pipe.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].ayah, marks[0].word, marks[0].kind),
+            (2, 0, WordMarkKind::Missed)
+        );
+        for word in [5, 6] {
+            assert_eq!(pipe.snapshot()[word].status, WordStatus::Revealed);
+        }
+        assert_eq!(pipe.summary().skipped, 1);
     }
     // @ai-end
 }
