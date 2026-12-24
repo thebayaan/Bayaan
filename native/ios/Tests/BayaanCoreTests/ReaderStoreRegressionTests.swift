@@ -978,4 +978,132 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertTrue(store.verseBands.bookmarked.isEmpty, "Hafs has no verse for a part of 1:7")
         XCTAssertFalse(store.bookmarkedVerses.contains(Key(surah: 1, ayah: 7)))
     }
+
+    // MARK: - C091: a search hit flashes its matched words
+
+    @MainActor
+    func testASearchHitKeepsEveryMatchedWordForThreeSeconds() async throws {
+        let store = try makeReader().store
+        let verse = Key(surah: 2, ayah: 282)
+        store.highlightSearchResult(verseKey: verse, flashWords: [3, 7])
+        XCTAssertEqual(store.searchHighlightedVerse, verse)
+        XCTAssertEqual(store.searchHighlightedWords, [3, 7])
+        XCTAssertNil(store.searchHighlightedWordPosition)
+        XCTAssertNil(store.selectedHit)
+
+        store.highlightSearchResult(verseKey: verse, wordPosition: 5)
+        XCTAssertEqual(store.searchHighlightedWords, [5])
+        try await waitUntil { store.searchHighlightedVerse == nil }
+        XCTAssertNil(store.searchHighlightedVerse)
+        XCTAssertNil(store.searchHighlightedWordPosition)
+        XCTAssertEqual(store.searchHighlightedWords, [])
+    }
+
+    // MARK: - C092: hizb and quarter pages
+
+    @MainActor
+    func testHizbAndQuarterJumpsOpenThePageTheyStartOn() throws {
+        let quarters = MushafMetadata.madaniRubStartPages
+        XCTAssertEqual(quarters.count, 240)
+        XCTAssertEqual(quarters, quarters.sorted())
+        XCTAssertEqual(stride(from: 0, to: 240, by: 8).map { quarters[$0] }, MushafMetadata.madaniJuzStartPages)
+
+        // The eleven hizbs the old table had a page off.
+        let hizbs: [UInt8] = [2, 6, 16, 24, 38, 42, 44, 46, 50, 52, 54]
+        XCTAssertEqual(
+            hizbs.map { MushafMetadata.startPageForHizb($0) },
+            [11, 51, 151, 231, 371, 413, 431, 451, 491, 513, 531]
+        )
+        XCTAssertEqual([2, 3, 239, 240].map { MushafMetadata.startPageForRub($0) }, [5, 7, 596, 600])
+
+        let labels: [UInt16: String] = [
+            1: "Hizb 1", 4: "Hizb 1", 5: "¼ Hizb 1", 11: "Hizb 2", 151: "Hizb 16",
+            412: "¾ Hizb 41", 413: "Hizb 42", 601: "¾ Hizb 60",
+        ]
+        for (page, label) in labels {
+            XCTAssertEqual(MushafMetadata.rubMarkerLabel(page), label, "page \(page)")
+        }
+
+        let store = try makeReader().store
+        store.jumpToHizb(16)
+        XCTAssertEqual(store.currentPage, 151)
+    }
+
+    // MARK: - C093: surah names in the reader search
+
+    @MainActor
+    func testTheReaderSearchFindsSurahsAsTheRankedSearchDoes() throws {
+        let engine = try makeReader().engine
+        func surahIds(_ query: String) -> [UInt16] {
+            QuickJumpParser.parse(rawQuery: query, engine: engine).compactMap { result -> UInt16? in
+                guard case let .surah(surah, _, _, _) = result else { return nil }
+                return surah.id
+            }
+        }
+        let expected: [String: UInt16] = [
+            "bakarah": 2, "al baqar": 2, "yusif": 12, "ibrahem": 14, "الانعا": 6, "الاسر": 17, "iqra": 96,
+        ]
+        for (query, surah) in expected {
+            XCTAssertEqual(surahIds(query).first, surah, query)
+        }
+        XCTAssertEqual(Array(surahIds("nas").prefix(2)), [114, 110])
+        XCTAssertEqual(surahIds("surah 18"), [18])
+        XCTAssertEqual(surahIds("xyzxyz"), [])
+    }
+
+    // MARK: - C095: a Hafs translation shared by several verses
+
+    func testADividedVerseIsTranslatedOnceAndNotedUnderEachPart() {
+        func unit(_ ayah: UInt16, holding hafs: [String]) -> VerseUnitModel {
+            VerseUnitModel(
+                rewayah: .duri,
+                surah: 1,
+                ayah: ayah,
+                key: "1:\(ayah)",
+                index: UInt32(ayah),
+                firstWordId: 1,
+                lastWordId: 1,
+                hafsKeys: hafs,
+                anchorKey: "1:\(ayah)"
+            )
+        }
+        let units = [unit(1, holding: ["1:2"]), unit(6, holding: ["1:7"]), unit(7, holding: ["1:7"])]
+        let seven = Key(surah: 1, ayah: 7)
+        let shared = SharedHafsVerse(hafsKey: seven, unitKeys: ["1:6", "1:7"])
+
+        let first = RowTranslationParts(unitKey: "1:6", hafsKeys: [seven], units: units)
+        XCTAssertEqual(first.ownedKeys, [seven])
+        XCTAssertEqual(first.sharedVerses, [shared])
+        let second = RowTranslationParts(unitKey: "1:7", hafsKeys: [seven], units: units)
+        XCTAssertEqual(second.ownedKeys, [])
+        XCTAssertEqual(second.sharedVerses, [shared])
+
+        // The unnumbered basmala translates the Hafs verse that no verse holds.
+        let basmala = RowTranslationParts(unitKey: nil, hafsKeys: [Key(surah: 1, ayah: 1)], units: units)
+        XCTAssertEqual(basmala.ownedKeys, [Key(surah: 1, ayah: 1)])
+        XCTAssertEqual(basmala.sharedVerses, [])
+        // Hafs rows, and verses that could not be read, keep their translations.
+        let unread = RowTranslationParts(unitKey: "1:7", hafsKeys: [seven], units: [])
+        XCTAssertEqual(unread.ownedKeys, [seven])
+        XCTAssertEqual(unread.sharedVerses, [])
+
+        XCTAssertEqual(SharedHafsVerse.list(["22:19", "22:20", "22:21"], language: .en), "22:19, 22:20 and 22:21")
+    }
+
+    @MainActor
+    func testTheWarshFatihaSharesHafsVerseSeven() throws {
+        let (store, engine) = try makeDataStore(rewayah: .warsh)
+        let units = try engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: 1)
+        let sixth = try XCTUnwrap(units.first { $0.key == "1:6" })
+        let parts = RowTranslationParts(
+            unitKey: sixth.key,
+            hafsKeys: sixth.hafsKeys.compactMap { try? Key.parse($0) },
+            units: units
+        )
+        XCTAssertEqual(parts.ownedKeys, [Key(surah: 1, ayah: 7)])
+        XCTAssertEqual(
+            parts.sharedVerses.map { store.sharedTranslationNote($0) },
+            ["Translation of all of Hafs 1:7, which Warsh divides between verses 1:6 and 1:7."]
+        )
+    }
 }
