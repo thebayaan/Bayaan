@@ -13,7 +13,6 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
     case menu
     case highlight
     case note
-    case copy
     case share
     case translation
     case tafseer
@@ -31,7 +30,6 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
         case .menu: return ""
         case .highlight: return "Highlight"
         case .note: return "Add Note"
-        case .copy: return "Copy"
         case .share: return "Share"
         case .translation: return "Translation"
         case .tafseer: return "Tafseer"
@@ -55,8 +53,6 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
             return BayaanPlayerStudyL10n.t("sheets:verseActions.highlight", engine: engine, language: language, en: "Highlight", ar: "تظليل")
         case .note:
             return BayaanPlayerStudyL10n.t("sheets:verseActions.addNote", engine: engine, language: language, en: "Add Note", ar: "إضافة ملاحظة")
-        case .copy:
-            return BayaanPlayerStudyL10n.t("common:actions.copy", engine: engine, language: language, en: "Copy", ar: "نسخ")
         case .share:
             return BayaanPlayerStudyL10n.t("common:actions.share", engine: engine, language: language, en: "Share", ar: "مشاركة")
         case .translation:
@@ -83,7 +79,7 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
         switch self {
         case .translation, .tafseer, .theme, .wordByWord, .wordStudy, .rootSearch:
             return true
-        case .menu, .highlight, .note, .copy, .share, .similarVerses, .sharedPhrases:
+        case .menu, .highlight, .note, .share, .similarVerses, .sharedPhrases:
             return false
         }
     }
@@ -105,6 +101,12 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
         case .root: return (.rootSearch, .words)
         }
     }
+}
+
+/// Finds the names of Allah in a verse text (Rust `find_text_allah_name_spans`). A data source that
+/// does adds the divine-name colour to the sheet's verse preview.
+public protocol VerseTextAllahNameSource {
+    func allahNameSpans(inText text: String) -> [AllahNameSpanModel]
 }
 
 /// Authoritative `@Observable` state controller driving `VerseActionsSheetView` and all
@@ -140,6 +142,8 @@ public final class VerseStudyStore {
     public var verseArabicByKey: [VerseKey: String] = [:]
     /// The selected verses of a rewayah other than Hafs, each with its own text. Empty for Hafs.
     private(set) var selectedRewayahVerses: [SelectedRewayahVerse] = []
+    /// How many verses of a rewayah other than Hafs the selection holds; 0 for Hafs or before loading.
+    private var selectedUnitCount = 0
     public var verseTransliteration: String = ""
     public var translations: [VerseTranslationModel] = []
     public var availableTranslations: [TranslationEditionModel] = []
@@ -147,6 +151,14 @@ public final class VerseStudyStore {
     public var tafseer: VerseTafseerModel?
     public var availableTafaseer: [TafseerEditionModel] = []
     public var selectedTafseerId: String = "169"
+
+    // MARK: - Translation & Tafseer Pager
+
+    /// The verse the Translation and Tafseer screens show. The two screens page on their own, so the
+    /// selection that Bookmark, Note, Copy and Play act on never moves with them.
+    private(set) var pagerPage: VersePagerPage?
+    private var pagerTranslations: [VerseTranslationModel] = []
+    private var pagerArabicText: String = ""
 
     // MARK: - Word Study ('words' & lazy 'books'), WBW, Readings & Sources
 
@@ -159,6 +171,8 @@ public final class VerseStudyStore {
     public var gharibSources: [WordStudySourceModel] = []
     public var rasmSources: [WordStudySourceModel] = []
     public var selectedWordPosition: UInt16?
+    /// Word by Word of one verse that spans several Hafs verses: the words of each. Empty otherwise.
+    private(set) var wordByWordParts: [WordByWordPart] = []
 
     // MARK: - Root Search (Opened from WordCard Morphology Root Chip)
 
@@ -198,8 +212,14 @@ public final class VerseStudyStore {
 
     // MARK: - Derived Properties
 
+    /// Whether several verses are selected, counted in the shown rewayah: one of its verses that spans
+    /// two Hafs verses is no range.
     public var isRange: Bool {
-        hafsKeys.count > 1 || unitKeys.count > 1
+        if rewayah != .hafs {
+            if selectedUnitCount > 0 { return selectedUnitCount > 1 }
+            if !unitKeys.isEmpty { return unitKeys.count > 1 }
+        }
+        return hafsKeys.count > 1 || unitKeys.count > 1
     }
 
     /// First Hafs verse key of the active selection (`2:1` for `2:1–3` or merged Warsh `2:1`).
@@ -245,6 +265,20 @@ public final class VerseStudyStore {
         Dictionary(rasmSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Verse reference under the title: the page of the pager screens, otherwise the selection.
+    var shownLabel: String {
+        pagerPage?.label ?? rangeLabel
+    }
+
+    var shownArabicText: String {
+        pagerPage == nil ? arabicText : pagerArabicText
+    }
+
+    var shownTranslations: [VerseTranslationModel] {
+        pagerPage == nil ? translations : pagerTranslations
+    }
+
+    /// Translations of the whole selection, which Copy and Share use.
     public var primaryTranslationText: String? {
         translations.first?.text
     }
@@ -304,14 +338,15 @@ public final class VerseStudyStore {
             self.wordStudyTab = .words
         }
 
-        if let settings = try? engine.getAppSettings() {
-            if let savedId = settings.activeTafseerId, !savedId.isEmpty {
-                self.selectedTafseerId = savedId
-            } else if (try? engine.getPreference(key: Self.activeTafseerClearedKey)) == "1" {
-                // Every tafseer was removed, so none is selected.
-                self.selectedTafseerId = ""
-            }
+        self.selectedTafseerId = Self.savedTafseerId(in: engine)
+    }
+
+    private static func savedTafseerId(in engine: any BayaanEngineProtocol) -> String {
+        if let savedId = (try? engine.getAppSettings())?.activeTafseerId, !savedId.isEmpty {
+            return savedId
         }
+        // Empty when every tafseer was removed, so none is selected.
+        return (try? engine.getPreference(key: activeTafseerClearedKey)) == "1" ? "" : "169"
     }
 
     /// Set by `AppSettingsStore` when the reader removes every tafseer.
@@ -349,6 +384,9 @@ public final class VerseStudyStore {
         let key = targetKey ?? verseKey
         let resolvedRewayah = overrideRewayah ?? self.rewayah
         let leavesSelection = key != verseKey && !hafsKeys.contains(key)
+        if leavesSelection || resolvedRewayah != self.rewayah {
+            pagerPage = nil
+        }
         verseKey = key
         self.rewayah = resolvedRewayah
         if leavesSelection {
@@ -363,15 +401,12 @@ public final class VerseStudyStore {
         var arabicMap: [VerseKey: String] = [:]
         let keysToRead = effectiveSelectionKeys
         for vk in keysToRead {
-            if let ds = dataSource {
-                arabicMap[vk] = ds.getVerseArabicText(verseKey: vk, script: script, rewayah: resolvedRewayah)
-            } else {
-                arabicMap[vk] = (try? engine.verseArabicText(rewayah: resolvedRewayah, verseKey: vk)) ?? ""
-            }
+            arabicMap[vk] = hafsVerseArabicText(vk, script: script)
         }
         verseArabicByKey = arabicMap
         let selection = annotationAnchors()
         let units = selectedRewayahUnits(selection)
+        selectedUnitCount = units.count
         selectedRewayahVerses = rewayahVerses(of: units)
         if let unitLabel = SelectedRewayahVerse.rangeLabel(of: units) {
             // The rewayah's own verses: only their words, under their own numbers.
@@ -386,7 +421,7 @@ public final class VerseStudyStore {
         availableTranslations = dataSource?.getAvailableTranslations() ?? []
         availableTafaseer = dataSource?.getAvailableTafaseer() ?? []
         translations = loadAggregatedTranslations(for: keysToRead, editionIds: selectedTranslationIds)
-        tafseer = dataSource?.getVerseTafseer(verseKey: key, editionId: selectedTafseerId)
+        reloadTafseer()
 
         // 3. Word Study `'words'` tab payload directly from Rust (`getWordStudyWordsTab`)
         let wordsTab = dataSource?.getWordStudyWordsTab(verseKey: key, language: resolvedLang)
@@ -437,7 +472,7 @@ public final class VerseStudyStore {
 
         // 4. Separate `'similar'` (matching-ayah) & `'phrases'` (mutashabihat) availability gates
         //    QUL similarity is single whole Hafs verse only (`origin/develop` contract).
-        if !wordStudyOnly && !isRange, let ds = dataSource {
+        if !wordStudyOnly && isOneWholeHafsVerse(units), let ds = dataSource {
             hasSimilarVerses = ds.hasSimilarVerses(verseKey: key)
             hasSharedPhrases = ds.hasSharedPhrases(verseKey: key)
         } else {
@@ -448,6 +483,10 @@ public final class VerseStudyStore {
         sharedPhraseGroups = []
         sharedPhraseTexts = [:]
         similarArabicPreviews = [:]
+
+        wordByWordParts = !isRange && keysToRead.count > 1
+            ? keysToRead.map { wordByWordPart(of: $0, language: resolvedLang) }
+            : []
 
         // 5. Ayah Theme from Rust (no hardcoded Swift fallback catalog)
         if let rawTheme = dataSource?.getAyahTheme(verseKey: key), !rawTheme.themeTitle.isEmpty {
@@ -475,18 +514,17 @@ public final class VerseStudyStore {
             existingNote = nil
         }
 
+        let verses = verseSelections(of: selection)
         let flatBookmarks = (try? engine.listFlatBookmarks()) ?? []
         if !flatBookmarks.isEmpty {
-            isBookmarked = flatBookmarks.contains {
-                selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId)
-            }
+            isBookmarked = !verses.isEmpty && verses.allSatisfy { Self.isBookmarked($0, in: flatBookmarks) }
         } else {
             let allBookmarks = engine.listBookmarks()
-            isBookmarked = keysToRead.contains { vk in allBookmarks.contains { $0.verseKey == vk } }
+            isBookmarked = keysToRead.allSatisfy { vk in allBookmarks.contains { $0.verseKey == vk } }
         }
         activeHighlight = resolveActiveHighlight(
             for: key,
-            selection: selection,
+            selection: verses.first ?? selection,
             rewayah: resolvedRewayah
         )
 
@@ -500,8 +538,33 @@ public final class VerseStudyStore {
         } else if activeScreen == .sharedPhrases {
             loadSharedPhrases(script: script)
         }
+        updatePager(script: script)
 
         isLoading = false
+    }
+
+    /// Similar Verses and Shared Phrases are kept per Hafs verse, so they belong to a selection only when
+    /// it is exactly one whole Hafs verse (`qulVerseKey`).
+    private func isOneWholeHafsVerse(_ units: [VerseUnitModel]) -> Bool {
+        guard !isRange, effectiveSelectionKeys.count == 1 else { return false }
+        guard let unit = units.first else { return true }
+        return unit.hafsKeys.count == 1 && pager.page(of: unit).dividedVerses.isEmpty
+    }
+
+    private func wordByWordPart(of key: VerseKey, language: LanguageCode) -> WordByWordPart {
+        WordByWordPart(
+            verseKey: key,
+            words: dataSource?.getWbwWords(verseKey: key, language: language)
+                ?? engine.wbwForVerse(verseKey: key, language: language),
+            wordStudy: dataSource?.getWordStudy(verseKey: key)
+        )
+    }
+
+    /// Text of the words of one Hafs verse in the shown rewayah.
+    private func hafsVerseArabicText(_ key: VerseKey, script: MushafScript) -> String {
+        dataSource?.getVerseArabicText(verseKey: key, script: script, rewayah: rewayah)
+            ?? (try? engine.verseArabicText(rewayah: rewayah, verseKey: key))
+            ?? ""
     }
 
     // MARK: - Lazily Loaded Study Screens ('books', 'similar', 'phrases', 'root')
@@ -728,11 +791,15 @@ public final class VerseStudyStore {
         return spans
     }
 
-    /// Returns Rust-computed Tajweed spans aligned across the entire active selection (`arabicText`),
+    /// Returns Rust-computed Tajweed spans of `shownArabicText`: the verse of the pager screens, or else
+    /// aligned across the entire active selection (`arabicText`),
     /// computing each constituent Hafs verse against its own `VerseKey` and offsetting Unicode scalar
     /// ranges across joined multi-verse previews (`2:1–3`). Strictly returns empty for non-Hafs rewayat.
     public func rustSelectionArabicTajweedSpans(darkMode: Bool) -> [LineTajweedSpanModel] {
-        guard rewayah == .hafs, !arabicText.isEmpty, let ds = dataSource else { return [] }
+        guard rewayah == .hafs, !shownArabicText.isEmpty, let ds = dataSource else { return [] }
+        if let page = pagerPage {
+            return rustTajweedSpans(forText: pagerArabicText, verseKey: page.hafsKeys.first, darkMode: darkMode)
+        }
         let keysToRead = effectiveSelectionKeys
         if keysToRead.count <= 1 {
             return rustTajweedSpans(forText: arabicText, verseKey: keysToRead.first ?? verseKey, darkMode: darkMode)
@@ -768,6 +835,11 @@ public final class VerseStudyStore {
         return combined
     }
 
+    /// The names of Allah in `shownArabicText`; empty while the data source cannot find them.
+    func shownAllahNameSpans() -> [AllahNameSpanModel] {
+        (dataSource as? any VerseTextAllahNameSource)?.allahNameSpans(inText: shownArabicText) ?? []
+    }
+
     /// Returns per-word Rust Tajweed spans keyed by exact 1-based word position for `HafsWordGridView`.
     public func rustWordTajweedSpansByPosition(darkMode: Bool) -> [UInt16: [LineTajweedSpanModel]] {
         guard rewayah == .hafs, dataSource != nil, !wbwWords.isEmpty else { return [:] }
@@ -798,6 +870,7 @@ public final class VerseStudyStore {
             wordStudyFromWbw = false
         }
         activeScreen = screen
+        updatePager()
 
         switch screen {
         case .note:
@@ -851,9 +924,21 @@ public final class VerseStudyStore {
         }
         if activeScreen != .menu {
             activeScreen = .menu
+            updatePager()
+            // Word Study of the second Hafs verse of one verse must not leave the menu on that half.
+            if !wordByWordParts.isEmpty {
+                selectStudyVerse(selectionStartVerse)
+            }
             return true
         }
         return false
+    }
+
+    /// Opens Word Study on a word of the Word by Word screen, which may belong to another Hafs verse of
+    /// the selected verse.
+    func openWordStudy(fromWordByWord position: UInt16, of key: VerseKey) {
+        selectStudyVerse(key)
+        openScreen(.wordStudy, wordPosition: position, fromWbw: true)
     }
 
     public func navigateBackToMenu() {
@@ -895,15 +980,59 @@ public final class VerseStudyStore {
 
     private func loadAggregatedTranslations(
         for keys: [VerseKey],
-        editionIds: [String]
+        editionIds: [String],
+        separator: String = " "
     ) -> [VerseTranslationModel] {
         guard let ds = dataSource else { return [] }
         return VerseTranslationAggregator.aggregate(
             verseKeys: keys,
-            editionIds: editionIds
+            editionIds: editionIds,
+            separator: separator
         ) { vk, ids in
             ds.getParallelTranslations(verseKey: vk, editionIds: ids)
         }
+    }
+
+    private func reloadTranslations() {
+        translations = loadAggregatedTranslations(for: effectiveSelectionKeys, editionIds: selectedTranslationIds)
+        if let page = pagerPage {
+            pagerTranslations = translationTexts(of: page)
+        }
+    }
+
+    /// A verse that spans several Hafs verses shows each translation on its own line (`joinPartTexts`).
+    private func translationTexts(of page: VersePagerPage) -> [VerseTranslationModel] {
+        loadAggregatedTranslations(for: page.hafsKeys, editionIds: selectedTranslationIds, separator: "\n")
+    }
+
+    private func reloadTafseer() {
+        guard let ds = dataSource else {
+            tafseer = nil
+            return
+        }
+        let language = engine.currentLanguage()
+        tafseer = TafseerPassages.joined(
+            (pagerPage?.hafsKeys ?? [verseKey]).map { ds.getVerseTafseer(verseKey: $0, editionId: selectedTafseerId) },
+            rewayahVerse: pagerPage?.unit?.key
+        ) { first, last in
+            let hafs = BayaanPlayerStudyL10n.shortRewayah(.hafs, engine: engine, language: language)
+            let range = HafsVerseRange.label(of: [first, last])
+            return "\(hafs) \(ListeningFormatting.localizeDigits(range, language: language))"
+        }
+    }
+
+    /// Reads the edition lists and texts again after the Translations & Tafaseer page closes.
+    /// The selection, the shown verse and the screen stay.
+    func reloadContentEditions() {
+        if let settings = try? engine.getAppSettings() {
+            let ids = settings.activeTranslationIds.filter { !$0.isEmpty }
+            selectedTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+        }
+        selectedTafseerId = Self.savedTafseerId(in: engine)
+        availableTranslations = dataSource?.getAvailableTranslations() ?? []
+        availableTafaseer = dataSource?.getAvailableTafaseer() ?? []
+        reloadTranslations()
+        reloadTafseer()
     }
 
     public func toggleTranslationEdition(_ editionId: String) {
@@ -914,7 +1043,7 @@ public final class VerseStudyStore {
         } else {
             selectedTranslationIds.append(editionId)
         }
-        translations = loadAggregatedTranslations(for: effectiveSelectionKeys, editionIds: selectedTranslationIds)
+        reloadTranslations()
     }
 
     public func reorderTranslationEdition(fromIndex: Int, toIndex: Int) {
@@ -923,7 +1052,7 @@ public final class VerseStudyStore {
               fromIndex != toIndex else { return }
         let moved = selectedTranslationIds.remove(at: fromIndex)
         selectedTranslationIds.insert(moved, at: toIndex)
-        translations = loadAggregatedTranslations(for: effectiveSelectionKeys, editionIds: selectedTranslationIds)
+        reloadTranslations()
     }
 
     public func selectTafseerEdition(_ editionId: String) {
@@ -932,24 +1061,103 @@ public final class VerseStudyStore {
             AppSettingsPatchModel(setActiveTafseer: true, activeTafseerId: editionId)
         )
         _ = try? engine.deletePreference(key: Self.activeTafseerClearedKey)
-        tafseer = dataSource?.getVerseTafseer(verseKey: verseKey, editionId: editionId)
+        reloadTafseer()
     }
 
     // MARK: - Adjacent Verse Stepping
 
+    /// Turns the page of the Translation and Tafseer screens and returns its first Hafs verse, or `nil`
+    /// when there is no such page. The selection stays.
     @discardableResult
-    public func stepToAdjacentVerse(delta: Int, script: MushafScript = .madani1421, rewayah: RewayahId? = nil) -> VerseKey? {
-        guard let next = Self.adjacentVerseKey(current: verseKey, delta: delta) else {
-            return nil
-        }
-        selectedWordPosition = nil
-        self.rewayah = rewayah ?? self.rewayah
-        selectHafsVerse(next)
-        loadForVerse(next, script: script)
-        return next
+    public func stepToAdjacentVerse(delta: Int) -> VerseKey? {
+        guard let current = pagerPage, let next = pager.page(from: current, delta: delta) else { return nil }
+        show(next)
+        return next.hafsKeys.first
     }
 
-    public static func adjacentVerseKey(current: VerseKey, delta: Int) -> VerseKey? {
+    private var pager: VersePager {
+        VersePager { [engine, rewayah] surah in
+            (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+        }
+    }
+
+    /// Opens the pager on the first selected verse, keeps its page while one of its screens stays open, and
+    /// drops the page on every other screen.
+    private func updatePager(script: MushafScript = .madani1421) {
+        guard activeScreen == .translation || activeScreen == .tafseer else {
+            pagerPage = nil
+            pagerTranslations = []
+            pagerArabicText = ""
+            return
+        }
+        if let page = pagerPage {
+            show(page, script: script)
+        } else if let unit = selectedRewayahUnits(annotationAnchors()).first {
+            show(pager.page(of: unit), script: script)
+        } else {
+            show(pager.page(ofHafsVerse: selectionStartVerse), script: script)
+        }
+    }
+
+    private func show(_ page: VersePagerPage, script: MushafScript = .madani1421) {
+        pagerPage = page
+        if let unit = page.unit, let verse = rewayahVerses(of: [unit]).first {
+            pagerArabicText = verse.text
+        } else {
+            pagerArabicText = page.hafsKeys
+                .map { hafsVerseArabicText($0, script: script) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+        }
+        pagerTranslations = translationTexts(of: page)
+        reloadTafseer()
+    }
+
+    /// Says for each Hafs verse of the page that the rewayah divides that its whole translation or tafsir is
+    /// shown (`sharedHafsVerseNote`).
+    func pagerNotes(language: LanguageCode) -> [String] {
+        guard let page = pagerPage else { return [] }
+        let isTafseer = activeScreen == .tafseer
+        if isTafseer {
+            guard let tafseer, TafseerPassages.hasText(tafseer) else { return [] }
+        }
+        return page.dividedVerses.map { sharedHafsVerseNote($0, isTafseer: isTafseer, language: language) }
+    }
+
+    private func sharedHafsVerseNote(
+        _ divided: VersePagerPage.DividedVerse,
+        isTafseer: Bool,
+        language: LanguageCode
+    ) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            isTafseer ? "sheets:tafseerContent.dividedVerseNote" : "sheets:translationContent.dividedVerseNote",
+            params: [
+                TranslationParam(key: "hafsVerse", value: divided.hafsKey.keyString),
+                TranslationParam(
+                    key: "rewayah",
+                    value: BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language)
+                ),
+                TranslationParam(key: "verses", value: Self.list(divided.unitKeys, language: language)),
+            ],
+            engine: engine,
+            language: language,
+            en: isTafseer
+                ? "Tafsir of all of Hafs {{hafsVerse}}, which {{rewayah}} divides between verses {{verses}}."
+                : "Translation of all of Hafs {{hafsVerse}}, which {{rewayah}} divides between verses {{verses}}.",
+            ar: isTafseer
+                ? "تفسير الآية {{hafsVerse}} في عدّ حفص كاملةً، وهي مقسّمة في رواية {{rewayah}} على الآيات {{verses}}."
+                : "ترجمة الآية {{hafsVerse}} في عدّ حفص كاملةً، وهي مقسّمة في رواية {{rewayah}} على الآيات {{verses}}."
+        )
+    }
+
+    /// "1:6 and 1:7" or "22:19, 22:20 and 22:21".
+    private static func list(_ keys: [String], language: LanguageCode) -> String {
+        guard let last = keys.last, keys.count > 1 else { return keys.first ?? "" }
+        let head = keys.dropLast().joined(separator: language == .ar ? "، " : ", ")
+        return language == .ar ? "\(head) و\(last)" : "\(head) and \(last)"
+    }
+
+    public nonisolated static func adjacentVerseKey(current: VerseKey, delta: Int) -> VerseKey? {
         guard delta != 0 else { return current }
         if delta > 0 {
             let maxAyah = QuranCatalog.verseCount(forSurah: current.surah)
@@ -978,9 +1186,13 @@ public final class VerseStudyStore {
 
     /// Hafs storage anchors of the selection, never the rewayah's own verse numbers.
     private func annotationAnchors() -> VerseAnnotationAnchors {
+        annotationAnchors(unitKeys: unitKeys, hafsKeys: hafsKeys.isEmpty ? [verseKey] : hafsKeys)
+    }
+
+    private func annotationAnchors(unitKeys: [String], hafsKeys: [VerseKey]) -> VerseAnnotationAnchors {
         VerseAnnotationAnchors(
             unitKeys: unitKeys,
-            hafsKeys: hafsKeys.isEmpty ? [verseKey] : hafsKeys,
+            hafsKeys: hafsKeys,
             rewayah: rewayah,
             units: { surah in
                 (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
@@ -1041,7 +1253,13 @@ public final class VerseStudyStore {
             isBookmarked = false
         } else {
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            for anchor in selection.anchors {
+            // A verse that a stored row already marks gets no second row (`setUnitsBookmarked`).
+            let rows = (try? engine.listFlatBookmarks()) ?? []
+            let unmarked = verseSelections(of: selection)
+                .filter { !Self.isBookmarked($0, in: rows) }
+                .flatMap(\.anchors)
+            var saved = true
+            for anchor in unmarked {
                 let vk = Self.verseKey(fromAnchor: anchor, fallback: verseKey)
                 let lang = engine.currentLanguage()
                 let surahName = surahs.first { $0.id == vk.surah }.map {
@@ -1058,21 +1276,47 @@ public final class VerseStudyStore {
                     createdAtMs: nowMs,
                     updatedAtMs: nowMs
                 )
-                let addedFlat = (try? engine.addFlatBookmark(flat)) ?? false
+                let addedFlat = try? engine.addFlatBookmark(flat)
+                guard addedFlat != true else { continue }
                 // The older bookmark table has no word part, so it cannot hold a part of a verse.
-                if !addedFlat, !VerseAnnotationAnchors.isSplitAnchor(anchor) {
-                    engine.addBookmark(
-                        Bookmark(
-                            id: "bm-\(vk.keyString)",
-                            verseKey: vk,
-                            pageNumber: pageNumber,
-                            label: surahName,
-                            createdAtMs: nowMs
-                        )
-                    )
+                if VerseAnnotationAnchors.isSplitAnchor(anchor) {
+                    saved = saved && addedFlat != nil
+                    continue
                 }
+                let addedOld = engine.addBookmark(
+                    Bookmark(
+                        id: "bm-\(vk.keyString)",
+                        verseKey: vk,
+                        pageNumber: pageNumber,
+                        label: surahName,
+                        createdAtMs: nowMs
+                    )
+                )
+                saved = saved && (addedOld || addedFlat != nil)
             }
-            isBookmarked = true
+            isBookmarked = saved
+        }
+    }
+
+    private static func isBookmarked(_ verse: VerseAnnotationAnchors, in rows: [FlatBookmarkModel]) -> Bool {
+        rows.contains { verse.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
+    }
+
+    /// One entry per selected verse. A range counts as bookmarked only when each of them is, and shows
+    /// the highlight of the first one (`selectionAnnotations.ts`).
+    private func verseSelections(of selection: VerseAnnotationAnchors) -> [VerseAnnotationAnchors] {
+        let units = selectedRewayahUnits(selection)
+        guard !units.isEmpty else {
+            return selection.anchors.map { anchor in
+                let key = VerseAnnotationAnchors.Position(anchor)?.verseKey ?? verseKey
+                return annotationAnchors(unitKeys: [anchor], hafsKeys: [key])
+            }
+        }
+        return units.map { unit in
+            annotationAnchors(
+                unitKeys: [unit.key],
+                hafsKeys: unit.hafsKeys.compactMap { VerseAnnotationAnchors.Position($0)?.verseKey }
+            )
         }
     }
 
@@ -1123,7 +1367,8 @@ public final class VerseStudyStore {
         }
         // Annotated rows know which part of a verse they mark; this older list does not.
         guard annotated.isEmpty else { return nil }
-        return engine.highlights(forSurah: key.surah).first { $0.verseKey == key && !$0.colorHex.isEmpty }
+        let first = selection.anchors.first.map { Self.verseKey(fromAnchor: $0, fallback: key) } ?? key
+        return engine.highlights(forSurah: first.surah).first { $0.verseKey == first && !$0.colorHex.isEmpty }
     }
 
     public func startNewNoteDraft() {
@@ -1165,7 +1410,8 @@ public final class VerseStudyStore {
             }
         }
 
-        if let resolved = resolveActiveHighlight(for: verseKey, selection: selection, rewayah: rewayah) {
+        let firstVerse = verseSelections(of: selection).first ?? selection
+        if let resolved = resolveActiveHighlight(for: verseKey, selection: firstVerse, rewayah: rewayah) {
             activeHighlight = resolved
         } else if let saved = lastSaved {
             // Headless mock engine fallback when `annotatedHighlightsForSurah` is not persisted
@@ -1237,7 +1483,8 @@ public final class VerseStudyStore {
             do {
                 try engine.addMultiVerseNote(multi)
             } catch {
-                engine.upsertNote(
+                // Neither write reached the database: keep the draft for another try.
+                guard engine.upsertNote(
                     VerseNote(
                         id: newId,
                         verseKey: verseKey,
@@ -1245,7 +1492,7 @@ public final class VerseStudyStore {
                         tags: tags,
                         updatedAtMs: nowMs
                     )
-                )
+                ) else { return nil }
             }
             resolvedId = newId
         }
@@ -1293,21 +1540,46 @@ public final class VerseStudyStore {
     ) -> String {
         let resolvedRewayah = overrideRewayah ?? self.rewayah
         let resolvedLanguage = overrideLanguage ?? engine.currentLanguage()
-        // Each verse ends with its number, so the next one starts a new line (`joinVerseTexts`).
-        let copiedArabic = selectedRewayahVerses.isEmpty
-            ? arabicText
-            : selectedRewayahVerses.map(\.text).joined(separator: "\n")
         return VerseClipboardFormatter.formatPreset(
             preset,
             verseKey: verseKey,
-            arabicText: copiedArabic,
-            translationText: primaryTranslationText,
+            arabicText: VerseCopyText.joined(copiedVerseTexts),
+            translationText: copiedTranslation(language: resolvedLanguage),
             rewayah: resolvedRewayah,
-            surahName: localizedSurahTitle(language: resolvedLanguage),
             rangeLabel: rangeLabel,
             language: resolvedLanguage,
             engine: engine
         )
+    }
+
+    /// Each selected verse exactly as the mushaf shows it, with its own marker.
+    private var copiedVerseTexts: [String] {
+        guard selectedRewayahVerses.isEmpty else { return selectedRewayahVerses.map(\.text) }
+        return effectiveSelectionKeys.map { key in
+            (try? engine.verseShareText(rewayah: rewayah, verseKey: key)) ?? verseArabicByKey[key] ?? ""
+        }
+    }
+
+    /// The first selected translation of every Hafs verse the selection reads, one per line, with a note
+    /// under a Hafs verse whose other words belong to a verse that is not selected.
+    private func copiedTranslation(language: LanguageCode) -> String? {
+        guard let dataSource, let editionId = selectedTranslationIds.first else { return nil }
+        let units = selectedRewayahVerses.map(\.unit)
+        let selected = Set(units.map(\.key))
+        var keys = effectiveSelectionKeys
+        var notes: [VerseKey: String] = [:]
+        if !units.isEmpty {
+            let pages = units.map { pager.page(of: $0) }
+            keys = pages.flatMap(\.hafsKeys)
+            for divided in pages.flatMap(\.dividedVerses) where !selected.isSuperset(of: divided.unitKeys) {
+                notes[divided.hafsKey] = sharedHafsVerseNote(divided, isTafseer: false, language: language)
+            }
+        }
+        let text = VerseCopyText.translation(of: keys) { key in
+            let rows = dataSource.getParallelTranslations(verseKey: key, editionIds: [editionId])
+            return VerseClipboardFormatter.plainTranslation(rows.first?.text ?? "")
+        } note: { notes[$0] }
+        return text.isEmpty ? nil : text
     }
 
     /// Builds a typed `ShareCardPresentationRequest` for M1's `ShareCardPresenter` protocol (`M-6`).
