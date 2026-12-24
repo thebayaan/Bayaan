@@ -159,6 +159,60 @@ final class ParityRnUpgradeTests: XCTestCase {
         let reset: Bool?
     }
 
+    // MARK: - Failed import
+
+    private func cleanupIsDueNextMonth(_ engine: UniFfiBayaanEngine) throws -> Bool {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        return try engine.shouldRunUploadOrphanCheck(nowMs: nowMs + 30 * 24 * 3_600_000)
+    }
+
+    func testFailedImportCanBeLeftOutWithoutLosingRecordings() throws {
+        let sandbox = try makeSandbox()
+        _ = try requiredPaths(sandbox)
+        XCTAssertFalse(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine), "No import failed yet")
+
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: sandbox.engine)
+        XCTAssertFalse(try cleanupIsDueNextMonth(sandbox.engine), "The clean-up would delete the old recordings")
+        // Without a choice, the next launch tries the import again.
+        guard case .required = try sandbox.coordinator.evaluateRequirement(engine: sandbox.engine) else {
+            return XCTFail("Expected the import to be tried again")
+        }
+
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine))
+        XCTAssertEqual(sandbox.coordinator.state, .notNeeded)
+        XCTAssertFalse(try cleanupIsDueNextMonth(sandbox.engine))
+        XCTAssertEqual(
+            try sandbox.coordinator.evaluateRequirement(engine: sandbox.engine),
+            .notNeeded,
+            "The next launch opens directly"
+        )
+    }
+
+    func testVerifiedImportAfterAFailedOneAllowsTheCleanupAgain() async throws {
+        let sandbox = try makeSandbox()
+        let paths = try requiredPaths(sandbox)
+        sandbox.coordinator.importDidFail(.cancelled, engine: sandbox.engine)
+        XCTAssertFalse(try cleanupIsDueNextMonth(sandbox.engine))
+
+        guard case .success = await sandbox.coordinator.runMigration(engine: sandbox.engine, paths: paths) else {
+            return XCTFail("Expected the second import to succeed")
+        }
+        XCTAssertTrue(try cleanupIsDueNextMonth(sandbox.engine))
+    }
+
+    func testFailedImportSaysWhatTheUserCanDo() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        XCTAssertTrue(
+            RnUpgradeError.migrationFailed("database or disk is full").userMessage(engine: engine)
+                .contains("free storage")
+        )
+        XCTAssertTrue(
+            RnUpgradeError.verificationFailed(mismatches: ["bookmarks: 1 != 2"]).userMessage(engine: engine)
+                .contains("previous data is safe")
+        )
+    }
+
     // MARK: - New installs
 
     func testWidgetAndShareKeysAloneDoNotStartTheUpgrade() throws {

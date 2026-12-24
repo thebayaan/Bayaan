@@ -255,6 +255,7 @@ extension BayaanRootView {
                         showMushafModal = true
                     },
                     onOpenVerse: jumpToVerse,
+                    onOpenQuranHit: openQuranHit,
                     onOpenSurah: { openSurah($0) }
                 )
                 .environment(\.bayaanZoomNamespace, searchZoomNamespace)

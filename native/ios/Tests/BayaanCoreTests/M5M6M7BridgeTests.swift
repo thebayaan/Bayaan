@@ -880,7 +880,7 @@ final class M5M6M7BridgeTests: XCTestCase {
         XCTAssertFalse(engine.adhkarTranslationCopyText("Recite three times: 'Glory be to Allah' (Muslim 1/123)").isEmpty)
         XCTAssertFalse(engine.adhkarShortenCategoryTitle("Words of remembrance for morning and evening").isEmpty)
 
-        // M6-BLOCKER-5: Atomic single-entry listening history removal.
+        // M6-BLOCKER-5: Removing a Continue Listening card leaves the other reciters' cards.
         try engine.recordListeningHistory(ListeningHistoryRecord(
             id: "lh_1",
             reciterId: "mishary-rashid-alafasy",
@@ -897,7 +897,7 @@ final class M5M6M7BridgeTests: XCTestCase {
         ), incrementPlays: false)
         try engine.recordListeningHistory(ListeningHistoryRecord(
             id: "lh_2",
-            reciterId: "mishary-rashid-alafasy",
+            reciterId: "abdul-basit",
             rewayatId: "hafs",
             surahNumber: 18,
             positionMs: 2000,

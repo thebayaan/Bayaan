@@ -327,7 +327,7 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
         XCTAssertEqual(outcome.report.notesImported, 1)
         XCTAssertEqual(outcome.report.highlightsImported, 1)
         XCTAssertEqual(outcome.report.widgetPendingTasbeehDrained, 1)
-        XCTAssertEqual(outcome.report.widgetPendingEventsDrained, 1)
+        XCTAssertEqual(outcome.report.widgetPendingEventsDrained, 0, "The app sends queued widget events itself")
         XCTAssertEqual(outcome.report.shareHandoffsImported, 1)
 
         // 4. Now hydrate UI stores AFTER migration -> verify migrated settings & collections hydrate accurately!

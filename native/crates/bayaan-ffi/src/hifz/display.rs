@@ -61,11 +61,12 @@ impl FfiHifzEngine {
 
     /// Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
     ///
-    /// A page other than the one last set or turned to is one the reader opened by hand:
-    /// [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+    /// Once a take has looked for a page turn, a page other than the one last set or turned to is
+    /// one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+    /// ayah changes.
     pub fn set_current_mushaf_page(&self, page: u16) -> Result<(), BayaanError> {
         let mut guard = self.lock_state()?;
-        if guard.current_page.is_some_and(|open| open != page) {
+        if guard.page_checked && guard.current_page.is_some_and(|open| open != page) {
             guard.page_hold = Some(guard.recited_word().map(ayah_of));
         }
         guard.current_page = Some(page);
@@ -82,6 +83,7 @@ impl FfiHifzEngine {
         script: MushafScript,
     ) -> Result<Option<FfiHifzAutoPageTurn>, BayaanError> {
         let mut guard = self.lock_state()?;
+        guard.page_checked = true;
         let recited = guard.recited_word();
         let place = match guard.active.as_ref() {
             Some(ActiveHifzSession::FollowAlong(pipe)) => match pipe.current_verse_location() {

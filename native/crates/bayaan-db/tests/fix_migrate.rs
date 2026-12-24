@@ -312,6 +312,30 @@ fn a_damaged_user_database_does_not_keep_the_rest_out() {
 }
 
 #[test]
+fn recordings_stay_when_their_old_list_is_damaged() {
+    let sb = Sandbox::new();
+    let list = sb.path("uploads.db");
+    std::fs::write(&list, [0xFFu8; 4096]).expect("damage");
+    let recordings = sb.path("user-recitations");
+    std::fs::create_dir_all(&recordings).expect("mkdir");
+    std::fs::write(recordings.join("mine.mp3"), b"audio").expect("recording");
+    let orphans = |db: &UserDb| {
+        let report = db.detect_orphan_upload_files(&recordings).expect("report");
+        (report.orphan_paths.len(), report.orphan_bytes)
+    };
+
+    let damaged = migrated(&RnV2MigrationBundle {
+        uploads_db: Some(list),
+        ..bundle()
+    });
+    assert_eq!(skipped(&damaged), ["uploads.db"]);
+    assert_eq!(orphans(&damaged), (0, 0));
+
+    // A list that could be read names every recording, so the same file is a leftover then.
+    assert_eq!(orphans(&migrated(&bundle())), (1, 5));
+}
+
+#[test]
 fn damage_past_the_first_page_is_found() {
     let sb = Sandbox::new();
     let path = annotations(&sb, 2000);

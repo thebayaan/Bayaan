@@ -71,6 +71,43 @@ final class ListeningRootTests: XCTestCase {
         })
     }
 
+    // MARK: - Opening the reader
+
+    func testASavedVerseKeepsItsAnchorAndRewayah() {
+        let verse = BayaanCoreModels.VerseKey(surah: 2, ayah: 1)
+        let target = RootLinks.readerTarget(
+            verse,
+            page: 2,
+            readingMode: .classicPage,
+            savedRewayah: .warsh,
+            savedAnchor: "2:1:2"
+        )
+        XCTAssertEqual(target.verseKey, verse)
+        XCTAssertEqual(target.anchor, "2:1:2")
+        XCTAssertEqual(target.rewayahHint, .warsh)
+        XCTAssertNil(target.focusWord, "A focus word is a deep link's, not a saved row's")
+        XCTAssertNil(target.surahId)
+    }
+
+    func testASearchHitHandsOnItsMatchedWords() {
+        let verse = BayaanCoreModels.VerseKey(surah: 2, ayah: 255)
+        let target = RootLinks.readerTarget(verse, page: 42, readingMode: .classicPage, flashWords: [2, 3])
+        XCTAssertEqual(target.verseKey, verse)
+        XCTAssertEqual(target.flashWords, [2, 3])
+        XCTAssertNil(target.surahId)
+    }
+
+    func testASurahOpenedByNameIsNamedToTheReader() {
+        let start = BayaanCoreModels.VerseKey(surah: 113, ayah: 1)
+        let paged = RootLinks.readerTarget(start, page: 604, readingMode: .classicPage, asSurahStart: true)
+        XCTAssertNil(paged.verseKey, "Nothing flashes")
+        XCTAssertEqual(paged.surahId, 113)
+
+        let listed = RootLinks.readerTarget(start, page: 604, readingMode: .verseByVerse, asSurahStart: true)
+        XCTAssertEqual(listed.verseKey, start, "The verse list scrolls to the surah")
+        XCTAssertEqual(listed.surahId, 113)
+    }
+
     // MARK: - Recitation links
 
     func testALinkForAnUnknownReciterIsIgnored() {

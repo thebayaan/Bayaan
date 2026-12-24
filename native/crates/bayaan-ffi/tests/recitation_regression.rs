@@ -270,6 +270,7 @@ fn going_back_to_the_recited_page_by_hand_ends_the_hold() {
     reader.open_page(1);
     reader.recite((1, 6));
     reader.recite_words((1, 7), 0..4);
+    assert_eq!(reader.page_turn(), None);
 
     reader.open_page(2);
     assert_eq!(reader.page_turn(), None);
@@ -286,11 +287,30 @@ fn a_page_opened_by_hand_does_not_hold_the_next_take() {
     reader.follow((2, 2), (2, 3), false, false);
     reader.open_page(2);
     reader.recite_words((2, 2), 0..3);
+    assert_eq!(reader.page_turn(), None);
     reader.open_page(1);
     assert_eq!(reader.page_turn(), None);
 
     reader.follow((2, 2), (2, 3), false, false);
     assert_eq!(reader.page_turn(), Some((1, 2)));
+}
+
+/// iOS hands the open page over with the first check of a take, when words are recited already.
+#[test]
+fn a_page_opened_between_takes_does_not_hold_the_next_one() {
+    let reader = Reader::new(REF_MINI);
+    reader.follow((1, 6), (1, 7), false, false);
+    reader.open_page(1);
+    reader.recite_words((1, 6), 0..2);
+    assert_eq!(reader.page_turn(), None);
+
+    reader.follow((1, 6), (1, 7), false, false);
+    reader.recite_words((1, 6), 0..1);
+    reader.open_page(5);
+    assert_eq!(reader.page_turn(), Some((5, 1)));
+
+    reader.open_page(5);
+    assert_eq!(reader.page_turn(), None, "opened by hand during the take");
 }
 
 fn practice(from: (u16, u16), to: (u16, u16)) -> FfiPracticeTarget {
