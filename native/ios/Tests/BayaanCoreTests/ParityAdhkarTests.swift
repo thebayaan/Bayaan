@@ -396,6 +396,84 @@ final class ParityAdhkarTests: XCTestCase {
         XCTAssertEqual(restored.session?.positionSec ?? 0, 7, accuracy: 0.1)
     }
 
+    @MainActor
+    func testPlayAfterAFailedLoadLoadsTheClipAgain() throws {
+        let engine = try openEngine()
+        let (player, coordinator, backend) = makePlayer(engine)
+        let dhikrId = try XCTUnwrap(playableItems("morning-adhkar", engine).first?.dhikrId)
+        func loads() -> Int {
+            backend.effects.filter { effect in
+                if case let .loadAndPlay(source, track, _, _) = effect {
+                    return source == .adhkar && track.id == "adhkar:\(dhikrId)"
+                }
+                return false
+            }.count
+        }
+
+        coordinator.pressCard(listId: "morning-adhkar", dhikrId: dhikrId, engine: engine, player: player)
+        XCTAssertEqual(loads(), 1)
+        for attempt in 1...2 {
+            player.audioBackendDidEncounterError("media services were reset")
+            XCTAssertEqual(coordinator.session?.status, .paused)
+            XCTAssertEqual(coordinator.session?.error, true)
+
+            coordinator.toggle(engine: engine, player: player)
+            XCTAssertEqual(loads(), attempt + 1)
+        }
+
+        // A clip that did load is resumed and not loaded again.
+        player.audioBackendDidBecomeReady(durationMs: 20_000)
+        coordinator.toggle(engine: engine, player: player)
+        coordinator.toggle(engine: engine, player: player)
+        XCTAssertEqual(loads(), 3)
+    }
+
+    @MainActor
+    func testPlayAllMovesToTheDhikrShownAfterTheCurrentOneIsUnsaved() throws {
+        let engine = try openEngine()
+        let (player, coordinator, _) = makePlayer(engine)
+        for item in try playableItems("morning-adhkar", engine).prefix(3) {
+            _ = try engine.toggleFavoriteDhikr(dhikrId: item.dhikrId, nowMs: 1_000)
+        }
+        coordinator.pressPlayAll(listId: "saved", engine: engine, player: player)
+        let playing = try XCTUnwrap(coordinator.currentItem?.dhikrId)
+        let shownNext = try XCTUnwrap(coordinator.session?.items.first { $0.playable && $0.dhikrId != playing }?.dhikrId)
+
+        _ = try engine.toggleFavoriteDhikr(dhikrId: playing, nowMs: 2_000)
+        coordinator.onReaderSwiped(listId: "saved", dhikrId: shownNext, engine: engine, player: player)
+
+        XCTAssertEqual(coordinator.currentItem?.dhikrId, shownNext)
+        XCTAssertEqual(player.currentTrackSummary?.id, "adhkar:\(shownNext)")
+    }
+
+    func testTasbeehCountStartsAgainAtMidnight() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Riyadh"))
+        func time(_ iso: String) throws -> LocalTimeContext {
+            .now(date: try XCTUnwrap(ISO8601DateFormatter().date(from: iso)), timeZone: zone)
+        }
+        let evening = try time("2026-10-13T23:58:00+03:00")
+        let beforeMidnight = try time("2026-10-13T23:59:59+03:00")
+        let afterMidnight = try time("2026-10-14T00:00:01+03:00")
+        XCTAssertFalse(TasbeehCounterView.isNewDay(beforeMidnight, since: evening))
+        XCTAssertTrue(TasbeehCounterView.isNewDay(afterMidnight, since: beforeMidnight))
+
+        // Taps written after midnight with the time they were made at stay on the old day.
+        let engine = try openEngine()
+        for _ in 0..<2 {
+            _ = try engine.incrementAdhkarProgress(
+                dhikrKey: "76",
+                time: beforeMidnight,
+                targetCount: 3,
+                wrapAtTarget: false
+            )
+        }
+        func count(_ at: LocalTimeContext) throws -> UInt32 {
+            try engine.getAdhkarDailySummary(time: at).entries.first { $0.dhikrKey == "76" }?.count ?? 0
+        }
+        XCTAssertEqual(try count(beforeMidnight), 2)
+        XCTAssertEqual(try count(afterMidnight), 0)
+    }
+
     func testAdhkarLinkOpensTheListTheHubOrTheEmptyScreen() throws {
         let engine = try openEngine()
         let categories = try engine.adhkarBentoInterleaved(section: .main)
