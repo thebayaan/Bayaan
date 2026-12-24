@@ -411,35 +411,17 @@ public final class CatalogSyncService {
         return bodies
     }
 
-    /// Loads a complete download in one step, so an unreadable page leaves the catalogue unchanged.
+    /// Replaces the catalogue in one step and saves it for the next launch. An unreadable page leaves
+    /// the old one in place.
     private func applyCatalogPages(_ pages: [String]) async -> UInt32? {
         let engineRef = self.engine
-        let count = await Task.detached(priority: .utility) { () -> UInt32? in
-            guard let json = Self.combinedCatalogJson(pages) else { return nil }
-            return try? engineRef.loadRecitersJson(json)
+        let count = await Task.detached(priority: .utility) {
+            try? engineRef.replaceRecitersFromApiPages(pages)
         }.value
         if count != nil {
             hasDownloadedCatalog = true
         }
         return count
-    }
-
-    /// Joins `{"data": [...]}` or `[...]` pages into one payload; `nil` when a page is neither.
-    nonisolated static func combinedCatalogJson(_ pages: [String]) -> String? {
-        guard pages.count > 1 else { return pages.first }
-        var reciters: [Any] = []
-        for page in pages {
-            guard let json = try? JSONSerialization.jsonObject(with: Data(page.utf8)) else { return nil }
-            if let list = json as? [Any] {
-                reciters += list
-            } else if let list = (json as? [String: Any])?["data"] as? [Any] {
-                reciters += list
-            } else {
-                return nil
-            }
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: ["data": reciters]) else { return nil }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private nonisolated static func deadline(afterMs timeoutMs: UInt64) -> TimeInterval {

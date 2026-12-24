@@ -244,7 +244,7 @@ public struct AdhkarArabicTextView: View {
         scaledSize: CGFloat
     ) -> some View {
         let size = scaledSize * AdhkarSegmentTone.scale(for: segment.kind)
-        return Text(text)
+        return passageText(text)
             .font(
                 MushafFontLoader.shared.digitalKhattReadingFont(
                     for: quranStyle.renderer,
@@ -260,6 +260,19 @@ public struct AdhkarArabicTextView: View {
             // The mushaf words carry marks and an ayah sign that VoiceOver cannot read.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(segment.text)
+    }
+
+    private func passageText(_ text: String) -> Text {
+        guard let palette = AllahNameHighlightPalette(rawValue: quranStyle.allahNames.rawValue) else {
+            return Text(text)
+        }
+        return Text(
+            AdhkarQuranTextStyle.tinted(
+                text,
+                names: engine.allahNameSpans(in: text),
+                color: palette.color(isDark: theme.isDarkMode)
+            )
+        )
     }
 
     /// `ScheherazadeNew-Regular` natural hhea height is `2.04em` vs RN `lineHeight: 1.80em`

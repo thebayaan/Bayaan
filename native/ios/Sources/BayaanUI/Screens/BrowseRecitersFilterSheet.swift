@@ -109,6 +109,13 @@ struct BrowseRecitersFilterSheet: View {
                 .padding(BayaanScale.ms(20))
             }
             .background(theme.background.ignoresSafeArea())
+            .background {
+                // Escape closes the sheet without applying, like swiping it down.
+                Button("") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
             .navigationTitle(BayaanLocalizedText.t(
                 engine,
                 "home:filters.title",

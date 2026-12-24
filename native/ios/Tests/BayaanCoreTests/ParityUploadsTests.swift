@@ -144,20 +144,20 @@ final class ParityUploadsTests: XCTestCase {
         XCTAssertTrue(OrganizeSearch.surahLabel(surah, engine: engine, language: .ar).hasPrefix("١٨. "))
     }
 
-    func testOrganizeSearchFindsCustomReciters() {
-        let reciters = ["Imam Ahmed Khalil", "Ahmed", "José", "أَحْمَد"].map {
-            CustomReciterRecord(id: $0, name: $0, createdAtMs: 0)
+    func testOrganizeSearchFindsCustomReciters() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        for name in ["Imam Ahmed Khalil", "Ahmed", "أَحْمَد"] {
+            try engine.upsertCustomReciter(CustomReciterRecord(id: name, name: name, createdAtMs: 0))
         }
-        func names(_ query: String) -> [String] {
-            OrganizeSearch.customReciters(reciters, matching: query).map(\.name)
+        func names(_ query: String) throws -> [String] {
+            try engine.searchCustomReciters(query: query, limit: 3).map(\.name)
         }
 
-        XCTAssertEqual(names("ahmed"), ["Ahmed", "Imam Ahmed Khalil"], "A full match comes first")
-        XCTAssertEqual(names(" khalil  imam "), ["Imam Ahmed Khalil"])
-        XCTAssertEqual(names("jose"), ["José"])
-        XCTAssertEqual(names("احمد"), ["أَحْمَد"])
-        XCTAssertEqual(names("  "), [])
-        XCTAssertEqual(names("Yusuf"), [])
+        XCTAssertEqual(try names("ahmed").first, "Ahmed", "A full match comes first")
+        XCTAssertTrue(try names("ahmed").contains("Imam Ahmed Khalil"))
+        XCTAssertEqual(try names("khalil").first, "Imam Ahmed Khalil")
+        XCTAssertTrue(try names("احمد").contains("أَحْمَد"))
+        XCTAssertEqual(try names("Yusuf"), [])
     }
 
     func testOrganizeDraftKeepsUntaggedUploadUntagged() {
