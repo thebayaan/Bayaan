@@ -10,10 +10,18 @@ struct ActiveTranslationList: Hashable, Sendable {
         let savedIndex: Int
     }
 
+    /// One change of the saved list, as the toggle and reorder callbacks make it.
+    enum Step: Hashable, Sendable {
+        case toggle(String)
+        case move(from: Int, to: Int)
+    }
+
     let rows: [Row]
+    private let savedIds: [String]
 
     /// Without a list of editions there is nothing to compare with, so every saved id is kept.
     init(savedIds: [String], installed: [TranslationEditionModel]) {
+        self.savedIds = savedIds
         let installedIds = Set(installed.map(\.identifier))
         rows = savedIds.enumerated().compactMap { index, id in
             guard installedIds.isEmpty || installedIds.contains(id) else { return nil }
@@ -25,6 +33,23 @@ struct ActiveTranslationList: Hashable, Sendable {
     func savedIndex(from row: Int, by offset: Int) -> Int? {
         let target = row + offset
         return rows.indices.contains(target) ? rows[target].savedIndex : nil
+    }
+
+    /// The Switch pill (`TranslationContent.tsx`, `handleSelectTranslation`): `editionId` takes the active
+    /// translation's place, the other selected ones stay in their order. The steps are applied in order.
+    func stepsToActivate(_ editionId: String) -> [Step] {
+        let previous = rows.first?.editionId
+        guard previous != editionId else { return [] }
+        var steps: [Step] = []
+        var from = savedIds.count
+        if let index = savedIds.firstIndex(of: editionId) {
+            from = index
+        } else {
+            steps.append(.toggle(editionId))
+        }
+        if from > 0 { steps.append(.move(from: from, to: 0)) }
+        if let previous { steps.append(.toggle(previous)) }
+        return steps
     }
 
     /// The last translation that has text stays on; without it no verse would have a translation.

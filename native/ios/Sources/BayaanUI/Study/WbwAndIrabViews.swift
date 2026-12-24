@@ -305,6 +305,9 @@ public struct WordByWordStudyView: View {
     public let themeSpec: MushafReadingThemeSpec
     public let initialSelectedPosition: UInt16?
     public let engine: (any BayaanEngineProtocol)?
+    /// The mushaf's own words, their tajweed and the names of Allah. Without it the words are the
+    /// word-by-word ones and no name is coloured.
+    public let dataSource: (any MushafStudyDataSource)?
     public let onPlayWordAudio: (WbwWord) -> Void
     public let onOpenWordDetail: (UInt16) -> Void
 
@@ -322,6 +325,7 @@ public struct WordByWordStudyView: View {
         themeSpec: MushafReadingThemeSpec,
         initialSelectedPosition: UInt16? = nil,
         engine: (any BayaanEngineProtocol)? = nil,
+        dataSource: (any MushafStudyDataSource)? = nil,
         onPlayWordAudio: @escaping (WbwWord) -> Void,
         onOpenWordDetail: @escaping (UInt16) -> Void
     ) {
@@ -336,6 +340,7 @@ public struct WordByWordStudyView: View {
         self.themeSpec = themeSpec
         self.initialSelectedPosition = initialSelectedPosition
         self.engine = engine
+        self.dataSource = dataSource
         self.onPlayWordAudio = onPlayWordAudio
         self.onOpenWordDetail = onOpenWordDetail
         self._selectedPosition = State(initialValue: initialSelectedPosition ?? words.first?.position)
@@ -364,6 +369,10 @@ public struct WordByWordStudyView: View {
         let activePos = selectedPosition ?? words.first?.position
         let selectedWord = words.first { $0.position == activePos }
         let selectedIrab = wordStudy?.irabWords.first { $0.position == activePos }
+        let style = StudyArabicStyle(engine: engine)
+        let divineNames = style.divineNamePositions(in: words, source: dataSource as? any VerseTextAllahNameSource)
+        let mushafTexts = MushafWordText.texts(of: words, source: dataSource)
+        let drawnSpans = tajweedSpans(of: mushafTexts)
 
         if words.isEmpty {
             EmptyStudyStateCard(
@@ -396,9 +405,12 @@ public struct WordByWordStudyView: View {
                     showTranslation: showTranslation,
                     showTransliteration: showTransliteration,
                     tajweedEnabled: effectiveTajweed,
-                    tajweedSpansByPosition: tajweedSpansByPosition,
+                    tajweedSpansByPosition: drawnSpans,
                     fontScale: fontScale,
                     annotatedPositions: annotatedPositions,
+                    arabicStyle: style,
+                    divineNamePositions: divineNames,
+                    mushafTexts: mushafTexts,
                     onWordPress: { tapped in
                         selectedPosition = tapped.position
                         onPlayWordAudio(tapped)
@@ -442,10 +454,13 @@ public struct WordByWordStudyView: View {
                                 }
                             }
                             Spacer()
-                            Text(selectedWord.textUthmani)
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: 28, weight: .semibold))
-                                .foregroundStyle(themeSpec.text)
-                                .environment(\.layoutDirection, .rightToLeft)
+                            focusedArabic(
+                                selectedWord,
+                                mushafText: mushafTexts[selectedWord.position],
+                                spans: drawnSpans[selectedWord.position] ?? [],
+                                style: style,
+                                isDivineName: divineNames.contains(selectedWord.position)
+                            )
                         }
 
                         if let morph = selectedIrab?.morph, !morph.isEmpty {
@@ -476,21 +491,7 @@ public struct WordByWordStudyView: View {
                         }
 
                         HStack(spacing: 8) {
-                            Button {
-                                onPlayWordAudio(selectedWord)
-                            } label: {
-                                Label(
-                                    tr("sheets:wordView.playWord", en: "Play the word", ar: "تشغيل الكلمة"),
-                                    systemImage: "speaker.wave.2.fill"
-                                )
-                                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .bayaanPointerHover(cornerRadius: 10)
-                            }
-                            .buttonStyle(.plain)
+                            playButton(for: selectedWord)
 
                             Button {
                                 onOpenWordDetail(selectedWord.position)
@@ -518,6 +519,111 @@ public struct WordByWordStudyView: View {
                     )
                 }
             }
+            .onDisappear {
+                WordPronunciationPlayer.shared.leaveWord(engine: engine)
+            }
+        }
+    }
+
+    /// The caller's spans are of the word-by-word text; a mushaf text takes its own.
+    private func tajweedSpans(of mushafTexts: [UInt16: String]) -> [UInt16: [LineTajweedSpanModel]] {
+        guard effectiveTajweed, let dataSource else { return tajweedSpansByPosition }
+        var spans = tajweedSpansByPosition
+        for word in words {
+            guard let text = mushafTexts[word.position] else { continue }
+            spans[word.position] = dataSource.getWordTajweedSpans(
+                verseKey: word.verseKey,
+                wordPosition: word.position,
+                text: text,
+                darkMode: themeSpec.isDark
+            )
+        }
+        return spans
+    }
+
+    private func focusedArabic(
+        _ word: WbwWord,
+        mushafText: String?,
+        spans: [LineTajweedSpanModel],
+        style: StudyArabicStyle,
+        isDivineName: Bool
+    ) -> some View {
+        let size = style.size(.grid)
+        let text = style.attributedWord(
+            mushafText ?? word.textUthmani,
+            isDivineName: isDivineName,
+            tajweedSpans: spans,
+            tajweedEnabled: effectiveTajweed,
+            theme: themeSpec
+        )
+        return Text(text)
+            .font(style.font(size: size, isMushafText: mushafText != nil))
+            .studyArabicWeight(style.weight, size: size)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func playButton(for word: WbwWord) -> some View {
+        let phase = WordPronunciationPlayer.shared.state.phase(verseKey: word.verseKey, position: word.position)
+        let playTheWord = tr("sheets:wordView.playWord", en: "Play the word", ar: "تشغيل الكلمة")
+        let label = WordPlayLabel(
+            phase: phase,
+            idleTitle: playTheWord,
+            idleIcon: "speaker.wave.2.fill",
+            engine: engine,
+            language: language
+        )
+        return Button {
+            if phase.isActive {
+                WordPronunciationPlayer.shared.stop(engine: engine)
+            } else {
+                onPlayWordAudio(word)
+            }
+        } label: {
+            label
+                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .bayaanPointerHover(cornerRadius: 10)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(playTheWord)
+        .accessibilityValue(label.title)
+    }
+}
+
+/// The text and icon of a word's Play button: a spinner while its clip loads, Pause while it plays and
+/// "Couldn't play" after a failure (`WordCard.tsx`, `PlayPill`).
+private struct WordPlayLabel: View {
+    let phase: WordAudioPhase
+    let idleTitle: String
+    let idleIcon: String
+    let engine: (any BayaanEngineProtocol)?
+    let language: LanguageCode
+
+    var title: String {
+        switch phase {
+        case .idle:
+            return idleTitle
+        case .loading:
+            return BayaanPlayerStudyL10n.t("common:status.loading", engine: engine, language: language, en: "Loading…", ar: "جارٍ التحميل…")
+        case .playing:
+            return BayaanPlayerStudyL10n.t("common:actions.pause", engine: engine, language: language, en: "Pause", ar: "إيقاف مؤقت")
+        case .failed:
+            return BayaanPlayerStudyL10n.t("sheets:wordView.audioFailed", engine: engine, language: language, en: "Couldn't play", ar: "تعذّر التشغيل")
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if phase == .loading {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: phase == .playing ? "pause.fill" : idleIcon)
+            }
+            Text(title)
         }
     }
 }
@@ -715,23 +821,56 @@ public struct WordStudyContentView: View {
             syncWordStudyKeyboardLayer()
         }
         .onChange(of: store.wordStudyTab) { _, _ in
+            leaveWordAudio()
             syncWordStudyKeyboardLayer()
         }
         .onChange(of: store.wordStudyShowAll) { _, _ in
+            leaveWordAudio()
             syncWordStudyKeyboardLayer()
         }
         .onChange(of: store.selectedWordPosition) { _, _ in
+            leaveWordAudio()
             syncWordStudyKeyboardLayer()
         }
         .onChange(of: store.wbwWords.count) { _, _ in
             syncWordStudyKeyboardLayer()
         }
         .onChange(of: store.verseKey) { _, _ in
+            leaveWordAudio()
             syncWordStudyKeyboardLayer()
         }
         .onDisappear {
+            leaveWordAudio()
             BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
         }
+    }
+
+    /// A word's clip stops when its card is left.
+    private func leaveWordAudio() {
+        WordPronunciationPlayer.shared.leaveWord(engine: store.engine)
+    }
+
+    /// Tajweed of the grid's words as they are drawn.
+    private func gridTajweedSpans(_ mushafTexts: [UInt16: String]) -> [UInt16: [LineTajweedSpanModel]] {
+        guard effectiveTajweed else { return [:] }
+        var spans: [UInt16: [LineTajweedSpanModel]] = [:]
+        for word in activeWords {
+            spans[word.position] = store.rustWordTajweedSpans(
+                forText: mushafTexts[word.position] ?? word.textUthmani,
+                verseKey: word.verseKey,
+                wordPosition: word.position,
+                darkMode: themeSpec.isDark
+            )
+        }
+        return spans
+    }
+
+    private var arabicStyle: StudyArabicStyle {
+        StudyArabicStyle(engine: store.engine)
+    }
+
+    private func divineNamePositions(_ style: StudyArabicStyle, in words: [WbwWord]) -> Set<UInt16> {
+        style.divineNamePositions(in: words, source: store.dataSource as? any VerseTextAllahNameSource)
     }
 
     private func syncWordStudyKeyboardLayer() {
@@ -741,17 +880,17 @@ public struct WordStudyContentView: View {
         let isStepperActive = store.wordStudyTab == .words
             && !store.wordStudyShowAll
             && !activeWords.isEmpty
-        let currentIdx = orderedPositions.firstIndex(of: currentPosition) ?? 0
-        let canNext = isStepperActive && currentIdx < orderedPositions.count - 1
-        let canPrevious = isStepperActive && currentIdx > 0
+        let step = store.wordStepPosition
+        let canNext = isStepperActive && step.canNext
+        let canPrevious = isStepperActive && step.canPrevious
         BayaanKeyCommandRegistry.shared.setWordStudyLayer(
             active: true,
             canNext: canNext,
             canPrevious: canPrevious
         ) { delta in
             if let steppedWord = store.stepWord(delta: delta) {
-                let newIdx = orderedPositions.firstIndex(of: steppedWord.position) ?? 0
-                announceWordStep(steppedWord, index: newIdx + 1, total: orderedPositions.count)
+                let after = store.wordStepPosition
+                announceWordStep(steppedWord, index: after.number, total: after.total)
             }
             syncWordStudyKeyboardLayer()
         }
@@ -803,6 +942,8 @@ public struct WordStudyContentView: View {
                 themeSpec: themeSpec
             )
         } else {
+            let style = arabicStyle
+            let mushafTexts = MushafWordText.texts(of: activeWords, source: store.dataSource)
             // Interactive RTL Hafs word grid (`selectOnTap = true`)
             HafsWordGridView(
                 words: activeWords,
@@ -812,11 +953,12 @@ public struct WordStudyContentView: View {
                 showTranslation: false,
                 showTransliteration: false,
                 tajweedEnabled: effectiveTajweed,
-                tajweedSpansByPosition: effectiveTajweed
-                    ? store.rustWordTajweedSpansByPosition(darkMode: themeSpec.isDark)
-                    : [:],
+                tajweedSpansByPosition: gridTajweedSpans(mushafTexts),
                 fontScale: store.fontScale,
                 annotatedPositions: annotatedPositions,
+                arabicStyle: style,
+                divineNamePositions: divineNamePositions(style, in: activeWords),
+                mushafTexts: mushafTexts,
                 onWordPress: { tapped in
                     store.selectWord(position: tapped.position)
                 }
@@ -880,14 +1022,32 @@ public struct WordStudyContentView: View {
     private var wholeVerseCompactCards: some View {
         let irabByPos = Dictionary(activeIrabWords.map { ($0.position, $0) }, uniquingKeysWith: { first, _ in first })
         let showTranslation = readingAids.wbwShowTranslation
+        let style = arabicStyle
+        // The compact card takes the mushaf face and size only (`WordCard.tsx`, `compactWord`).
+        let mushafTexts = MushafWordText.texts(of: activeWords, source: store.dataSource)
+        let size = style.size(.compact)
+        let mushafFont = style.font(size: size, isMushafText: true)
+        let plainFont = style.font(size: size, isMushafText: false)
         ForEach(orderedPositions, id: \.self) { pos in
-            compactCard(pos, irab: irabByPos[pos], showTranslation: showTranslation)
+            compactCard(
+                pos,
+                irab: irabByPos[pos],
+                showTranslation: showTranslation,
+                mushafText: mushafTexts[pos],
+                wordFont: mushafTexts[pos] == nil ? plainFont : mushafFont
+            )
         }
     }
 
     /// One word of the whole-verse list; a tap studies it.
-    private func compactCard(_ pos: UInt16, irab: IrabWordModel?, showTranslation: Bool) -> some View {
-        compactCardContent(pos, irab: irab, showTranslation: showTranslation)
+    private func compactCard(
+        _ pos: UInt16,
+        irab: IrabWordModel?,
+        showTranslation: Bool,
+        mushafText: String?,
+        wordFont: Font
+    ) -> some View {
+        compactCardContent(pos, irab: irab, showTranslation: showTranslation, mushafText: mushafText, wordFont: wordFont)
             .padding(12)
             .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -903,7 +1063,13 @@ public struct WordStudyContentView: View {
             .accessibilityAction { store.selectWord(position: pos) }
     }
 
-    private func compactCardContent(_ pos: UInt16, irab: IrabWordModel?, showTranslation: Bool) -> some View {
+    private func compactCardContent(
+        _ pos: UInt16,
+        irab: IrabWordModel?,
+        showTranslation: Bool,
+        mushafText: String?,
+        wordFont: Font
+    ) -> some View {
         let wbw = activeWords.first { $0.position == pos }
         let posDigits = ListeningFormatting.localizeDigits("\(pos)", language: language)
         let meaning = showTranslation ? (wbw?.translation.trimmingCharacters(in: .whitespaces) ?? "") : ""
@@ -914,8 +1080,8 @@ public struct WordStudyContentView: View {
                     .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                 Spacer()
-                Text(wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
-                    .font(MushafFontLoader.shared.arabicReadingFont(size: 22, weight: .semibold))
+                Text(mushafText ?? wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
+                    .font(wordFont)
                     .foregroundStyle(themeSpec.text)
                     .environment(\.layoutDirection, .rightToLeft)
             }
@@ -953,7 +1119,10 @@ public struct WordStudyContentView: View {
         // both start at 1. Never combine them into `Dictionary(uniqueKeysWithValues:)`!
         let gharibSourcesById = store.gharibSourcesById
 
-        let headerArabic = focusedWord?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(currentPosition)))"
+        let mushafText = MushafWordText.texts(of: focusedWord.map { [$0] } ?? [], source: store.dataSource).values.first
+        let headerArabic: String = mushafText
+            ?? focusedWord?.textUthmani
+            ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(currentPosition)))"
         let headerSpans = (effectiveTajweed && focusedWord != nil)
             ? store.rustWordTajweedSpans(
                 forText: headerArabic,
@@ -962,13 +1131,15 @@ public struct WordStudyContentView: View {
                 darkMode: themeSpec.isDark
             )
             : []
-        let annotatedHeader = TajweedSpanRenderer.attributedString(
-            text: headerArabic,
+        let style = arabicStyle
+        let annotatedHeader = style.attributedWord(
+            headerArabic,
+            isDivineName: !divineNamePositions(style, in: focusedWord.map { [$0] } ?? []).isEmpty,
             tajweedSpans: headerSpans,
-            defaultColor: themeSpec.text,
-            isDarkMode: themeSpec.isDark,
-            tajweedEnabled: effectiveTajweed
+            tajweedEnabled: effectiveTajweed,
+            theme: themeSpec
         )
+        let headerSize = style.size(.header)
         let aids = readingAids
         let trimmedTranslit = store.rewayah == .hafs && aids.wbwShowTransliteration
             ? (focusedWord?.transliteration.trimmingCharacters(in: .whitespaces) ?? "")
@@ -990,7 +1161,9 @@ public struct WordStudyContentView: View {
                 }
 
                 Text(annotatedHeader)
-                    .font(MushafFontLoader.shared.arabicReadingFont(size: CGFloat(34 * min(max(0.85, store.fontScale), 1.4)), weight: .semibold))
+                    .font(style.font(size: headerSize, isMushafText: mushafText != nil))
+                    .studyArabicWeight(style.weight, size: headerSize)
+                    .multilineTextAlignment(.center)
                     .environment(\.layoutDirection, .rightToLeft)
 
                 if !trimmedTranslit.isEmpty || !trimmedGloss.isEmpty {
@@ -1006,19 +1179,7 @@ public struct WordStudyContentView: View {
 
                 HStack(spacing: 10) {
                     if let focusedWord {
-                        Button {
-                            onPlayWordAudio(focusedWord)
-                        } label: {
-                            Label(tr("common:actions.play", en: "Play", ar: "تشغيل"), systemImage: "play.fill")
-                                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(themeSpec.text.opacity(0.08), in: Capsule())
-                                .bayaanPointerHover(cornerRadius: 14)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("word_study_play_word")
+                        playPill(for: focusedWord)
                     }
 
                     Text(
@@ -1267,6 +1428,36 @@ public struct WordStudyContentView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private func playPill(for word: WbwWord) -> some View {
+        let phase = WordPronunciationPlayer.shared.state.phase(verseKey: word.verseKey, position: word.position)
+        let label = WordPlayLabel(
+            phase: phase,
+            idleTitle: tr("common:actions.play", en: "Play", ar: "تشغيل"),
+            idleIcon: "play.fill",
+            engine: store.engine,
+            language: language
+        )
+        return Button {
+            if phase.isActive {
+                WordPronunciationPlayer.shared.stop(engine: store.engine)
+            } else {
+                onPlayWordAudio(word)
+            }
+        } label: {
+            label
+                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(themeSpec.text.opacity(0.08), in: Capsule())
+                .bayaanPointerHover(cornerRadius: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("sheets:wordView.playWord", en: "Play the word", ar: "تشغيل الكلمة"))
+        .accessibilityValue(label.title)
+        .accessibilityIdentifier("word_study_play_word")
     }
 
     /// "Text from …" under the Arabic meanings (`GharibSection.tsx`).
@@ -1541,14 +1732,15 @@ public struct WordStudyContentView: View {
 
     /// Physical LEFT = Next Word (`←`), Physical RIGHT = Prev Word (`→`), matching Quran RTL order in BOTH locales!
     private var rtlWordStepperFooter: some View {
-        let currentIdx = orderedPositions.firstIndex(of: currentPosition) ?? 0
-        let canPrev = currentIdx > 0
-        let canNext = currentIdx < orderedPositions.count - 1
+        // Over every selected verse.
+        let step = store.wordStepPosition
+        let canPrev = step.canPrevious
+        let canNext = step.canNext
         let wordOfText = BayaanPlayerStudyL10n.tWith(
             "sheets:irab.wordOf",
             params: [
-                TranslationParam(key: "n", value: ListeningFormatting.localizeDigits("\(currentIdx + 1)", language: language)),
-                TranslationParam(key: "total", value: ListeningFormatting.localizeDigits("\(orderedPositions.count)", language: language)),
+                TranslationParam(key: "n", value: ListeningFormatting.localizeDigits("\(step.number)", language: language)),
+                TranslationParam(key: "total", value: ListeningFormatting.localizeDigits("\(step.total)", language: language)),
             ],
             engine: store.engine,
             language: language,
@@ -1561,7 +1753,8 @@ public struct WordStudyContentView: View {
             HStack {
                 Button {
                     if let nextWord = store.stepWord(delta: 1) {
-                        announceWordStep(nextWord, index: currentIdx + 2, total: orderedPositions.count)
+                        let after = store.wordStepPosition
+                        announceWordStep(nextWord, index: after.number, total: after.total)
                     }
                 } label: {
                     HStack(spacing: 4) {
@@ -1590,7 +1783,8 @@ public struct WordStudyContentView: View {
 
                 Button {
                     if let prevWord = store.stepWord(delta: -1) {
-                        announceWordStep(prevWord, index: currentIdx, total: orderedPositions.count)
+                        let after = store.wordStepPosition
+                        announceWordStep(prevWord, index: after.number, total: after.total)
                     }
                 } label: {
                     HStack(spacing: 4) {

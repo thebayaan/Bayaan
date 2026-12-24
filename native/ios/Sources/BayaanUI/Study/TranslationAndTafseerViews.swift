@@ -60,14 +60,17 @@ private struct StudyFontScaleStepper: View {
 // MARK: - Parallel Multi-Translation View
 
 /// Parallel Multi-Translation Stack matching `TranslationContent.tsx`:
-/// Displays all selected translations simultaneously with per-translation RTL handling,
-/// inline font scale controls, and an expandable "Manage & Reorder Translations" panel.
+/// The selected translations, then the reader's other ones, each with per-translation RTL handling and a
+/// Switch pill that makes it the active one, inline font scale controls, and an expandable
+/// "Manage & Reorder Translations" panel.
 public struct TranslationStudyView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let translations: [VerseTranslationModel]
     public let availableEditions: [TranslationEditionModel]
     public let selectedEditionIds: [String]
+    /// The shown verse in the editions that are not selected; `nil` when the caller does not load them.
+    public let otherTranslations: [VerseTranslationModel]?
     public let fontScale: Float
     public let themeSpec: MushafReadingThemeSpec
     public let engine: (any BayaanEngineProtocol)?
@@ -81,6 +84,7 @@ public struct TranslationStudyView: View {
         translations: [VerseTranslationModel],
         availableEditions: [TranslationEditionModel],
         selectedEditionIds: [String],
+        otherTranslations: [VerseTranslationModel]? = nil,
         fontScale: Float,
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil,
@@ -91,6 +95,7 @@ public struct TranslationStudyView: View {
         self.translations = translations
         self.availableEditions = availableEditions
         self.selectedEditionIds = selectedEditionIds
+        self.otherTranslations = otherTranslations
         self.fontScale = fontScale
         self.themeSpec = themeSpec
         self.engine = engine
@@ -152,7 +157,8 @@ public struct TranslationStudyView: View {
 
     public var body: some View {
         let countDigits = ListeningFormatting.localizeDigits("\(activeList.rows.count)", language: language)
-        let switchLabel = "\(tr("sheets:translationContent.switch", en: "Switch", ar: "تبديل")) (\(countDigits))"
+        // The panel adds, removes and orders; switching is the pill on a translation.
+        let manageLabel = "\(tr("common:actions.edit", en: "Edit", ar: "تعديل")) (\(countDigits))"
 
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -169,7 +175,7 @@ public struct TranslationStudyView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 12.5, weight: .medium))
-                        Text(showManagePanel ? tr("common:actions.done", en: "Done", ar: "تم") : switchLabel)
+                        Text(showManagePanel ? tr("common:actions.done", en: "Done", ar: "تم") : manageLabel)
                             .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
                     }
                     .foregroundStyle(showManagePanel ? themeSpec.background : themeSpec.text)
@@ -195,54 +201,131 @@ public struct TranslationStudyView: View {
                 )
             } else {
                 ForEach(Array(translations.enumerated()), id: \.element.id) { idx, item in
-                    let isRtl = item.direction == .rtl
-                    let bodySize = CGFloat(15.5 * min(max(0.8, fontScale), 1.6))
-                    let cleanedText = VerseClipboardFormatter.stripHtmlTags(item.text)
-                    let itemLanguage: LanguageCode = isRtl ? .ar : language
-                    let displayEditionName = localizedEditionName(
-                        identifier: item.editionId,
-                        fallbackName: item.editionName
-                    )
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(language == .ar ? displayEditionName : displayEditionName.uppercased())
-                                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                                .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
-                                .foregroundStyle(idx == 0 ? themeSpec.text : themeSpec.textSecondary.opacity(0.70))
-                            Spacer()
-                            if idx == 0 {
-                                Text(tr("home:translations.active", en: "Active", ar: "مفعّل"))
-                                    .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
-                                    .foregroundStyle(themeSpec.text)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            }
-                        }
-
-                        if cleanedText.isEmpty {
-                            Text(tr("sheets:translationContent.notAvailable", en: "Translation not available", ar: "الترجمة غير متاحة"))
-                                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                        } else {
-                            Text(cleanedText)
-                                .font(BayaanFont.ui(size: bodySize, weight: .regular, language: itemLanguage))
-                                .lineSpacing(6)
-                                .foregroundStyle(themeSpec.text)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .environment(\.layoutDirection, isRtl ? .rightToLeft : .leftToRight)
-                        }
-                    }
-                    .padding(14)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+                    translationCard(
+                        editionId: item.editionId,
+                        editionName: item.editionName,
+                        text: item.text,
+                        direction: item.direction,
+                        place: idx == 0 ? .active : .selected
                     )
                 }
             }
+
+            otherTranslationCards
+        }
+    }
+
+    private enum CardPlace {
+        case active
+        case selected
+        case other
+    }
+
+    /// Every other edition of the reader, below the selected ones (`TranslationContent.tsx`,
+    /// `otherTranslationIds`).
+    @ViewBuilder
+    private var otherTranslationCards: some View {
+        if let otherTranslations {
+            let others = availableEditions.filter { !selectedEditionIds.contains($0.identifier) }
+            ForEach(others) { edition in
+                translationCard(
+                    editionId: edition.identifier,
+                    editionName: edition.englishName,
+                    text: otherTranslations.first { $0.editionId == edition.identifier }?.text ?? "",
+                    direction: edition.direction,
+                    place: .other
+                )
+            }
+        }
+    }
+
+    private func translationCard(
+        editionId: String,
+        editionName: String,
+        text: String,
+        direction: TextDirection,
+        place: CardPlace
+    ) -> some View {
+        let name = localizedEditionName(identifier: editionId, fallbackName: editionName)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(language == .ar ? name : name.uppercased())
+                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
+                    .foregroundStyle(place == .active ? themeSpec.text : themeSpec.textSecondary.opacity(0.70))
+                Spacer()
+                if place == .active {
+                    activeBadge
+                } else {
+                    switchPill(editionId: editionId, name: name)
+                }
+            }
+            translationBody(
+                VerseClipboardFormatter.stripHtmlTags(text),
+                isRtl: direction == .rtl,
+                color: place == .other ? themeSpec.textSecondary : themeSpec.text
+            )
+        }
+        .padding(14)
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private var activeBadge: some View {
+        Text(tr("home:translations.active", en: "Active", ar: "مفعّل"))
+            .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+            .foregroundStyle(themeSpec.text)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private func switchPill(editionId: String, name: String) -> some View {
+        let title = tr("sheets:translationContent.switch", en: "Switch", ar: "تبديل")
+        return Button {
+            makeActive(editionId)
+        } label: {
+            Text(title)
+                .font(BayaanFont.ui(size: 11, weight: .semibold, language: language))
+                .foregroundStyle(themeSpec.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(themeSpec.text.opacity(0.10), in: Capsule())
+                .bayaanPointerHover(cornerRadius: 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(name)")
+    }
+
+    private func makeActive(_ editionId: String) {
+        for step in activeList.stepsToActivate(editionId) {
+            switch step {
+            case .toggle(let id):
+                onToggleEdition(id)
+            case .move(let from, let to):
+                onReorderEdition(from, to)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func translationBody(_ cleanedText: String, isRtl: Bool, color: Color) -> some View {
+        if cleanedText.isEmpty {
+            Text(tr("sheets:translationContent.notAvailable", en: "Translation not available", ar: "الترجمة غير متاحة"))
+                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+        } else {
+            let bodySize = CGFloat(15.5 * min(max(0.8, fontScale), 1.6))
+            Text(cleanedText)
+                .font(BayaanFont.ui(size: bodySize, weight: .regular, language: isRtl ? .ar : language))
+                .lineSpacing(6)
+                .foregroundStyle(color)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, isRtl ? .rightToLeft : .leftToRight)
         }
     }
 
@@ -459,6 +542,91 @@ public struct TafseerStudyView: View {
         )
     }
 
+    private enum DisplayBlock {
+        case heading(String)
+        case paragraph([TafseerInlineSpanModel])
+        case quote(String)
+    }
+
+    /// Rust's sanitized sections, or the text's own blocks when there are none.
+    private func displayBlocks(of tafseer: VerseTafseerModel) -> [DisplayBlock] {
+        guard tafseer.sections.isEmpty else {
+            return tafseer.sections.map { node -> DisplayBlock in
+                switch node {
+                case .heading(let text): return .heading(text)
+                case .paragraph(let content): return .paragraph(TafseerParagraphRuns.of(content))
+                case .quote(let text): return .quote(text)
+                }
+            }
+        }
+        let text = tafseer.rawHtml.isEmpty ? tafseer.plainText : tafseer.rawHtml
+        return TafseerTextFormatter.parseBlocks(text).map { block -> DisplayBlock in
+            switch block {
+            case .heading(let text): return .heading(text)
+            case .paragraph(let text): return .paragraph(TafseerParagraphRuns.of(text))
+            case .quranQuote(let text): return .quote(text)
+            }
+        }
+    }
+
+    private func tafseerFont(_ style: TafseerSpanStyle) -> Font {
+        let size = BayaanScale.ms(CGFloat(style.size)) * CGFloat(min(max(0.8, fontScale), 1.6))
+        let font: Font
+        if style.usesScheherazade {
+            font = MushafFontLoader.shared.scheherazadeRegularFont(size: size)
+        } else {
+            // A translated tafsir is set in the Latin face whatever the app's language.
+            font = BayaanFont.ui(size: size, weight: style.isMedium ? .medium : .regular, language: .en)
+        }
+        return style.isItalic ? font.italic() : font
+    }
+
+    private func tafseerInk(_ style: TafseerSpanStyle) -> Color {
+        (style.usesSecondaryColor ? themeSpec.textSecondary : themeSpec.text).opacity(style.opacity)
+    }
+
+    /// The spans of a paragraph as one text, each kind in its own style.
+    private func styledParagraph(_ spans: [TafseerInlineSpanModel], isRtl: Bool) -> AttributedString {
+        var result = AttributedString()
+        for span in spans {
+            let style = TafseerSpanStyle.of(span.kind, isRTL: isRtl)
+            var piece = AttributedString(span.text)
+            piece.font = tafseerFont(style)
+            piece.foregroundColor = tafseerInk(style)
+            result.append(piece)
+        }
+        return result
+    }
+
+    @ViewBuilder
+    private func tafseerBlock(_ block: DisplayBlock, isRtl: Bool) -> some View {
+        switch block {
+        case .heading(let text):
+            let style = TafseerSpanStyle.heading(isRTL: isRtl)
+            Text(text)
+                .font(tafseerFont(style).weight(isRtl ? .regular : .semibold))
+                .foregroundStyle(tafseerInk(style))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case .quote(let text):
+            let style = TafseerSpanStyle.of(.quranQuote, isRTL: isRtl)
+            Text(text)
+                .font(tafseerFont(style))
+                .foregroundStyle(tafseerInk(style))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .environment(\.layoutDirection, .rightToLeft)
+        case .paragraph(let spans):
+            // Scheherazade's own line is already about twice its size.
+            Text(styledParagraph(spans, isRtl: isRtl))
+                .lineSpacing(isRtl ? 0 : 6)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -557,10 +725,8 @@ public struct TafseerStudyView: View {
                 )
             }
 
-            if let tafseer, (!tafseer.sections.isEmpty || !tafseer.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !tafseer.rawHtml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            if let tafseer, TafseerPassages.hasText(tafseer) {
                 let isRtl = tafseer.direction == .rtl
-                let bodySize = CGFloat(15.5 * min(max(0.8, fontScale), 1.6))
-                let itemLanguage: LanguageCode = isRtl ? .ar : language
                 let matchedEdition = availableTafaseer.first { $0.identifier == tafseer.editionId }
                 let displayEdition = localizedTafseerName(
                     id: tafseer.editionId,
@@ -578,44 +744,9 @@ public struct TafseerStudyView: View {
                             .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                     }
 
-                    let blocks: [TafseerTextBlock] = if !tafseer.sections.isEmpty {
-                        tafseer.sections.map { node in
-                            switch node {
-                            case .heading(let t): return .heading(t)
-                            case .paragraph(let t): return .paragraph(t)
-                            case .quote(let t): return .quranQuote(t)
-                            }
-                        }
-                    } else {
-                        TafseerTextFormatter.parseBlocks(tafseer.rawHtml.isEmpty ? tafseer.plainText : tafseer.rawHtml)
-                    }
-
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                            switch block {
-                            case .heading(let text):
-                                Text(text)
-                                    .font(BayaanFont.ui(size: bodySize + 1.5, weight: .bold, language: itemLanguage))
-                                    .foregroundStyle(themeSpec.text)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            case .quranQuote(let text):
-                                Text(text)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: bodySize + 3))
-                                    .foregroundStyle(themeSpec.text)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
-                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            case .paragraph(let text):
-                                Text(text)
-                                    .font(BayaanFont.ui(size: bodySize, weight: .regular, language: itemLanguage))
-                                    .lineSpacing(6)
-                                    .foregroundStyle(themeSpec.text)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                        ForEach(Array(displayBlocks(of: tafseer).enumerated()), id: \.offset) { _, block in
+                            tafseerBlock(block, isRtl: isRtl)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

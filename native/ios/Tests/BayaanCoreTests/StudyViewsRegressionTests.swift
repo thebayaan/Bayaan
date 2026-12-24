@@ -1,5 +1,6 @@
 // @ai-generated
 import BayaanCoreModels
+import func BayaanFFI.findTextAllahNameSpans
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
@@ -729,5 +730,224 @@ final class StudyViewsRegressionTests: XCTestCase {
         )
         XCTAssertTrue(named.contains("Publisher"))
         XCTAssertFalse(named.contains("Name"))
+    }
+
+    // MARK: - The reader's Arabic text settings on the word screens
+
+    private struct RustAllahNames: VerseTextAllahNameSource {
+        func allahNameSpans(inText text: String) -> [AllahNameSpanModel] {
+            findTextAllahNameSpans(text: text).map {
+                AllahNameSpanModel(startByte: $0.startByte, endByte: $0.endByte, startChar: $0.startChar, endChar: $0.endChar)
+            }
+        }
+    }
+
+    func testWordScreensReadTheSavedArabicSettings() throws {
+        let engine = try openEngine()
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(
+                mushafScript: .indoPak,
+                setAllahNameHighlight: true,
+                allahNameHighlightColor: .emerald,
+                arabicFontScale: 1.8,
+                arabicTextWeight: "bold"
+            )
+        )
+        XCTAssertEqual(
+            StudyArabicStyle(engine: engine),
+            StudyArabicStyle(fontScale: 1.8, weight: .bold, renderer: .dkIndopak, divineNames: .emerald)
+        )
+        XCTAssertNil(StudyArabicStyle(settings: AppSettingsSnapshotModel()).divineNames)
+        // A fresh install reads as the 1405 mushaf, a chosen 1421 one as itself.
+        XCTAssertEqual(StudyArabicStyle(settings: AppSettingsSnapshotModel()).renderer, .dkV1)
+        XCTAssertEqual(StudyArabicStyle(settings: AppSettingsSnapshotModel(updatedAtMs: 1)).renderer, .dkV2)
+    }
+
+    func testWordSizesFollowTheArabicFontSize() {
+        func size(_ use: StudyArabicStyle.Use, _ scale: Float) -> CGFloat {
+            StudyArabicStyle.size(use, scale: scale, base: 26)
+        }
+        XCTAssertEqual(size(.grid, 1.0), 26)
+        XCTAssertEqual(size(.header, 1.0), 36)
+        XCTAssertEqual(size(.compact, 1.0), 22)
+        XCTAssertEqual(size(.grid, 1.8), 26 * CGFloat(Float(1.8)), accuracy: 0.001)
+        XCTAssertEqual(size(.grid, 9), size(.grid, 1.8))
+    }
+
+    func testAllahAndRabbAreTheHighlightedWordsOfAlFatihahTwo() throws {
+        let words = try openEngine().wbwForVerse(verseKey: VerseKey(surah: 1, ayah: 2), language: .en)
+        let on = StudyArabicStyle(divineNames: .gold)
+        XCTAssertEqual(on.divineNamePositions(in: words, source: RustAllahNames()), [2, 3])
+        XCTAssertEqual(StudyArabicStyle().divineNamePositions(in: words, source: RustAllahNames()), [])
+        XCTAssertEqual(on.divineNamePositions(in: words, source: nil), [])
+    }
+
+    func testAHighlightedNameTakesItsColourWholeAndNoTajweed() {
+        let theme = MushafReadingThemeSpec.spec(for: .cream)
+        let style = StudyArabicStyle(divineNames: .gold)
+        let tajweed = LineTajweedSpanModel(ruleKey: "x", colorHex: "#FF0000", colorArgb: 0xFFFF_0000, startChar: 0, endChar: 2)
+        func colours(isDivineName: Bool) -> [Color?] {
+            style.attributedWord(
+                "abcd",
+                isDivineName: isDivineName,
+                tajweedSpans: [tajweed],
+                tajweedEnabled: true,
+                theme: theme
+            ).runs.map { $0.foregroundColor }
+        }
+        XCTAssertEqual(colours(isDivineName: true), [AllahNameHighlightPalette.gold.color(isDark: theme.isDark)])
+        XCTAssertEqual(colours(isDivineName: false).count, 2)
+    }
+
+    // MARK: - The mushaf's own words
+
+    func testWordByWordPositionsNameTheirMushafSlots() {
+        let joined = VerseKey(surah: 2, ayah: 181)
+        XCTAssertEqual(MushafWordText.slotPositions(of: 2, in: joined), [2])
+        XCTAssertEqual(MushafWordText.slotPositions(of: 3, in: joined), [3, 4])
+        XCTAssertEqual(MushafWordText.slotPositions(of: 4, in: joined), [5])
+        XCTAssertEqual(MushafWordText.slotPositions(of: 8, in: VerseKey(surah: 13, ayah: 37)), [8, 9])
+        let slots: [UInt16: String] = [3: "c", 4: "d", 5: "e"]
+        XCTAssertEqual(MushafWordText.text(of: 3, in: joined, slots: slots), "c d")
+        XCTAssertEqual(MushafWordText.text(of: 4, in: joined, slots: slots), "e")
+        XCTAssertNil(MushafWordText.text(of: 5, in: joined, slots: slots))
+        XCTAssertEqual(MushafWordText.texts(of: [word(1, "a")], source: nil), [:])
+    }
+
+    /// The word-by-word text of 2:2 writes an open tanween with U+06ED, a small meem in the mushaf faces.
+    func testTheMushafFacesDrawTheMushafsText() throws {
+        let engine = try openEngine()
+        let source = LiveRustMushafStudyAdapter(rust: engine)
+        let words = engine.wbwForVerse(verseKey: VerseKey(surah: 2, ayah: 2), language: .en)
+        let texts = MushafWordText.texts(of: words, source: source)
+        XCTAssertFalse(words.isEmpty)
+        XCTAssertEqual(texts.count, words.count)
+        XCTAssertFalse(texts.values.contains { $0.unicodeScalars.contains("\u{06ED}") })
+
+        let joined = engine.wbwForVerse(verseKey: VerseKey(surah: 2, ayah: 181), language: .en)
+        let joinedTexts = MushafWordText.texts(of: joined, source: source)
+        XCTAssertEqual(joinedTexts.count, joined.count)
+        XCTAssertEqual(joinedTexts[3]?.split(separator: " ").count, 2)
+    }
+
+    // MARK: - Word audio
+
+    func testOnlyThePlayingWordHasAPhase() {
+        let key = VerseKey(surah: 1, ayah: 2)
+        let state = WordAudioState(verseKey: key, position: 2, phase: .playing)
+        XCTAssertEqual(state.phase(verseKey: key, position: 2), .playing)
+        XCTAssertEqual(state.phase(verseKey: key, position: 3), .idle)
+        XCTAssertEqual(state.phase(verseKey: VerseKey(surah: 1, ayah: 3), position: 2), .idle)
+        XCTAssertEqual(
+            [WordAudioPhase.idle, .loading, .playing, .failed].map(\.isActive),
+            [false, true, true, false]
+        )
+    }
+
+    @MainActor
+    func testAWordClipLoadsAndStops() throws {
+        let engine = try openEngine()
+        let player = WordPronunciationPlayer()
+        let key = VerseKey(surah: 1, ayah: 2)
+        player.playWord(verseKey: key, position: 2, url: missingClipUrl(), engine: engine)
+        XCTAssertEqual(player.state.phase(verseKey: key, position: 2), .loading)
+        XCTAssertEqual(player.state.phase(verseKey: key, position: 1), .idle)
+        player.stop(engine: engine)
+        XCTAssertEqual(player.state.phase(verseKey: key, position: 2), .idle)
+    }
+
+    @MainActor
+    func testAClipThatCannotLoadIsReportedAsFailedUntilTheWordIsLeft() async throws {
+        let engine = try openEngine()
+        let player = WordPronunciationPlayer()
+        let key = VerseKey(surah: 1, ayah: 2)
+        player.playWord(verseKey: key, position: 2, url: missingClipUrl(), engine: engine)
+        for _ in 0..<100 where player.state.phase == .loading {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try XCTSkipIf(player.state.phase == .loading, "AVFoundation reported nothing on this machine")
+        XCTAssertEqual(player.state.phase(verseKey: key, position: 2), .failed)
+        player.leaveWord(engine: engine)
+        XCTAssertEqual(player.state.phase(verseKey: key, position: 2), .idle)
+    }
+
+    private func missingClipUrl() -> String {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).mp3")
+            .absoluteString
+    }
+
+    // MARK: - Switch on the Translation screen
+
+    @MainActor
+    private func switched(
+        to id: String,
+        from savedIds: [String],
+        installed: [String],
+        engine: UniFfiBayaanEngine
+    ) -> [String] {
+        let store = VerseStudyStore(
+            initialVerseKey: VerseKey(surah: 2, ayah: 255),
+            initialSelectedTranslationIds: savedIds,
+            engine: engine
+        )
+        let list = ActiveTranslationList(savedIds: savedIds, installed: installed.map(edition))
+        for step in list.stepsToActivate(id) {
+            switch step {
+            case .toggle(let editionId):
+                store.toggleTranslationEdition(editionId)
+            case .move(let from, let to):
+                store.reorderTranslationEdition(fromIndex: from, toIndex: to)
+            }
+        }
+        return store.selectedTranslationIds
+    }
+
+    @MainActor
+    func testSwitchPutsTheTranslationInTheActiveOnesPlace() throws {
+        let engine = try openEngine()
+        func result(_ id: String, _ savedIds: [String]) -> [String] {
+            switched(to: id, from: savedIds, installed: ["saheeh", "clear-quran", "c"], engine: engine)
+        }
+        XCTAssertEqual(result("clear-quran", ["saheeh"]), ["clear-quran"])
+        XCTAssertEqual(result("c", ["saheeh", "clear-quran"]), ["c", "clear-quran"])
+        XCTAssertEqual(result("c", ["saheeh", "clear-quran", "c"]), ["c", "clear-quran"])
+        XCTAssertEqual(result("saheeh", ["saheeh", "c"]), ["saheeh", "c"])
+    }
+
+    /// A saved edition that is not on the device is not the active one, and stays saved.
+    @MainActor
+    func testSwitchKeepsASavedEditionThatIsNotOnTheDevice() throws {
+        let result = switched(
+            to: "clear-quran",
+            from: ["ur.jalandhry", "saheeh"],
+            installed: ["saheeh", "clear-quran"],
+            engine: try openEngine()
+        )
+        XCTAssertEqual(result, ["clear-quran", "ur.jalandhry"])
+    }
+
+    // MARK: - Styled tafsir
+
+    func testEachKindOfTafsirTextHasItsOwnStyle() {
+        let kinds: [TafseerSpanKindModel] = [.text, .narrator, .hadith, .quranQuote, .reference]
+        for isRTL in [true, false] {
+            let styles = kinds.map { TafseerSpanStyle.of($0, isRTL: isRTL) }
+            for (index, style) in styles.enumerated() {
+                XCTAssertFalse(styles[(index + 1)...].contains(style), "\(kinds[index]) looks like a later kind")
+            }
+        }
+        XCTAssertTrue(TafseerSpanStyle.of(.text, isRTL: true).usesScheherazade)
+        XCTAssertFalse(TafseerSpanStyle.of(.text, isRTL: false).usesScheherazade)
+        XCTAssertTrue(TafseerSpanStyle.of(.quranQuote, isRTL: false).usesScheherazade)
+    }
+
+    func testTafsirParagraphRunsKeepTheirKinds() {
+        let spans = [
+            TafseerInlineSpanModel(kind: .text, text: "a "),
+            TafseerInlineSpanModel(kind: .quranQuote, text: "b"),
+        ]
+        XCTAssertEqual(TafseerParagraphRuns.of(spans), spans)
+        XCTAssertEqual(TafseerParagraphRuns.of("a b"), [TafseerInlineSpanModel(kind: .text, text: "a b")])
     }
 }
