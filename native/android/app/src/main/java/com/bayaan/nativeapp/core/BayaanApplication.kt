@@ -144,7 +144,7 @@ open class BayaanApplication : Application() {
             engineProvider = { nativeEngine.engine },
             okHttpClient = okHttpClient,
             scope = applicationScope,
-            cacheFile = File(assetBootstrapManager.paths.dataDir, CatalogSyncService.CACHE_FILE_NAME),
+            cacheFile = File(filesDir, CatalogSyncService.CACHE_FILE_NAME),
             onCatalogChanged = { nativeEngine.dispatchEngineEvent(FfiEngineEvent.CatalogUpdated("api")) },
         )
 
