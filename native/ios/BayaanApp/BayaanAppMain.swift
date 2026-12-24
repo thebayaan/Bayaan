@@ -347,7 +347,8 @@ final class BayaanAppCoordinator {
         let networkMonitor = NetworkStatusMonitor(
             engine: resolvedRustEngine,
             autoStart: false,
-            onReconnectRetry: { [weak widgetSyncBridge, weak carController, weak catalogSyncService] in
+            onReconnectRetry: { [weak widgetSyncBridge, weak carController, weak catalogSyncService, weak player] in
+                player?.retryFailedTimestampsIfNeeded()
                 widgetSyncBridge?.scheduleSync(delayMilliseconds: 300)
                 carController?.scheduleRefresh(delayMilliseconds: 600)
                 catalogSyncService?.scheduleReconnectSync()
@@ -542,8 +543,15 @@ final class BayaanAppCoordinator {
             return
         }
         let token = UniFfiBayaanEngine.makeCancellationToken()
+        let analytics = runtime?.analyticsCoordinator
         let task = Task.detached(priority: .userInitiated) {
-            _ = try? rustEngine.hydrateBackground(cancel: token)
+            do {
+                _ = try rustEngine.hydrateBackground(cancel: token)
+            } catch {
+                guard !token.isCancelled() else { return }
+                let description = error.localizedDescription
+                _ = await analytics?.captureErrorBoundaryFailure(description, context: ["source": "hydration"])
+            }
         }
         hydrationLifecycle.start(token: token, task: task)
     }

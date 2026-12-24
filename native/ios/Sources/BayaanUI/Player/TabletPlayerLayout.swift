@@ -371,7 +371,7 @@ public struct TabletPlayerLayout: View {
     }
 
     private var readingTools: some View {
-        let followAvail = supportsSurahControls && player.isFollowAlongAvailable
+        let followAvail = supportsSurahControls && isFollowAlongSupported
         let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled
 
         return HStack(spacing: 8) {
@@ -993,8 +993,15 @@ public struct TabletPlayerLayout: View {
         .accessibilityIdentifier(identifier)
     }
 
+    /// The catalogue's flag as well as loaded timings (`useFollowAlong.ts`).
+    private var isFollowAlongSupported: Bool {
+        guard player.currentSurahMapping?.mode != .disabled else { return false }
+        return player.isFollowAlongAvailable
+            || FullPlayerView.hasFollowAlongTimings(track: player.currentTrackSummary, engine: engine)
+    }
+
     private func handleFollowAlongTap() {
-        if !player.isFollowAlongAvailable {
+        if !isFollowAlongSupported {
             onOpenFollowAlongExplainer()
             return
         }
