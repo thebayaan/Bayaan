@@ -1299,4 +1299,19 @@ fn navigation_accepts_a_surah_name_joined_by_a_colon() {
         assert_eq!(parse_navigation_command(input), None, "{input}");
     }
 }
+
+#[test]
+fn duri_short_label_names_abu_amr() {
+    let meta = rewayah_meta(RewayahId::Duri);
+    assert_eq!(meta.short_name_en, "Al-Duri (Abu Amr)");
+    assert_eq!(meta.short_name_arabic, "الدوري (أبو عمرو)");
+}
+
+#[test]
+fn arabic_juz_label_uses_arabic_indic_digits() {
+    use bayaan_quran::juz_display_name;
+    assert_eq!(juz_display_name(1, true), "الجزء ١");
+    assert_eq!(juz_display_name(29, true), "الجزء ٢٩");
+    assert_eq!(juz_display_name(29, false), "Juz 29");
+}
 // @ai-end

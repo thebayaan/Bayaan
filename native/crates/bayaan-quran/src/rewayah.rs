@@ -146,9 +146,9 @@ pub const REWAYAH_CATALOG: [RewayahMeta; 8] = [
         id: RewayahId::Duri,
         slug: RewayahId::Duri.canonical_slug(),
         name_en: "Al-Duri 'an Abi 'Amr",
-        short_name_en: "Al-Duri",
+        short_name_en: "Al-Duri (Abu Amr)",
         name_arabic: "الدوري عن أبي عمرو",
-        short_name_arabic: "الدوري",
+        short_name_arabic: "الدوري (أبو عمرو)",
         qari_en: "Abu 'Amr",
         qari_arabic: "أبو عمرو",
         default_script: MushafScript::Madani1421,
@@ -305,7 +305,7 @@ pub fn parse_rewayah(input: &str) -> BayaanResult<RewayahId> {
         "حفص" | "حفص عن عاصم" => return Ok(RewayahId::Hafs),
         "ورش" | "ورش عن نافع" => return Ok(RewayahId::Warsh),
         "قالون" | "قالون عن نافع" => return Ok(RewayahId::Qalun),
-        "الدوري" | "الدوري عن أبي عمرو" | "الدوري عن ابي عمرو" =>
+        "الدوري" | "الدوري (أبو عمرو)" | "الدوري عن أبي عمرو" | "الدوري عن ابي عمرو" =>
         {
             return Ok(RewayahId::Duri);
         }

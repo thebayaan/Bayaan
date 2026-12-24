@@ -414,7 +414,10 @@ fn m5_30_juz_start_pages_and_28_header_breakpoints_exact_parity() -> Result<(), 
     assert_eq!(juz_display_name(30, false), "Juz 'Amma");
     assert_eq!(juz_display_name(30, true), "جزء عمّ");
     assert_eq!(juz_display_name(1, false), "Juz 1");
-    assert_eq!(juz_display_name(1, true), "الجزء 1");
+    // @ai-start
+    assert_eq!(juz_display_name(1, true), "الجزء ١");
+    assert_eq!(juz_display_name(29, true), "الجزء ٢٩");
+    // @ai-end
 
     // All 30 Juz sections are non-empty and carry exact start pages
     let all_30 = all_30_juz_sections();
