@@ -1615,6 +1615,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_load_reciters_json(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_replace_reciters_from_api_pages(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir(
@@ -1734,6 +1736,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_word_audio_url(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json(
     ): Int
@@ -3108,6 +3112,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_load_reciters_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_replace_reciters_from_api_pages(`ptr`: Long,`pages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`rewayahFilter`: RustBuffer.ByValue,`styleFilter`: RustBuffer.ByValue,`favoritesOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_configure_rn_sqlite_dir(`ptr`: Long,`sqliteDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3228,6 +3234,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_configure_timestamps_cache_db(`ptr`: Long,`dbPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_provide_cached_timestamps(`ptr`: Long,`rewayatId`: RustBuffer.ByValue,`surah`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_parse_cdn_timestamps_json(`ptr`: Long,`surah`: Short,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_position_for_verse(`ptr`: Long,`reciterId`: RustBuffer.ByValue,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
@@ -4428,7 +4436,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_qcf_font_batch() and 0xFFFF) != 1932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah() and 0xFFFF) != 61892) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah() and 0xFFFF) != 20323) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah_with_server() and 0xFFFF) != 6071) {
@@ -4446,7 +4454,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_translation() and 0xFFFF) != 32148) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume() and 0xFFFF) != 23008) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume() and 0xFFFF) != 27782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_font_download_spec() and 0xFFFF) != 44716) {
@@ -4458,7 +4466,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_observer() and 0xFFFF) != 51780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() and 0xFFFF) != 44743) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() and 0xFFFF) != 9739) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() and 0xFFFF) != 57246) {
@@ -4734,7 +4742,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() and 0xFFFF) != 31111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() and 0xFFFF) != 32374) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() and 0xFFFF) != 31164) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_migration_journal() and 0xFFFF) != 15072) {
@@ -4884,7 +4892,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() and 0xFFFF) != 20233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() and 0xFFFF) != 61297) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() and 0xFFFF) != 24611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() and 0xFFFF) != 34957) {
@@ -5046,7 +5054,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_themes() and 0xFFFF) != 15244) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_arabic_text() and 0xFFFF) != 56502) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_arabic_text() and 0xFFFF) != 56702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_share_text() and 0xFFFF) != 7038) {
@@ -5133,7 +5141,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_reciter_merges() and 0xFFFF) != 5091) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url() and 0xFFFF) != 13396) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url() and 0xFFFF) != 5433) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url_from_server() and 0xFFFF) != 46926) {
@@ -5187,7 +5195,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists() and 0xFFFF) != 13696) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_reciters_json() and 0xFFFF) != 29310) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_load_reciters_json() and 0xFFFF) != 53484) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_replace_reciters_from_api_pages() and 0xFFFF) != 42570) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() and 0xFFFF) != 37471) {
@@ -5265,7 +5276,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_word_keys() and 0xFFFF) != 5587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() and 0xFFFF) != 21997) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() and 0xFFFF) != 36412) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() and 0xFFFF) != 61725) {
@@ -5307,13 +5318,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_page_line_count() and 0xFFFF) != 55688) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_readings() and 0xFFFF) != 57351) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_readings() and 0xFFFF) != 30915) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_words() and 0xFFFF) != 7855) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_word_readings() and 0xFFFF) != 23871) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_word_readings() and 0xFFFF) != 24638) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rasm_for_verse() and 0xFFFF) != 3219) {
@@ -5355,10 +5366,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_study_similar_verses() and 0xFFFF) != 9865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() and 0xFFFF) != 23479) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() and 0xFFFF) != 42228) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() and 0xFFFF) != 7202) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() and 0xFFFF) != 65364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_wbw_for_verse() and 0xFFFF) != 7138) {
@@ -5370,7 +5381,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db() and 0xFFFF) != 376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() and 0xFFFF) != 41886) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() and 0xFFFF) != 13086) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() and 0xFFFF) != 26503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() and 0xFFFF) != 34591) {
@@ -5379,7 +5393,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() and 0xFFFF) != 61975) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() and 0xFFFF) != 60754) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() and 0xFFFF) != 35546) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() and 0xFFFF) != 47068) {
@@ -5439,7 +5453,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_local_surah_numbering() and 0xFFFF) != 45308) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_surah_numbering() and 0xFFFF) != 40609) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_surah_numbering() and 0xFFFF) != 4304) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_start_entry_for_hafs_ayah() and 0xFFFF) != 25152) {
@@ -5655,7 +5669,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() and 0xFFFF) != 38315) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() and 0xFFFF) != 4233) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() and 0xFFFF) != 60869) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() and 0xFFFF) != 25358) {
@@ -5739,7 +5753,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() and 0xFFFF) != 16681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() and 0xFFFF) != 45717) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() and 0xFFFF) != 45190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() and 0xFFFF) != 64862) {
@@ -7351,6 +7365,9 @@ public interface BayaanEngineInterface {
     
     /**
      * Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
+     *
+     * Without a `rewayat_id`, saves the rewayah that [`Self::build_surah_audio_url`] plays. Fails
+     * when the reciter does not have the given one, or it does not have the surah.
      */
     fun `downloadPlanSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String?, `surah`: kotlin.UShort, `docsDir`: kotlin.String): DownloadPlan
     
@@ -7381,7 +7398,7 @@ public interface BayaanEngineInterface {
     fun `downloadPlanTranslation`(`editionId`: kotlin.String, `docsDir`: kotlin.String): DownloadPlan
     
     /**
-     * Resumes a paused download back to `Pending`.
+     * Resumes a paused download back to `Pending`, or starts a failed one over.
      */
     fun `downloadResume`(`taskId`: kotlin.String): DownloadStatus
     
@@ -7409,6 +7426,10 @@ public interface BayaanEngineInterface {
      * Safe to invoke concurrently with UI reads (never overwrites already lazy-opened handles)
      * and cooperatively cancellable between stages via `cancel`. Emits
      * [`FfiEngineEvent::AssetsHydrated`] upon completion.
+     *
+     * A stage that fails is skipped: one damaged database must not keep the rest of the app
+     * waiting (`services/AppInitializer.ts`, non-critical services). The report's `*_loaded` flags
+     * show what is missing, and the next use of that database opens it again or returns the error.
      */
     fun `hydrateBackground`(`cancel`: FfiCancellationToken? = null): FfiAssetLoadReport
     
@@ -7747,7 +7768,8 @@ public interface BayaanEngineInterface {
     
     /**
      * Returns `true` if the full RN v2 -> Bayaan 4.0 migration (including live content DB sync
-     * for migrated offline tafaseer, translations, and timestamps) has completed on this engine.
+     * for migrated offline tafaseer, translations, and timestamps, and hydration of the migrated
+     * settings) has completed on this engine.
      */
     fun `isRnV2MigrationCompleted`(): kotlin.Boolean
     
@@ -8043,7 +8065,8 @@ public interface BayaanEngineInterface {
     
     /**
      * Computes per-line Allah/Rabb name spans paired with the resolved light/dark hex color
-     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`).
+     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`). The spans of a basmallah
+     * line index the text of [`Self::get_rewayah_basmala_text`] for the surah it opens.
      */
     fun `getPageAllahNameSpansColored`(`script`: MushafScript, `rewayah`: RewayahId, `page`: kotlin.UShort, `colorKey`: kotlin.String, `darkMode`: kotlin.Boolean): List<FfiLineAllahNameSpans>
     
@@ -8355,7 +8378,8 @@ public interface BayaanEngineInterface {
     fun `getReadingThemes`(): List<ReadingThemeDef>
     
     /**
-     * Returns the joined Arabic verse text for `verse_key` in `rewayah`.
+     * Returns the joined Arabic verse text for `verse_key` in `rewayah`, without ayah markers
+     * ([`Self::get_verse_share_text`] keeps them).
      */
     fun `getVerseArabicText`(`rewayah`: RewayahId, `verseKey`: VerseKey): kotlin.String
     
@@ -8518,6 +8542,9 @@ public interface BayaanEngineInterface {
     
     /**
      * Builds the authoritative MP3 streaming URL (with Cloudflare R2 `?v=` cache-buster).
+     *
+     * Without a `rewayah_id`, plays the reciter's first rewayah that has the surah
+     * (`utils/rewayatForSurah.ts`), the same one [`Self::download_plan_surah`] saves.
      */
     fun `buildSurahAudioUrl`(`reciterId`: kotlin.String, `rewayahId`: kotlin.String?, `surah`: kotlin.UShort): kotlin.String
     
@@ -8621,8 +8648,23 @@ public interface BayaanEngineInterface {
     
     /**
      * Loads or hot-merges a reciters JSON payload (`[...]`, `{"data": [...]}`) into memory.
+     *
+     * This only adds and updates reciters, for this session. A finished catalogue sync goes
+     * through [`Self::replace_reciters_from_api_pages`].
      */
     fun `loadRecitersJson`(`json`: kotlin.String): kotlin.UInt
+    
+    /**
+     * Replaces the catalogue with the list that a finished `/v1/reciters` sync returned, or with
+     * a versioned catalogue file, and saves it for the next launch (`services/dataService.ts`
+     * `runRefresh`). Returns the number of reciters.
+     *
+     * A reciter or rewayah that is missing from `pages` is gone afterwards, so pass every page,
+     * in order, once all of them have arrived. Fails, and changes nothing, when a page does not
+     * parse, the list is empty or it cannot be saved. Commit the catalogue version
+     * ([`Self::catalog_check_version`]) only after this succeeds.
+     */
+    fun `replaceRecitersFromApiPages`(`pages`: List<kotlin.String>): kotlin.UInt
     
     /**
      * Searches and filters the reciters catalog.
@@ -8722,7 +8764,7 @@ public interface BayaanEngineInterface {
     fun `getPageAllahNameWordKeys`(`script`: MushafScript, `rewayah`: RewayahId, `page`: kotlin.UShort): List<kotlin.String>
     
     /**
-     * Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+     * Computes Layer 0 `theme_zebra` verse theme indices for `page`
      * (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
      */
     fun `getPageThemeZebraEntries`(`script`: MushafScript, `rewayah`: RewayahId, `page`: kotlin.UShort): List<FfiPageThemeZebraEntry>
@@ -8795,11 +8837,18 @@ public interface BayaanEngineInterface {
     
     /**
      * Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+     *
+     * `position` is the word-by-word position, as in the rest of Word Study. The database counts
+     * Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
      */
     fun `mushafVerseReadings`(`verseKey`: VerseKey): List<FfiWordReadingSlot>
     
     fun `mushafVerseWords`(`script`: MushafScript, `rewayah`: RewayahId, `verseKey`: VerseKey): List<MushafWord>
     
+    /**
+     * Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+     * `None` when they all read it alike.
+     */
     fun `mushafWordReadings`(`verseKey`: VerseKey, `position`: kotlin.UShort): FfiWordReadingSlot?
     
     /**
@@ -8858,12 +8907,13 @@ public interface BayaanEngineInterface {
     fun `studySimilarVerses`(`verseKey`: VerseKey, `minScore`: kotlin.UShort): List<SimilarVerseMatch>
     
     /**
-     * Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+     * Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+     * theme data is staged.
      */
     fun `themesForSurah`(`surah`: kotlin.UShort): List<FfiAyahTheme>
     
     /**
-     * Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+     * Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
      */
     fun `themesForVerse`(`verseKey`: VerseKey): List<FfiAyahTheme>
     
@@ -8886,7 +8936,20 @@ public interface BayaanEngineInterface {
     fun `configureTimestampsCacheDb`(`dbPath`: kotlin.String)
     
     /**
+     * Starts the Mushaf session waiting for `(rewayat_id, surah)` from the timings on this device,
+     * stale ones included, without storing them again as current. For when the download
+     * `FetchTimestamps` asked for fails: only then does RN play stale timings
+     * (`TimestampService.loadTimestamps`).
+     *
+     * Returns `None` and changes nothing when the device has no timings for this surah, or when the
+     * session is not waiting for them or has lost the audio to another player meanwhile; the host
+     * then reports the failure.
+     */
+    fun `mushafPlayerProvideCachedTimestamps`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort): FfiUnifiedAudioTransition?
+    
+    /**
      * Parses Bayaan CDN timestamp JSON into sorted [`FfiAyahTiming`] entries in pure Rust.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     fun `parseCdnTimestampsJson`(`surah`: kotlin.UShort, `json`: kotlin.String): List<FfiAyahTiming>
     
@@ -8903,7 +8966,8 @@ public interface BayaanEngineInterface {
     /**
      * Parses raw CDN/local timestamp JSON (preserving `ayah == 0` pre-roll and non-Hafs
      * rewayah ayah counts like Bazzi `112:5`) and atomically caches it into `timestamps_v5.db`
-     * under `TIMESTAMP_DATA_VERSION = 2`.
+     * under `TIMESTAMP_DATA_VERSION = 2`. A payload without one timed verse is an error and
+     * leaves the timings already cached as they are.
      */
     fun `timestampsCacheSurahJson`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort, `json`: kotlin.String, `source`: kotlin.String): kotlin.UInt
     
@@ -9027,6 +9091,7 @@ public interface BayaanEngineInterface {
      * Runs complete `TimingNumberingService` resolution (`Hafs` / `Riwayah` / `Disabled`) on
      * `timings_json` for `(rewayat_id, surah)`, consulting local discriminating surahs WITHOUT
      * poisoning the 5-minute retry cooldown when fewer than 3 sample surahs are cached yet.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     fun `timingResolveSurahNumbering`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort, `timingsJson`: kotlin.String, `reciterRewayahName`: kotlin.String?, `mushafRewayah`: RewayahId): FfiSurahTimingMapping
     
@@ -9405,7 +9470,8 @@ public interface BayaanEngineInterface {
     fun `browseReciters`(`filter`: FfiBrowseRecitersFilter, `arabic`: kotlin.Boolean, `cancel`: FfiCancellationToken? = null): List<FfiCatalogReciter>
     
     /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`.
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
      */
     fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem>
     
@@ -9549,8 +9615,8 @@ public interface BayaanEngineInterface {
     fun `getSystemPlaylist`(`playlistId`: kotlin.String): FfiSystemPlaylistLocalizedMeta?
     
     /**
-     * Groups downloaded surahs for the root Downloads screen:
-     * 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
      */
     fun `groupDownloadsForView`(): List<FfiDownloadsListRow>
     
@@ -11581,6 +11647,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
+     *
+     * Without a `rewayat_id`, saves the rewayah that [`Self::build_surah_audio_url`] plays. Fails
+     * when the reciter does not have the given one, or it does not have the surah.
      */
     @Throws(BayaanException::class)override fun `downloadPlanSurah`(`reciterId`: kotlin.String, `rewayatId`: kotlin.String?, `surah`: kotlin.UShort, `docsDir`: kotlin.String): DownloadPlan {
             return FfiConverterTypeDownloadPlan.lift(
@@ -11700,7 +11769,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Resumes a paused download back to `Pending`.
+     * Resumes a paused download back to `Pending`, or starts a failed one over.
      */
     @Throws(BayaanException::class)override fun `downloadResume`(`taskId`: kotlin.String): DownloadStatus {
             return FfiConverterTypeDownloadStatus.lift(
@@ -11778,6 +11847,10 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
      * Safe to invoke concurrently with UI reads (never overwrites already lazy-opened handles)
      * and cooperatively cancellable between stages via `cancel`. Emits
      * [`FfiEngineEvent::AssetsHydrated`] upon completion.
+     *
+     * A stage that fails is skipped: one damaged database must not keep the rest of the app
+     * waiting (`services/AppInitializer.ts`, non-critical services). The report's `*_loaded` flags
+     * show what is missing, and the next use of that database opens it again or returns the error.
      */
     @Throws(BayaanException::class)override fun `hydrateBackground`(`cancel`: FfiCancellationToken?): FfiAssetLoadReport {
             return FfiConverterTypeFfiAssetLoadReport.lift(
@@ -13320,7 +13393,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Returns `true` if the full RN v2 -> Bayaan 4.0 migration (including live content DB sync
-     * for migrated offline tafaseer, translations, and timestamps) has completed on this engine.
+     * for migrated offline tafaseer, translations, and timestamps, and hydration of the migrated
+     * settings) has completed on this engine.
      */
     @Throws(BayaanException::class)override fun `isRnV2MigrationCompleted`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -14339,7 +14413,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Computes per-line Allah/Rabb name spans paired with the resolved light/dark hex color
-     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`).
+     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`). The spans of a basmallah
+     * line index the text of [`Self::get_rewayah_basmala_text`] for the surah it opens.
      */
     @Throws(BayaanException::class)override fun `getPageAllahNameSpansColored`(`script`: MushafScript, `rewayah`: RewayahId, `page`: kotlin.UShort, `colorKey`: kotlin.String, `darkMode`: kotlin.Boolean): List<FfiLineAllahNameSpans> {
             return FfiConverterSequenceTypeFfiLineAllahNameSpans.lift(
@@ -15414,7 +15489,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Returns the joined Arabic verse text for `verse_key` in `rewayah`.
+     * Returns the joined Arabic verse text for `verse_key` in `rewayah`, without ayah markers
+     * ([`Self::get_verse_share_text`] keeps them).
      */
     @Throws(BayaanException::class)override fun `getVerseArabicText`(`rewayah`: RewayahId, `verseKey`: VerseKey): kotlin.String {
             return FfiConverterString.lift(
@@ -15954,6 +16030,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Builds the authoritative MP3 streaming URL (with Cloudflare R2 `?v=` cache-buster).
+     *
+     * Without a `rewayah_id`, plays the reciter's first rewayah that has the surah
+     * (`utils/rewayatForSurah.ts`), the same one [`Self::download_plan_surah`] saves.
      */
     @Throws(BayaanException::class)override fun `buildSurahAudioUrl`(`reciterId`: kotlin.String, `rewayahId`: kotlin.String?, `surah`: kotlin.UShort): kotlin.String {
             return FfiConverterString.lift(
@@ -16305,6 +16384,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Loads or hot-merges a reciters JSON payload (`[...]`, `{"data": [...]}`) into memory.
+     *
+     * This only adds and updates reciters, for this session. A finished catalogue sync goes
+     * through [`Self::replace_reciters_from_api_pages`].
      */
     @Throws(BayaanException::class)override fun `loadRecitersJson`(`json`: kotlin.String): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -16314,6 +16396,31 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         it,
         
         FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Replaces the catalogue with the list that a finished `/v1/reciters` sync returned, or with
+     * a versioned catalogue file, and saves it for the next launch (`services/dataService.ts`
+     * `runRefresh`). Returns the number of reciters.
+     *
+     * A reciter or rewayah that is missing from `pages` is gone afterwards, so pass every page,
+     * in order, once all of them have arrived. Fails, and changes nothing, when a page does not
+     * parse, the list is empty or it cannot be saved. Commit the catalogue version
+     * ([`Self::catalog_check_version`]) only after this succeeds.
+     */
+    @Throws(BayaanException::class)override fun `replaceRecitersFromApiPages`(`pages`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_replace_reciters_from_api_pages(
+        it,
+        
+        FfiConverterSequenceString.lower(`pages`),_status)
 }
     }
     )
@@ -16757,7 +16864,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+     * Computes Layer 0 `theme_zebra` verse theme indices for `page`
      * (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
      */
     @Throws(BayaanException::class)override fun `getPageThemeZebraEntries`(`script`: MushafScript, `rewayah`: RewayahId, `page`: kotlin.UShort): List<FfiPageThemeZebraEntry> {
@@ -17020,6 +17127,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+     *
+     * `position` is the word-by-word position, as in the rest of Word Study. The database counts
+     * Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
      */
     @Throws(BayaanException::class)override fun `mushafVerseReadings`(`verseKey`: VerseKey): List<FfiWordReadingSlot> {
             return FfiConverterSequenceTypeFfiWordReadingSlot.lift(
@@ -17053,6 +17163,10 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
 
     
+    /**
+     * Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+     * `None` when they all read it alike.
+     */
     @Throws(BayaanException::class)override fun `mushafWordReadings`(`verseKey`: VerseKey, `position`: kotlin.UShort): FfiWordReadingSlot? {
             return FfiConverterOptionalTypeFfiWordReadingSlot.lift(
     callWithHandle {
@@ -17295,7 +17409,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+     * Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+     * theme data is staged.
      */
     @Throws(BayaanException::class)override fun `themesForSurah`(`surah`: kotlin.UShort): List<FfiAyahTheme> {
             return FfiConverterSequenceTypeFfiAyahTheme.lift(
@@ -17313,7 +17428,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+     * Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
      */
     @Throws(BayaanException::class)override fun `themesForVerse`(`verseKey`: VerseKey): List<FfiAyahTheme> {
             return FfiConverterSequenceTypeFfiAyahTheme.lift(
@@ -17390,7 +17505,34 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Starts the Mushaf session waiting for `(rewayat_id, surah)` from the timings on this device,
+     * stale ones included, without storing them again as current. For when the download
+     * `FetchTimestamps` asked for fails: only then does RN play stale timings
+     * (`TimestampService.loadTimestamps`).
+     *
+     * Returns `None` and changes nothing when the device has no timings for this surah, or when the
+     * session is not waiting for them or has lost the audio to another player meanwhile; the host
+     * then reports the failure.
+     */
+    @Throws(BayaanException::class)override fun `mushafPlayerProvideCachedTimestamps`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort): FfiUnifiedAudioTransition? {
+            return FfiConverterOptionalTypeFfiUnifiedAudioTransition.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_provide_cached_timestamps(
+        it,
+        
+        FfiConverterString.lower(`rewayatId`),
+        FfiConverterUShort.lower(`surah`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Parses Bayaan CDN timestamp JSON into sorted [`FfiAyahTiming`] entries in pure Rust.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     @Throws(BayaanException::class)override fun `parseCdnTimestampsJson`(`surah`: kotlin.UShort, `json`: kotlin.String): List<FfiAyahTiming> {
             return FfiConverterSequenceTypeFfiAyahTiming.lift(
@@ -17447,7 +17589,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     /**
      * Parses raw CDN/local timestamp JSON (preserving `ayah == 0` pre-roll and non-Hafs
      * rewayah ayah counts like Bazzi `112:5`) and atomically caches it into `timestamps_v5.db`
-     * under `TIMESTAMP_DATA_VERSION = 2`.
+     * under `TIMESTAMP_DATA_VERSION = 2`. A payload without one timed verse is an error and
+     * leaves the timings already cached as they are.
      */
     @Throws(BayaanException::class)override fun `timestampsCacheSurahJson`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort, `json`: kotlin.String, `source`: kotlin.String): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -17852,6 +17995,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
      * Runs complete `TimingNumberingService` resolution (`Hafs` / `Riwayah` / `Disabled`) on
      * `timings_json` for `(rewayat_id, surah)`, consulting local discriminating surahs WITHOUT
      * poisoning the 5-minute retry cooldown when fewer than 3 sample surahs are cached yet.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     @Throws(BayaanException::class)override fun `timingResolveSurahNumbering`(`rewayatId`: kotlin.String, `surah`: kotlin.UShort, `timingsJson`: kotlin.String, `reciterRewayahName`: kotlin.String?, `mushafRewayah`: RewayahId): FfiSurahTimingMapping {
             return FfiConverterTypeFfiSurahTimingMapping.lift(
@@ -19176,7 +19320,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`.
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
      */
     @Throws(BayaanException::class)override fun `buildDownloadsPlayAllQueue`(`documentsDir`: kotlin.String): List<FfiDownloadQueueItem> {
             return FfiConverterSequenceTypeFfiDownloadQueueItem.lift(
@@ -19691,8 +19836,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Groups downloaded surahs for the root Downloads screen:
-     * 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
      */
     @Throws(BayaanException::class)override fun `groupDownloadsForView`(): List<FfiDownloadsListRow> {
             return FfiConverterSequenceTypeFfiDownloadsListRow.lift(
@@ -27915,9 +28060,12 @@ public object FfiConverterTypeFfiAyahOfTheDayState: FfiConverterRustBuffer<FfiAy
 
 
 /**
- * Thematic ayah range decoded from `ayah-themes.db`.
+ * Thematic ayah range (`quran-themes.json`).
  */
 data class FfiAyahTheme (
+    /**
+     * Title in the app's language: Arabic when that is Arabic and the passage has one.
+     */
     var `theme`: kotlin.String
     , 
     var `surahNumber`: kotlin.UShort
@@ -46043,6 +46191,12 @@ data class FfiUniversalSearchResult (
     var `swappedQuranQuery`: kotlin.String?
     , 
     var `isQuranQuery`: kotlin.Boolean
+    , 
+    /**
+     * The Quran text search could not run, so `quran_outcome` is `None` without having looked:
+     * show `reader:quranSearch.loadFailed` beside the catalog hits, not "No results found".
+     */
+    var `quranSearchFailed`: kotlin.Boolean = false 
     
 ){
     
@@ -46063,6 +46217,7 @@ public object FfiConverterTypeFfiUniversalSearchResult: FfiConverterRustBuffer<F
             FfiConverterTypeFfiQuranSearchOutcome.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -46070,7 +46225,8 @@ public object FfiConverterTypeFfiUniversalSearchResult: FfiConverterRustBuffer<F
             FfiConverterSequenceTypeFfiUnifiedCatalogHit.allocationSize(value.`catalogHits`) +
             FfiConverterTypeFfiQuranSearchOutcome.allocationSize(value.`quranOutcome`) +
             FfiConverterOptionalString.allocationSize(value.`swappedQuranQuery`) +
-            FfiConverterBoolean.allocationSize(value.`isQuranQuery`)
+            FfiConverterBoolean.allocationSize(value.`isQuranQuery`) +
+            FfiConverterBoolean.allocationSize(value.`quranSearchFailed`)
     )
 
     override fun write(value: FfiUniversalSearchResult, buf: ByteBuffer) {
@@ -46078,6 +46234,7 @@ public object FfiConverterTypeFfiUniversalSearchResult: FfiConverterRustBuffer<F
             FfiConverterTypeFfiQuranSearchOutcome.write(value.`quranOutcome`, buf)
             FfiConverterOptionalString.write(value.`swappedQuranQuery`, buf)
             FfiConverterBoolean.write(value.`isQuranQuery`, buf)
+            FfiConverterBoolean.write(value.`quranSearchFailed`, buf)
     }
 }
 

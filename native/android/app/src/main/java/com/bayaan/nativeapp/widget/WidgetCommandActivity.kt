@@ -25,6 +25,7 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.streamForSurah
 import com.bayaan.nativeapp.media.BayaanAudioRuntime
 import com.bayaan.nativeapp.media.BayaanMediaService
 import com.bayaan.nativeapp.media.BayaanPlaybackController
@@ -558,8 +559,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         }
         val surah = runCatching { engine.surah(surahId.toUShort()) }.getOrNull() ?: return null
         val reciter = runCatching { engine.getReciter(reciterId) }.getOrNull()
-        val chosenRewayah = rewayatId?.let { wanted -> reciter?.rewayat?.firstOrNull { it.id == wanted } }
-            ?: reciter?.rewayat?.firstOrNull()
+        val chosenRewayah = reciter?.streamForSurah(surahId, requestedId = rewayatId)
         val url = runCatching {
             engine.buildSurahAudioUrl(reciterId, chosenRewayah?.id ?: rewayatId, surahId.toUShort())
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null

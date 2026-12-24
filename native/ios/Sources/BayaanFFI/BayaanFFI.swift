@@ -1031,6 +1031,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
+     *
+     * Without a `rewayat_id`, saves the rewayah that [`Self::build_surah_audio_url`] plays. Fails
+     * when the reciter does not have the given one, or it does not have the surah.
      */
     func downloadPlanSurah(reciterId: String, rewayatId: String?, surah: UInt16, docsDir: String) throws  -> DownloadPlan
     
@@ -1061,7 +1064,7 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func downloadPlanTranslation(editionId: String, docsDir: String) throws  -> DownloadPlan
     
     /**
-     * Resumes a paused download back to `Pending`.
+     * Resumes a paused download back to `Pending`, or starts a failed one over.
      */
     func downloadResume(taskId: String) throws  -> DownloadStatus
     
@@ -1089,6 +1092,10 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * Safe to invoke concurrently with UI reads (never overwrites already lazy-opened handles)
      * and cooperatively cancellable between stages via `cancel`. Emits
      * [`FfiEngineEvent::AssetsHydrated`] upon completion.
+     *
+     * A stage that fails is skipped: one damaged database must not keep the rest of the app
+     * waiting (`services/AppInitializer.ts`, non-critical services). The report's `*_loaded` flags
+     * show what is missing, and the next use of that database opens it again or returns the error.
      */
     func hydrateBackground(cancel: FfiCancellationToken?) throws  -> FfiAssetLoadReport
     
@@ -1427,7 +1434,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Returns `true` if the full RN v2 -> Bayaan 4.0 migration (including live content DB sync
-     * for migrated offline tafaseer, translations, and timestamps) has completed on this engine.
+     * for migrated offline tafaseer, translations, and timestamps, and hydration of the migrated
+     * settings) has completed on this engine.
      */
     func isRnV2MigrationCompleted() throws  -> Bool
     
@@ -1723,7 +1731,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Computes per-line Allah/Rabb name spans paired with the resolved light/dark hex color
-     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`).
+     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`). The spans of a basmallah
+     * line index the text of [`Self::get_rewayah_basmala_text`] for the surah it opens.
      */
     func getPageAllahNameSpansColored(script: MushafScript, rewayah: RewayahId, page: UInt16, colorKey: String, darkMode: Bool) throws  -> [FfiLineAllahNameSpans]
     
@@ -2035,7 +2044,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func getReadingThemes()  -> [ReadingThemeDef]
     
     /**
-     * Returns the joined Arabic verse text for `verse_key` in `rewayah`.
+     * Returns the joined Arabic verse text for `verse_key` in `rewayah`, without ayah markers
+     * ([`Self::get_verse_share_text`] keeps them).
      */
     func getVerseArabicText(rewayah: RewayahId, verseKey: VerseKey) throws  -> String
     
@@ -2198,6 +2208,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Builds the authoritative MP3 streaming URL (with Cloudflare R2 `?v=` cache-buster).
+     *
+     * Without a `rewayah_id`, plays the reciter's first rewayah that has the surah
+     * (`utils/rewayatForSurah.ts`), the same one [`Self::download_plan_surah`] saves.
      */
     func buildSurahAudioUrl(reciterId: String, rewayahId: String?, surah: UInt16) throws  -> String
     
@@ -2301,8 +2314,23 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Loads or hot-merges a reciters JSON payload (`[...]`, `{"data": [...]}`) into memory.
+     *
+     * This only adds and updates reciters, for this session. A finished catalogue sync goes
+     * through [`Self::replace_reciters_from_api_pages`].
      */
     func loadRecitersJson(json: String) throws  -> UInt32
+    
+    /**
+     * Replaces the catalogue with the list that a finished `/v1/reciters` sync returned, or with
+     * a versioned catalogue file, and saves it for the next launch (`services/dataService.ts`
+     * `runRefresh`). Returns the number of reciters.
+     *
+     * A reciter or rewayah that is missing from `pages` is gone afterwards, so pass every page,
+     * in order, once all of them have arrived. Fails, and changes nothing, when a page does not
+     * parse, the list is empty or it cannot be saved. Commit the catalogue version
+     * ([`Self::catalog_check_version`]) only after this succeeds.
+     */
+    func replaceRecitersFromApiPages(pages: [String]) throws  -> UInt32
     
     /**
      * Searches and filters the reciters catalog.
@@ -2402,7 +2430,7 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func getPageAllahNameWordKeys(script: MushafScript, rewayah: RewayahId, page: UInt16) throws  -> [String]
     
     /**
-     * Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+     * Computes Layer 0 `theme_zebra` verse theme indices for `page`
      * (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
      */
     func getPageThemeZebraEntries(script: MushafScript, rewayah: RewayahId, page: UInt16) throws  -> [FfiPageThemeZebraEntry]
@@ -2475,11 +2503,18 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+     *
+     * `position` is the word-by-word position, as in the rest of Word Study. The database counts
+     * Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
      */
     func mushafVerseReadings(verseKey: VerseKey) throws  -> [FfiWordReadingSlot]
     
     func mushafVerseWords(script: MushafScript, rewayah: RewayahId, verseKey: VerseKey) throws  -> [MushafWord]
     
+    /**
+     * Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+     * `None` when they all read it alike.
+     */
     func mushafWordReadings(verseKey: VerseKey, position: UInt16) throws  -> FfiWordReadingSlot?
     
     /**
@@ -2538,12 +2573,13 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func studySimilarVerses(verseKey: VerseKey, minScore: UInt16) throws  -> [SimilarVerseMatch]
     
     /**
-     * Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+     * Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+     * theme data is staged.
      */
     func themesForSurah(surah: UInt16) throws  -> [FfiAyahTheme]
     
     /**
-     * Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+     * Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
      */
     func themesForVerse(verseKey: VerseKey) throws  -> [FfiAyahTheme]
     
@@ -2566,7 +2602,20 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func configureTimestampsCacheDb(dbPath: String) throws 
     
     /**
+     * Starts the Mushaf session waiting for `(rewayat_id, surah)` from the timings on this device,
+     * stale ones included, without storing them again as current. For when the download
+     * `FetchTimestamps` asked for fails: only then does RN play stale timings
+     * (`TimestampService.loadTimestamps`).
+     *
+     * Returns `None` and changes nothing when the device has no timings for this surah, or when the
+     * session is not waiting for them or has lost the audio to another player meanwhile; the host
+     * then reports the failure.
+     */
+    func mushafPlayerProvideCachedTimestamps(rewayatId: String, surah: UInt16) throws  -> FfiUnifiedAudioTransition?
+    
+    /**
      * Parses Bayaan CDN timestamp JSON into sorted [`FfiAyahTiming`] entries in pure Rust.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     func parseCdnTimestampsJson(surah: UInt16, json: String) throws  -> [FfiAyahTiming]
     
@@ -2583,7 +2632,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     /**
      * Parses raw CDN/local timestamp JSON (preserving `ayah == 0` pre-roll and non-Hafs
      * rewayah ayah counts like Bazzi `112:5`) and atomically caches it into `timestamps_v5.db`
-     * under `TIMESTAMP_DATA_VERSION = 2`.
+     * under `TIMESTAMP_DATA_VERSION = 2`. A payload without one timed verse is an error and
+     * leaves the timings already cached as they are.
      */
     func timestampsCacheSurahJson(rewayatId: String, surah: UInt16, json: String, source: String) throws  -> UInt32
     
@@ -2707,6 +2757,7 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * Runs complete `TimingNumberingService` resolution (`Hafs` / `Riwayah` / `Disabled`) on
      * `timings_json` for `(rewayat_id, surah)`, consulting local discriminating surahs WITHOUT
      * poisoning the 5-minute retry cooldown when fewer than 3 sample surahs are cached yet.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
     func timingResolveSurahNumbering(rewayatId: String, surah: UInt16, timingsJson: String, reciterRewayahName: String?, mushafRewayah: RewayahId) throws  -> FfiSurahTimingMapping
     
@@ -3085,7 +3136,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: FfiCancellationToken?) throws  -> [FfiCatalogReciter]
     
     /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`.
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
      */
     func buildDownloadsPlayAllQueue(documentsDir: String) throws  -> [FfiDownloadQueueItem]
     
@@ -3229,8 +3281,8 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func getSystemPlaylist(playlistId: String)  -> FfiSystemPlaylistLocalizedMeta?
     
     /**
-     * Groups downloaded surahs for the root Downloads screen:
-     * 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
      */
     func groupDownloadsForView() throws  -> [FfiDownloadsListRow]
     
@@ -4975,6 +5027,9 @@ open func downloadPlanQcfFontBatch(pages: [UInt16], documentsDir: String)throws 
     
     /**
      * Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
+     *
+     * Without a `rewayat_id`, saves the rewayah that [`Self::build_surah_audio_url`] plays. Fails
+     * when the reciter does not have the given one, or it does not have the surah.
      */
 open func downloadPlanSurah(reciterId: String, rewayatId: String?, surah: UInt16, docsDir: String)throws  -> DownloadPlan  {
     return try  FfiConverterTypeDownloadPlan_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -5065,7 +5120,7 @@ open func downloadPlanTranslation(editionId: String, docsDir: String)throws  -> 
 }
     
     /**
-     * Resumes a paused download back to `Pending`.
+     * Resumes a paused download back to `Pending`, or starts a failed one over.
      */
 open func downloadResume(taskId: String)throws  -> DownloadStatus  {
     return try  FfiConverterTypeDownloadStatus_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -5123,6 +5178,10 @@ open func clearObserver()throws   {try rustCallWithError(FfiConverterTypeBayaanE
      * Safe to invoke concurrently with UI reads (never overwrites already lazy-opened handles)
      * and cooperatively cancellable between stages via `cancel`. Emits
      * [`FfiEngineEvent::AssetsHydrated`] upon completion.
+     *
+     * A stage that fails is skipped: one damaged database must not keep the rest of the app
+     * waiting (`services/AppInitializer.ts`, non-critical services). The report's `*_loaded` flags
+     * show what is missing, and the next use of that database opens it again or returns the error.
      */
 open func hydrateBackground(cancel: FfiCancellationToken? = nil)throws  -> FfiAssetLoadReport  {
     return try  FfiConverterTypeFfiAssetLoadReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -6217,7 +6276,8 @@ open func hasIosRnV2LegacyData(request: FfiIosMigrationPaths) -> Bool  {
     
     /**
      * Returns `true` if the full RN v2 -> Bayaan 4.0 migration (including live content DB sync
-     * for migrated offline tafaseer, translations, and timestamps) has completed on this engine.
+     * for migrated offline tafaseer, translations, and timestamps, and hydration of the migrated
+     * settings) has completed on this engine.
      */
 open func isRnV2MigrationCompleted()throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -6987,7 +7047,8 @@ open func allahNameHighlightOptions() -> [FfiAllahNameHighlightOption]  {
     
     /**
      * Computes per-line Allah/Rabb name spans paired with the resolved light/dark hex color
-     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`).
+     * for `color_key` (`"gold"` | `"emerald"` | `"blue"` | `"rose"`). The spans of a basmallah
+     * line index the text of [`Self::get_rewayah_basmala_text`] for the surah it opens.
      */
 open func getPageAllahNameSpansColored(script: MushafScript, rewayah: RewayahId, page: UInt16, colorKey: String, darkMode: Bool)throws  -> [FfiLineAllahNameSpans]  {
     return try  FfiConverterSequenceTypeFfiLineAllahNameSpans.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -7803,7 +7864,8 @@ open func getReadingThemes() -> [ReadingThemeDef]  {
 }
     
     /**
-     * Returns the joined Arabic verse text for `verse_key` in `rewayah`.
+     * Returns the joined Arabic verse text for `verse_key` in `rewayah`, without ayah markers
+     * ([`Self::get_verse_share_text`] keeps them).
      */
 open func getVerseArabicText(rewayah: RewayahId, verseKey: VerseKey)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -8206,6 +8268,9 @@ open func applyReciterMerges()throws  -> UInt32  {
     
     /**
      * Builds the authoritative MP3 streaming URL (with Cloudflare R2 `?v=` cache-buster).
+     *
+     * Without a `rewayah_id`, plays the reciter's first rewayah that has the surah
+     * (`utils/rewayatForSurah.ts`), the same one [`Self::download_plan_surah`] saves.
      */
 open func buildSurahAudioUrl(reciterId: String, rewayahId: String?, surah: UInt16)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -8472,6 +8537,9 @@ open func listSystemPlaylists() -> [FfiSystemPlaylistSpec]  {
     
     /**
      * Loads or hot-merges a reciters JSON payload (`[...]`, `{"data": [...]}`) into memory.
+     *
+     * This only adds and updates reciters, for this session. A finished catalogue sync goes
+     * through [`Self::replace_reciters_from_api_pages`].
      */
 open func loadRecitersJson(json: String)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -8479,6 +8547,26 @@ open func loadRecitersJson(json: String)throws  -> UInt32  {
     uniffi_bayaan_ffi_fn_method_bayaanengine_load_reciters_json(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Replaces the catalogue with the list that a finished `/v1/reciters` sync returned, or with
+     * a versioned catalogue file, and saves it for the next launch (`services/dataService.ts`
+     * `runRefresh`). Returns the number of reciters.
+     *
+     * A reciter or rewayah that is missing from `pages` is gone afterwards, so pass every page,
+     * in order, once all of them have arrived. Fails, and changes nothing, when a page does not
+     * parse, the list is empty or it cannot be saved. Commit the catalogue version
+     * ([`Self::catalog_check_version`]) only after this succeeds.
+     */
+open func replaceRecitersFromApiPages(pages: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_replace_reciters_from_api_pages(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(pages),uniffiCallStatus
     )
 })
 }
@@ -8798,7 +8886,7 @@ open func getPageAllahNameWordKeys(script: MushafScript, rewayah: RewayahId, pag
 }
     
     /**
-     * Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+     * Computes Layer 0 `theme_zebra` verse theme indices for `page`
      * (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
      */
 open func getPageThemeZebraEntries(script: MushafScript, rewayah: RewayahId, page: UInt16)throws  -> [FfiPageThemeZebraEntry]  {
@@ -8991,6 +9079,9 @@ open func mushafPageLineCount(script: MushafScript, pageNumber: UInt16)throws  -
     
     /**
      * Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+     *
+     * `position` is the word-by-word position, as in the rest of Word Study. The database counts
+     * Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
      */
 open func mushafVerseReadings(verseKey: VerseKey)throws  -> [FfiWordReadingSlot]  {
     return try  FfiConverterSequenceTypeFfiWordReadingSlot.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9014,6 +9105,10 @@ open func mushafVerseWords(script: MushafScript, rewayah: RewayahId, verseKey: V
 })
 }
     
+    /**
+     * Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+     * `None` when they all read it alike.
+     */
 open func mushafWordReadings(verseKey: VerseKey, position: UInt16)throws  -> FfiWordReadingSlot?  {
     return try  FfiConverterOptionTypeFfiWordReadingSlot.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
@@ -9186,7 +9281,8 @@ open func studySimilarVerses(verseKey: VerseKey, minScore: UInt16)throws  -> [Si
 }
     
     /**
-     * Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+     * Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+     * theme data is staged.
      */
 open func themesForSurah(surah: UInt16)throws  -> [FfiAyahTheme]  {
     return try  FfiConverterSequenceTypeFfiAyahTheme.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9199,7 +9295,7 @@ open func themesForSurah(surah: UInt16)throws  -> [FfiAyahTheme]  {
 }
     
     /**
-     * Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+     * Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
      */
 open func themesForVerse(verseKey: VerseKey)throws  -> [FfiAyahTheme]  {
     return try  FfiConverterSequenceTypeFfiAyahTheme.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9256,7 +9352,29 @@ open func configureTimestampsCacheDb(dbPath: String)throws   {try rustCallWithEr
 }
     
     /**
+     * Starts the Mushaf session waiting for `(rewayat_id, surah)` from the timings on this device,
+     * stale ones included, without storing them again as current. For when the download
+     * `FetchTimestamps` asked for fails: only then does RN play stale timings
+     * (`TimestampService.loadTimestamps`).
+     *
+     * Returns `None` and changes nothing when the device has no timings for this surah, or when the
+     * session is not waiting for them or has lost the audio to another player meanwhile; the host
+     * then reports the failure.
+     */
+open func mushafPlayerProvideCachedTimestamps(rewayatId: String, surah: UInt16)throws  -> FfiUnifiedAudioTransition?  {
+    return try  FfiConverterOptionTypeFfiUnifiedAudioTransition.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_provide_cached_timestamps(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(rewayatId),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Parses Bayaan CDN timestamp JSON into sorted [`FfiAyahTiming`] entries in pure Rust.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
 open func parseCdnTimestampsJson(surah: UInt16, json: String)throws  -> [FfiAyahTiming]  {
     return try  FfiConverterSequenceTypeFfiAyahTiming.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9298,7 +9416,8 @@ open func timestampReciters()throws  -> [FfiTimestampMeta]  {
     /**
      * Parses raw CDN/local timestamp JSON (preserving `ayah == 0` pre-roll and non-Hafs
      * rewayah ayah counts like Bazzi `112:5`) and atomically caches it into `timestamps_v5.db`
-     * under `TIMESTAMP_DATA_VERSION = 2`.
+     * under `TIMESTAMP_DATA_VERSION = 2`. A payload without one timed verse is an error and
+     * leaves the timings already cached as they are.
      */
 open func timestampsCacheSurahJson(rewayatId: String, surah: UInt16, json: String, source: String)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9613,6 +9732,7 @@ open func timingResolveLocalSurahNumbering(rewayatId: String, surah: UInt16, rec
      * Runs complete `TimingNumberingService` resolution (`Hafs` / `Riwayah` / `Disabled`) on
      * `timings_json` for `(rewayat_id, surah)`, consulting local discriminating surahs WITHOUT
      * poisoning the 5-minute retry cooldown when fewer than 3 sample surahs are cached yet.
+     * A payload without one timed verse is an error, as in [`Self::timestamps_cache_surah_json`].
      */
 open func timingResolveSurahNumbering(rewayatId: String, surah: UInt16, timingsJson: String, reciterRewayahName: String?, mushafRewayah: RewayahId)throws  -> FfiSurahTimingMapping  {
     return try  FfiConverterTypeFfiSurahTimingMapping_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -10593,7 +10713,8 @@ open func browseReciters(filter: FfiBrowseRecitersFilter, arabic: Bool, cancel: 
 }
     
     /**
-     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`.
+     * Builds a Play-All queue across all downloaded surahs resolved under `documents_dir`, in the
+     * order they were downloaded.
      */
 open func buildDownloadsPlayAllQueue(documentsDir: String)throws  -> [FfiDownloadQueueItem]  {
     return try  FfiConverterSequenceTypeFfiDownloadQueueItem.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -10976,8 +11097,8 @@ open func getSystemPlaylist(playlistId: String) -> FfiSystemPlaylistLocalizedMet
 }
     
     /**
-     * Groups downloaded surahs for the root Downloads screen:
-     * 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
+     * Groups downloaded surahs for the root Downloads screen, reciters in the order of their first
+     * download: 1 download for a reciter -> `SingleTrack`; `>= 2` -> `ReciterGroup` sorted by surah.
      */
 open func groupDownloadsForView()throws  -> [FfiDownloadsListRow]  {
     return try  FfiConverterSequenceTypeFfiDownloadsListRow.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -18379,9 +18500,12 @@ public func FfiConverterTypeFfiAyahOfTheDayState_lift(_ buf: RustBuffer) throws 
 
 
 /**
- * Thematic ayah range decoded from `ayah-themes.db`.
+ * Thematic ayah range (`quran-themes.json`).
  */
 public struct FfiAyahTheme: Equatable, Hashable {
+    /**
+     * Title in the app's language: Arabic when that is Arabic and the passage has one.
+     */
     public var theme: String
     public var surahNumber: UInt16
     public var ayahFrom: UInt16
@@ -18391,7 +18515,10 @@ public struct FfiAyahTheme: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(theme: String, surahNumber: UInt16, ayahFrom: UInt16, ayahTo: UInt16, keywords: [String], totalAyahs: UInt16) {
+    public init(
+        /**
+         * Title in the app's language: Arabic when that is Arabic and the passage has one.
+         */theme: String, surahNumber: UInt16, ayahFrom: UInt16, ayahTo: UInt16, keywords: [String], totalAyahs: UInt16) {
         self.theme = theme
         self.surahNumber = surahNumber
         self.ayahFrom = ayahFrom
@@ -39903,14 +40030,24 @@ public struct FfiUniversalSearchResult: Equatable, Hashable {
     public var quranOutcome: FfiQuranSearchOutcome
     public var swappedQuranQuery: String?
     public var isQuranQuery: Bool
+    /**
+     * The Quran text search could not run, so `quran_outcome` is `None` without having looked:
+     * show `reader:quranSearch.loadFailed` beside the catalog hits, not "No results found".
+     */
+    public var quranSearchFailed: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(catalogHits: [FfiUnifiedCatalogHit], quranOutcome: FfiQuranSearchOutcome, swappedQuranQuery: String?, isQuranQuery: Bool) {
+    public init(catalogHits: [FfiUnifiedCatalogHit], quranOutcome: FfiQuranSearchOutcome, swappedQuranQuery: String?, isQuranQuery: Bool, 
+        /**
+         * The Quran text search could not run, so `quran_outcome` is `None` without having looked:
+         * show `reader:quranSearch.loadFailed` beside the catalog hits, not "No results found".
+         */quranSearchFailed: Bool = false) {
         self.catalogHits = catalogHits
         self.quranOutcome = quranOutcome
         self.swappedQuranQuery = swappedQuranQuery
         self.isQuranQuery = isQuranQuery
+        self.quranSearchFailed = quranSearchFailed
     }
 
     
@@ -39932,7 +40069,8 @@ public struct FfiConverterTypeFfiUniversalSearchResult: FfiConverterRustBuffer {
                 catalogHits: FfiConverterSequenceTypeFfiUnifiedCatalogHit.read(from: &buf), 
                 quranOutcome: FfiConverterTypeFfiQuranSearchOutcome.read(from: &buf), 
                 swappedQuranQuery: FfiConverterOptionString.read(from: &buf), 
-                isQuranQuery: FfiConverterBool.read(from: &buf)
+                isQuranQuery: FfiConverterBool.read(from: &buf), 
+                quranSearchFailed: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -39941,6 +40079,7 @@ public struct FfiConverterTypeFfiUniversalSearchResult: FfiConverterRustBuffer {
         FfiConverterTypeFfiQuranSearchOutcome.write(value.quranOutcome, into: &buf)
         FfiConverterOptionString.write(value.swappedQuranQuery, into: &buf)
         FfiConverterBool.write(value.isQuranQuery, into: &buf)
+        FfiConverterBool.write(value.quranSearchFailed, into: &buf)
     }
 }
 
@@ -63367,7 +63506,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_qcf_font_batch() != 1932) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah() != 61892) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah() != 20323) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_surah_with_server() != 6071) {
@@ -63385,7 +63524,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_translation() != 32148) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume() != 23008) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume() != 27782) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qcf_font_download_spec() != 44716) {
@@ -63397,7 +63536,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_observer() != 51780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() != 44743) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() != 9739) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() != 57246) {
@@ -63673,7 +63812,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_ios_rn_v2_legacy_data() != 31111) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() != 32374) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_rn_v2_migration_completed() != 31164) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_migration_journal() != 15072) {
@@ -63823,7 +63962,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_allah_name_highlight_options() != 20233) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() != 61297) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_spans_colored() != 24611) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_rewayah_diffs() != 34957) {
@@ -63985,7 +64124,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_reading_themes() != 15244) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_arabic_text() != 56502) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_arabic_text() != 56702) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_share_text() != 7038) {
@@ -64072,7 +64211,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_apply_reciter_merges() != 5091) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url() != 13396) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url() != 5433) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_surah_audio_url_from_server() != 46926) {
@@ -64126,7 +64265,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_system_playlists() != 13696) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_reciters_json() != 29310) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_load_reciters_json() != 53484) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_replace_reciters_from_api_pages() != 42570) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() != 37471) {
@@ -64204,7 +64346,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_allah_name_word_keys() != 5587) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() != 21997) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_page_theme_zebra_entries() != 36412) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() != 61725) {
@@ -64246,13 +64388,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_page_line_count() != 55688) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_readings() != 57351) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_readings() != 30915) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_verse_words() != 7855) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_word_readings() != 23871) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_word_readings() != 24638) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rasm_for_verse() != 3219) {
@@ -64294,10 +64436,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_study_similar_verses() != 9865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() != 23479) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_surah() != 42228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() != 7202) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_themes_for_verse() != 65364) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_wbw_for_verse() != 7138) {
@@ -64309,7 +64451,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_timestamps_cache_db() != 376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() != 41886) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_provide_cached_timestamps() != 13086) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() != 26503) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_position_for_verse() != 34591) {
@@ -64318,7 +64463,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamp_reciters() != 61975) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() != 60754) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_cache_surah_json() != 35546) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timestamps_for_surah() != 47068) {
@@ -64378,7 +64523,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_local_surah_numbering() != 45308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_surah_numbering() != 40609) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_resolve_surah_numbering() != 4304) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_timing_start_entry_for_hafs_ayah() != 25152) {
@@ -64594,7 +64739,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_browse_reciters() != 38315) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() != 4233) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_play_all_queue() != 60869) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_build_downloads_shuffle_queue() != 25358) {
@@ -64678,7 +64823,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_system_playlist() != 16681) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() != 45717) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_group_downloads_for_view() != 45190) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_flat_bookmarked() != 64862) {
