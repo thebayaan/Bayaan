@@ -218,7 +218,7 @@ const FREE_RELOCATE_STRONG_CONFIDENCE: f32 = 0.80;
 
 /// Canonical Isti'adha (`أَعُوذُ بِٱللَّهِ مِنَ ٱلشَّيْطَـٰنِ ٱلرَّجِيمِ`) in `tilawa-atomic-v3`
 /// compact phoneme IDs.
-fn istiadha_phonemes() -> Vec<u8> {
+pub(crate) fn istiadha_phonemes() -> Vec<u8> {
     "ءaعUذuبiلAهiمiنaشaيطAنiرaجIم"
         .chars()
         .filter_map(crate::tokens::id_of)
