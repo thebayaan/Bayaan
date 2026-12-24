@@ -524,11 +524,13 @@ impl HifzSession {
                             self.status[i] = status;
                         }
                         note(i, &mut touched);
+                        // A hint is spent once its word settles, right or wrong.
+                        if is_settled(status) && self.hint == Some(i) {
+                            self.hint = None;
+                            self.last_progress_ms = now_ms;
+                        }
                         if status == WordStatus::Revealed {
                             self.last_progress_ms = now_ms;
-                            if self.hint == Some(i) {
-                                self.hint = None;
-                            }
                             if let Some(meta) = self.meta.get(i) {
                                 let prev_through = self.revealed_through;
                                 let next_through = advance_revealed(
@@ -1301,6 +1303,43 @@ mod tests {
         assert_eq!((s.summary().correct, s.summary().wrong), (9, 0));
     }
 
+    #[test]
+    fn a_misread_hinted_word_does_not_end_the_hints() {
+        let mut s = session(HifzMode::ProgressiveReveal);
+        let mut d = Vec::new();
+        s.tick(4500, &mut d);
+        assert_eq!(d.len(), 1);
+        s.apply(
+            &[
+                upd(0, WordStatus::Mistake),
+                upd(1, WordStatus::Revealed),
+                upd(2, WordStatus::Current),
+            ],
+            5000,
+            &mut Vec::new(),
+        );
+        d.clear();
+        s.tick(9500, &mut d);
+        assert_eq!(d.len(), 1);
+        assert_eq!((d[0].index, d[0].visibility), (2, WordVisibility::Visible));
+    }
+
+    #[test]
+    fn a_skipped_hinted_word_restarts_the_stall_clock() {
+        let mut s = session(HifzMode::ProgressiveReveal);
+        s.tick(4500, &mut Vec::new());
+        s.apply(
+            &[upd(0, WordStatus::Skipped), upd(1, WordStatus::Current)],
+            20_000,
+            &mut Vec::new(),
+        );
+        let mut d = Vec::new();
+        s.tick(21_000, &mut d);
+        assert!(d.is_empty(), "{d:?}");
+        s.tick(24_000, &mut d);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].index, 1);
+    }
     // @ai-end
 
     #[test]
