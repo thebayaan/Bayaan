@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -53,9 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -63,7 +59,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,14 +70,11 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.Bookmark
 import com.bayaan.nativeapp.core.model.MushafScript
-import com.bayaan.nativeapp.core.model.RevelationPlace
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
-import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
-import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.search.QURAN_SEARCH_PAGE_SIZE
 import com.bayaan.nativeapp.ui.search.QuranRootHeaderRow
 import com.bayaan.nativeapp.ui.search.QuranRootLemmaChipsRow
@@ -98,11 +90,9 @@ import com.bayaan.nativeapp.ui.search.SearchQuranOutcome
 import com.bayaan.nativeapp.ui.search.SearchRootInfo
 import com.bayaan.nativeapp.ui.search.SearchVerseHit
 import com.bayaan.nativeapp.ui.search.UniversalSearchGateway
-import com.bayaan.nativeapp.ui.search.localizedSurahName
 import com.bayaan.nativeapp.ui.search.rememberQuranSnippetFont
 import com.bayaan.nativeapp.ui.search.rememberUthmaniLemmaFont
 import com.bayaan.nativeapp.ui.search.rtlMirror
-import com.bayaan.nativeapp.ui.search.surahCalligraphyGlyph
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -111,12 +101,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class QuickJumpSort(val wireValue: String) {
-    ASC("asc"),
-    DESC("desc"),
-    REV("revelation"),
-}
 
 /** Shared with the Surahs tab and the browse screen. */
 private const val BROWSE_SORT_PREFERENCE = "browseSortOption"
@@ -805,306 +789,25 @@ private fun MushafSearchContent(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("mushaf_search_browse"),
-                contentPadding = PaddingValues(bottom = 44.dp),
-            ) {
-                if (recentReads.isNotEmpty()) {
-                    item(key = "recent_reads") {
-                        ChipSection(
-                            title = strings.get("reader:search.recentReads", fallback = "Recent reads"),
-                            themeSpec = themeSpec,
-                            onClear = onClearRecentReads,
-                        ) {
-                            itemsIndexed(recentReads) { index, read ->
-                                SearchChip(themeSpec = themeSpec, onClick = { onResumeRead(index) }) {
-                                    ChipText(
-                                        text = surahById[read.surahId]?.let { localizedSurahName(it, strings.isRtl) }.orEmpty(),
-                                        color = themeSpec.text,
-                                    )
-                                    ChipText(
-                                        text = strings.pageLabel(read.page),
-                                        color = themeSpec.textSecondary.copy(alpha = 0.72f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (savedVerses.isNotEmpty()) {
-                    item(key = "bookmarks_section") {
-                        ChipSection(
-                            title = strings.get("common:terms.bookmarks", fallback = "Bookmarks"),
-                            themeSpec = themeSpec,
-                        ) {
-                            items(savedVerses, key = { it.id }) { saved ->
-                                SearchChip(themeSpec = themeSpec, onClick = { openSaved(saved) }) {
-                                    Icon(
-                                        imageVector = BayaanMushafIcons.BookmarkOutline,
-                                        contentDescription = null,
-                                        tint = themeSpec.textSecondary,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                    ChipText(
-                                        text = savedVerseLabel(
-                                            saved = saved,
-                                            units = saved.rewayah
-                                                ?.let { verseUnits[it to saved.anchor.surah] }
-                                                .orEmpty(),
-                                            shown = shownRewayah,
-                                            surah = surahById[saved.anchor.surah],
-                                            strings = strings,
-                                        ),
-                                        color = themeSpec.text,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Sort Bar: Asc | Desc | Rev (NO 4-tab bar!)
-                item(key = "sort_bar") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SortPillButton(
-                            label = strings.get("reader:search.sortAsc", fallback = "Asc"),
-                            icon = BayaanMushafIcons.ArrowUp,
-                            active = sortOrder == QuickJumpSort.ASC,
-                            themeSpec = themeSpec,
-                            onClick = { changeSort(QuickJumpSort.ASC) },
-                        )
-                        SortPillButton(
-                            label = strings.get("reader:search.sortDesc", fallback = "Desc"),
-                            icon = BayaanMushafIcons.ArrowDown,
-                            active = sortOrder == QuickJumpSort.DESC,
-                            themeSpec = themeSpec,
-                            onClick = { changeSort(QuickJumpSort.DESC) },
-                        )
-                        SortPillButton(
-                            label = strings.get("reader:search.sortRevelation", fallback = "Rev"),
-                            icon = BayaanMushafIcons.Calendar,
-                            active = sortOrder == QuickJumpSort.REV,
-                            themeSpec = themeSpec,
-                            onClick = { changeSort(QuickJumpSort.REV) },
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-
-                // Grouped by JUZ (Asc / Desc) or flat Revelation Order (Rev)
-                if (sortOrder == QuickJumpSort.REV) {
-                    items(revSortedSurahs, key = { "rev_${it.id}" }) { surah ->
-                        SurahCalligraphyRow(
-                            surah = surah,
-                            surahGlyphFont = surahGlyphFont,
-                            themeSpec = themeSpec,
-                            onClick = { onJumpToSurah(surah.id) },
-                        )
-                    }
-                } else {
-                    juzGroups.forEach { (juzNumber, juzSurahs) ->
-                        stickyHeader(key = "juz_hdr_$juzNumber") {
-                            JuzSectionHeader(
-                                juzNumber = juzNumber,
-                                themeSpec = themeSpec,
-                                onClick = { onJumpToJuz(juzNumber) },
-                            )
-                        }
-                        items(juzSurahs, key = { "surah_${juzNumber}_${it.id}" }) { surah ->
-                            SurahCalligraphyRow(
-                                surah = surah,
-                                surahGlyphFont = surahGlyphFont,
-                                themeSpec = themeSpec,
-                                onClick = { onJumpToSurah(surah.id) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SortPillButton(
-    label: String,
-    icon: ImageVector,
-    active: Boolean,
-    themeSpec: ReadingThemeSpec,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (active) themeSpec.text.copy(alpha = 0.10f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) themeSpec.text else themeSpec.textSecondary,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (active) themeSpec.text else themeSpec.textSecondary,
-        )
-    }
-}
-
-@Composable
-private fun JuzSectionHeader(
-    juzNumber: Int,
-    themeSpec: ReadingThemeSpec,
-    onClick: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    val label = if (juzNumber == 30) {
-        strings.get("reader:search.juzAmma", fallback = "Juz 'Amma")
-    } else {
-        strings.juzLabel(juzNumber)
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(themeSpec.background)
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-    ) {
-        Text(
-            text = label.uppercase(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 0.8.sp else 0.sp,
-            color = themeSpec.textSecondary,
-        )
-    }
-}
-
-/**
- * Exact `develop-ref` `SurahItem.tsx:297-331,460-542` row:
- * - Left: `60×45dp` calligraphic `surah_names.ttf` glyph (`20sp`)
- * - Center column: `"1. Al-Fatihah"` (`13sp Bold`), English meaning (`11sp Medium`), and stacked
- *   compact `3dp`-radius Makkah/Madinah location pill (`9sp Medium`) underneath (`alignStart`)
- * - ZERO horizontal dividers between Surah rows.
- */
-@Composable
-private fun SurahCalligraphyRow(
-    surah: SurahMeta,
-    surahGlyphFont: androidx.compose.ui.text.font.FontFamily,
-    themeSpec: ReadingThemeSpec,
-    onClick: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    val glyph = surahCalligraphyGlyph(surah.id)
-    val isMakki = surah.revelationPlace == RevelationPlace.MAKKAH
-    val placeLabel = if (isMakki) {
-        strings.get("home:surahItem.makkah", fallback = "Makkah")
-    } else {
-        strings.get("home:surahItem.madinah", fallback = "Madinah")
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-            .testTag("mushaf_search_surah_${surah.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Left: Calligraphic surah_names.ttf glyph (60x45dp)
-        Box(
-            modifier = Modifier.size(width = 60.dp, height = 45.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (glyph != null) {
-                Text(
-                    text = glyph,
-                    fontFamily = surahGlyphFont,
-                    fontSize = 20.sp,
-                    color = themeSpec.text,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-            } else {
-                Text(
-                    text = surah.nameArabic,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = themeSpec.text,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        // Center info column: Name, meaning, and compact stacked Makkah/Madinah badge
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = if (strings.isRtl) {
-                    "${strings.formatNumber(surah.id)}. ${surah.nameArabic}"
-                } else {
-                    "${surah.id}. ${surah.name}"
-                },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = themeSpec.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            MushafSearchBrowseList(
+                recentReads = recentReads,
+                savedVerses = savedVerses,
+                verseUnits = verseUnits,
+                shownRewayah = shownRewayah,
+                surahById = surahById,
+                sortOrder = sortOrder,
+                juzGroups = juzGroups,
+                revSortedSurahs = revSortedSurahs,
+                surahGlyphFont = surahGlyphFont,
+                themeSpec = themeSpec,
+                strings = strings,
+                onResumeRead = onResumeRead,
+                onClearRecentReads = onClearRecentReads,
+                openSaved = ::openSaved,
+                changeSort = ::changeSort,
+                onJumpToSurah = onJumpToSurah,
+                onJumpToJuz = onJumpToJuz,
             )
-            Text(
-                text = if (strings.isRtl) {
-                    strings.ayahCount(surah.versesCount)
-                } else {
-                    surah.translatedNameEnglish
-                },
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = themeSpec.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                modifier = Modifier
-                    .padding(top = 1.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(themeSpec.card.copy(alpha = 0.80f))
-                    .border(1.dp, themeSpec.text.copy(alpha = 0.10f), RoundedCornerShape(3.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                BayaanIconImage(
-                    icon = if (isMakki) BayaanIcon.Makkah else BayaanIcon.Madinah,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    tint = themeSpec.textSecondary,
-                )
-                Text(
-                    text = placeLabel,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = themeSpec.textSecondary,
-                )
-            }
         }
     }
 }
