@@ -446,6 +446,25 @@ sealed interface AudioCommand {
     ) : AudioCommand
 
     @Immutable data class StartMushafPlayback(val request: FfiMushafPlaybackRequest) : AudioCommand
+
+    /**
+     * Plays verse by verse in the Mushaf from [start] (a Hafs verse key), then on through the Quran
+     * or within [rangeStart]..[rangeEnd]. Repeat counts: `0` loops, `1` plays once. The controller
+     * resolves the audio stream, offline file and timings; [reciterId] and [rewayatId] default to
+     * the saved reciter, and [rate] to the current Mushaf speed.
+     */
+    @Immutable
+    data class PlayMushafFromVerse(
+        val start: VerseKey,
+        val rangeStart: VerseKey? = null,
+        val rangeEnd: VerseKey? = null,
+        val verseRepeat: Int = 1,
+        val rangeRepeat: Int = 1,
+        val reciterId: String? = null,
+        val rewayatId: String? = null,
+        val rate: Float? = null,
+    ) : AudioCommand
+
     @Immutable data object MushafNextVerse : AudioCommand
     @Immutable data object MushafPreviousVerse : AudioCommand
     @Immutable data object MushafPause : AudioCommand
@@ -732,6 +751,21 @@ class InMemoryPlayerBridge(
             )
         }
         is AudioCommand.ActivateSource -> state.copy(activeSource = command.source)
+        is AudioCommand.PlayMushafFromVerse -> PlayerUiState(
+            activeSource = AudioSourceKind.MUSHAF,
+            activeChannel = FfiAudioChannel.MUSHAF,
+            activeVerseKey = command.start,
+            ambient = state.ambient,
+            miniPlayer = MiniPlayerState(
+                isVisible = true,
+                source = AudioSourceKind.MUSHAF,
+                activeVerseKey = command.start,
+                canDismiss = true,
+            ),
+        ).withStatus(PlaybackStatus.PLAYING)
+        AudioCommand.MushafStop -> PlayerUiState(ambient = state.ambient)
+        AudioCommand.MushafNextVerse -> state.moveVerseBy(1)
+        AudioCommand.MushafPreviousVerse -> state.moveVerseBy(-1)
         is AudioCommand.ReleaseSource -> {
             if (state.activeSource == command.source) PlayerUiState(ambient = state.ambient) else state
         }
@@ -827,11 +861,8 @@ class InMemoryPlayerBridge(
         AudioCommand.DismissPlaybackFailure -> state.copy(playbackFailureNotice = null)
         is AudioCommand.StartAdhkarSession,
         is AudioCommand.StartMushafPlayback,
-        AudioCommand.MushafNextVerse,
-        AudioCommand.MushafPreviousVerse,
         AudioCommand.MushafPause,
         AudioCommand.MushafResume,
-        AudioCommand.MushafStop,
         is AudioCommand.MushafSetRate,
         is AudioCommand.MushafSetRepeatCounts,
         is AudioCommand.MushafSetRange,
@@ -841,6 +872,12 @@ class InMemoryPlayerBridge(
         is AudioCommand.SeekToRewayahUnit,
         -> state
         }
+    }
+
+    private fun PlayerUiState.moveVerseBy(delta: Int): PlayerUiState {
+        val verse = activeVerseKey ?: return this
+        val moved = VerseKey(verse.surah, (verse.ayah + delta).coerceAtLeast(1))
+        return copy(activeVerseKey = moved, miniPlayer = miniPlayer.copy(activeVerseKey = moved))
     }
 
     private fun PlayerUiState.withStatus(status: PlaybackStatus): PlayerUiState = copy(

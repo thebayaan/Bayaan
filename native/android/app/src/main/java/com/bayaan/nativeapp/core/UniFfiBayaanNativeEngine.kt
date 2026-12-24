@@ -1182,6 +1182,8 @@ class UniFfiBayaanNativeEngine(
                 autoPlay = command.autoPlay,
             )
             is AudioCommand.StartMushafPlayback -> mushafPlayerStart(command.request)
+            // Resolved into a StartMushafPlayback request by the playback controller.
+            is AudioCommand.PlayMushafFromVerse -> audioUnifiedSnapshot()
             AudioCommand.MushafNextVerse -> mushafPlayerNextVerse()
             AudioCommand.MushafPreviousVerse -> mushafPlayerPreviousVerse()
             AudioCommand.MushafPause -> mushafPlayerPause()
