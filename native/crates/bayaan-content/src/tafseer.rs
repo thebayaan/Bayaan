@@ -38,6 +38,9 @@ pub const STATIC_TAFASEER_COUNT: usize = 20;
 /// Number of surahs a surah-by-surah download must save before its edition is installed.
 const SURAH_COUNT: i64 = 114;
 
+/// Verses requested per page of a chapter download; the longest surah has 286.
+const CHAPTER_VERSES_PER_PAGE: u16 = 300;
+
 /// Exact 6 distinct languages represented across [`AVAILABLE_TAFASEER`] (sorted alphabetically).
 pub const STATIC_TAFASEER_LANGUAGES: [&str; 6] =
     ["Arabic", "Bengali", "English", "Kurdish", "Russian", "Urdu"];
@@ -779,7 +782,7 @@ impl TafseerEngine {
 
     /// Parses a Quran.com v4 `/api/v4/tafsirs/{id}/by_chapter/{ch}` JSON response into
     /// grouped [`TafseerVerseInput`] records (handling empty/null grouped members identically
-    /// to `QuranComTafsirProvider.ts`).
+    /// to `QuranComTafsirProvider.ts`). A page that is not the last one is an error.
     pub fn parse_quran_com_chapter_json(
         chapter_json: &str,
     ) -> BayaanResult<Vec<TafseerVerseInput>> {
@@ -789,6 +792,9 @@ impl TafseerEngine {
     /// Parses one or more paginated Quran.com v4 `/api/v4/tafsirs/{id}/by_chapter/{ch}?page=N`
     /// JSON responses in page order into grouped [`TafseerVerseInput`] records, linking
     /// empty/null grouped members even when a commentary group spans across page boundaries.
+    ///
+    /// The last page must not name a next one. A surah saved without its last verses would show
+    /// the commentary of an earlier verse for them.
     pub fn parse_quran_com_chapter_pages_json(
         pages_json: &[&str],
     ) -> BayaanResult<Vec<TafseerVerseInput>> {
@@ -799,12 +805,19 @@ impl TafseerEngine {
         }
 
         let mut all_items: Vec<RawQfTafsirItem> = Vec::new();
+        let mut missing_page = None;
         for page_json in pages_json {
             let resp: RawQfTafsirResponse =
                 serde_json::from_str(page_json).map_err(|e| BayaanError::SerializationError {
                     message: format!("failed to parse Quran.com tafsir JSON: {e}"),
                 })?;
+            missing_page = resp.pagination.and_then(|p| p.next_page);
             all_items.extend(resp.tafsirs);
+        }
+        if let Some(page) = missing_page.filter(|&next| next > 0) {
+            return Err(BayaanError::InvalidArgument {
+                message: format!("tafseer chapter is truncated: page {page} is missing"),
+            });
         }
 
         let mut groups: Vec<(VerseKey, String, Vec<VerseKey>)> = Vec::new();
@@ -1264,6 +1277,10 @@ pub fn quran_com_tafsirs_url() -> String {
 }
 
 /// Returns Quran.com v4 chapter tafsir download URL for `(edition_id, surah, page)`.
+///
+/// The API returns 10 verses per page by default. `per_page` puts any surah on page 1, which is
+/// the only page Android requests. iOS replaces the text `page=1` to request later pages, so it
+/// must occur once.
 pub fn quran_com_chapter_tafseer_url(
     edition_id: &str,
     surah: u16,
@@ -1271,7 +1288,7 @@ pub fn quran_com_chapter_tafseer_url(
 ) -> BayaanResult<String> {
     let _ = VerseKey::max_ayah_for_surah(surah)?;
     Ok(format!(
-        "{QURAN_COM_API_BASE}/tafsirs/{edition_id}/by_chapter/{surah}?page={}",
+        "{QURAN_COM_API_BASE}/tafsirs/{edition_id}/by_chapter/{surah}?page={}&per_page={CHAPTER_VERSES_PER_PAGE}",
         page.max(1)
     ))
 }

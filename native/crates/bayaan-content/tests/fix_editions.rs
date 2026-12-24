@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use bayaan_content::{
     EditionInstallState, TafseerEditionMeta, TafseerEngine, TafseerSectionNode, TafseerSpanKind,
     TafseerVerseInput, TranslationEditionMeta, TranslationEngine, TranslationVerseInput,
+    plan_tafseer_chapter_download, quran_com_chapter_tafseer_url,
     sanitize_tafseer_html,
 };
 use bayaan_models::{TextDirection, VerseKey};
@@ -370,6 +371,62 @@ fn tafseer_saved_before_the_completeness_column_stays_installed() {
     .expect("legacy schema");
     let engine = TafseerEngine::from_connection(conn).expect("engine");
     assert_state(&engine, "16", EditionInstallState::Installed);
+}
+
+// ── Truncated tafseer chapters (f10-1) ──────────────────────────────────────
+
+#[test]
+fn truncated_tafseer_chapter_is_refused() {
+    let engine = TafseerEngine::open_in_memory().expect("engine");
+    let meta = tafseer_meta("16");
+    let first = r#"{"tafsirs":[{"verse_key":"2:1","text":"one"},{"verse_key":"2:2","text":"two"}],"pagination":{"next_page":2}}"#;
+    let last = r#"{"tafsirs":[{"verse_key":"2:3","text":""},{"verse_key":"2:4","text":"four"}],"pagination":{"next_page":null}}"#;
+
+    assert!(TafseerEngine::parse_quran_com_chapter_json(first).is_err());
+    assert!(
+        engine
+            .import_quran_com_chapter_json(&meta, 2, first, 1)
+            .is_err()
+    );
+    assert!(
+        engine
+            .import_quran_com_chapter_pages_json(&meta, 2, &[first], 1)
+            .is_err()
+    );
+    assert!(engine.installed_chapters("16").expect("none").is_empty());
+
+    let saved = engine
+        .import_quran_com_chapter_pages_json(&meta, 2, &[first, last], 1)
+        .expect("both pages");
+    assert_eq!(saved, 4);
+    // A refused page leaves the saved surah alone.
+    assert!(
+        engine
+            .import_quran_com_chapter_json(&meta, 2, first, 1)
+            .is_err()
+    );
+    let row = engine
+        .get_verse_tafseer(key(2, 4), "16")
+        .expect("query")
+        .expect("row");
+    assert_eq!(row.plain_text, "four");
+}
+
+#[test]
+fn tafseer_chapter_url_requests_the_whole_surah() {
+    let planned = plan_tafseer_chapter_download(std::path::Path::new("/docs"), "16", 2)
+        .expect("plan")
+        .specs[0]
+        .url
+        .clone();
+    let built = quran_com_chapter_tafseer_url("16", 2, 1).expect("url");
+    for url in [planned, built] {
+        let per_page: Vec<&str> = url.split("per_page=").skip(1).collect();
+        assert_eq!(per_page.len(), 1, "{url}");
+        assert!(per_page[0].parse::<u16>().expect("number") >= 286, "{url}");
+        // iOS replaces this text to request later pages.
+        assert_eq!(url.matches("page=1").count(), 1, "{url}");
+    }
 }
 
 // ── Tafseer inline spacing (c11-3, and-079#2) and newlines (c11-4) ──────────
