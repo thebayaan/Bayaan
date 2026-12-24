@@ -1331,14 +1331,23 @@ impl HifzPipeline {
         }
         let mut diffs = Vec::new();
         self.session.set_hide_text(hidden, &mut diffs);
-        diffs
+        self.on_the_page(diffs)
     }
 
     /// Switches masking mode and returns changed words.
     pub fn set_mode(&mut self, mode: HifzMode) -> Vec<WordState> {
         let mut diffs = Vec::new();
         self.session.set_mode(mode, &mut diffs);
-        diffs
+        self.on_the_page(diffs)
+    }
+
+    /// A passage kept after a basmala is off the apps' page while the next one is looked for:
+    /// its words are not reported, or they would show alone on the emptied page.
+    fn on_the_page(&self, mut words: Vec<WordState>) -> Vec<WordState> {
+        if self.acquire.is_some() {
+            words.clear();
+        }
+        words
     }
 
     /// Peeks the next hidden word (`reveal.ts::peekWord`), advancing `revealed_through` across
@@ -1439,8 +1448,12 @@ impl HifzPipeline {
         } else {
             false
         };
+        if dismissed_archive {
+            // The mark came from an earlier passage: this one's log does not hold the dismissal.
+            self.session.seed_dismissed(word_index, added);
+        }
         if dismissed_live || dismissed_archive {
-            for u in extra_updates {
+            for u in self.on_the_page(extra_updates) {
                 if !diff.word_updates.iter().any(|w| w.index == u.index) {
                     diff.word_updates.push(u);
                 }
@@ -1550,8 +1563,7 @@ impl HifzPipeline {
                 }
                 if self.aligner.last_avg_cost() > 0.56 && self.aligner.last_exact_fraction() < 0.44
                 {
-                    let dropped = self.drop_lock_to_acquire(None);
-                    self.unreported.extend(dropped.new_mistakes);
+                    let _ = self.drop_lock_to_acquire(None);
                     return PcmStep {
                         level: fe.level,
                         is_speech: fe.is_speech,
@@ -1640,6 +1652,7 @@ impl HifzPipeline {
             });
             if any_overdue {
                 self.promote_deferred_judge_checks(&mut promoted_words, &mut promoted_reqs, true);
+                promoted_words = self.on_the_page(promoted_words);
             }
         }
         let mut expired_checks = Vec::new();
@@ -1743,6 +1756,8 @@ impl HifzPipeline {
                     self.aligner.close_before(from, &mut self.ev_scratch);
                 }
                 let mut diff = self.apply_events();
+                // Left for the next diff, as in `drop_lock_to_acquire`.
+                self.unreported = std::mem::take(&mut diff.new_mistakes);
                 self.drop_lock_to_acquire(Some(basmala_start));
                 diff.summary = self.summary();
                 return diff;
@@ -1797,15 +1812,13 @@ impl HifzPipeline {
                 ff.relocate_streak = 0;
             }
         }
-        let diff = self.apply_events();
-        if let Some(mut roll_diff) = self.maybe_extend_free_follow_window() {
-            if !diff.new_mistakes.is_empty() {
-                let mut merged = diff.new_mistakes;
-                merged.extend(roll_diff.new_mistakes);
-                roll_diff.new_mistakes = merged;
-            }
+        let mut diff = self.apply_events();
+        // Handed over after a window roll, so their indices count in the passage then on the page.
+        self.unreported = std::mem::take(&mut diff.new_mistakes);
+        if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
             return roll_diff;
         }
+        diff.new_mistakes = self.take_new_mistakes();
         diff
     }
 
@@ -1830,6 +1843,17 @@ impl HifzPipeline {
                     )
                 })
         });
+        // An entry may come from a passage since replaced, and the apps look its word up by
+        // index: it counts in the current passage, or names no word.
+        let (first, count) = (self.aligner.first_global(), self.aligner.word_count());
+        for e in &mut out {
+            e.index = self
+                .reference
+                .ayah_word_range(e.surah, e.ayah)
+                .and_then(|(start, _)| (start + u32::from(e.word_in_ayah)).checked_sub(first))
+                .filter(|&i| (i as usize) < count)
+                .unwrap_or(u32::MAX);
+        }
         out
     }
 
@@ -3434,7 +3458,15 @@ impl HifzPipeline {
             saw_basmala,
             peeks: Vec::new(),
         });
-        self.noop_step_diff()
+        // The apps clear the page on this diff and read nothing else in it, so mistakes not yet
+        // reported stay for the next one.
+        StepDiff {
+            word_updates: Vec::new(),
+            new_mistakes: Vec::new(),
+            judge_requests: Vec::new(),
+            restarted_at: None,
+            summary: self.summary(),
+        }
     }
 
     fn complete_acquire_lock(
@@ -3913,6 +3945,7 @@ impl HifzPipeline {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force);
         }
         self.correct_reread_marks();
+        let word_updates = self.on_the_page(word_updates);
         let new_mistakes = self.take_new_mistakes();
         let summary = self.summary();
         StepDiff {
@@ -6289,6 +6322,132 @@ mod tests {
             assert!(pipe.is_locked());
             assert_eq!(marked(&pipe), [(112, 4, word)], "answered {answered}");
         }
+    }
+    // @ai-end
+
+    // @ai-start
+    /// A checking free-recitation take on 112 with a second model whose audio is already in.
+    fn judged_free_take(ref_idx: &Arc<ReferenceIndex>) -> HifzPipeline {
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(ref_idx),
+            Arc::new(IdentifyIndex::build(ref_idx)),
+            Some((112, 1)),
+            vec![(112, 1)],
+            true,
+            true,
+            true,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let _ = pipe.push_pcm(&voiced_pcm(30.0));
+        pipe
+    }
+
+    fn passage(ref_idx: &ReferenceIndex, from: (u16, u16), to: (u16, u16)) -> Vec<u8> {
+        let (a, b) = ref_idx.passage_range(from, to).expect("range");
+        (a..b)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    #[test]
+    fn dismissing_an_earlier_passages_mark_holds_in_the_current_one() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        let _ = say(&mut pipe, &passage(&ref_idx, (112, 1), (112, 2)));
+        assert!(pipe.is_locked());
+        // The first reading's mark still shows; it is dismissed before the word is read again.
+        let index = passage_index(&pipe, 112, 3, 1);
+        let _ = pipe.dismiss_mistake_with_kind(index, false);
+        assert!(marked(&pipe).is_empty());
+
+        let slipped = ikhlas(&ref_idx, true);
+        let rest = slipped[passage(&ref_idx, (112, 1), (112, 2)).len()..].to_vec();
+        let raised = say(&mut pipe, &rest);
+
+        assert!(raised.is_empty(), "{raised:?}");
+        assert_eq!(pipe.snapshot()[index as usize].status, WordStatus::Revealed);
+        assert_eq!(pipe.finish().summary.wrong, 0);
+    }
+
+    #[test]
+    fn a_mistake_reported_after_the_passage_changed_names_no_other_word() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = judged_free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let _ = feed(&mut pipe, &slow_logits_for(&said));
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+
+        // The lock on the next surah shows the unanswered check.
+        let raised: Vec<MistakeLogEntry> = slow_logits_for(&nas(&ref_idx))
+            .chunks(VOCAB_SIZE * 8)
+            .flat_map(|chunk| pipe.push_ctc_logits(chunk).new_mistakes)
+            .collect();
+
+        let e = raised
+            .iter()
+            .find(|e| (e.surah, e.ayah, e.word_in_ayah) == end)
+            .expect("raised at the lock");
+        assert!(
+            pipe.snapshot().iter().all(|w| w.index != e.index),
+            "index {} is a word of the new passage",
+            e.index
+        );
+    }
+
+    #[test]
+    fn a_step_that_loses_the_lock_leaves_its_mistakes_to_the_next() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        said.extend(nas(&ref_idx));
+        let mut raised = Vec::new();
+        for chunk in ctc_logits_for(&said).chunks(VOCAB_SIZE * 8) {
+            let was_locked = pipe.is_locked();
+            let diff = pipe.push_ctc_logits(chunk);
+            if was_locked && !pipe.is_locked() {
+                // The apps clear the page here and read nothing else of this diff.
+                assert!(diff.new_mistakes.is_empty(), "{:?}", diff.new_mistakes);
+            }
+            raised.extend(diff.new_mistakes);
+        }
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+        assert!(
+            raised
+                .iter()
+                .any(|e| (e.surah, e.ayah, e.word_in_ayah) == end),
+            "{raised:?}"
+        );
+    }
+
+    #[test]
+    fn no_words_are_reported_while_the_place_is_being_found() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = judged_free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let requests = feed(&mut pipe, &slow_logits_for(&said));
+        assert!(!pipe.is_locked());
+        let word = last_word_of_ikhlas(&ref_idx);
+        let check = requests
+            .iter()
+            .find(|r| (r.ayah, r.word_in_ayah) == (4, word))
+            .expect("the last word is checked");
+
+        // The apps emptied the page at the basmala: an update now would be a lone word on it.
+        let answer = pipe.judge_fail_open(check.word_index);
+        assert!(answer.word_updates.is_empty(), "{:?}", answer.word_updates);
+        assert_eq!(marked(&pipe), [(112, 4, word)]);
+        let dismissed = pipe.dismiss_mistake_with_kind(check.word_index, false);
+        assert!(dismissed.word_updates.is_empty());
+        assert!(marked(&pipe).is_empty());
+        assert!(pipe.set_hide_text(false).is_empty());
+        assert!(pipe.set_mode(HifzMode::HideAll).is_empty());
     }
     // @ai-end
 }
