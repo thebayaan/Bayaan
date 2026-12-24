@@ -67,6 +67,49 @@ struct ReadingListWordGrid: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Which rows of the list carry a note. A note saved on one of the verses that a rewayah divides a Hafs
+/// verse into is that verse's alone (Rust `unit_annotations_for_surah`, RN `notedUnitKeys`).
+struct ReadingListNotes: Equatable, Sendable {
+    /// Hafs verses with a note.
+    private let notedVerses: Set<VerseKey>
+    /// Noted verses of the rewayah, for each surah that had to be asked about.
+    private var unitKeys: [UInt16: Set<String>] = [:]
+
+    /// - Parameter marks: the marks of one surah in the rewayah on screen; read only for a surah with a
+    ///   noted Hafs verse that the rewayah divides.
+    init(
+        rows: [VerseByVerseRowItem],
+        notedVerses: Set<VerseKey>,
+        marks: (UInt16) throws -> [UnitAnnotationMarksModel]
+    ) {
+        self.notedVerses = notedVerses
+        let divided = rows.filter { !Self.sharing($0, noted: notedVerses).isEmpty }
+        for surah in Set(divided.map(\.verseKey.surah)) {
+            guard let read = try? marks(surah) else { continue }
+            unitKeys[surah] = Set(read.filter { !$0.noteIds.isEmpty }.map(\.unitKey))
+        }
+    }
+
+    func isNoted(_ row: VerseByVerseRowItem) -> Bool {
+        guard row.holds(anyOf: notedVerses) else { return false }
+        // With none of the sharing verses marked, the note cannot be placed: every part keeps the icon.
+        guard let unitKey = row.unitKey, let marked = unitKeys[row.verseKey.surah],
+              !marked.isDisjoint(with: Self.sharing(row, noted: notedVerses))
+        else { return true }
+        return marked.contains(unitKey)
+    }
+
+    /// The verses sharing the row's noted Hafs verses; empty when one of those is the row's alone.
+    private static func sharing(_ row: VerseByVerseRowItem, noted: Set<VerseKey>) -> Set<String> {
+        var holders: Set<String> = []
+        for key in row.hafsKeys where noted.contains(key) {
+            guard let shared = row.sharedTranslations.first(where: { $0.hafsKey == key }) else { return [] }
+            holders.formUnion(shared.unitKeys)
+        }
+        return holders
+    }
+}
+
 /// Which row of the reading list is shown first, and which rows are marked.
 enum ReadingListTargets {
     /// The rows as verses of `rewayah`, for the rules the mushaf pages use.

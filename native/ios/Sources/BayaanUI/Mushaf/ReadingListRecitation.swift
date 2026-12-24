@@ -14,7 +14,7 @@ extension ReadingListRecitation {
         }
         let session = store.player.mushafState
         let entry = session.active
-            ? MushafShownVerses.recitedEntry(in: session, mapping: store.player.currentSurahMapping)
+            ? MushafShownVerses.recitedEntry(in: session, mapping: store.readerTimingMapping)
             : store.player.currentMappedAyah
         // As on the mushaf pages: the entry is ahead of `activePlayingVerse` when the reader skips a
         // verse while paused.
@@ -29,7 +29,7 @@ extension ReadingListRecitation {
         return band(
             rows: rows,
             rewayah: store.rewayah,
-            mapping: isReader ? nil : store.player.currentSurahMapping,
+            mapping: isReader ? nil : store.readerTimingMapping,
             sessionVerseKeys: !isReader && session.active ? session.currentVerseKeys : []
         )
     }
@@ -41,6 +41,7 @@ struct ReadingListBands {
     let selected: MushafVerseBand
     let bookmarked: MushafVerseBand
     private let saved: MushafVerseBands
+    private let notes: ReadingListNotes
     /// Verse whose words the player times; `nil` while the reader recites instead.
     let timedVerse: VerseKey?
 
@@ -53,10 +54,17 @@ struct ReadingListBands {
         selected = shown.selected
         bookmarked = shown.bookmarked
         saved = shown
+        notes = ReadingListNotes(rows: rows, notedVerses: store.notedVerses) {
+            try store.engine.unitAnnotationsForSurah(rewayah: store.rewayah, surah: $0)
+        }
         timedVerse = recitedVerse == nil ? store.activePlayingVerse : nil
     }
 
     func highlightColor(of row: VerseByVerseRowItem) -> String? {
         row.isUnnumberedBasmala ? nil : saved.highlightColor(unitKey: row.unitKey, verseKey: row.verseKey)
+    }
+
+    func hasNote(_ row: VerseByVerseRowItem) -> Bool {
+        !row.isUnnumberedBasmala && notes.isNoted(row)
     }
 }
