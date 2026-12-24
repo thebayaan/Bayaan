@@ -2,6 +2,7 @@
 import BayaanCoreModels
 @testable import BayaanUI
 import Foundation
+import SwiftUI
 import XCTest
 
 final class ParityComponentsTests: XCTestCase {
@@ -81,5 +82,103 @@ final class ParityComponentsTests: XCTestCase {
         XCTAssertEqual(BayaanMaxHeightCapLayout.cap(maxHeight: 760, proposedHeight: 1000), 760)
         XCTAssertEqual(BayaanMaxHeightCapLayout.cap(maxHeight: 760, proposedHeight: nil), 760)
         XCTAssertEqual(BayaanMaxHeightCapLayout.cap(maxHeight: 760, proposedHeight: -4), 0)
+    }
+
+    // MARK: - Options menus
+
+    @MainActor
+    private func playerMenuEntryIds(surah: SurahMeta?, reciterId: String?, rewayatId: String?) -> [String] {
+        let track = AudioTrack(
+            id: "track",
+            source: .main,
+            title: "Recording",
+            subtitle: "",
+            artist: "",
+            url: "file:///recording.mp3"
+        )
+        let payload = PlayerOptionsPayload(
+            surah: surah,
+            track: track,
+            reciterId: reciterId,
+            rewayatId: rewayatId,
+            onShare: {}
+        )
+        return payload.buildMenuModel(language: .en).entries.map(\.id)
+    }
+
+    @MainActor
+    func testPlayerMenuSharesOnlyASurahWithAReciterAndRewayah() {
+        let surah = SurahMeta(
+            id: 1,
+            name: "Al-Fatihah",
+            nameArabic: "",
+            translatedNameEnglish: "",
+            revelationPlace: .makkah,
+            versesCount: 7,
+            startPage: 1,
+            endPage: 1,
+            juzStart: 1
+        )
+        let catalogue = playerMenuEntryIds(surah: surah, reciterId: "r", rewayatId: "w")
+        XCTAssertTrue(catalogue.contains("share"))
+
+        let untagged = playerMenuEntryIds(surah: nil, reciterId: nil, rewayatId: nil)
+        XCTAssertFalse(untagged.contains("share"))
+        let customReciter = playerMenuEntryIds(surah: surah, reciterId: "", rewayatId: nil)
+        XCTAssertFalse(customReciter.contains("share"))
+        let withoutRewayah = playerMenuEntryIds(surah: surah, reciterId: "r", rewayatId: "")
+        XCTAssertFalse(withoutRewayah.contains("share"))
+    }
+
+    func testMenuTitleHeadsTheFirstSection() {
+        let play = OptionsMenuEntry(id: "play", title: "Play")
+        let remove = OptionsMenuEntry(id: "remove", title: "Remove", isDestructive: true)
+        let destructive = OptionsMenuEntry.group(id: "destructive", items: [remove])
+
+        let mixed = OptionsMenuEntry.sections(of: [destructive, play], menuTitle: "Al-Fatihah")
+        XCTAssertEqual(mixed.map(\.title), ["Al-Fatihah", ""])
+        XCTAssertEqual(mixed.map { $0.children.map(\.id) }, [["play"], ["remove"]])
+
+        XCTAssertEqual(
+            OptionsMenuEntry.sections(of: [destructive], menuTitle: "Al-Fatihah").map(\.title),
+            ["Al-Fatihah"]
+        )
+        XCTAssertEqual(OptionsMenuEntry.sections(of: [play], menuTitle: nil).map(\.title), [""])
+        XCTAssertEqual(OptionsMenuEntry.sections(of: [], menuTitle: "Al-Fatihah"), [])
+    }
+
+    @MainActor
+    func testTapMenuRedrawsWhenItsLabelTitleOrThemeChanges() {
+        func menu(
+            title: String? = "Al-Fatihah",
+            labelToken: String? = nil,
+            theme: BayaanTheme = BayaanTheme()
+        ) -> NativeOptionsTapMenu<EmptyView> {
+            NativeOptionsTapMenu(
+                title: title,
+                entries: [OptionsMenuEntry(id: "play", title: "Play")],
+                accessibilityLabelText: "More options",
+                accessibilityIdentifierText: nil,
+                labelToken: labelToken,
+                theme: theme,
+                actionBox: OptionsMenuActionBox(),
+                label: { EmptyView() }
+            )
+        }
+        XCTAssertTrue(menu() == menu())
+        XCTAssertFalse(menu() == menu(labelToken: "playing"))
+        XCTAssertFalse(menu() == menu(title: "Al-Baqarah"))
+        XCTAssertFalse(menu() == menu(theme: BayaanTheme(readingThemeID: .darkDefault)))
+    }
+
+    @MainActor
+    func testOptionsSheetHandsOverTheFirstChoiceOnce() {
+        let selection = OptionsSheetSelection()
+        XCTAssertNil(selection.take())
+        XCTAssertTrue(selection.choose("delete"))
+        XCTAssertFalse(selection.choose("share"))
+        XCTAssertEqual(selection.take(), "delete")
+        XCTAssertFalse(selection.choose("share"), "A tap during the closing animation must not run")
+        XCTAssertNil(selection.take())
     }
 }
