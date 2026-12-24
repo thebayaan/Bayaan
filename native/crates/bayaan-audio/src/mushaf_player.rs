@@ -18,9 +18,9 @@ use bayaan_quran::surah as surah_catalog_meta;
 
 use crate::queue::clamp_playback_speed;
 use crate::timing_numbering::{
-    CanonicalRewayah, RawAyahTimestamp, RewayahVerseMapService, SurahNumberingInput,
-    TimingNumbering, TimingNumberingMode, TimingNumberingService, TimingSetClass,
-    decide_surah_numbering, format_playback_verse_label, is_in_basmala_intro,
+    AudioUnitRange, AudioUnitTarget, CanonicalRewayah, RawAyahTimestamp, RewayahVerseMapService,
+    SurahNumberingInput, TimingNumbering, TimingNumberingMode, TimingNumberingService,
+    TimingSetClass, decide_surah_numbering, format_playback_verse_label, is_in_basmala_intro,
 };
 
 /// Exact `origin/develop` error copy when verse/range repeat is requested on an untracked surah.
@@ -112,6 +112,13 @@ pub struct MushafPlaybackConfig {
     /// Displayed Mushaf rewayah for formatting verse labels (`Hafs` by default).
     #[serde(default = "default_mushaf_rewayah")]
     pub mushaf_rewayah: RewayahId,
+    /// The start as a verse unit of the shown mushaf. Applies while `surah` / `start_ayah` are
+    /// its first Hafs verse.
+    #[serde(default)]
+    pub start_unit: Option<AudioUnitTarget>,
+    /// The range as verse units; replaces `range_start` / `range_end` with its Hafs envelope.
+    #[serde(default)]
+    pub range_units: Option<AudioUnitRange>,
 }
 
 const fn default_mushaf_rewayah() -> RewayahId {
@@ -271,6 +278,10 @@ pub struct MushafPlaybackController {
     pending_target_ayah: u16,
     range_start: Option<MushafVerseEndpoint>,
     range_end: Option<MushafVerseEndpoint>,
+    /// The verse unit to start at, until the first surah is activated.
+    start_unit: Option<AudioUnitTarget>,
+    /// The range in verse units, while `range_start` / `range_end` are its Hafs envelope.
+    range_units: Option<AudioUnitRange>,
     verse_repeat_count: u32,
     range_repeat_count: u32,
     verse_play_count: u32,
@@ -320,6 +331,8 @@ impl MushafPlaybackController {
             pending_target_ayah: 0,
             range_start: None,
             range_end: None,
+            start_unit: None,
+            range_units: None,
             verse_repeat_count: 1,
             range_repeat_count: 1,
             verse_play_count: 1,
@@ -422,6 +435,11 @@ impl MushafPlaybackController {
     /// Returns the displayed Mushaf rewayah used for formatting verse labels.
     pub const fn mushaf_rewayah(&self) -> RewayahId {
         self.mushaf_rewayah
+    }
+
+    /// Follows a switch of the shown mushaf: verse labels and repeat units use its numbering.
+    pub fn set_mushaf_rewayah(&mut self, rewayah: RewayahId) {
+        self.mushaf_rewayah = rewayah;
     }
 
     /// Returns the active [`TimingNumberingMode`] for the current surah.
@@ -625,6 +643,7 @@ impl MushafPlaybackController {
     ) {
         self.range_start = range_start;
         self.range_end = range_end;
+        self.range_units = None;
         self.verse_play_count = 1;
         self.range_play_count = 1;
     }
@@ -730,8 +749,21 @@ impl MushafPlaybackController {
         self.current_surah = surah;
         self.current_ayah = start_ayah;
         self.pending_target_ayah = start_ayah;
-        self.range_start = config.range_start;
-        self.range_end = config.range_end;
+        (self.range_start, self.range_end) = match &config.range_units {
+            Some(units) => (
+                Some(MushafVerseEndpoint {
+                    surah: units.first.surah,
+                    ayah: units.first.hafs_first_ayah,
+                }),
+                Some(MushafVerseEndpoint {
+                    surah: units.last.surah,
+                    ayah: units.last.hafs_last_ayah,
+                }),
+            ),
+            None => (config.range_start, config.range_end),
+        };
+        self.start_unit = config.start_unit;
+        self.range_units = config.range_units;
         self.verse_repeat_count = config.verse_repeat;
         self.range_repeat_count = config.range_repeat;
         self.verse_play_count = 1;
@@ -884,12 +916,22 @@ impl MushafPlaybackController {
         self.in_basmala_intro = false;
         self.buffering = false;
         self.duration_ms = self.timestamps.last().map(|t| t.end_ms).unwrap_or(0);
-        self.ignored_start_verse_key =
-            if numbering.mode() == TimingNumberingMode::Disabled && target_ayah > 1 {
-                Some(format!("{surah}:{target_ayah}"))
-            } else {
-                None
-            };
+        // The start, and a return to the start of the range, go to the verse unit itself.
+        let start_unit = self.start_unit.take();
+        let unit = start_unit
+            .as_ref()
+            .or(self.range_units.as_ref().map(|r| &r.first))
+            .filter(|u| u.surah == surah && u.hafs_first_ayah == target_ayah);
+
+        // A unit that is verse 1 of its own count skips no verse, though it can start at Hafs 2.
+        self.ignored_start_verse_key = if numbering.mode() == TimingNumberingMode::Disabled
+            && target_ayah > 1
+            && unit.is_none_or(|u| u.ayah != 1)
+        {
+            Some(format!("{surah}:{target_ayah}"))
+        } else {
+            None
+        };
 
         let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
         let resolved_entry_ayah = match numbering.mode() {
@@ -897,8 +939,8 @@ impl MushafPlaybackController {
                 if target_last_entry && numbering.numbers_verses_of(displayed) {
                     numbering.max_entry_ayah().max(1)
                 } else {
-                    numbering
-                        .start_entry_for_hafs_ayah(target_ayah)
+                    unit.and_then(|u| numbering.start_entry_for_unit(u))
+                        .or_else(|| numbering.start_entry_for_hafs_ayah(target_ayah))
                         .map(|e| e.ayah_number)
                         .unwrap_or(1)
                 }
@@ -1085,28 +1127,7 @@ impl MushafPlaybackController {
                 && self.current_surah == end.surah
                 && self.current_ayah >= self.resolved_range_end_entry(end.ayah)
             {
-                if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
-                    if self.range_repeat_count != 0 {
-                        self.range_play_count += 1;
-                    }
-                    self.verse_play_count = 1;
-                    if let Some(start) = self.range_start {
-                        if start.surah == self.current_surah {
-                            let start_entry = self.resolved_range_start_entry(start.ayah);
-                            return self.jump_to_ayah_in_current_surah_with_trigger(
-                                start_entry,
-                                Some(position_ms),
-                            );
-                        }
-                        let local = local_lookup(&self.rewayat_id, start.surah);
-                        return self.transition_to_surah_with_timings(
-                            start.surah,
-                            start.ayah,
-                            local,
-                        );
-                    }
-                }
-                return self.stop();
+                return self.loop_or_finish_range(Some(position_ms), &mut local_lookup);
             }
         }
 
@@ -1115,6 +1136,13 @@ impl MushafPlaybackController {
             return Vec::new();
         };
         if found.ayah != self.current_ayah {
+            // An entry of no length has no end to stop at, so playback can step past the range.
+            if let Some(end) = self.range_end
+                && self.current_surah == end.surah
+                && found.ayah > self.resolved_range_end_entry(end.ayah)
+            {
+                return self.loop_or_finish_range(Some(position_ms), &mut local_lookup);
+            }
             let left_verse_unit = found.ayah < loop_start_ayah || found.ayah > loop_end_ayah;
             self.current_ayah = found.ayah;
             if left_verse_unit {
@@ -1166,24 +1194,7 @@ impl MushafPlaybackController {
                 || (self.current_surah == end.surah
                     && self.current_ayah >= self.resolved_range_end_entry(end.ayah));
             if at_or_past_end {
-                if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
-                    if self.range_repeat_count != 0 {
-                        self.range_play_count += 1;
-                    }
-                    if let Some(start) = self.range_start {
-                        if start.surah == self.current_surah {
-                            let start_entry = self.resolved_range_start_entry(start.ayah);
-                            return self.jump_to_ayah_in_current_surah(start_entry);
-                        }
-                        let local = local_lookup(&self.rewayat_id, start.surah);
-                        return self.transition_to_surah_with_timings(
-                            start.surah,
-                            start.ayah,
-                            local,
-                        );
-                    }
-                }
-                return self.stop();
+                return self.loop_or_finish_range(None, &mut local_lookup);
             }
         }
 
@@ -1423,6 +1434,8 @@ impl MushafPlaybackController {
         self.starting = false;
         self.range_start = None;
         self.range_end = None;
+        self.start_unit = None;
+        self.range_units = None;
         self.verse_play_count = 1;
         self.range_play_count = 1;
         self.duration_ms = 0;
@@ -1446,6 +1459,33 @@ impl MushafPlaybackController {
         } else {
             vec![MushafPlayerEffect::StopPlayer]
         }
+    }
+
+    /// Returns to the start of the range for its next pass, or ends playback after the last one.
+    fn loop_or_finish_range<F>(
+        &mut self,
+        trigger_ms: Option<u64>,
+        local_lookup: &mut F,
+    ) -> Vec<MushafPlayerEffect>
+    where
+        F: FnMut(&str, u16) -> Option<SurahTimings>,
+    {
+        if self.range_repeat_count == 0 || self.range_play_count < self.range_repeat_count {
+            if self.range_repeat_count != 0 {
+                self.range_play_count += 1;
+            }
+            self.verse_play_count = 1;
+            if let Some(start) = self.range_start {
+                if start.surah == self.current_surah {
+                    let start_entry = self.resolved_range_start_entry(start.ayah);
+                    return self
+                        .jump_to_ayah_in_current_surah_with_trigger(start_entry, trigger_ms);
+                }
+                let local = local_lookup(&self.rewayat_id, start.surah);
+                return self.transition_to_surah_with_timings(start.surah, start.ayah, local);
+            }
+        }
+        self.stop()
     }
 
     fn jump_to_ayah_in_current_surah(&mut self, ayah: u16) -> Vec<MushafPlayerEffect> {
@@ -1498,30 +1538,26 @@ impl MushafPlaybackController {
         ayah_count_for_surah(self.current_surah)
     }
 
-    /// Inclusive `(start_entry, end_entry)` span repeated by single-verse repeat.
-    ///
-    /// When timing entries match the displayed Mushaf rewayah, each entry is its own verse;
-    /// otherwise (e.g. Hafs display with a Bazzi/Warsh reciter splitting a Hafs verse across
-    /// entries `3..=4` or `253..=254`) repeats the full Hafs verse span (`mushafPlayerStore.ts:581`).
+    /// Inclusive `(start_entry, end_entry)` span repeated by single-verse repeat
+    /// (see [`TimingNumbering::verse_repeat_span`]).
     fn verse_loop_unit(&self, entry_ayah: u16) -> (u16, u16) {
         let Some(ref n) = self.numbering else {
             return (entry_ayah, entry_ayah);
         };
-        if n.mode() != TimingNumberingMode::Riwayah {
-            return (entry_ayah, entry_ayah);
+        if let Some(ref units) = self.range_units {
+            return n.unit_repeat_span(units, entry_ayah);
         }
-        let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
-        if n.numbers_verses_of(displayed) {
-            return (entry_ayah, entry_ayah);
-        }
-        if let Some(first_key) = n.hafs_keys_for_entry(entry_ayah).first()
-            && let Some((_, hafs_ayah)) =
-                crate::timing_numbering::parse_unbounded_verse_key(first_key)
-            && let Some(range) = n.entry_range_for_hafs_ayah(hafs_ayah)
-        {
-            return (range.start, range.end);
-        }
-        (entry_ayah, entry_ayah)
+        let ayah_here = |endpoint: Option<MushafVerseEndpoint>| {
+            endpoint
+                .filter(|e| e.surah == self.current_surah)
+                .map(|e| e.ayah)
+        };
+        n.verse_repeat_span(
+            CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah),
+            entry_ayah,
+            ayah_here(self.range_start),
+            ayah_here(self.range_end),
+        )
     }
 
     fn verse_loop_start_entry(&self, entry_ayah: u16) -> u16 {
@@ -1531,7 +1567,11 @@ impl MushafPlaybackController {
     fn resolved_range_start_entry(&self, hafs_start_ayah: u16) -> u16 {
         if let Some(ref n) = self.numbering
             && n.mode() == TimingNumberingMode::Riwayah
-            && let Some(e) = n.start_entry_for_hafs_ayah(hafs_start_ayah)
+            && let Some(e) = self
+                .range_units
+                .as_ref()
+                .and_then(|r| n.start_entry_for_unit(&r.first))
+                .or_else(|| n.start_entry_for_hafs_ayah(hafs_start_ayah))
         {
             return e.ayah_number;
         }
@@ -1541,7 +1581,11 @@ impl MushafPlaybackController {
     fn resolved_range_end_entry(&self, hafs_end_ayah: u16) -> u16 {
         if let Some(ref n) = self.numbering
             && n.mode() == TimingNumberingMode::Riwayah
-            && let Some(end) = n.end_entry_ayah_for_hafs_ayah(hafs_end_ayah)
+            && let Some(end) = self
+                .range_units
+                .as_ref()
+                .and_then(|r| n.end_entry_ayah_for_unit(&r.last))
+                .or_else(|| n.end_entry_ayah_for_hafs_ayah(hafs_end_ayah))
         {
             return end;
         }
@@ -1562,6 +1606,7 @@ impl MushafPlaybackController {
         let target_ayah = target_ayah.clamp(1, ayah_count_for_surah(surah));
         let outgoing_audible = self.begin_surah_load();
         self.starting = false;
+        self.start_unit = None;
         self.current_surah = surah;
         self.current_ayah = target_ayah;
         self.pending_target_ayah = target_ayah;
@@ -1762,6 +1807,8 @@ mod tests {
                 rate: 1.25,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(sample_timings()),
         );
@@ -1858,6 +1905,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             lookup,
         );
@@ -1969,6 +2018,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             lookup,
         );
@@ -2030,6 +2081,8 @@ mod tests {
                 rate: f32::NAN, // MINOR-2: NaN rate must fall back to 1.0
                 reciter_rewayah_name: Some("Albizi A'n Ibn Katheer".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(bazzi_112),
         );
@@ -2125,6 +2178,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Rowis and Rawh A'n Yakoob Al Hadrami".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(bazzi_5),
         );
@@ -2169,6 +2224,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
                 mushaf_rewayah: RewayahId::Warsh,
+                start_unit: None,
+                range_units: None,
             },
             lookup,
         );
@@ -2221,6 +2278,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             lookup,
         );
@@ -2298,6 +2357,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
                 mushaf_rewayah: RewayahId::Warsh,
+                start_unit: None,
+                range_units: None,
             },
             Some(fatiha_timings()),
         );
@@ -2334,6 +2395,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
                 mushaf_rewayah: RewayahId::Warsh,
+                start_unit: None,
+                range_units: None,
             },
             Some(fatiha_timings()),
         );
@@ -2376,6 +2439,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(short_timings),
         );
@@ -2448,6 +2513,8 @@ mod tests {
                 rate: 1.25,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(fatiha_timings()),
         );
@@ -2503,6 +2570,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(fatiha_timings()),
         );
@@ -2581,6 +2650,8 @@ mod tests {
             rate: 1.0,
             reciter_rewayah_name: Some(rewayah.to_owned()),
             mushaf_rewayah: RewayahId::Hafs,
+            start_unit: None,
+            range_units: None,
         }
     }
 
@@ -2924,6 +2995,244 @@ mod tests {
                 assert!(fx.contains(&MushafPlayerEffect::StopPlayer));
             }
         }
+    }
+
+    /// Entries played, in order, by a Warsh reciter (3 s per entry, from 0 ms) until the stop.
+    fn warsh_entries_played(range: ((u16, u16), (u16, u16)), entries: u16) -> Vec<u16> {
+        let ((surah, start_ayah), _) = range;
+        let mut config = session_config(surah, Some(range), "Warsh A'n Nafi'");
+        config.start_ayah = start_ayah;
+        config.verse_repeat = 2;
+        let timings = (1..=entries)
+            .map(|ayah| MushafAyahTiming {
+                ayah,
+                start_ms: u64::from(ayah - 1) * 3_000,
+                end_ms: u64::from(ayah) * 3_000,
+            })
+            .collect();
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.set_timing_set_class("rw", Some(TimingSetClass::Riwayah));
+        let fx = ctrl.start(config, Some(timings));
+        let (_, first, mut position) = loaded(&fx).expect("loaded");
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Riwayah);
+        let mut played = vec![first];
+        for _ in 0..2_000 {
+            position += 100;
+            for effect in ctrl.tick(position) {
+                match effect {
+                    MushafPlayerEffect::SeekToMs {
+                        position_ms, ayah, ..
+                    } => {
+                        position = position_ms;
+                        played.push(ayah);
+                    }
+                    MushafPlayerEffect::EmitAyah { ayah, .. } if played.last() != Some(&ayah) => {
+                        played.push(ayah);
+                    }
+                    MushafPlayerEffect::StopPlayer => return played,
+                    _ => {}
+                }
+            }
+        }
+        panic!("the repeat never ends: {played:?}");
+    }
+
+    #[test]
+    fn verses_a_rewayah_divides_unevenly_repeat_within_the_range_and_move_on() {
+        assert_eq!(
+            warsh_entries_played(((11, 83), (11, 84)), 121),
+            [82, 82, 83, 83]
+        );
+        assert_eq!(
+            warsh_entries_played(((56, 49), (56, 51)), 99),
+            [52, 52, 53, 53, 54, 54]
+        );
+        assert_eq!(
+            warsh_entries_played(((56, 50), (56, 50)), 99),
+            [52, 53, 52, 53]
+        );
+    }
+    // @ai-end
+
+    // @ai-start
+    /// Warsh verse `ayah` of Al-Fatihah: 1:6 and 1:7 are the two halves of Hafs 1:7.
+    fn fatihah_unit(ayah: u16) -> AudioUnitTarget {
+        AudioUnitTarget::new(CanonicalRewayah::Warsh, 1, ayah, 7, 7)
+    }
+
+    /// Starts a Warsh reciter and mushaf on Al-Fatihah at Hafs 1:7.
+    fn start_warsh_fatihah(
+        start_unit: Option<AudioUnitTarget>,
+        range_units: Option<(AudioUnitTarget, AudioUnitTarget)>,
+        verse_repeat: u32,
+    ) -> (MushafPlaybackController, Vec<MushafPlayerEffect>) {
+        let timings =
+            parse_cdn_timestamps_json(include_str!("../tests/fixtures/timings/warsh-14/001.json"))
+                .expect("fixture");
+        let mut config = session_config(1, None, "Warsh A'n Nafi'");
+        config.mushaf_rewayah = RewayahId::Warsh;
+        config.start_ayah = 7;
+        config.verse_repeat = verse_repeat;
+        config.start_unit = start_unit;
+        config.range_units = range_units.map(|(first, last)| AudioUnitRange { first, last });
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.set_timing_set_class("rw", Some(TimingSetClass::Riwayah));
+        let fx = ctrl.start(config, Some(timings));
+        (ctrl, fx)
+    }
+
+    fn loaded_at(effects: &[MushafPlayerEffect]) -> Option<(u16, u64)> {
+        effects.iter().find_map(|e| match e {
+            MushafPlayerEffect::LoadSurahAudio { ayah, seek_ms, .. } => Some((*ayah, *seek_ms)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_start_unit_starts_at_its_own_entry() {
+        let (_, fx) = start_warsh_fatihah(Some(fatihah_unit(7)), None, 1);
+        assert_eq!(loaded_at(&fx), Some((7, 37_640)));
+        // The Hafs verse alone starts where its first half does.
+        let (_, fx) = start_warsh_fatihah(None, None, 1);
+        assert_eq!(loaded_at(&fx), Some((6, 33_200)));
+    }
+
+    #[test]
+    fn repeating_one_unit_loops_only_its_entry() {
+        let unit = fatihah_unit(6);
+        let (mut ctrl, fx) = start_warsh_fatihah(None, Some((unit.clone(), unit)), 0);
+        assert_eq!(loaded_at(&fx), Some((6, 33_200)));
+        for _ in 0..10 {
+            ctrl.tick(33_300);
+        }
+        let fx = ctrl.tick(37_600);
+        assert!(
+            matches!(
+                fx.as_slice(),
+                [MushafPlayerEffect::SeekToMs {
+                    position_ms: 33_200,
+                    ayah: 6,
+                    ..
+                }]
+            ),
+            "{fx:?}"
+        );
+    }
+
+    #[test]
+    fn a_unit_range_starts_and_ends_at_its_units() {
+        let unit = fatihah_unit(7);
+        let (mut ctrl, fx) = start_warsh_fatihah(None, Some((unit.clone(), unit)), 1);
+        assert_eq!(loaded_at(&fx), Some((7, 37_640)));
+        // Previous stays on the range's first unit.
+        let fx = ctrl.previous_verse();
+        assert!(
+            matches!(
+                fx.first(),
+                Some(MushafPlayerEffect::SeekToMs { ayah: 7, .. })
+            ),
+            "{fx:?}"
+        );
+
+        let unit = fatihah_unit(6);
+        let (mut ctrl, _) = start_warsh_fatihah(None, Some((unit.clone(), unit)), 1);
+        for _ in 0..10 {
+            ctrl.tick(33_300);
+        }
+        let fx = ctrl.tick(37_600);
+        assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+    }
+
+    #[test]
+    fn an_untracked_start_at_a_units_verse_one_reports_no_skipped_verse() {
+        // Al-Duri 1:1 is Hafs 1:2. Three entries of an unknown rewayah cannot be tracked.
+        let unit = AudioUnitTarget::new(CanonicalRewayah::AlDuriAbiAmr, 1, 1, 2, 2);
+        for (start_unit, skipped) in [(Some(unit), None), (None, Some("1:2"))] {
+            let mut config = session_config(1, None, "unknown");
+            config.start_ayah = 2;
+            config.start_unit = start_unit;
+            let mut ctrl = MushafPlaybackController::new();
+            ctrl.start(config, Some(sample_timings()));
+            let snapshot = ctrl.snapshot();
+            assert_eq!(snapshot.numbering_mode, TimingNumberingMode::Disabled);
+            assert_eq!(snapshot.ignored_start_verse_key.as_deref(), skipped);
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn the_range_ends_when_playback_steps_past_it_over_entries_of_no_length() {
+        // As some recordings have it: everything after 56:27 is timed at 27's end.
+        let mut timings = even_timings(27);
+        let end = u64::from(27u16) * 5_000;
+        timings.extend((28..=96).map(|ayah| MushafAyahTiming {
+            ayah,
+            start_ms: end,
+            end_ms: end,
+        }));
+        for (range_repeat, seeks_back) in [(1, false), (2, true)] {
+            let mut config = session_config(56, Some(((56, 27), (56, 30))), HAFS);
+            config.start_ayah = 27;
+            config.range_repeat = range_repeat;
+            let mut ctrl = MushafPlaybackController::new();
+            ctrl.start(config, Some(timings.clone()));
+            assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Hafs);
+            for _ in 0..3 {
+                ctrl.tick(end - 4_900);
+            }
+            // The tick lands past the end of 27 without having been inside its end margin.
+            let fx = ctrl.tick(end + 40);
+            if seeks_back {
+                assert!(
+                    matches!(
+                        fx.first(),
+                        Some(MushafPlayerEffect::SeekToMs { ayah: 27, .. })
+                    ),
+                    "{fx:?}"
+                );
+                assert_eq!(ctrl.range_play_count(), 2);
+            } else {
+                assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_range_ends_on_entering_an_entry_past_it_after_its_last_entry_of_no_length() {
+        // Verse 3 has no length and verse 4 starts where it does.
+        let timings = entries(&[
+            (1, 0, 5_000),
+            (2, 5_000, 10_000),
+            (3, 10_000, 10_000),
+            (4, 10_000, 15_000),
+            (5, 15_000, 20_000),
+        ]);
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start(
+            session_config(113, Some(((113, 1), (113, 3))), HAFS),
+            Some(timings),
+        );
+        ctrl.tick(1_000);
+        let fx = ctrl.tick(5_100);
+        assert!(
+            matches!(
+                fx.first(),
+                Some(MushafPlayerEffect::EmitAyah { ayah: 2, .. })
+            ),
+            "{fx:?}"
+        );
+        let fx = ctrl.tick(10_100);
+        assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+    }
+
+    #[test]
+    fn switching_the_shown_mushaf_renumbers_the_recited_verse() {
+        let (mut ctrl, _) = start_warsh_fatihah(None, None, 1);
+        assert_eq!(ctrl.current_verse_label().as_deref(), Some("1:6"));
+        ctrl.set_mushaf_rewayah(RewayahId::Hafs);
+        assert_eq!(ctrl.mushaf_rewayah(), RewayahId::Hafs);
+        assert_eq!(ctrl.current_verse_label().as_deref(), Some("1:7"));
     }
     // @ai-end
 }
