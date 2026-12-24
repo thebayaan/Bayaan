@@ -27,6 +27,20 @@ extension UniFfiBayaanEngine {
         rawEngine.widgetParseArtworkRequests(rawJson: rawJson).toCoreModel()
     }
 
+    public func widgetRewayatId(
+        forSurah surah: UInt16,
+        reciterId: String?,
+        hasAyah: Bool
+    ) throws -> String? {
+        try mapError {
+            try rawEngine.widgetRewayatIdForSurah(
+                surah: surah,
+                reciterId: reciterId,
+                hasAyah: hasAyah
+            )
+        }
+    }
+
     public func widgetDefaultArtworkSurahIds() -> [UInt16] {
         rawEngine.widgetDefaultArtworkSurahIds()
     }

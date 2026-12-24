@@ -12,6 +12,12 @@ public protocol BayaanCollectionBridge: AnyObject, Sendable {
 
     func listFlatBookmarks() throws -> [FlatBookmarkModel]
 
+    /// `verseKeys` are the row's storage anchors (`"S:A"` or `"S:A:W"`, Hafs numbering).
+    func describeSavedVerse(
+        rewayah: RewayahId,
+        verseKeys: [String]
+    ) throws -> SavedVerseDescription
+
     func flatBookmarksForSurah(_ surah: UInt16) throws -> [FlatBookmarkModel]
 
     @discardableResult
@@ -45,6 +51,12 @@ public protocol BayaanCollectionBridge: AnyObject, Sendable {
     func multiVerseNotesForSurah(_ surah: UInt16) throws -> [MultiVerseNoteModel]
 
     func annotationsForSurah(_ surah: UInt16) throws -> SurahAnnotationsBundleModel
+
+    /// Marks of the marked verses of `surah`, in `rewayah`'s own numbering and in reading order.
+    func unitAnnotationsForSurah(
+        rewayah: RewayahId,
+        surah: UInt16
+    ) throws -> [UnitAnnotationMarksModel]
 
     func collectionCounts() throws -> CollectionCountsModel
 

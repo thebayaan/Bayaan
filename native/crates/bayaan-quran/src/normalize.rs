@@ -744,7 +744,7 @@ fn lookup_surah_key(key: &str) -> Option<u16> {
 /// Accepts page numbers `1..=604` across all Mushaf layouts.
 /// Use [`parse_navigation_command_for_script`] to enforce a specific [`MushafScript`]'s page limit.
 pub fn parse_navigation_command(input: &str) -> Option<NavigationCommand> {
-    parse_navigation_command_with_max_page(input, INDOPAK_TOTAL_PAGES)
+    parse_navigation_command_with_max_page(input, INDOPAK_TOTAL_PAGES, &hafs_verse)
 }
 
 /// Parses a multi-language Mushaf navigation command enforcing `script`'s
@@ -753,17 +753,40 @@ pub fn parse_navigation_command_for_script(
     input: &str,
     script: MushafScript,
 ) -> Option<NavigationCommand> {
-    parse_navigation_command_with_max_page(input, script.total_pages())
+    parse_navigation_command_with_max_page(input, script.total_pages(), &hafs_verse)
 }
 
-fn parse_navigation_command_with_max_page(input: &str, max_page: u16) -> Option<NavigationCommand> {
+/// Reads a typed surah and ayah, returning the Hafs key of the verse they name, or `None` when
+/// there is no such verse.
+pub type VerseResolver<'a> = dyn Fn(u16, u16) -> Option<VerseKey> + 'a;
+
+/// [`parse_navigation_command`] with every typed verse number read by `verse_at`, for a reader
+/// whose verses are not numbered as Hafs numbers them. A verse nickname stays its Hafs verse.
+pub fn parse_navigation_command_with(
+    input: &str,
+    script: Option<MushafScript>,
+    verse_at: &VerseResolver<'_>,
+) -> Option<NavigationCommand> {
+    let max_page = script.map_or(INDOPAK_TOTAL_PAGES, MushafScript::total_pages);
+    parse_navigation_command_with_max_page(input, max_page, verse_at)
+}
+
+fn hafs_verse(surah: u16, ayah: u16) -> Option<VerseKey> {
+    VerseKey::new(surah, ayah).ok()
+}
+
+fn parse_navigation_command_with_max_page(
+    input: &str,
+    max_page: u16,
+    verse_at: &VerseResolver<'_>,
+) -> Option<NavigationCommand> {
     let norm = normalize_search_text(input);
     if norm.is_empty() {
         return None;
     }
 
     // 1. Direct verse coordinate: "2:255", "2 : 255", "2/255".
-    if let Some(verse) = parse_verse_coordinate(&norm) {
+    if let Some(verse) = parse_verse_coordinate(&norm, verse_at) {
         return Some(NavigationCommand::Verse(verse));
     }
 
@@ -813,7 +836,7 @@ fn parse_navigation_command_with_max_page(input: &str, max_page: u16) -> Option<
 
     // 7. Explicit Ayah command ("ayah 2:255", "ayah 255", "آية ٢٥٥", "verset 18").
     if let Some(rest) = strip_keyword_prefix(&norm, AYAH_KEYWORDS) {
-        if let Some(verse) = parse_verse_coordinate(rest) {
+        if let Some(verse) = parse_verse_coordinate(rest, verse_at) {
             return Some(NavigationCommand::Verse(verse));
         }
         if let Ok(ayah) = rest.parse::<u16>() {
@@ -827,23 +850,23 @@ fn parse_navigation_command_with_max_page(input: &str, max_page: u16) -> Option<
 
     // 8. Explicit Surah command ("sourate 18", "سورة البقرة", "surah 2 ayah 255", "سورة البقرة 255").
     if let Some(rest) = strip_keyword_prefix(&norm, SURAH_KEYWORDS) {
-        return parse_surah_target(rest);
+        return parse_surah_target(rest, verse_at);
     }
 
     // 8b. Suffixed Surah command ("yasin surah", "bakara suresi", "fatiha suresi").
     if let Some(prefix) = strip_keyword_suffix(&norm, SURAH_KEYWORDS) {
-        return parse_surah_target(prefix);
+        return parse_surah_target(prefix, verse_at);
     }
 
     // 9. Bare "<surah-name> <ayah>" or "<surah-name> ayah <ayah>" (e.g. "al-baqarah 255", "البقرة ٢٥٥").
-    if let Some(cmd) = parse_surah_and_optional_ayah(&norm) {
+    if let Some(cmd) = parse_surah_and_optional_ayah(&norm, verse_at) {
         return Some(cmd);
     }
 
     None
 }
 
-fn parse_verse_coordinate(text: &str) -> Option<VerseKey> {
+fn parse_verse_coordinate(text: &str, verse_at: &VerseResolver<'_>) -> Option<VerseKey> {
     let (left, right) = text.split_once(':').or_else(|| text.split_once('/'))?;
     let s_str = left.trim();
     let a_str = right.trim();
@@ -856,7 +879,7 @@ fn parse_verse_coordinate(text: &str) -> Option<VerseKey> {
     }
     let surah = s_str.parse::<u16>().ok()?;
     let ayah = a_str.parse::<u16>().ok()?;
-    VerseKey::new(surah, ayah).ok()
+    verse_at(surah, ayah)
 }
 
 /// Strips a leading keyword from `keywords` when followed by whitespace, digits,
@@ -933,14 +956,14 @@ fn match_named_juz(key: &str) -> Option<u8> {
     }
 }
 
-fn parse_surah_target(raw_rest: &str) -> Option<NavigationCommand> {
+fn parse_surah_target(raw_rest: &str, verse_at: &VerseResolver<'_>) -> Option<NavigationCommand> {
     let rest = strip_optional_link_word(raw_rest);
     if rest.is_empty() {
         return None;
     }
 
     // "surah 2:255"
-    if let Some(verse) = parse_verse_coordinate(rest) {
+    if let Some(verse) = parse_verse_coordinate(rest, verse_at) {
         return Some(NavigationCommand::Verse(verse));
     }
 
@@ -961,22 +984,23 @@ fn parse_surah_target(raw_rest: &str) -> Option<NavigationCommand> {
     {
         let surah_num = first.parse::<u16>().ok()?;
         if let Some(ayah_num) = parse_trailing_ayah(&tokens[1..]) {
-            return VerseKey::new(surah_num, ayah_num)
-                .ok()
-                .map(NavigationCommand::Verse);
+            return verse_at(surah_num, ayah_num).map(NavigationCommand::Verse);
         }
     }
 
-    parse_surah_and_optional_ayah(rest)
+    parse_surah_and_optional_ayah(rest, verse_at)
 }
 
-fn parse_surah_and_optional_ayah(text: &str) -> Option<NavigationCommand> {
+fn parse_surah_and_optional_ayah(
+    text: &str,
+    verse_at: &VerseResolver<'_>,
+) -> Option<NavigationCommand> {
     // First try full text as a surah name ("سورة البقرة" -> rest "البقره", or bare "Al-Baqarah").
     if let Some(surah_id) = resolve_surah_by_name(text) {
         return Some(NavigationCommand::Surah(surah_id));
     }
 
-    if let Some(verse) = parse_named_verse_coordinate(text) {
+    if let Some(verse) = parse_named_verse_coordinate(text, verse_at) {
         return Some(NavigationCommand::Verse(verse));
     }
 
@@ -1000,9 +1024,7 @@ fn parse_surah_and_optional_ayah(text: &str) -> Option<NavigationCommand> {
             };
             let name_part = tokens[..name_end].join(" ");
             if let Some(surah_id) = resolve_surah_by_name(&name_part) {
-                return VerseKey::new(surah_id, ayah_num)
-                    .ok()
-                    .map(NavigationCommand::Verse);
+                return verse_at(surah_id, ayah_num).map(NavigationCommand::Verse);
             }
         }
     }
@@ -1012,7 +1034,7 @@ fn parse_surah_and_optional_ayah(text: &str) -> Option<NavigationCommand> {
 
 /// Parses `"<surah-name>:<ayah>"` and `"<surah-name> <surah>:<ayah>"`, the latter
 /// only when the name and the number are the same surah.
-fn parse_named_verse_coordinate(text: &str) -> Option<VerseKey> {
+fn parse_named_verse_coordinate(text: &str, verse_at: &VerseResolver<'_>) -> Option<VerseKey> {
     let (left, ayah) = text.rsplit_once(':')?;
     let ayah = ayah.trim();
     if !ayah.bytes().all(|b| b.is_ascii_digit()) {
@@ -1025,7 +1047,7 @@ fn parse_named_verse_coordinate(text: &str) -> Option<VerseKey> {
         let number = number.parse::<u16>().ok()?;
         resolve_surah_by_name(name).filter(|&id| id == number)
     })?;
-    VerseKey::new(surah, ayah).ok()
+    verse_at(surah, ayah)
 }
 
 fn parse_trailing_ayah(tail: &[&str]) -> Option<u16> {

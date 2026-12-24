@@ -4,6 +4,8 @@ import Foundation
 extension PreviewBayaanEngine {
     public func listCustomReciters() throws -> [CustomReciterRecord] { [] }
 
+    public func searchCustomReciters(query: String, limit: UInt32) throws -> [CustomReciterRecord] { [] }
+
     public func upsertCustomReciter(_ reciter: CustomReciterRecord) throws {}
 
     public func deleteCustomReciter(id: String) throws -> Bool { false }
