@@ -86,6 +86,12 @@ open_screen 14-home-arabic -BayaanStartTab home -BayaanLanguage ar
 open_screen 15-settings-arabic -BayaanStartTab settings
 open_screen 16-mushaf-arabic -BayaanStartMushafPage 3
 
+xcrun simctl ui "$UDID" appearance dark
+open_screen 17-home-dark -BayaanStartTab home -BayaanTheme system -BayaanLanguage en
+open_screen 18-mushaf-dark -BayaanStartMushafPage 42 -BayaanTheme system
+open_screen 19-reciter-link -BayaanOpenURL 'bayaan://reciter/mishary-alafasi/18'
+open_screen 20-settings-dark -BayaanStartTab settings
+
 if [[ "$failed" -ne 0 ]]; then
   find "$REPORTS" -name 'Bayaan*' -newer "$started_at" -exec cp {} "$OUT/" \; 2>/dev/null || true
   exit 1
