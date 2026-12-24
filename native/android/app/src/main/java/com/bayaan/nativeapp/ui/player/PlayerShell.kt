@@ -1,0 +1,28 @@
+package com.bayaan.nativeapp.ui.player
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.nativeapp.ui.settings.AppearanceMode
+
+/** What the full player needs from the navigation shell around it. */
+@Immutable
+data class PlayerShell(
+    /** Closes the player and shows the reciter's profile; null hides every way there. */
+    val openReciter: ((reciterId: String) -> Unit)? = null,
+    /** Applies the light or dark mode that a reading theme chosen in the player needs. */
+    val onSelectAppearanceMode: ((AppearanceMode) -> Unit)? = null,
+    /** Shows the translations and tafaseer to choose from; null hides the links to it in the verse sheet. */
+    val openContentSettings: (() -> Unit)? = null,
+)
+
+val LocalPlayerShell = staticCompositionLocalOf { PlayerShell() }
+
+/** Engine of the player's catalogue lookups when the process has none (tests). */
+internal val LocalPlayerEngine = staticCompositionLocalOf<BayaanEngine?> { null }
+
+@Composable
+internal fun currentPlayerEngine(): BayaanEngine? =
+    LocalPlayerEngine.current ?: resolveBayaanEngine(LocalContext.current)

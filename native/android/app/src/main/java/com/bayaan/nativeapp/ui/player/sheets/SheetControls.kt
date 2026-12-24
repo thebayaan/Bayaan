@@ -65,6 +65,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.player.playerActiveAccent
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import kotlinx.coroutines.launch
 
 /** Android Material 3 player sheet top corner radius (`VISUAL_SPEC_M8_M9_ANDROID.json:3947`). */
@@ -171,6 +172,7 @@ internal fun PlayerModalSheet(
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
+        DialogSystemBars(isDark = colors.isDark)
         Column(
             modifier = Modifier
                 .fillMaxWidth()

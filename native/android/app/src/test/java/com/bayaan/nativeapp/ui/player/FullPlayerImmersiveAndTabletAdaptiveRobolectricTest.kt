@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -391,7 +391,7 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
-    fun tabletFullPlayerOptionsOpensAnchoredDropdownAndRoutesAmbientToCenteredDialog() {
+    fun tabletFullPlayerOptionsOpensAnchoredDropdownAndRoutesRepeatToCenteredDialog() {
         openFastEngine("tablet_player_dropdown").use { nativeEngine ->
             val i18n = BayaanLocalizationController(
                 rustBridge = UniFfiRustI18nBridge { nativeEngine.engine },
@@ -419,18 +419,23 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
             // Tablet ••• opens anchored BayaanDropdownMenu (never bottom-docked PlayerOptionsSheet)
             composeRule.onNodeWithTag("bayaan_dropdown_menu").assertIsDisplayed()
             composeRule.onNodeWithTag("bayaan_dropdown_item_open_mushaf").assertIsDisplayed()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_ambient").assertIsDisplayed().assertIsSelected()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_sleep_timer").assertIsDisplayed().assertIsSelected()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_close_player").assertIsDisplayed()
+            // @ai-start
+            listOf("download", "collection", "love", "share", "info", "repeat_studio").forEach { id ->
+                composeRule.onNodeWithTag("bayaan_dropdown_item_$id").assertExists()
+            }
+            composeRule.onNodeWithTag("bayaan_dropdown_item_close_player").assertDoesNotExist()
+            // @ai-end
             assertTrue(composeRule.onAllNodesWithTag("adaptive_sheet_tablet_card").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithTag("adaptive_sheet_phone_modal").fetchSemanticsNodes().isEmpty())
 
-            // Selecting Ambient Sounds from dropdown transitions cleanly into centered tablet AdaptiveActionSheet
-            composeRule.onNodeWithTag("bayaan_dropdown_item_ambient").performClick()
+            // @ai-start
+            // Selecting Repeat Settings from dropdown transitions cleanly into centered tablet AdaptiveActionSheet
+            composeRule.onNodeWithTag("bayaan_dropdown_item_repeat_studio").performScrollTo().performClick()
+            // @ai-end
             composeRule.waitForIdle()
             assertTrue(composeRule.onAllNodesWithTag("bayaan_dropdown_menu").fetchSemanticsNodes().isEmpty())
             assertCenteredTabletCardGeometry()
-            composeRule.onNodeWithText("Ambient Sounds").assertIsDisplayed()
+            composeRule.onNodeWithText("Repeat Settings").assertIsDisplayed()
         }
     }
 
