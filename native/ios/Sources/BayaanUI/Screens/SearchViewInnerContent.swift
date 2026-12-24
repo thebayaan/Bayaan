@@ -23,6 +23,8 @@ struct SearchViewInnerContent: View {
     let isTabActive: Bool
     let isSearchBarMounted: Bool
     let isBottomGlassSearch: Bool
+    /// The window's width, sidebar included.
+    let windowWidth: CGFloat?
     let onOpenWhichAyah: () -> Void
 
     let engine: any BayaanEngineProtocol

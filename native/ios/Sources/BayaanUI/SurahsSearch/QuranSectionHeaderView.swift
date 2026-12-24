@@ -53,6 +53,7 @@ public struct QuranSectionHeaderView: View {
                 .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .bold, language: language))
                 .tracking(BayaanTypographyRegistry.safeTracking(0.6, for: language))
                 .foregroundStyle(theme.textSecondary)
+                .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 0)
 
@@ -264,6 +265,7 @@ public struct QuranRootHeaderView: View {
         .padding(.horizontal, BayaanScale.ms(18))
         .padding(.vertical, BayaanScale.ms(10))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("search_root_header_\(root.id)")
     }
 }
@@ -369,6 +371,7 @@ public struct QuranRootLemmaChipsView: View {
             .bayaanPointerHover(cornerRadius: BayaanScale.ms(17))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(
             QuranResultCopy.lemmaChipLabel(name: label, words: Int(words), engine: engine, language: language)
         )

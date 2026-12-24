@@ -57,8 +57,12 @@ extension SearchViewInnerContent {
 
                 if isTablet && !isRootOutcome {
                     let quranText = extractTextOutcome(from: result.quranOutcome)
+                    // The two-column breakpoint is about the window, not the pane beside the sidebar.
+                    let breakpointWidth = windowWidth
+                        ?? BrowseRecitersLayout.windowWidth(paneWidth: viewportWidth)
                     TabletSearchResultsView(
                         viewportWidth: viewportWidth,
+                        windowWidth: breakpointWidth,
                         catalogHits: visibleCatalogHits,
                         surahHits: surahHits,
                         reciterHits: reciterHits,
@@ -347,7 +351,18 @@ extension SearchViewInnerContent {
         }
     }
 
+    @ViewBuilder
     private var searchingView: some View {
+        let query = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if engine.isQuranQuery(query) {
+            searchingSpinner
+                .accessibilityLabel(QuranResultCopy.searching(engine: engine, language: language))
+        } else {
+            searchingSpinner
+        }
+    }
+
+    private var searchingSpinner: some View {
         ProgressView()
             .frame(maxWidth: .infinity)
             .padding(.vertical, BayaanScale.ms(40))

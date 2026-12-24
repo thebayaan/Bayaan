@@ -29,6 +29,40 @@ public enum TabletSearchScope: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// A scope chip and the number it shows (RN `scopes`).
+struct TabletSearchScopeChip: Equatable, Identifiable {
+    let scope: TabletSearchScope
+    let count: Int?
+
+    var id: TabletSearchScope { scope }
+
+    /// All, Reciters and Surahs are always there, at 0 too. Ayahs needs Quran rows,
+    /// and has no number when those rows hold no ayah.
+    static func chips(reciterCount: Int, surahCount: Int, ayahCount: Int, hasAyahs: Bool) -> [TabletSearchScopeChip] {
+        var chips = [
+            TabletSearchScopeChip(scope: .all, count: nil),
+            TabletSearchScopeChip(scope: .reciters, count: reciterCount),
+            TabletSearchScopeChip(scope: .surahs, count: surahCount),
+        ]
+        if hasAyahs {
+            chips.append(TabletSearchScopeChip(scope: .ayahs, count: ayahCount > 0 ? ayahCount : nil))
+        }
+        return chips
+    }
+}
+
+/// The Reciters scope's columns, with tiles that fill each row (RN `computeGridLayout`).
+struct TabletReciterGrid: Equatable {
+    let columns: Int
+    let tileWidth: CGFloat
+
+    init(width: CGFloat, minTileWidth: CGFloat, spacing: CGFloat) {
+        let fitting = max(1, Int((width + spacing) / (minTileWidth + spacing)))
+        columns = fitting
+        tileWidth = max(0, ((width - spacing * CGFloat(fitting - 1)) / CGFloat(fitting)).rounded(.down))
+    }
+}
+
 /// What the All scope lists beside and under the top result, which is not listed again
 /// (RN `topSurahs` and `shelfReciters`).
 struct TabletAllScopeRows {
@@ -60,6 +94,8 @@ public struct TabletSearchResultsView: View {
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     public let viewportWidth: CGFloat
+    /// The window's width, which decides between one and two columns; nil uses the pane's.
+    public let windowWidth: CGFloat?
     public let catalogHits: [UnifiedCatalogHitModel]
     public let surahHits: [SurahMeta]
     public let reciterHits: [CatalogReciter]
@@ -90,6 +126,7 @@ public struct TabletSearchResultsView: View {
 
     public init(
         viewportWidth: CGFloat,
+        windowWidth: CGFloat? = nil,
         catalogHits: [UnifiedCatalogHitModel],
         surahHits: [SurahMeta],
         reciterHits: [CatalogReciter],
@@ -116,6 +153,7 @@ public struct TabletSearchResultsView: View {
         onScopeChange: @escaping () -> Void = {}
     ) {
         self.viewportWidth = viewportWidth
+        self.windowWidth = windowWidth
         self.catalogHits = catalogHits
         self.surahHits = surahHits
         self.reciterHits = reciterHits
@@ -146,46 +184,30 @@ public struct TabletSearchResultsView: View {
         !verseHits.isEmpty || !rootSuggestions.isEmpty || quranSearchFailed
     }
 
-    private var activeScopes: [TabletSearchScope] {
-        var scopes: [TabletSearchScope] = [.all]
-        if !reciterHits.isEmpty { scopes.append(.reciters) }
-        if !surahHits.isEmpty { scopes.append(.surahs) }
-        if hasAyahs { scopes.append(.ayahs) }
-        return scopes
+    private var scopeChips: [TabletSearchScopeChip] {
+        TabletSearchScopeChip.chips(
+            reciterCount: reciterHits.count,
+            surahCount: surahHits.count,
+            ayahCount: Int(totalVerseCount),
+            hasAyahs: hasAyahs
+        )
     }
 
+    /// The Ayahs scope shows All while a query has no Quran rows; the choice is kept.
     private var effectiveScope: TabletSearchScope {
-        activeScopes.contains(scope) ? scope : .all
+        scope == .ayahs && !hasAyahs ? .all : scope
     }
 
     public var body: some View {
-        let twoColumn = viewportWidth >= M5SearchLayoutConstants.tabletTwoColMinWidth
+        let twoColumn = (windowWidth ?? viewportWidth) >= M5SearchLayoutConstants.tabletTwoColMinWidth
         let resolvedScope = effectiveScope
 
         VStack(alignment: .leading, spacing: BayaanScale.ms(18)) {
             // Scope chips (`h: ms(34), r: ms(17)`)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: BayaanScale.ms(8)) {
-                    ForEach(activeScopes) { candidate in
-                        let isSelected = resolvedScope == candidate
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                scope = candidate
-                            }
-                        } label: {
-                            Text(candidate.title(language: language))
-                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
-                                .foregroundStyle(isSelected ? theme.background : theme.text)
-                                .padding(.horizontal, BayaanScale.ms(14))
-                                .frame(height: BayaanScale.ms(34))
-                                .background(
-                                    isSelected ? theme.text : theme.text.opacity(0.06),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(17), style: .continuous)
-                                )
-                                .bayaanPointerHover(cornerRadius: BayaanScale.ms(17))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("tablet_search_scope_\(candidate.rawValue)")
+                    ForEach(scopeChips) { chip in
+                        scopeButton(chip, isSelected: resolvedScope == chip.scope)
                     }
                 }
                 .padding(.horizontal, BayaanScale.ms(24))
@@ -197,17 +219,12 @@ public struct TabletSearchResultsView: View {
             case .reciters:
                 recitersGridBody
             case .surahs:
-                surahsGridBody
+                surahsGridBody(twoColumn: twoColumn)
             case .ayahs:
                 ayahsListBody(maxItems: visibleVerseCount, isAllScopePreview: false)
             }
         }
         .padding(.bottom, BayaanScale.ms(10))
-        .onChange(of: activeScopes) { _, newScopes in
-            if !newScopes.contains(scope) {
-                scope = .all
-            }
-        }
         .onChange(of: resolvedScope) { _, _ in
             onScopeChange()
         }
@@ -216,6 +233,39 @@ public struct TabletSearchResultsView: View {
         .navigationDestination(item: $reciterToOpen) { reciter in
             reciterPage(reciter)
         }
+    }
+
+    private func scopeButton(_ chip: TabletSearchScopeChip, isSelected: Bool) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                scope = chip.scope
+            }
+        } label: {
+            scopeLabel(chip, isSelected: isSelected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("tablet_search_scope_\(chip.scope.rawValue)")
+    }
+
+    private func scopeLabel(_ chip: TabletSearchScopeChip, isSelected: Bool) -> some View {
+        HStack(spacing: BayaanScale.ms(6)) {
+            Text(chip.scope.title(language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
+            if let count = chip.count {
+                Text(M5Formatting.formatInt(count, engine: engine))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
+                    .opacity(0.6)
+            }
+        }
+        .foregroundStyle(isSelected ? theme.background : theme.text)
+        .padding(.horizontal, BayaanScale.ms(14))
+        .frame(height: BayaanScale.ms(34))
+        .background(
+            isSelected ? theme.text : theme.text.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(17), style: .continuous)
+        )
+        .bayaanPointerHover(cornerRadius: BayaanScale.ms(17))
     }
 
     @ViewBuilder
@@ -272,7 +322,7 @@ public struct TabletSearchResultsView: View {
                 )
                 .padding(.horizontal, BayaanScale.ms(24))
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: BayaanScale.ms(14)) {
+                    LazyHStack(alignment: .top, spacing: BayaanScale.ms(14)) {
                         ForEach(rows.reciters) { reciter in
                             tabletReciterTile(reciter)
                         }
@@ -298,11 +348,21 @@ public struct TabletSearchResultsView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
                                     .foregroundStyle(theme.text)
                                     .lineLimit(2)
-                                Text(M5Formatting.reciterRewayatSubtitle(reciter, engine: engine, language: language))
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textSecondary)
+                                kindChip(
+                                    BayaanLocalizedText.t(
+                                        engine,
+                                        "common:terms.reciter",
+                                        language: language,
+                                        en: "Reciter",
+                                        ar: "القارئ"
+                                    )
+                                )
                             }
                             Spacer(minLength: 0)
+                            Image(systemName: "chevron.forward")
+                                .font(.system(size: BayaanScale.ms(15), weight: .semibold))
+                                .foregroundStyle(theme.textSecondary)
+                                .accessibilityHidden(true)
                         }
                         .padding(BayaanScale.ms(16))
                         .background(
@@ -344,13 +404,21 @@ public struct TabletSearchResultsView: View {
                 .foregroundStyle(theme.text)
                 .frame(width: BayaanScale.ms(64), height: BayaanScale.ms(52))
             VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
-                Text("\(M5Formatting.formatInt(Int(surah.id), engine: engine)). \(M5Formatting.surahDisplayName(surah, language: language))")
+                Text("\(M5Formatting.formatInt(Int(surah.id), engine: engine)) · \(M5Formatting.surahDisplayName(surah, language: language))")
                     .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
                     .foregroundStyle(theme.text)
-                Text(M5Formatting.surahMeaning(surah, language: language)
-                    ?? M5Formatting.versesCountLabel(surah.versesCount, engine: engine, language: language))
+                Text(topSurahMeta(surah))
                     .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
                     .foregroundStyle(theme.textSecondary)
+                kindChip(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "common:terms.surah",
+                        language: language,
+                        en: "Surah",
+                        ar: "سورة"
+                    )
+                )
             }
             Spacer(minLength: 0)
         }
@@ -359,34 +427,54 @@ public struct TabletSearchResultsView: View {
         .contentShape(Rectangle())
     }
 
-    private func tabletReciterTile(_ reciter: CatalogReciter) -> some View {
-        reciterNavigationWrapper(reciter: reciter) {
+    private func topSurahMeta(_ surah: SurahMeta) -> String {
+        let verses = M5Formatting.versesCountLabel(surah.versesCount, engine: engine, language: language)
+        guard let meaning = M5Formatting.surahMeaning(surah, language: language) else { return verses }
+        return "\(meaning) · \(verses)"
+    }
+
+    /// Says whether the top result is a surah or a reciter.
+    private func kindChip(_ text: String) -> some View {
+        Text(text)
+            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, BayaanScale.ms(10))
+            .padding(.vertical, BayaanScale.ms(4))
+            .background(theme.text.opacity(0.06), in: Capsule())
+    }
+
+    private func tabletReciterTile(_ reciter: CatalogReciter, size: CGFloat? = nil) -> some View {
+        let side = size ?? BayaanScale.ms(104)
+        return reciterNavigationWrapper(reciter: reciter) {
             VStack(spacing: BayaanScale.ms(6)) {
-                ReciterAvatarView(name: reciter.name, imageUrl: reciter.imageUrl, size: BayaanScale.ms(104))
+                ReciterAvatarView(name: reciter.name, imageUrl: reciter.imageUrl, size: side)
                 Text(M5Formatting.reciterDisplayName(reciter, engine: engine, language: language))
                     .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
-                    .frame(width: BayaanScale.ms(104))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
+                    .frame(width: side)
             }
         }
     }
 
     private var recitersGridBody: some View {
-        let cols = [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 14)]
+        let grid = TabletReciterGrid(
+            width: viewportWidth - BayaanScale.ms(24) * 2,
+            minTileWidth: BayaanScale.ms(104),
+            spacing: 14
+        )
+        let cols = Array(repeating: GridItem(.fixed(grid.tileWidth), spacing: 14), count: grid.columns)
         return LazyVGrid(columns: cols, spacing: 16) {
             ForEach(reciterHits) { reciter in
-                tabletReciterTile(reciter)
+                tabletReciterTile(reciter, size: grid.tileWidth)
             }
         }
         .padding(.horizontal, BayaanScale.ms(24))
     }
 
-    private var surahsGridBody: some View {
-        let cols = [
-            GridItem(.flexible(), spacing: 16),
-            GridItem(.flexible(), spacing: 16),
-        ]
+    private func surahsGridBody(twoColumn: Bool) -> some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 16), count: twoColumn ? 2 : 1)
         return LazyVGrid(columns: cols, spacing: 4) {
             ForEach(surahHits) { surah in
                 tabletSurahRow(surah)
@@ -524,6 +612,7 @@ public struct TabletSearchResultsView: View {
         Text(text)
             .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
             .foregroundStyle(theme.text)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
