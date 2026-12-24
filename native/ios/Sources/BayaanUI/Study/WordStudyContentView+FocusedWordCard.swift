@@ -178,6 +178,9 @@ extension WordStudyContentView {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("word_study_root_chip")
+                                .accessibilityLabel(
+                                    WordStudyTextFormatter.searchRootLabel(rootFact.value, engine: store.engine, language: language)
+                                )
                             }
                         }
 

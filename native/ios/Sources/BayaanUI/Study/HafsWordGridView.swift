@@ -33,6 +33,8 @@ public struct HafsWordGridView: View {
     public let selectOnTap: Bool
     public let onTapBackground: (() -> Void)?
     public let onWordPress: (WbwWord) -> Void
+    /// With `selectOnTap`, what holding a word does; a tap still presses it.
+    public let onWordLongPress: ((WbwWord) -> Void)?
 
     public init(
         words: [WbwWord],
@@ -50,6 +52,7 @@ public struct HafsWordGridView: View {
         mushafTexts: [UInt16: String] = [:],
         selectOnTap: Bool = true,
         onTapBackground: (() -> Void)? = nil,
+        onWordLongPress: ((WbwWord) -> Void)? = nil,
         onWordPress: @escaping (WbwWord) -> Void
     ) {
         self.words = words
@@ -68,6 +71,7 @@ public struct HafsWordGridView: View {
         self.selectOnTap = selectOnTap
         self.onTapBackground = onTapBackground
         self.onWordPress = onWordPress
+        self.onWordLongPress = onWordLongPress
     }
 
     public var body: some View {
@@ -142,13 +146,29 @@ public struct HafsWordGridView: View {
                 .stroke(isSelected ? themeSpec.text.opacity(0.45) : themeSpec.text.opacity(0.06), lineWidth: isSelected ? 1.5 : 1)
         )
 
-        if selectOnTap {
+        if selectOnTap, let onWordLongPress {
+            // Not a Button: its action would also run when a hold is let go.
+            chipContent
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                // These two modifiers leave the drags to the scroll view around the grid.
+                .onTapGesture { onWordPress(word) }
+                .onLongPressGesture(minimumDuration: 0.40) {
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onWordLongPress(word)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                .accessibilityAction { onWordPress(word) }
+        } else if selectOnTap {
             Button {
                 onWordPress(word)
             } label: {
                 chipContent
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         } else {
             chipContent
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -163,6 +183,7 @@ public struct HafsWordGridView: View {
                         onWordPress(word)
                     }
                 )
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
 }
@@ -178,6 +199,17 @@ public struct RtlFlowLayout: Layout {
         self.verticalSpacing = verticalSpacing
     }
 
+    private func measured(_ subview: LayoutSubview, maxWidth: CGFloat) -> CGSize {
+        Self.fitted(subview.sizeThatFits(.unspecified), maxWidth: maxWidth) { width in
+            subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        }
+    }
+
+    /// A child wider than the line is offered the line's width, so that its text wraps.
+    static func fitted(_ ideal: CGSize, maxWidth: CGFloat, measure: (CGFloat) -> CGSize) -> CGSize {
+        maxWidth > 0 && ideal.width > maxWidth ? measure(maxWidth) : ideal
+    }
+
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
         var currentX: CGFloat = 0
@@ -186,7 +218,7 @@ public struct RtlFlowLayout: Layout {
         var totalWidth: CGFloat = 0
 
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = measured(subview, maxWidth: maxWidth)
             if currentX > 0 && currentX + size.width > maxWidth {
                 totalWidth = max(totalWidth, currentX - horizontalSpacing)
                 currentX = 0
@@ -205,7 +237,7 @@ public struct RtlFlowLayout: Layout {
         var currentX: CGFloat = 0
 
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = measured(subview, maxWidth: bounds.width)
             if currentX > 0 && currentX + size.width > bounds.width {
                 rows.append([])
                 currentX = 0
