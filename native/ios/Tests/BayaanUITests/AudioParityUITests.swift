@@ -413,7 +413,7 @@ final class AudioParityUITests: XCTestCase {
         }
 
         // Open Verse A-B Repeat Studio via long-press on Repeat button
-        // (`FullPlayerView.swift:865-869` / `TabletPlayerLayout.swift:732-736`).
+        // (`presentPlayerSheet` in `FullPlayerView+Sheets.swift`).
         XCTAssertTrue(repeatBtn.waitForExistence(timeout: 8))
         repeatBtn.press(forDuration: 0.70)
 
