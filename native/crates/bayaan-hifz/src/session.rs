@@ -168,6 +168,8 @@ pub struct HifzSession {
     peek_words: u32,
     peek_ayahs: u32,
     log: Vec<MistakeLogEntry>,
+    /// `(index, added)` the reader dismissed in an earlier passage of the same take.
+    dismissed_earlier: Vec<(u32, bool)>,
     /// Active / resolved timestamps for marks (`index`, `kind`, `since_ms`).
     mark_since_ms: Vec<(u32, MistakeKind, u64)>,
     /// Audio-clock ms of the last progress (for stall hints).
@@ -207,6 +209,7 @@ impl HifzSession {
             peek_words: 0,
             peek_ayahs: 0,
             log: Vec::new(),
+            dismissed_earlier: Vec::new(),
             mark_since_ms: Vec::new(),
             last_progress_ms: 0,
             hint_after_ms: 4000,
@@ -430,6 +433,19 @@ impl HifzSession {
             .unwrap_or(self.len())
     }
 
+    fn dismissed_before(&self, index: u32, added: bool) -> bool {
+        self.dismissed_earlier.contains(&(index, added))
+            || self.log.iter().any(|e| {
+                e.index == index && (e.kind == MistakeKind::Added) == added && e.dismissed
+            })
+    }
+
+    /// Carries a dismissal over from an earlier passage of the take. It is not logged, so
+    /// [`Self::dismissed_mistakes`] does not list it twice.
+    pub(crate) fn seed_dismissed(&mut self, index: u32, added: bool) {
+        self.dismissed_earlier.push((index, added));
+    }
+
     /// Applies aligner events; changed words are appended to `diffs` (deduplicated per call).
     pub fn apply(&mut self, events: &[AlignEvent], now_ms: u64, diffs: &mut Vec<WordState>) {
         let mut touched: Vec<usize> = Vec::new();
@@ -442,10 +458,18 @@ impl HifzSession {
             match *ev {
                 AlignEvent::Word(u) => {
                     let i = u.index as usize;
+                    // A word the reader said they read correctly is not marked again.
+                    let status = if matches!(u.status, WordStatus::Mistake | WordStatus::Skipped)
+                        && self.dismissed_before(u.index, false)
+                    {
+                        WordStatus::Revealed
+                    } else {
+                        u.status
+                    };
                     if let Some(slot) = self.status.get_mut(i) {
-                        *slot = u.status;
+                        *slot = status;
                         note(i, &mut touched);
-                        if u.status == WordStatus::Revealed {
+                        if status == WordStatus::Revealed {
                             self.last_progress_ms = now_ms;
                             if self.hint == Some(i) {
                                 self.hint = None;
@@ -490,11 +514,7 @@ impl HifzSession {
                     let i = m.index as usize;
                     if let Some(meta) = self.meta.get(i) {
                         let is_added = m.kind == MistakeKind::Added;
-                        let dismissed_before = self.log.iter().any(|e| {
-                            e.index == m.index
-                                && (e.kind == MistakeKind::Added) == is_added
-                                && e.dismissed
-                        });
+                        let dismissed_before = self.dismissed_before(m.index, is_added);
                         let dup = self.log.iter().any(|e| {
                             e.index == m.index && e.kind == m.kind && !e.resolved && !e.dismissed
                         });
@@ -1054,6 +1074,46 @@ mod tests {
                 .all(|e| e.dismissed && !e.resolved)
         );
     }
+
+    // @ai-start
+    #[test]
+    fn a_dismissed_word_is_not_marked_again_when_reread() {
+        let mut s = session(HifzMode::HideAll);
+        let wrong = MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Wrong,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        };
+        let misheard = [upd(2, WordStatus::Mistake), AlignEvent::Mistake(wrong)];
+        s.apply(&misheard, 0, &mut Vec::new());
+        assert!(s.dismiss_mistake_with_kind(2, false, &mut Vec::new()));
+
+        s.apply(&[AlignEvent::Restart { index: 0 }], 1, &mut Vec::new());
+        s.apply(&misheard, 2, &mut Vec::new());
+
+        assert_eq!(s.state(2).status, WordStatus::Revealed);
+        assert_eq!(s.summary().wrong, 0);
+        assert!(s.active_marks().is_empty());
+    }
+
+    #[test]
+    fn a_dismissed_added_word_does_not_hide_a_wrong_word() {
+        let mut s = session(HifzMode::HideAll);
+        let added = MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Added,
+            confidence: 0.7,
+            start_frame: 0,
+            end_frame: 4,
+        };
+        s.apply(&[AlignEvent::Mistake(added)], 0, &mut Vec::new());
+        assert!(s.dismiss_mistake_with_kind(2, true, &mut Vec::new()));
+        s.apply(&[upd(2, WordStatus::Mistake)], 1, &mut Vec::new());
+        assert_eq!(s.state(2).status, WordStatus::Mistake);
+    }
+    // @ai-end
 
     #[test]
     fn repeated_peek_next_word_advances_across_words_ayahs_and_clamps_at_passage_end() {

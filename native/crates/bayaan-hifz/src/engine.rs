@@ -3435,6 +3435,16 @@ impl HifzPipeline {
         }
         self.session
             .set_revealed_through(self.take_archive.revealed_through);
+        // A dismissal holds for the whole take.
+        for e in self.take_archive.mistake_log.iter().filter(|e| e.dismissed) {
+            if let Some((ayah_start, _)) = self.reference.ayah_word_range(e.surah, e.ayah) {
+                let global = ayah_start + u32::from(e.word_in_ayah);
+                if (first..end).contains(&global) {
+                    self.session
+                        .seed_dismissed(global - first, e.kind == MistakeKind::Added);
+                }
+            }
+        }
         self.ayah_entered_s.clear();
         self.word_times_s.clear();
         self.timeline_path.clear();
@@ -5859,6 +5869,85 @@ mod tests {
             assert_eq!(pipe.snapshot()[word].status, WordStatus::Revealed);
         }
         assert_eq!(pipe.summary().skipped, 1);
+    }
+    // @ai-end
+
+    // @ai-start
+    /// A checking free-recitation take on the mini corpus, without a second model.
+    fn free_take(ref_idx: &Arc<ReferenceIndex>) -> HifzPipeline {
+        HifzPipeline::new_free_follow_v1(
+            Arc::clone(ref_idx),
+            Arc::new(IdentifyIndex::build(ref_idx)),
+            Some((1, 1)),
+            vec![(1, 1), (1, 2), (1, 3)],
+            true,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        )
+    }
+
+    /// Feeds `ids` and returns what every step raised.
+    fn say(pipe: &mut HifzPipeline, ids: &[u8]) -> Vec<MistakeLogEntry> {
+        ctc_logits_for(ids)
+            .chunks(VOCAB_SIZE * 8)
+            .flat_map(|chunk| pipe.push_ctc_logits(chunk).new_mistakes)
+            .collect()
+    }
+
+    /// The words of 112:1..112:4, with word 1 of 112:3 said wrongly when `slip`.
+    fn ikhlas(ref_idx: &ReferenceIndex, slip: bool) -> Vec<u8> {
+        let (from, to) = ref_idx.passage_range((112, 1), (112, 4)).expect("112");
+        let wrong = ref_idx.ayah_word_range(112, 3).expect("112:3").0 + 1;
+        (from..to)
+            .flat_map(|g| {
+                if slip && g == wrong {
+                    "قaتuفaض".chars().filter_map(crate::tokens::id_of).collect()
+                } else {
+                    ref_idx.primary_form(g).to_vec()
+                }
+            })
+            .collect()
+    }
+
+    fn basmala(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let (from, to) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    /// The live passage index of `(surah, ayah, word)`.
+    fn passage_index(pipe: &HifzPipeline, surah: u16, ayah: u16, word: u16) -> u32 {
+        pipe.snapshot()
+            .iter()
+            .find(|w| (w.surah, w.ayah, w.word_in_ayah) == (surah, ayah, word))
+            .expect("word in passage")
+            .index
+    }
+
+    #[test]
+    fn a_dismissal_holds_after_the_reader_starts_the_surah_again() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let index = passage_index(&pipe, 112, 3, 1);
+        let _ = pipe.dismiss_mistake_with_kind(index, false);
+        assert_eq!(pipe.dismissed_mistakes().len(), 1);
+
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let raised = say(&mut pipe, &ikhlas(&ref_idx, true));
+        assert!(pipe.is_locked());
+
+        let slipped =
+            |e: &MistakeLogEntry| (e.surah, e.ayah, e.word_in_ayah) == (112, 3, 1) && !e.dismissed;
+        assert!(!raised.iter().any(slipped), "{raised:?}");
+        let summary = pipe.finish().summary;
+        assert!(!summary.mistake_log.iter().any(slipped));
+        assert_eq!(pipe.dismissed_mistakes().len(), 1);
     }
     // @ai-end
 }
