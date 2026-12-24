@@ -158,24 +158,16 @@ fn offline_cross_surah_transitions_consult_local_lookup_before_cdn() {
     assert_eq!(ctrl.current_surah(), 2);
     assert_eq!(ctrl.current_ayah(), 1);
 
-    // 2. previous_verse from 2:1 -> 1:7 resolves offline and seeks directly to ayah 7.
-    let prev_fx = ctrl.previous_verse_with_lookup(lookup);
-    assert!(
-        !prev_fx
-            .iter()
-            .any(|e| matches!(e, MushafPlayerEffect::FetchTimestamps { .. }))
-    );
-    assert!(prev_fx.iter().any(|e| matches!(
-        e,
-        MushafPlayerEffect::LoadSurahAudio {
-            surah: 1,
-            ayah: 7,
-            seek_ms: 24_000,
-            ..
-        }
-    )));
+    // @ai-start
+    // 2. previous_verse on 2:1 stays there: Previous does not leave the surah.
+    assert!(ctrl.previous_verse_with_lookup(lookup).is_empty());
+    assert_eq!((ctrl.current_surah(), ctrl.current_ayah()), (2, 1));
+    // @ai-end
 
     // 3. on_surah_ended on Surah 1 -> Surah 2 resolves offline without FetchTimestamps.
+    // @ai-start
+    let _ = ctrl.transition_to_surah_with_timings(1, 7, Some(fatiha_timings()));
+    // @ai-end
     let end_fx = ctrl.on_surah_ended_with_lookup(lookup);
     assert!(
         !end_fx
@@ -366,7 +358,7 @@ fn split_hafs_verse_repeat_loops_full_span_and_manual_next_enforces_range_end() 
 }
 
 #[test]
-fn unknown_rewayah_is_never_coerced_to_hafs_and_step_back_warsh_fatiha_lands_on_entry_7() {
+fn unknown_rewayah_is_never_coerced_to_hafs() {
     // 1. Unknown/combined rewayah with non-Hafs entry count (5 != 4 for Surah 112) -> Disabled!
     let bazzi_5: SurahTimings = (1..=5u16)
         .map(|a| MushafAyahTiming {
@@ -398,73 +390,11 @@ fn unknown_rewayah_is_never_coerced_to_hafs_and_step_back_warsh_fatiha_lands_on_
     );
     assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Disabled);
 
-    // 2. MINOR-6: Stepping backward from Warsh 2:1 into Warsh Surah 1 in Warsh display mode
-    //    lands on entry 7 (last Warsh verse), NOT entry 6 (start of split Hafs 1:7)!
-    //    And paused cross-surah cue emits LoadSurahAudio { auto_play: false } with ZERO PausePlayer!
-    let warsh_s1: SurahTimings = (1..=7u16)
-        .map(|a| MushafAyahTiming {
-            ayah: a,
-            start_ms: u64::from(a - 1) * 3_000,
-            end_ms: u64::from(a) * 3_000,
-        })
-        .collect();
-    let warsh_s2: SurahTimings = (1..=285u16)
-        .map(|a| MushafAyahTiming {
-            ayah: a,
-            start_ms: u64::from(a - 1) * 1_000,
-            end_ms: u64::from(a) * 1_000,
-        })
-        .collect();
-    let lookup = |_: &str, s: u16| match s {
-        1 => Some(warsh_s1.clone()),
-        2 => Some(warsh_s2.clone()),
-        _ => None,
-    };
-    let mut w = MushafPlaybackController::new();
-    w.set_timing_set_class("14", Some(TimingSetClass::Riwayah));
-    let _ = w.start_with_lookup(
-        MushafPlaybackConfig {
-            rewayat_id: "14".to_owned(),
-            reciter_id: Some("warsh-reciter".to_owned()),
-            reciter_name: "Warsh Qari".to_owned(),
-            server_url: "https://cdn.example/14".to_owned(),
-            surah: 2,
-            start_ayah: 1,
-            range_start: None,
-            range_end: None,
-            verse_repeat: 1,
-            range_repeat: 1,
-            rate: 1.0,
-            reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
-            mushaf_rewayah: RewayahId::Warsh,
-            start_unit: None,
-            range_units: None,
-        },
-        lookup,
-    );
-    let _ = w.pause();
-    let back_fx = w.previous_verse_with_lookup(lookup);
-    assert_eq!(w.current_surah(), 1);
-    assert_eq!(w.current_ayah(), 7);
-    assert!(w.is_paused());
-    assert!(back_fx.iter().any(|e| matches!(
-        e,
-        MushafPlayerEffect::LoadSurahAudio {
-            surah: 1,
-            ayah: 7,
-            auto_play: false,
-            ..
-        }
-    )));
-    assert!(
-        !back_fx
-            .iter()
-            .any(|e| matches!(e, MushafPlayerEffect::PausePlayer))
-    );
-
-    // NaN rate guard in set_rate
-    let _ = w.set_rate(f32::NAN);
-    assert_eq!(w.rate(), 1.0);
+    // @ai-start
+    // 2. NaN rate guard in set_rate
+    let _ = ctrl.set_rate(f32::NAN);
+    assert_eq!(ctrl.rate(), 1.0);
+    // @ai-end
 }
 
 #[test]
@@ -508,23 +438,13 @@ fn previous_verse_enforces_range_start_partial_catalog_vote_and_stale_seek_settl
             ..
         }
     )));
-    // Step back again at 2:1 -> MUST clamp to 2:1, NEVER escaping to Surah 1!
+    // @ai-start
+    // Step back again on the surah's first verse does nothing.
     let p2 = ctrl.previous_verse_with_lookup(lookup);
+    assert!(p2.is_empty());
+    // @ai-end
     assert_eq!(ctrl.current_surah(), 2);
     assert_eq!(ctrl.current_ayah(), 1);
-    assert!(
-        !p2.iter()
-            .any(|e| matches!(e, MushafPlayerEffect::LoadSurahAudio { surah: 1, .. })),
-        "previous_verse must never escape before range_start into Surah 1"
-    );
-    assert!(p2.iter().any(|e| matches!(
-        e,
-        MushafPlayerEffect::SeekToMs {
-            surah: 2,
-            ayah: 1,
-            ..
-        }
-    )));
 
     // 2. MAJOR-3: 2,000 ms (40-tick) stale pre-seek frame immunity in MushafPlaybackController
     // Drain target-landed settle ticks on 2:1 (4000..9000ms)

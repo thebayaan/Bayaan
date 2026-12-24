@@ -409,8 +409,9 @@ fn practice_engine_correction_retry_loop_and_structural_flags() {
     assert!(summary_attempt2.flags.is_empty());
     assert!(summary_attempt2.accuracy_percent >= 99.0);
 
-    // Also verify `similarAyah` structural flag when reciting an ayah outside the expected passage.
-    let mut sim_engine = PracticeEngine::new(
+    // @ai-start
+    // A different ayah altogether is `other`, not a similar-verse slip (`judge.ts`).
+    let mut other_engine = PracticeEngine::new(
         Arc::clone(&reference),
         index,
         PracticeTarget {
@@ -420,19 +421,13 @@ fn practice_engine_correction_retry_loop_and_structural_flags() {
             ..PracticeTarget::default()
         },
     )
-    .expect("start similar-verse practice");
+    .expect("start other-ayah practice");
     let outside_toks = ayah_phonemes(&reference, &[(112, 1)]);
-    let _ = sim_engine.push_ctc_logits(&synthetic_tilawa_logits(&outside_toks, 2, 2));
-    let sim_summary = sim_engine.finish();
-    assert_eq!(sim_summary.outcome, PracticeOutcome::Flagged);
-    assert!(
-        sim_summary
-            .flags
-            .iter()
-            .any(|f| f.shown_kind == "similarAyah" && f.surah == 1 && f.ayah == 2),
-        "reciting 112:1 when practicing 1:2 must emit structural similarAyah flag, got {:?}",
-        sim_summary.flags
-    );
+    let _ = other_engine.push_ctc_logits(&synthetic_tilawa_logits(&outside_toks, 2, 2));
+    let other_summary = other_engine.finish();
+    assert_eq!(other_summary.outcome, PracticeOutcome::Other);
+    assert!(other_summary.flags.is_empty(), "{:?}", other_summary.flags);
+    // @ai-end
 }
 
 #[test]

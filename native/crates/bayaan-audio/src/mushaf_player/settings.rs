@@ -115,11 +115,9 @@ impl MushafPlaybackController {
         if !self.active || self.rewayat_id != rewayat_id {
             return Vec::new();
         }
-        if let Some((surah, target_ayah, target_last_entry, timings)) =
-            self.pending_vote_timings.take()
+        if let Some((surah, target_ayah, timings)) = self.pending_vote_timings.take()
             && surah == self.current_surah
         {
-            self.pending_target_last_entry = target_last_entry;
             return self.activate_surah_with_timings(surah, target_ayah, timings);
         }
         Vec::new()

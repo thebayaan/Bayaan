@@ -51,10 +51,18 @@ extension BayaanAudioPlayer {
         }
     }
 
+    /// Seeks the Quran player's own track. The seek command itself goes to whatever owns playback, so it would
+    /// move the reader's audio.
+    func seekOwnTrack(toMs positionMs: UInt64) {
+        guard !readerOwnsPlayback else { return }
+        dispatch(.seekTo(positionMs: positionMs))
+    }
+
     /// Relative seek with `PENDING_SEEK_MS = 3000` rapid-tap accumulation (`seekBy.ts:9-76`)
     /// so consecutive quick ±15s taps add up (+30s, +45s) while an `AVPlayer.seek` is in flight,
     /// resetting automatically on track change.
     public func seekBy(seconds: Double) {
+        guard !readerOwnsPlayback else { return }
         let nowMs = clockMsProvider()
         let trackId = playbackState.currentTrack?.id
         let livePosMs = activeSourcePositionMs
