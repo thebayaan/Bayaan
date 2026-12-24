@@ -103,6 +103,7 @@ dependencies = [
 name = "bayaan-audio"
 version = "0.1.0"
 dependencies = [
+ "bayaan-content",
  "bayaan-models",
  "bayaan-quran",
  "serde",
