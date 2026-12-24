@@ -201,14 +201,17 @@ fun buildAnnotatedQuranText(
  *   [onLongPressAt] with the exact pixel coordinates relative to this composable for single-unit
  *   selection (`VerseActionsSheet` Actions Hub).
  * - **Pager-Safe**: never consumes down or movement events prior to long-press activation, and
- *   cancels cleanly if pointer moves beyond `20dp`, a second finger touches down, or the parent
- *   `HorizontalPager`/`VerticalPager` consumes the gesture.
+ *   cancels cleanly if pointer moves beyond `20dp`, a second finger touches down, or a scrolling
+ *   parent takes the gesture. A touch that stops a moving list is neither a tap nor a long press.
+ *
+ * [onTapAt] sees a tap first; [onSingleTap] runs only when it returns false.
  */
 fun Modifier.mushafAndroidGestures(
     gestureKey: Any,
     onSingleTap: () -> Unit,
     onLongPressAt: (Offset) -> Unit,
     performHapticOnLongPress: Boolean = false,
+    onTapAt: (Offset) -> Boolean = { false },
 ): Modifier = mushafAndroidGestures(
     key1 = gestureKey,
     key2 = Unit,
@@ -216,6 +219,7 @@ fun Modifier.mushafAndroidGestures(
     onSingleTap = onSingleTap,
     onLongPressAt = onLongPressAt,
     performHapticOnLongPress = performHapticOnLongPress,
+    onTapAt = onTapAt,
 )
 
 /**
@@ -229,16 +233,20 @@ fun Modifier.mushafAndroidGestures(
     onSingleTap: () -> Unit,
     onLongPressAt: (Offset) -> Unit,
     performHapticOnLongPress: Boolean = false,
+    onTapAt: (Offset) -> Boolean = { false },
 ): Modifier = composed {
     val density = LocalDensity.current
     val view = LocalView.current
     val maxDistancePx = with(density) { MushafVisualTokens.LongPressMaxDistanceDp.toPx() }
     val latestOnSingleTap by rememberUpdatedState(onSingleTap)
     val latestOnLongPressAt by rememberUpdatedState(onLongPressAt)
+    val latestOnTapAt by rememberUpdatedState(onTapAt)
 
     pointerInput(key1, key2, key3, maxDistancePx, performHapticOnLongPress) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            // A moving list or pager takes the touch that stops it.
+            if (down.isConsumed) return@awaitEachGesture
             val downPos = down.position
             val downId = down.id
             var longPressFired = false
@@ -264,11 +272,21 @@ fun Modifier.mushafAndroidGestures(
                         cancelledByMoveOrMultiTouch = true
                         return@withTimeoutOrNull false
                     }
+
+                    // This page sees the Main pass before its scrolling parents do, so what they
+                    // consume shows only in the Final pass. The distance check cannot replace it: the
+                    // page moves with the finger once the parent scrolls.
+                    val finalChange = awaitPointerEvent(pass = PointerEventPass.Final)
+                        .changes.firstOrNull { it.id == downId }
+                    if (finalChange == null || finalChange.isConsumed) {
+                        cancelledByMoveOrMultiTouch = true
+                        return@withTimeoutOrNull false
+                    }
                 }
             }
 
             if (upBeforeTimeout == true) {
-                latestOnSingleTap()
+                if (!latestOnTapAt(downPos)) latestOnSingleTap()
                 return@awaitEachGesture
             }
 

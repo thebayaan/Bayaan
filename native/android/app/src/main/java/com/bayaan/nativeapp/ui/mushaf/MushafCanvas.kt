@@ -37,13 +37,17 @@ import com.bayaan.core.ffi.FfiPageRewayahDiffs
 import com.bayaan.core.ffi.FfiRewayahSilahSpan
 import com.bayaan.core.ffi.FfiShapedLine
 import com.bayaan.core.ffi.FfiShapedPage
-import com.bayaan.core.ffi.FfiShapedWordRun
 import com.bayaan.core.ffi.FfiSurahBannerDescriptor
+import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.core.models.MushafLineType as FfiMushafLineType
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlin.math.abs
 import kotlin.math.max
@@ -101,7 +105,8 @@ fun MushafCanvas(
     annotations: MushafPageAnnotations,
     activePlayingVerses: Set<VerseKey>,
     searchHighlightedVerse: VerseKey?,
-    searchHighlightedWordPosition: Int?,
+    /** The words of [searchHighlightedVerse] to flash; empty: all of it. */
+    searchHighlightedWordPositions: Set<Int>,
     arabicTextWeight: MushafTextWeight,
     onViewportMeasured: (widthDp: Float, heightDp: Float) -> Unit,
     onToggleImmersive: () -> Unit,
@@ -109,6 +114,10 @@ fun MushafCanvas(
     onLongPressNotReady: () -> Unit,
     modifier: Modifier = Modifier,
     centerOpeningPages: Boolean = true,
+    /** One page of the vertical scroll: the lines fill the canvas from its top. */
+    continuous: Boolean = false,
+    recitation: MushafRecitationOverlayState = MushafRecitationOverlayState.Dormant,
+    onRecitationMarkTap: (MushafRecitationWordMark) -> Unit = {},
 ) {
     val allahNameSpans = annotations.allahNameSpans
     val themeZebraVerses = annotations.themeZebraVerses
@@ -116,9 +125,14 @@ fun MushafCanvas(
     val highlightsByVerse = annotations.highlightsByVerse
     val selectedVerseKeys = annotations.selectedVerseKeys
     val selectedWordIds = annotations.selectedWordIds
+    val playingWordIds = annotations.playingWordIds
+    val flashWordIds = annotations.flashWordIds
+    val playingBasmalaSurah = annotations.playingBasmalaSurah
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current.density
+    val strings = LocalBayaanStrings.current
+    val pageRecitation = rememberPageRecitation(recitation, rewayah, themeSpec)
 
     val fontHandle = remember(renderer, rewayah, shapedPage?.lines?.firstOrNull()?.fontFamily) {
         MushafFontLoader.loadDkNativeFont(
@@ -215,18 +229,28 @@ fun MushafCanvas(
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
         val padHDp = 6f
-        val padTopDp = 4f
-        val padBottomDp = 4f
+        val padTopDp = if (continuous) 0f else 4f
+        val padBottomDp = if (continuous) 0f else 4f
+        val lineSlots = if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE
         val innerWidthDp = (widthDp - padHDp * 2f).coerceAtLeast(1f)
         val innerHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
 
         // Quantize to whole dp to prevent sub-pixel thrashing during resize animations
         val qWidthDp = innerWidthDp.toInt().coerceAtLeast(120).toFloat()
-        val qHeightDp = innerHeightDp.toInt().coerceAtLeast(200).toFloat()
+        // As if the page had 15 lines, so the 8-line opening pages do not ask for another shaping.
+        val qHeightDp = (innerHeightDp * LINES_PER_PAGE / lineSlots).toInt().coerceAtLeast(200).toFloat()
         LaunchedEffect(qWidthDp, qHeightDp) {
             onViewportMeasured(qWidthDp, qHeightDp)
         }
 
+        // Compared by content, so a page the reader is not reciting on is not prepared again.
+        val recitationInk = remember(shapedPage, pageRecitation) {
+            if (shapedPage == null || pageRecitation == null) {
+                emptyMap()
+            } else {
+                recitationInkByWord(shapedPage, pageRecitation)
+            }
+        }
         val preparedPage = remember(
             shapedPage,
             widthPx,
@@ -240,6 +264,8 @@ fun MushafCanvas(
             rewayahDiffs,
             allahNameSpans,
             centerOpeningPages,
+            lineSlots,
+            recitationInk,
         ) {
             if (shapedPage == null) {
                 null
@@ -258,11 +284,20 @@ fun MushafCanvas(
                     showRewayahDiffs = showRewayahDiffs && rewayah != RewayahId.HAFS,
                     rewayahDiffs = rewayahDiffs,
                     allahNameSpans = allahNameSpans,
-                    centerOpeningPages = centerOpeningPages,
+                    centerOpeningPages = centerOpeningPages && !continuous,
+                    lineSlots = lineSlots,
+                    recitationInk = recitationInk,
                 )
             }
         }
 
+        val hasVerseTints = selectedWordIds.isNotEmpty() ||
+            selectedVerseKeys.isNotEmpty() ||
+            activePlayingVerses.isNotEmpty() ||
+            playingWordIds.isNotEmpty() ||
+            resolvedHighlightColors.isNotEmpty() ||
+            bookmarkedVerses.isNotEmpty() ||
+            themeZebraVerses.isNotEmpty()
         val highlightRadiusPx = 4f * density
         val highlightPadXPx = 2f * density
         val strokeWidthPx = arabicTextWeight.strokeDp * density
@@ -272,9 +307,8 @@ fun MushafCanvas(
             null
         }
 
-        val a11yDescription = remember(pageNumber, decorations) {
-            val surah = decorations?.primarySurahNameEn ?: decorations?.primarySurahNameAr.orEmpty()
-            if (surah.isNotBlank()) "Mushaf page $pageNumber, $surah" else "Mushaf page $pageNumber"
+        val a11yDescription = remember(pageNumber, decorations, strings) {
+            pageContentDescription(pageNumber, decorations, strings)
         }
 
         // Precompute Surah header ornament/calligraphy bounds ONCE off-draw (zero JNI text
@@ -295,10 +329,9 @@ fun MushafCanvas(
                 if (slot.lineType != FfiMushafLineType.SURAH_NAME) {
                     null
                 } else {
-                    val surahNum = slot.surahNumber ?: 1
-                    val banner = bannersByLine[slot.lineNumber] ?: bannersBySurah[surahNum]
                     prepareSurahHeaderBanner(
-                        banner = banner,
+                        banner = slot.surahNumber?.let { bannersBySurah[it] } ?: bannersByLine[slot.lineNumber],
+                        surahNumber = slot.surahNumber,
                         yTopPx = slot.yTopPx,
                         lineHeightPx = slot.slotHeightPx,
                         xOriginPx = page.contentLeftPx,
@@ -326,6 +359,13 @@ fun MushafCanvas(
                     key2 = preparedPage,
                     key3 = rewayah,
                     onSingleTap = onToggleImmersive,
+                    onTapAt = { offsetPx ->
+                        val mark = pageRecitation?.takeIf { it.hasMarks }?.let { marks ->
+                            preparedPage?.let { recitationMarkAt(it, offsetPx, marks) }
+                        }
+                        if (mark != null) onRecitationMarkTap(mark)
+                        mark != null
+                    },
                     onLongPressAt = { offsetPx ->
                         val page = preparedPage
                         if (page == null || page.lines.isEmpty()) {
@@ -333,8 +373,11 @@ fun MushafCanvas(
                         } else {
                             val hit = hitTestPreparedDkPage(page, offsetPx)
                             if (hit != null) {
-                                // Only fire tactile haptic after confirming an interactive ayah hit
-                                if (!hit.isBasmalaLine) {
+                                // Only fire tactile haptic after confirming an interactive ayah hit: a
+                                // rewayah that does not number the Fatiha's basmala has no verse there.
+                                val isUnnumberedBasmala = hit.isBasmalaLine ||
+                                    (hit.verseKey == FATIHA_BASMALA && !rewayah.countsFatihahBasmala)
+                                if (!isUnnumberedBasmala) {
                                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 }
                                 onLongPressHit(hit)
@@ -351,6 +394,19 @@ fun MushafCanvas(
                 // zero double-alpha seams between adjacent words and zero per-frame allocations)
                 for (i in page.lines.indices) {
                     val slot = page.lines[i]
+                    if (slot.lineType == FfiMushafLineType.BASMALLAH &&
+                        playingBasmalaSurah != null &&
+                        slot.surahNumber == playingBasmalaSurah
+                    ) {
+                        fillPaint.color = activeVerseArgb
+                        scratchRectF.set(
+                            slot.textLeftPx - highlightPadXPx,
+                            slot.yTopPx + slot.slotHeightPx * 0.10f,
+                            slot.textRightPx + highlightPadXPx,
+                            slot.yTopPx + slot.slotHeightPx * 0.90f,
+                        )
+                        canvas.drawRoundRect(scratchRectF, highlightRadiusPx, highlightRadiusPx, fillPaint)
+                    }
                     if (slot.lineType != FfiMushafLineType.AYAH) continue
                     val words = slot.words
                     if (words.isEmpty()) continue
@@ -374,8 +430,7 @@ fun MushafCanvas(
                         }
                     }
 
-                    // Layer 0: Theme zebra alternation tint (text @ 12%)
-                    if (themeZebraVerses.isNotEmpty()) {
+                    if (pageRecitation != null) {
                         drawMergedDkBands(
                             canvas = canvas,
                             words = words,
@@ -387,12 +442,13 @@ fun MushafCanvas(
                             fillPaint = fillPaint,
                             scratchRectF = scratchRectF,
                         ) { w ->
-                            if (themeZebraVerses.contains(w.verseKey)) themeZebraArgb else 0
+                            pageRecitation.recitedTintOf(w.verseKey)
                         }
                     }
 
-                    // Layer 0.5 & 1: Persistent User Highlight (@ 30%) OR Bookmark Teal (#40BEBE @ 34%)
-                    if (resolvedHighlightColors.isNotEmpty() || bookmarkedVerses.isNotEmpty()) {
+                    // One tint per verse (`verseHighlightLayers.ts`): selection, else playback, else colour
+                    // highlight, else bookmark, else theme zebra. They never add up.
+                    if (hasVerseTints) {
                         drawMergedDkBands(
                             canvas = canvas,
                             words = words,
@@ -404,71 +460,82 @@ fun MushafCanvas(
                             fillPaint = fillPaint,
                             scratchRectF = scratchRectF,
                         ) { w ->
-                            resolvedHighlightColors[w.verseKey]
-                                ?: if (bookmarkedVerses.contains(w.verseKey)) bookmarkArgb else 0
-                        }
-                    }
-
-                    // Layer 2: Active playback verse band (uniform monochrome text @ 10/12%;
-                    // exact develop-ref SkiaPage.tsx parity — NO per-word karaoke box on Mushaf)
-                    if (activePlayingVerses.isNotEmpty()) {
-                        drawMergedDkBands(
-                            canvas = canvas,
-                            words = words,
-                            bandTop = bandTop,
-                            bandBottom = bandBottom,
-                            padXPx = highlightPadXPx,
-                            minWidthPx = 6f * density,
-                            radiusPx = highlightRadiusPx,
-                            fillPaint = fillPaint,
-                            scratchRectF = scratchRectF,
-                        ) { w ->
-                            if (w.verseKey in activePlayingVerses) activeVerseArgb else 0
-                        }
-                    }
-
-                    // Layer 2c: Temporary search jump flash
-                    if (searchHighlightedVerse != null) {
-                        drawMergedDkBands(
-                            canvas = canvas,
-                            words = words,
-                            bandTop = bandTop,
-                            bandBottom = bandBottom,
-                            padXPx = highlightPadXPx,
-                            minWidthPx = 6f * density,
-                            radiusPx = highlightRadiusPx,
-                            fillPaint = fillPaint,
-                            scratchRectF = scratchRectF,
-                        ) { w ->
-                            if (w.verseKey == searchHighlightedVerse &&
-                                (searchHighlightedWordPosition == null || searchHighlightedWordPosition == w.position)
-                            ) {
-                                searchFlashArgb
+                            val isPlaying = if (playingWordIds.isNotEmpty()) {
+                                playingWordIds.contains(w.wordId)
                             } else {
-                                0
+                                w.verseKey in activePlayingVerses
                             }
-                        }
-                    }
-
-                    // Layer 3: Selected verse-unit tint (matches exact Rewayah wordIds when present)
-                    if (selectedWordIds.isNotEmpty() || selectedVerseKeys.isNotEmpty()) {
-                        drawMergedDkBands(
-                            canvas = canvas,
-                            words = words,
-                            bandTop = bandTop,
-                            bandBottom = bandBottom,
-                            padXPx = highlightPadXPx,
-                            minWidthPx = 6f * density,
-                            radiusPx = highlightRadiusPx,
-                            fillPaint = fillPaint,
-                            scratchRectF = scratchRectF,
-                        ) { w ->
-                            val selected = if (selectedWordIds.isNotEmpty()) {
+                            val isSelected = if (selectedWordIds.isNotEmpty()) {
                                 selectedWordIds.contains(w.wordId)
                             } else {
                                 selectedVerseKeys.contains(w.verseKey)
                             }
-                            if (selected) selectedVerseArgb else 0
+                            when {
+                                isSelected -> selectedVerseArgb
+                                isPlaying -> activeVerseArgb
+                                else -> resolvedHighlightColors[w.verseKey] ?: when (w.verseKey) {
+                                    in bookmarkedVerses -> bookmarkArgb
+                                    in themeZebraVerses -> themeZebraArgb
+                                    else -> 0
+                                }
+                            }
+                        }
+                    }
+
+                    // Layer 2c: Temporary search jump flash
+                    if (searchHighlightedVerse != null || flashWordIds.isNotEmpty()) {
+                        drawMergedDkBands(
+                            canvas = canvas,
+                            words = words,
+                            bandTop = bandTop,
+                            bandBottom = bandBottom,
+                            padXPx = highlightPadXPx,
+                            minWidthPx = 6f * density,
+                            radiusPx = highlightRadiusPx,
+                            fillPaint = fillPaint,
+                            scratchRectF = scratchRectF,
+                        ) { w ->
+                            val isFlashed = isSearchFlashed(
+                                w.wordId,
+                                w.verseKey,
+                                w.position,
+                                searchHighlightedVerse,
+                                searchHighlightedWordPositions,
+                                flashWordIds,
+                            )
+                            if (isFlashed) searchFlashArgb else 0
+                        }
+                    }
+
+                    if (pageRecitation != null && pageRecitation.hasFlags) {
+                        drawMergedDkBands(
+                            canvas = canvas,
+                            words = words,
+                            bandTop = bandTop,
+                            bandBottom = bandBottom,
+                            padXPx = highlightPadXPx,
+                            minWidthPx = 6f * density,
+                            radiusPx = highlightRadiusPx,
+                            fillPaint = fillPaint,
+                            scratchRectF = scratchRectF,
+                        ) { w ->
+                            pageRecitation.flagTintOf(w.verseKey)
+                        }
+                    }
+
+                    if (pageRecitation != null) {
+                        drawMergedDkBands(
+                            canvas = canvas,
+                            words = words,
+                            bandTop = bandTop,
+                            bandBottom = bandBottom,
+                            padXPx = highlightPadXPx,
+                            minWidthPx = 6f * density,
+                            radiusPx = highlightRadiusPx,
+                            fillPaint = fillPaint,
+                            scratchRectF = scratchRectF,
+                        ) { w ->
+                            pageRecitation.activeWordTintOf(w.verseKey, w.position)
                         }
                     }
                 }
@@ -496,6 +563,7 @@ fun MushafCanvas(
                         FfiMushafLineType.BASMALLAH,
                         FfiMushafLineType.AYAH,
                         -> {
+                            val drawsGlyphs = platformFont != null && slot.glyphBatches.isNotEmpty()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                                 platformFont != null &&
                                 slot.glyphBatches.isNotEmpty()
@@ -508,8 +576,9 @@ fun MushafCanvas(
                                     platformFont = platformFont,
                                     paint = glyphPaint,
                                 )
-                            } else {
-                                drawFallbackLineApi24(
+                            }
+                            if (slot.hasTextWords || !drawsGlyphs) {
+                                drawTextWords(
                                     canvas = canvas,
                                     slot = slot,
                                     page = page,
@@ -524,6 +593,20 @@ fun MushafCanvas(
                                 )
                             }
                         }
+                    }
+                }
+
+                // 3. Marks of the reader's own recitation, over the words
+                if (pageRecitation != null && pageRecitation.hasMarks) {
+                    for (i in page.lines.indices) {
+                        drawRecitationMarks(
+                            canvas = canvas,
+                            slot = page.lines[i],
+                            maxRightPx = page.contentLeftPx + page.contentWidthPx,
+                            recitation = pageRecitation,
+                            density = density,
+                            paint = fillPaint,
+                        )
                     }
                 }
             }
@@ -583,6 +666,8 @@ internal fun prepareSurahHeaderBanner(
     scratchRect: Rect,
     scratchFontMetrics: Paint.FontMetrics,
     unclampedWidthFit: Boolean = false,
+    /** Names the surah when [banner] is missing. */
+    surahNumber: Int? = null,
 ): PreparedSurahBanner {
     val topInset = if (hasLineAbove) lineHeightPx * 0.08f else 0f
     val contentH = (lineHeightPx - topInset).coerceAtLeast(1f)
@@ -620,6 +705,7 @@ internal fun prepareSurahHeaderBanner(
 
     // 2. Calligraphic Surah Name (`surah-name-qcf.ttf` via Rust `banner.qcfCalligraphyChar`)
     val qcfChar = banner?.qcfCalligraphyChar?.takeIf { it.isNotEmpty() }
+        ?: surahNumber?.let { number -> runCatching { studioQcfSurahNameChar(number.toUShort()) }.getOrNull() }
     val canDrawCalligraphy = qcfChar != null && calligraphyTypeface != null && run {
         calligraphyPaint.typeface = calligraphyTypeface
         calligraphyPaint.hasGlyph(qcfChar)
@@ -653,6 +739,7 @@ internal fun prepareSurahHeaderBanner(
     } else {
         fallbackLabel = banner?.nameArabicPrefixed?.takeIf { it.isNotBlank() }
             ?: banner?.nameArabic?.takeIf { it.isNotBlank() }
+            ?: surahNumber?.let { RustQuranMetadata.surahById(it)?.nameArabic }
         if (fallbackLabel != null) {
             resolvedFallbackTypeface = fallbackArabicTypeface ?: AndroidTypeface.SERIF
             fallbackTextSizePx = (contentH * 0.46f).coerceIn(15f * density, 23f * density)
@@ -829,6 +916,9 @@ internal fun drawSurahHeaderBanner(
     )
 }
 
+/** The verse that is the basmala, which only some rewayat number. */
+private val FATIHA_BASMALA = VerseKey(1, 1)
+
 private inline fun drawMergedDkBands(
     canvas: AndroidCanvas,
     words: List<PreparedDkWord>,
@@ -914,7 +1004,7 @@ private fun drawGlyphBatchesApi31(
     }
 }
 
-private fun drawFallbackLineApi24(
+private fun drawTextWords(
     canvas: AndroidCanvas,
     slot: PreparedDkLine,
     page: PreparedDkPage,
@@ -946,62 +1036,111 @@ private fun drawFallbackLineApi24(
     paint.textAlign = Paint.Align.LEFT
     for (i in slot.words.indices) {
         val word = slot.words[i]
-        val text = word.text
-        if (text.isEmpty()) continue
-        val spans = word.fallbackSpans
-        if (spans.size <= 1) {
-            paint.color = spans.firstOrNull()?.colorArgb ?: word.fallbackColorArgb
+        val fallback = word.fallback ?: continue
+        paint.textScaleX = fallback.textScaleX
+        for (r in fallback.runs.indices) {
+            val run = fallback.runs[r]
+            paint.color = run.colorArgb
             canvas.drawTextRun(
-                text,
+                word.text,
+                run.start,
+                run.end,
                 0,
-                text.length,
-                0,
-                text.length,
-                word.leftPx,
+                word.text.length,
+                fallback.runLeftsPx[r],
                 slot.baselineYPx,
                 true,
                 paint,
             )
-        } else {
-            val len = text.length
-            val totalAdv = paint.getRunAdvance(text, 0, len, 0, len, true, len)
-            val wordRight = word.leftPx + totalAdv
-            for (sIdx in spans.indices) {
-                val span = spans[sIdx]
-                val advAfter = paint.getRunAdvance(text, 0, len, 0, len, true, span.end)
-                val spanX = wordRight - advAfter
-                paint.color = span.colorArgb
-                canvas.drawTextRun(
-                    text,
-                    span.start,
-                    span.end,
-                    0,
-                    len,
-                    spanX,
-                    slot.baselineYPx,
-                    true,
-                    paint,
-                )
-            }
         }
     }
+    paint.textScaleX = 1f
+}
+
+private fun isCombining(char: Char): Boolean = when (Character.getType(char).toByte()) {
+    Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK, Character.FORMAT -> true
+    else -> false
+}
+
+/**
+ * Splits a word into runs of one colour that always start on a letter: a run that starts on a mark
+ * has no letter to attach the mark to. A letter whose marks have another colour is drawn whole in
+ * the mark's colour, then again without the mark in its own.
+ */
+internal fun fallbackTextRuns(text: String, colorAt: (Int) -> Int): List<FallbackTextRun> {
+    val runs = ArrayList<FallbackTextRun>(2)
+    var start = 0
+    while (start < text.length) {
+        var clusterEnd = start + 1
+        while (clusterEnd < text.length && isCombining(text[clusterEnd])) clusterEnd++
+        var end = clusterEnd
+        while (end > start) {
+            val color = colorAt(end - 1)
+            var colorStart = end - 1
+            while (colorStart > start && colorAt(colorStart - 1) == color) colorStart--
+            val isWholeCluster = end == clusterEnd && colorStart == start
+            val previous = runs.lastOrNull()
+            if (isWholeCluster && previous != null && previous.end == start && previous.colorArgb == color) {
+                runs[runs.lastIndex] = previous.copy(end = clusterEnd, clusterEnd = clusterEnd)
+            } else {
+                runs += FallbackTextRun(start, end, clusterEnd, color)
+            }
+            end = colorStart
+        }
+        start = clusterEnd
+    }
+    return runs
+}
+
+/**
+ * Lays out a word's runs. Rust widens words with kashida, which this path cannot shape, so the
+ * letters are stretched to the word's width instead of leaving a gap.
+ */
+private fun prepareFallbackWord(
+    text: String,
+    runs: List<FallbackTextRun>,
+    leftPx: Float,
+    widthPx: Float,
+    paint: Paint,
+    stretches: Boolean,
+): PreparedFallbackWord {
+    val length = text.length
+    fun advanceTo(offset: Int) = paint.getRunAdvance(text, 0, length, 0, length, true, offset)
+    val natural = advanceTo(length)
+    val scale = if (stretches && natural > 0f && widthPx > 0f) (widthPx / natural).coerceIn(0.8f, 1.35f) else 1f
+    val right = leftPx + widthPx.coerceAtLeast(natural * scale)
+    return PreparedFallbackWord(
+        runs = runs,
+        runLeftsPx = FloatArray(runs.size) { right - advanceTo(runs[it].clusterEnd) * scale },
+        textScaleX = scale,
+    )
 }
 
 // ── Precomputed Immutable Draw Structures (Built Off-Draw / Memoized) ─────────
 
 @Immutable
-private class PreparedGlyphBatch(
+internal class PreparedGlyphBatch(
     val colorArgb: Int,
     val glyphIds: IntArray,
     val positions: FloatArray,
     val glyphCount: Int,
 )
 
+/** Characters of a word drawn in one colour; [clusterEnd] is where its last letter's marks end. */
 @Immutable
-private class PreparedFallbackSpan(
+internal data class FallbackTextRun(
     val start: Int,
     val end: Int,
+    val clusterEnd: Int,
     val colorArgb: Int,
+)
+
+/** A word for the text fallback: its runs in drawing order, scaled to the width Rust gave it. */
+@Immutable
+private class PreparedFallbackWord(
+    val runs: List<FallbackTextRun>,
+    val runLeftsPx: FloatArray,
+    val textScaleX: Float,
 )
 
 @Immutable
@@ -1013,8 +1152,8 @@ private class PreparedDkWord(
     val isAyahEnd: Boolean,
     val leftPx: Float,
     val rightPx: Float,
-    val fallbackColorArgb: Int,
-    val fallbackSpans: List<PreparedFallbackSpan>,
+    /** Null when the word is drawn from Rust's glyphs. */
+    val fallback: PreparedFallbackWord?,
 )
 
 @Immutable
@@ -1028,7 +1167,10 @@ private class PreparedDkLine(
     val slotHeightPx: Float,
     val baselineYPx: Float,
     val fontSizePx: Float,
+    val textLeftPx: Float,
+    val textRightPx: Float,
     val words: List<PreparedDkWord>,
+    val hasTextWords: Boolean,
     val glyphBatches: List<PreparedGlyphBatch>,
 )
 
@@ -1054,12 +1196,13 @@ private fun prepareDkPage(
     rewayahDiffs: FfiPageRewayahDiffs?,
     allahNameSpans: List<FfiLineAllahNameSpans>,
     centerOpeningPages: Boolean,
+    lineSlots: Int,
+    recitationInk: Map<Long, Int>,
 ): PreparedDkPage {
     val lines = shapedPage.lines
     val contentWidthPx = max(1f, widthPx - padHPx * 2f)
     val contentHeightPx = max(1f, heightPx - padTopPx - padBottomPx)
-    val linesPerPage = 15
-    val baseLineHeightPx = contentHeightPx / linesPerPage.toFloat()
+    val baseLineHeightPx = contentHeightPx / lineSlots
 
     // Strictly 604p across all 4 renderers; opening pages 1-2 vertically centered in horizontal mode.
     val isShortCentered = centerOpeningPages && shapedPage.pageNumber.toInt() <= 2
@@ -1091,6 +1234,8 @@ private fun prepareDkPage(
         typeface = fontHandle.typeface
     }
 
+    val drawsWithText = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || fontHandle.platformFont !is PlatformFont
+
     val preparedLines = ArrayList<PreparedDkLine>(lines.size)
     for (idx in lines.indices) {
         val line = lines[idx]
@@ -1106,7 +1251,8 @@ private fun prepareDkPage(
 
         // Per-cluster foreground color map (order: base -> Tajweed -> Silah -> Allah/Rabb)
         val clusterColorMap = HashMap<Int, Int>()
-        if (tajweedAllowed && line.tajweedSpans.isNotEmpty()) {
+        // The basmala that opens a surah stays in one colour, as in RN.
+        if (tajweedAllowed && line.lineType == FfiMushafLineType.AYAH && line.tajweedSpans.isNotEmpty()) {
             for (span in line.tajweedSpans) {
                 val start = span.startChar.toInt()
                 val end = span.endChar.toInt()
@@ -1140,6 +1286,20 @@ private fun prepareDkPage(
             }
         }
 
+        val wordStarts = wordStartsInLine(line)
+        if (recitationInk.isNotEmpty() && line.lineType == FfiMushafLineType.AYAH) {
+            line.words.forEachIndexed { index, word ->
+                val ink = recitationInk[word.wordId.toLong()]
+                val start = wordStarts[index]
+                if (ink != null && start >= 0) {
+                    for (c in start until start + word.text.length) {
+                        clusterColorMap[c] = ink
+                    }
+                }
+            }
+        }
+
+        val textWordIds = wordIdsWithMissingGlyphs(line)
         // Pack consecutive same-color Rust glyphs into flat IntArray/FloatArray batches
         val glyphBatches = buildGlyphBatches(
             line = line,
@@ -1148,14 +1308,19 @@ private fun prepareDkPage(
             density = density,
             defaultTextArgb = defaultTextArgb,
             clusterColorMap = clusterColorMap,
+            textWordIds = textWordIds,
         )
 
         val preparedWords = buildPreparedWords(
             line = line,
+            wordStarts = wordStarts,
             xShiftPx = xShiftPx,
             density = density,
             defaultTextArgb = defaultTextArgb,
             clusterColorMap = clusterColorMap,
+            fallbackPaint = metricsPaint,
+            drawsAllAsText = drawsWithText || line.glyphs.isEmpty(),
+            textWordIds = textWordIds,
         )
 
         preparedLines.add(
@@ -1169,7 +1334,10 @@ private fun prepareDkPage(
                 slotHeightPx = baseLineHeightPx,
                 baselineYPx = baselineYPx,
                 fontSizePx = fontSizePx,
+                textLeftPx = xShiftPx + line.xOffset * density,
+                textRightPx = xShiftPx + (line.xOffset + line.width) * density,
                 words = preparedWords,
+                hasTextWords = preparedWords.any { it.fallback != null },
                 glyphBatches = glyphBatches,
             ),
         )
@@ -1182,20 +1350,45 @@ private fun prepareDkPage(
     )
 }
 
-private fun buildGlyphBatches(
+/** Characters of the Hafs words that `DigitalKhattIndoPak.otf` has no glyph for (Rust `MARK_MODELS`). */
+private const val INDOPAK_MISSING_CHARACTERS = "\u06E5\u06D7\u06E0\u06EC\u06E7\u065C\u06E3\u08F3"
+
+/**
+ * Words with a character their font has no glyph for. The engine leaves such a mark out of the
+ * line's glyphs, or gives glyph 0, which prints a question mark in the IndoPak font. These words are
+ * drawn as text, where the system fonts supply the mark.
+ */
+internal fun wordIdsWithMissingGlyphs(line: FfiShapedLine): Set<UInt> {
+    val words = line.glyphs.mapNotNullTo(HashSet()) { glyph -> glyph.wordId?.takeIf { glyph.glyphId.toInt() == 0 } }
+    if (line.fontFamily?.contains("IndoPak", ignoreCase = true) == true) {
+        line.words.filter { word -> word.text.any { it in INDOPAK_MISSING_CHARACTERS } }.mapTo(words) { it.wordId }
+    }
+    return words
+}
+
+internal fun buildGlyphBatches(
     line: FfiShapedLine,
     xShiftPx: Float,
     baselineYPx: Float,
     density: Float,
     defaultTextArgb: Int,
     clusterColorMap: Map<Int, Int>,
+    /** Words left out because they are drawn as text. */
+    textWordIds: Set<UInt> = emptySet(),
 ): List<PreparedGlyphBatch> {
     val glyphs = line.glyphs
     if (glyphs.isEmpty()) return emptyList()
 
     val batches = ArrayList<PreparedGlyphBatch>(4)
+    fun isDrawn(index: Int): Boolean {
+        val glyph = glyphs[index]
+        return glyph.glyphId.toInt() != 0 && glyph.wordId?.let { it in textWordIds } != true
+    }
+    fun colorOf(index: Int): Int = clusterColorMap[glyphs[index].cluster.toInt()] ?: defaultTextArgb
+
     var runStart = 0
-    var currentColor = clusterColorMap[glyphs[0].cluster.toInt()] ?: defaultTextArgb
+    var isRunDrawn = isDrawn(0)
+    var currentColor = colorOf(0)
 
     fun emitRun(start: Int, endExclusive: Int, color: Int) {
         val count = endExclusive - start
@@ -1212,90 +1405,132 @@ private fun buildGlyphBatches(
     }
 
     for (i in 1 until glyphs.size) {
-        val color = clusterColorMap[glyphs[i].cluster.toInt()] ?: defaultTextArgb
-        if (color != currentColor) {
-            emitRun(runStart, i, currentColor)
+        val color = colorOf(i)
+        if (color != currentColor || isDrawn(i) != isRunDrawn) {
+            if (isRunDrawn) emitRun(runStart, i, currentColor)
             runStart = i
+            isRunDrawn = isDrawn(i)
             currentColor = color
         }
     }
-    emitRun(runStart, glyphs.size, currentColor)
+    if (isRunDrawn) emitRun(runStart, glyphs.size, currentColor)
     return batches
+}
+
+/** Start of each word of [line] in its text, or -1. */
+private fun wordStartsInLine(line: FfiShapedLine): IntArray {
+    var cursor = 0
+    return IntArray(line.words.size) { index ->
+        val text = line.words[index].text
+        val start = if (text.isEmpty()) -1 else line.text.indexOf(text, cursor)
+        if (start >= 0) cursor = start + text.length
+        start
+    }
 }
 
 private fun buildPreparedWords(
     line: FfiShapedLine,
+    wordStarts: IntArray,
     xShiftPx: Float,
     density: Float,
     defaultTextArgb: Int,
     clusterColorMap: Map<Int, Int>,
+    /** Set to the line's font and size. */
+    fallbackPaint: Paint,
+    drawsAllAsText: Boolean,
+    /** Words drawn as text although the line's other words are drawn from Rust's glyphs. */
+    textWordIds: Set<UInt>,
 ): List<PreparedDkWord> {
     val words = line.words
     if (words.isEmpty()) return emptyList()
-    val glyphs = line.glyphs
-    val lineText = line.text
-    var searchCursor = 0
     val out = ArrayList<PreparedDkWord>(words.size)
-    for (w in words) {
+    words.forEachIndexed { index, w ->
         val left = xShiftPx + w.x * density
-        val right = left + w.width * density
-        val wordText = w.text
-        var wordStartInLine = -1
-        if (wordText.isNotEmpty() && lineText.isNotEmpty()) {
-            wordStartInLine = lineText.indexOf(wordText, searchCursor)
-            if (wordStartInLine >= 0) {
-                searchCursor = wordStartInLine + wordText.length
-            }
-        }
-
-        val fallbackSpans = if (clusterColorMap.isEmpty() || wordText.isEmpty() || wordStartInLine < 0) {
-            emptyList()
+        val width = w.width * density
+        val start = wordStarts[index]
+        val fallback = if (w.text.isEmpty() || (!drawsAllAsText && w.wordId !in textWordIds)) {
+            null
         } else {
-            val spans = ArrayList<PreparedFallbackSpan>(2)
-            var sStart = 0
-            var curColor = clusterColorMap[wordStartInLine] ?: defaultTextArgb
-            for (c in 1 until wordText.length) {
-                val col = clusterColorMap[wordStartInLine + c] ?: defaultTextArgb
-                if (col != curColor) {
-                    spans.add(PreparedFallbackSpan(sStart, c, curColor))
-                    sStart = c
-                    curColor = col
-                }
+            val runs = fallbackTextRuns(w.text) { offset ->
+                if (start < 0) defaultTextArgb else clusterColorMap[start + offset] ?: defaultTextArgb
             }
-            spans.add(PreparedFallbackSpan(sStart, wordText.length, curColor))
-            spans
-        }
-
-        var fallbackColor = fallbackSpans.firstOrNull { it.colorArgb != defaultTextArgb }?.colorArgb
-            ?: defaultTextArgb
-        if (fallbackSpans.isEmpty() && clusterColorMap.isNotEmpty() && glyphs.isNotEmpty()) {
-            val gStart = w.glyphStart.toInt().coerceIn(0, glyphs.size)
-            val gEnd = (gStart + w.glyphLen.toInt()).coerceIn(gStart, glyphs.size)
-            for (gIdx in gStart until gEnd) {
-                val c = clusterColorMap[glyphs[gIdx].cluster.toInt()]
-                if (c != null) {
-                    fallbackColor = c
-                    break
-                }
-            }
+            prepareFallbackWord(w.text, runs, left, width, fallbackPaint, stretches = drawsAllAsText)
         }
         out.add(
             PreparedDkWord(
                 wordId = w.wordId.toLong(),
                 verseKey = w.verseKey.toAppModel(),
                 position = w.position.toInt(),
-                text = wordText,
+                text = w.text,
                 isAyahEnd = w.isAyahEnd,
                 leftPx = left,
-                rightPx = right,
-                fallbackColorArgb = fallbackColor,
-                fallbackSpans = fallbackSpans,
+                rightPx = left + width,
+                fallback = fallback,
             ),
         )
     }
     // Sort ascending by visual leftPx once off-draw so onDraw merges contiguous highlight bands in O(n)
     out.sortBy { it.leftPx }
     return out
+}
+
+/** Letter colours the recitation gives to words of the page, by word id. */
+private fun recitationInkByWord(page: FfiShapedPage, recitation: PageRecitation): Map<Long, Int> =
+    buildMap {
+        for (line in page.lines) {
+            if (line.lineType != FfiMushafLineType.AYAH) continue
+            for (word in line.words) {
+                val ink = recitation.inkOf(word.verseKey.toAppModel(), word.position.toInt(), word.isAyahEnd)
+                if (ink != null) put(word.wordId.toLong(), ink)
+            }
+        }
+    }
+
+private fun recitationMarkAt(
+    page: PreparedDkPage,
+    tapPx: Offset,
+    recitation: PageRecitation,
+): MushafRecitationWordMark? {
+    val line = page.lines.firstOrNull { tapPx.y >= it.yTopPx && tapPx.y <= it.yTopPx + it.slotHeightPx }
+    if (line == null || line.lineType != FfiMushafLineType.AYAH) return null
+    return recitation.markAt(
+        x = tapPx.x,
+        boxes = line.words.map { RecitationWordBox(RecitationWord(it.verseKey, it.position), it.leftPx, it.rightPx) },
+        slackPx = line.fontSizePx * 0.5f,
+    )
+}
+
+private fun drawRecitationMarks(
+    canvas: AndroidCanvas,
+    slot: PreparedDkLine,
+    maxRightPx: Float,
+    recitation: PageRecitation,
+    density: Float,
+    paint: Paint,
+) {
+    if (slot.lineType != FfiMushafLineType.AYAH) return
+    val bottom = slot.yTopPx + slot.slotHeightPx * 0.90f
+    for (i in slot.words.indices) {
+        val word = slot.words[i]
+        if (recitation.isUnderlined(word.verseKey, word.position)) {
+            drawMistakeUnderline(
+                canvas, word.leftPx, word.rightPx, bottom, slot.fontSizePx, density, recitation.mistakeArgb, paint,
+            )
+        }
+        if (recitation.hasCaret(word.verseKey, word.position)) {
+            drawAddedCaret(
+                canvas = canvas,
+                wordRight = word.rightPx,
+                previousWordLeft = slot.words.getOrNull(i + 1)?.leftPx,
+                maxRight = maxRightPx,
+                bottom = bottom,
+                fontSizePx = slot.fontSizePx,
+                density = density,
+                argb = recitation.mistakeArgb,
+                paint = paint,
+            )
+        }
+    }
 }
 
 /**

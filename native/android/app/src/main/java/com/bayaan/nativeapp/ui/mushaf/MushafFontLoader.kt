@@ -27,7 +27,6 @@ import com.bayaan.nativeapp.data.download.TransferResult
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -103,7 +104,8 @@ object MushafFontLoader {
     private val ornamentTypefaceCache = LinkedHashMap<String, AndroidTypeface?>(8, 0.75f, true)
     private val qcfTypefaceCache = LinkedHashMap<String, QcfTypefaceHandle>(32, 0.75f, true)
 
-    private val legacySweepTriggered = AtomicBoolean(false)
+    private val legacySweepMutex = Mutex()
+    private var legacySweepDone = false
     private val inFlightDownloads = ConcurrentHashMap<Int, Deferred<File?>>()
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -184,13 +186,14 @@ object MushafFontLoader {
 
     /**
      * Sweeps legacy `QCF2\d{3}\.ttf(\.download)?` files once per app session via Rust
-     * `BayaanEngine.qcfSweepLegacyFonts`. Safe to call repeatedly.
+     * `BayaanEngine.qcfSweepLegacyFonts`. Safe to call repeatedly: later callers wait for the first
+     * sweep, which deletes `.part` files, so it never meets a download of its own session.
      */
     suspend fun sweepLegacyQcfFontsOnce(
         context: Context,
         repository: BayaanRepository,
-    ) {
-        if (!legacySweepTriggered.compareAndSet(false, true)) return
+    ): Unit = legacySweepMutex.withLock {
+        if (legacySweepDone) return@withLock
         val appContext = context.applicationContext ?: context
         withContext(Dispatchers.IO) {
             try {
@@ -208,6 +211,7 @@ object MushafFontLoader {
                 Log.w(TAG, "Legacy QCF sweep skipped/failed", err)
             }
         }
+        legacySweepDone = true
     }
 
     /**
@@ -333,15 +337,18 @@ object MushafFontLoader {
         rewayah: RewayahId,
         pageNumber: Int = 1,
     ): FontFamily {
-        val cacheKey = when (script) {
-            MushafScript.QCF_V1, MushafScript.QCF_V2 -> "${script.name}:p$pageNumber"
-            else -> "${script.name}:${rewayah.canonicalSlug}"
+        // The IndoPak font lacks marks every other rewayah needs (`getDkFontFamily`).
+        val drawnScript =
+            if (script == MushafScript.INDO_PAK && rewayah != RewayahId.HAFS) MushafScript.MADANI_1421 else script
+        val cacheKey = when (drawnScript) {
+            MushafScript.QCF_V1, MushafScript.QCF_V2 -> "${drawnScript.name}:p$pageNumber"
+            else -> drawnScript.name
         }
         synchronized(cacheLock) {
             composeFontCache[cacheKey]?.let { return it }
         }
 
-        val candidates = candidatePathsFor(script, pageNumber)
+        val candidates = candidatePathsFor(drawnScript, pageNumber)
         val loaded = loadFirstAvailableTypeface(context, candidates)
         val family = if (loaded != null) FontFamily(Typeface(loaded)) else FontFamily.Serif
 
@@ -355,7 +362,10 @@ object MushafFontLoader {
         return family
     }
 
-    /** Loads Uthmani / Scheherazade Arabic reading font for Verse-by-Verse & Study sheets. */
+    /**
+     * Loads the KFGQPC Uthmani font for root and lemma chips. Never for verse text: it lacks the
+     * open tanween marks (U+08F0..U+08F2) of the mushaf's words.
+     */
     fun loadArabicReadingFontFamily(context: Context): FontFamily {
         val appContext = context.applicationContext ?: context
         val cacheKey = "arabic_reading_body"
@@ -837,12 +847,6 @@ fun rememberMushafFontFamily(
             pageNumber = pageNumber,
         )
     }
-}
-
-@Composable
-fun rememberArabicReadingFontFamily(): FontFamily {
-    val context = LocalContext.current
-    return remember { MushafFontLoader.loadArabicReadingFontFamily(context) }
 }
 
 @Composable
