@@ -168,7 +168,8 @@ public struct SelectedVerseHit: Identifiable, Hashable, Sendable {
         self.wordPosition = wordPosition
         self.initialScreen = initialScreen
         self.wordStudyOnly = wordStudyOnly
-        self.unitKeys = unitKeys.isEmpty && !wordStudyOnly ? [verseKey.keyString] : unitKeys
+        // Kept empty when not given: only Hafs counts verses by the Hafs key (`VerseSelectionPayload`).
+        self.unitKeys = unitKeys
         self.hafsKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
         self.rangeLabel = rangeLabel ?? verseKey.keyString
     }
@@ -260,6 +261,9 @@ public final class MushafReaderStore {
     public private(set) var rewayahTaxonomy: [RewayahTaxonomyEntryModel] = []
     /// Non-nil when a saved non-Hafs rewayah failed to load and fell back to Hafs (`rewayahFallbackNotice.ts`).
     public var rewayahFallbackFrom: RewayahId? = nil
+    /// The shown rewayah, when its page words cannot be read. The host records the fallback with
+    /// `recordRewayahStartupFallback` and must not save the Hafs it then shows.
+    public private(set) var missingTextRewayah: RewayahId?
 
     // MARK: - Visual, Tajweed, Rewayah Diffs & Recitation Settings
 
@@ -439,18 +443,44 @@ public final class MushafReaderStore {
     public private(set) var activeWordPosition: UInt16?
     public private(set) var searchHighlightedVerse: VerseKey?
     public private(set) var searchHighlightedWordPosition: UInt16?
+    /// The words (`MushafWord.id`) of the flashed verse of a non-Hafs rewayah, which `searchHighlightedVerse`
+    /// (its Hafs verse) cannot tell apart from its neighbours.
+    public private(set) var searchHighlightedWordIds: ClosedRange<UInt32>?
     public private(set) var searchHighlightNonce: UInt64 = 0
+    /// Grows with every jump, so that the vertical scroll also goes back to the top of the current page.
+    public private(set) var jumpNonce: UInt64 = 0
+    /// The surah last picked in "Go to surah"; the continuous list scrolls to its heading.
+    public private(set) var listSurahJump: ReadingListSurahJump?
+    @ObservationIgnored private var listSurahJumpNonce: UInt64 = 0
     public private(set) var bookmarks: [Bookmark] = []
     public private(set) var bookmarkedVerses: Set<VerseKey> = []
     public private(set) var highlightsByVerse: [VerseKey: VerseHighlight] = [:]
     public private(set) var notedVerses: Set<VerseKey> = []
+    /// The verses of the shown rewayah on the loaded pages, and what is saved on them.
+    private var verseUnits = MushafShownVerses(rewayah: .hafs)
+    @ObservationIgnored private var verseUnitSurahs: Set<UInt16> = []
+    private var bookmarkedBand: MushafVerseBand = .empty
+    private var highlightedBands: [String: MushafVerseBand] = [:]
+
+    // MARK: - Surah Asked For
+
+    public private(set) var askedSurah: MushafAskedSurah?
+    @ObservationIgnored private var savedShownSurah: MushafAskedSurah?
 
     // MARK: - Toasts & Playback Notice State
 
     public private(set) var activeToast: MushafToastNotice?
-    public var audioNumberingMode: MushafPlaybackNumberingMode = .tracked
-    public var audioTimestampError: String? = nil
-    public var audioIgnoredStartVerseKey: String? = nil
+
+    /// What the last start of the reader asked for, until the reader stops it.
+    private struct ReaderStart: Equatable {
+        let reciterId: String
+        let rewayatId: String
+        let surah: UInt16
+    }
+
+    private var readerStart: ReaderStart?
+    /// Grows with every start, so that the same refusal twice in a row is reported twice.
+    public private(set) var audioStartSerial: UInt64 = 0
 
     /// Lock-protected cancellation bag automatically cancelling all active background shaping,
     /// hydration, and reading-list tasks when `MushafReaderStore` deinitializes (`[R3-B1]`).
@@ -561,6 +591,8 @@ public final class MushafReaderStore {
     // MARK: - Multi-Translation & Audio Strip State
 
     public static let reciterPrefKey = "ui.mushafPlayerReciterId"
+    public static let rewayatPrefKey = "ui.mushafPlayerRewayatId"
+    public static let playbackRatePrefKey = "ui.mushafPlaybackRate"
     public static let scrollDirectionPrefKey = "ui.mushafScrollDirection"
     public static let transliterationFontSizePrefKey = "ui.mushafTransliterationFontSize"
     public static let translationFontSizePrefKey = "ui.mushafTranslationFontSize"
@@ -587,6 +619,8 @@ public final class MushafReaderStore {
     public var verseRepeatCount: Int = 1
     public var rangeRepeatCount: Int = 1
     public private(set) var isAbRepeatActive: Bool = false
+    /// The reader's own speed, saved apart from the main player's.
+    public private(set) var savedPlaybackRate: Float = 1.0
 
     // MARK: - Verse-by-Verse Projected Items
 
@@ -672,7 +706,43 @@ public final class MushafReaderStore {
         if player.mushafState.active, player.activeChannel != .mushaf { return false }
         return player.playbackState.status == .loading || player.playbackState.status == .buffering
     }
-    public var playbackRate: Float { player.playbackState.playbackRate }
+    public var playbackRate: Float {
+        player.mushafState.active ? player.mushafState.rate : savedPlaybackRate
+    }
+
+    public var audioNumberingMode: MushafPlaybackNumberingMode {
+        let session = player.mushafState
+        return session.active && session.numberingMode == .disabled ? .disabled : .tracked
+    }
+
+    /// The verse asked for, when the surah plays from its beginning instead.
+    public var audioIgnoredStartVerseKey: String? {
+        let session = player.mushafState
+        return session.active ? session.ignoredStartVerseKey : nil
+    }
+
+    /// Why the reader's last start plays nothing (a `MushafPlaybackErrorCode`).
+    public var audioTimestampError: String? {
+        guard !player.mushafState.active, let start = readerStart else { return nil }
+        let onDevice = engine.timestampsLocalSurahStatus(rewayatId: start.rewayatId, surah: start.surah).isCached
+        // The catalogue is only asked when the timings are not here, not on every redraw after a playback.
+        return MushafReaderPlaybackRules.startError(
+            reported: player.lastMushafErrorMessage,
+            timingsOnDevice: onDevice,
+            reciterHasTimings: !onDevice && recordingHasTimings(start)
+        )?.rawValue
+    }
+
+    private func recordingHasTimings(_ start: ReaderStart) -> Bool {
+        let reciter = try? engine.reciter(id: start.reciterId)
+        guard let stream = reciter?.rewayat.first(where: { $0.id == start.rewayatId }), stream.hasTimestamps
+        else { return false }
+        return stream.timestampsSurahList.isEmpty || stream.timestampsSurahList.contains(start.surah)
+    }
+
+    public func clearAudioTimestampError() {
+        readerStart = nil
+    }
     public var activeReciterName: String {
         activeReciterName(for: language)
     }
@@ -700,7 +770,7 @@ public final class MushafReaderStore {
             }
         }
         if !reciterId.isEmpty,
-           let cached = availableReciters.first(where: { $0.id == reciterId })?.name {
+           let cached = availableReciters.first(where: { $0.reciterId == reciterId })?.name {
             let trimmed = cached.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 return trimmed
@@ -716,11 +786,11 @@ public final class MushafReaderStore {
         _ reciter: ReciterOptionModel,
         language: LanguageCode? = nil
     ) -> String {
-        reciterDisplayName(for: reciter.id, fallbackName: reciter.name, language: language)
+        reciterDisplayName(for: reciter.reciterId, fallbackName: reciter.name, language: language)
     }
 
     public func activeReciterName(for language: LanguageCode) -> String {
-        let cached = availableReciters.first(where: { $0.id == activeReciterId })?.name
+        let cached = availableReciters.first(where: { $0.reciterId == activeReciterId })?.name
         return reciterDisplayName(for: activeReciterId, fallbackName: cached, language: language)
     }
 
@@ -782,6 +852,68 @@ public final class MushafReaderStore {
         }
         return []
     }
+
+    /// Selection, playback and saved marks in the verses the shown rewayah counts.
+    public var verseBands: MushafVerseBands {
+        // Between a rewayah switch and its first loaded page no verse of the new text is known.
+        let isCurrent = verseUnits.rewayah == rewayah
+        let units = isCurrent ? verseUnits : MushafShownVerses(rewayah: rewayah)
+        return MushafVerseBands(
+            selected: selectedBand(units),
+            playing: playingBand(units),
+            bookmarked: isCurrent ? bookmarkedBand : .empty,
+            highlighted: isCurrent ? highlightedBands : [:]
+        )
+    }
+
+    private func selectedBand(_ units: MushafShownVerses) -> MushafVerseBand {
+        if let drag = activeDragSelection, !drag.isEmpty { return units.selected(drag) }
+        guard let payload = activeSelectionPayload, !payload.wordStudyOnly else { return .empty }
+        return units.selected(unitKeys: payload.unitKeys, hafsKeys: payload.hafsKeys)
+    }
+
+    private func playingBand(_ units: MushafShownVerses) -> MushafVerseBand {
+        let session = player.mushafState
+        let mapping = player.currentSurahMapping
+        let entry = session.active
+            ? MushafShownVerses.recitedEntry(in: session, mapping: mapping)
+            : player.currentMappedAyah
+        // The entry is ahead of `activePlayingVerse` when the reader skips a verse while paused.
+        let recited = entry.flatMap { $0.primaryHafsAyah > 0 ? VerseKey(surah: $0.surah, ayah: $0.primaryHafsAyah) : nil }
+        return units.playing(
+            activePlayingVerse.map { recited ?? $0 },
+            entry: entry,
+            mapping: mapping,
+            sessionVerseKeys: session.active ? session.currentVerseKeys : []
+        )
+    }
+
+    /// The surah whose opening basmala the reader's player is reciting: its basmala line is lit instead of a verse.
+    public var playingBasmalaSurah: UInt16? {
+        guard isAudioActive else { return nil }
+        guard player.mushafState.active else {
+            return player.isInBasmalaIntro ? player.playbackState.currentTrack?.surah : nil
+        }
+        return Self.recitedBasmalaSurah(
+            in: player.mushafState,
+            isInBasmalaIntro: player.isInBasmalaIntro && player.activeChannel == .mushaf
+        )
+    }
+
+    nonisolated static func recitedBasmalaSurah(
+        in state: MushafPlaybackSnapshotModel,
+        isInBasmalaIntro: Bool
+    ) -> UInt16? {
+        guard state.active, state.numberingMode != .disabled, isInBasmalaIntro, state.currentSurah > 0 else { return nil }
+        return state.currentSurah
+    }
+
+    /// The surah the header names on the current page.
+    public var headerSurah: SurahMeta? {
+        MushafMetadata.headerSurah(page: currentPage, asked: askedSurah, surahs: surahs, script: script)
+    }
+
+    public var headerSurahId: UInt16? { headerSurah?.id }
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -909,12 +1041,15 @@ public final class MushafReaderStore {
                 totalPages: resolved.totalPages
             )
             self.surahs = engine.surahs()
+            self.restoreAskedSurah()
             self.availableTranslations = dataSource?.getAvailableTranslations() ?? []
             self.availableTafaseer = dataSource?.getAvailableTafaseer() ?? []
             self.syncPreferredReciter()
         } else {
             syncPersistedSettingsFromEngine()
         }
+
+        followShownRewayah()
 
         if !hasRegisteredZoomBridge {
             hasRegisteredZoomBridge = true
@@ -927,7 +1062,7 @@ public final class MushafReaderStore {
             cancellationBag.setZoomBridgeOwnerId(ownerId)
         }
 
-        if shouldLoadReciterCatalogOnHydrate && !hasLoadedReciterCatalog && availableReciters.isEmpty {
+        if shouldLoadReciterCatalogOnHydrate && !hasLoadedReciterCatalog {
             if loadRecitersSynchronously {
                 ensureReciterCatalogLoaded()
             } else {
@@ -996,7 +1131,7 @@ public final class MushafReaderStore {
             self.tajweedEnabled = savedSettings.tajweedEnabled
             self.showRewayahDiffs = savedSettings.rewayahHighlightsEnabled
             self.allahNameHighlightEnabled = savedSettings.allahNameHighlightColor != .none
-            if let palette = AllahNameHighlightPalette(rawValue: savedSettings.allahNameHighlightColor.rawValue) {
+            if let palette = AllahNameHighlightPalette(rawValue: savedSettings.chosenAllahNameHighlightColor.rawValue) {
                 self.allahNamePalette = palette
             }
             if !savedSettings.activeTranslationIds.isEmpty {
@@ -1024,6 +1159,10 @@ public final class MushafReaderStore {
                 self.transliterationFontSizeLevel = max(1, min(10, savedTranslitPref))
             }
         }
+        self.savedPlaybackRate = MushafReaderPlaybackRules.savedRate(
+            preference: (try? engine.getPreference(key: Self.playbackRatePrefKey)) ?? nil,
+            migratedStore: (try? engine.getPreference(key: "mushaf-player-store")) ?? nil
+        )
         if let tajweedOverride {
             self.tajweedEnabled = tajweedOverride
         }
@@ -1041,49 +1180,88 @@ public final class MushafReaderStore {
 
     /// Populates `availableReciters` once on demand (e.g. when Playback Settings opens).
     public func ensureReciterCatalogLoaded() {
-        guard availableReciters.isEmpty else {
-            hasLoadedReciterCatalog = true
-            return
-        }
-        hasLoadedReciterCatalog = true
+        guard !hasLoadedReciterCatalog else { return }
         let activeLang = engine.currentLanguage()
         let isArabicCatalog = activeLang == .ar || engine.isLanguageRTL(activeLang)
-        if let reciters = dataSource?.getAvailableReciters(), !reciters.isEmpty {
-            self.availableReciters = reciters
-        } else if let catalog = try? engine.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false) {
-            self.availableReciters = catalog.map { rec in
-                Self.makeReciterOption(from: rec, engine: engine, isArabicCatalog: isArabicCatalog)
-            }
-        }
-        self.syncPreferredReciter()
+        applyReciterList(
+            Self.reciterList(engine: engine, dataSource: dataSource, isArabicCatalog: isArabicCatalog)
+        )
     }
 
     private func loadReciterCatalogInBackground() {
-        guard !hasLoadedReciterCatalog, availableReciters.isEmpty else { return }
+        guard !hasLoadedReciterCatalog else { return }
         let eng = self.engine
         let ds = self.dataSource
         let activeLang = eng.currentLanguage()
         let isArabicCatalog = activeLang == .ar || eng.isLanguageRTL(activeLang)
         Task.detached(priority: .utility) { [weak self] in
-            let loaded: [ReciterOptionModel]
-            if let reciters = ds?.getAvailableReciters(), !reciters.isEmpty {
-                loaded = reciters
-            } else if let catalog = try? eng.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false) {
-                loaded = catalog.map { rec in
-                    Self.makeReciterOption(from: rec, engine: eng, isArabicCatalog: isArabicCatalog)
-                }
-            } else {
-                loaded = []
-            }
+            let loaded = Self.reciterList(engine: eng, dataSource: ds, isArabicCatalog: isArabicCatalog)
             await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.hasLoadedReciterCatalog = true
-                if !loaded.isEmpty {
-                    self.availableReciters = loaded
-                    self.syncPreferredReciter()
-                }
+                self?.applyReciterList(loaded)
             }
         }
+    }
+
+    private func applyReciterList(_ loaded: [ReciterOptionModel]) {
+        guard !loaded.isEmpty else { return }
+        hasLoadedReciterCatalog = true
+        availableReciters = loaded
+        syncPreferredReciter()
+    }
+
+    /// One row per recording with verse timings; every reciter once when none is known to have them
+    /// (the offline fallback catalogue).
+    private nonisolated static func reciterList(
+        engine: any BayaanEngineProtocol,
+        dataSource: (any MushafStudyDataSource)?,
+        isArabicCatalog: Bool
+    ) -> [ReciterOptionModel] {
+        let catalog = (try? engine.searchReciters(
+            query: nil,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        )) ?? []
+        let timed = MushafReaderPlaybackRules.timedRows(catalog).map { row in
+            makeReciterOption(
+                from: row.reciter,
+                stream: row.stream,
+                id: row.id,
+                engine: engine,
+                isArabicCatalog: isArabicCatalog
+            )
+        }
+        if !timed.isEmpty { return timed }
+        let listed = dataSource?.getAvailableReciters() ?? []
+        if !listed.isEmpty { return listed }
+        return catalog.map { rec in
+            makeReciterOption(
+                from: rec,
+                stream: MushafReaderPlaybackRules.stream(of: rec, chosen: nil, defaultId: nil, surah: nil),
+                engine: engine,
+                isArabicCatalog: isArabicCatalog
+            )
+        }
+    }
+
+    /// The row of `availableReciters` whose recording plays.
+    public var selectedReciterOptionId: String {
+        let recording = (try? engine.reciter(id: activeReciterId)).flatMap { rec in
+            MushafReaderPlaybackRules.stream(of: rec, chosen: chosenRewayatId(), defaultId: defaultRewayatId(), surah: nil)
+        }
+        let rows = availableReciters.filter { $0.reciterId == activeReciterId }
+        return (rows.first { $0.rewayahId == recording?.id } ?? rows.first)?.id ?? activeReciterId
+    }
+
+    /// The recording chosen in the reader, while its choice of reciter still stands.
+    private func chosenRewayatId() -> String? {
+        let reciter = (try? engine.getPreference(key: Self.reciterPrefKey)) ?? nil
+        guard let reciter, !reciter.isEmpty else { return nil }
+        return (try? engine.getPreference(key: Self.rewayatPrefKey)) ?? nil
+    }
+
+    private func defaultRewayatId() -> String? {
+        (try? engine.getAppSettings())?.defaultRewayatId?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Applies an initial settings snapshot without firing SQLite persistence side effects (`[R3-B1]`).
@@ -1117,11 +1295,55 @@ public final class MushafReaderStore {
                 setPageZoomed(false)
             }
         }
+        // Turning the page makes the question moot.
+        if let askedSurah, askedSurah.page != clamped {
+            self.askedSurah = nil
+        }
+        // Coming back to the page later must not jump to the heading again.
+        if let listSurahJump, listSurahJump.page != clamped {
+            self.listSurahJump = nil
+        }
+        saveShownSurah()
         currentSpread = Self.computeLocalSpread(script: script, page: clamped, totalPages: totalPages)
         loadWindowAround(clamped)
         if readingMode == .verseByVerse {
             refreshVerseByVerseItems(for: clamped)
         }
+    }
+
+    /// Names `surahId` in the header for as long as `page` is shown.
+    public func askSurah(_ surahId: UInt16, page: UInt16) {
+        askedSurah = MushafAskedSurah(surahId: surahId, page: page)
+        saveShownSurah()
+    }
+
+    /// Saved with its page, so that Continue Reading and a reopened reader name the same surah
+    /// (`mushafSessionStore.setLastRead`).
+    private func saveShownSurah() {
+        guard let surahId = headerSurahId else { return }
+        let shown = MushafAskedSurah(surahId: surahId, page: currentPage)
+        guard shown != savedShownSurah else { return }
+        savedShownSurah = shown
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: "lastReadSurahId", value: String(shown.surahId), updatedAtMs: nowMs)
+        try? engine.setPreference(key: "lastReadSurahPage", value: String(shown.page), updatedAtMs: nowMs)
+    }
+
+    /// Reopened at the page that was left, the header names the surah it named there.
+    private func restoreAskedSurah() {
+        guard let surahId = savedNumber("lastReadSurahId"),
+              let page = savedNumber("lastReadSurahPage") ?? savedNumber("mushaf_session.lastReadSurahPage"),
+              page == currentPage,
+              (try? engine.pageForVerse(script: script, verseKey: VerseKey(surah: surahId, ayah: 1))) == page
+        else { return }
+        askedSurah = MushafAskedSurah(surahId: surahId, page: page)
+    }
+
+    /// A number saved as text, or imported from the RN app as JSON (`"36"`, `293.0`).
+    private func savedNumber(_ key: String) -> UInt16? {
+        let text = (try? engine.getPreference(key: key)) ?? nil
+        let number = text.flatMap { Double($0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \n"))) }
+        return number.flatMap { UInt16(exactly: $0) }
     }
 
     private static func computeLocalSpread(script: MushafScript, page: UInt16, totalPages: UInt16) -> PageSpreadModel {
@@ -1155,7 +1377,8 @@ public final class MushafReaderStore {
             }
             return pages
         } else {
-            let radius = MushafReaderView.classicPageWindowRadius
+            // The vertical scroll shows the pages below the current one too (short pages, tall screens).
+            let radius: UInt16 = isVerticalScroll ? 2 : MushafReaderView.classicPageWindowRadius
             let low = centerPage > radius ? centerPage - radius : 1
             let high = min(total, centerPage + radius)
             return Set(low...high)
@@ -1299,7 +1522,7 @@ public final class MushafReaderStore {
         let wantThemes = self.showThemes
         let allahKey = self.allahNamePalette.rawValue
         let wantQcf = self.drawsQcf
-        // Always forward the exact measured Digital Khatt font size (`1000 * (contentWidth / 17000) * 0.9 * scale`)
+        // Always forward the exact measured Digital Khatt font size (`1000 * (contentWidth / 17000) * 0.9`)
         // to Rust `shape_page_with_size` so `line_width` and `font_size` match `SkiaPage.tsx:187-189` 1:1.
         let explicitFontSizePx: Float? = effectiveFont
         let eng = self.engine
@@ -1390,6 +1613,18 @@ public final class MushafReaderStore {
                         newQcf[target] = qcfPage
                     }
                 }
+                // Hafs loads where the rewayah does not: its words are missing.
+                let lacksPage = currentRewayah != .hafs
+                    && needLayoutPages.contains(centerPage)
+                    && newLayouts[centerPage] == nil
+                let textMissing = lacksPage && Self.canLoadHafs(eng, script: currentScript, page: centerPage)
+                // Read the new surahs' verses here, so that marking them does not wait on the main thread.
+                if currentRewayah != .hafs {
+                    let surahs = Set(newLayouts.values.flatMap(\.lines).flatMap(\.words).map(\.verseKey.surah))
+                    for surah in surahs {
+                        _ = try? eng.rewayahVerseUnitsForSurah(rewayah: currentRewayah, surah: surah)
+                    }
+                }
                 let rustSpread = ds?.getPageSpread(script: currentScript, page: centerPage)
 
                 if Task.isCancelled || wCanceller.isCancelled { return }
@@ -1403,6 +1638,9 @@ public final class MushafReaderStore {
                     guard let self, self.windowHydrationGeneration == wGen, !wCanceller.isCancelled else { return }
                     self.activeHydrationKey = nil
                     self.windowHydrationTask = nil
+                    if textMissing {
+                        self.missingTextRewayah = currentRewayah
+                    }
                     for (p, layout) in layoutsSnapshot { self.loadedPages[p] = layout }
                     for (p, dec) in decorationsSnapshot { self.pageDecorations[p] = dec }
                     for (p, basmala) in basmalasSnapshot { self.pageBasmalaTexts[p] = basmala }
@@ -1501,7 +1739,17 @@ public final class MushafReaderStore {
                 if Task.isCancelled || canceller.isCancelled { return }
                 await MainActor.run { [weak self] in
                     guard let self, self.shapeGeneration == gen, !canceller.isCancelled else { return }
-                    if let shaped { self.shapedPages[target] = shaped }
+                    if let shaped {
+                        self.shapedPages[target] = shaped
+                    } else if !wantQcf, self.shapedPages[target] == nil {
+                        self.shapedPages[target] = ShapedPageModel(
+                            pageNumber: target,
+                            script: currentScript,
+                            rewayah: currentRewayah,
+                            isShaped: false,
+                            lines: []
+                        )
+                    }
                     if let tajweed { self.pageTajweedSpans[target] = tajweed }
                     if let diffs { self.pageRewayahDiffs[target] = diffs }
                     if let allahSpans { self.pageAllahNameSpans[target] = allahSpans }
@@ -1511,6 +1759,14 @@ public final class MushafReaderStore {
                 }
             }
         }
+    }
+
+    private nonisolated static func canLoadHafs(
+        _ engine: any BayaanEngineProtocol,
+        script: MushafScript,
+        page: UInt16
+    ) -> Bool {
+        (try? engine.loadPage(script: script, rewayah: .hafs, pageNumber: page)) != nil
     }
 
     public func onMemoryPressure() {
@@ -1532,65 +1788,97 @@ public final class MushafReaderStore {
 
     public func refreshAnnotations() {
         bookmarks = engine.listBookmarks()
-        bookmarkedVerses = Set(bookmarks.map(\.verseKey))
+        // "S:A:W" is part of a verse in another rewayah; Hafs has no verse for it (`HAFS_SHOWN_UNITS`).
+        let isHafs = rewayah == .hafs
+        bookmarkedVerses = Set(bookmarks.filter { !isHafs || $0.anchor == $0.verseKey.keyString }.map(\.verseKey))
         var hlMap: [VerseKey: VerseHighlight] = [:]
         var noteSet = Set<VerseKey>()
 
         let visibleVerses = Set(loadedPages.values.flatMap(\.lines).flatMap(\.words).map(\.verseKey))
         let surahsOnScreen = Set(visibleVerses.map(\.surah))
         for surahId in surahsOnScreen {
-            for hl in engine.highlights(forSurah: surahId) where !hl.colorHex.isEmpty {
+            for hl in engine.highlights(forSurah: surahId)
+                where !hl.colorHex.isEmpty && (!isHafs || hl.anchor == hl.verseKey.keyString) {
                 hlMap[hl.verseKey] = hl
             }
         }
         // Single bulk note query instead of an N+1 per-verse SQLite loop across visibleVerses (`D6-06`).
         if !visibleVerses.isEmpty, let allNotes = try? engine.listMultiVerseNotes() {
             for note in allNotes where !note.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let primaryKey = VerseKey(surah: note.surahNumber, ayah: note.ayahNumber)
-                if visibleVerses.contains(primaryKey) {
-                    noteSet.insert(primaryKey)
-                }
-                for anchor in note.verseKeys {
+                for anchor in [note.verseKey] + note.verseKeys {
                     let parts = anchor.split(separator: ":")
-                    if parts.count >= 2, let s = UInt16(parts[0]), let a = UInt16(parts[1]) {
-                        let vk = VerseKey(surah: s, ayah: a)
-                        if visibleVerses.contains(vk) {
-                            noteSet.insert(vk)
-                        }
+                    guard parts.count == 2 || (parts.count > 2 && !isHafs),
+                          let surah = UInt16(parts[0]), let ayah = UInt16(parts[1])
+                    else { continue }
+                    let verseKey = VerseKey(surah: surah, ayah: ayah)
+                    if visibleVerses.contains(verseKey) {
+                        noteSet.insert(verseKey)
                     }
                 }
             }
         }
         highlightsByVerse = hlMap
         notedVerses = noteSet
+        refreshVerseMarks(surahs: surahsOnScreen)
+    }
+
+    private func refreshVerseMarks(surahs: Set<UInt16>) {
+        if verseUnits.rewayah != rewayah || verseUnitSurahs != surahs {
+            var units: [VerseUnitModel] = []
+            var read = surahs
+            if rewayah != .hafs {
+                for surah in surahs.sorted() {
+                    let surahUnits = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+                    // A surah that could not be read is asked for again next time.
+                    if surahUnits.isEmpty { read.remove(surah) }
+                    units += surahUnits
+                }
+            }
+            verseUnits = MushafShownVerses(rewayah: rewayah, units: units)
+            verseUnitSurahs = read
+        }
+        bookmarkedBand = verseUnits.bookmarked((try? engine.listFlatBookmarks()) ?? [])
+        highlightedBands = verseUnits.highlighted(
+            surahs.flatMap { (try? engine.annotatedHighlightsForSurah($0)) ?? [] }
+        )
     }
 
     // MARK: - Navigation & Search Result Highlight Flash
 
     public func jumpToPage(_ page: UInt16) {
+        jumpNonce &+= 1
         onPageSettled(page)
     }
 
     public func jumpToSurah(_ surahId: UInt16) {
         if let target = try? engine.pageForVerse(script: script, verseKey: VerseKey(surah: surahId, ayah: 1)) {
+            jumpNonce &+= 1
+            listSurahJumpNonce &+= 1
+            listSurahJump = ReadingListSurahJump(surah: surahId, page: target, nonce: listSurahJumpNonce)
             onPageSettled(target)
+            askSurah(surahId, page: target)
         }
     }
 
     public func jumpToJuz(_ juz: UInt8) {
         if let target = try? engine.pageForJuz(juz: juz, script: script) {
+            jumpNonce &+= 1
             onPageSettled(target)
         }
     }
 
     public func jumpToHizb(_ hizb: UInt8) {
         let target = MushafMetadata.startPageForHizb(hizb, script: script)
+        jumpNonce &+= 1
         onPageSettled(target)
     }
 
     public func jumpToVerse(_ verseKey: VerseKey, openActionsSheet: Bool = false) {
         if let target = try? engine.pageForVerse(script: script, verseKey: verseKey) {
+            jumpNonce &+= 1
             onPageSettled(target)
+            // The surah lists, search, links and saved verses all name what they open (`initialSurahId`).
+            askSurah(verseKey.surah, page: target)
         }
         if openActionsSheet {
             openVerseActionsHub(verseKey: verseKey)
@@ -1599,9 +1887,11 @@ public final class MushafReaderStore {
 
     /// Deep-links to `verseKey`, turns to its page, and flashes a search highlight band (`3.5s`).
     public func highlightSearchResult(verseKey: VerseKey, wordPosition: UInt16? = nil) {
+        listSurahJump = nil
         jumpToVerse(verseKey, openActionsSheet: false)
         searchHighlightedVerse = verseKey
         searchHighlightedWordPosition = wordPosition
+        searchHighlightedWordIds = nil
         searchHighlightNonce &+= 1
         searchFlashTask?.cancel()
         searchFlashTask = Task { @MainActor [weak self] in
@@ -1609,7 +1899,14 @@ public final class MushafReaderStore {
             guard !Task.isCancelled, let self else { return }
             self.searchHighlightedVerse = nil
             self.searchHighlightedWordPosition = nil
+            self.searchHighlightedWordIds = nil
         }
+    }
+
+    /// Opens and flashes one verse in the numbering of the rewayah on screen.
+    func openSearchTarget(_ target: MushafVerseTarget) {
+        highlightSearchResult(verseKey: target.pageVerseKey)
+        searchHighlightedWordIds = target.wordIds
     }
 
     // MARK: - Exact `origin/develop` Gesture & Selection Handlers
@@ -1654,15 +1951,46 @@ public final class MushafReaderStore {
         hafsKeys: [VerseKey] = [],
         rangeLabel: String? = nil
     ) {
+        let shown = rewayahUnitKeys.isEmpty
+            ? shownVerses(holding: hafsKeys.isEmpty ? [verseKey] : hafsKeys)
+            : nil
         selectedHit = SelectedVerseHit(
             verseKey: verseKey,
             wordPosition: nil,
             initialScreen: .hub,
             wordStudyOnly: false,
-            unitKeys: rewayahUnitKeys,
-            hafsKeys: hafsKeys,
-            rangeLabel: rangeLabel
+            unitKeys: shown?.unitKeys ?? rewayahUnitKeys,
+            hafsKeys: shown?.hafsKeys ?? hafsKeys,
+            rangeLabel: shown?.rangeLabel ?? rangeLabel
         )
+    }
+
+    /// The verses of a non-Hafs rewayah that hold `hafsKeys`, or the one holding `wordPosition` of the first
+    /// of them. A Hafs key is not the number of a verse there. `nil` for Hafs and while they cannot be read.
+    private func shownVerses(
+        holding hafsKeys: [VerseKey],
+        wordPosition: UInt16? = nil
+    ) -> (unitKeys: [String], hafsKeys: [VerseKey], rangeLabel: String)? {
+        guard rewayah != .hafs else { return nil }
+        let keys = Set(hafsKeys.map(\.keyString))
+        var units: [VerseUnitModel] = []
+        for surah in Set(hafsKeys.map(\.surah)).sorted() {
+            let surahUnits = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+            units += surahUnits.filter { !keys.isDisjoint(with: $0.hafsKeys) }
+        }
+        if let wordPosition, let verse = hafsKeys.first,
+           let target = MushafSearchVerses.hitTarget(
+               verseKey: verse,
+               position: UInt32(wordPosition),
+               rewayah: rewayah,
+               units: units
+           ) {
+            units = units.filter { $0.key == target.displayKey }
+        }
+        guard let label = SelectedRewayahVerse.rangeLabel(of: units) else { return nil }
+        var seen = Set<String>()
+        let held = units.flatMap(\.hafsKeys).filter { seen.insert($0).inserted }
+        return (units.map(\.key), held.compactMap { try? VerseKey.parse($0) }, label)
     }
 
     /// Opens `VerseActionsSheetView` directly on Word Study (invoked on Reading List word tap/long-press).
@@ -1674,14 +2002,17 @@ public final class MushafReaderStore {
         rewayahUnitKeys: [String] = []
     ) {
         let targetKey = isUnnumberedBasmala ? VerseKey(surah: 1, ayah: 1) : verseKey
+        let shown = rewayahUnitKeys.isEmpty && !isUnnumberedBasmala
+            ? shownVerses(holding: [targetKey], wordPosition: wordPosition)
+            : nil
         selectedHit = SelectedVerseHit(
             verseKey: targetKey,
             wordPosition: wordPosition,
             initialScreen: .words,
             wordStudyOnly: isUnnumberedBasmala,
-            unitKeys: isUnnumberedBasmala ? [] : rewayahUnitKeys,
-            hafsKeys: [targetKey],
-            rangeLabel: targetKey.keyString
+            unitKeys: isUnnumberedBasmala ? [] : (shown?.unitKeys ?? rewayahUnitKeys),
+            hafsKeys: shown?.hafsKeys ?? [targetKey],
+            rangeLabel: shown?.rangeLabel ?? targetKey.keyString
         )
     }
 
@@ -1962,17 +2293,30 @@ public final class MushafReaderStore {
 
     public func setRewayah(_ next: RewayahId) {
         guard rewayah != next else { return }
+        switchRewayah(to: next, save: true)
+    }
+
+    /// The player maps its verse labels and units to the rewayah on screen.
+    private func followShownRewayah() {
+        if player.displayedMushafRewayah != rewayah {
+            player.displayedMushafRewayah = rewayah
+        }
+    }
+
+    private func switchRewayah(to next: RewayahId, save: Bool) {
         let prevRenderer = renderer
         let resolution = dataSource?.resolveMushafRenderer(renderer: prevRenderer, rewayah: next)
             ?? engine.resolveMushafRenderer(renderer: prevRenderer, rewayah: next)
 
         rewayah = next
+        missingTextRewayah = nil
         renderer = resolution.effectiveRenderer
         rendererResolution = resolution
         scriptOption = MushafScriptOption.from(renderer: resolution.effectiveRenderer)
         if next != .hafs {
             rewayahFallbackFrom = nil
         }
+        followShownRewayah()
 
         if resolution.hafsOnlyGated && prevRenderer == .dkIndopak {
             _ = try? engine.updateAppSettings(
@@ -2001,7 +2345,7 @@ public final class MushafReaderStore {
                 message: message,
                 preset: .none
             )
-        } else {
+        } else if save {
             _ = try? engine.updateAppSettings(AppSettingsPatchModel(rewayah: next))
         }
 
@@ -2013,10 +2357,11 @@ public final class MushafReaderStore {
     }
 
     /// Records a startup rewayah load failure falling back to Hafs (`rewayahFallbackNotice.ts` 1:1).
+    /// Hafs is only shown: the saved rewayah is tried again the next time.
     public func recordRewayahStartupFallback(from failedRewayah: RewayahId) {
         rewayahFallbackFrom = failedRewayah
         if rewayah != .hafs {
-            setRewayah(.hafs)
+            switchRewayah(to: .hafs, save: false)
         }
         let fromLabel = localizedShortRewayahLabel(failedRewayah)
         let hafsLabel = localizedShortRewayahLabel(.hafs)
@@ -2034,8 +2379,11 @@ public final class MushafReaderStore {
         showToast(title: title, message: message, preset: .error)
     }
 
+    /// Ends a fallback: only now does Hafs replace the saved rewayah. Trying again saves it anew.
     public func clearRewayahFallback() {
+        guard rewayahFallbackFrom != nil else { return }
         rewayahFallbackFrom = nil
+        _ = try? engine.updateAppSettings(AppSettingsPatchModel(rewayah: .hafs))
     }
 
     /// Observes playing track rewayah transitions (`usePlayingRewayahObserver.ts:25-49` 1:1).
@@ -2084,7 +2432,6 @@ public final class MushafReaderStore {
             updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         if darkChanged {
-            shapedPages.removeAll()
             pageTajweedSpans.removeAll()
             pageAllahNameSpans.removeAll()
             loadWindowAround(currentPage)
@@ -2098,7 +2445,6 @@ public final class MushafReaderStore {
         guard tajweedEnabled != enabled else { return }
         tajweedEnabled = enabled
         _ = try? engine.updateAppSettings(AppSettingsPatchModel(tajweedEnabled: enabled))
-        shapedPages.removeAll()
         pageTajweedSpans.removeAll()
         loadWindowAround(currentPage)
         if readingMode == .verseByVerse {
@@ -2174,11 +2520,6 @@ public final class MushafReaderStore {
         guard abs(fontScale - clamped) > 0.005 else { return }
         fontScale = clamped
         _ = try? engine.updateAppSettings(AppSettingsPatchModel(arabicFontScale: clamped))
-        // `lineWidth = contentWidth * (16200 / 17000)` and `fontSize = contentWidth * (900 / 17000)` -> `fontSize = lineWidth / 18.0`.
-        let scaledFont = Float(max(12.0, (Double(lastMeasuredWidth) / 18.0) * Double(min(max(0.8, clamped), 1.4))))
-        lastMeasuredFontSize = scaledFont
-        shapedPages.removeAll(keepingCapacity: true)
-        loadWindowAround(currentPage, viewportWidth: lastMeasuredWidth, fontSizePx: scaledFont)
     }
 
     public func setScrollDirection(_ direction: String) {
@@ -2187,6 +2528,7 @@ public final class MushafReaderStore {
             : "horizontal"
         if scrollDirection != normalized {
             scrollDirection = normalized
+            loadWindowAround(currentPage)
         }
         guard !isHydratingSettings else { return }
         _ = try? engine.updateAppSettings(
@@ -2332,182 +2674,59 @@ public final class MushafReaderStore {
             return
         }
 
-        let currentScript = self.script
         let currentRewayah = self.rewayah
-        let isDark = self.themeSpec.isDark
-        let wantTajweed = self.effectiveTajweedEnabled
-        let wantThemes = self.showThemes
-        let needThemeZebra = wantThemes && pageThemeZebraVerseKeys[pageNumber] == nil
-        let editionIds = selectedTranslationIds.isEmpty ? ["saheeh"] : selectedTranslationIds
-        let lang = language
-        let showTranslit = currentRewayah == .hafs && (wbwShowTransliteration || showTransliterationInVerseMode)
-        let wantWbwInline = self.wbwInlineEnabled
-        let surahsSnapshot = self.surahs
+        let needThemeZebra = self.showThemes && pageThemeZebraVerseKeys[pageNumber] == nil
+        let key = ReadingListContentKey(
+            script: self.script,
+            rewayah: currentRewayah,
+            totalPages: self.totalPages,
+            isDark: self.themeSpec.isDark,
+            tajweedEnabled: self.effectiveTajweedEnabled,
+            showThemes: needThemeZebra,
+            translationIds: selectedTranslationIds.isEmpty ? ["saheeh"] : selectedTranslationIds,
+            language: language,
+            showTransliteration: currentRewayah == .hafs && (wbwShowTransliteration || showTransliterationInVerseMode),
+            showInlineWords: self.wbwInlineEnabled
+        )
         let canceller = MushafOperationCanceller()
         readingListCanceller = canceller
 
         readingListTask = Task.detached(priority: .userInitiated) { [weak self] in
             if Task.isCancelled || canceller.isCancelled { return }
-            let ranged = ds.getVerseByVersePageRange(
-                script: currentScript,
-                rewayah: currentRewayah,
-                startPage: pageNumber,
-                endPage: pageNumber,
-                darkMode: isDark,
-                tajweedEnabled: wantTajweed,
-                canceller: canceller
-            )
-            if Task.isCancelled || canceller.isCancelled { return }
-            let projection: ReadingPageProjectionModel = ranged.first ?? ds.getVerseByVersePage(
-                script: currentScript,
-                rewayah: currentRewayah,
+            guard let content = ReadingListRowBuilder.content(
                 page: pageNumber,
-                darkMode: isDark,
-                tajweedEnabled: wantTajweed
-            )
-
-            let fetchedThemeKeys: Set<VerseKey>? = needThemeZebra
-                ? Set(ds.getPageThemeZebraEntries(script: currentScript, rewayah: currentRewayah, page: pageNumber)
-                    .filter(\.isEvenTheme)
-                    .map(\.verseKey))
-                : nil
-
-            var rows: [VerseByVerseRowItem] = []
-            rows.reserveCapacity(projection.verses.count)
-            var emittedSurahHeaders: Set<UInt16> = []
-
-            for verse in projection.verses {
-                if Task.isCancelled || canceller.isCancelled { return }
-                let surahId = verse.verseKey.surah
-                let surahMeta = surahsSnapshot.first { $0.id == surahId }
-                let isFirstRowOfSurah = !emittedSurahHeaders.contains(surahId)
-                    && (verse.isUnnumberedBasmala
-                        || verse.rewayahAyah == 1
-                        || verse.verseKey.ayah == 1)
-                if isFirstRowOfSurah {
-                    emittedSurahHeaders.insert(surahId)
-                }
-
-                if verse.isUnnumberedBasmala {
-                    let wbw = ds.getWbwWords(verseKey: VerseKey(surah: 1, ayah: 1), language: lang)
-                    rows.append(
-                        VerseByVerseRowItem(
-                            rowKey: verse.rowKey,
-                            verseKey: VerseKey(surah: 1, ayah: 1),
-                            unitKey: nil,
-                            displayVerseLabel: nil,
-                            rewayahAyah: nil,
-                            hafsKeys: [VerseKey(surah: 1, ayah: 1)],
-                            arabicText: verse.arabicText,
-                            tajweedSpans: [],
-                            allahNameSpans: verse.allahNameSpans,
-                            readingWords: verse.readingWords.filter { !$0.isAyahEnd },
-                            basmalaText: nil,
-                            translations: [],
-                            wbwWords: wbw,
-                            transliteration: "",
-                            isSurahStart: isFirstRowOfSurah,
-                            showBismillah: false,
-                            isUnnumberedBasmala: true
-                        )
-                    )
-                    continue
-                }
-
-                let parsedHafsKeys = verse.hafsKeys.compactMap { try? VerseKey.parse($0) }
-                let anchorKey: VerseKey = verse.hafsAnchor.flatMap { try? VerseKey.parse($0) } ?? verse.verseKey
-                let effectiveHafsKeys = parsedHafsKeys.isEmpty ? [anchorKey] : parsedHafsKeys
-
-                // Aggregate translations, WBW words & transliteration across all constituent Hafs keys
-                // (e.g. merged Warsh 2:1 = Hafs 2:1 + 2:2).
-                let translations = VerseTranslationAggregator.aggregate(
-                    verseKeys: effectiveHafsKeys,
-                    editionIds: editionIds
-                ) { vk, ids in
-                    ds.getParallelTranslations(verseKey: vk, editionIds: ids)
-                }
-
-                let wbw: [WbwWord]
-                if wantWbwInline {
-                    if effectiveHafsKeys.count <= 1 {
-                        wbw = ds.getWbwWords(verseKey: anchorKey, language: lang)
-                    } else {
-                        var seen = Set<VerseKey>()
-                        var combined: [WbwWord] = []
-                        for vk in effectiveHafsKeys where seen.insert(vk).inserted {
-                            combined.append(contentsOf: ds.getWbwWords(verseKey: vk, language: lang))
-                        }
-                        wbw = combined
-                    }
-                } else {
-                    wbw = []
-                }
-
-                let translit: String
-                if showTranslit {
-                    if effectiveHafsKeys.count <= 1 {
-                        translit = ds.getVerseTransliteration(verseKey: anchorKey)
-                    } else {
-                        var seen = Set<VerseKey>()
-                        let parts = effectiveHafsKeys
-                            .filter { seen.insert($0).inserted }
-                            .map { ds.getVerseTransliteration(verseKey: $0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        translit = parts.joined(separator: " ")
-                    }
-                } else {
-                    translit = ""
-                }
-
-                let showBismillah = isFirstRowOfSurah && (surahMeta?.id != 1 && surahMeta?.id != 9)
-                let basmalaText = showBismillah
-                    ? (projection.surahBasmalas[surahId] ?? ds.getRewayahBasmalaText(rewayah: currentRewayah, surah: surahId))
-                    : nil
-
-                rows.append(
-                    VerseByVerseRowItem(
-                        rowKey: verse.rowKey,
-                        verseKey: anchorKey,
-                        unitKey: verse.unitKey,
-                        displayVerseLabel: verse.displayLabel,
-                        rewayahAyah: verse.rewayahAyah,
-                        hafsKeys: effectiveHafsKeys,
-                        arabicText: verse.arabicText,
-                        tajweedSpans: verse.tajweedSpans,
-                        allahNameSpans: verse.allahNameSpans,
-                        readingWords: verse.readingWords.filter { !$0.isAyahEnd },
-                        basmalaText: basmalaText,
-                        translations: translations,
-                        wbwWords: wbw,
-                        transliteration: translit,
-                        isSurahStart: isFirstRowOfSurah,
-                        showBismillah: showBismillah,
-                        isUnnumberedBasmala: false
-                    )
-                )
-            }
-
-            if Task.isCancelled || canceller.isCancelled { return }
-            let rowsSnapshot = rows
+                key: key,
+                dataSource: ds,
+                canceller: canceller
+            ) else { return }
+            if Task.isCancelled { return }
             await MainActor.run { [weak self] in
                 guard let self, self.readingListGeneration == gen, !canceller.isCancelled else { return }
-                if let fetchedThemeKeys {
-                    self.pageThemeZebraVerseKeys[pageNumber] = fetchedThemeKeys
+                if needThemeZebra {
+                    self.pageThemeZebraVerseKeys[pageNumber] = content.shadedThemeVerses
                 }
-                self.verseByVerseItems = rowsSnapshot
+                self.verseByVerseItems = content.rows
             }
+        }
+    }
+
+    /// Translations chosen on a page that has saved them itself.
+    public func applySavedTranslationIds(_ ids: [String]) {
+        selectedTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+        if readingMode == .verseByVerse {
+            refreshVerseByVerseItems(for: currentPage)
         }
     }
 
     // MARK: - Audio Strip & WBW Pronunciation
 
-    /// Plays from `startVerse` through `endVerse` once (also across surahs), or on without an end
-    /// when `endVerse` is `nil`.
+    /// Plays from `startVerse` through `endVerse` once (also across surahs), or to the end of its surah
+    /// when `endVerse` is `nil` (the verse actions; only the bar's Play button goes on to the next surah).
     public func playMushafSelection(startVerse: VerseKey, endVerse: VerseKey? = nil) {
-        guard let endVerse else {
-            playMushafFromVerse(startVerse)
-            return
-        }
+        let endVerse = endVerse ?? VerseKey(
+            surah: startVerse.surah,
+            ayah: QuranCatalog.verseCount(forSurah: startVerse.surah)
+        )
         let startIsFirst = (startVerse.surah, startVerse.ayah) <= (endVerse.surah, endVerse.ayah)
         let start = startIsFirst ? startVerse : endVerse
         let end = startIsFirst ? endVerse : startVerse
@@ -2521,25 +2740,11 @@ public final class MushafReaderStore {
 
     private nonisolated static func makeReciterOption(
         from rec: CatalogReciter,
+        stream: CatalogRewayatStream?,
+        id: String? = nil,
         engine: any BayaanEngineProtocol,
-        isArabicCatalog: Bool,
-        preferredRewayahId: String? = nil,
-        forSurah surah: UInt16? = nil
+        isArabicCatalog: Bool
     ) -> ReciterOptionModel {
-        let coversSurah: (CatalogRewayatStream) -> Bool = { stream in
-            guard let surah else { return true }
-            return stream.surahList.contains(surah) || stream.surahTotal >= 114 || stream.surahList.isEmpty
-        }
-        let stream: CatalogRewayatStream? = {
-            if let preferredRewayahId, !preferredRewayahId.isEmpty,
-               let exact = rec.rewayat.first(where: { $0.id == preferredRewayahId && coversSurah($0) }) {
-                return exact
-            }
-            return rec.rewayat.first(where: { $0.hasTimestamps && coversSurah($0) })
-                ?? rec.rewayat.first(where: \.hasTimestamps)
-                ?? rec.rewayat.first(where: coversSurah)
-                ?? rec.rewayat.first
-        }()
         let displayName: String = {
             if let localized = try? engine.reciterDisplayName(reciterId: rec.id, arabic: isArabicCatalog) {
                 let trimmed = localized.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2555,12 +2760,32 @@ public final class MushafReaderStore {
             return rec.name
         }()
         return ReciterOptionModel(
-            id: rec.id,
+            id: id ?? rec.id,
             name: displayName,
             style: stream?.rawStyle ?? "Murattal",
             rewayahId: stream?.id ?? "hafs",
             audioServerUrl: stream?.serverUrl ?? "",
-            hasTimestamps: stream?.hasTimestamps ?? false
+            hasTimestamps: stream?.hasTimestamps ?? false,
+            reciterId: rec.id
+        )
+    }
+
+    /// Shows the reciter's name before the whole list is loaded.
+    private func listReciterUntilLoaded(_ reciterId: String) {
+        guard !hasLoadedReciterCatalog,
+              !availableReciters.contains(where: { $0.reciterId == reciterId }),
+              let rec = try? engine.reciter(id: reciterId)
+        else { return }
+        let isArabicCatalog = language == .ar || engine.isLanguageRTL(language)
+        let stream = MushafReaderPlaybackRules.stream(
+            of: rec,
+            chosen: chosenRewayatId(),
+            defaultId: defaultRewayatId(),
+            surah: nil
+        )
+        availableReciters.insert(
+            Self.makeReciterOption(from: rec, stream: stream, engine: engine, isArabicCatalog: isArabicCatalog),
+            at: 0
         )
     }
 
@@ -2569,13 +2794,9 @@ public final class MushafReaderStore {
     /// hydrating the reciter into `availableReciters` when needed so Mushaf playback never falls
     /// back to hardcoded Mishary when the user has selected another reciter (e.g. Al-Hussary).
     public func syncPreferredReciter() {
-        let isArabicCatalog = language == .ar || engine.isLanguageRTL(language)
         let savedMushafPref = (try? engine.getPreference(key: Self.reciterPrefKey))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let savedSettings = try? engine.getAppSettings()
-        let savedDefaultId = savedSettings?.defaultReciterId?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let preferredRewayahId = savedSettings?.defaultRewayatId?
+        let savedDefaultId = (try? engine.getAppSettings())?.defaultReciterId?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let preferredCandidate: String? = {
@@ -2597,26 +2818,15 @@ public final class MushafReaderStore {
         }()
 
         if let candidateId = preferredCandidate {
-            if !availableReciters.contains(where: { $0.id == candidateId }),
-               let rec = try? engine.reciter(id: candidateId) {
-                availableReciters.insert(
-                    Self.makeReciterOption(
-                        from: rec,
-                        engine: engine,
-                        isArabicCatalog: isArabicCatalog,
-                        preferredRewayahId: preferredRewayahId
-                    ),
-                    at: 0
-                )
-            }
+            listReciterUntilLoaded(candidateId)
             activeReciterId = candidateId
             return
         }
 
-        if let defaultMatch = availableReciters.first(where: { $0.id == BayaanAudioPlayer.defaultReciterId }) {
-            activeReciterId = defaultMatch.id
+        if let defaultMatch = availableReciters.first(where: { $0.reciterId == BayaanAudioPlayer.defaultReciterId }) {
+            activeReciterId = defaultMatch.reciterId
         } else if let first = availableReciters.first {
-            activeReciterId = first.id
+            activeReciterId = first.reciterId
         } else {
             activeReciterId = BayaanAudioPlayer.defaultReciterId
         }
@@ -2633,31 +2843,32 @@ public final class MushafReaderStore {
     private func resolveMushafReciterStream(forSurah surah: UInt16) -> ResolvedMushafReciterStream {
         syncPreferredReciter()
         let isRTL = engine.isLanguageRTL(language)
-        let savedSettings = try? engine.getAppSettings()
-        let preferredRewayahId = savedSettings?.defaultRewayatId
 
         // The catalogue's own name (`rewayat.name`): Rust knows every one of them, but not all of the short
         // display names ("Al-Duri (Abu Amr)"), and picks the timing numbering by it.
         var streamRewayahName: String?
         let selected: ReciterOptionModel? = {
             if let catalogRec = try? engine.reciter(id: activeReciterId) {
+                let stream = MushafReaderPlaybackRules.stream(
+                    of: catalogRec,
+                    chosen: chosenRewayatId(),
+                    defaultId: defaultRewayatId(),
+                    surah: surah
+                )
+                if let stream, !stream.rawName.isEmpty {
+                    streamRewayahName = stream.rawName
+                }
                 let option = Self.makeReciterOption(
                     from: catalogRec,
+                    stream: stream,
                     engine: engine,
-                    isArabicCatalog: isRTL,
-                    preferredRewayahId: preferredRewayahId,
-                    forSurah: surah
+                    isArabicCatalog: isRTL
                 )
-                if let matchedStream = catalogRec.rewayat.first(where: { $0.id == option.rewayahId }) {
-                    if !matchedStream.rawName.isEmpty {
-                        streamRewayahName = matchedStream.rawName
-                    }
-                }
                 if !option.audioServerUrl.isEmpty {
                     return option
                 }
             }
-            if let listed = availableReciters.first(where: { $0.id == activeReciterId }),
+            if let listed = availableReciters.first(where: { $0.reciterId == activeReciterId }),
                !listed.audioServerUrl.isEmpty {
                 return listed
             }
@@ -2665,7 +2876,7 @@ public final class MushafReaderStore {
         }()
 
         let fallbackResolved = player.resolvePreferredReciter(forSurah: surah, preferTimestamps: true)
-        let reciterId = selected?.id ?? fallbackResolved.reciterId
+        let reciterId = selected?.reciterId ?? fallbackResolved.reciterId
         let reciterName = reciterDisplayName(
             for: reciterId,
             fallbackName: selected?.name ?? fallbackResolved.reciterName,
@@ -2695,16 +2906,13 @@ public final class MushafReaderStore {
         verseRepeat: Int,
         rangeRepeat: Int
     ) {
-        let rate = playbackRate
         let resolved = resolveMushafReciterStream(forSurah: start.surah)
+        readerStart = nil
         // The verse heard now must not go on while the new start waits for its timings.
         if player.mushafState.active {
             _ = try? player.mushafStop()
         }
         player.stopVerseRepeatStudio()
-        audioTimestampError = nil
-        audioIgnoredStartVerseKey = nil
-        audioNumberingMode = .tracked
 
         let request = MushafPlaybackRequestModel(
             rewayatId: resolved.rewayahId,
@@ -2718,12 +2926,14 @@ public final class MushafReaderStore {
             rangeEndAyah: end?.ayah,
             verseRepeat: UInt32(max(0, verseRepeat)),
             rangeRepeat: UInt32(max(0, rangeRepeat)),
-            rate: rate,
+            rate: savedPlaybackRate,
             reciterRewayahName: resolved.rewayahName,
             mushafRewayah: rewayah,
             reciterId: resolved.reciterId
         )
         _ = try? player.startMushafPlayback(request)
+        readerStart = ReaderStart(reciterId: resolved.reciterId, rewayatId: resolved.rewayahId, surah: start.surah)
+        audioStartSerial &+= 1
     }
 
     /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
@@ -2735,10 +2945,6 @@ public final class MushafReaderStore {
         rangeRepeatCount = 1
         startRustMushafPlayback(start: verseKey, end: nil, verseRepeat: 1, rangeRepeat: 1)
     }
-
-    /// Nothing to do: the Rust player loads each following surah's timings itself, also while the reader
-    /// is closed. Kept until `MushafReaderView` no longer calls it.
-    public func syncMushafContinuationTimestampsIfNeeded() {}
 
     /// Auto-turns the Mushaf page when `autoPageTurnEnabled && isAudioPlaying` and the active playing
     /// verse moves onto a page that is not currently visible (honoring facing dual-spread pages).
@@ -2806,9 +3012,7 @@ public final class MushafReaderStore {
         verseRepeatCount = 1
         rangeRepeatCount = 1
         player.stopVerseRepeatStudio()
-        audioTimestampError = nil
-        audioIgnoredStartVerseKey = nil
-        audioNumberingMode = .tracked
+        readerStart = nil
         if player.mushafState.active {
             _ = try? player.mushafStop()
         }
@@ -2831,31 +3035,30 @@ public final class MushafReaderStore {
         followActivePlayingVersePageIfNeeded(activePlayingVerse)
     }
 
+    /// Saves the reader's speed and applies it to what the reader plays. The main player keeps its own.
     public func setPlaybackRate(_ rate: Float) {
-        let clamped = min(max(0.5, rate), 2.0)
+        let clamped = MushafReaderPlaybackRules.clampedRate(rate)
+        savedPlaybackRate = clamped
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: Self.playbackRatePrefKey, value: String(clamped), updatedAtMs: nowMs)
         if player.mushafState.active {
             _ = try? player.mushafSetRate(clamped)
         }
-        player.dispatch(.setRate(rate: clamped))
     }
 
-    public func selectReciter(_ reciterId: String) {
-        let trimmed = reciterId.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Chooses the reciter, and the recording when `optionId` names a row of `availableReciters`.
+    public func selectReciter(_ optionId: String) {
+        let trimmed = optionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        activeReciterId = trimmed
+        let row = availableReciters.first { $0.id == trimmed }
+        let reciterId = row?.reciterId ?? trimmed
+        activeReciterId = reciterId
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.reciterPrefKey, value: trimmed, updatedAtMs: nowMs)
-        let isArabicCatalog = language == .ar || engine.isLanguageRTL(language)
-        if !availableReciters.contains(where: { $0.id == trimmed }),
-           let rec = try? engine.reciter(id: trimmed) {
-            availableReciters.insert(
-                Self.makeReciterOption(from: rec, engine: engine, isArabicCatalog: isArabicCatalog),
-                at: 0
-            )
+        try? engine.setPreference(key: Self.reciterPrefKey, value: reciterId, updatedAtMs: nowMs)
+        if let row {
+            try? engine.setPreference(key: Self.rewayatPrefKey, value: row.rewayahId, updatedAtMs: nowMs)
         }
-        if isAudioPlaying, let resumeVerse = activePlayingVerse {
-            playMushafFromVerse(resumeVerse)
-        }
+        listReciterUntilLoaded(reciterId)
     }
 
     /// Configures A-B verse range repeat on the Mushaf audio player.
@@ -2917,7 +3120,7 @@ public final class MushafReaderStore {
     }
 
     public func toggleBookmark(_ verseKey: VerseKey) {
-        if bookmarkedVerses.contains(verseKey) {
+        if bookmarks.contains(where: { $0.anchor == verseKey.keyString }) {
             _ = engine.removeBookmark(verseKey: verseKey)
         } else {
             let isRTL = engine.isLanguageRTL(language)
