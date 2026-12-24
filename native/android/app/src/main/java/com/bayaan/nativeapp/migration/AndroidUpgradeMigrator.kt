@@ -11,7 +11,6 @@ import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiMigrationJournalEntry
 import com.bayaan.core.ffi.FfiMigrationVerificationReport
-import com.bayaan.core.ffi.FfiReadingAidsSettings
 import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
 import com.bayaan.core.ffi.FfiWidgetPrefsKeyClassification
 import com.bayaan.core.models.BayaanException
@@ -58,7 +57,6 @@ interface AndroidMigrationEngineBridge {
     fun getPreference(key: String): String?
     fun setPreference(key: String, value: String, updatedAtMs: Long) {}
     fun getAppSettings(): FfiAppSettingsSnapshot
-    fun getReadingAidsForLanguage(language: FfiLanguageCode): FfiReadingAidsSettings
     fun shouldRunUploadOrphanCheck(nowMs: Long): Boolean
     fun markUploadOrphanCheckRan(nowMs: Long)
     fun createCancellationToken(): FfiCancellationToken = FfiCancellationToken()
@@ -98,9 +96,6 @@ class UniFfiAndroidMigrationBridge(
     }
 
     override fun getAppSettings(): FfiAppSettingsSnapshot = engineProvider().getAppSettings()
-
-    override fun getReadingAidsForLanguage(language: FfiLanguageCode): FfiReadingAidsSettings =
-        engineProvider().getReadingAidsForLanguage(language)
 
     override fun shouldRunUploadOrphanCheck(nowMs: Long): Boolean =
         engineProvider().shouldRunUploadOrphanCheck(nowMs)
@@ -813,7 +808,7 @@ class AndroidUpgradeMigrator(
         // Strictly AFTER Rust verification passes: canonicalize migrated Android preference
         // encodings so RustSettingsBridge, AppLanguageChoice, and BayaanAnalyticsCoordinator
         // hydrate migrated language, askEveryTime, primary accent, and device_id losslessly.
-        normalizeMigratedAndroidPreferences(inventory.systemLocales)
+        normalizeMigratedAndroidPreferences()
 
         // Strictly AFTER verification passes: clear verified transient widget queues
         // (`pendingTasbeeh`, `pendingEvents`) while preserving every `config.<appWidgetId>` verbatim
@@ -902,10 +897,9 @@ class AndroidUpgradeMigrator(
      *   `toBooleanStrictOrNull()`.
      * - `"ui.accentColor"` -> `"android.ui.accent"`: projects migrated primary accent if absent.
      * - `"analytics.device_id"`: unquotes JSON-encoded `"\"<uuid>\""` -> `"<uuid>"` for PostHog.
-     * - Mushaf view settings and per-reciter rewayahs: projected into the keys the reader and the
-     *   reciter screens use, if absent.
+     * - Per-reciter rewayahs: projected into the keys the reciter screens use, if absent.
      */
-    private fun normalizeMigratedAndroidPreferences(systemLocales: List<String> = emptyList()) {
+    private fun normalizeMigratedAndroidPreferences() {
         val nowMs = System.currentTimeMillis()
         runCatching {
             val rawLang = engine.getPreference(PREF_I18N_LANGUAGE_PREFERENCE)
@@ -944,45 +938,12 @@ class AndroidUpgradeMigrator(
                 }
             }
         }
-        runCatching { projectMushafViewPreferences(systemLocales, nowMs) }
-            .onFailure { err -> Log.w(TAG, "Mushaf view preference projection failed", err) }
         runCatching { projectReciterRewayahPreferences(nowMs) }
             .onFailure { err -> Log.w(TAG, "Reciter rewayah projection failed", err) }
     }
 
     private fun setPreferenceIfAbsent(key: String, value: String, nowMs: Long) {
         if (engine.getPreference(key) == null) engine.setPreference(key, value, nowMs)
-    }
-
-    private fun projectMushafViewPreferences(systemLocales: List<String>, nowMs: Long) {
-        fun imported(field: String): Boolean = engine.getPreference("mushaf.$field") != null
-
-        // Absent when the import stopped before settings hydration: getAppSettings() has defaults.
-        if (engine.getPreference(PREF_APP_SETTINGS) == null) return
-        val settings = engine.getAppSettings()
-        listOf(
-            Triple("viewMode", PREF_ANDROID_MUSHAF_READING_MODE, settings.viewMode),
-            Triple("scrollDirection", PREF_ANDROID_MUSHAF_SCROLL_MODE, settings.scrollDirection),
-            Triple("pageLayout", PREF_ANDROID_MUSHAF_PAGE_DESIGN, settings.pageDesign),
-            Triple("arabicTextWeight", PREF_ANDROID_MUSHAF_TEXT_WEIGHT, settings.arabicTextWeight),
-            Triple("showThemes", PREF_ANDROID_MUSHAF_SHOW_THEMES, settings.showThemes.toString()),
-            Triple("showWBW", PREF_ANDROID_MUSHAF_WBW_INLINE, settings.showWbw.toString()),
-        ).forEach { (source, target, value) ->
-            if (imported(source)) setPreferenceIfAbsent(target, value, nowMs)
-        }
-
-        if (!imported("readingAidsByLanguage") && !imported("viewMode")) return
-        val language = when (engine.getPreference(PREF_I18N_LANGUAGE_PREFERENCE)?.trim()?.trim('"')?.lowercase()) {
-            "ar" -> LanguageCode.AR
-            "en" -> LanguageCode.EN
-            else -> BayaanLocalizationController.resolveSystemShippedLanguage(systemLocaleTags = systemLocales)
-        }
-        val aids = engine.getReadingAidsForLanguage(
-            if (language == LanguageCode.AR) FfiLanguageCode.AR else FfiLanguageCode.EN,
-        )
-        setPreferenceIfAbsent(PREF_ANDROID_MUSHAF_SHOW_TRANSLATIONS, aids.showTranslation.toString(), nowMs)
-        setPreferenceIfAbsent(PREF_ANDROID_MUSHAF_WBW_TRANSLATION, aids.wbwShowTranslation.toString(), nowMs)
-        setPreferenceIfAbsent(PREF_ANDROID_MUSHAF_WBW_TRANSLITERATION, aids.wbwShowTransliteration.toString(), nowMs)
     }
 
     private fun projectReciterRewayahPreferences(nowMs: Long) {
@@ -1108,17 +1069,6 @@ class AndroidUpgradeMigrator(
         const val VERIFICATION_STATE_VERIFIED: String = "verified"
         const val VERIFICATION_STATE_SKIPPED: String = "skipped"
         private const val UPLOAD_ORPHAN_CHECK_HELD_MS: Long = Long.MAX_VALUE
-        private const val PREF_ANDROID_MUSHAF_READING_MODE: String = "android.mushaf.reading_mode"
-        private const val PREF_ANDROID_MUSHAF_SCROLL_MODE: String = "android.mushaf.scroll_mode"
-        private const val PREF_ANDROID_MUSHAF_PAGE_DESIGN: String = "android.mushaf.page_design"
-        private const val PREF_ANDROID_MUSHAF_TEXT_WEIGHT: String = "android.mushaf.arabic_text_weight"
-        private const val PREF_ANDROID_MUSHAF_SHOW_THEMES: String = "android.mushaf.show_themes"
-        private const val PREF_ANDROID_MUSHAF_WBW_INLINE: String = "android.mushaf.wbw_inline_enabled"
-        private const val PREF_ANDROID_MUSHAF_WBW_TRANSLATION: String = "android.mushaf.wbw_show_translation"
-        private const val PREF_ANDROID_MUSHAF_WBW_TRANSLITERATION: String = "android.mushaf.wbw_show_transliteration"
-        private const val PREF_ANDROID_MUSHAF_SHOW_TRANSLATIONS: String =
-            "android.mushaf.show_translations_in_verse_mode"
-        private const val PREF_APP_SETTINGS: String = "app:settings:v1"
         private const val PREF_LEGACY_SETTINGS_STORAGE: String = "settings-storage"
         private const val PREF_RECITER_REWAYAH_PREFIX: String = "reciter_pref:"
         private const val PREF_WIDGETS_DRAINED_PENDING_EVENTS: String = "widgets.drained_pending_events"

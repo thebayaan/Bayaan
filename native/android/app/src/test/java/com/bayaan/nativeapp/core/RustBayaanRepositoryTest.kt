@@ -395,6 +395,109 @@ class RustBayaanRepositoryTest {
         assertNull(repo.addNote(emptyList(), "text"))
     }
 
+    // @ai-start
+    @Test
+    fun aRangeNoteSavedWithItsKeysInATagCoversThoseVerses() = withSession { session ->
+        val tags = listOf("tag", "verse_keys:2:255,2:256,2:257")
+        session.repository.saveNote(VerseKey(2, 255), "range", tags = tags)
+        val saved = session.nativeEngine.engine.listMultiVerseNotes().single()
+        assertEquals(listOf("2:255", "2:256", "2:257"), saved.verseKeys)
+        assertEquals(listOf("tag"), saved.tags)
+    }
+
+    @Test
+    fun bookmarksSayWhichRewayahAndVerseUnitTheyAreOn() = withSession { session ->
+        val repo = session.repository
+        repo.toggleBookmark(VerseKey(1, 7), 1, rewayah = RewayahId.WARSH, anchor = "1:7:5")
+        val bookmark = repo.observeBookmarks().first().single()
+        assertEquals(VerseKey(1, 7), bookmark.verseKey)
+        assertEquals(RewayahId.WARSH, bookmark.rewayah)
+        assertEquals("1:7:5", bookmark.anchor)
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun highlightsSayWhichRewayahAndVerseUnitTheyAreOn() = withSession { session ->
+        val repo = session.repository
+        repo.setHighlight(VerseKey(1, 7), "#FFF3B0", rewayah = RewayahId.WARSH, anchor = "1:7")
+        val part = repo.setHighlight(VerseKey(1, 7), "#D4B0FF", rewayah = RewayahId.WARSH, anchor = "1:7:5")
+        assertEquals("1:7:5", part?.anchor)
+        assertEquals(RewayahId.WARSH, part?.rewayah)
+        assertEquals(
+            setOf(
+                Triple("#FFF3B0", "1:7", RewayahId.WARSH),
+                Triple("#D4B0FF", "1:7:5", RewayahId.WARSH),
+            ),
+            repo.observeHighlights().first().map { Triple(it.colorHex, it.anchor, it.rewayah) }.toSet(),
+        )
+    }
+
+    @Test
+    fun highlightingTheFirstVerseUnitKeepsTheHighlightOnALaterOne() = withSession { session ->
+        val repo = session.repository
+        repo.setHighlight(VerseKey(1, 7), "#D4B0FF", rewayah = RewayahId.WARSH, anchor = "1:7:5")
+        repo.setHighlight(VerseKey(1, 7), "#FFF3B0", rewayah = RewayahId.WARSH, anchor = "1:7")
+        assertEquals(
+            setOf("1:7" to "#FFF3B0", "1:7:5" to "#D4B0FF"),
+            repo.observeHighlights().first().map { it.anchor to it.colorHex }.toSet(),
+        )
+    }
+
+    @Test
+    fun notesSayWhichRewayahAndVerseUnitsTheyCover() = withSession { session ->
+        val repo = session.repository
+        val verse = VerseKey(1, 7)
+        val added = requireNotNull(
+            repo.addNote(
+                listOf(verse),
+                "both parts",
+                rewayah = RewayahId.WARSH,
+                anchors = listOf("1:7", "1:7:5"),
+            ),
+        )
+        val notes = listOf(
+            added,
+            repo.observeNotes().first().single(),
+            repo.getNotesForVerse(verse).single(),
+            requireNotNull(repo.updateNote(added.id, "changed")),
+        )
+        for (note in notes) {
+            assertEquals(RewayahId.WARSH, note.rewayah)
+            assertEquals("1:7", note.anchor)
+            assertEquals(listOf("1:7", "1:7:5"), note.anchors)
+        }
+    }
+
+    @Test
+    fun everyNoteCoveringAVerseIsListed() = withSession { session ->
+        val repo = session.repository
+        repo.addNote(listOf(VerseKey(2, 1), VerseKey(2, 2), VerseKey(2, 3)), "range")
+        repo.addNote(listOf(VerseKey(2, 3)), "single")
+        assertEquals(
+            setOf("range", "single"),
+            repo.getNotesForVerse(VerseKey(2, 3)).map { it.body }.toSet(),
+        )
+    }
+
+    @Test
+    fun surahSearchUnderstandsOtherSpellingsAndHalfTypedNames() = withSession { session ->
+        val repo = session.repository
+        for ((query, id) in listOf("rehman" to 55, "kahaf" to 18, "muzammil" to 73, "al waqi" to 56, "kausar" to 108)) {
+            assertEquals(query, id, repo.searchSurahs(query).firstOrNull()?.id)
+        }
+        assertTrue(repo.searchSurahs("  ").isEmpty())
+    }
+
+    @Test
+    fun reciterSearchRanksTheMatchingReciterFirst() = withSession { session ->
+        val repo = session.repository
+        val first = repo.rankReciterIds("sudais").firstOrNull()
+        assertEquals("Abdulrahman Alsudaes", first?.let { repo.getReciter(it)?.name })
+        assertTrue(repo.rankReciterIds("").isEmpty())
+    }
+    // @ai-end
+
     // ── Reading position & hizb pages ─────────────────────────────────────────
 
     @Test
