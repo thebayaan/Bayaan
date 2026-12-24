@@ -801,6 +801,7 @@ interface BayaanRepository {
     suspend fun mushafPlayerOnSurahEnded(): FfiUnifiedAudioTransition
     suspend fun mushafPlayerOnLoadFailed(errorMessage: String): FfiUnifiedAudioTransition
     suspend fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition
+    suspend fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition
     suspend fun mushafPlayerSetRepeatCounts(
         verseRepeat: Int,
         rangeRepeat: Int,

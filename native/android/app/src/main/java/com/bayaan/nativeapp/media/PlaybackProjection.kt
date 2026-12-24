@@ -89,6 +89,9 @@ internal suspend fun BayaanPlaybackController.buildMushafPlaybackRequest(
         reciterRewayahName = null,
         mushafRewayah = displayedMushafRewayah.toFfi(),
         reciterId = resolvedReciterId,
+        startUnit = command.startUnit,
+        rangeStartUnit = command.rangeStartUnit,
+        rangeEndUnit = command.rangeEndUnit,
     )
     return request to rewayah.name
 }

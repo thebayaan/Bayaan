@@ -172,6 +172,9 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
                             rangeRepeat = command.request.rangeRepeatCount,
                             rate = command.rate ?: current.mushafState.rate,
                             mushafRewayah = displayedMushafRewayah.toFfi(),
+                            startUnit = command.request.rangeStartUnit,
+                            rangeStartUnit = command.request.rangeStartUnit,
+                            rangeEndUnit = command.request.rangeEndUnit,
                         ),
                     )
                     return

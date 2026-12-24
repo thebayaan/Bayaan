@@ -363,7 +363,10 @@ class BayaanPlaybackController(
         // Verse labels and follow-along use the numbering of the Mushaf on screen.
         scope.launch {
             repository.observePreferences().collect { preferences ->
-                displayedMushafRewayah = preferences.rewayah
+                if (displayedMushafRewayah != preferences.rewayah) {
+                    displayedMushafRewayah = preferences.rewayah
+                    renumberMushafSession(preferences.rewayah)
+                }
                 if (followAlongEnabled != preferences.followAlongEnabled) {
                     transitionMutex.withLock {
                         followAlongEnabled = preferences.followAlongEnabled
@@ -605,9 +608,13 @@ class BayaanPlaybackController(
         }
     }
 
-    /** Updates the Mushaf display rewayah used by Rust `TimingNumberingService` follow-along projection. */
-    fun setDisplayedMushafRewayah(rewayah: RewayahId) {
-        displayedMushafRewayah = rewayah
+    /** Verse labels and repeats of a running Mushaf session follow the Mushaf now on screen. */
+    private suspend fun renumberMushafSession(rewayah: RewayahId) {
+        transitionMutex.withLock {
+            if (_uiState.value.mushafState?.active != true) return
+            runSuspendCatching { repository.mushafPlayerSetDisplayedRewayah(rewayah) }
+                .onSuccess { applyUnifiedTransition(transition = it, owned = true) }
+        }
     }
 
     /** The numbering to ask verse units in: the main player's own rewayah, else the Mushaf on screen. */
