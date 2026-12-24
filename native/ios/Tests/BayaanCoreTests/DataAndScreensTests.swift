@@ -40,7 +40,9 @@ final class DataAndScreensTests: XCTestCase {
 
         // Reopen fresh Rust engine & AppSettingsStore on same WAL UserDb
         let readerEngine = try UniFfiBayaanEngine(userDbPath: userDbPath)
-        let restored = AppSettingsStore(engine: readerEngine)
+        // @ai-start
+        let restored = AppSettingsStore(engine: readerEngine, languageDefaults: nil)
+        // @ai-end
         XCTAssertEqual(restored.readingTheme, .oled)
         XCTAssertEqual(restored.accentColor, .indigo)
         XCTAssertEqual(restored.language, .ar)

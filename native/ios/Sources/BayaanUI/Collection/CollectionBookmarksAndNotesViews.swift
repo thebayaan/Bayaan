@@ -5,84 +5,64 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Verse Preview Helper (RTL Quranic Script backed by Rust `verseArabicText`)
+// MARK: - Saved Verse Card Pieces (`components/collection/CollectionVersePreview.tsx`)
 
+/// Full Arabic text of a saved row in the user's Mushaf font. `text` is `nil` while its rewayah loads.
 internal struct CollectionVerseTextPreview: View {
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
 
-    let engine: any BayaanEngineProtocol
-    let surahNumber: UInt16
-    let ayahNumber: UInt16
-    let verseKeys: [String]
+    let text: String?
+    /// Shown when the rewayah has no text for the verse.
+    let fallbackLabel: String?
+    let renderer: MushafRenderer
     let rewayahId: RewayahId
-    let lineLimit: Int
 
-    private var previewArabic: String {
-        let keysToRead: [VerseKey] = {
-            if verseKeys.count > 1 {
-                let parsed = verseKeys.compactMap(Self.parseVerseKey)
-                if !parsed.isEmpty { return Array(parsed.prefix(4)) }
-            }
-            return [VerseKey(surah: surahNumber, ayah: ayahNumber)]
-        }()
-
-        var parts: [String] = []
-        for vk in keysToRead {
-            if let text = try? engine.verseArabicText(rewayah: rewayahId, verseKey: vk),
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                parts.append(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            } else {
-                let wbw = engine.wbwForVerse(verseKey: vk, language: nil)
-                if !wbw.isEmpty {
-                    parts.append(wbw.map(\.textUthmani).joined(separator: " "))
-                }
-            }
-        }
-        return parts.joined(separator: " ")
-    }
-
-    private var quranFont: Font {
-        if BayaanAssetResolver.shared.fontURL(filename: "DigitalKhattFont.otf") != nil {
-            return .custom("DigitalKhatt", fixedSize: 22)
-        }
-        return BayaanFont.quranArabic(size: 20)
+    /// The renderer chosen in the Mushaf settings.
+    static func savedRenderer(engine: any BayaanEngineProtocol) -> MushafRenderer {
+        guard let settings = try? engine.getAppSettings() else { return .dkV2 }
+        return MushafRenderer.from(script: settings.mushafScript)
     }
 
     var body: some View {
-        let text = previewArabic
-        if !text.isEmpty {
-            Text(text)
-                .font(quranFont)
-                .foregroundStyle(theme.text)
-                .multilineTextAlignment(.center)
-                .lineLimit(lineLimit)
-                .lineSpacing(8)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .environment(\.layoutDirection, .rightToLeft)
-        } else {
-            let verseKeyText = engine.translateWithLocalized(
-                key: "common:labels.verseKey",
-                params: [
-                    TranslationParam(key: "surah", value: "\(surahNumber)"),
-                    TranslationParam(key: "ayah", value: "\(ayahNumber)"),
-                ],
-                localizeDigits: true
-            )
-            Text(verseKeyText.isEmpty || verseKeyText == "common:labels.verseKey" ? "\(surahNumber):\(ayahNumber)" : verseKeyText)
-                .font(BayaanFont.ui(size: 14, weight: .medium, language: engine.currentLanguage()))
+        if let text, text.isEmpty {
+            Text(fallbackLabel ?? "")
+                .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
                 .foregroundStyle(theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
+        } else {
+            Text(text ?? " ")
+                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayahId, size: 22))
+                .dynamicTypeSize(.large) // fixed 22 pt, as the Skia preview
+                .foregroundStyle(theme.text)
+                .multilineTextAlignment(.center)
+                .lineSpacing(8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .environment(\.layoutDirection, .rightToLeft)
         }
     }
+}
 
-    private static func parseVerseKey(_ raw: String) -> VerseKey? {
-        let parts = raw.split(separator: ":")
-        guard parts.count >= 2,
-              let s = UInt16(parts[0]),
-              let a = UInt16(parts[1])
-        else { return nil }
-        return VerseKey(surah: s, ayah: a)
+/// Verse number pill of a bookmark or note card; hidden while the number is not known yet.
+private struct CollectionVersePill: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let label: String?
+
+    var body: some View {
+        if let label {
+            Text(label)
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, BayaanScale.ms(6))
+                .padding(.vertical, BayaanScale.ms(3))
+                .background(
+                    theme.textSecondary.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+                )
+        }
     }
 }
 
@@ -97,17 +77,32 @@ public struct CollectionBookmarksView: View {
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
     public let onOpenVerse: ((VerseKey) -> Void)?
+    /// Opens the row in the rewayah it was saved in; `onOpenVerse` is used when it is `nil`.
+    public let onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)?
 
     @State private var isOpeningVerse: Bool = false
+    @State private var savedVerses = SavedVerseStore()
+    @State private var previewRenderer: MushafRenderer = .dkV2
 
     public init(
         engine: any BayaanEngineProtocol,
         collectionStore: UserCollectionStore,
-        onOpenVerse: ((VerseKey) -> Void)? = nil
+        onOpenVerse: ((VerseKey) -> Void)? = nil,
+        onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)? = nil
     ) {
         self.engine = engine
         self.collectionStore = collectionStore
         self.onOpenVerse = onOpenVerse
+        self.onOpenSavedVerse = onOpenSavedVerse
+    }
+
+    private func openSavedVerse(_ ref: SavedVerseRef) {
+        let request = SavedVerseOpenRequest(ref)
+        if let onOpenSavedVerse {
+            onOpenSavedVerse(request)
+        } else {
+            onOpenVerse?(request.verseKey)
+        }
     }
 
     private var titleText: String {
@@ -118,6 +113,10 @@ public struct CollectionBookmarksView: View {
             arFallback: "العلامات المرجعية",
             language: language
         )
+    }
+
+    private var neededSurahs: Set<SavedVerseStore.SurahKey> {
+        SavedVerseStore.neededSurahs(for: collectionStore.flatBookmarks.map(SavedVerseRef.init(bookmark:)))
     }
 
     public var body: some View {
@@ -190,7 +189,11 @@ public struct CollectionBookmarksView: View {
         #endif
         .onAppear {
             isOpeningVerse = false
+            previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
             collectionStore.refreshFromEngine()
+        }
+        .task(id: neededSurahs) {
+            await savedVerses.load(neededSurahs, engine: engine)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_bookmarks_screen")
@@ -207,20 +210,18 @@ public struct CollectionBookmarksView: View {
             language: language
         )
         let surahName = language == .ar ? (surahMeta?.nameArabic ?? surahFallback) : (surahMeta?.name ?? surahFallback)
-        let ayahLabel = CollectionCategoryKind.tWith(
-            engine,
-            "common:labels.ayahNumber",
-            params: [TranslationParam(key: "number", value: "\(bookmark.ayahNumber)")],
-            fallback: "Ayah {{number}}",
-            arFallback: "آية {{number}}",
+        let ref = SavedVerseRef(bookmark: bookmark)
+        let description = savedVerses.description(of: ref)
+        let verseLabel = description.label(
+            hafsLabel: "\(bookmark.surahNumber):\(bookmark.ayahNumber)",
+            engine: engine,
             language: language
         )
-        let verseRef = "\(bookmark.surahNumber):\(bookmark.ayahNumber)"
         let accentColor = theme.textSecondary
 
         let optionsPayload = CollectionOptionsPayload(
             title: surahName,
-            subtitle: ayahLabel,
+            subtitle: description.subtitle(hafsAyah: bookmark.ayahNumber, engine: engine, language: language),
             options: [
                 CollectionOptionItem(
                     id: "remove",
@@ -246,15 +247,7 @@ public struct CollectionBookmarksView: View {
         return VStack(spacing: 0) {
             // Top bar: verse pill + optional non-Hafs rewayah pill + hairlines + SurahNames glyph + •••
             HStack(spacing: 0) {
-                Text(verseRef)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                    .foregroundStyle(accentColor)
-                    .padding(.horizontal, BayaanScale.ms(6))
-                    .padding(.vertical, BayaanScale.ms(3))
-                    .background(
-                        accentColor.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
-                    )
+                CollectionVersePill(label: verseLabel)
 
                 if bookmark.rewayahId != .hafs {
                     Text(collectionRewayahShortLabel(bookmark.rewayahId, language: language, engine: engine))
@@ -323,18 +316,16 @@ public struct CollectionBookmarksView: View {
                 #if os(iOS)
                 BayaanHaptics.impact(.light)
                 #endif
-                onOpenVerse?(VerseKey(surah: bookmark.surahNumber, ayah: bookmark.ayahNumber))
+                openSavedVerse(ref)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     isOpeningVerse = false
                 }
             } label: {
                 CollectionVerseTextPreview(
-                    engine: engine,
-                    surahNumber: bookmark.surahNumber,
-                    ayahNumber: bookmark.ayahNumber,
-                    verseKeys: [bookmark.verseKey],
-                    rewayahId: bookmark.rewayahId,
-                    lineLimit: 3
+                    text: savedVerses.previewText(for: ref, description: description, engine: engine),
+                    fallbackLabel: verseLabel,
+                    renderer: previewRenderer,
+                    rewayahId: bookmark.rewayahId
                 )
                 .padding(.horizontal, BayaanScale.ms(16))
                 .padding(.top, BayaanScale.ms(16))
@@ -366,17 +357,32 @@ public struct CollectionNotesView: View {
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
     public let onOpenVerse: ((VerseKey) -> Void)?
+    /// Opens the row in the rewayah it was saved in; `onOpenVerse` is used when it is `nil`.
+    public let onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)?
 
     @State private var editingNote: MultiVerseNoteModel?
+    @State private var savedVerses = SavedVerseStore()
+    @State private var previewRenderer: MushafRenderer = .dkV2
 
     public init(
         engine: any BayaanEngineProtocol,
         collectionStore: UserCollectionStore,
-        onOpenVerse: ((VerseKey) -> Void)? = nil
+        onOpenVerse: ((VerseKey) -> Void)? = nil,
+        onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)? = nil
     ) {
         self.engine = engine
         self.collectionStore = collectionStore
         self.onOpenVerse = onOpenVerse
+        self.onOpenSavedVerse = onOpenSavedVerse
+    }
+
+    private func openSavedVerse(_ ref: SavedVerseRef) {
+        let request = SavedVerseOpenRequest(ref)
+        if let onOpenSavedVerse {
+            onOpenSavedVerse(request)
+        } else {
+            onOpenVerse?(request.verseKey)
+        }
     }
 
     private var titleText: String {
@@ -387,6 +393,10 @@ public struct CollectionNotesView: View {
             arFallback: "الملاحظات",
             language: language
         )
+    }
+
+    private var neededSurahs: Set<SavedVerseStore.SurahKey> {
+        SavedVerseStore.neededSurahs(for: collectionStore.notes.map(SavedVerseRef.init(note:)))
     }
 
     public var body: some View {
@@ -458,7 +468,11 @@ public struct CollectionNotesView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onAppear {
+            previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
             collectionStore.reloadNotesFromEngine()
+        }
+        .task(id: neededSurahs) {
+            await savedVerses.load(neededSurahs, engine: engine)
         }
         .sheet(item: sheetCoordinator == nil ? $editingNote : Binding<MultiVerseNoteModel?>.constant(nil)) { note in
             VerseNoteEditorSheet(
@@ -508,13 +522,18 @@ public struct CollectionNotesView: View {
             language: language
         )
         let surahName = language == .ar ? (surahMeta?.nameArabic ?? surahFallback) : (surahMeta?.name ?? surahFallback)
-        let verseRef = Self.formatVerseRangeLabel(note: note)
-        let isRange = note.verseKeys.count > 1
+        let ref = SavedVerseRef(note: note)
+        let description = savedVerses.description(of: ref)
+        let verseLabel = description.label(
+            hafsLabel: Self.formatVerseRangeLabel(note: note),
+            engine: engine,
+            language: language
+        )
         let accentColor = theme.textSecondary
 
         let optionsPayload = CollectionOptionsPayload(
             title: surahName,
-            subtitle: verseRef,
+            subtitle: description.subtitle(hafsAyah: note.ayahNumber, engine: engine, language: language),
             options: [
                 CollectionOptionItem(
                     id: "open",
@@ -527,7 +546,7 @@ public struct CollectionNotesView: View {
                     ),
                     systemImage: "book"
                 ) {
-                    onOpenVerse?(VerseKey(surah: note.surahNumber, ayah: note.ayahNumber))
+                    openSavedVerse(ref)
                 },
                 CollectionOptionItem(
                     id: "edit",
@@ -569,15 +588,7 @@ public struct CollectionNotesView: View {
         return VStack(spacing: 0) {
             // Top bar
             HStack(spacing: 0) {
-                Text(verseRef)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                    .foregroundStyle(accentColor)
-                    .padding(.horizontal, BayaanScale.ms(6))
-                    .padding(.vertical, BayaanScale.ms(3))
-                    .background(
-                        accentColor.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
-                    )
+                CollectionVersePill(label: verseLabel)
 
                 if note.rewayahId != .hafs {
                     Text(collectionRewayahShortLabel(note.rewayahId, language: language, engine: engine))
@@ -645,12 +656,10 @@ public struct CollectionNotesView: View {
             } label: {
                 VStack(spacing: 0) {
                     CollectionVerseTextPreview(
-                        engine: engine,
-                        surahNumber: note.surahNumber,
-                        ayahNumber: note.ayahNumber,
-                        verseKeys: note.verseKeys,
-                        rewayahId: note.rewayahId,
-                        lineLimit: isRange ? 3 : 2
+                        text: savedVerses.previewText(for: ref, description: description, engine: engine),
+                        fallbackLabel: verseLabel,
+                        renderer: previewRenderer,
+                        rewayahId: note.rewayahId
                     )
                     .padding(.horizontal, BayaanScale.ms(16))
                     .padding(.top, BayaanScale.ms(16))
@@ -721,6 +730,8 @@ public struct VerseNoteEditorSheet: View {
 
     @State private var draftText: String
     @State private var isSaving: Bool = false
+    @State private var savedVerses = SavedVerseStore()
+    @State private var previewRenderer: MushafRenderer = .dkV2
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -739,8 +750,34 @@ public struct VerseNoteEditorSheet: View {
         !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
     }
 
+    private func titleText(verseLabel: String?) -> String {
+        guard let verseLabel else {
+            return CollectionCategoryKind.t(
+                engine,
+                "sheets:note.editTitleWithoutRef",
+                fallback: "Edit Note",
+                arFallback: "تعديل الملاحظة",
+                language: language
+            )
+        }
+        return CollectionCategoryKind.tWith(
+            engine,
+            "sheets:note.editTitle",
+            params: [TranslationParam(key: "ref", value: verseLabel)],
+            fallback: "Edit Note for {{ref}}",
+            arFallback: "تعديل الملاحظة على {{ref}}",
+            language: language
+        )
+    }
+
     public var body: some View {
-        let verseRef = CollectionNotesView.formatVerseRangeLabel(note: note)
+        let ref = SavedVerseRef(note: note)
+        let description = savedVerses.description(of: ref)
+        let verseLabel = description.label(
+            hafsLabel: CollectionNotesView.formatVerseRangeLabel(note: note),
+            engine: engine,
+            language: language
+        )
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,
@@ -770,16 +807,7 @@ public struct VerseNoteEditorSheet: View {
 
                     Spacer()
 
-                    Text(
-                        CollectionCategoryKind.tWith(
-                            engine,
-                            "sheets:note.editTitle",
-                            params: [TranslationParam(key: "ref", value: verseRef)],
-                            fallback: "Edit Note for {{ref}}",
-                            arFallback: "تعديل الملاحظة على {{ref}}",
-                            language: language
-                        )
-                    )
+                    Text(titleText(verseLabel: verseLabel))
                         .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
                         .foregroundStyle(theme.text)
                         .lineLimit(1)
@@ -820,12 +848,10 @@ public struct VerseNoteEditorSheet: View {
                     VStack(spacing: BayaanScale.ms(16)) {
                         // Verse preview box
                         CollectionVerseTextPreview(
-                            engine: engine,
-                            surahNumber: note.surahNumber,
-                            ayahNumber: note.ayahNumber,
-                            verseKeys: note.verseKeys,
-                            rewayahId: note.rewayahId,
-                            lineLimit: note.verseKeys.count > 1 ? 3 : 2
+                            text: savedVerses.previewText(for: ref, description: description, engine: engine),
+                            fallbackLabel: verseLabel,
+                            renderer: previewRenderer,
+                            rewayahId: note.rewayahId
                         )
                         .padding(BayaanScale.ms(14))
                         .background(
@@ -888,6 +914,12 @@ public struct VerseNoteEditorSheet: View {
                     .padding(BayaanScale.ms(20))
                 }
             }
+        }
+        .onAppear {
+            previewRenderer = CollectionVerseTextPreview.savedRenderer(engine: engine)
+        }
+        .task(id: note.id) {
+            await savedVerses.load(SavedVerseStore.neededSurahs(for: [SavedVerseRef(note: note)]), engine: engine)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("verse_note_editor_sheet")

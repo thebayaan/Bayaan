@@ -781,6 +781,7 @@ public struct DhikrReaderPagerScreen: View {
     @State private var showCopySheet = false
     @State private var copiedToastVisible = false
     @State private var copiedToastTask: Task<Void, Never>?
+    @State private var hasOpened = false
 
     public init(
         listId: String,
@@ -1019,6 +1020,11 @@ public struct DhikrReaderPagerScreen: View {
             }
         }
         .onAppear {
+            // Once per reader: onAppear also runs when a pushed screen is popped.
+            if !hasOpened {
+                hasOpened = true
+                coordinator.clearArmedRepeat()
+            }
             settings.hydrate(engine: engine, language: language)
             coordinator.hydrateIfNeeded(engine: engine)
         }

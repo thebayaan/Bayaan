@@ -431,7 +431,13 @@ public struct SelectPlaylistSheetView: View {
     @Bindable public var collectionStore: UserCollectionStore
     public let track: PlaylistTrackItem
 
+    private enum SaveError {
+        case addFailed
+        case createFailed
+    }
+
     @State private var showCreatePlaylist: Bool = false
+    @State private var saveError: SaveError?
     @State private var measuredScrollHeight: CGFloat = 0
 
     public init(
@@ -451,6 +457,81 @@ public struct SelectPlaylistSheetView: View {
             rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
             userRecitationId: track.userRecitationId
         )
+    }
+
+    private var isShowingSaveError: Binding<Bool> {
+        Binding(
+            get: { saveError != nil },
+            set: { if !$0 { saveError = nil } }
+        )
+    }
+
+    private var saveErrorTitle: String {
+        CollectionCategoryKind.t(
+            engine,
+            "sheets:selectPlaylist.errorTitle",
+            fallback: "Error",
+            arFallback: "خطأ",
+            language: language
+        )
+    }
+
+    private var saveErrorMessage: String {
+        if saveError == .createFailed {
+            return CollectionCategoryKind.t(
+                engine,
+                "sheets:selectPlaylist.createFailed",
+                fallback: "Failed to create playlist",
+                arFallback: "تعذّر إنشاء قائمة التشغيل",
+                language: language
+            )
+        }
+        return CollectionCategoryKind.t(
+            engine,
+            "sheets:selectPlaylist.addFailed",
+            fallback: "Failed to add surah to playlist",
+            arFallback: "تعذّرت إضافة السورة إلى قائمة التشغيل",
+            language: language
+        )
+    }
+
+    private func isSameRecitation(_ item: PlaylistTrackItem) -> Bool {
+        // The same upload can carry a rewayah name, a stream id or neither, depending on where it was added from.
+        if let uploadId = track.userRecitationId {
+            return item.userRecitationId == uploadId
+        }
+        return item.userRecitationId == nil
+            && item.surahId == track.surahId
+            && item.reciterId == track.reciterId
+            && item.rewayahId == track.rewayahId
+    }
+
+    private func addToPlaylist(_ playlistId: String, alreadyAdded: Bool) {
+        if !alreadyAdded {
+            do {
+                try collectionStore.addTrackValidated(track, toPlaylist: playlistId)
+            } catch {
+                saveError = .addFailed
+                return
+            }
+        }
+        dismiss()
+    }
+
+    /// Returns `false` when the playlist or its first track could not be saved.
+    private func createPlaylistWithTrack(name: String, colorHex: String) -> Bool {
+        do {
+            try collectionStore.createPlaylist(name: name, colorHex: colorHex, adding: track)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The create sheet is still closing when a failure is known, so the alert waits for it.
+    private func showCreateFailure() async {
+        try? await Task.sleep(for: .milliseconds(400))
+        saveError = .createFailed
     }
 
     public var body: some View {
@@ -553,8 +634,9 @@ public struct SelectPlaylistSheetView: View {
                                         isEditMode: false,
                                         initialColorHex: collectionStore.nextPlaylistColorHex()
                                     ) { name, colorHex in
-                                        let created = collectionStore.createPlaylist(name: name, colorHex: colorHex)
-                                        _ = collectionStore.addTrack(track, toPlaylist: created.id)
+                                        guard !createPlaylistWithTrack(name: name, colorHex: colorHex) else { return }
+                                        collectionStore.hasPendingCreatePlaylistFailure = true
+                                        sheetCoordinator.present(.selectPlaylist(track: track), replaceActive: true)
                                     },
                                     replaceActive: true
                                 )
@@ -565,18 +647,10 @@ public struct SelectPlaylistSheetView: View {
 
                         // Existing user playlists
                         ForEach(collectionStore.playlists) { playlist in
-                            let alreadyAdded = playlist.items.contains { item in
-                                item.surahId == track.surahId
-                                    && item.reciterId == track.reciterId
-                                    && item.rewayahId == track.rewayahId
-                                    && item.userRecitationId == track.userRecitationId
-                            }
+                            let alreadyAdded = playlist.items.contains(where: { isSameRecitation($0) })
                             let color = Color(bayaanHex: playlist.colorHexString)
                             Button {
-                                if !alreadyAdded {
-                                    _ = collectionStore.addTrack(track, toPlaylist: playlist.id)
-                                }
-                                dismiss()
+                                addToPlaylist(playlist.id, alreadyAdded: alreadyAdded)
                             } label: {
                                 HStack(spacing: BayaanScale.ms(12)) {
                                     ZStack {
@@ -630,12 +704,24 @@ public struct SelectPlaylistSheetView: View {
                 isEditMode: false,
                 initialColorHex: collectionStore.nextPlaylistColorHex()
             ) { name, colorHex in
-                let created = collectionStore.createPlaylist(name: name, colorHex: colorHex)
-                _ = collectionStore.addTrack(track, toPlaylist: created.id)
-                dismiss()
+                if createPlaylistWithTrack(name: name, colorHex: colorHex) {
+                    dismiss()
+                } else {
+                    Task { await showCreateFailure() }
+                }
             }
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
             .environment(\.bayaanLanguage, language)
+        }
+        .alert(saveErrorTitle, isPresented: isShowingSaveError) {
+            Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
+        } message: {
+            Text(saveErrorMessage)
+        }
+        .task {
+            guard collectionStore.hasPendingCreatePlaylistFailure else { return }
+            collectionStore.hasPendingCreatePlaylistFailure = false
+            await showCreateFailure()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("select_playlist_sheet")
@@ -1338,7 +1424,10 @@ public struct CollectionPlaylistDetailView: View {
                     let isUpload = item.userRecitationId != nil
                     let surahMeta = isUpload ? nil : (try? engine.surah(number: item.surahId))
                     let reciterMeta = isUpload ? nil : (try? engine.reciter(id: item.reciterId))
-                    let displaySurah = language == .ar ? (surahMeta?.nameArabic ?? item.surahName) : (surahMeta?.name ?? item.surahName)
+                    let uploadTitle = item.userRecitationId.flatMap {
+                        collectionStore.displayTitle(forUploadId: $0, language: language)
+                    }
+                    let displaySurah = uploadTitle ?? surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? item.surahName
                     let displayReciter = language == .ar ? (reciterMeta?.nameArabic ?? item.reciterName) : (reciterMeta?.name ?? item.reciterName)
                     HStack(spacing: BayaanScale.ms(12)) {
                         Text("\(item.surahId). \(displaySurah)")
@@ -1487,7 +1576,8 @@ public struct CollectionPlaylistDetailView: View {
             if let uploadId = item.userRecitationId {
                 return player.currentTrackSummary?.id == "upload-\(uploadId)"
             }
-            return player.currentTrackSummary?.surah == item.surahId
+            return player.currentTrackSummary?.id.hasPrefix("upload-") != true
+                && player.currentTrackSummary?.surah == item.surahId
                 && player.currentTrackSummary?.reciterId == item.reciterId
         }()
 
@@ -1498,7 +1588,7 @@ public struct CollectionPlaylistDetailView: View {
                     ? CollectionCategoryKind.t(engine, "sheets:options.removeFromLoved", fallback: "Remove from Loved")
                     : CollectionCategoryKind.t(engine, "sheets:options.addToLoved", fallback: "Add to Loved"),
                 systemImage: isLoved ? "heart.fill" : "heart",
-                isDisabled: item.reciterId.isEmpty
+                isDisabled: item.reciterId.isEmpty && !isUpload
             ) {
                 _ = collectionStore.toggleLovedRecitation(
                     surahNumber: item.surahId,
@@ -1607,7 +1697,10 @@ public struct CollectionPlaylistDetailView: View {
         )
 
         let displaySurahName: String = {
-            if !isUpload, let meta = try? engine.surah(number: item.surahId) {
+            if let uploadId = item.userRecitationId {
+                return collectionStore.displayTitle(forUploadId: uploadId, language: language) ?? item.surahName
+            }
+            if let meta = try? engine.surah(number: item.surahId) {
                 return language == .ar ? meta.nameArabic : meta.name
             }
             return item.surahName
@@ -1645,20 +1738,7 @@ public struct CollectionPlaylistDetailView: View {
         // Upload playback isolation: NEVER route uploads through downloaded catalog MP3 lookup!
         if let uploadId = item.userRecitationId {
             if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                let uploadURL = collectionStore.localURL(for: upload)
-                return AudioTrack(
-                    id: "upload-\(upload.id)",
-                    source: .main,
-                    title: upload.title,
-                    subtitle: upload.reciterName,
-                    artist: upload.reciterName,
-                    url: uploadURL.absoluteString,
-                    durationMs: upload.durationMs,
-                    surah: nil,
-                    localPath: uploadURL.path,
-                    reciterId: upload.reciterId ?? upload.customReciterId,
-                    rewayahId: upload.rewayahId
-                )
+                return collectionStore.audioTrack(for: upload)
             }
             let fallbackPath = URL(string: item.audioUrl)?.path
             return AudioTrack(
@@ -2736,7 +2816,8 @@ public struct CollectionLovedView: View {
             if let uploadId = track.userRecitationId {
                 return player.currentTrackSummary?.id == "upload-\(uploadId)"
             }
-            return player.currentTrackSummary?.surah == track.surahId
+            return player.currentTrackSummary?.id.hasPrefix("upload-") != true
+                && player.currentTrackSummary?.surah == track.surahId
                 && player.currentTrackSummary?.reciterId == track.reciterId
         }()
 
@@ -2849,7 +2930,10 @@ public struct CollectionLovedView: View {
         )
 
         let displaySurahName: String = {
-            if !isUpload, let meta = try? engine.surah(number: track.surahId) {
+            if let uploadId = track.userRecitationId {
+                return collectionStore.displayTitle(forUploadId: uploadId, language: language) ?? track.surahName
+            }
+            if let meta = try? engine.surah(number: track.surahId) {
                 return language == .ar ? meta.nameArabic : meta.name
             }
             return track.surahName
@@ -2896,20 +2980,7 @@ public struct CollectionLovedView: View {
         // Upload playback isolation: NEVER route uploads through catalog MP3 lookup!
         if let uploadId = track.userRecitationId {
             if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                let uploadURL = collectionStore.localURL(for: upload)
-                return AudioTrack(
-                    id: "upload-\(upload.id)",
-                    source: .main,
-                    title: upload.title,
-                    subtitle: upload.reciterName,
-                    artist: upload.reciterName,
-                    url: uploadURL.absoluteString,
-                    durationMs: upload.durationMs,
-                    surah: nil,
-                    localPath: uploadURL.path,
-                    reciterId: upload.reciterId ?? upload.customReciterId,
-                    rewayahId: upload.rewayahId
-                )
+                return collectionStore.audioTrack(for: upload)
             }
             let fallbackPath = URL(string: track.audioUrl)?.path
             return AudioTrack(

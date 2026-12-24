@@ -47,6 +47,8 @@ public struct CollectionView: View {
     public let pushCategoryToken: Int
     public let onPopToHub: (() -> Void)?
     public let onOpenVerse: ((VerseKey) -> Void)?
+    /// Opens a bookmark or note in the rewayah it was saved in; `onOpenVerse` is used when it is `nil`.
+    public let onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)?
 
     @State private var activeRoute: CollectionRoute?
     @State private var lastConsumedPushToken: Int
@@ -67,7 +69,8 @@ public struct CollectionView: View {
         useDirectCategoryRoot: Bool? = nil,
         pushCategoryToken: Int = 0,
         onPopToHub: (() -> Void)? = nil,
-        onOpenVerse: ((VerseKey) -> Void)? = nil
+        onOpenVerse: ((VerseKey) -> Void)? = nil,
+        onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)? = nil
     ) {
         let resolvedDirectRoot = useDirectCategoryRoot ?? BayaanScale.isTablet
         self.engine = engine
@@ -80,6 +83,7 @@ public struct CollectionView: View {
         self.pushCategoryToken = pushCategoryToken
         self.onPopToHub = onPopToHub
         self.onOpenVerse = onOpenVerse
+        self.onOpenSavedVerse = onOpenSavedVerse
         // On iPhone (`!useDirectCategoryRoot`), keep `phoneCollectionHome` as the `NavigationStack`
         // root and push deep-linked categories onto `activeRoute` so users always have a native
         // Back button (`[R1-M1]`).
@@ -501,13 +505,15 @@ public struct CollectionView: View {
                 CollectionBookmarksView(
                     engine: engine,
                     collectionStore: collectionStore,
-                    onOpenVerse: onOpenVerse
+                    onOpenVerse: onOpenVerse,
+                    onOpenSavedVerse: onOpenSavedVerse
                 )
             case .notes:
                 CollectionNotesView(
                     engine: engine,
                     collectionStore: collectionStore,
-                    onOpenVerse: onOpenVerse
+                    onOpenVerse: onOpenVerse,
+                    onOpenSavedVerse: onOpenSavedVerse
                 )
             case .uploads:
                 UploadsView(

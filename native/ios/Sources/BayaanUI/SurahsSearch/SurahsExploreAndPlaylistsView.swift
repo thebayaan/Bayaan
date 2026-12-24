@@ -1091,7 +1091,8 @@ public struct BrowseAllSurahsView: View {
                                 onTap: { handleSurahTap(surah) },
                                 onPlayAudio: {
                                     player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                                }
+                                },
+                                onOpenMushaf: onOpenSurahInMushaf.map { open in { open(surah.id) } }
                             )
                         }
                     }

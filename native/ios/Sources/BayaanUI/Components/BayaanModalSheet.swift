@@ -274,6 +274,10 @@ private struct BayaanSheetTopSideBorderShape: Shape {
 /// Unlike `.frame(maxHeight:)` (which greedily expands `_FlexFrameLayout` to `maxHeight` before
 /// `.background(...)` paints), this layout proposes `maxHeight` to its child and adopts
 /// `min(childSize.height, maxHeight)` verbatim so compact sheets hug their content cleanly.
+/// A container that offers less than `maxHeight` lowers the cap, so the child never overflows it.
+///
+/// An optional second subview is a probe: it gets the height the first would take under `maxHeight`
+/// alone. Its size does not depend on the container, so a sheet can be resized to it without feedback.
 internal struct BayaanMaxHeightCapLayout: Layout {
     let maxHeight: CGFloat
 
@@ -283,14 +287,21 @@ internal struct BayaanMaxHeightCapLayout: Layout {
         cache: inout ()
     ) -> CGSize {
         guard let child = subviews.first else { return .zero }
-        let cap = max(0, maxHeight)
-        let measured = child.sizeThatFits(
-            ProposedViewSize(width: proposal.width, height: cap)
+        let measured = cappedSize(
+            of: child,
+            width: proposal.width,
+            cap: Self.cap(maxHeight: maxHeight, proposedHeight: proposal.height)
         )
-        return CGSize(
-            width: proposal.width ?? measured.width,
-            height: min(measured.height, cap)
-        )
+        return CGSize(width: proposal.width ?? measured.width, height: measured.height)
+    }
+
+    static func cap(maxHeight: CGFloat, proposedHeight: CGFloat?) -> CGFloat {
+        max(0, min(maxHeight, proposedHeight ?? .infinity))
+    }
+
+    private func cappedSize(of child: LayoutSubview, width: CGFloat?, cap: CGFloat) -> CGSize {
+        let measured = child.sizeThatFits(ProposedViewSize(width: width, height: cap))
+        return CGSize(width: measured.width, height: min(measured.height, cap))
     }
 
     func placeSubviews(
@@ -304,6 +315,18 @@ internal struct BayaanMaxHeightCapLayout: Layout {
             at: CGPoint(x: bounds.minX, y: bounds.minY),
             anchor: .topLeading,
             proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+
+        guard subviews.count > 1 else { return }
+        let natural = cappedSize(
+            of: child,
+            width: bounds.width,
+            cap: Self.cap(maxHeight: maxHeight, proposedHeight: nil)
+        )
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: natural.height)
         )
     }
 }
@@ -326,6 +349,8 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
     let fixedHeightFraction: CGFloat?
     let maxHeightFraction: CGFloat?
     let onDetectSystemSheet: (Bool) -> Void
+    /// The tallest the sheet can be in the current orientation, whatever its content.
+    let onMaximumHeightChange: (CGFloat) -> Void
 
     func makeUIViewController(context: Context) -> HostVC {
         let vc = HostVC()
@@ -334,6 +359,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
         vc.fixedHeightFraction = fixedHeightFraction
         vc.maxHeightFraction = maxHeightFraction
         vc.onDetectSystemSheet = onDetectSystemSheet
+        vc.onMaximumHeightChange = onMaximumHeightChange
         return vc
     }
 
@@ -343,6 +369,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
         uiViewController.fixedHeightFraction = fixedHeightFraction
         uiViewController.maxHeightFraction = maxHeightFraction
         uiViewController.onDetectSystemSheet = onDetectSystemSheet
+        uiViewController.onMaximumHeightChange = onMaximumHeightChange
         uiViewController.applyConfigurationIfNeeded(fromWillAppear: false)
     }
 
@@ -354,6 +381,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
         var fixedHeightFraction: CGFloat?
         var maxHeightFraction: CGFloat?
         var onDetectSystemSheet: ((Bool) -> Void)?
+        var onMaximumHeightChange: ((CGFloat) -> Void)?
 
         private var lastReportedSystemSheet: Bool?
         private weak var configuredHost: UIViewController?
@@ -362,6 +390,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
         private var lastAppliedHeight: CGFloat = -1
         private var lastAppliedFixedFraction: CGFloat?
         private var lastAppliedMaxFraction: CGFloat?
+        private var lastReportedMaximumHeight: CGFloat = -1
 
         override func viewDidLoad() {
             super.viewDidLoad()
@@ -408,6 +437,16 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
             lastAppliedHeight = -1
             lastAppliedFixedFraction = nil
             lastAppliedMaxFraction = nil
+            lastReportedMaximumHeight = -1
+        }
+
+        /// UIKit resolves the detent again after a rotation, which SwiftUI does not see.
+        private func reportMaximumHeight(_ height: CGFloat) {
+            guard height > 0, abs(height - lastReportedMaximumHeight) > 0.5 else { return }
+            lastReportedMaximumHeight = height
+            DispatchQueue.main.async { [weak self] in
+                self?.onMaximumHeightChange?(height)
+            }
         }
 
         private func findSheetHostingController() -> UIViewController? {
@@ -426,6 +465,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
 
         private func resolvedCustomDetentHeight(context: any UISheetPresentationControllerDetentResolutionContext) -> CGFloat {
             let maxVal = context.maximumDetentValue
+            reportMaximumHeight(maxVal)
             let winBoundsH = view.window?.bounds.height ?? (maxVal + 80)
             let botSafe = view.window?.safeAreaInsets.bottom ?? 0
 
@@ -488,6 +528,13 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
                 if sheet.preferredCornerRadius != 20 {
                     sheet.preferredCornerRadius = 20
                 }
+                // iOS 18 sizes the sheet with `presentationSizing(.fitted)`.
+                if #unavailable(iOS 18.0), desiredHeight > 0 {
+                    let size = CGSize(width: bayaanTabletSheetWidth, height: desiredHeight.rounded(.up))
+                    if sheet.presentedViewController.preferredContentSize != size {
+                        sheet.presentedViewController.preferredContentSize = size
+                    }
+                }
                 configuredHost = host
                 configuredIsPad = true
                 return
@@ -548,6 +595,23 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
 }
 #endif
 
+/// Card width of `AdaptiveActionSheet.tsx` `TabletSheet`.
+private let bayaanTabletSheetWidth: CGFloat = 560
+
+#if os(iOS)
+/// Makes an iPad form sheet as tall as its card instead of the system's default height.
+/// `BayaanNativeSheetDetentHost` does the same on iOS 17.
+private struct BayaanFittedSheetSizingModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.presentationSizing(.fitted)
+        } else {
+            content
+        }
+    }
+}
+#endif
+
 // MARK: - Production Edge-to-Edge Action Sheet Container (`AdaptiveActionSheet.tsx` 1:1)
 
 /// Production 1:1 `origin/develop` `AdaptiveActionSheet` container:
@@ -581,6 +645,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
     @State private var isDraggingSheet: Bool = false
     @State private var dragGestureRejected: Bool = false
     @State private var measuredCardHeight: CGFloat = 0
+    @State private var maximumSheetHeight: CGFloat?
     @State private var presentTask: Task<Void, Never>?
     @State private var dismissTask: Task<Void, Never>?
 
@@ -714,12 +779,18 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         if isInHierarchy {
             // In-hierarchy overlay: NEVER mount system sheet detent host or system sheet chrome.
             baseContent
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityAction(.escape) {
+                    triggerDismiss()
+                }
         } else {
             Group {
                 if isPad {
                     baseContent
                         .presentationBackground(backgroundColor)
                         .presentationCornerRadius(20)
+                        .modifier(BayaanFittedSheetSizingModifier())
                 } else {
                     baseContent
                         .presentationBackground(backgroundColor)
@@ -730,13 +801,16 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             .background {
                 BayaanNativeSheetDetentHost(
                     isPad: isPad,
-                    desiredHeight: measuredCardHeight,
+                    desiredHeight: desiredSheetHeight,
                     fixedHeightFraction: fixedHeightFraction,
                     maxHeightFraction: maxHeightFraction,
                     onDetectSystemSheet: { detected in
                         if isInsideSystemSheet != detected {
                             isInsideSystemSheet = detected
                         }
+                    },
+                    onMaximumHeightChange: { height in
+                        maximumSheetHeight = height
                     }
                 )
                 .frame(width: 0, height: 0)
@@ -755,7 +829,9 @@ public struct BayaanActionSheetContainer<Content: View>: View {
     /// smoothly when content grows (e.g. `WhichAyahSheetView` Listening -> Found Ayah).
     private var systemSheetPhoneBody: some View {
         let metrics = activeWindowMetrics(fallbackHeight: 844, fallbackBottomSafe: 34)
-        let maxAllowedHeight = max(200, metrics.height - metrics.topSafe - metrics.bottomSafe - 16)
+        let windowLimit = metrics.height - metrics.topSafe - metrics.bottomSafe - 16
+        // Reading `maximumSheetHeight` also lays the card out again when the device rotates.
+        let maxAllowedHeight = max(200, min(windowLimit, maximumSheetHeight ?? .infinity))
         let targetContentHeight: CGFloat? = fixedHeightFraction.map { fraction in
             min(maxAllowedHeight, max(160, metrics.height * fraction - metrics.bottomSafe))
         }
@@ -948,48 +1024,73 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         }
     }
 
+    private var desiredSheetHeight: CGFloat {
+        isPad ? (tabletHeightLimits.target ?? measuredCardHeight) : measuredCardHeight
+    }
+
+    private var tabletHeightLimits: (target: CGFloat?, maximum: CGFloat) {
+        let metrics = activeWindowMetrics(fallbackHeight: 760, fallbackBottomSafe: 0)
+        let available = min(
+            760,
+            max(320, metrics.height - metrics.topSafe - metrics.bottomSafe - 48)
+        )
+        let target = fixedHeightFraction.map { fraction in
+            min(available, max(240, metrics.height * fraction))
+        }
+        let maximum = maxHeightFraction.map { fraction in
+            min(available, max(240, metrics.height * fraction))
+        }
+        return (target, maximum ?? available)
+    }
+
+    /// Reports the card's height before the form sheet limits it (see `BayaanMaxHeightCapLayout`).
+    private var tabletHeightProbe: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self) { geo in
+                geo.size.height
+            } action: { newHeight in
+                guard newHeight > 0, abs(measuredCardHeight - newHeight) > 0.5 else { return }
+                measuredCardHeight = newHeight
+            }
+    }
+
     private var tabletBody: some View {
+        let hostedInsideFormSheet = !isInHierarchy && isInsideSystemSheet
         let cardStack = VStack(spacing: 0) {
             if showDragIndicator {
                 dragHandleView
             }
             content()
         }
-        .frame(maxWidth: 560)
+        .frame(maxWidth: hostedInsideFormSheet ? .infinity : bayaanTabletSheetWidth)
 
-        let metrics = activeWindowMetrics(fallbackHeight: 760, fallbackBottomSafe: 0)
-        let availableMaxHeight = min(
-            760,
-            max(320, metrics.height - metrics.topSafe - metrics.bottomSafe - 48)
-        )
-        let tabletTargetHeight: CGFloat? = fixedHeightFraction.map { fraction in
-            min(availableMaxHeight, max(240, metrics.height * fraction))
-        }
-        let tabletMaxHeight: CGFloat = {
-            if let maxHeightFraction {
-                return min(availableMaxHeight, max(240, metrics.height * maxHeightFraction))
-            }
-            return availableMaxHeight
-        }()
-
+        let limits = tabletHeightLimits
         let sizedCard = Group {
-            if let tabletTargetHeight {
+            if let tabletTargetHeight = limits.target {
                 cardStack
                     .frame(idealHeight: tabletTargetHeight, maxHeight: tabletTargetHeight, alignment: .top)
             } else {
-                BayaanMaxHeightCapLayout(maxHeight: tabletMaxHeight) {
+                BayaanMaxHeightCapLayout(maxHeight: limits.maximum) {
                     cardStack
+                    tabletHeightProbe
                 }
             }
         }
 
-        let hostedInsideFormSheet = !isInHierarchy && isInsideSystemSheet
         let card = Group {
             if hostedInsideFormSheet {
                 // UIKit's form-sheet platter already supplies the 20pt rounded chrome and elevation;
                 // avoid applying a redundant outer 20pt rounded border inside the system platter.
+                // The ideal width is what `presentationSizing(.fitted)` measures the card at.
                 sizedCard
-                    .frame(maxWidth: .infinity, alignment: .top)
+                    .frame(
+                        idealWidth: bayaanTabletSheetWidth,
+                        maxWidth: .infinity,
+                        maxHeight: .infinity,
+                        alignment: .top
+                    )
                     .background(backgroundColor.ignoresSafeArea())
             } else {
                 sizedCard
@@ -1045,6 +1146,17 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel(language == .ar ? "تم" : "Done")
             .accessibilityIdentifier(id)
+        } else if isInHierarchy {
+            // Not a `Button`: the card follows the finger, so a short drag would end as a tap on it.
+            pill
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(
+                    BayaanPlayerStudyL10n.t("common:actions.close", language: language, en: "Close", ar: "إغلاق")
+                )
+                .accessibilityAction {
+                    triggerDismiss()
+                }
         } else {
             pill
         }
