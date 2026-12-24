@@ -180,6 +180,15 @@ fi
 echo ""
 echo "[3/5] Auditing source Info.plist and .entitlements files..."
 
+# plutil ships with macOS only; python3 parses the same files on Linux and CI.
+lint_plist() {
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -lint "$1"
+  else
+    python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' "$1"
+  fi
+}
+
 for plist_file in \
   "${REPO_ROOT}/ios/BayaanApp/Info.plist" \
   "${REPO_ROOT}/ios/BayaanWidgets/Info.plist" \
@@ -191,10 +200,10 @@ for plist_file in \
   "${REPO_ROOT}/ios/ShareExtension/PrivacyInfo.xcprivacy"; do
   if [[ ! -f "${plist_file}" ]]; then
     fail "Missing required plist/entitlements/privacy file: ${plist_file}"
-  elif plutil -lint "${plist_file}" >/dev/null 2>&1; then
-    pass "plutil -lint OK: ${plist_file#${REPO_ROOT}/}"
+  elif lint_plist "${plist_file}" >/dev/null 2>&1; then
+    pass "Valid plist: ${plist_file#${REPO_ROOT}/}"
   else
-    fail "plutil -lint failed: ${plist_file#${REPO_ROOT}/}"
+    fail "Invalid plist: ${plist_file#${REPO_ROOT}/}"
   fi
 done
 
