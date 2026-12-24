@@ -191,4 +191,114 @@ final class StudyViewsRegressionTests: XCTestCase {
         XCTAssertEqual(paging.shown(of: 1000, for: form), 60)
         XCTAssertEqual(paging.shown(of: 1000, for: all), 30)
     }
+
+    // MARK: - A reader's own spelling in the Readings section
+
+    private func reading(
+        _ groups: [WordReadingGroupModel],
+        own: [(RewayahId, String?)]
+    ) -> WordReadingSlotModel {
+        WordReadingSlotModel(
+            verseKey: Self.verse100,
+            position: 1,
+            wordId: 1,
+            texts: groups.map(\.text),
+            groups: groups,
+            memberOverrides: own.map {
+                MemberReadingOverrideModel(
+                    rewayah: $0.0,
+                    ownText: $0.1,
+                    silahIndices: [],
+                    verseEndOverride: nil,
+                    wordCountOverride: nil
+                )
+            },
+            unnumberedBasmalaMembers: []
+        )
+    }
+
+    /// 107:1 word 1: Warsh and Qalun share a group, but Qalun writes the word in its own way.
+    func testReadingsShowTheSpellingOfEachReader() {
+        let hafs = WordReadingGroupModel(kind: .asHafs, text: "أَرَءَيْتَ", members: [.hafs, .shubah])
+        let differs = WordReadingGroupModel(kind: .differs, text: "اَرَٰٓي۟تَ", members: [.warsh, .qalun])
+        let slot = reading([hafs, differs], own: [(.qalun, "أَرَٰ۬ي۟تَ")])
+        XCTAssertEqual(MemberReadingLine.lines(of: hafs, in: slot), [])
+        XCTAssertEqual(
+            MemberReadingLine.lines(of: differs, in: slot),
+            [MemberReadingLine(rewayah: .qalun, text: "أَرَٰ۬ي۟تَ")]
+        )
+    }
+
+    /// 2:6 word 6: read alike by all, with silah in three readers. The lines are in member order.
+    func testReadingsShowSilahSpellings() {
+        let group = WordReadingGroupModel(
+            kind: .asHafs,
+            text: "ءَأَنذَرْتَهُمْ",
+            members: [.hafs, .shubah, .bazzi, .qunbul, .warsh, .qalun]
+        )
+        let slot = reading(
+            [group],
+            own: [(.warsh, "ءَآنذَر۟تَهُمُۥٓ"), (.bazzi, "ءَا۬نذَرْتَهُمُۥ"), (.qunbul, "ءَا۬نذَرْتَهُمُۥ"), (.qalun, nil)]
+        )
+        XCTAssertEqual(
+            MemberReadingLine.lines(of: group, in: slot).map(\.rewayah),
+            [.bazzi, .qunbul, .warsh]
+        )
+    }
+
+    func testReadingOfOneReaderIsNotRepeated() {
+        let group = WordReadingGroupModel(kind: .differs, text: "x", members: [.warsh])
+        XCTAssertEqual(MemberReadingLine.lines(of: group, in: reading([group], own: [(.warsh, "x")])), [])
+        XCTAssertEqual(MemberReadingLine.lines(of: group, in: reading([group], own: [(.warsh, "y")])).count, 1)
+    }
+
+    // MARK: - Caption of the i'rab books
+
+    func testHafsVerseRangeLabel() {
+        func label(_ keys: [(UInt16, UInt16)]) -> String {
+            HafsVerseRange.label(of: keys.map { VerseKey(surah: $0.0, ayah: $0.1) })
+        }
+        XCTAssertEqual(label([(2, 6)]), "2:6")
+        XCTAssertEqual(label([(2, 1), (2, 2)]), "2:1-2")
+        XCTAssertEqual(label([(2, 286), (3, 1)]), "2:286 - 3:1")
+        XCTAssertEqual(label([]), "")
+    }
+
+    // MARK: - Active translations
+
+    private func edition(_ id: String) -> TranslationEditionModel {
+        TranslationEditionModel(identifier: id, name: id, englishName: id, language: "en", direction: .ltr)
+    }
+
+    func testActiveTranslationsLeaveOutEditionsNotOnTheDevice() {
+        let list = ActiveTranslationList(
+            savedIds: ["saheeh", "ur.jalandhry", "clear-quran"],
+            installed: [edition("saheeh"), edition("clear-quran")]
+        )
+        XCTAssertEqual(list.rows.map(\.editionId), ["saheeh", "clear-quran"])
+        // Moving a row passes the places in the saved list.
+        XCTAssertEqual(list.savedIndex(from: 0, by: 1), 2)
+        XCTAssertEqual(list.savedIndex(from: 1, by: -1), 0)
+        XCTAssertNil(list.savedIndex(from: 0, by: -1))
+        XCTAssertNil(list.savedIndex(from: 1, by: 1))
+        XCTAssertTrue(list.canToggle("saheeh"))
+    }
+
+    func testLastTranslationWithTextStaysOn() {
+        let list = ActiveTranslationList(
+            savedIds: ["ur.jalandhry", "saheeh"],
+            installed: [edition("saheeh"), edition("clear-quran")]
+        )
+        XCTAssertFalse(list.canToggle("saheeh"))
+        XCTAssertTrue(list.canToggle("clear-quran"))
+
+        let onlyMissing = ActiveTranslationList(savedIds: ["ur.jalandhry"], installed: [edition("saheeh")])
+        XCTAssertEqual(onlyMissing.rows, [])
+        XCTAssertTrue(onlyMissing.canToggle("saheeh"))
+    }
+
+    func testActiveTranslationsWithoutACatalogueAreAllListed() {
+        let list = ActiveTranslationList(savedIds: ["saheeh", "a"], installed: [])
+        XCTAssertEqual(list.rows.map(\.savedIndex), [0, 1])
+    }
 }

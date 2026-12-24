@@ -1232,7 +1232,8 @@ public struct WordStudyContentView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 if store.hafsKeys.count > 1 || store.rewayah != .hafs {
-                    Text(localizedVerseRef(store.rangeLabel))
+                    // The passages are about Hafs verses, so never the rewayah's own `rangeLabel`.
+                    Text(localizedVerseRef(HafsVerseRange.label(of: store.hafsKeys)))
                         .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1490,6 +1491,37 @@ public struct WordReadingsSectionView: View {
         )
     }
 
+    /// A member's own spelling, smaller than the group's text.
+    private func memberLine(_ line: MemberReadingLine) -> some View {
+        let name = BayaanPlayerStudyL10n.shortRewayah(line.rewayah, engine: engine, language: language)
+        let label = BayaanPlayerStudyL10n.tWith(
+            "sheets:wordReadings.memberA11y",
+            params: [
+                TranslationParam(key: "name", value: name),
+                TranslationParam(key: "text", value: line.text),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{name}}: {{text}}",
+            ar: "{{name}}: {{text}}"
+        )
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name)
+                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+            Text(line.text)
+                // The Uthmani font lacks marks that these texts use.
+                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: line.rewayah, size: 18))
+                .foregroundStyle(themeSpec.text)
+                .multilineTextAlignment(.leading)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
     public var body: some View {
         let titleText = tr("sheets:wordReadings.title", en: "Readings", ar: "القراءات")
         let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
@@ -1546,6 +1578,10 @@ public struct WordReadingsSectionView: View {
                             Text(memberLabels)
                                 .font(BayaanFont.ui(size: 11.5, weight: includesCurrent ? .semibold : .regular, language: language))
                                 .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+
+                            ForEach(MemberReadingLine.lines(of: group, in: slot), id: \.rewayah) { line in
+                                memberLine(line)
+                            }
                         }
                     }
                     .padding(.vertical, 8)
