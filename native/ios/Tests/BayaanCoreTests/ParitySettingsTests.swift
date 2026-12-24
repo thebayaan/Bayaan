@@ -198,6 +198,45 @@ final class ParitySettingsTests: XCTestCase {
         XCTAssertNil(store.lastReadSurahId)
     }
 
+    func testSavedMushafSessionNamesTheSurahForTheWidget() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let store = AppSettingsStore(engine: engine)
+
+        store.setLastRead(page: 604, surahId: 112)
+        XCTAssertEqual(try engine.getMushafSessionState()?.lastVerseKey, VerseKey(surah: 112, ayah: 1))
+
+        // A later save of the same page keeps it, another page saved alone does not.
+        store.mushafScript = .madani1421
+        XCTAssertEqual(try engine.getMushafSessionState()?.lastVerseKey?.surah, 112)
+        store.lastReadPage = 603
+        XCTAssertNil(try engine.getMushafSessionState()?.lastVerseKey)
+    }
+
+    // MARK: - Default reciter
+
+    func testDefaultReciterSearchKeepsEveryMatchWithACompleteQuran() throws {
+        // 120 complete reciters and 10 partial ones, all of which match the query.
+        let rows = (1...130).map { number in
+            """
+            {"id": "rec-\(number)", "name": "Reciter \(number)", "slug": "reciter-\(number)", "rewayat": [
+              {"id": "rw-\(number)", "name": "Hafs A'n Assem", "style": "Murattal",
+               "server": "https://cdn.thebayaan.com/audio/\(number)/", "surah_total": \(number <= 120 ? 114 : 1)}
+            ]}
+            """
+        }
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("[" + rows.joined(separator: ",") + "]")
+        let complete = try engine.listRecitersSortedByName(arabic: false).filter { reciter in
+            reciter.rewayat.contains { $0.surahTotal >= 114 || $0.surahList.count >= 114 }
+        }
+        let byId = Dictionary(uniqueKeysWithValues: complete.map { ($0.id, $0) })
+
+        let found = DefaultReciterSettingsView.rankedReciters(engine: engine, query: "hafs", within: byId)
+
+        XCTAssertEqual(found.count, 120)
+        XCTAssertEqual(Set(found.map(\.id)), Set((1...120).map { "rec-\($0)" }))
+    }
+
     // MARK: - Settings navigation
 
     func testOpenSettingsPageStaysWhenTheIPadLayoutChanges() {
