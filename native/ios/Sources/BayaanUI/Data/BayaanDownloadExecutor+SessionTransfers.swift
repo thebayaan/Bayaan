@@ -117,6 +117,25 @@ extension BayaanDownloadExecutor {
         drainTransferQueue()
     }
 
+    /// Fails a page font at once when there is no network, so its Mushaf page offers Try again
+    /// (`QCFFontLoader.ts`). Other files keep waiting for the connection.
+    func handleSessionWaitingForConnectivity(lane: DownloadSessionLane, sessionTaskId: Int) {
+        let key = SessionTaskKey(lane: lane, sessionTaskId: sessionTaskId)
+        guard let taskId = taskIdBySessionTaskId[key],
+              specsByTaskId[taskId]?.kind == .qcfFont,
+              let active = activeURLTasks[taskId]
+        else { return }
+        active.task.cancel()
+        handleSessionTransportError(
+            lane: lane,
+            sessionTaskId: sessionTaskId,
+            errorCode: "offline",
+            message: "offline",
+            httpStatus: nil,
+            isBackgroundDaemonFailure: false
+        )
+    }
+
     func handleBackgroundSessionInvalidated(domain: String, code: Int, message: String) {
         backgroundSessionUnavailable = true
         lifecycle.clearPrimarySession()

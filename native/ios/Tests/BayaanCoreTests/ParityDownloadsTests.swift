@@ -259,6 +259,22 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: stored), Data("mp3".utf8))
     }
 
+    func testPageFontFailsAtOnceWithoutANetworkWhileASurahWaits() throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        try executor.execute(spec: makeSpec("font"))
+        try executor.execute(spec: makeSpec("surah:r:001", kind: .surahAudio))
+        executor.simulateWaitingForConnectivityForTesting(taskId: "font")
+        executor.simulateWaitingForConnectivityForTesting(taskId: "surah:r:001")
+        XCTAssertEqual(executor.tasks["font"]?.state, .failed)
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "surah:r:001"))
+        XCTAssertEqual(executor.activeTransferCount, 1)
+
+        try executor.execute(spec: makeSpec("font"))
+        XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "font"))
+    }
+
     // MARK: - Queue
 
     func testPageFontAndModelStartWhileSurahsWait() throws {
