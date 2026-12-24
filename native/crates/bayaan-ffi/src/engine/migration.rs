@@ -8,7 +8,7 @@ use bayaan_content::{
     AVAILABLE_TAFASEER, TafseerEditionMeta, TafseerVerseInput, TranslationEditionMeta,
     TranslationVerseInput, direction_for_language,
 };
-use bayaan_db::user_migrate::MAIN_PLAYER_SESSION_PREF_KEY;
+use bayaan_db::user_migrate::{MAIN_PLAYER_SESSION_PREF_KEY, is_disk_full};
 use bayaan_db::{RawAyahTiming, RnV2MigrationBundle};
 use bayaan_models::{BayaanError, TextDirection, VerseKey};
 
@@ -267,6 +267,9 @@ impl BayaanEngine {
     /// `UserDb`'s staging tables into the live `TafseerEngine` (`tafaseer.db`), `TranslationEngine`
     /// (`translations.db`), and `LocalTimestampCacheDb` (`timestamps_v5.db`) with full FTS5
     /// indexing, idempotent `user_meta` gating, and strict acyclic lock discipline.
+    ///
+    /// Content the disk has no room for is left as not downloaded: it must not keep the user out
+    /// of the app.
     fn sync_migrated_offline_content_to_live_engines(
         &self,
         now_ms: i64,
@@ -296,7 +299,12 @@ impl BayaanEngine {
                 }
             }
             if !payloads.is_empty() {
-                self.ensure_timestamps_cache_open()?;
+                if let Err(e) = self.ensure_timestamps_cache_open() {
+                    if !is_disk_full(&e) {
+                        return Err(e);
+                    }
+                    self.user_db.skip_migrated_timestamps(&e.to_string())?;
+                }
                 let guard = read_lock(&self.timestamps_cache, "timestamps_cache")?;
                 if let Some(cache_db) = guard.as_ref() {
                     let mut wrote_any = false;
@@ -314,14 +322,20 @@ impl BayaanEngine {
                                 duration_ms: r.duration_ms,
                             })
                             .collect();
-                        cache_db.write_surah_timings(
+                        match cache_db.write_surah_timings(
                             &meta.rewayat_id,
                             meta.surah_number,
                             &raw_timings,
                             &meta.source,
                             meta.fetched_at_ms,
                             meta.data_version,
-                        )?;
+                        ) {
+                            Err(e) if is_disk_full(&e) => {
+                                self.user_db.skip_migrated_timestamps(&e.to_string())?;
+                                break;
+                            }
+                            written => written?,
+                        }
                         wrote_any = true;
                     }
                     if wrote_any {
@@ -335,7 +349,6 @@ impl BayaanEngine {
         // 2. Live `TafseerEngine` (`Application Support/Bayaan/tafaseer.db` + FTS5)
         let taf_editions = self.user_db.list_migrated_tafseer_editions()?;
         if !taf_editions.is_empty() {
-            self.ensure_tafseer()?;
             for ed in taf_editions {
                 check_cancelled(cancel)?;
                 let raw_verses = self
@@ -396,12 +409,23 @@ impl BayaanEngine {
                 } else {
                     now_ms
                 };
-                let guard = read_lock(&self.tafseer, "tafseer")?;
-                if let Some(engine) = guard.as_ref() {
-                    let existing_count = engine.edition_verse_count(&ed.identifier)?;
-                    if existing_count.is_none_or(|n| (n as usize) < verse_inputs.len()) {
-                        engine.save_tafseer_verses(&meta, &verse_inputs, dl_ms)?;
+                let saved = self.ensure_tafseer().and_then(|()| {
+                    let guard = read_lock(&self.tafseer, "tafseer")?;
+                    if let Some(engine) = guard.as_ref() {
+                        let existing_count = engine.edition_verse_count(&ed.identifier)?;
+                        if existing_count.is_none_or(|n| (n as usize) < verse_inputs.len()) {
+                            engine.save_tafseer_verses(&meta, &verse_inputs, dl_ms)?;
+                        }
                     }
+                    Ok(())
+                });
+                match saved {
+                    Err(e) if is_disk_full(&e) => self.user_db.skip_migrated_edition(
+                        "tafaseer.db",
+                        &ed.identifier,
+                        &e.to_string(),
+                    )?,
+                    other => other?,
                 }
             }
         }
@@ -410,7 +434,6 @@ impl BayaanEngine {
         // 3. Live `TranslationEngine` (`Application Support/Bayaan/translations.db` + FTS5)
         let tr_editions = self.user_db.list_migrated_translation_editions()?;
         if !tr_editions.is_empty() {
-            self.ensure_translations()?;
             for ed in tr_editions {
                 check_cancelled(cancel)?;
                 let raw_verses = self
@@ -459,12 +482,23 @@ impl BayaanEngine {
                 } else {
                     now_ms
                 };
-                let guard = read_lock(&self.translations, "translations")?;
-                if let Some(engine) = guard.as_ref() {
-                    let existing_count = engine.edition_verse_count(&ed.identifier)?;
-                    if existing_count.is_none_or(|n| (n as usize) < verse_inputs.len()) {
-                        engine.save_translation_verses(&meta, &verse_inputs, dl_ms)?;
+                let saved = self.ensure_translations().and_then(|()| {
+                    let guard = read_lock(&self.translations, "translations")?;
+                    if let Some(engine) = guard.as_ref() {
+                        let existing_count = engine.edition_verse_count(&ed.identifier)?;
+                        if existing_count.is_none_or(|n| (n as usize) < verse_inputs.len()) {
+                            engine.save_translation_verses(&meta, &verse_inputs, dl_ms)?;
+                        }
                     }
+                    Ok(())
+                });
+                match saved {
+                    Err(e) if is_disk_full(&e) => self.user_db.skip_migrated_edition(
+                        "translations.db",
+                        &ed.identifier,
+                        &e.to_string(),
+                    )?,
+                    other => other?,
                 }
             }
         }

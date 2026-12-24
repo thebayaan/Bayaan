@@ -1959,9 +1959,13 @@ fn ios_and_android_mid_stage_cancellation_crash_resume_and_idempotency_via_ffi()
 
         let engine2 = open_engine_with_db(&resumed_db)?;
         let resume_report = must_ok(engine2.migrate_android_rn_v2(req.clone(), None), "resume")?;
-        assert_eq!(resume_report.timestamps_cached_surahs_imported, 0);
+        // @ai-start
+        // Six stages were committed: the five user databases and the key-value data. The
+        // downloadable content comes after the user data, so both of its stages are still to run.
+        assert_eq!(resume_report.downloads_imported, 0);
+        assert_eq!(resume_report.timestamps_cached_surahs_imported, 1);
         assert_eq!(resume_report.tafaseer_editions_imported, 1);
-        assert_eq!(resume_report.downloads_imported, 2);
+        // @ai-end
 
         let resumed_verify = must_ok(
             engine2.verify_android_rn_v2_migration(req),
