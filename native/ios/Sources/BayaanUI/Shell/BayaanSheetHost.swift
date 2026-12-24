@@ -145,7 +145,9 @@ public enum BayaanRegisteredSheetRequest {
         onRepeatRange: ((_ start: VerseKey, _ end: VerseKey) -> Void)? = nil,
         onToggleTranslationEdition: ((String) -> Void)? = nil,
         onReorderTranslationEdition: ((Int, Int) -> Void)? = nil,
-        onShareVerseCard: ((VerseKey) -> Void)? = nil
+        onShareVerseCard: ((VerseKey) -> Void)? = nil,
+        onTranslationsChanged: (([String]) -> Void)? = nil,
+        onOpenVerseWords: ((VerseKey, [UInt32]) -> Void)? = nil
     )
     // 21. verse-note
     case verseNote(
@@ -761,7 +763,9 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
             onRepeatRange,
             onToggleTranslationEdition,
             onReorderTranslationEdition,
-            onShareVerseCard
+            onShareVerseCard,
+            onTranslationsChanged,
+            onOpenVerseWords
         ):
             VerseActionsSheetView(
                 verseKey: verseKey,
@@ -786,7 +790,9 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 onRepeatRange: onRepeatRange,
                 onToggleTranslationEdition: onToggleTranslationEdition,
                 onReorderTranslationEdition: onReorderTranslationEdition,
-                onShareVerseCard: onShareVerseCard
+                onShareVerseCard: onShareVerseCard,
+                onTranslationsChanged: onTranslationsChanged,
+                onOpenVerseWords: onOpenVerseWords
             )
 
         case let .verseNote(note, onSave, onDelete):
