@@ -9,6 +9,21 @@ import UIKit
 extension ReciterDetailView {
     // MARK: - Surah Content (Rust `buildSurahListItems` + `SurahItemRowView` / `SurahGridCardView`)
 
+    /// What an empty list says. As in RN, the heart does not change it.
+    static func surahEmptyTextKey(isSearching: Bool) -> String {
+        isSearching ? "player:reciterProfile.noSurahsFound" : "player:reciterProfile.noSurahsAvailable"
+    }
+
+    private var surahEmptyText: String {
+        BayaanLocalizedText.t(
+            engine,
+            Self.surahEmptyTextKey(isSearching: isSearchActive),
+            language: language,
+            en: isSearchActive ? "No surahs found" : "No surahs available",
+            ar: isSearchActive ? "لم يُعثر على سور" : "لا توجد سور متاحة"
+        )
+    }
+
     @ViewBuilder
     func surahContent(isTablet: Bool, tableColumns: Bool) -> some View {
         let ids = cachedFilteredSurahIds
@@ -26,35 +41,22 @@ extension ReciterDetailView {
             rewayatId: activeRewayat?.id
         )
 
-        // The heart is hidden while searching, so there an empty list is a search without matches.
+        // The heart is hidden while searching, so it marks an empty list only outside search.
         let showsLovedEmpty = lovedOnlyFilter && !isSearchActive
 
-        if ids.isEmpty {
+        if ids.isEmpty && !hasLoadedProfile {
+            // The rewayat are still being read, so there is nothing to say about the list yet.
+            Color.clear.frame(height: 1)
+        } else if ids.isEmpty {
             VStack(spacing: BayaanScale.ms(8)) {
                 M5FeatherIconView(
                     showsLovedEmpty ? .heart : .search,
                     size: BayaanScale.ms(32),
                     color: theme.textSecondary.opacity(0.28)
                 )
-                Text(
-                    showsLovedEmpty
-                        ? BayaanLocalizedText.t(
-                            engine,
-                            "collection:collectionScreen.empty.loved",
-                            language: language,
-                            en: "No loved surahs yet",
-                            ar: "لا توجد سور محبّبة بعد"
-                        )
-                        : BayaanLocalizedText.t(
-                            engine,
-                            "player:reciterProfile.noSurahsFound",
-                            language: language,
-                            en: "No surahs found",
-                            ar: "لم يُعثر على سور"
-                        )
-                )
-                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                .foregroundStyle(theme.textSecondary)
+                Text(surahEmptyText)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                    .foregroundStyle(theme.textSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, BayaanScale.ms(56))
