@@ -128,6 +128,141 @@ final class StudyStoreRegressionTests: XCTestCase {
         XCTAssertTrue(hafs.isMarked(byRow: "1:7:5", savedIn: .warsh))
     }
 
+    // MARK: - Text of the selected rewayah verses
+
+    func testRewayahVerseTextHoldsOnlyItsOwnWordsAndMarker() {
+        let hafs: [VerseKey: String] = [
+            VerseKey(surah: 1, ayah: 6): "a b \u{06DD}\u{0665}",
+            VerseKey(surah: 1, ayah: 7): "c d \u{06DD}\u{0666} e f \u{06DD}\u{0667}",
+        ]
+        func text(_ unit: VerseUnitModel) -> String? {
+            SelectedRewayahVerse.text(of: unit) { hafs[$0] }
+        }
+        XCTAssertEqual(Self.warshFatiha.map(text), [
+            "a b \u{06DD}\u{0665}", "c d \u{06DD}\u{0666}", "e f \u{06DD}\u{0667}",
+        ])
+
+        // Two Hafs verses read as one verse, whose first part has no marker.
+        let merged: [VerseKey: String] = [
+            VerseKey(surah: 2, ayah: 1): "a",
+            VerseKey(surah: 2, ayah: 2): "b c \u{06DD}\u{0661}",
+        ]
+        let first = Self.unit("2:1", index: 1, hafs: ["2:1", "2:2"], anchor: "2:1")
+        XCTAssertEqual(SelectedRewayahVerse.text(of: first) { merged[$0] }, "a b c \u{06DD}\u{0661}")
+        XCTAssertNil(SelectedRewayahVerse.text(of: first) { _ in nil })
+        XCTAssertNil(SelectedRewayahVerse.text(of: first) { _ in "a b" })
+    }
+
+    func testAnchorsNameTheirVersesAndLabel() {
+        func units(_ anchors: [String]) -> [VerseUnitModel] {
+            SelectedRewayahVerse.units(named: anchors, in: { _ in Self.warshFatiha })
+        }
+        XCTAssertEqual(units(["1:7:5"]).map(\.key), ["1:7"])
+        XCTAssertEqual(units(["1:6", "1:7:1"]).map(\.key), ["1:5", "1:6"])
+        XCTAssertEqual(units(["1:7"]), [])
+        XCTAssertEqual(SelectedRewayahVerse.rangeLabel(of: units(["1:7:5"])), "1:7")
+        XCTAssertEqual(SelectedRewayahVerse.rangeLabel(of: units(["1:6", "1:7:1"])), "1:5-6")
+        XCTAssertNil(SelectedRewayahVerse.rangeLabel(of: []))
+    }
+
+    @MainActor
+    func testDividedAndMergedVersesAreCopiedAndSharedByUnit() throws {
+        let engine = try openEngine()
+        func whole(_ rewayah: RewayahId, _ surah: UInt16, _ ayah: UInt16) throws -> String {
+            try engine.verseShareText(rewayah: rewayah, verseKey: VerseKey(surah: surah, ayah: ayah))
+        }
+        func sheet(_ rewayah: RewayahId, _ units: [String], _ hafs: [VerseKey]) -> VerseStudyStore {
+            let store = VerseStudyStore(
+                initialVerseKey: hafs[0], rewayah: rewayah, unitKeys: units, hafsKeys: hafs, engine: engine
+            )
+            store.loadForVerse()
+            return store
+        }
+        func card(_ store: VerseStudyStore) -> StudioShareCardInput {
+            store.makeStudioShareCardInput(language: .en, digitalKhattFontFilename: nil)
+        }
+        let divided: [(RewayahId, VerseKey, String, String)] = [
+            (.warsh, VerseKey(surah: 1, ayah: 7), "1:6", "1:7"),
+            (.duri, VerseKey(surah: 1, ayah: 7), "1:6", "1:7"),
+            (.warsh, VerseKey(surah: 2, ayah: 255), "2:253", "2:254"),
+            (.bazzi, VerseKey(surah: 2, ayah: 255), "2:253", "2:254"),
+        ]
+        for (rewayah, hafsKey, firstUnit, secondUnit) in divided {
+            let first = sheet(rewayah, [firstUnit], [hafsKey])
+            let second = sheet(rewayah, [secondUnit], [hafsKey])
+            XCTAssertFalse(first.arabicText.isEmpty)
+            XCTAssertFalse(second.arabicText.isEmpty)
+            XCTAssertEqual(
+                first.arabicText + " " + second.arabicText,
+                try whole(rewayah, hafsKey.surah, hafsKey.ayah)
+            )
+            XCTAssertEqual(first.rangeLabel, firstUnit)
+            XCTAssertEqual(card(second).verses.map(\.text), [second.arabicText])
+            XCTAssertEqual(card(second).verses.map(\.verseKey), [secondUnit])
+
+            let both = sheet(rewayah, [firstUnit, secondUnit], [hafsKey])
+            XCTAssertEqual(card(both).verses.map(\.text), [first.arabicText, second.arabicText])
+            XCTAssertTrue(
+                both.formatForClipboard(preset: .arabicOnly, language: .en)
+                    .hasPrefix(first.arabicText + "\n" + second.arabicText)
+            )
+        }
+
+        // The link of the second part names its first word.
+        let seventh = card(sheet(.warsh, ["1:7"], [VerseKey(surah: 1, ayah: 7)]))
+        XCTAssertEqual(seventh.anchorKey, "1:7:5")
+        XCTAssertEqual(seventh.linkAyah, 7)
+        XCTAssertTrue(seventh.linkRefText.hasSuffix("1:7"))
+        XCTAssertTrue(seventh.shareLink(engine: engine, isLightTheme: false).contains("word=5"))
+        let sixth = card(sheet(.warsh, ["1:6"], [VerseKey(surah: 1, ayah: 7)]))
+        XCTAssertFalse(sixth.shareLink(engine: engine, isLightTheme: false).contains("word="))
+
+        // Hafs 2:1 and 2:2 are one verse in Warsh: one entry with one marker.
+        let opening = [VerseKey(surah: 2, ayah: 1), VerseKey(surah: 2, ayah: 2)]
+        let merged = sheet(.warsh, ["2:1"], opening)
+        XCTAssertEqual(merged.arabicText, try whole(.warsh, 2, 1) + " " + whole(.warsh, 2, 2))
+        XCTAssertEqual(merged.arabicText.unicodeScalars.filter { $0 == "\u{06DD}" }.count, 1)
+        XCTAssertEqual(card(merged).verses.count, 1)
+
+        // Hafs keeps its own path.
+        let hafs = sheet(.hafs, [], opening)
+        XCTAssertTrue(hafs.selectedRewayahVerses.isEmpty)
+        XCTAssertEqual(card(hafs).verses.map(\.text), [try whole(.hafs, 2, 1), try whole(.hafs, 2, 2)])
+        XCTAssertEqual(card(hafs).anchorKey, "2:1")
+    }
+
+    @MainActor
+    func testOpeningAnotherVerseMovesTheSelection() throws {
+        let engine = try openEngine()
+        let store = VerseStudyStore(
+            initialVerseKey: VerseKey(surah: 1, ayah: 7),
+            rewayah: .warsh,
+            unitKeys: ["1:7"],
+            hafsKeys: [VerseKey(surah: 1, ayah: 7)],
+            engine: engine
+        )
+        store.loadForVerse()
+        store.loadForVerse(VerseKey(surah: 2, ayah: 3))
+        XCTAssertEqual(store.rangeLabel, "2:2")
+        store.toggleBookmark(pageNumber: 2)
+        XCTAssertEqual(try engine.listFlatBookmarks().map(\.verseKey), ["2:3"])
+    }
+
+    // MARK: - Active tafseer
+
+    @MainActor
+    func testSheetUsesAndSavesTheActiveTafseer() throws {
+        let engine = try openEngine()
+        func sheet() -> VerseStudyStore {
+            VerseStudyStore(initialVerseKey: VerseKey(surah: 1, ayah: 1), engine: engine)
+        }
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(setActiveTafseer: true, activeTafseerId: "16"))
+        XCTAssertEqual(sheet().selectedTafseerId, "16")
+        sheet().selectTafseerEdition("169")
+        XCTAssertEqual(try engine.getAppSettings().activeTafseerId, "169")
+        XCTAssertEqual(sheet().selectedTafseerId, "169")
+    }
+
     // MARK: - Shared phrase text
 
     func testSharedPhraseTextUsesTheSourceVerse() {
