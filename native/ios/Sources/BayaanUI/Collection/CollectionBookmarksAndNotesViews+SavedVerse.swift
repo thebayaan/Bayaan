@@ -122,8 +122,8 @@ internal struct SavedVerseUnit: Hashable, Sendable {
     }
 }
 
-/// How a saved row reads in its rewayah (`SavedVerseDescription`).
-internal enum SavedVerseDescription: Equatable, Sendable {
+/// How a saved row reads in its rewayah (`SavedVerseRowDescription`).
+internal enum SavedVerseRowDescription: Equatable, Sendable {
     case hafs
     /// The rewayah's verses are not loaded yet: show no number rather than a Hafs one.
     case loading
@@ -133,7 +133,7 @@ internal enum SavedVerseDescription: Equatable, Sendable {
 
     /// `units` returns a surah's verses in reading order, `nil` while they are loading and `[]`
     /// when they could not be read.
-    static func describe(_ ref: SavedVerseRef, units: (UInt16) -> [SavedVerseUnit]?) -> SavedVerseDescription {
+    static func describe(_ ref: SavedVerseRef, units: (UInt16) -> [SavedVerseUnit]?) -> SavedVerseRowDescription {
         guard ref.rewayahId != .hafs else { return .hafs }
         let anchors = ref.anchors
         var picked: [SavedVerseUnit] = []
@@ -176,7 +176,7 @@ internal enum SavedVerseDescription: Equatable, Sendable {
         return match.map { [$0] } ?? []
     }
 
-    private static func unnumbered(_ ref: SavedVerseRef, anchors: [SavedVerseAnchor]) -> SavedVerseDescription {
+    private static func unnumbered(_ ref: SavedVerseRef, anchors: [SavedVerseAnchor]) -> SavedVerseRowDescription {
         guard let first = anchors.first, let last = anchors.last else {
             return .unnumbered(
                 hafsReference: "\(ref.surahNumber):\(ref.ayahNumber)",
@@ -233,6 +233,9 @@ internal enum SavedVerseDescription: Equatable, Sendable {
         )
     }
 }
+
+/// Old name, still used by `QuickJumpBookmarkChips`.
+internal typealias SavedVerseDescription = SavedVerseRowDescription
 
 /// What opening a saved row asks of the Mushaf (`savedVerseRouteParams`).
 public struct SavedVerseOpenRequest: Hashable, Sendable {
@@ -293,7 +296,7 @@ internal final class SavedVerseStore {
         }
     }
 
-    func description(of ref: SavedVerseRef) -> SavedVerseDescription {
+    func description(of ref: SavedVerseRef) -> SavedVerseRowDescription {
         .describe(ref) { unitsBySurah[SurahKey(rewayah: ref.rewayahId, surah: $0)] }
     }
 
@@ -301,7 +304,7 @@ internal final class SavedVerseStore {
     /// row's rewayah has no text for it.
     func previewText(
         for ref: SavedVerseRef,
-        description: SavedVerseDescription,
+        description: SavedVerseRowDescription,
         engine: any BayaanEngineProtocol
     ) -> String? {
         switch description {

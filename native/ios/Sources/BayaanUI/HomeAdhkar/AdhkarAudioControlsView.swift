@@ -392,7 +392,7 @@ public struct AdhkarAudioControlsView: View {
     private var scrubberLabel: String {
         AdhkarMetadataLookup.t(
             engine,
-            "player:adhkar.a11y.playbackPosition",
+            "native:adhkar.playbackPosition",
             fallback: language == .ar ? "موضع التشغيل" : "Playback position"
         )
     }
