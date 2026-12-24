@@ -3,7 +3,7 @@
 use bayaan_hifz::marks::is_revealed;
 use bayaan_models::{BayaanError, MushafScript, VerseKey};
 
-use super::engine::{ActiveHifzSession, FfiHifzEngine, WordLocation, ayah_of};
+use super::engine::{ActiveHifzSession, FfiHifzEngine, WordLocation, ayah_of, page_bias};
 use super::text_input::resolve_page_for_word;
 use super::{
     FfiHifzAutoPageTurn, FfiHifzMode, FfiHifzRevealedThrough, FfiHifzSessionSummary,
@@ -70,6 +70,22 @@ impl FfiHifzEngine {
             guard.page_hold = Some(guard.recited_word().map(ayah_of));
         }
         guard.current_page = Some(page);
+        Ok(())
+    }
+
+    /// Call during a free take when the open page changes, with what
+    /// [`start_free_follow_session_v1`](Self::start_free_follow_session_v1) takes for that page.
+    /// The next search for the reader's place, and a peek made while it goes on with nothing
+    /// revealed yet, start there. A locked passage and revealed words stay, and a fixed passage is
+    /// not affected. [`set_current_mushaf_page`](Self::set_current_mushaf_page) is still needed.
+    pub fn set_page_hint(
+        &self,
+        hint_surah: Option<u16>,
+        hint_ayah: Option<u16>,
+        page_ayat: Vec<FfiHifzVerseRef>,
+    ) -> Result<(), BayaanError> {
+        let (hint, page) = page_bias(hint_surah, hint_ayah, page_ayat);
+        self.lock_state()?.follow_mut()?.set_page_hint(hint, page);
         Ok(())
     }
 
@@ -172,6 +188,22 @@ impl FfiHifzEngine {
             }
         };
         Ok(snap.into_iter().map(Into::into).collect())
+    }
+
+    /// The outcome of every word of the take, passages left behind included: one row a word, in
+    /// Quran order, to save once the take is finished. Only words read or marked have a row, and
+    /// none has while mistake checking is off. A dismissed mistake, or one read again right, is
+    /// `Revealed`: `dismissed_mistakes` and `active_marks` say which, and hold the added sounds.
+    /// `visibility` is always `Visible`; whether the text was hidden when a word was judged is not
+    /// kept. `index` counts in the current passage, and is `u32::MAX` for a word outside it.
+    pub fn take_word_states(&self) -> Result<Vec<FfiHifzWordState>, BayaanError> {
+        let guard = self.lock_state()?;
+        let pipe = guard.follow_ref()?;
+        Ok(pipe
+            .take_word_outcomes()
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     /// Returns the live summary for the active session.

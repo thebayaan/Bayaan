@@ -2363,9 +2363,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_page_hint(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_take_word_states(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows(
     ): Int
@@ -3906,9 +3910,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_set_page_hint(`ptr`: Long,`hintSurah`: RustBuffer.ByValue,`hintAyah`: RustBuffer.ByValue,`pageAyat`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_take_word_states(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_ffihifzengine_drain_tail_windows(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -6391,7 +6399,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 54834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 24867) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 10420) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 57742) {
@@ -6400,10 +6408,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode() and 0xFFFF) != 43314) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_page_hint() and 0xFFFF) != 47334) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot() and 0xFFFF) != 28044) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary() and 0xFFFF) != 15991) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_take_word_states() and 0xFFFF) != 15102) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_drain_tail_windows() and 0xFFFF) != 19197) {
@@ -23918,8 +23932,9 @@ public interface FfiHifzEngineInterface {
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
     fun `setCurrentMushafPage`(`page`: kotlin.UShort)
     
@@ -23936,6 +23951,15 @@ public interface FfiHifzEngineInterface {
     fun `setMode`(`mode`: FfiHifzMode): List<FfiHifzWordState>
     
     /**
+     * Call during a free take when the open page changes, with what
+     * [`start_free_follow_session_v1`](Self::start_free_follow_session_v1) takes for that page.
+     * The next search for the reader's place, and a peek made while it goes on with nothing
+     * revealed yet, start there. A locked passage and revealed words stay, and a fixed passage is
+     * not affected. [`set_current_mushaf_page`](Self::set_current_mushaf_page) is still needed.
+     */
+    fun `setPageHint`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>)
+    
+    /**
      * Returns the full snapshot of all words in the active session.
      */
     fun `snapshot`(): List<FfiHifzWordState>
@@ -23944,6 +23968,16 @@ public interface FfiHifzEngineInterface {
      * Returns the live summary for the active session.
      */
     fun `summary`(): FfiHifzSessionSummary
+    
+    /**
+     * The outcome of every word of the take, passages left behind included: one row a word, in
+     * Quran order, to save once the take is finished. Only words read or marked have a row, and
+     * none has while mistake checking is off. A dismissed mistake, or one read again right, is
+     * `Revealed`: `dismissed_mistakes` and `active_marks` say which, and hold the added sounds.
+     * `visibility` is always `Visible`; whether the text was hidden when a word was judged is not
+     * kept. `index` counts in the current passage, and is `u32::MAX` for a word outside it.
+     */
+    fun `takeWordStates`(): List<FfiHifzWordState>
     
     /**
      * Drains any trailing padded Tilawa fbank windows at end-of-take (`FFI_SPEC.md` §3.4)
@@ -24503,8 +24537,9 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     /**
      * Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
      *
-     * A page other than the one last set or turned to is one the reader opened by hand:
-     * [`check_auto_page_turn`] leaves it open until the recited ayah changes.
+     * Once a take has looked for a page turn, a page other than the one last set or turned to is
+     * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
+     * ayah changes.
      */
     @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
         = 
@@ -24559,6 +24594,29 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
 
     
     /**
+     * Call during a free take when the open page changes, with what
+     * [`start_free_follow_session_v1`](Self::start_free_follow_session_v1) takes for that page.
+     * The next search for the reader's place, and a peek made while it goes on with nothing
+     * revealed yet, start there. A locked passage and revealed words stay, and a fixed passage is
+     * not affected. [`set_current_mushaf_page`](Self::set_current_mushaf_page) is still needed.
+     */
+    @Throws(BayaanException::class)override fun `setPageHint`(`hintSurah`: kotlin.UShort?, `hintAyah`: kotlin.UShort?, `pageAyat`: List<FfiHifzVerseRef>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_set_page_hint(
+        it,
+        
+        FfiConverterOptionalUShort.lower(`hintSurah`),
+        FfiConverterOptionalUShort.lower(`hintAyah`),
+        FfiConverterSequenceTypeFfiHifzVerseRef.lower(`pageAyat`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Returns the full snapshot of all words in the active session.
      */
     @Throws(BayaanException::class)override fun `snapshot`(): List<FfiHifzWordState> {
@@ -24583,6 +24641,28 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
     callWithHandle {
     uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The outcome of every word of the take, passages left behind included: one row a word, in
+     * Quran order, to save once the take is finished. Only words read or marked have a row, and
+     * none has while mistake checking is off. A dismissed mistake, or one read again right, is
+     * `Revealed`: `dismissed_mistakes` and `active_marks` say which, and hold the added sounds.
+     * `visibility` is always `Visible`; whether the text was hidden when a word was judged is not
+     * kept. `index` counts in the current passage, and is `u32::MAX` for a word outside it.
+     */
+    @Throws(BayaanException::class)override fun `takeWordStates`(): List<FfiHifzWordState> {
+            return FfiConverterSequenceTypeFfiHifzWordState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_ffihifzengine_take_word_states(
         it,
         _status)
 }
