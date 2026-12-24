@@ -835,6 +835,9 @@ pub fn build_ios_rn_v2_bundle(
 // ── Ordered Transactional Stages, Progress & Journal Structs ────────────────
 
 /// Ordered atomic stages executed inside `BEGIN IMMEDIATE` transactions.
+///
+/// User data comes first. [`Self::TimestampsCache`] and [`Self::OfflineEditions`] hold content
+/// that can be downloaded again, and the import finishes without them when the disk is full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum MigrationStage {
     VerseAnnotations = 1,
@@ -842,10 +845,10 @@ pub enum MigrationStage {
     Adhkar = 3,
     Uploads = 4,
     RecitationLog = 5,
-    TimestampsCache = 6,
-    OfflineEditions = 7,
-    KeyValueAndMmkv = 8,
-    WidgetsAndAppGroup = 9,
+    KeyValueAndMmkv = 6,
+    WidgetsAndAppGroup = 7,
+    TimestampsCache = 8,
+    OfflineEditions = 9,
     Finalize = 10,
 }
 
@@ -856,10 +859,10 @@ impl MigrationStage {
         Self::Adhkar,
         Self::Uploads,
         Self::RecitationLog,
-        Self::TimestampsCache,
-        Self::OfflineEditions,
         Self::KeyValueAndMmkv,
         Self::WidgetsAndAppGroup,
+        Self::TimestampsCache,
+        Self::OfflineEditions,
         Self::Finalize,
     ];
 
@@ -1517,10 +1520,25 @@ impl UserDb {
                     self.run_stage_recitation_log(bundle, &mut report)?;
                 }
                 MigrationStage::TimestampsCache => {
-                    self.run_stage_timestamps_v5(bundle, &mut report)?;
+                    self.run_downloadable_stage(
+                        stage,
+                        &[("timestamps_v5.db", bundle.timestamps_v5_db.as_deref())],
+                        bundle.migrated_at_ms,
+                        &mut report,
+                        |report| self.run_stage_timestamps_v5(bundle, report),
+                    )?;
                 }
                 MigrationStage::OfflineEditions => {
-                    self.run_stage_offline_editions(bundle, &mut report)?;
+                    self.run_downloadable_stage(
+                        stage,
+                        &[
+                            ("tafaseer.db", bundle.tafaseer_db.as_deref()),
+                            ("translations.db", bundle.translations_db.as_deref()),
+                        ],
+                        bundle.migrated_at_ms,
+                        &mut report,
+                        |report| self.run_stage_offline_editions(bundle, report),
+                    )?;
                 }
                 MigrationStage::KeyValueAndMmkv => {
                     self.run_stage_key_value_and_mmkv(
@@ -2261,10 +2279,23 @@ impl UserDb {
     ) -> BayaanResult<MigrationVerificationReport> {
         self.ensure_migration_tables()?;
 
-        let bundle = &without_damaged_user_databases(bundle, &mut BTreeMap::new())?;
+        let journal = self.list_migration_journal()?;
+        let mut bundle = without_damaged_user_databases(bundle, &mut BTreeMap::new())?;
+        // Nothing is expected from the content the import had no room for.
+        for entry in &journal {
+            if entry.checksum != disk_full_checksum(&entry.stage) {
+                continue;
+            }
+            if entry.stage == MigrationStage::TimestampsCache.as_str() {
+                bundle.timestamps_v5_db = None;
+            } else if entry.stage == MigrationStage::OfflineEditions.as_str() {
+                bundle.tafaseer_db = None;
+                bundle.translations_db = None;
+            }
+        }
+        let bundle = &bundle;
         let merged_kv = collect_legacy_kv_map(bundle, &mut BTreeMap::new())?;
         let expected = compute_source_expected_counts(bundle, &merged_kv)?;
-        let journal = self.list_migration_journal()?;
         let migration_completed = self.is_full_v2_migration_completed()?;
 
         let conn = lock_mutex(&self.conn, "user")?;
@@ -2407,6 +2438,126 @@ impl UserDb {
             verification_checksum,
             mismatches,
         })
+    }
+
+    // ── Content that can be downloaded again, on a full disk ────────────────
+
+    /// Runs a stage whose content the apps can download again. When the disk has no room for it,
+    /// the stage is rolled back and journaled as skipped, so that the import still finishes. A
+    /// later run of an unfinished import tries it again.
+    fn run_downloadable_stage(
+        &self,
+        stage: MigrationStage,
+        sources: &[(&str, Option<&Path>)],
+        updated_at: i64,
+        report: &mut RnV2FullMigrationReport,
+        run: impl FnOnce(&mut RnV2FullMigrationReport) -> BayaanResult<()>,
+    ) -> BayaanResult<()> {
+        let before = report.clone();
+        let result = run(report);
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        // Gives the room the stage took in the write-ahead log back to what is written next.
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let reason = match result {
+            Err(e) if is_disk_full(&e) => e.to_string(),
+            other => return other,
+        };
+        *report = before;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+        record_skipped_sources(
+            &tx,
+            sources
+                .iter()
+                .filter(|(_, path)| path.is_some_and(Path::is_file))
+                .map(|(source, _)| (*source, reason.as_str())),
+        )?;
+        let stage_name = stage.as_str();
+        record_journal_completed(
+            &tx,
+            stage_name,
+            &disk_full_checksum(stage_name),
+            0,
+            updated_at,
+        )?;
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(())
+    }
+
+    /// Gives up the imported tafseer (`source` `tafaseer.db`) or translation (`translations.db`)
+    /// edition for which the live database has no room: it then counts as not downloaded.
+    pub fn skip_migrated_edition(
+        &self,
+        source: &str,
+        identifier: &str,
+        reason: &str,
+    ) -> BayaanResult<()> {
+        let (verses, metadata, pack) = match source {
+            "tafaseer.db" => ("migrated_tafaseer", "migrated_tafseer_metadata", "tafseer"),
+            "translations.db" => (
+                "migrated_translations",
+                "migrated_translation_metadata",
+                "translation",
+            ),
+            _ => {
+                return Err(BayaanError::InvalidArgument {
+                    message: format!("'{source}' holds no editions"),
+                });
+            }
+        };
+        self.drop_migrated_content(
+            &[
+                (
+                    format!("DELETE FROM {verses} WHERE identifier = ?1"),
+                    Some(identifier.to_owned()),
+                ),
+                (
+                    format!("DELETE FROM {metadata} WHERE identifier = ?1"),
+                    Some(identifier.to_owned()),
+                ),
+                (
+                    "DELETE FROM offline_downloads WHERE pack_id = ?1".to_owned(),
+                    Some(format!("{pack}:{identifier}")),
+                ),
+            ],
+            source,
+            &format!("{identifier}: {reason}"),
+        )
+    }
+
+    /// Gives up the imported verse timings for which the live cache has no room.
+    pub fn skip_migrated_timestamps(&self, reason: &str) -> BayaanResult<()> {
+        self.drop_migrated_content(
+            &[
+                ("DELETE FROM migrated_ayah_timestamps".to_owned(), None),
+                ("DELETE FROM migrated_cached_surahs".to_owned(), None),
+            ],
+            "timestamps_v5.db",
+            reason,
+        )
+    }
+
+    fn drop_migrated_content(
+        &self,
+        deletes: &[(String, Option<String>)],
+        source: &str,
+        reason: &str,
+    ) -> BayaanResult<()> {
+        self.ensure_migration_tables()?;
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+        for (sql, param) in deletes {
+            tx.execute(sql, rusqlite::params_from_iter(param))
+                .map_err(map_sqlite_err)?;
+        }
+        record_skipped_sources(&tx, [(source, reason)])?;
+        tx.commit().map_err(map_sqlite_err)?;
+        // Makes room for what still has to be written. It can fail on a full disk.
+        let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(())
     }
 
     // ── Additive Schema Initialization for Journal & Preserved Cache Tables ─
@@ -3432,7 +3583,7 @@ impl UserDb {
         Ok(())
     }
 
-    // ── Stage 6: timestamps_v5.db (strictly ignores v3/v4 + cached_surahs join guard) ──
+    // ── Stage 8: timestamps_v5.db (strictly ignores v3/v4 + cached_surahs join guard) ──
 
     fn run_stage_timestamps_v5(
         &self,
@@ -3536,7 +3687,7 @@ impl UserDb {
         Ok(())
     }
 
-    // ── Stage 7: tafaseer.db & translations.db (offline editions) ───────────
+    // ── Stage 9: tafaseer.db & translations.db (offline editions) ───────────
 
     fn run_stage_offline_editions(
         &self,
@@ -3749,7 +3900,7 @@ impl UserDb {
         Ok(())
     }
 
-    // ── Stage 8: AsyncStorage (17 Zustand + 14 Raw) + MMKV v4 + RECITER_MERGES ──
+    // ── Stage 6: AsyncStorage (17 Zustand + 14 Raw) + MMKV v4 + RECITER_MERGES ──
 
     fn run_stage_key_value_and_mmkv(
         &self,
@@ -4083,7 +4234,7 @@ impl UserDb {
         Ok(())
     }
 
-    // ── Stage 9: App Group UserDefaults (iOS 9 keys) & bayaan_widgets.xml (Android) ──
+    // ── Stage 7: App Group UserDefaults (iOS 9 keys) & bayaan_widgets.xml (Android) ──
 
     fn run_stage_widgets_and_app_group(
         &self,
@@ -4091,7 +4242,7 @@ impl UserDb {
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
         let stage_name = MigrationStage::WidgetsAndAppGroup.as_str();
-        let checksum = compute_stage9_drainable_checksum(
+        let checksum = compute_widget_drain_checksum(
             stage_name,
             bundle.app_group_defaults_json.as_deref(),
             bundle.widgets_prefs_json.as_deref(),
@@ -4658,6 +4809,20 @@ fn is_passing_error(err: &BayaanError) -> bool {
     ]
     .iter()
     .any(|cause| lower.contains(cause))
+}
+
+/// Whether writing failed because the disk has no room left (`SQLITE_FULL`, or the same from the
+/// file system while a legacy database is copied to be recovered).
+pub fn is_disk_full(err: &BayaanError) -> bool {
+    matches!(err, BayaanError::DatabaseError { message } | BayaanError::IoError { message }
+        if message.contains("database or disk is full")
+            || message.contains("No space left on device"))
+}
+
+/// Journal checksum of a stage that was skipped on a full disk. No input has it, so the stage is
+/// not taken for imported.
+fn disk_full_checksum(stage: &str) -> String {
+    sha256_hex(format!("{stage}:disk_full").as_bytes())
 }
 
 /// Whether SQLite says the file itself is corrupt, so that no later try can read it either. A file
@@ -5429,7 +5594,14 @@ fn import_recently_played_json(
                     if is_upload { 1i64 } else { 0i64 },
                     upload_id,
                     track.get("uploadTitle").and_then(Value::as_str),
-                    track.get("uploadArtist").and_then(Value::as_str),
+                    if is_upload {
+                        track.get("uploadArtist").and_then(Value::as_str)
+                    } else {
+                        track
+                            .get("reciter")
+                            .and_then(|r| r.get("name"))
+                            .and_then(Value::as_str)
+                    },
                     updated_at_ms,
                 ],
             )
@@ -6392,7 +6564,7 @@ fn import_mmkv_stores(
 
 // ── Widget State & App Group UserDefaults Drain ─────────────────────────────
 
-fn compute_stage9_drainable_checksum(
+fn compute_widget_drain_checksum(
     stage_name: &str,
     ios_json: Option<&str>,
     android_json: Option<&str>,
@@ -7714,10 +7886,14 @@ fn count_rows_where(conn: &Connection, table: &str, condition: &str) -> BayaanRe
 }
 
 fn file_input_checksum(tag: &str, path: &Path) -> BayaanResult<String> {
-    let bytes = std::fs::read(path).map_err(|e| BayaanError::IoError {
-        message: format!("failed to read legacy source '{}': {e}", path.display()),
-    })?;
-    let file_hash = sha256_hex(&bytes);
+    // Read in pieces: these databases can be larger than the memory the app may take.
+    let mut hasher = Sha256::new();
+    std::fs::File::open(path)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hasher))
+        .map_err(|e| BayaanError::IoError {
+            message: format!("failed to read legacy source '{}': {e}", path.display()),
+        })?;
+    let file_hash = hasher.finish_hex();
     Ok(sha256_hex(format!("{tag}:{file_hash}").as_bytes()))
 }
 
@@ -7934,89 +8110,132 @@ fn recently_played_progress_to_ms(raw_progress: f64, duration_ms: i64) -> i64 {
 
 /// Pure-Rust FIPS 180-4 SHA-256 hex digest (zero `unsafe`, zero extra crate deps).
 pub fn sha256_hex(data: &[u8]) -> String {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finish_hex()
+}
 
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
+const SHA256_K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
 
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut padded = Vec::with_capacity(data.len() + 72);
-    padded.extend_from_slice(data);
-    padded.push(0x80);
-    while (padded.len() % 64) != 56 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_len.to_be_bytes());
+/// SHA-256 over input that arrives in pieces.
+struct Sha256 {
+    state: [u32; 8],
+    block: [u8; 64],
+    filled: usize,
+    len: u64,
+}
 
-    for chunk in padded.as_chunks::<64>().0 {
-        let mut w = [0u32; 64];
-        for (i, word) in w.iter_mut().enumerate().take(16) {
-            let off = i * 4;
-            *word =
-                u32::from_be_bytes([chunk[off], chunk[off + 1], chunk[off + 2], chunk[off + 3]]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = hh
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-
-        h[0] = h[0].wrapping_add(a);
-        h[1] = h[1].wrapping_add(b);
-        h[2] = h[2].wrapping_add(c);
-        h[3] = h[3].wrapping_add(d);
-        h[4] = h[4].wrapping_add(e);
-        h[5] = h[5].wrapping_add(f);
-        h[6] = h[6].wrapping_add(g);
-        h[7] = h[7].wrapping_add(hh);
-    }
-
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(64);
-    for word in h {
-        for byte in word.to_be_bytes() {
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0f) as usize] as char);
+impl Sha256 {
+    const fn new() -> Self {
+        Self {
+            state: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            block: [0; 64],
+            filled: 0,
+            len: 0,
         }
     }
-    out
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.len = self.len.wrapping_add(data.len() as u64);
+        while !data.is_empty() {
+            let take = data.len().min(64 - self.filled);
+            self.block[self.filled..self.filled + take].copy_from_slice(&data[..take]);
+            self.filled += take;
+            data = &data[take..];
+            if self.filled == 64 {
+                sha256_compress(&mut self.state, &self.block);
+                self.filled = 0;
+            }
+        }
+    }
+
+    fn finish_hex(mut self) -> String {
+        let bit_len = self.len.wrapping_mul(8);
+        self.update(&[0x80]);
+        while self.filled != 56 {
+            self.update(&[0]);
+        }
+        self.update(&bit_len.to_be_bytes());
+
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(64);
+        for word in self.state {
+            for byte in word.to_be_bytes() {
+                out.push(HEX[(byte >> 4) as usize] as char);
+                out.push(HEX[(byte & 0x0f) as usize] as char);
+            }
+        }
+        out
+    }
+}
+
+impl std::io::Write for Sha256 {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.update(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn sha256_compress(h: &mut [u32; 8], chunk: &[u8; 64]) {
+    let mut w = [0u32; 64];
+    for (i, word) in w.iter_mut().enumerate().take(16) {
+        let off = i * 4;
+        *word = u32::from_be_bytes([chunk[off], chunk[off + 1], chunk[off + 2], chunk[off + 3]]);
+    }
+    for i in 16..64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16]
+            .wrapping_add(s0)
+            .wrapping_add(w[i - 7])
+            .wrapping_add(s1);
+    }
+
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+    for i in 0..64 {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ ((!e) & g);
+        let t1 = hh
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(SHA256_K[i])
+            .wrapping_add(w[i]);
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let t2 = s0.wrapping_add(maj);
+
+        hh = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
+    }
+
+    h[0] = h[0].wrapping_add(a);
+    h[1] = h[1].wrapping_add(b);
+    h[2] = h[2].wrapping_add(c);
+    h[3] = h[3].wrapping_add(d);
+    h[4] = h[4].wrapping_add(e);
+    h[5] = h[5].wrapping_add(f);
+    h[6] = h[6].wrapping_add(g);
+    h[7] = h[7].wrapping_add(hh);
 }
