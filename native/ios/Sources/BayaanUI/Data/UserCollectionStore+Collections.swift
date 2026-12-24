@@ -211,6 +211,7 @@ extension UserCollectionStore {
             itemCount: 0
         )
         try engine.createPlaylist(record)
+        BayaanAnalytics.track(.playlistModified(.create, trackCount: 0))
         loadPlaylistsFromEngine()
         refreshCollectionCounts()
         return playlists.first(where: { $0.id == id })
@@ -251,7 +252,9 @@ extension UserCollectionStore {
             updatedAtMs: nowMs,
             itemCount: 0
         )
-        try? engine.createPlaylist(record)
+        if (try? engine.createPlaylist(record)) != nil {
+            BayaanAnalytics.track(.playlistModified(.create, trackCount: 0))
+        }
         loadPlaylistsFromEngine()
         refreshCollectionCounts()
         return playlists.first(where: { $0.id == id })
@@ -334,12 +337,17 @@ extension UserCollectionStore {
             addedAtMs: nowMs
         )
         let inserted = try engine.addPlaylistTrackDedup(track, nowMs: nowMs)
+        if inserted {
+            BayaanAnalytics.track(.playlistModified(.addTrack, trackCount: existingCount + 1))
+        }
         loadPlaylistsFromEngine()
         return inserted
     }
 
     public func removeTrack(itemId: String, fromPlaylist playlistId: String) {
-        _ = try? engine.removePlaylistItem(itemId: itemId)
+        if (try? engine.removePlaylistItem(itemId: itemId)) == true {
+            BayaanAnalytics.track(.playlistModified(.removeTrack, trackCount: 0))
+        }
         loadPlaylistsFromEngine()
     }
 
@@ -401,16 +409,19 @@ extension UserCollectionStore {
         rewayatId: String?,
         userRecitationId: String? = nil
     ) -> Bool {
-        let nowLoved = (try? engine.toggleLovedRecitation(
+        let toggled = try? engine.toggleLovedRecitation(
             surahNumber: surahNumber,
             reciterId: reciterId,
             rewayatId: rewayatId,
             userRecitationId: userRecitationId,
             nowMs: Self.nowMs()
-        )) ?? false
+        )
+        if let toggled {
+            BayaanAnalytics.track(.favoriteToggled(surahId: Int(surahNumber), reciterId: reciterId, added: toggled))
+        }
         loadLovedTracksFromEngine()
         refreshCollectionCounts()
-        return nowLoved
+        return toggled ?? false
     }
 
     public func toggleLovedTrack(_ track: LovedTrack) {

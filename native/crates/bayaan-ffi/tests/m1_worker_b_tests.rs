@@ -876,18 +876,20 @@ fn unified_audio_mic_exclusion_and_offline_cross_surah_mushaf_playback() {
         }
     )));
 
-    // 5. Step backward across surah boundary offline: 2:1 -> 1:7 (ZERO CDN FetchTimestamps!)
+    // @ai-start
+    // 5. Previous on 2:1 stays in the surah.
     let t_back = engine
         .mushaf_player_previous_verse()
-        .expect("offline previous verse to 1:7");
-    assert_eq!(t_back.mushaf_state.current_surah, 1);
-    assert_eq!(t_back.mushaf_state.current_ayah, 7);
-    assert!(!t_back.effects.iter().any(|e| matches!(
-        e,
-        FfiUnifiedAudioEffect::MushafPlayer {
-            effect: FfiMushafPlayerEffect::FetchTimestamps { .. }
-        }
-    )));
+        .expect("previous on 2:1");
+    assert_eq!(t_back.mushaf_state.current_surah, 2);
+    assert_eq!(t_back.mushaf_state.current_ayah, 1);
+    assert!(
+        !t_back
+            .effects
+            .iter()
+            .any(|e| matches!(e, FfiUnifiedAudioEffect::MushafPlayer { .. }))
+    );
+    // @ai-end
 
     // 6. Playing ephemeral Word Study clip pauses Mushaf
     let t_word = engine

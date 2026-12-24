@@ -575,7 +575,7 @@ fn entering_an_untracked_surah_with_cached_timings_says_so() {
     };
     type Step = fn(&mut UnifiedAudioState) -> UnifiedAudioTransition;
     // (start surah, start ayah, the step that crosses into the other surah, that surah)
-    let steps: [(u16, u16, Step, u16); 3] = [
+    let steps: [(u16, u16, Step, u16); 2] = [
         (
             112,
             1,
@@ -587,12 +587,6 @@ fn entering_an_untracked_surah_with_cached_timings_says_so() {
             4,
             |s| s.mushaf_next_verse_with_lookup(|_, _| Some(untrackable_timings())),
             113,
-        ),
-        (
-            113,
-            1,
-            |s| s.mushaf_previous_verse_with_lookup(|_, _| Some(untrackable_timings())),
-            112,
         ),
     ];
     for (surah, ayah, step, entered) in steps {

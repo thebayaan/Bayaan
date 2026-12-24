@@ -321,6 +321,7 @@ public struct AmbientMixerPanelContent: View {
                         identifier: "ambient_tile_none",
                         icon: { AmbientTrackArtView(track: nil, color: theme.text) }
                     ) {
+                        BayaanAnalytics.track(.ambientToggled(soundType: mixer.preferredTrack?.rawValue, enabled: false))
                         mixer.stopAll()
                     }
 

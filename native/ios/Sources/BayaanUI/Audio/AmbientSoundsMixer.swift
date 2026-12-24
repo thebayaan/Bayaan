@@ -431,6 +431,9 @@ public final class AmbientSoundsMixer {
             if preferredTrack == nil {
                 preferredTrack = activeTracks.first
             }
+            if !isPausedWithMain {
+                BayaanAnalytics.track(.ambientToggled(soundType: preferredTrack?.rawValue, enabled: false))
+            }
             isPausedWithMain = true
             syncHardware()
         }

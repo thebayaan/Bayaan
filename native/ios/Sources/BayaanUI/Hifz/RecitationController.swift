@@ -916,6 +916,13 @@ public final class IosRecitationController {
     private nonisolated let secondLookQueue = SecondLookPriorityQueue()
     private nonisolated let captureState = CaptureStateBox()
     private nonisolated let takeWords = HifzTakeWordRecorder()
+    private nonisolated let feedStats = RecitationFeedStatsBox()
+    private var takeAnalytics: RecitationTakeAnalytics?
+    private var identifyAnalytics: RecitationIdentifyAnalytics?
+    /// Why the audio coordinator stopped the take, when it did.
+    private var coordinatorStopReason: String?
+    /// How long the last load of the models took.
+    private var modelsLoadMs = 0
 
     public init(
         modelManager: TilawaModelManager,
@@ -939,11 +946,12 @@ public final class IosRecitationController {
             transitionCleanup.coordinator = audioSessionCoordinator
             transitionCleanup.token = audioSessionCoordinator.addTransitionListener { [weak self] transition in
                 guard let self else { return }
-                if transition.effects.contains(where: {
-                    if case .stopRecitation = $0 { return true }
-                    return false
-                }) {
+                for case let .stopRecitation(reason) in transition.effects {
+                    if self.activeMode == .followAlong {
+                        self.coordinatorStopReason = reason
+                    }
                     self.stopActiveSessionForSystemReason(.superseded)
+                    break
                 }
             }
         }
@@ -1274,6 +1282,7 @@ public final class IosRecitationController {
                     self.uiState.lifecycleState = .error
                     self.uiState.errorMessage = self.text(of: .micOff)
                     self.uiState.isPermissionError = true
+                    BayaanAnalytics.track(.recitationTrackingError(stage: .permission, errorMessage: "denied"))
                     return
                 }
             }
@@ -1312,6 +1321,7 @@ public final class IosRecitationController {
         checkMistakesForTake = checkMistakes
         uiState.activeTakeChecksMistakes = checkMistakes
 
+        let modelWasLoaded = inference.isTilawaLoaded
         let loadResult = await ensureOfflineModelsLoadedIntoEngine(loadJudge: checkMistakes)
         guard bootGeneration == myGen, !Task.isCancelled else { return }
         guard loadResult.ready else {
@@ -1319,6 +1329,8 @@ public final class IosRecitationController {
             uiState.phase = .error
             uiState.lifecycleState = .error
             uiState.errorMessage = localizedModelLoadErrorMessage(detail: loadResult.errorDetail)
+            let detail = RecitationAnalytics.errorText(loadResult.errorDetail ?? "unknown")
+            BayaanAnalytics.track(.recitationTrackingError(stage: .modelLoad, errorMessage: detail))
             return
         }
 
@@ -1396,6 +1408,7 @@ public final class IosRecitationController {
 
         guard startedOk else {
             Self.logger.error("Follow-along session start returned empty word snapshot.")
+            BayaanAnalytics.track(.recitationTrackingError(stage: .mic, errorMessage: "empty word snapshot"))
             resumeAudioAfterFailedStart()
             uiState.phase = .error
             uiState.lifecycleState = .error
@@ -1439,6 +1452,8 @@ public final class IosRecitationController {
             sessionMonotonicStartNs = DispatchTime.now().uptimeNanoseconds
             captureState.setMode(.followAlong, isHeld: false)
             secondLookQueue.activate()
+            feedStats.reset()
+            coordinatorStopReason = nil
 
             try audioCapture.startCapture(
                 onChunkLe: { [weak self] pcmLe in
@@ -1464,6 +1479,12 @@ public final class IosRecitationController {
                     ar: "جارٍ تحديد موضعك…"
                 )
             startWatchdogTimer()
+            let take = RecitationTakeAnalytics(
+                hintSurahId: (freeMode ? freeHint?.surah : passage.first?.surah).map(Int.init),
+                nowMs: Self.currentUnixMs()
+            )
+            takeAnalytics = take
+            BayaanAnalytics.track(take.startedEvent(modelLoaded: modelWasLoaded))
         } catch {
             activeMode = .none
             captureState.setMode(.none, isHeld: false)
@@ -1478,6 +1499,10 @@ public final class IosRecitationController {
             uiState.errorMessage = localizedAudioCaptureErrorMessage(error)
             if case .permissionDenied? = error as? HifzAudioCaptureError {
                 uiState.isPermissionError = true
+                BayaanAnalytics.track(.recitationTrackingError(stage: .permission, errorMessage: "denied"))
+            } else {
+                let detail = RecitationAnalytics.errorText(error.localizedDescription)
+                BayaanAnalytics.track(.recitationTrackingError(stage: .mic, errorMessage: detail))
             }
         }
     }
@@ -1520,6 +1545,12 @@ public final class IosRecitationController {
             isStoppingFollowAlong = false
             resumeStopWaiters()
         }
+
+        let take = takeAnalytics
+        takeAnalytics = nil
+        let stopReason = coordinatorStopReason ?? reason.rawValue
+        coordinatorStopReason = nil
+        let stoppedAtMs = Self.currentUnixMs()
 
         let engineRef = engine
         let inferenceRef = inference
@@ -1678,6 +1709,16 @@ public final class IosRecitationController {
         }
         if let notice = HifzReaderNotice.afterStop(reason) {
             uiState.errorMessage = text(of: notice)
+        }
+        if let take {
+            let judged = takeWords.current().entries.filter { $0.value.status == .revealed || $0.value.status == .mistake }
+            BayaanAnalytics.track(take.stopped(
+                reason: stopReason,
+                ayatRecited: Set(judged.keys.map { VerseKey(surah: $0.surah, ayah: $0.ayah) }).count,
+                stats: feedStats.current(),
+                loadMs: modelsLoadMs,
+                nowMs: stoppedAtMs
+            ))
         }
     }
 
@@ -2086,6 +2127,11 @@ public final class IosRecitationController {
                 }
                 self.uiState.phase = .error
                 self.uiState.errorMessage = self.localizedModelDownloadErrorMessage(error)
+                // Only the download a take waits for is that take's error.
+                if autoStartAfter {
+                    let detail = RecitationAnalytics.errorText(error.localizedDescription)
+                    BayaanAnalytics.track(.recitationTrackingError(stage: .download, errorMessage: detail))
+                }
             }
         }
     }
@@ -2340,6 +2386,7 @@ public final class IosRecitationController {
         }
 
         identifyState.status = .loading
+        let modelWasLoaded = inference.isTilawaLoaded
         let loadResult = await ensureOfflineModelsLoadedIntoEngine(loadJudge: false)
         guard bootGeneration == myGen, !Task.isCancelled else { return }
         guard loadResult.ready else {
@@ -2419,6 +2466,8 @@ public final class IosRecitationController {
             identifyState.micOn = true
             startIdentifyTimeoutTimer()
             startWatchdogTimer()
+            identifyAnalytics = RecitationIdentifyAnalytics(nowMs: Self.currentUnixMs())
+            BayaanAnalytics.track(.recitationIdentifyStarted(modelLoaded: modelWasLoaded))
         } catch {
             Self.logger.error("Which-Ayah audio capture failed: \(error.localizedDescription, privacy: .public)")
             activeMode = .none
@@ -2484,6 +2533,11 @@ public final class IosRecitationController {
             resumeStopWaiters()
         }
 
+        let run = identifyAnalytics
+        identifyAnalytics = nil
+        let heardSurahId = identifyState.match.map { Int($0.surah) }
+        let stoppedAtMs = Self.currentUnixMs()
+
         let engineRef = engine
         let inferenceRef = inference
         let stateBox = captureState
@@ -2533,6 +2587,9 @@ public final class IosRecitationController {
             identifyState.status = .stopped
         }
         // Not logged: the voice may be anyone's, and the history holds what the reader recited.
+        if let run {
+            BayaanAnalytics.track(run.ended(reason: reason, surahId: heardSurahId, nowMs: stoppedAtMs))
+        }
     }
 
     // MARK: - Targeted Ayah Practice (`PracticeService.ts`)
@@ -3021,8 +3078,10 @@ public final class IosRecitationController {
         let stateBox = captureState
         let alreadyLoaded = stateBox.areReferencesLoaded()
         stateBox.setJudgeModelURL(judgeReady ? judgeURL : nil)
+        let wasLoaded = inferenceRef.isTilawaLoaded
+        let loadStartNs = DispatchTime.now().uptimeNanoseconds
 
-        return await Task.detached(priority: .userInitiated) {
+        let result: EngineLoadResult = await Task.detached(priority: .userInitiated) {
             if !alreadyLoaded {
                 guard engineRef.loadReference(path: refURL.path) else {
                     return EngineLoadResult(
@@ -3076,6 +3135,10 @@ public final class IosRecitationController {
             }
             return EngineLoadResult(ready: true, errorDetail: nil)
         }.value
+        if !wasLoaded && result.ready {
+            modelsLoadMs = Int((DispatchTime.now().uptimeNanoseconds &- loadStartNs) / 1_000_000)
+        }
+        return result
     }
 
     private nonisolated func handleIncomingPcmLe(_ pcmLe: Data) {
@@ -3091,6 +3154,7 @@ public final class IosRecitationController {
             case .followAlong:
                 let wasLocked = self.engine.isFollowLocked()
                 let prevAnchor = self.captureState.lockedAnchor()
+                let feedStartNs = DispatchTime.now().uptimeNanoseconds
                 let step = self.engine.feedPcmChunkLe(pcmLe, nowMs: nowMs)
                 var diff: HifzStepDiffLe?
                 var autoTurn: HifzAutoPageTurn?
@@ -3109,6 +3173,7 @@ public final class IosRecitationController {
                         nowMs: logitsNowMs
                     )
                 }
+                self.feedStats.fed(byteCount: pcmLe.count, sinceNanoseconds: feedStartNs)
                 self.takeWords.note(step.wordUpdates + (diff?.wordUpdates ?? []))
 
                 let nowLocked = self.engine.isFollowLocked()
@@ -3218,6 +3283,13 @@ public final class IosRecitationController {
                         )
                         if let hydratedReplacementWords {
                             self.uiState.words = hydratedReplacementWords
+                        }
+                        let words = hydratedReplacementWords ?? []
+                        if let at = words.first(where: { $0.status == .current }) ?? words.first,
+                           let event = self.takeAnalytics?.locked(
+                               surahId: Int(at.surah), ayah: Int(at.ayah), nowMs: Self.currentUnixMs()
+                           ) {
+                            BayaanAnalytics.track(event)
                         }
                     } else if !step.wordUpdates.isEmpty {
                         let sanitizedStep = diff == nil
@@ -3428,6 +3500,7 @@ public final class IosRecitationController {
                 identifyTimeoutTask?.cancel()
                 identifyTimeoutTask = nil
                 identifyState.match = placed
+                identifyAnalytics?.matched(nowMs: Self.currentUnixMs())
             }
             identifyState.current = update.current ?? placed
             identifyState.twins = update.twins.isEmpty ? engine.identicalAyatOf(surah: placed.surah, ayah: placed.ayah) : update.twins

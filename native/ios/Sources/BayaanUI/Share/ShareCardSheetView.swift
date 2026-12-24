@@ -537,6 +537,7 @@ public struct InlineShareCardStudioView: View {
         statusMessage = nil
 
         let urlString = input.shareLink(engine: renderer.engine, isLightTheme: !effectiveIsDarkMode)
+        BayaanAnalytics.track(.shareCreated(url: urlString))
 
         #if os(iOS)
         // Exact `shareUtils.ts:130-131` iOS parity: share ONLY `[url]` (so iOS fetches rich preview without duplicating text).

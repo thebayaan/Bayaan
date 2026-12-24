@@ -16,6 +16,7 @@ use crate::constants::{AlternativesTable, FollowerConstants, V1Constants};
 use crate::ctc::{CtcDecoder, DecodedToken, FRAME_MS};
 use crate::fbank::{self, Fbank, HOP, NUM_BINS, SAMPLE_RATE};
 use crate::identify::{IdentifyIndex, align_prefix_phrase, align_suffix_phrase};
+use crate::istiadha::{self, IstiadhaFilter};
 use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
@@ -27,7 +28,8 @@ use crate::marks::{
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
 use crate::session::{
-    AyahSummary, HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState, one_row_a_word,
+    AyahSummary, HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState, WordVisibility,
+    one_row_a_word,
 };
 use crate::tokens::WORD_BOUNDARY;
 use crate::vad::{Vad, VadConfig};
@@ -721,6 +723,8 @@ pub struct HifzPipeline {
     follower_constants: Arc<FollowerConstants>,
     frontend: AudioFrontend,
     ctc: CtcDecoder,
+    /// Keeps an isti'adha said while following from the aligner.
+    istiadha: IstiadhaFilter,
     aligner: Aligner,
     session: HifzSession,
     /// Take-wide archived progress from earlier locked segments in free-recitation mode.
@@ -813,6 +817,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -868,6 +873,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -931,6 +937,7 @@ impl HifzPipeline {
             follower_constants,
             frontend: AudioFrontend::new(),
             ctc: CtcDecoder::new(),
+            istiadha: IstiadhaFilter::default(),
             aligner,
             session,
             take_archive: TakeArchive::default(),
@@ -965,6 +972,17 @@ impl HifzPipeline {
             judge_stats: JudgeStats::default(),
             reported_log_len: 0,
             unreported: Vec::new(),
+        }
+    }
+
+    /// The reader opened another page during a free take: the next search for their place, and a
+    /// peek made while it goes on with nothing revealed yet, start from this page. `hint` and
+    /// `page_ayat` are as in [`Self::new_free_follow_v1`]. A locked passage and revealed words
+    /// stay. Does nothing on a fixed passage.
+    pub fn set_page_hint(&mut self, hint: Option<(u16, u16)>, page_ayat: Vec<(u16, u16)>) {
+        if let Some(ff) = self.free_follow.as_mut() {
+            ff.hint = hint.or_else(|| page_ayat.first().copied());
+            ff.page_ayat = page_ayat;
         }
     }
 
@@ -1199,6 +1217,54 @@ impl HifzPipeline {
             ayahs,
             mistake_log: combined_log,
         }
+    }
+
+    /// The outcome of every word of the take, in the passages left behind and on the page: one
+    /// row a word, in Quran order. These are the words a saved take has rows for: those read or
+    /// marked. A word only peeked at or never read has none, and no word has one while mistake
+    /// checking is off. A dismissed mistake, or one read again right, is [`WordStatus::Revealed`];
+    /// [`Self::dismissed_mistakes`] and [`Self::active_marks`] say which, and hold the added
+    /// sounds, which have no row here. `visibility` is always `Visible`, and whether the text was
+    /// hidden when a word was judged is not kept. As in [`StepDiff::new_mistakes`], `index`
+    /// counts in the current passage, and is `u32::MAX` for a word outside it.
+    #[must_use]
+    pub fn take_word_outcomes(&self) -> Vec<WordState> {
+        if !self.check_mistakes {
+            return Vec::new();
+        }
+        let mut outcomes = self.take_archive.word_outcomes.clone();
+        for i in 0..self.session.len() {
+            if let Some(status) = self.session.settled_status(i) {
+                let st = self.session.state(i);
+                outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (status, st.peeked));
+            }
+        }
+        let mut words: Vec<WordState> = outcomes
+            .into_iter()
+            .map(
+                |((surah, ayah, word_in_ayah), (status, peeked))| WordState {
+                    index: self.passage_index(surah, ayah, word_in_ayah),
+                    surah,
+                    ayah,
+                    word_in_ayah,
+                    status,
+                    visibility: WordVisibility::Visible,
+                    peeked,
+                },
+            )
+            .collect();
+        words.sort_unstable_by_key(|w| (w.surah, w.ayah, w.word_in_ayah));
+        words
+    }
+
+    /// The index of a word in the current passage, or `u32::MAX` when it is not in it.
+    fn passage_index(&self, surah: u16, ayah: u16, word_in_ayah: u16) -> u32 {
+        let (first, count) = (self.aligner.first_global(), self.aligner.word_count());
+        self.reference
+            .ayah_word_range(surah, ayah)
+            .and_then(|(start, _)| (start + u32::from(word_in_ayah)).checked_sub(first))
+            .filter(|&i| (i as usize) < count)
+            .unwrap_or(u32::MAX)
     }
 
     /// Current masking mode.
@@ -1556,6 +1622,8 @@ impl HifzPipeline {
             }
             self.ev_scratch.clear();
             self.flush_pending_basmala_into_aligner();
+            let held = self.istiadha.release(&self.reference, &self.aligner);
+            self.aligner.push_tokens(&held, &mut self.ev_scratch);
             self.aligner.on_pause(&mut self.ev_scratch);
             let audio_ms = self.audio_clock_ms();
             self.record_timeline_events(audio_ms);
@@ -1707,6 +1775,9 @@ impl HifzPipeline {
                 .try_acquire_lock(false)
                 .unwrap_or_else(|| self.noop_step_diff());
         }
+        self.tok_scratch = self
+            .istiadha
+            .push(&self.tok_scratch, &self.reference, &self.aligner);
         let prev_loc = if self.free_follow.is_some() {
             self.session.current_verse_location()
         } else {
@@ -1824,14 +1895,8 @@ impl HifzPipeline {
         });
         // An entry may come from a passage since replaced, and the apps look its word up by
         // index: it counts in the current passage, or names no word.
-        let (first, count) = (self.aligner.first_global(), self.aligner.word_count());
         for e in &mut out {
-            e.index = self
-                .reference
-                .ayah_word_range(e.surah, e.ayah)
-                .and_then(|(start, _)| (start + u32::from(e.word_in_ayah)).checked_sub(first))
-                .filter(|&i| (i as usize) < count)
-                .unwrap_or(u32::MAX);
+            e.index = self.passage_index(e.surah, e.ayah, e.word_in_ayah);
         }
         out
     }
@@ -2691,10 +2756,11 @@ impl HifzPipeline {
         }
         self.ev_scratch.clear();
         self.flush_pending_basmala_into_aligner();
-        if !self.tok_scratch.is_empty() {
-            self.aligner
-                .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
-        }
+        let mut tail = self
+            .istiadha
+            .push(&self.tok_scratch, &self.reference, &self.aligner);
+        tail.extend(self.istiadha.release(&self.reference, &self.aligner));
+        self.aligner.push_tokens(&tail, &mut self.ev_scratch);
         self.aligner.finish(&mut self.ev_scratch);
         self.apply_events_inner(Some(true))
     }
@@ -2945,6 +3011,11 @@ impl HifzPipeline {
             && let Some(acq) = self.acquire.as_mut()
         {
             acq.saw_basmala = true;
+        }
+
+        // Nothing is placed on an isti'adha still being said: `2:67` and `16:98` hold parts of it.
+        if !finishing && after_opening == 0 && istiadha::is_being_said(&hyp_ids) {
+            return None;
         }
 
         // Case 1: Leading Isti'adha and/or Basmala matched at the start of the buffer.
@@ -3390,7 +3461,7 @@ impl HifzPipeline {
     /// place until the next lock, so that its checks can still be answered.
     fn drop_lock_to_acquire(&mut self, basmala_start: Option<usize>) -> StepDiff {
         let saw_basmala = basmala_start.is_some();
-        let (hide_text, enable_second_look, seed_tokens) =
+        let (hide_text, enable_second_look, mut seed_tokens) =
             if let Some(ff) = self.free_follow.as_mut() {
                 ff.relocate_candidate = None;
                 ff.relocate_streak = 0;
@@ -3409,6 +3480,7 @@ impl HifzPipeline {
             } else {
                 (self.session.is_hide_text(), false, Vec::new())
             };
+        seed_tokens.extend(self.istiadha.take());
 
         if !saw_basmala {
             self.archive_current_session();
@@ -6498,6 +6570,130 @@ mod tests {
         pipe.archive_current_session();
         pipe.session = HifzSession::new_follow(&ref_idx, 0, 10, true);
         check(&pipe);
+    }
+    // @ai-end
+
+    // @ai-start
+    fn places(words: &[WordState]) -> Vec<(u16, u16, u16)> {
+        words
+            .iter()
+            .map(|w| (w.surah, w.ayah, w.word_in_ayah))
+            .collect()
+    }
+
+    #[test]
+    fn word_outcomes_keep_the_words_a_rolled_window_left_behind() {
+        let bytes = synthetic_long_corpus_json(2, 72, 4);
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(&bytes).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &passage(&ref_idx, (2, 1), (2, 72)));
+        let _ = pipe.finish();
+        let live = pipe.snapshot();
+        assert!(live[0].ayah > 1, "the window rolled");
+
+        let words = pipe.take_word_outcomes();
+
+        assert_eq!(words.len(), 72 * 4);
+        assert!(places(&words).is_sorted());
+        for w in &words {
+            assert_eq!(w.status, WordStatus::Revealed, "{w:?}");
+            let on_page = live
+                .iter()
+                .find(|l| (l.ayah, l.word_in_ayah) == (w.ayah, w.word_in_ayah));
+            assert_eq!(w.index, on_page.map_or(u32::MAX, |l| l.index), "{w:?}");
+        }
+    }
+
+    #[test]
+    fn word_outcomes_span_passages_and_leave_out_unread_and_peeked_words() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        let _ = say(&mut pipe, &nas(&ref_idx));
+        // Shows the first word of 114:3, which is never read.
+        let _ = pipe.peek_next_word();
+
+        let words = pipe.take_word_outcomes();
+
+        let count = |from, to| {
+            let (a, b) = ref_idx.passage_range(from, to).expect("range");
+            (b - a) as usize
+        };
+        assert_eq!(
+            words.len(),
+            count((112, 1), (112, 4)) + count((114, 1), (114, 2))
+        );
+        assert!(places(&words).is_sorted());
+        for w in &words {
+            let slipped = (w.surah, w.ayah, w.word_in_ayah) == (112, 3, 1);
+            assert_eq!(w.status == WordStatus::Mistake, slipped, "{w:?}");
+            if w.surah == 112 {
+                assert_eq!(w.index, u32::MAX);
+            } else {
+                assert_eq!(
+                    w.index,
+                    passage_index(&pipe, w.surah, w.ayah, w.word_in_ayah)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn word_outcomes_follow_a_dismissal_and_are_empty_without_checking() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let _ = pipe.dismiss_mistake_with_kind(passage_index(&pipe, 112, 3, 1), false);
+        let words = pipe.take_word_outcomes();
+        assert!(!words.is_empty());
+        assert!(words.iter().all(|w| w.status == WordStatus::Revealed));
+
+        let mut unchecked = HifzPipeline::new_follow_v1_with_checking(
+            Arc::clone(&ref_idx),
+            (112, 1),
+            (112, 4),
+            true,
+            false,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        )
+        .expect("passage");
+        let _ = say(&mut unchecked, &ikhlas(&ref_idx, false));
+        assert!(unchecked.summary().attempted > 0);
+        assert!(unchecked.take_word_outcomes().is_empty());
+    }
+
+    #[test]
+    fn a_page_turn_moves_the_first_peek_and_nothing_locked() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        pipe.set_page_hint(Some((112, 1)), vec![(112, 1)]);
+        let _ = pipe.peek_next_word();
+        let shown = pipe.revealed_through().expect("peeked");
+        assert_eq!((shown.surah, shown.ayah, shown.position), (112, 1, 1));
+        assert!(!pipe.is_locked());
+
+        let _ = say(&mut pipe, &nas(&ref_idx));
+        assert!(pipe.is_locked());
+        let (snapshot, shown) = (pipe.snapshot(), pipe.revealed_through());
+        pipe.set_page_hint(None, vec![(1, 1)]);
+        assert_eq!(pipe.snapshot(), snapshot);
+        assert_eq!(pipe.revealed_through(), shown);
+        assert_eq!(pipe.locked_ayah(), Some((114, 1)));
+
+        // While the next place is looked for, the peek goes on from what is shown.
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let _ = pipe.peek_next_word();
+        assert!(pipe.revealed_through() > shown);
+
+        let mut fixed = second_look_pipe(&ref_idx, (1, 3));
+        fixed.set_page_hint(Some((112, 1)), vec![(112, 1)]);
+        let _ = fixed.peek_next_word();
+        assert_eq!(fixed.revealed_through().map(|r| r.surah), Some(1));
     }
     // @ai-end
 }

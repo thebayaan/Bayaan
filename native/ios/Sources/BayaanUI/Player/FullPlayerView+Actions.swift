@@ -226,6 +226,7 @@ extension FullPlayerView {
                   engine: engine
               )
         else { return }
+        BayaanAnalytics.track(.shareCreated(url: url.absoluteString))
         shareActivityURL = url
     }
 

@@ -929,8 +929,12 @@ final class ListeningAudioTests: XCTestCase {
         backend.recordedEffects.removeAll()
         playIkhlasFromVerse3(player)
 
-        try await waitUntil { player.activeNotice != nil }
-        XCTAssertEqual(player.activeNotice?.preset, .error)
+        try await waitUntil { player.lastMushafErrorMessage != nil }
+        XCTAssertEqual(
+            player.lastMushafErrorMessage.flatMap(MushafPlaybackErrorCode.init(rawValue:)), .timestampsLoadFailed
+        )
+        XCTAssertEqual(player.activeNotice?.preset, .error, "Started outside the reader, nothing else says it")
+        XCTAssertEqual(player.activeNotice?.message, MushafPlaybackErrorCode.timestampsLoadFailed.message)
         XCTAssertFalse(backend.playerEffects.contains { effect in
             if case .loadAndPlay(.mushaf, _, _, _) = effect { return true }
             return false

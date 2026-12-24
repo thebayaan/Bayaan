@@ -45,7 +45,6 @@ impl MushafPlaybackController {
         self.active = true;
         self.paused = false;
         self.buffering = false;
-        self.pending_target_last_entry = false;
         self.starting = true;
         self.rewayat_id = config.rewayat_id;
         self.reciter_id = config.reciter_id.and_then(|id| {
@@ -136,8 +135,6 @@ impl MushafPlaybackController {
         mut timings: Vec<MushafAyahTiming>,
     ) -> Vec<MushafPlayerEffect> {
         timings.sort_by_key(|t| (t.start_ms, t.ayah));
-        let target_last_entry = self.pending_target_last_entry;
-        self.pending_target_last_entry = false;
         self.pending_vote_timings = None;
 
         // Build per-surah TimingNumbering passing `self.reciter_rewayah` directly (an unresolvable
@@ -186,7 +183,7 @@ impl MushafPlaybackController {
                         )
                     })
                     .collect();
-                self.pending_vote_timings = Some((surah, target_ayah, target_last_entry, timings));
+                self.pending_vote_timings = Some((surah, target_ayah, timings));
                 return vec![MushafPlayerEffect::FetchTimingVoteSamples {
                     rewayat_id: self.rewayat_id.clone(),
                     surahs,
@@ -253,18 +250,12 @@ impl MushafPlaybackController {
             None
         };
 
-        let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
         let resolved_entry_ayah = match numbering.mode() {
-            TimingNumberingMode::Riwayah => {
-                if target_last_entry && numbering.numbers_verses_of(displayed) {
-                    numbering.max_entry_ayah().max(1)
-                } else {
-                    unit.and_then(|u| numbering.start_entry_for_unit(u))
-                        .or_else(|| numbering.start_entry_for_hafs_ayah(target_ayah))
-                        .map(|e| e.ayah_number)
-                        .unwrap_or(1)
-                }
-            }
+            TimingNumberingMode::Riwayah => unit
+                .and_then(|u| numbering.start_entry_for_unit(u))
+                .or_else(|| numbering.start_entry_for_hafs_ayah(target_ayah))
+                .map(|e| e.ayah_number)
+                .unwrap_or(1),
             TimingNumberingMode::Hafs => target_ayah,
             TimingNumberingMode::Disabled => 0,
         };

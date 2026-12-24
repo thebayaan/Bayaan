@@ -645,6 +645,7 @@ public struct SurahsListView: View {
 
             Button {
                 let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                BayaanAnalytics.track(.shareCreated(url: url))
                 M5ShareSheetPresenter.present(items: [url])
             } label: {
                 Label(language == .ar ? "مشاركة" : "Share", systemImage: "square.and.arrow.up")

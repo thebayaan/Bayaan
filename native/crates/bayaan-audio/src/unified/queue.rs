@@ -54,12 +54,22 @@ impl UnifiedAudioState {
         source: AudioSourceKind,
         index: usize,
     ) -> UnifiedAudioTransition {
+        let removes_studio_track = self.repeat_studio.source() == source
+            && self
+                .coordinator
+                .queue_for(source)
+                .is_some_and(|(queue, _)| {
+                    queue.current_index() == index && queue.current_track().is_some()
+                });
         let effects: Vec<UnifiedAudioEffect> = self
             .coordinator
             .queue_remove(source, index)
             .into_iter()
             .map(UnifiedAudioEffect::Coordinator)
             .collect();
+        if removes_studio_track {
+            self.end_repeat_studio();
+        }
         self.sync_active_channel_from_coordinator(false);
         let mut notices = Vec::new();
         self.observe_main_track_rewayah(&mut notices);

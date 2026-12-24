@@ -3725,6 +3725,11 @@ RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_set_hide_text(uint64_t ptr,
 RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_set_mode(uint64_t ptr, RustBuffer mode, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SET_PAGE_HINT
+#define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SET_PAGE_HINT
+void uniffi_bayaan_ffi_fn_method_ffihifzengine_set_page_hint(uint64_t ptr, RustBuffer hint_surah, RustBuffer hint_ayah, RustBuffer page_ayat, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SNAPSHOT
 RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -3733,6 +3738,11 @@ RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_snapshot(uint64_t ptr, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SUMMARY
 #define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_SUMMARY
 RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_summary(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_TAKE_WORD_STATES
+#define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_TAKE_WORD_STATES
+RustBuffer uniffi_bayaan_ffi_fn_method_ffihifzengine_take_word_states(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_FN_METHOD_FFIHIFZENGINE_DRAIN_TAIL_WINDOWS
@@ -8847,6 +8857,12 @@ uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_mode(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SET_PAGE_HINT
+#define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SET_PAGE_HINT
+uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_page_hint(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SNAPSHOT
 uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot(void
@@ -8856,6 +8872,12 @@ uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_snapshot(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SUMMARY
 #define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_SUMMARY
 uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_summary(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_TAKE_WORD_STATES
+#define UNIFFI_FFIDEF_UNIFFI_BAYAAN_FFI_CHECKSUM_METHOD_FFIHIFZENGINE_TAKE_WORD_STATES
+uint16_t uniffi_bayaan_ffi_checksum_method_ffihifzengine_take_word_states(void
     
 );
 #endif
