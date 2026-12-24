@@ -462,7 +462,7 @@ sealed interface AudioCommand {
     @Immutable data object Stop : AudioCommand
     @Immutable data class SeekTo(val positionMs: Long) : AudioCommand
 
-    /** Relative seek accumulating rapid ±15s taps over `PENDING_SEEK_MS = 3000ms` (`seekBy.ts`). */
+    /** Relative seek from where the audio stands; quick ±15s taps add up (`seekBy.ts`). */
     @Immutable data class SeekBy(val deltaMs: Long) : AudioCommand
 
     @Immutable data object SkipNext : AudioCommand

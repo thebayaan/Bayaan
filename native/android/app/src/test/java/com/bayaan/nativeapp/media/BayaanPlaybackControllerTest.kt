@@ -198,7 +198,7 @@ class BayaanPlaybackControllerTest {
             assertTrue("Previous restarts the first surah", harness.controller.uiState.value.capabilities.canSkipPrevious)
             assertTrue(harness.controller.uiState.value.transitionSeq > 0L)
 
-            // SeekBy accumulates rapid +15s taps within the 3,000 ms window (10s -> 25s -> 40s)
+            // Rapid +15s SeekBy taps add up (10s -> 25s -> 40s)
             harness.engine.simulatedPositionMs = 10_000L
             harness.controller.dispatchSuspending(AudioCommand.SeekBy(+15_000L))
             fakeNowMs += 400L
@@ -236,6 +236,30 @@ class BayaanPlaybackControllerTest {
             assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
         }
     }
+
+    // @ai-start
+    @Test
+    fun aLaterJumpStartsWhereThePlayerStandsNotAtTheLastTarget() = runTest {
+        TestBayaanRepository().use { repo ->
+            var fakeNowMs = 10_000L
+            val harness = createControllerHarness(repo = repo, clockMs = { fakeNowMs })
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, durationMs = 120_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track), autoPlay = true),
+            )
+            runCurrent()
+
+            harness.engine.simulatedPositionMs = 60_000L
+            harness.controller.dispatchSuspending(AudioCommand.SeekBy(-15_000L))
+            // 2.5 s of listening after the seek landed.
+            harness.engine.simulatedPositionMs = 47_500L
+            fakeNowMs += 2_500L
+            harness.controller.dispatchSuspending(AudioCommand.SeekBy(-15_000L))
+
+            assertEquals(listOf(45_000L, 32_500L), harness.engine.seeks)
+        }
+    }
+    // @ai-end
 
     // @ai-start
     @Test
@@ -2493,6 +2517,48 @@ class BayaanPlaybackControllerTest {
 
     // ── 8. Single-Sound Ambient + pauseWithMain + MicActive & Focus Ordering ──
 
+    // @ai-start
+    @Test
+    fun ambientWaitsForALoadingSurahAndPlaysOnThroughAChangeOfSurah() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo, autoReadyOnLoad = false)
+            harness.engine.buffersOnLoad = true
+            suspend fun load(surah: Int) {
+                val track = sampleSurahTrack(surah = surah, source = AudioSourceKind.MAIN)
+                harness.controller.dispatchSuspending(
+                    AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track), autoPlay = true),
+                )
+                runCurrent()
+            }
+            fun becomeReady() {
+                harness.engine.emitBufferingEnded()
+                harness.engine.emitTrackReady(45_000L)
+                runCurrent()
+            }
+
+            load(surah = 1)
+            becomeReady()
+            harness.controller.dispatchSuspending(
+                AudioCommand.SetAmbient(AmbientSound.RAIN, enabled = true, volume = 0.50f),
+            )
+            harness.controller.dispatchSuspending(AudioCommand.Pause)
+            runCurrent()
+            assertTrue(harness.controller.uiState.value.ambient.isPausedWithMain)
+
+            load(surah = 2)
+            assertTrue(harness.controller.uiState.value.ambient.isPausedWithMain)
+            becomeReady()
+            assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
+            assertFalse(harness.controller.uiState.value.ambient.isPausedWithMain)
+
+            val pauses = harness.ambientBackend.pauseCount
+            load(surah = 3)
+            assertFalse(harness.controller.uiState.value.ambient.isPausedWithMain)
+            assertEquals(pauses, harness.ambientBackend.pauseCount)
+        }
+    }
+    // @ai-end
+
     @Test
     fun singleSoundAmbientHonorsPauseWithMainAndNeverTouchesLockScreen() = runTest {
         TestBayaanRepository().use { repo ->
@@ -3609,6 +3675,12 @@ class BayaanPlaybackControllerTest {
             isPlaying = wantsToPlay
             listener?.onTrackReady(durationMs)
         }
+
+        // @ai-start
+        fun emitBufferingEnded() {
+            listener?.onBufferingChanged(false)
+        }
+        // @ai-end
 
         fun emitTrackEnded() {
             wantsToPlay = false

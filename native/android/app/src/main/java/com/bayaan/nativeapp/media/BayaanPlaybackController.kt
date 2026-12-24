@@ -274,9 +274,6 @@ class BayaanPlaybackController(
     /** Counts the clips given to [wordBackend], so a callback of an earlier one is not applied to the next. */
     internal var wordPlayCount: Long = 0L
 
-    internal var pendingSeekTargetMs: Long? = null
-    internal var pendingSeekExpiresAtMs: Long = 0L
-
     internal var lastPlaybackFailureNoticeMs: Long = Long.MIN_VALUE / 2
     internal var lastPersistedPositionAtMs: Long = 0L
     internal var lastPersistedTrackId: String? = null
@@ -1090,9 +1087,6 @@ class BayaanPlaybackController(
 
         /** Matches `SET_CLASS_VOTE_TIMEOUT_MS = 5000` in `audio_contract_reference.json`. */
         const val SET_CLASS_VOTE_TIMEOUT_MS: Long = 5_000L
-
-        /** Matches `PENDING_SEEK_MS = 3000` (`seekBy.ts`) rapid-tap accumulation window. */
-        const val PENDING_SEEK_WINDOW_MS: Long = 3_000L
 
         /** Exact `PlaybackFailureNotice` debounce window (`4_000 ms`). */
         const val PLAYBACK_FAILURE_DEBOUNCE_MS: Long = 4_000L

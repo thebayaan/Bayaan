@@ -364,11 +364,6 @@ internal fun BayaanPlaybackController.resolvePreBindReplayTarget(
     )
 }
 
-internal fun BayaanPlaybackController.clearPendingSeekWindow() {
-    pendingSeekTargetMs = null
-    pendingSeekExpiresAtMs = 0L
-}
-
 internal fun BayaanPlaybackController.shouldPollPosition(status: PlaybackStatus, channel: FfiAudioChannel): Boolean =
     channel != FfiAudioChannel.IDLE &&
         channel != FfiAudioChannel.WORD &&

@@ -16,7 +16,6 @@ import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.core.uploadId
-import com.bayaan.nativeapp.media.BayaanPlaybackController.Companion.PENDING_SEEK_WINDOW_MS
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,11 +41,6 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
         repository.audioUnifiedSyncPositionMs(current.activeSource, livePositionMs)
     }
 
-    // Clear accumulated relative-seek window on non-SeekBy transport changes.
-    if (command !is AudioCommand.SeekBy) {
-        clearPendingSeekWindow()
-    }
-
     // Explicit user pause/stop/dismiss cancels any pending transient or delayed-focus auto-resume.
     val isExplicitPrimaryCancel = command is AudioCommand.Pause ||
         command is AudioCommand.Stop ||
@@ -61,18 +55,12 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
 
     when (command) {
         is AudioCommand.SeekBy -> {
-            val now = clockMs()
-            val basePosition = if (pendingSeekTargetMs != null && now < pendingSeekExpiresAtMs) {
-                pendingSeekTargetMs!!
-            } else {
-                livePositionMs
-            }
+            // Commands run one at a time and the player reports a seek's target at once, so quick
+            // taps add up without keeping the last target.
             val duration = primaryEngine.durationMs.takeIf { it > 0L && playerHoldsCurrentTrack(current) }
                 ?: current.durationMs
             val maxPos = if (duration > 0L) duration else Long.MAX_VALUE
-            val targetMs = (basePosition + command.deltaMs).coerceIn(0L, maxPos)
-            pendingSeekTargetMs = targetMs
-            pendingSeekExpiresAtMs = now + PENDING_SEEK_WINDOW_MS
+            val targetMs = (livePositionMs + command.deltaMs).coerceIn(0L, maxPos)
             reportSeek(current, fromMs = livePositionMs, toMs = targetMs)
             val transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(targetMs))
             applyUnifiedTransition(transition = transition, owned = true)

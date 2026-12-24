@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.work.WorkManager
 import com.bayaan.core.ffi.FfiAppLifecycleState
@@ -32,11 +33,13 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.media.BayaanAudioRuntime
 import com.bayaan.nativeapp.media.BayaanPlaybackController
+import com.bayaan.nativeapp.media.SurahListeningRecorder
 import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import com.bayaan.nativeapp.migration.AndroidUpgradeResult
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
+import com.bayaan.nativeapp.ui.home.localTimeContextOf
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.settings.DownloadsController
 import com.bayaan.nativeapp.ui.settings.EngineLegacyMigrationRunner
@@ -46,6 +49,7 @@ import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
+import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -167,6 +171,7 @@ open class BayaanApplication : Application() {
 
     private var engineEventsJob: Job? = null
     private var listenTrackerJob: Job? = null
+    private var surahListeningJob: Job? = null
 
     private val _mushafDataUnavailable = MutableStateFlow(false)
 
@@ -552,6 +557,19 @@ open class BayaanApplication : Application() {
         listenTrackerJob?.cancel()
         listenTrackerJob = applicationScope.launch {
             playbackController.uiState.collect { analyticsCoordinator.listenTracker.onState(it) }
+        }
+        surahListeningJob?.cancel()
+        surahListeningJob = applicationScope.launch {
+            val recorder = SurahListeningRecorder(nowMs = SystemClock::elapsedRealtime) { surah, listenedMs ->
+                runCatching {
+                    nativeEngine.engine.analyticsRecordSurahListening(
+                        surah = surah.toUShort(),
+                        listenedMs = listenedMs.toULong(),
+                        time = localTimeContextOf(LocalDateTime.now()),
+                    )
+                }.onFailure { err -> Log.w(TAG, "Could not record the listening time of surah $surah", err) }
+            }
+            playbackController.uiState.collect(recorder::onState)
         }
 
         // M10 RN v2.1.2-v2.4.0 Upgrade Gate (mirroring iOS `BayaanAppMain.swift`):
