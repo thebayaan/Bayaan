@@ -43,7 +43,7 @@ pub use content_types::{
     FfiTafseerSpanKind, FfiTasbihProgress, FfiTasbihStats, FfiTranslationCatalogEntry,
     FfiTranslationSearchHit, FfiVerseTafseer, FfiVerseTranslation,
 };
-pub use engine::BayaanEngine;
+pub use engine::{BayaanEngine, FfiSavedVerse};
 pub use hifz_ffi::{
     FfiHifzAutoPageTurn, FfiHifzAyahSummary, FfiHifzEngine, FfiHifzJudgeAnswer, FfiHifzJudgePass,
     FfiHifzJudgeRequest, FfiHifzJudgeRequestLe, FfiHifzJudgeStats, FfiHifzJudgeStep,
