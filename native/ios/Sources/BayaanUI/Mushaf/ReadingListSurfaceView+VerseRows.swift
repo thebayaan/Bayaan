@@ -56,7 +56,7 @@ extension ReadingListSurfaceView {
         let isHafsSpelling = DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(shown)
         let text = isHafsSpelling ? defaultVerseModeBasmallah : shown
         // Lit while the recitation is in it, as a recited verse is.
-        let isRecited = store.playingBasmalaSurah == surahId
+        let isRecited = store.isAudioPlaying && store.playingBasmalaSurah == surahId
 
         return ReadingBasmalaHeaderView(
             text: text,
@@ -214,7 +214,13 @@ extension ReadingListSurfaceView {
                 }
                 HafsWordGridView(
                     words: grid.words,
-                    selectedWordPosition: grid.verseKey == timedVerse ? store.activeWordPosition : nil,
+                    selectedWordPosition: ReadingListTargets.markedWordPosition(
+                        of: grid.verseKey,
+                        in: row,
+                        hit: store.selectedHit,
+                        timedVerse: timedVerse,
+                        timedPosition: store.activeWordPosition
+                    ),
                     themeSpec: store.themeSpec,
                     language: store.language,
                     showTranslation: store.wbwShowTranslation,
@@ -289,7 +295,6 @@ extension ReadingListSurfaceView {
             if let highlight {
                 return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: highlight, isDark: theme.isDark)
             }
-            if isBookmarked { return theme.bookmarkHighlightFill }
             if isThemeZebra { return theme.text.opacity(0.12) }
             return .clear
         }()
