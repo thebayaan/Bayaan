@@ -78,6 +78,36 @@ public enum NavigationCommand: Hashable, Sendable {
     case hizb(UInt8)
 }
 
+/// A verse number in the numbering of one rewayah, which `VerseKey` (Hafs) cannot stand for.
+public struct RewayahVerseNumber: Hashable, Sendable {
+    public let surah: UInt16
+    public let ayah: UInt16
+
+    public init(surah: UInt16, ayah: UInt16) {
+        self.surah = surah
+        self.ayah = ayah
+    }
+}
+
+/// A navigation command typed while a rewayah is on screen (`FfiRewayahNavigationCommand` mirror).
+public struct RewayahNavigationCommand: Hashable, Sendable {
+    public enum Command: Hashable, Sendable {
+        /// A verse carries the Hafs key that the page and the highlight take.
+        case navigate(NavigationCommand)
+        /// The number as typed. Outside Hafs, parse `"surah:ayah"` to resolve it.
+        case ayahInCurrentSurah(UInt16)
+    }
+
+    public let command: Command
+    /// The verse number to show. `nil` means show no number.
+    public let rewayahVerse: RewayahVerseNumber?
+
+    public init(command: Command, rewayahVerse: RewayahVerseNumber? = nil) {
+        self.command = command
+        self.rewayahVerse = rewayahVerse
+    }
+}
+
 public enum QuranCatalog {
     public static let surahVerseCounts: [UInt16] = [
         7, 286, 200, 176, 120, 165, 206, 75, 129, 109,

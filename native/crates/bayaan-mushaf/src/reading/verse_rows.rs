@@ -10,6 +10,7 @@ use crate::tajweed::{TajweedConfig, TajweedEngine, find_allah_name_spans};
 use bayaan_models::{MushafWord, NumberingSystem, RewayahId, VerseKey};
 use bayaan_quran::{
     RewayahVerseUnits, dk_to_qul_position, hizb_for_verse, juz_for_verse, rub_for_verse,
+    shared_translation_note,
 };
 use std::collections::HashMap;
 
@@ -94,6 +95,43 @@ pub(super) fn build_audio_cue_map(
     map
 }
 
+fn translation_parts_for(
+    spec: &VerseRowSpec,
+    units_index: Option<&RewayahVerseUnits>,
+) -> Vec<ReadingTranslationPart> {
+    let unit = units_index
+        .zip(spec.unit_key.as_deref())
+        .and_then(|(idx, key)| {
+            let unit = idx.unit_by_key(key)?;
+            Some((unit.rewayah, idx.translation_parts(unit).ok()?))
+        });
+    if let Some((rewayah, parts)) = unit {
+        return parts
+            .into_iter()
+            .map(|part| ReadingTranslationPart {
+                note: part.shared.then(|| shared_translation_note(&part, rewayah)),
+                hafs_key: part.hafs_key,
+                owned_here: part.owned_here,
+                shared: part.shared,
+            })
+            .collect();
+    }
+    // A Hafs row owns its verse. The unnumbered basmala owns one that no numbered verse holds.
+    spec.hafs_keys
+        .iter()
+        .filter(|key| {
+            !spec.is_unnumbered_basmala
+                || units_index.is_none_or(|idx| idx.units_for_hafs_key(key).is_empty())
+        })
+        .map(|key| ReadingTranslationPart {
+            hafs_key: key.clone(),
+            owned_here: true,
+            shared: false,
+            note: None,
+        })
+        .collect()
+}
+
 pub(super) fn build_reading_verse(
     spec: VerseRowSpec,
     raw_words: &[&MushafWord],
@@ -101,7 +139,9 @@ pub(super) fn build_reading_verse(
     tajweed_config: &TajweedConfig,
     numbering: NumberingSystem,
     cue_map: &HashMap<(VerseKey, u16), WordAudioTiming>,
+    units_index: Option<&RewayahVerseUnits>,
 ) -> ReadingVerse {
+    let translation_parts = translation_parts_for(&spec, units_index);
     let verse_key = spec.hafs_verse_key;
     let display_ayah = spec.rewayah_ayah.unwrap_or(verse_key.ayah);
 
@@ -346,6 +386,7 @@ pub(super) fn build_reading_verse(
         rewayah_ayah: spec.rewayah_ayah,
         is_unnumbered_basmala: spec.is_unnumbered_basmala,
         hafs_keys: spec.hafs_keys,
+        translation_parts,
         hafs_anchor: spec.hafs_anchor,
         page_number: first_page,
         end_page_number: last_page,

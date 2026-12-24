@@ -41,7 +41,15 @@ public protocol BayaanEngineProtocol:
     func supportedRewayat() -> [RewayahId]
     func pageForVerse(script: MushafScript, verseKey: VerseKey) throws -> UInt16
     func pageForJuz(juz: UInt8, script: MushafScript) throws -> UInt16
+    func pageForHizb(hizb: UInt8, script: MushafScript) throws -> UInt16
     func parseNavigationCommand(input: String, script: MushafScript?) -> NavigationCommand?
+    /// `parseNavigationCommand` for a reader showing `rewayah`: a typed surah and ayah name that
+    /// rewayah's own verse.
+    func parseNavigationCommandForRewayah(
+        input: String,
+        script: MushafScript?,
+        rewayah: RewayahId
+    ) -> RewayahNavigationCommand?
     func readingThemeDefinitions() -> [ReadingThemeDefinition]
     func tajweedRuleDefinitions() -> [TajweedRuleMeta]
 
@@ -236,6 +244,9 @@ public protocol BayaanEngineProtocol:
     func deleteHighlightsForVerse(verseKey: VerseKey) throws -> UInt32
 
     func getAppSettings() throws -> AppSettingsSnapshotModel
+    /// The Allah-name highlight switch; turning it on brings the chosen colour back.
+    @discardableResult
+    func setAllahNameHighlightEnabled(_ enabled: Bool) throws -> AppSettingsSnapshotModel
     @discardableResult
     func updateAppSettings(_ patch: AppSettingsPatchModel) throws -> AppSettingsSnapshotModel
     func defaultReadingAidsForLanguage(_ language: LanguageCode) -> ReadingAidsSettingsModel

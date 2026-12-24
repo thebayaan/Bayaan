@@ -1,12 +1,13 @@
 //! Bookmarks, notes, highlights, collection counts and playlist checks.
 
 use bayaan_db::{pick_next_playlist_color, validate_playlist_name};
-use bayaan_models::BayaanError;
+use bayaan_models::{BayaanError, RewayahId};
 
 use crate::engine::BayaanEngine;
 use crate::types::{
     FfiAnnotatedHighlight, FfiAnnotationBatchChanges, FfiCollectionCounts, FfiFlatBookmark,
-    FfiMultiVerseNote, FfiReciterRemapReport, FfiSurahAnnotationsBundle, FfiUserDataDomain,
+    FfiMultiVerseNote, FfiReciterRemapReport, FfiSurahAnnotationsBundle, FfiUnitAnnotationMarks,
+    FfiUserDataDomain,
 };
 use crate::user_v2_types::FfiPlaylistTrack;
 
@@ -206,6 +207,22 @@ impl BayaanEngine {
         surah: u16,
     ) -> Result<FfiSurahAnnotationsBundle, BayaanError> {
         Ok(self.user_db.annotations_for_surah(surah)?.into())
+    }
+
+    /// Marks of each verse of `surah` in `rewayah`'s own numbering, for the page tint and the
+    /// verse sheet. Only marked verses are returned, in reading order.
+    pub fn unit_annotations_for_surah(
+        &self,
+        rewayah: RewayahId,
+        surah: u16,
+    ) -> Result<Vec<FfiUnitAnnotationMarks>, BayaanError> {
+        let units = self.get_or_build_rewayah_units(rewayah, surah)?;
+        Ok(self
+            .user_db
+            .unit_annotations_for_surah(&units, surah)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     /// Returns exact badge counts for all 7 Collection categories (zero Highlights category).

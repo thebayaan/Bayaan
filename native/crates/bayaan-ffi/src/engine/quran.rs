@@ -1,19 +1,23 @@
 //! Surah catalogue, reading themes, tajweed metadata, rewayat and navigation commands.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use bayaan_models::{
     BayaanError, MushafScript, ReadingThemeDef, RewayahId, SurahMeta, VerseKey, all_reading_themes,
 };
 use bayaan_mushaf::ARABIC_END_OF_AYAH_CHAR;
+use bayaan_quran::normalize::parse_navigation_command_with;
 use bayaan_quran::{
-    all_rewayat, all_surahs, juz_anchor, page_bounds, page_for_verse, parse_navigation_command,
-    parse_navigation_command_for_script, rewayah_meta, surah,
+    NavigationCommand, QuranAnchor, all_rewayat, all_surahs, hizb_anchor, juz_anchor, page_bounds,
+    page_for_verse, parse_navigation_command, parse_navigation_command_for_script, rewayah_meta,
+    surah,
 };
 
 use crate::engine::sort_surahs_into_sections;
 use crate::types::{
-    FfiNavigationCommand, FfiPageBounds, FfiRewayahMeta, FfiSurahListSection, FfiSurahSortMode,
+    FfiNavigationCommand, FfiPageBounds, FfiRewayahMeta, FfiRewayahNavigationCommand,
+    FfiSurahListSection, FfiSurahSortMode,
 };
 use crate::types::{
     FfiTajweedRuleMeta, FfiUnitKey, FfiVerseUnit, canonical_tajweed_rule_definitions,
@@ -206,18 +210,12 @@ impl BayaanEngine {
 
     /// Resolves the starting Mushaf page for `juz` (`1..=30`) in `script`.
     pub fn page_for_juz(&self, juz: u8, script: MushafScript) -> Result<u16, BayaanError> {
-        let anchor = juz_anchor(juz)?;
-        if matches!(
-            script,
-            MushafScript::Madani1405
-                | MushafScript::Madani1421
-                | MushafScript::Madani1441
-                | MushafScript::QcfV1
-                | MushafScript::QcfV2
-        ) {
-            return Ok(anchor.madani_page);
-        }
-        self.page_for_verse(script, anchor.verse)
+        self.page_for_anchor(juz_anchor(juz)?, script)
+    }
+
+    /// Resolves the starting Mushaf page for `hizb` (`1..=60`) in `script`.
+    pub fn page_for_hizb(&self, hizb: u8, script: MushafScript) -> Result<u16, BayaanError> {
+        self.page_for_anchor(hizb_anchor(hizb)?, script)
     }
 
     /// Returns the first and last verse appearing on `page` for `script`.
@@ -240,5 +238,80 @@ impl BayaanEngine {
             None => parse_navigation_command(&input),
         };
         parsed.map(Into::into)
+    }
+
+    /// [`Self::parse_navigation_command`] for a reader showing `rewayah`: a typed surah and ayah
+    /// name that rewayah's own verse, and there is no result for a verse it does not have (or,
+    /// outside Hafs, while its verses cannot be read).
+    ///
+    /// `AyahInCurrentSurah` carries the number as typed. To resolve it outside Hafs, pass
+    /// `"surah:ayah"` back here.
+    pub fn parse_navigation_command_for_rewayah(
+        &self,
+        input: String,
+        script: Option<MushafScript>,
+        rewayah: RewayahId,
+    ) -> Option<FfiRewayahNavigationCommand> {
+        if rewayah == RewayahId::Hafs {
+            let command = self.parse_navigation_command(input, script)?;
+            let rewayah_verse = match command {
+                FfiNavigationCommand::Verse { verse_key } => Some(FfiUnitKey {
+                    surah: verse_key.surah,
+                    ayah: verse_key.ayah,
+                }),
+                _ => None,
+            };
+            return Some(FfiRewayahNavigationCommand {
+                command,
+                rewayah_verse,
+            });
+        }
+
+        let typed = Cell::new(None);
+        let verse_at = |surah: u16, ayah: u16| {
+            let index = self.get_or_build_rewayah_units(rewayah, surah).ok()?;
+            let unit = index.unit_by_ref(surah, ayah)?;
+            let anchor = index.hafs_anchor(unit).ok()?;
+            let key = VerseKey::new(anchor.surah, anchor.ayah).ok()?;
+            typed.set(Some(FfiUnitKey { surah, ayah }));
+            Some(key)
+        };
+        let command = parse_navigation_command_with(&input, script, &verse_at)?;
+        // A verse nickname is a Hafs key that no typed number went into.
+        let rewayah_verse = typed.get().or_else(|| {
+            let NavigationCommand::Verse(key) = command else {
+                return None;
+            };
+            let index = self.get_or_build_rewayah_units(rewayah, key.surah).ok()?;
+            let unit = index.unit_for_anchor(&key.as_key_string())?;
+            Some(FfiUnitKey {
+                surah: unit.surah,
+                ayah: unit.ayah,
+            })
+        });
+        Some(FfiRewayahNavigationCommand {
+            command: command.into(),
+            rewayah_verse,
+        })
+    }
+}
+
+impl BayaanEngine {
+    fn page_for_anchor(
+        &self,
+        anchor: QuranAnchor,
+        script: MushafScript,
+    ) -> Result<u16, BayaanError> {
+        if matches!(
+            script,
+            MushafScript::Madani1405
+                | MushafScript::Madani1421
+                | MushafScript::Madani1441
+                | MushafScript::QcfV1
+                | MushafScript::QcfV2
+        ) {
+            return Ok(anchor.madani_page);
+        }
+        self.page_for_verse(script, anchor.verse)
     }
 }

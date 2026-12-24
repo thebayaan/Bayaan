@@ -76,6 +76,19 @@ pub struct ReadingWord {
     pub audio_timing: Option<WordAudioTiming>,
 }
 
+/// How the translation of one Hafs verse is shown on a row holding words of it
+/// (`verseUnitRows.ts::VerseRowPart`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadingTranslationPart {
+    pub hafs_key: String,
+    /// The first row holding this Hafs verse. A list shows its translation under this row only.
+    pub owned_here: bool,
+    /// The rewayah divides this Hafs verse between rows.
+    pub shared: bool,
+    /// Shown under every row holding a shared verse.
+    pub note: Option<String>,
+}
+
 /// Canonical row key for the unnumbered Fatiha Basmala row in Madani/Basri rewayat
 /// (Warsh, Qalun, al-Duri, al-Susi), matching `verseUnitRows.ts::UNNUMBERED_BASMALA_ROW_KEY`.
 pub const UNNUMBERED_BASMALA_ROW_KEY: &str = "basmala";
@@ -102,6 +115,8 @@ pub struct ReadingVerse {
     pub is_unnumbered_basmala: bool,
     /// Ordered Hafs `"S:A"` verse keys held by this row (e.g. `["2:1", "2:2"]` for Warsh `2:1`).
     pub hafs_keys: Vec<String>,
+    /// The Hafs translations this row draws on, in reading order.
+    pub translation_parts: Vec<ReadingTranslationPart>,
     /// Canonical storage anchor (`"S:A"` or `"S:A:W"`), or `None` for unnumbered Basmala.
     pub hafs_anchor: Option<String>,
     /// First Mushaf page on which this verse appears (may precede the page the row was projected for).

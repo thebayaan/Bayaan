@@ -108,6 +108,11 @@ extension UniFfiBayaanEngine {
     }
 
     @discardableResult
+    public func setAllahNameHighlightEnabled(_ enabled: Bool) throws -> BayaanCoreModels.AppSettingsSnapshotModel {
+        try mapError { try appSettingsModel(engine.setAllahNameHighlightEnabled(enabled: enabled)) }
+    }
+
+    @discardableResult
     public func updateAppSettings(_ patch: BayaanCoreModels.AppSettingsPatchModel) throws -> BayaanCoreModels.AppSettingsSnapshotModel {
         try mapError {
             let switchesHighlightOff = patch.setAllahNameHighlight && patch.allahNameHighlightColor?.toFfi() == nil

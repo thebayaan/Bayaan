@@ -1096,6 +1096,12 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayatId: String?, userRecitationId: String?, nowMs: Int64) throws  -> Bool
     
     /**
+     * Marks of each verse of `surah` in `rewayah`'s own numbering, for the page tint and the
+     * verse sheet. Only marked verses are returned, in reading order.
+     */
+    func unitAnnotationsForSurah(rewayah: RewayahId, surah: UInt16) throws  -> [FfiUnitAnnotationMarks]
+    
+    /**
      * Updates a note's text content and `updated_at_ms`.
      */
     func updateNoteContent(id: String, content: String, updatedAtMs: Int64) throws  -> Bool
@@ -2705,6 +2711,11 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func pageBounds(script: MushafScript, page: UInt16) throws  -> FfiPageBounds
     
     /**
+     * Resolves the starting Mushaf page for `hizb` (`1..=60`) in `script`.
+     */
+    func pageForHizb(hizb: UInt8, script: MushafScript) throws  -> UInt16
+    
+    /**
      * Resolves the starting Mushaf page for `juz` (`1..=30`) in `script`.
      */
     func pageForJuz(juz: UInt8, script: MushafScript) throws  -> UInt16
@@ -2722,6 +2733,16 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * Parses free-form multi-language Mushaf navigation input.
      */
     func parseNavigationCommand(input: String, script: MushafScript?)  -> FfiNavigationCommand?
+    
+    /**
+     * [`Self::parse_navigation_command`] for a reader showing `rewayah`: a typed surah and ayah
+     * name that rewayah's own verse, and there is no result for a verse it does not have (or,
+     * outside Hafs, while its verses cannot be read).
+     *
+     * `AyahInCurrentSurah` carries the number as typed. To resolve it outside Hafs, pass
+     * `"surah:ayah"` back here.
+     */
+    func parseNavigationCommandForRewayah(input: String, script: MushafScript?, rewayah: RewayahId)  -> FfiRewayahNavigationCommand?
     
     /**
      * Returns the canonical 14 reading themes (7 light + 7 dark, shared across Reader & Settings).
@@ -2759,6 +2780,31 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * `silah` `#8A4FFF`, excluding the 5 removed legacy diff rules).
      */
     func tajweedRuleDefinitions()  -> [FfiTajweedRuleMeta]
+    
+    /**
+     * Forgets all recent reading places.
+     */
+    func clearRecentReads() throws 
+    
+    /**
+     * Lists the recent reading places, the active one first.
+     */
+    func listRecentReads() throws  -> [FfiRecentRead]
+    
+    /**
+     * Goes back to the place at `index` of [`Self::list_recent_reads`], moving it to the front.
+     */
+    func resumeRecentRead(index: UInt32, nowMs: Int64) throws  -> [FfiRecentRead]
+    
+    /**
+     * Starts a new reading place; call on a jump, and when the mushaf opens at a page.
+     */
+    func startRecentRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws  -> [FfiRecentRead]
+    
+    /**
+     * Moves the active reading place; call when a page settles.
+     */
+    func updateActiveRead(surahId: UInt16, page: UInt16, nowMs: Int64) throws  -> [FfiRecentRead]
     
     /**
      * Deletes all recitation takes, per-ayah history, word results, and dismissed flags.
@@ -3242,6 +3288,13 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * capitalized code (`TranslationsContent.tsx:170-175`).
      */
     func translationLanguageDisplayName(code: String, language: LanguageCode?)  -> String
+    
+    /**
+     * The on/off switch of the Allah-name highlight (`showAllahNameHighlight` in RN). The
+     * settings hold no colour while it is off, so turning it off saves the colour here and
+     * turning it on brings it back, or gold when none was chosen.
+     */
+    func setAllahNameHighlightEnabled(enabled: Bool) throws  -> FfiAppSettingsSnapshot
     
     /**
      * Plans an authoritative `origin/develop` dynamic-height 1080px 2-theme Share Card Studio
@@ -3822,6 +3875,15 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      * fallback + featured tie-break + cancellation).
      */
     func rankReciters(query: String, limit: UInt32?, cancel: FfiCancellationToken?) throws  -> [FfiCatalogSearchHitReciter]
+    
+    /**
+     * The ids of `reciter_ids` that match `query`, best first (RN `rankReciters(query, within)`).
+     *
+     * Use this for a list that holds only some reciters, such as the favourites. Ranking the whole
+     * catalogue first can leave nothing: its retries for a missing word or the wrong keyboard stop
+     * at a match outside the list.
+     */
+    func rankRecitersWithin(query: String, reciterIds: [String], cancel: FfiCancellationToken?) throws  -> [String]
     
     /**
      * Clears all typed recent search items.
@@ -5213,6 +5275,21 @@ open func toggleLovedRecitation(surahNumber: UInt16, reciterId: String?, rewayat
         FfiConverterOptionString.lower(rewayatId),
         FfiConverterOptionString.lower(userRecitationId),
         FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Marks of each verse of `surah` in `rewayah`'s own numbering, for the page tint and the
+     * verse sheet. Only marked verses are returned, in reading order.
+     */
+open func unitAnnotationsForSurah(rewayah: RewayahId, surah: UInt16)throws  -> [FfiUnitAnnotationMarks]  {
+    return try  FfiConverterSequenceTypeFfiUnitAnnotationMarks.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_unit_annotations_for_surah(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),
+        FfiConverterUInt16.lower(surah),uniffiCallStatus
     )
 })
 }
@@ -9601,6 +9678,20 @@ open func pageBounds(script: MushafScript, page: UInt16)throws  -> FfiPageBounds
 }
     
     /**
+     * Resolves the starting Mushaf page for `hizb` (`1..=60`) in `script`.
+     */
+open func pageForHizb(hizb: UInt8, script: MushafScript)throws  -> UInt16  {
+    return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_page_for_hizb(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt8.lower(hizb),
+        FfiConverterTypeMushafScript_lower(script),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Resolves the starting Mushaf page for `juz` (`1..=30`) in `script`.
      */
 open func pageForJuz(juz: UInt8, script: MushafScript)throws  -> UInt16  {
@@ -9642,6 +9733,26 @@ open func parseNavigationCommand(input: String, script: MushafScript?) -> FfiNav
             self.uniffiCloneHandle(),
         FfiConverterString.lower(input),
         FfiConverterOptionTypeMushafScript.lower(script),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * [`Self::parse_navigation_command`] for a reader showing `rewayah`: a typed surah and ayah
+     * name that rewayah's own verse, and there is no result for a verse it does not have (or,
+     * outside Hafs, while its verses cannot be read).
+     *
+     * `AyahInCurrentSurah` carries the number as typed. To resolve it outside Hafs, pass
+     * `"surah:ayah"` back here.
+     */
+open func parseNavigationCommandForRewayah(input: String, script: MushafScript?, rewayah: RewayahId) -> FfiRewayahNavigationCommand?  {
+    return try!  FfiConverterOptionTypeFfiRewayahNavigationCommand.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_parse_navigation_command_for_rewayah(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(input),
+        FfiConverterOptionTypeMushafScript.lower(script),
+        FfiConverterTypeRewayahId_lower(rewayah),uniffiCallStatus
     )
 })
 }
@@ -9732,6 +9843,73 @@ open func tajweedRuleDefinitions() -> [FfiTajweedRuleMeta]  {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_tajweed_rule_definitions(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Forgets all recent reading places.
+     */
+open func clearRecentReads()throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_clear_recent_reads(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Lists the recent reading places, the active one first.
+     */
+open func listRecentReads()throws  -> [FfiRecentRead]  {
+    return try  FfiConverterSequenceTypeFfiRecentRead.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_list_recent_reads(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Goes back to the place at `index` of [`Self::list_recent_reads`], moving it to the front.
+     */
+open func resumeRecentRead(index: UInt32, nowMs: Int64)throws  -> [FfiRecentRead]  {
+    return try  FfiConverterSequenceTypeFfiRecentRead.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_resume_recent_read(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(index),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a new reading place; call on a jump, and when the mushaf opens at a page.
+     */
+open func startRecentRead(surahId: UInt16, page: UInt16, nowMs: Int64)throws  -> [FfiRecentRead]  {
+    return try  FfiConverterSequenceTypeFfiRecentRead.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_start_recent_read(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surahId),
+        FfiConverterUInt16.lower(page),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Moves the active reading place; call when a page settles.
+     */
+open func updateActiveRead(surahId: UInt16, page: UInt16, nowMs: Int64)throws  -> [FfiRecentRead]  {
+    return try  FfiConverterSequenceTypeFfiRecentRead.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_update_active_read(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(surahId),
+        FfiConverterUInt16.lower(page),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
     )
 })
 }
@@ -11011,6 +11189,21 @@ open func translationLanguageDisplayName(code: String, language: LanguageCode?) 
             self.uniffiCloneHandle(),
         FfiConverterString.lower(code),
         FfiConverterOptionTypeLanguageCode.lower(language),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The on/off switch of the Allah-name highlight (`showAllahNameHighlight` in RN). The
+     * settings hold no colour while it is off, so turning it off saves the colour here and
+     * turning it on brings it back, or gold when none was chosen.
+     */
+open func setAllahNameHighlightEnabled(enabled: Bool)throws  -> FfiAppSettingsSnapshot  {
+    return try  FfiConverterTypeFfiAppSettingsSnapshot_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_set_allah_name_highlight_enabled(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(enabled),uniffiCallStatus
     )
 })
 }
@@ -12511,6 +12704,25 @@ open func rankReciters(query: String, limit: UInt32? = nil, cancel: FfiCancellat
             self.uniffiCloneHandle(),
         FfiConverterString.lower(query),
         FfiConverterOptionUInt32.lower(limit),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The ids of `reciter_ids` that match `query`, best first (RN `rankReciters(query, within)`).
+     *
+     * Use this for a list that holds only some reciters, such as the favourites. Ranking the whole
+     * catalogue first can leave nothing: its retries for a missing word or the wrong keyboard stop
+     * at a match outside the list.
+     */
+open func rankRecitersWithin(query: String, reciterIds: [String], cancel: FfiCancellationToken? = nil)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_rank_reciters_within(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterSequenceString.lower(reciterIds),
         FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
     )
 })
@@ -32135,6 +32347,89 @@ public func FfiConverterTypeFfiReadingThemePreviewContent_lift(_ buf: RustBuffer
 }
 
 
+/**
+ * How the translation of one Hafs verse is shown on a reading row.
+ */
+public struct FfiReadingTranslationPart: Equatable, Hashable {
+    public var hafsKey: String
+    /**
+     * The first row holding this Hafs verse. A list shows its translation under this row only.
+     */
+    public var ownedHere: Bool
+    /**
+     * The rewayah divides this Hafs verse between rows.
+     */
+    public var shared: Bool
+    /**
+     * Shown under every row holding a shared verse.
+     */
+    public var note: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hafsKey: String, 
+        /**
+         * The first row holding this Hafs verse. A list shows its translation under this row only.
+         */ownedHere: Bool, 
+        /**
+         * The rewayah divides this Hafs verse between rows.
+         */shared: Bool, 
+        /**
+         * Shown under every row holding a shared verse.
+         */note: String?) {
+        self.hafsKey = hafsKey
+        self.ownedHere = ownedHere
+        self.shared = shared
+        self.note = note
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiReadingTranslationPart: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiReadingTranslationPart: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiReadingTranslationPart {
+        return
+            try FfiReadingTranslationPart(
+                hafsKey: FfiConverterString.read(from: &buf), 
+                ownedHere: FfiConverterBool.read(from: &buf), 
+                shared: FfiConverterBool.read(from: &buf), 
+                note: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiReadingTranslationPart, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.hafsKey, into: &buf)
+        FfiConverterBool.write(value.ownedHere, into: &buf)
+        FfiConverterBool.write(value.shared, into: &buf)
+        FfiConverterOptionString.write(value.note, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiReadingTranslationPart_lift(_ buf: RustBuffer) throws -> FfiReadingTranslationPart {
+    return try FfiConverterTypeFfiReadingTranslationPart.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiReadingTranslationPart_lower(_ value: FfiReadingTranslationPart) -> RustBuffer {
+    return FfiConverterTypeFfiReadingTranslationPart.lower(value)
+}
+
+
 public struct FfiReadingVerse: Equatable, Hashable {
     public var verseKey: VerseKey
     public var rowKey: String
@@ -32160,10 +32455,17 @@ public struct FfiReadingVerse: Equatable, Hashable {
     public var audioRangeMs: FfiWordAudioTiming?
     public var isPartialStart: Bool
     public var isPartialEnd: Bool
+    /**
+     * The Hafs translations this row draws on, in reading order.
+     */
+    public var translationParts: [FfiReadingTranslationPart]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(verseKey: VerseKey, rowKey: String, unitKey: String?, displayLabel: String?, rewayahAyah: UInt16?, isUnnumberedBasmala: Bool, hafsKeys: [String], hafsAnchor: String?, pageNumber: UInt16, endPageNumber: UInt16, juzNumber: UInt8, hizbNumber: UInt8, rubNumber: UInt8, sajdah: FfiSajdahInfo?, arabicText: String, arabicTextWithMedallion: String, ayahMedallion: FfiAyahMedallionToken?, tajweedSpans: [FfiTajweedSpan], allahNameSpans: [FfiAllahNameSpan], words: [FfiReadingWord], lineNumbers: Data, audioRangeMs: FfiWordAudioTiming?, isPartialStart: Bool, isPartialEnd: Bool) {
+    public init(verseKey: VerseKey, rowKey: String, unitKey: String?, displayLabel: String?, rewayahAyah: UInt16?, isUnnumberedBasmala: Bool, hafsKeys: [String], hafsAnchor: String?, pageNumber: UInt16, endPageNumber: UInt16, juzNumber: UInt8, hizbNumber: UInt8, rubNumber: UInt8, sajdah: FfiSajdahInfo?, arabicText: String, arabicTextWithMedallion: String, ayahMedallion: FfiAyahMedallionToken?, tajweedSpans: [FfiTajweedSpan], allahNameSpans: [FfiAllahNameSpan], words: [FfiReadingWord], lineNumbers: Data, audioRangeMs: FfiWordAudioTiming?, isPartialStart: Bool, isPartialEnd: Bool, 
+        /**
+         * The Hafs translations this row draws on, in reading order.
+         */translationParts: [FfiReadingTranslationPart] = []) {
         self.verseKey = verseKey
         self.rowKey = rowKey
         self.unitKey = unitKey
@@ -32188,6 +32490,7 @@ public struct FfiReadingVerse: Equatable, Hashable {
         self.audioRangeMs = audioRangeMs
         self.isPartialStart = isPartialStart
         self.isPartialEnd = isPartialEnd
+        self.translationParts = translationParts
     }
 
     
@@ -32229,7 +32532,8 @@ public struct FfiConverterTypeFfiReadingVerse: FfiConverterRustBuffer {
                 lineNumbers: FfiConverterData.read(from: &buf), 
                 audioRangeMs: FfiConverterOptionTypeFfiWordAudioTiming.read(from: &buf), 
                 isPartialStart: FfiConverterBool.read(from: &buf), 
-                isPartialEnd: FfiConverterBool.read(from: &buf)
+                isPartialEnd: FfiConverterBool.read(from: &buf), 
+                translationParts: FfiConverterSequenceTypeFfiReadingTranslationPart.read(from: &buf)
         )
     }
 
@@ -32258,6 +32562,7 @@ public struct FfiConverterTypeFfiReadingVerse: FfiConverterRustBuffer {
         FfiConverterOptionTypeFfiWordAudioTiming.write(value.audioRangeMs, into: &buf)
         FfiConverterBool.write(value.isPartialStart, into: &buf)
         FfiConverterBool.write(value.isPartialEnd, into: &buf)
+        FfiConverterSequenceTypeFfiReadingTranslationPart.write(value.translationParts, into: &buf)
     }
 }
 
@@ -32376,6 +32681,70 @@ public func FfiConverterTypeFfiReadingWord_lift(_ buf: RustBuffer) throws -> Ffi
 #endif
 @Sendable public func FfiConverterTypeFfiReadingWord_lower(_ value: FfiReadingWord) -> RustBuffer {
     return FfiConverterTypeFfiReadingWord.lower(value)
+}
+
+
+public struct FfiRecentRead: Equatable, Hashable {
+    /**
+     * `None` only for a place imported without one.
+     */
+    public var surahId: UInt16?
+    public var page: UInt16
+    public var timestampMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `None` only for a place imported without one.
+         */surahId: UInt16?, page: UInt16, timestampMs: Int64) {
+        self.surahId = surahId
+        self.page = page
+        self.timestampMs = timestampMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRecentRead: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRecentRead: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRecentRead {
+        return
+            try FfiRecentRead(
+                surahId: FfiConverterOptionUInt16.read(from: &buf), 
+                page: FfiConverterUInt16.read(from: &buf), 
+                timestampMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRecentRead, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt16.write(value.surahId, into: &buf)
+        FfiConverterUInt16.write(value.page, into: &buf)
+        FfiConverterInt64.write(value.timestampMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRecentRead_lift(_ buf: RustBuffer) throws -> FfiRecentRead {
+    return try FfiConverterTypeFfiRecentRead.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiRecentRead_lower(_ value: FfiRecentRead) -> RustBuffer {
+    return FfiConverterTypeFfiRecentRead.lower(value)
 }
 
 
@@ -33970,6 +34339,77 @@ public func FfiConverterTypeFfiRewayahMeta_lift(_ buf: RustBuffer) throws -> Ffi
 #endif
 @Sendable public func FfiConverterTypeFfiRewayahMeta_lower(_ value: FfiRewayahMeta) -> RustBuffer {
     return FfiConverterTypeFfiRewayahMeta.lower(value)
+}
+
+
+/**
+ * A navigation command whose typed verse numbers were read in a rewayah's own numbering.
+ */
+public struct FfiRewayahNavigationCommand: Equatable, Hashable {
+    /**
+     * A verse command carries the Hafs key that the page and the highlight take.
+     */
+    public var command: FfiNavigationCommand
+    /**
+     * That verse in the rewayah's own numbering, for the result row. `None` for a command that
+     * names no verse.
+     */
+    public var rewayahVerse: FfiUnitKey?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A verse command carries the Hafs key that the page and the highlight take.
+         */command: FfiNavigationCommand, 
+        /**
+         * That verse in the rewayah's own numbering, for the result row. `None` for a command that
+         * names no verse.
+         */rewayahVerse: FfiUnitKey? = nil) {
+        self.command = command
+        self.rewayahVerse = rewayahVerse
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRewayahNavigationCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRewayahNavigationCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRewayahNavigationCommand {
+        return
+            try FfiRewayahNavigationCommand(
+                command: FfiConverterTypeFfiNavigationCommand.read(from: &buf), 
+                rewayahVerse: FfiConverterOptionTypeFfiUnitKey.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRewayahNavigationCommand, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiNavigationCommand.write(value.command, into: &buf)
+        FfiConverterOptionTypeFfiUnitKey.write(value.rewayahVerse, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRewayahNavigationCommand_lift(_ buf: RustBuffer) throws -> FfiRewayahNavigationCommand {
+    return try FfiConverterTypeFfiRewayahNavigationCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiRewayahNavigationCommand_lower(_ value: FfiRewayahNavigationCommand) -> RustBuffer {
+    return FfiConverterTypeFfiRewayahNavigationCommand.lower(value)
 }
 
 
@@ -40099,6 +40539,100 @@ public func FfiConverterTypeFfiUnifiedAudioTransition_lift(_ buf: RustBuffer) th
 
 
 /**
+ * Annotations marking one verse of the shown rewayah. Removing a mark from the verse takes every
+ * key of its list in [`FfiAnnotationBatchChanges`].
+ */
+public struct FfiUnitAnnotationMarks: Equatable, Hashable {
+    /**
+     * `"S:A"` in the shown rewayah's own numbering.
+     */
+    public var unitKey: String
+    /**
+     * `verse_key` of every bookmark row marking the verse.
+     */
+    public var bookmarkRowKeys: [String]
+    /**
+     * `verse_key` of every highlight row marking the verse.
+     */
+    public var highlightRowKeys: [String]
+    /**
+     * The colour to show.
+     */
+    public var highlightColor: FfiHighlightColor?
+    public var noteIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `"S:A"` in the shown rewayah's own numbering.
+         */unitKey: String, 
+        /**
+         * `verse_key` of every bookmark row marking the verse.
+         */bookmarkRowKeys: [String], 
+        /**
+         * `verse_key` of every highlight row marking the verse.
+         */highlightRowKeys: [String], 
+        /**
+         * The colour to show.
+         */highlightColor: FfiHighlightColor?, noteIds: [String]) {
+        self.unitKey = unitKey
+        self.bookmarkRowKeys = bookmarkRowKeys
+        self.highlightRowKeys = highlightRowKeys
+        self.highlightColor = highlightColor
+        self.noteIds = noteIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiUnitAnnotationMarks: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiUnitAnnotationMarks: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiUnitAnnotationMarks {
+        return
+            try FfiUnitAnnotationMarks(
+                unitKey: FfiConverterString.read(from: &buf), 
+                bookmarkRowKeys: FfiConverterSequenceString.read(from: &buf), 
+                highlightRowKeys: FfiConverterSequenceString.read(from: &buf), 
+                highlightColor: FfiConverterOptionTypeFfiHighlightColor.read(from: &buf), 
+                noteIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiUnitAnnotationMarks, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.unitKey, into: &buf)
+        FfiConverterSequenceString.write(value.bookmarkRowKeys, into: &buf)
+        FfiConverterSequenceString.write(value.highlightRowKeys, into: &buf)
+        FfiConverterOptionTypeFfiHighlightColor.write(value.highlightColor, into: &buf)
+        FfiConverterSequenceString.write(value.noteIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiUnitAnnotationMarks_lift(_ buf: RustBuffer) throws -> FfiUnitAnnotationMarks {
+    return try FfiConverterTypeFfiUnitAnnotationMarks.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiUnitAnnotationMarks_lower(_ value: FfiUnitAnnotationMarks) -> RustBuffer {
+    return FfiConverterTypeFfiUnitAnnotationMarks.lower(value)
+}
+
+
+/**
  * Rewayah-native verse unit coordinate (`"S:A"` in the rewayah's own numbering).
  */
 public struct FfiUnitKey: Equatable, Hashable {
@@ -43426,6 +43960,63 @@ public func FfiConverterTypeFfiWordHit_lift(_ buf: RustBuffer) throws -> FfiWord
 }
 
 
+/**
+ * The two Hafs word slots of a reading that covers both.
+ */
+public struct FfiWordIdSpan: Equatable, Hashable {
+    public var firstWordId: UInt32
+    public var lastWordId: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(firstWordId: UInt32, lastWordId: UInt32) {
+        self.firstWordId = firstWordId
+        self.lastWordId = lastWordId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiWordIdSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiWordIdSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiWordIdSpan {
+        return
+            try FfiWordIdSpan(
+                firstWordId: FfiConverterUInt32.read(from: &buf), 
+                lastWordId: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiWordIdSpan, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.firstWordId, into: &buf)
+        FfiConverterUInt32.write(value.lastWordId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiWordIdSpan_lift(_ buf: RustBuffer) throws -> FfiWordIdSpan {
+    return try FfiConverterTypeFfiWordIdSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiWordIdSpan_lower(_ value: FfiWordIdSpan) -> RustBuffer {
+    return FfiConverterTypeFfiWordIdSpan.lower(value)
+}
+
+
 public struct FfiWordPlaybackState: Equatable, Hashable {
     public var verseKey: VerseKey
     public var position: UInt16
@@ -43496,10 +44087,19 @@ public struct FfiWordReadingSlot: Equatable, Hashable {
     public var groups: [FfiReadingGroup]
     public var memberOverrides: [FfiMemberReadingOverride]
     public var unnumberedBasmalaMembers: [RewayahId]
+    /**
+     * Set when the readings cover the next word too (`word_id` is its first slot) or the
+     * previous one (`word_id` is its last).
+     */
+    public var mergedSpan: FfiWordIdSpan?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(verseKey: VerseKey, position: UInt16, wordId: UInt32, texts: [String], groups: [FfiReadingGroup], memberOverrides: [FfiMemberReadingOverride], unnumberedBasmalaMembers: [RewayahId]) {
+    public init(verseKey: VerseKey, position: UInt16, wordId: UInt32, texts: [String], groups: [FfiReadingGroup], memberOverrides: [FfiMemberReadingOverride], unnumberedBasmalaMembers: [RewayahId], 
+        /**
+         * Set when the readings cover the next word too (`word_id` is its first slot) or the
+         * previous one (`word_id` is its last).
+         */mergedSpan: FfiWordIdSpan? = nil) {
         self.verseKey = verseKey
         self.position = position
         self.wordId = wordId
@@ -43507,6 +44107,7 @@ public struct FfiWordReadingSlot: Equatable, Hashable {
         self.groups = groups
         self.memberOverrides = memberOverrides
         self.unnumberedBasmalaMembers = unnumberedBasmalaMembers
+        self.mergedSpan = mergedSpan
     }
 
     
@@ -43531,7 +44132,8 @@ public struct FfiConverterTypeFfiWordReadingSlot: FfiConverterRustBuffer {
                 texts: FfiConverterSequenceString.read(from: &buf), 
                 groups: FfiConverterSequenceTypeFfiReadingGroup.read(from: &buf), 
                 memberOverrides: FfiConverterSequenceTypeFfiMemberReadingOverride.read(from: &buf), 
-                unnumberedBasmalaMembers: FfiConverterSequenceTypeRewayahId.read(from: &buf)
+                unnumberedBasmalaMembers: FfiConverterSequenceTypeRewayahId.read(from: &buf), 
+                mergedSpan: FfiConverterOptionTypeFfiWordIdSpan.read(from: &buf)
         )
     }
 
@@ -43543,6 +44145,7 @@ public struct FfiConverterTypeFfiWordReadingSlot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeFfiReadingGroup.write(value.groups, into: &buf)
         FfiConverterSequenceTypeFfiMemberReadingOverride.write(value.memberOverrides, into: &buf)
         FfiConverterSequenceTypeRewayahId.write(value.unnumberedBasmalaMembers, into: &buf)
+        FfiConverterOptionTypeFfiWordIdSpan.write(value.mergedSpan, into: &buf)
     }
 }
 
@@ -56107,6 +56710,30 @@ fileprivate struct FfiConverterOptionTypeFfiResolvedRewayatTeacherStudent: FfiCo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiRewayahNavigationCommand: FfiConverterRustBuffer {
+    typealias SwiftType = FfiRewayahNavigationCommand?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiRewayahNavigationCommand.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiRewayahNavigationCommand.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiRewayahTaxonomyEntry: FfiConverterRustBuffer {
     typealias SwiftType = FfiRewayahTaxonomyEntry?
 
@@ -56539,6 +57166,30 @@ fileprivate struct FfiConverterOptionTypeFfiUnifiedAudioTransition: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiUnitKey: FfiConverterRustBuffer {
+    typealias SwiftType = FfiUnitKey?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiUnitKey.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiUnitKey.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiUserPlaylist: FfiConverterRustBuffer {
     typealias SwiftType = FfiUserPlaylist?
 
@@ -56819,6 +57470,30 @@ fileprivate struct FfiConverterOptionTypeFfiWordHit: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiWordHit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiWordIdSpan: FfiConverterRustBuffer {
+    typealias SwiftType = FfiWordIdSpan?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiWordIdSpan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiWordIdSpan.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -57155,6 +57830,30 @@ fileprivate struct FfiConverterOptionTypeFfiHifzStopReason: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiHifzStopReason.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiHighlightColor: FfiConverterRustBuffer {
+    typealias SwiftType = FfiHighlightColor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiHighlightColor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiHighlightColor.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -60272,6 +60971,31 @@ fileprivate struct FfiConverterSequenceTypeFfiReadingPageProjection: FfiConverte
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiReadingTranslationPart: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiReadingTranslationPart]
+
+    public static func write(_ value: [FfiReadingTranslationPart], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiReadingTranslationPart.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiReadingTranslationPart] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiReadingTranslationPart]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiReadingTranslationPart.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiReadingVerse: FfiConverterRustBuffer {
     typealias SwiftType = [FfiReadingVerse]
 
@@ -60314,6 +61038,31 @@ fileprivate struct FfiConverterSequenceTypeFfiReadingWord: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiReadingWord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiRecentRead: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiRecentRead]
+
+    public static func write(_ value: [FfiRecentRead], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiRecentRead.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiRecentRead] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiRecentRead]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiRecentRead.read(from: &buf))
         }
         return seq
     }
@@ -61264,6 +62013,31 @@ fileprivate struct FfiConverterSequenceTypeFfiTranslationSearchHit: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiTranslationSearchHit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiUnitAnnotationMarks: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiUnitAnnotationMarks]
+
+    public static func write(_ value: [FfiUnitAnnotationMarks], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiUnitAnnotationMarks.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiUnitAnnotationMarks] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiUnitAnnotationMarks]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiUnitAnnotationMarks.read(from: &buf))
         }
         return seq
     }
@@ -63698,6 +64472,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_toggle_loved_recitation() != 61614) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_unit_annotations_for_surah() != 37563) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_note_content() != 49919) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -64646,6 +65423,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_bounds() != 15182) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_hizb() != 36572) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() != 37567) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -64653,6 +65433,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command() != 14219) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_navigation_command_for_rewayah() != 6609) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reading_theme_definitions() != 48975) {
@@ -64674,6 +65457,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_tajweed_rule_definitions() != 5792) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recent_reads() != 17379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_list_recent_reads() != 15409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resume_recent_read() != 13488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_start_recent_read() != 1142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_active_read() != 7) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_clear_recitation_history() != 59230) {
@@ -64956,6 +65754,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translation_language_display_name() != 32512) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_allah_name_highlight_enabled() != 28914) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_plan_studio_share_card_for_rewayah() != 14783) {
@@ -65268,6 +66069,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters() != 61250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rank_reciters_within() != 51980) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_recent_search_items_clear() != 2769) {

@@ -230,3 +230,14 @@ extension BayaanCoreModels.ShareExtensionHandoffModel {
         )
     }
 }
+
+extension BayaanFFI.FfiCustomReciter {
+    func toCoreModel() -> BayaanCoreModels.CustomReciterRecord {
+        BayaanCoreModels.CustomReciterRecord(
+            id: id,
+            name: name,
+            imageUri: imageUri,
+            createdAtMs: createdAtMs
+        )
+    }
+}
