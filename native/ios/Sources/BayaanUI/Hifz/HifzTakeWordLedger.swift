@@ -27,10 +27,37 @@ struct HifzTakeWordLedger: Sendable {
     }
 
     private(set) var entries: [Key: Entry] = [:]
+    /// The ayah of the word the recogniser expects next, where the reader is. A second look that changes
+    /// an earlier word's result arrives later and does not move it.
+    private(set) var readerAyah: VerseKey?
+    /// Whether the text was hidden when the take started (`TakeRecord.hidden` in `take.ts`).
+    let startedHidden: Bool
     var isTextHidden: Bool
 
     init(isTextHidden: Bool = false) {
+        startedHidden = isTextHidden
         self.isTextHidden = isTextHidden
+    }
+
+    /// The hide-text setting for a saved extra or dismissed word (`takeWords()` in
+    /// `RecitationTrackingService.ts`): that of its judgement. Without one an extra word counts as read
+    /// from the page, and any other word takes the setting of now.
+    func hidden(surah: UInt16, ayah: UInt16, word: UInt16, added: Bool) -> Bool {
+        entries[Key(surah: surah, ayah: ayah, word: word)]?.hidden ?? (added ? false : isTextHidden)
+    }
+
+    /// Whether the take stores the ayah as recited. A word of it was heard: one the reader left out was
+    /// not. And the ayah the reader is still in counts only once its last word was judged, as
+    /// `endSession` in `services/recitation/v1/engine.ts`.
+    func countsAsRecited(_ ayah: HifzAyahSummary) -> Bool {
+        let own = entries.filter { $0.key.surah == ayah.surah && $0.key.ayah == ayah.ayah }
+        let wasHeard = ayah.correct > 0 || ayah.peeked > 0 || own.values.contains { $0.status == .mistake }
+        guard wasHeard else { return false }
+        guard readerAyah == VerseKey(surah: ayah.surah, ayah: ayah.ayah) else { return true }
+        let lastWord = HifzWordText.mushafPosition(
+            surah: ayah.surah, ayah: ayah.ayah, word: UInt16(max(ayah.words, 1) - 1)
+        )
+        return own.keys.contains { $0.word >= lastWord }
     }
 
     /// Records every judged word in `words`. A word that is waiting again keeps its last result.
@@ -38,8 +65,12 @@ struct HifzTakeWordLedger: Sendable {
         for word in words {
             let key = Key(surah: word.surah, ayah: word.ayah, word: word.wordPosition1Based)
             switch word.status {
-            case .pending, .current:
+            case .pending:
                 entries[key]?.isReopened = true
+            case .current:
+                entries[key]?.isReopened = true
+                // A held suspect stays `.current` behind the reader; the words come in reading order.
+                readerAyah = VerseKey(surah: word.surah, ayah: word.ayah)
             case .revealed, .mistake, .skipped:
                 if let known = entries[key], known.status == word.status, !known.isReopened { continue }
                 entries[key] = Entry(status: word.status, hidden: isTextHidden, atMs: atMs)

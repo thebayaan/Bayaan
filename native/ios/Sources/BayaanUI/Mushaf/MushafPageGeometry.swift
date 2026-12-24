@@ -27,6 +27,25 @@ enum MushafPageGeometry {
         return near.min { distance(lines[$0]) < distance(lines[$1]) }
     }
 
+    /// How far a surah header sits down in its slot (`SkiaSurahHeader.tsx`): 8% of the line, so the
+    /// frame clears the vowel marks of the line above. Not on the first line, which has none above it.
+    static func surahHeaderTopInset(yInContent: CGFloat, lineHeight: CGFloat) -> CGFloat {
+        yInContent < 1 ? 0 : lineHeight * 0.08
+    }
+
+    /// Baseline of the frame glyph below the slot's top: centred by the font's ascent and descent, and
+    /// never above `topInset`.
+    static func surahHeaderBaseline(topInset: CGFloat, lineHeight: CGFloat, ascent: CGFloat, descent: CGFloat) -> CGFloat {
+        topInset + max(0, (lineHeight - topInset - (ascent + descent)) * 0.5) + ascent
+    }
+
+    /// The band over a run of words on a Mushaf 1440 line (`lineHighlightShapes`, `qcfDrawing.ts`): just
+    /// inside the line's slot, so two lines do not merge, and a little past the first and last letters.
+    static func qcfBandRect(minX: CGFloat, maxX: CGFloat, yTop: CGFloat, lineHeight: CGFloat, fontSize: CGFloat) -> CGRect {
+        let pad = fontSize * 0.06
+        return CGRect(x: minX - pad, y: yTop + lineHeight * 0.04, width: maxX - minX + pad * 2, height: lineHeight * 0.92)
+    }
+
     /// The word nearest `x`, at distance 0 inside its box, or nil when even that one is farther than `slack`.
     /// In a gap the closer word wins; the first one wins a tie.
     static func nearestWord(toX x: CGFloat, in words: [ClosedRange<CGFloat>], slack: CGFloat) -> Int? {

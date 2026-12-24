@@ -29,6 +29,8 @@ public struct WordStudyContentView: View {
     @State var expandedPassageKeys: Set<String> = []
     @State var readingsAttempt: Int = 0
     @State var bookGroupsCache = IrabBookGroupsCache()
+    @State var cardTop = WordCardTop()
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     public init(
         store: VerseStudyStore,
@@ -86,17 +88,7 @@ public struct WordStudyContentView: View {
 
     func localizedVerseRef(_ rawKey: String) -> String {
         let digits = ListeningFormatting.localizeDigits(rawKey, language: language)
-        if store.rewayah == .hafs {
-            return digits
-        }
-        return BayaanPlayerStudyL10n.tWith(
-            "sheets:irab.hafsVerse",
-            params: [TranslationParam(key: "verse", value: digits)],
-            engine: store.engine,
-            language: language,
-            en: "Hafs {{verse}}",
-            ar: "حفص {{verse}}"
-        )
+        return WordStudyTextFormatter.hafsVerseLabel(digits, rewayah: store.rewayah, engine: store.engine, language: language)
     }
 
     var verseCaption: String {
@@ -120,6 +112,7 @@ public struct WordStudyContentView: View {
             verseWords: activeWords,
             engine: store.engine,
             language: language,
+            rewayah: store.rewayah,
             linkColor: themeSpec.accent,
             canOpen: { $0.canOpen(shownVerse: shownVerse, positions: positions, selection: selection) }
         )
@@ -142,47 +135,7 @@ public struct WordStudyContentView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Internal tabs: 'words' vs 'books' (exact `WordStudyContent.tsx:599-609`)
-                    HStack(spacing: 4) {
-                        ForEach(WordStudyInternalTab.allCases) { tab in
-                            let selected = store.wordStudyTab == tab
-                            Button {
-                                store.selectWordStudyTab(tab)
-                            } label: {
-                                Text(tab.localizedTitle(engine: store.engine, language: language))
-                                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                    .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        selected ? themeSpec.text.opacity(0.14) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    )
-                                    .bayaanPointerHover(cornerRadius: 9)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("word_study_tab_\(tab == .words ? "words" : "books")")
-                        }
-                    }
-                    .padding(4)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
-                    )
-
-                    if store.wordStudyTab == .words {
-                        wordsTabContent
-                    } else {
-                        booksTabContent
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
-            }
+            cardRevealing(contentScroll)
 
             // Fixed RTL Word Stepper Footer (`WordStudyContent.tsx:612-639`)
             if store.wordStudyTab == .words && !store.wordStudyShowAll && !activeWords.isEmpty {
@@ -215,6 +168,51 @@ public struct WordStudyContentView: View {
         .onDisappear {
             leaveWordAudio()
             BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
+        }
+    }
+
+    private var contentScroll: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                // Internal tabs: 'words' vs 'books' (exact `WordStudyContent.tsx:599-609`)
+                HStack(spacing: 4) {
+                    ForEach(WordStudyInternalTab.allCases) { tab in
+                        let selected = store.wordStudyTab == tab
+                        Button {
+                            store.selectWordStudyTab(tab)
+                        } label: {
+                            Text(tab.localizedTitle(engine: store.engine, language: language))
+                                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(
+                                    selected ? themeSpec.text.opacity(0.14) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                )
+                                .bayaanPointerHover(cornerRadius: 9)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("word_study_tab_\(tab == .words ? "words" : "books")")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(4)
+                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
+                )
+
+                if store.wordStudyTab == .words {
+                    wordsTabContent
+                } else {
+                    booksTabContent
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
         }
     }
 

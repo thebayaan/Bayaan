@@ -47,6 +47,22 @@ public struct SimilarVersesStudyView: View {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
     }
 
+    /// "+11 more" (`SimilarVersesContent.tsx`, `similar.more`), under both lists.
+    static func moreLabel(_ remaining: Int, engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
+        BayaanPlayerStudyL10n.tPlural(
+            "sheets:similar.more",
+            count: remaining,
+            engine: engine,
+            language: language,
+            enOne: "+{{count}} more",
+            enOther: "+{{count}} more",
+            arOne: "+{{count}} أخرى",
+            arTwo: "+{{count}} أخرى",
+            arFew: "+{{count}} أخرى",
+            arOther: "+{{count}} أخرى"
+        )
+    }
+
     private var filteredMatches: [SimilarVerseMatchModel] {
         matches.filter { $0.matchedVerseKey != sourceVerseKey }
     }
@@ -62,9 +78,8 @@ public struct SimilarVersesStudyView: View {
         } else {
             let visible = showAll ? all : Array(all.prefix(20))
             let sectionLabel = tr("sheets:similar.similarWording", en: "SIMILAR WORDING", ar: "صياغة متشابهة")
-            let countDigits = ListeningFormatting.localizeDigits("\(all.count)", language: language)
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(sectionLabel) (\(countDigits))")
+                Text(sectionLabel)
                     .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
@@ -95,14 +110,6 @@ public struct SimilarVersesStudyView: View {
                                     .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.text)
                                 Spacer()
-                                if match.score > 0 {
-                                    Text(BayaanPlayerStudyL10n.percent(Int(match.score), engine: engine, language: language))
-                                        .font(BayaanFont.ui(size: 11.5, weight: .bold, language: language))
-                                        .foregroundStyle(themeSpec.text)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2.5)
-                                        .background(themeSpec.text.opacity(0.08), in: Capsule())
-                                }
                                 Image(systemName: "arrow.forward")
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
@@ -132,19 +139,7 @@ public struct SimilarVersesStudyView: View {
                     let remaining = all.count - 20
                     let toggleLabel = showAll
                         ? tr("common:actions.showLess", en: "Show less", ar: "عرض أقل")
-                        : BayaanPlayerStudyL10n.tPlural(
-                            "reader:quranSearch.showMore",
-                            count: remaining,
-                            engine: engine,
-                            language: language,
-                            enOne: "Show {{count}} more",
-                            enOther: "Show {{count}} more",
-                            arOne: "عرض آية أخرى",
-                            arTwo: "عرض آيتين أخريين",
-                            arFew: "عرض {{count}} آيات أخرى",
-                            arMany: "عرض {{count}} آية أخرى",
-                            arOther: "عرض {{count}} آية أخرى"
-                        )
+                        : Self.moreLabel(remaining, engine: engine, language: language)
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             showAll.toggle()
@@ -229,11 +224,10 @@ public struct SharedPhrasesStudyView: View {
             )
         } else {
             let sectionLabel = tr("sheets:similar.sharedPhrases", en: "SHARED PHRASES", ar: "عبارات مشتركة")
-            let countDigits = ListeningFormatting.localizeDigits("\(nonEmptyGroups.count)", language: language)
             let goToVerseLabel = tr("sheets:similar.goToVerse", en: "Go to verse", ar: "الانتقال إلى الآية")
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("\(sectionLabel) (\(countDigits))")
+                Text(sectionLabel)
                     .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
@@ -257,20 +251,6 @@ public struct SharedPhrasesStudyView: View {
                         arMany: "وردت في {{count}} آية",
                         arOther: "وردت في {{count}} آية"
                     )
-                    let surahsCountText = BayaanPlayerStudyL10n.tPlural(
-                        "common:counts.surahs",
-                        count: Int(group.surahsCount),
-                        engine: engine,
-                        language: language,
-                        enOne: "{{count}} surah",
-                        enOther: "{{count}} surahs",
-                        arOne: "سورة واحدة",
-                        arTwo: "سورتان",
-                        arFew: "{{count}} سور",
-                        arMany: "{{count}} سورة",
-                        arOther: "{{count}} سورة"
-                    )
-
                     VStack(alignment: .leading, spacing: 8) {
                         if !snippet.isEmpty {
                             Text(snippet)
@@ -282,7 +262,7 @@ public struct SharedPhrasesStudyView: View {
                         }
 
                         HStack {
-                            Text("\(foundInText) · \(surahsCountText)")
+                            Text(foundInText)
                                 .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                             Spacer()
@@ -379,19 +359,7 @@ public struct SharedPhrasesStudyView: View {
                             let remaining = others.count - 10
                             let toggleLabel = showAllInPhrase
                                 ? tr("common:actions.showLess", en: "Show less", ar: "عرض أقل")
-                                : BayaanPlayerStudyL10n.tPlural(
-                                    "reader:quranSearch.showMore",
-                                    count: remaining,
-                                    engine: engine,
-                                    language: language,
-                                    enOne: "Show {{count}} more",
-                                    enOther: "Show {{count}} more",
-                                    arOne: "عرض آية أخرى",
-                                    arTwo: "عرض آيتين أخريين",
-                                    arFew: "عرض {{count}} آيات أخرى",
-                                    arMany: "عرض {{count}} آية أخرى",
-                                    arOther: "عرض {{count}} آية أخرى"
-                                )
+                                : SimilarVersesStudyView.moreLabel(remaining, engine: engine, language: language)
                             Button {
                                 withAnimation(.easeInOut(duration: 0.2)) {
                                     if showAllInPhrase {

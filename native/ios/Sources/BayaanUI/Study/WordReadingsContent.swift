@@ -58,18 +58,13 @@ enum WordReadings {
         return position == joined ? [joined, joined + 1] : [position + 1]
     }
 
-    /// Both words of a span have a row, with the same texts.
-    static func span(of slot: WordReadingSlotModel, in rows: [WordReadingSlotModel]) -> Span? {
-        guard let hafs = slot.texts.first, wordCount(hafs) > 1 else { return nil }
-        func isPair(_ position: Int) -> Bool {
-            rows.contains { Int($0.position) == position && $0.texts == slot.texts }
-        }
-        if isPair(Int(slot.position) + 1) { return .next }
-        return isPair(Int(slot.position) - 1) ? .previous : nil
+    /// The neighbour that the row's readings cover too: the next word when the row is the span's first.
+    static func span(of slot: WordReadingSlotModel) -> Span? {
+        slot.mergedSpan.map { slot.wordId == $0.firstWordId ? .next : .previous }
     }
 
-    static func notes(of slot: WordReadingSlotModel, in rows: [WordReadingSlotModel]) -> Notes {
-        var notes = Notes(span: span(of: slot, in: rows), basmalaUnnumbered: slot.unnumberedBasmalaMembers)
+    static func notes(of slot: WordReadingSlotModel) -> Notes {
+        var notes = Notes(span: span(of: slot), basmalaUnnumbered: slot.unnumberedBasmalaMembers)
         let hafsWords = slot.texts.first.map(wordCount) ?? 0
         var ends: [Int: [RewayahId]] = [:]
         for member in slot.groups.flatMap(\.members) {
@@ -94,7 +89,6 @@ enum WordReadings {
     /// word without a row, which shows no text at all.
     static func currentText(
         slot: WordReadingSlotModel?,
-        rows: [WordReadingSlotModel],
         verseKey: VerseKey,
         position: UInt16,
         rewayah: RewayahId,
@@ -102,7 +96,7 @@ enum WordReadings {
     ) -> String? {
         guard rewayah != .hafs else { return nil }
         var positions = mushafPositions(verseKey: verseKey, position: position)
-        switch slot.flatMap({ span(of: $0, in: rows) }) {
+        switch slot.flatMap(span(of:)) {
         case .next:
             positions += positions.suffix(1).map { $0 + 1 }
         case .previous:

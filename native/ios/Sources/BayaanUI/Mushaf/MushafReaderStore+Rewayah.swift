@@ -105,10 +105,8 @@ extension MushafReaderStore {
             guard next == .hafs, rewayahFallbackFrom != nil else { return }
             clearRewayahFallback()
         } else {
-            let previousToast = activeToast?.id
+            // RN says the same after a font change, so this replaces the message about it.
             setRewayah(next)
-            // `setRewayah` already explained a font change.
-            guard activeToast?.id == previousToast else { return }
         }
         showToast(
             title: translatedOrFallback(

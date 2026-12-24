@@ -132,20 +132,7 @@ extension WordStudyContentView {
                             irabEntryRow(entry)
                         }
                         if focusedIrab.agreed {
-                            HStack(spacing: 5) {
-                                BayaanIconView(.check, size: 14, color: themeSpec.text.opacity(0.70))
-                                Text(
-                                    tr(
-                                        "sheets:irab.agreed",
-                                        en: "Confirmed by two independent analyses",
-                                        ar: "متفق عليه في تحليلين مستقلين"
-                                    )
-                                )
-                                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
-                                .foregroundStyle(themeSpec.textSecondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+                            irabAgreedRow
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,7 +166,7 @@ extension WordStudyContentView {
                                 } label: {
                                     HStack(spacing: 5) {
                                         Text(rootFact.value)
-                                            .font(BayaanFont.ui(size: 14, weight: .bold, language: .ar))
+                                            .font(irabFont(15.5).bold())
                                         Image(systemName: "magnifyingglass")
                                             .font(.system(size: 11, weight: .semibold))
                                     }
@@ -191,6 +178,9 @@ extension WordStudyContentView {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("word_study_root_chip")
+                                .accessibilityLabel(
+                                    WordStudyTextFormatter.searchRootLabel(rootFact.value, engine: store.engine, language: language)
+                                )
                             }
                         }
 
@@ -202,38 +192,40 @@ extension WordStudyContentView {
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
                                 Text(resolvedLemma)
-                                    .font(BayaanFont.ui(size: 14, weight: .semibold, language: .ar))
+                                    .font(irabFont(15.5))
                                     .foregroundStyle(themeSpec.text)
                                     .tint(themeSpec.accent)
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
                         }
 
-                        let visibleOthers = morphShowMore ? otherFacts : Array(otherFacts.prefix(rootFact == nil && lemmaFact == nil ? 2 : 0))
+                        let headed = rootFact != nil || lemmaFact != nil
+                        let visibleOthers = IrabCardRules.shownFacts(otherFacts, headed: headed, showMore: morphShowMore)
                         ForEach(visibleOthers) { fact in
                             let resolvedFactValue = linkedText(fact.value)
                             let isArabicValue = WordStudyTextFormatter.containsArabicScript(
                                 String(resolvedFactValue.characters)
                             )
+                            let valueFont: Font = isArabicValue
+                                ? irabFont(15.5)
+                                : BayaanFont.ui(size: 13.5, weight: .semibold, language: language)
                             HStack {
                                 Text(fact.label)
                                     .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
                                 Text(resolvedFactValue)
-                                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: isArabicValue ? .ar : language))
+                                    .font(valueFont)
                                     .foregroundStyle(themeSpec.text)
                                     .tint(themeSpec.accent)
                                     .environment(\.layoutDirection, isArabicValue ? .rightToLeft : (language.isRTL ? .rightToLeft : .leftToRight))
                             }
                         }
 
-                        let collapsedCount = rootFact == nil && lemmaFact == nil ? 2 : 0
-                        if otherFacts.count > collapsedCount {
-                            let extraDigits = ListeningFormatting.localizeDigits("\(otherFacts.count - collapsedCount)", language: language)
+                        if headed && !otherFacts.isEmpty {
                             let toggleLabel = morphShowMore
                                 ? tr("common:actions.showLess", en: "Show less", ar: "عرض أقل")
-                                : "\(tr("common:actions.showMore", en: "Show more", ar: "عرض المزيد")) (+\(extraDigits))"
+                                : tr("common:actions.showMore", en: "Show more", ar: "عرض المزيد")
                             Button {
                                 morphShowMore.toggle()
                             } label: {
@@ -389,17 +381,17 @@ extension WordStudyContentView {
         let rewayah = store.rewayah
         let rows = WordReadings.rows(loaded: store.rewayahReadings, source: store.dataSource, verseKey: verseKey)
         let slot = rows?.first { $0.position == position && !$0.groups.isEmpty }
-        let notes = slot.map { WordReadings.notes(of: $0, in: rows ?? []) }
-        let currentText: String? = rows.flatMap { rows in
-            WordReadings.currentText(
+        let notes = slot.map { WordReadings.notes(of: $0) }
+        // An index that cannot be read says nothing about the word.
+        let currentText: String? = rows == nil
+            ? nil
+            : WordReadings.currentText(
                 slot: slot,
-                rows: rows,
                 verseKey: verseKey,
                 position: position,
                 rewayah: rewayah,
                 mushafWords: { store.dataSource?.getMushafWordSlots(verseKey: verseKey, rewayah: rewayah) ?? [] }
             )
-        }
         return WordReadingsSectionView(
             slot: slot,
             currentRewayah: rewayah,
@@ -458,21 +450,69 @@ extension WordStudyContentView {
         }
     }
 
+    /// A line drawn by its kind (`IrabContent.tsx`, `EntryRow`). The callers lay it out right to left,
+    /// so the leading edge is the physical right.
     func irabEntryRow(_ entry: IrabEntryModel) -> some View {
+        let isPhrase = entry.kind == .phrase
+        let isAlt = entry.kind == .alt
+        return irabEntryLines(entry)
+            .padding(.leading, isPhrase ? 8 : 0)
+            .overlay(alignment: .leading) {
+                if isPhrase {
+                    Rectangle().fill(themeSpec.accent.opacity(0.45)).frame(width: 2)
+                }
+            }
+            .padding(.horizontal, isAlt ? 8 : 0)
+            .padding(.vertical, isAlt ? 3 : 0)
+            .background(themeSpec.accent.opacity(isAlt ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func irabEntryLines(_ entry: IrabEntryModel) -> some View {
         let resolvedText = linkedText(entry.text)
+        let label = IrabCardRules.label(of: entry, engine: store.engine, language: language)
+        let dimmed: Double = entry.kind == .phrase ? 0.82 : (entry.kind == .implied ? 0.75 : 1)
         return VStack(alignment: .leading, spacing: 3) {
-            if !entry.label.isEmpty {
-                Text(entry.label)
-                    .font(BayaanFont.ui(size: 11.5, weight: .bold, language: .ar))
-                    .foregroundStyle(themeSpec.text)
+            if !label.isEmpty {
+                Text(label)
+                    .font(irabFont(17).bold())
+                    // The accent tells the label from its line: only the Regular face is bundled.
+                    .foregroundStyle(themeSpec.accent)
             }
             Text(resolvedText)
-                .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
-                .foregroundStyle(themeSpec.text)
+                .font(irabFont(17 * irabScale))
+                .foregroundStyle(themeSpec.text.opacity(dimmed))
                 .tint(themeSpec.accent)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Both analyses read the word the same way.
+    var irabAgreedRow: some View {
+        HStack(spacing: 5) {
+            BayaanIconView(.check, size: 14, color: themeSpec.text.opacity(0.70))
+            Text(
+                tr(
+                    "sheets:irab.agreed",
+                    en: "Confirmed by two independent analyses",
+                    ar: "متفق عليه في تحليلين مستقلين"
+                )
+            )
+            .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+            .foregroundStyle(themeSpec.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+
+    /// The reader's text size on the i'rab and book passages.
+    var irabScale: CGFloat {
+        CGFloat(min(max(0.85, store.fontScale), 1.4))
+    }
+
+    /// The face of the i'rab, the words it quotes and the books (`IrabContent.tsx`, `ARABIC_FONT`).
+    func irabFont(_ size: CGFloat) -> Font {
+        MushafFontLoader.shared.scheherazadeRegularFont(size: size)
     }
 }

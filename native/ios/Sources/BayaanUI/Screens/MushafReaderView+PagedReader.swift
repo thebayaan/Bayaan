@@ -416,6 +416,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         cv.alwaysBounceHorizontal = !isVerticalScroll
         cv.showsHorizontalScrollIndicator = false
         cv.showsVerticalScrollIndicator = false
+        cv.scrollsToTop = scrollsToTopOnStatusBarTap
         cv.contentInsetAdjustmentBehavior = .never
         cv.insetsLayoutMarginsFromSafeArea = false
         cv.dataSource = self
@@ -440,6 +441,12 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
             applyPageOffset(currentPage)
             hasAppliedInitialOffset = true
         }
+    }
+
+    /// Only the vertical scroll goes to page 1 on a status bar tap, and not on iPad, where the reader's
+    /// toolbar is close to the status bar (`main.tsx`).
+    private var scrollsToTopOnStatusBarTap: Bool {
+        isVerticalScroll && !BayaanScale.isTablet
     }
 
     private func indexForPage(_ page: UInt16) -> Int {
@@ -559,6 +566,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
                 cv.alwaysBounceVertical = isVerticalScroll
                 cv.alwaysBounceHorizontal = !isVerticalScroll
                 cv.isPagingEnabled = !isVerticalScroll
+                cv.scrollsToTop = scrollsToTopOnStatusBarTap
                 updateContinuousGeometry()
                 layout.invalidateLayout()
                 cv.reloadData()

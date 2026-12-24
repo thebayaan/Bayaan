@@ -11,6 +11,9 @@ import SwiftUI
 public struct QuickJumpSheetView: View {
     @Environment(\.dismiss) var dismiss
     @Bindable public var store: MushafReaderStore
+    /// Read when the sheet appears: the search field then takes the cursor.
+    private let focusesSearch: Binding<Bool>
+    @FocusState private var searchFocused: Bool
 
     @State var query: String = ""
     @State var quranOutcome: QuranSearchOutcomeModel = .none
@@ -31,8 +34,9 @@ public struct QuickJumpSheetView: View {
     @State var expandedHizb: UInt8? = nil
     @State var searchHistory: [MushafSearchHistoryItem] = []
 
-    public init(store: MushafReaderStore) {
+    public init(store: MushafReaderStore, focusesSearch: Binding<Bool> = .constant(false)) {
         self.store = store
+        self.focusesSearch = focusesSearch
     }
 
     public var body: some View {
@@ -55,6 +59,7 @@ public struct QuickJumpSheetView: View {
                         .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
                         .foregroundStyle(theme.text)
                         .autocorrectionDisabled()
+                        .focused($searchFocused)
                         .accessibilityIdentifier("quick_jump_search_field")
                     if !query.isEmpty {
                         Button {
@@ -148,6 +153,7 @@ public struct QuickJumpSheetView: View {
                 ) {
                     selectedAyahSurah = currentSurah.id
                 }
+                focusSearchIfAsked()
             }
             .task(id: trimmedQuery) {
                 await runQuranSearch(trimmedQuery)
@@ -161,6 +167,15 @@ public struct QuickJumpSheetView: View {
         }
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
         .accessibilityIdentifier("quick_jump_sheet")
+    }
+
+    /// After the sheet has risen, as in `MushafSearchView.tsx`.
+    private func focusSearchIfAsked() {
+        guard focusesSearch.wrappedValue else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            searchFocused = true
+        }
     }
 
     /// Recent reads, bookmarks and the results opened last, in the order of the React Native app.

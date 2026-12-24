@@ -2,13 +2,22 @@ import BayaanCoreModels
 import SwiftUI
 
 extension MushafReaderView {
+    /// The toolbar's search and Command-F open with the cursor in the field; the title opens the lists.
+    func openQuickJump(focusingSearch: Bool) {
+        quickJumpFocusesSearch = focusingSearch
+        if focusingSearch {
+            quickJumpDetent = .large
+        }
+        showQuickJump = true
+    }
+
     func applyFallbackSheetModifiers<V: View>(_ content: V) -> some View {
         let resolvedLang: LanguageCode = language == .en ? store.language : language
         let resolvedReadingThemeID = BayaanReadingThemeID(rawValue: store.readingThemeId.rawValue) ?? .default
         let resolvedLayoutDirection: LayoutDirection = engine.isLanguageRTL(resolvedLang) ? .rightToLeft : .leftToRight
         let primary = content
             .sheet(isPresented: $showQuickJump) {
-                QuickJumpSheetView(store: store)
+                QuickJumpSheetView(store: store, focusesSearch: $quickJumpFocusesSearch)
                     .bayaanTheme(
                         readingTheme: resolvedReadingThemeID,
                         accent: bayaanTheme.primaryAccent,

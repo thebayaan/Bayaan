@@ -188,7 +188,7 @@ public struct BayaanIconView: View {
                     let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
                     context.stroke(
                         scaledPath,
-                        with: .color(layerColor.opacity(layer.opacity)),
+                        with: .color(color.opacity(layer.opacity)),
                         style: StrokeStyle(
                             lineWidth: max(0.35, strokeW),
                             lineCap: layer.lineCap,
@@ -275,8 +275,9 @@ private struct BayaanIconLayerView: View {
                 )
             }
             if layer.isStroked {
+                // `Icons.tsx`: a cut-out filled in the secondary colour is still outlined in the primary one.
                 shape.stroke(
-                    layerColor.opacity(layer.opacity),
+                    color.opacity(layer.opacity),
                     style: StrokeStyle(
                         lineWidth: strokeW,
                         lineCap: layer.lineCap,

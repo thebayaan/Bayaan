@@ -1,62 +1,6 @@
 import BayaanCoreModels
 import SwiftUI
 
-// MARK: - Font Scale Toolbar Stepper
-
-private struct StudyFontScaleStepper: View {
-    @Environment(\.bayaanLanguage) private var language
-    let fontScale: Float
-    let themeSpec: MushafReadingThemeSpec
-    let engine: (any BayaanEngineProtocol)?
-    let onFontScaleChange: (Float) -> Void
-
-    init(
-        fontScale: Float,
-        themeSpec: MushafReadingThemeSpec,
-        engine: (any BayaanEngineProtocol)? = nil,
-        onFontScaleChange: @escaping (Float) -> Void
-    ) {
-        self.fontScale = fontScale
-        self.themeSpec = themeSpec
-        self.engine = engine
-        self.onFontScaleChange = onFontScaleChange
-    }
-
-    var body: some View {
-        let pct = Int((fontScale * 100).rounded())
-        HStack(spacing: 6) {
-            Button {
-                onFontScaleChange(max(0.8, fontScale - 0.1))
-            } label: {
-                Image(systemName: "minus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(themeSpec.text)
-                    .frame(width: 28, height: 28)
-                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(fontScale <= 0.82)
-
-            Text(BayaanPlayerStudyL10n.percent(pct, engine: engine, language: language))
-                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                .foregroundStyle(themeSpec.text)
-                .frame(minWidth: 42)
-
-            Button {
-                onFontScaleChange(min(1.6, fontScale + 0.1))
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(themeSpec.text)
-                    .frame(width: 28, height: 28)
-                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(fontScale >= 1.58)
-        }
-    }
-}
-
 // MARK: - Parallel Multi-Translation View
 
 /// Parallel Multi-Translation Stack matching `TranslationContent.tsx`:
@@ -329,6 +273,24 @@ public struct TranslationStudyView: View {
         }
     }
 
+    private func reorderButton(_ icon: String, edition: String, from: Int, to: Int?) -> some View {
+        let action = icon == "chevron.up"
+            ? tr("player:queue.moveUp", en: "Move up", ar: "نقل لأعلى")
+            : tr("player:queue.moveDown", en: "Move down", ar: "نقل لأسفل")
+        return Button {
+            if let to { onReorderEdition(from, to) }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(themeSpec.text)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(to == nil)
+        .accessibilityLabel("\(action) · \(edition)")
+    }
+
     private var managePanel: some View {
         let active = activeList
         return VStack(alignment: .leading, spacing: 8) {
@@ -348,32 +310,14 @@ public struct TranslationStudyView: View {
                     fallbackName: edition?.englishName ?? id,
                     nativeName: edition?.name
                 )
-                HStack {
+                HStack(spacing: 0) {
                     Text("\(idxDigits). \(editionTitle)")
                         .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                     Spacer()
-                    Button {
-                        if let indexAbove { onReorderEdition(row.savedIndex, indexAbove) }
-                    } label: {
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(themeSpec.text)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(indexAbove == nil)
-
-                    Button {
-                        if let indexBelow { onReorderEdition(row.savedIndex, indexBelow) }
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(themeSpec.text)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(indexBelow == nil)
+                    reorderButton("chevron.up", edition: editionTitle, from: row.savedIndex, to: indexAbove)
+                    reorderButton("chevron.down", edition: editionTitle, from: row.savedIndex, to: indexBelow)
                 }
-                .padding(.vertical, 3)
             }
 
             if !availableEditions.isEmpty {
@@ -484,6 +428,30 @@ public struct TafseerStudyView: View {
         return englishName
     }
 
+    private func localizedName(of edition: TafseerEditionModel) -> String {
+        localizedTafseerName(id: edition.identifier, englishName: edition.englishName, nativeName: edition.name)
+    }
+
+    private func languageName(of edition: TafseerEditionModel) -> String {
+        let code = TafseerEditionLabels.languageCode(edition.language)
+        return tr("home:languages.\(code)", en: edition.language, ar: edition.language)
+    }
+
+    /// The downloaded editions as the picker lists them.
+    private var orderedTafaseer: [TafseerEditionModel] {
+        TafseerEditionLabels.ordered(
+            availableTafaseer,
+            language: language,
+            editionLanguage: \.language,
+            name: { localizedName(of: $0) }
+        )
+    }
+
+    /// With the one edition that is shown there is nothing to pick (`TafseerContent.tsx`).
+    private var offersChoice: Bool {
+        TafseerEditionLabels.offersChoice(ids: availableTafaseer.map(\.identifier), selected: selectedTafseerId)
+    }
+
     private var notAvailableText: String {
         tr("sheets:tafseerContent.notAvailable", en: "Tafseer not available for this verse", ar: "التفسير غير متاح لهذه الآية")
     }
@@ -512,10 +480,16 @@ public struct TafseerStudyView: View {
     @ViewBuilder
     private var emptyState: some View {
         if !availableTafaseer.isEmpty {
-            Text(notAvailableText)
-                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
-                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                // With no picker, this is all that names the tafsir (`TafseerContent.tsx`).
+                if !offersChoice, let only = availableTafaseer.first {
+                    editionHeading(localizedName(of: only))
+                }
+                Text(notAvailableText)
+                    .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         } else if let onOpenSettings {
             Button {
                 onOpenSettings()
@@ -532,6 +506,13 @@ public struct TafseerStudyView: View {
         } else {
             nothingDownloadedCard(message: notAvailableText)
         }
+    }
+
+    private func editionHeading(_ name: String) -> some View {
+        Text(language == .ar ? name : name.uppercased())
+            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+            .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
+            .foregroundStyle(themeSpec.text)
     }
 
     private func nothingDownloadedCard(message: String) -> some View {
@@ -627,6 +608,39 @@ public struct TafseerStudyView: View {
         }
     }
 
+    /// The tafsir chips, opened at the chosen one: a turned page remakes them.
+    private var tafseerChips: some View {
+        let editions = orderedTafaseer
+        let titles = TafseerEditionLabels.chipTitles(
+            editions.map { (id: $0.identifier, name: localizedName(of: $0), language: languageName(of: $0)) }
+        )
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(editions) { ed in
+                        tafseerChip(ed, title: titles[ed.identifier] ?? ed.englishName).id(ed.identifier)
+                    }
+                }
+            }
+            .onAppear { proxy.scrollTo(selectedTafseerId, anchor: .center) }
+        }
+    }
+
+    private func tafseerChip(_ ed: TafseerEditionModel, title: String) -> some View {
+        let selected = ed.identifier == selectedTafseerId
+        return Button {
+            onSelectTafseer(ed.identifier)
+        } label: {
+            Text(title)
+                .font(BayaanFont.ui(size: 12, weight: selected ? .semibold : .medium, language: language))
+                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -637,63 +651,38 @@ public struct TafseerStudyView: View {
                     onFontScaleChange: onFontScaleChange
                 )
                 Spacer()
-                Button {
-                    showManageTafaseer.toggle()
-                } label: {
-                    Text(
-                        showManageTafaseer
-                            ? tr("common:actions.done", en: "Done", ar: "تم")
-                            : tr("sheets:tafseerContent.select", en: "Select Tafseer", ar: "اختر التفسير")
-                    )
-                    .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                    .foregroundStyle(showManageTafaseer ? themeSpec.background : themeSpec.text)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        showManageTafaseer ? themeSpec.text : themeSpec.text.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
+                if offersChoice {
+                    Button {
+                        showManageTafaseer.toggle()
+                    } label: {
+                        Text(
+                            showManageTafaseer
+                                ? tr("common:actions.done", en: "Done", ar: "تم")
+                                : tr("sheets:tafseerContent.select", en: "Select Tafseer", ar: "اختر التفسير")
+                        )
+                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                        .foregroundStyle(showManageTafaseer ? themeSpec.background : themeSpec.text)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            showManageTafaseer ? themeSpec.text : themeSpec.text.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
 
             // Switcher chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(availableTafaseer) { ed in
-                        let selected = ed.identifier == selectedTafseerId
-                        let edLabel = localizedTafseerName(
-                            id: ed.identifier,
-                            englishName: ed.englishName,
-                            nativeName: ed.name
-                        )
-                        Button {
-                            onSelectTafseer(ed.identifier)
-                        } label: {
-                            Text(edLabel)
-                                .font(BayaanFont.ui(size: 12, weight: selected ? .semibold : .medium, language: language))
-                                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+            if offersChoice {
+                tafseerChips
             }
 
-            if showManageTafaseer {
+            if showManageTafaseer && offersChoice {
                 VStack(spacing: 8) {
-                    ForEach(availableTafaseer) { ed in
+                    ForEach(orderedTafaseer) { ed in
                         let selected = ed.identifier == selectedTafseerId
-                        let edLabel = localizedTafseerName(
-                            id: ed.identifier,
-                            englishName: ed.englishName,
-                            nativeName: ed.name
-                        )
+                        let edLabel = localizedName(of: ed)
                         Button {
                             onSelectTafseer(ed.identifier)
                             showManageTafaseer = false
@@ -703,7 +692,7 @@ public struct TafseerStudyView: View {
                                     Text(edLabel)
                                         .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
                                         .foregroundStyle(themeSpec.text)
-                                    Text("\(ed.name)\(ed.authorName.map { " · \($0)" } ?? "")")
+                                    Text(languageName(of: ed))
                                         .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
                                         .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                                 }
@@ -734,10 +723,7 @@ public struct TafseerStudyView: View {
                     nativeName: matchedEdition?.name
                 )
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(language == .ar ? displayEdition : displayEdition.uppercased())
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                        .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
-                        .foregroundStyle(themeSpec.text)
+                    editionHeading(displayEdition)
                     if let badge = rangeBadge(of: tafseer) {
                         Text(badge)
                             .font(BayaanFont.ui(size: 11, weight: .medium, language: language))

@@ -3846,7 +3846,7 @@ final class MushafStudyTests: XCTestCase {
             pageNumber: 106,
             lineCount: 15
         )
-        XCTAssertEqual(standardMetrics.pageWidth, 720, accuracy: 0.5)
+        XCTAssertEqual(standardMetrics.pageWidth, 756, accuracy: 0.5) // the full width between the cutouts
         XCTAssertGreaterThan(standardMetrics.cardHeight, 1000, "15-line landscape canvas must scroll vertically rather than squeezing into 402pt")
         XCTAssertGreaterThanOrEqual(standardMetrics.baseLineHeight, 60, "Line height must stay well above glyph height to prevent overlapping calligraphy")
         XCTAssertEqual(standardMetrics.shortTopOffset, 0, accuracy: 0.01)

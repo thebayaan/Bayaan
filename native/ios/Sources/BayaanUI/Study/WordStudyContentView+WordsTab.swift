@@ -28,6 +28,7 @@ extension WordStudyContentView {
                                 .bayaanPointerHover(cornerRadius: 16)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
@@ -108,7 +109,7 @@ extension WordStudyContentView {
             if store.wordStudyShowAll {
                 wholeVerseCompactCards
             } else {
-                focusedWordCard
+                trackedWordCard
             }
 
             Text(
@@ -153,7 +154,18 @@ extension WordStudyContentView {
         mushafText: String?,
         wordFont: Font
     ) -> some View {
-        compactCardContent(pos, irab: irab, showTranslation: showTranslation, mushafText: mushafText, wordFont: wordFont)
+        let word = mushafText
+            ?? activeWords.first { $0.position == pos }?.textUthmani
+            ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))"
+        let hint = BayaanPlayerStudyL10n.tWith(
+            "sheets:wordView.studyWord",
+            params: [TranslationParam(key: "word", value: word)],
+            engine: store.engine,
+            language: language,
+            en: "Study {{word}}",
+            ar: "دراسة {{word}}"
+        )
+        return compactCardContent(pos, irab: irab, showTranslation: showTranslation, word: word, wordFont: wordFont)
             .padding(12)
             .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -166,6 +178,7 @@ extension WordStudyContentView {
             .onTapGesture { store.selectWord(position: pos) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
+            .accessibilityHint(hint)
             .accessibilityAction { store.selectWord(position: pos) }
     }
 
@@ -173,26 +186,26 @@ extension WordStudyContentView {
         _ pos: UInt16,
         irab: IrabWordModel?,
         showTranslation: Bool,
-        mushafText: String?,
+        word: String,
         wordFont: Font
     ) -> some View {
         let wbw = activeWords.first { $0.position == pos }
-        let posDigits = ListeningFormatting.localizeDigits("\(pos)", language: language)
+        let numberLabel = WordStudyTextFormatter.wordNumberLabel(position: pos, engine: store.engine, language: language)
         let meaning = showTranslation ? (wbw?.translation.trimmingCharacters(in: .whitespaces) ?? "") : ""
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("#\(posDigits)")
+                Text(numberLabel)
                     .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                 Spacer()
-                Text(mushafText ?? wbw?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(pos)))")
+                Text(word)
                     .font(wordFont)
                     .foregroundStyle(themeSpec.text)
                     .environment(\.layoutDirection, .rightToLeft)
             }
             if !meaning.isEmpty {
-                Text("“\(meaning)”")
+                Text(meaning)
                     .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,6 +214,9 @@ extension WordStudyContentView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
                         irabEntryRow(entry)
+                    }
+                    if irab.agreed {
+                        irabAgreedRow
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

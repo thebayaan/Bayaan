@@ -406,7 +406,8 @@ final class StudyViewsRegressionTests: XCTestCase {
         texts: [String],
         members: [RewayahId],
         overrides: [MemberReadingOverrideModel] = [],
-        basmala: [RewayahId] = []
+        basmala: [RewayahId] = [],
+        mergedSpan: WordIdSpanModel? = nil
     ) -> WordReadingSlotModel {
         WordReadingSlotModel(
             verseKey: Self.verse100,
@@ -415,7 +416,8 @@ final class StudyViewsRegressionTests: XCTestCase {
             texts: texts,
             groups: [WordReadingGroupModel(kind: .asHafs, text: texts.first ?? "", members: members)],
             memberOverrides: overrides,
-            unnumberedBasmalaMembers: basmala
+            unnumberedBasmalaMembers: basmala,
+            mergedSpan: mergedSpan
         )
     }
 
@@ -463,7 +465,6 @@ final class StudyViewsRegressionTests: XCTestCase {
         func own(_ slot: WordReadingSlotModel?, position: UInt16 = 1, rewayah: RewayahId = .warsh) -> String? {
             WordReadings.currentText(
                 slot: slot,
-                rows: slot.map { [$0] } ?? [],
                 verseKey: Self.verse100,
                 position: position,
                 rewayah: rewayah,
@@ -506,19 +507,19 @@ final class StudyViewsRegressionTests: XCTestCase {
     func testAWordWrittenOverTwoWordsIsNotedAsReadTogether() {
         let texts = ["one two", "onetwo"]
         let overrides = [readingOverride(.warsh, words: 1), readingOverride(.qalun, words: 3)]
-        let first = readingsRow(1, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides)
-        let second = readingsRow(2, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides)
-        let notes = WordReadings.notes(of: first, in: [first, second])
+        let span = WordIdSpanModel(firstWordId: 1, lastWordId: 2)
+        let first = readingsRow(1, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides, mergedSpan: span)
+        let second = readingsRow(2, texts: texts, members: [.hafs, .warsh, .qalun], overrides: overrides, mergedSpan: span)
+        let notes = WordReadings.notes(of: first)
         XCTAssertEqual(notes.span, .next)
         XCTAssertEqual(notes.joined, [.warsh])
         XCTAssertEqual(notes.apart, [.qalun])
-        XCTAssertEqual(WordReadings.span(of: second, in: [first, second]), .previous)
-        // 37:130 word 3 holds a space and is one word: it has no neighbour with the same texts.
-        XCTAssertNil(WordReadings.span(of: first, in: [first]))
+        XCTAssertEqual(WordReadings.span(of: second), .previous)
+        // 37:130 word 3 holds a space and is one word: the index gives it no span.
+        XCTAssertNil(WordReadings.span(of: readingsRow(3, texts: texts, members: [.hafs])))
         XCTAssertEqual(
             WordReadings.currentText(
                 slot: second,
-                rows: [first, second],
                 verseKey: Self.verse100,
                 position: 2,
                 rewayah: .warsh,
@@ -543,7 +544,7 @@ final class StudyViewsRegressionTests: XCTestCase {
             ],
             basmala: [.warsh]
         )
-        let notes = WordReadings.notes(of: row, in: [row])
+        let notes = WordReadings.notes(of: row)
         XCTAssertEqual(notes.verseEnds, [WordReadings.VerseEnd(verse: 3, rewayat: [.bazzi, .qunbul])])
         XCTAssertEqual(notes.noVerseEnd, [.susi])
         XCTAssertEqual(notes.basmalaUnnumbered, [.warsh])
@@ -969,5 +970,175 @@ final class StudyViewsRegressionTests: XCTestCase {
         XCTAssertEqual(chip(nil, 3, .en), "Other (3)")
         // A form's homonym number is written in the app's digits, as its count is.
         XCTAssertEqual(chip("a2", 12, .ar), "a\u{0662} (\u{0661}\u{0662})")
+    }
+
+    // MARK: - I'rab lines of the word card
+
+    private func entry(_ kind: IrabEntryKindModel, _ label: String) -> IrabEntryModel {
+        IrabEntryModel(kind: kind, label: label, text: "")
+    }
+
+    func testOnlyAnImpliedIrabLineTakesTheAppsOwnLabel() {
+        func label(_ kind: IrabEntryKindModel, _ stored: String, _ language: LanguageCode) -> String {
+            IrabCardRules.label(of: entry(kind, stored), engine: nil, language: language)
+        }
+        XCTAssertEqual(label(.implied, "مقدَّر", .en), "Implied")
+        XCTAssertEqual(label(.implied, "مقدَّر", .ar), "مقدَّر")
+        XCTAssertEqual(label(.alt, "وجه آخر", .en), "وجه آخر")
+        XCTAssertEqual(label(.stem, "", .en), "")
+    }
+
+    func testAParticlesMorphologyFactsAllShowAtOnce() {
+        XCTAssertEqual(IrabCardRules.shownFacts([1, 2, 3], headed: false, showMore: false), [1, 2, 3])
+        XCTAssertEqual(IrabCardRules.shownFacts([1, 2, 3], headed: true, showMore: false), [])
+        XCTAssertEqual(IrabCardRules.shownFacts([1, 2, 3], headed: true, showMore: true), [1, 2, 3])
+    }
+
+    @MainActor
+    func testAReferenceToAnotherVerseIsMarkedAsHafsInOtherRewayat() {
+        func line(_ rewayah: RewayahId) -> String {
+            WordStudyTextFormatter.resolveWordRefPlaceholders(
+                "{{100:1:1}}",
+                verseKey: VerseKey(surah: 100, ayah: 2),
+                verseWords: [],
+                engine: nil,
+                language: .en,
+                rewayah: rewayah
+            )
+        }
+        XCTAssertEqual(line(.hafs), "\u{2068}word 1 (100:1)\u{2069}")
+        XCTAssertEqual(line(.warsh), "\u{2068}word 1 (Hafs 100:1)\u{2069}")
+    }
+
+    @MainActor
+    func testHomonymNumbersTakeTheArabicDigitsAndKeepTheFullStop() {
+        func line(_ text: String, _ language: LanguageCode) -> String {
+            WordStudyTextFormatter.resolveWordRefPlaceholders(
+                text, verseKey: Self.verse100, verseWords: [word(1, "w")], engine: nil, language: language
+            )
+        }
+        XCTAssertEqual(line("هُود2", .ar), "هُود٢")
+        XCTAssertEqual(line("هُود2", .en), "هُود2")
+        XCTAssertEqual(line("أ2. {{1}} ب3.", .ar), "أ٢. «w» ب٣.")
+    }
+
+    func testAWordIsNamedByItsNumber() {
+        XCTAssertEqual(WordStudyTextFormatter.wordNumberLabel(position: 3, engine: nil, language: .en), "word 3")
+        XCTAssertEqual(WordStudyTextFormatter.wordNumberLabel(position: 3, engine: nil, language: .ar), "الكلمة ٣")
+    }
+
+    // MARK: - Readers of the Readings section
+
+    func testNarratorsAreNamedUnderTheirReaders() {
+        func line(_ rewayat: [RewayahId]) -> String {
+            ReadingNarrators.line(rewayat, engine: nil, language: .en)
+        }
+        XCTAssertEqual(line([.hafs, .shubah]), "Hafs, Shu'bah (Asim)")
+        XCTAssertEqual(line([.warsh, .qalun, .duri]), "Warsh, Qalun (Nafi') · Al-Duri (Abu Amr)")
+        XCTAssertEqual(
+            ReadingNarrators.line([.bazzi, .qunbul], engine: nil, language: .ar),
+            "البزي، قنبل (ابن كثير)"
+        )
+    }
+
+    func testAReadingsGroupIsOneSentenceToAScreenReader() {
+        func label(_ kind: WordReadingGroupKindModel, _ members: [RewayahId]) -> String {
+            ReadingNarrators.groupLabel(
+                WordReadingGroupModel(kind: kind, text: "w", members: members),
+                current: .warsh,
+                engine: nil,
+                language: .en
+            )
+        }
+        XCTAssertEqual(label(.asHafs, [.hafs]), "w, read by Hafs (Asim)")
+        XCTAssertEqual(label(.differs, [.warsh]), "w, read by Warsh (Nafi'), including the current rewayah")
+        XCTAssertEqual(label(.omitted, [.qalun]), "Not read by Qalun (Nafi')")
+        XCTAssertEqual(
+            label(.omitted, [.warsh, .qalun]),
+            "Not read by Warsh, Qalun (Nafi'), including the current rewayah"
+        )
+    }
+
+    // MARK: - More of a similar verses list
+
+    @MainActor
+    func testMoreOfASimilarVersesListReadsAsAPlusCount() {
+        XCTAssertEqual(SimilarVersesStudyView.moreLabel(11, engine: nil, language: .en), "+11 more")
+        XCTAssertEqual(SimilarVersesStudyView.moreLabel(11, engine: nil, language: .ar), "+\u{0661}\u{0661} أخرى")
+    }
+
+    // MARK: - Translations of a verse of several Hafs verses
+
+    func testEachHafsVersesTranslationGetsItsOwnLine() {
+        let keys = [VerseKey(surah: 2, ayah: 1), VerseKey(surah: 2, ayah: 2)]
+        let joined = VerseTranslationAggregator.aggregate(verseKeys: keys, editionIds: ["e"]) { key, _ in
+            [
+                VerseTranslationModel(
+                    editionId: "e",
+                    editionName: "E",
+                    language: "en",
+                    direction: .ltr,
+                    verseKey: key,
+                    text: "verse \(key.ayah)"
+                ),
+            ]
+        }
+        XCTAssertEqual(joined.map(\.text), ["verse 1\nverse 2"])
+    }
+
+    // MARK: - Tafsir picker
+
+    func testTafsirEditionsOfTheReadersLanguageComeFirstThenByName() {
+        let editions = [
+            (id: "160", name: "Ibn Kathir", language: "Urdu"),
+            (id: "91", name: "Saadi", language: "Arabic"),
+            (id: "14", name: "Ibn Kathir", language: "Arabic"),
+        ]
+        let ordered = TafseerEditionLabels.ordered(
+            editions, language: .ar, editionLanguage: { $0.language }, name: { $0.name }
+        )
+        XCTAssertEqual(ordered.map(\.id), ["14", "91", "160"])
+    }
+
+    func testTwoTafsirChipsOfOneNameSayTheirLanguage() {
+        let titles = TafseerEditionLabels.chipTitles([
+            (id: "14", name: "Ibn Kathir", language: "Arabic"),
+            (id: "160", name: "Ibn Kathir", language: "Urdu"),
+            (id: "91", name: "Saadi", language: "Arabic"),
+        ])
+        XCTAssertEqual(titles, ["14": "Ibn Kathir · Arabic", "160": "Ibn Kathir · Urdu", "91": "Saadi"])
+        XCTAssertEqual(TafseerEditionLabels.languageCode("Bengali"), "bn")
+        XCTAssertEqual(TafseerEditionLabels.languageCode("Kurdish"), "ku")
+    }
+
+    func testTheOnlyTafsirThatIsShownOffersNoChoice() {
+        XCTAssertFalse(TafseerEditionLabels.offersChoice(ids: ["169"], selected: "169"))
+        XCTAssertFalse(TafseerEditionLabels.offersChoice(ids: [], selected: "169"))
+        XCTAssertTrue(TafseerEditionLabels.offersChoice(ids: ["14", "169"], selected: "169"))
+        // The chosen one is not on the device, so the only other one can still be picked.
+        XCTAssertTrue(TafseerEditionLabels.offersChoice(ids: ["14"], selected: "169"))
+    }
+
+    // MARK: - Word chips and buttons
+
+    func testAChildWiderThanTheLineIsOfferedTheLinesWidth() {
+        let wrap = { (width: CGFloat) in CGSize(width: width, height: 60) }
+        let wide = CGSize(width: 420, height: 20)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 300, measure: wrap), CGSize(width: 300, height: 60))
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 500, measure: wrap), wide)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: .infinity, measure: wrap), wide)
+        XCTAssertEqual(RtlFlowLayout.fitted(wide, maxWidth: 0, measure: wrap), wide)
+    }
+
+    @MainActor
+    func testTheRootButtonSaysThatItSearchesTheRoot() {
+        XCTAssertEqual(
+            WordStudyTextFormatter.searchRootLabel("م ل ك", engine: nil, language: .en),
+            "Search the root م ل ك"
+        )
+        XCTAssertEqual(
+            WordStudyTextFormatter.searchRootLabel("م ل ك", engine: nil, language: .ar),
+            "ابحث بالجذر م ل ك"
+        )
     }
 }
