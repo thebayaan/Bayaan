@@ -447,6 +447,7 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
         cv.alwaysBounceVertical = false
         cv.showsHorizontalScrollIndicator = false
         cv.showsVerticalScrollIndicator = false
+        cv.scrollsToTop = false
         cv.contentInsetAdjustmentBehavior = .never
         cv.insetsLayoutMarginsFromSafeArea = false
         cv.dataSource = self

@@ -88,6 +88,7 @@ public struct MushafReaderView: View {
     @State var recitationAnnouncer = RecitationMarkAnnouncer()
     @State var keyboardLayerOwner = UUID()
     @State var showQuickJump: Bool = false
+    @State var quickJumpFocusesSearch: Bool = false
     /// Opens tall: the places to return to leave the browse lists no room at half height.
     @State var quickJumpDetent: PresentationDetent = .large
     @State var showSettings: Bool = false
@@ -345,7 +346,7 @@ public struct MushafReaderView: View {
                             presentAmbientSheet()
                         },
                         onNavigateBack: onNavigateBack,
-                        onOpenQuickJump: { showQuickJump = true },
+                        onOpenQuickJump: { openQuickJump(focusingSearch: false) },
                         onCycleReadingMode: { store.cycleReadingMode() },
                         onOpenSettings: { presentMushafSettingsSheet() },
                         hifzController: hifzController,
@@ -377,7 +378,7 @@ public struct MushafReaderView: View {
                         isRecitationActive: isRecitationListening,
                         isRecitationLoading: hifzController?.uiState.phase == .loadingEngine,
                         recitationStatusText: recitationStatusBanner,
-                        onOpenSearch: { showQuickJump = true },
+                        onOpenSearch: { openQuickJump(focusingSearch: true) },
                         onOpenOptions: { presentMushafAudioOptionsSheet() },
                         onToggleRecitation: hifzController != nil ? { handleToggleRecitation() } : nil,
                         onStopRecitation: hifzController != nil ? { handleStopRecitation() } : nil,

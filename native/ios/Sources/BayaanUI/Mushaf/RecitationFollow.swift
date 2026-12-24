@@ -33,16 +33,33 @@ enum RecitationFollow {
 
     /// The word layer of the page, keyed `"S:A:W"` (1-based). `.current` here is the box on the word
     /// heard last; the words of the recited verse have its band instead of their own tint.
+    /// - Parameters:
+    ///   - summaryAyahs: the verses of the whole take. A verse recited keeps its tint after the take has
+    ///     moved on to another passage, or back to before it (`recitedVerseKeys` in RN).
+    ///   - hidesText: the text is hidden until recited. A tinted word is drawn, so the earlier verses
+    ///     are then tinted no further than `revealedThrough`.
     static func wordStatuses(
         words: [HifzWordState],
         recitedVerse: VerseKey?,
         isLocked: Bool,
         isTakeActive: Bool,
-        checksMistakes: Bool
+        checksMistakes: Bool,
+        summaryAyahs: [HifzAyahSummary] = [],
+        hidesText: Bool = false,
+        revealedThrough: HifzRevealedThrough? = nil
     ) -> [String: HifzWordStatus] {
-        guard isTakeActive, isLocked else { return [:] }
+        guard isTakeActive else { return [:] }
         var statuses: [String: HifzWordStatus] = [:]
-        statuses.reserveCapacity(words.count)
+        for position in recitedPositions(summaryAyahs, except: recitedVerse) {
+            if hidesText, revealedThrough?.reveals(
+                surah: position.surah, ayah: position.ayah, position1Based: position.word
+            ) != true {
+                continue
+            }
+            statuses["\(position.surah):\(position.ayah):\(position.word)"] = .revealed
+        }
+        // Until the take has found its place, the words of the passage are a guess.
+        guard isLocked else { return statuses }
         for word in words {
             switch word.status {
             case .pending, .current:
@@ -58,6 +75,24 @@ enum RecitationFollow {
             statuses[key(of: heard)] = .current
         }
         return statuses
+    }
+
+    /// Every word of the verses recited in the take, but those of `recitedVerse`, which has the band.
+    private static func recitedPositions(
+        _ ayahs: [HifzAyahSummary],
+        except recitedVerse: VerseKey?
+    ) -> [(surah: UInt16, ayah: UInt16, word: UInt16)] {
+        var positions: [(surah: UInt16, ayah: UInt16, word: UInt16)] = []
+        for ayah in ayahs {
+            // A verse of skipped words only was not recited.
+            guard ayah.words > 0, ayah.correct + ayah.peeked > 0,
+                  VerseKey(surah: ayah.surah, ayah: ayah.ayah) != recitedVerse
+            else { continue }
+            for word in 1...ayah.words {
+                positions.append((ayah.surah, ayah.ayah, UInt16(clamping: word)))
+            }
+        }
+        return positions
     }
 
     private static func key(of word: HifzWordState) -> String {

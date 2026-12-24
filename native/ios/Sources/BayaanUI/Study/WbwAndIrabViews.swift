@@ -130,6 +130,9 @@ public struct WordByWordStudyView: View {
                     arabicStyle: style,
                     divineNamePositions: divineNames,
                     mushafTexts: mushafTexts,
+                    onWordLongPress: { held in
+                        onOpenWordDetail(held.position)
+                    },
                     onWordPress: { tapped in
                         selectedPosition = tapped.position
                         onPlayWordAudio(tapped)

@@ -196,7 +196,8 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
                 options: [.defaultToSpeaker, .allowBluetoothHFP]
             )
         }
-        try? session.setPreferredSampleRate(Self.targetSampleRate)
+        // No preferred sample rate: it would stay on the shared session for later playback, and the tap
+        // resamples from whatever rate the hardware runs at.
         try? session.setPreferredIOBufferDuration(0.04)
         try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)

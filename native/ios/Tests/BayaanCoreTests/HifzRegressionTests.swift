@@ -35,6 +35,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     private var practiceStop: PracticeStopReasonKind?
     private var dismissals: [UInt32] = []
     private var settling = false
+    private var statsReads = 0
     private var followReplaced = false
 
     private var silence: HifzStopReason?
@@ -129,7 +130,13 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     func judgeFailOpenLe(wordIndex: UInt32) -> HifzStepDiffLe { HifzStepDiffLe() }
     func tickJudgeTimeoutsLe(elapsedMs: UInt64) -> HifzStepDiffLe { HifzStepDiffLe() }
     func failOpenAllPendingJudgesLe() -> HifzStepDiffLe { HifzStepDiffLe() }
-    func judgeStats() -> HifzJudgeStats { HifzJudgeStats(pendingCount: isSettling ? 1 : 0) }
+    var judgeStatsReads: Int { lock.withLock { statsReads } }
+    func judgeStats() -> HifzJudgeStats {
+        lock.withLock {
+            statsReads += 1
+            return HifzJudgeStats(pendingCount: settling ? 1 : 0)
+        }
+    }
 
     func setHideText(_ hidden: Bool) -> [HifzWordState] { [] }
     func peekNextWord() -> [HifzWordState] { [] }
@@ -1237,6 +1244,189 @@ final class HifzRegressionTests: XCTestCase {
         XCTAssertEqual(rig.controller.identifyState.status, .listening)
         await Self.wait { rig.controller.identifyState.status == .notFound }
         XCTAssertEqual(rig.controller.identifyState.status, .notFound)
+    }
+    // @ai-end
+
+    // @ai-start
+    // MARK: A start that replaces one still loading
+
+    @MainActor
+    func testStartingAnotherSessionWhileFollowAlongLoadsLeavesNoLoadingState() async throws {
+        let practice = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        for startsPractice in [false, true] {
+            let rig = try Rig(inference: StubInference(loadDelay: 0.2))
+            defer { rig.cleanUp() }
+            rig.prepareFatihaWord()
+            rig.controller.startRecitation()
+            await Self.wait { rig.controller.uiState.phase == .loadingEngine }
+            XCTAssertEqual(rig.controller.uiState.phase, .loadingEngine)
+
+            if startsPractice {
+                rig.controller.startPractice(target: practice)
+            } else {
+                rig.controller.startWhichAyah()
+            }
+            XCTAssertEqual(rig.controller.uiState.phase, .idle)
+            await Self.wait { rig.microphone.isOpen }
+            XCTAssertEqual(rig.controller.activeMode, startsPractice ? .practice : .identify)
+            XCTAssertEqual(rig.controller.uiState.phase, .idle)
+            await rig.controller.stopAllAsync()
+        }
+    }
+
+    @MainActor
+    func testStartingAFollowTakeWhileWhichAyahLoadsStopsItsSpinner() async throws {
+        let rig = try Rig(inference: StubInference(loadDelay: 0.2))
+        defer { rig.cleanUp() }
+        rig.prepareFatihaWord()
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.controller.identifyState.status == .loading }
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        XCTAssertEqual(rig.controller.identifyState.status, .stopped)
+        await rig.controller.stopAllAsync()
+    }
+
+    // MARK: Download errors
+
+    func testAFailedDownloadIsSaidInTheReadersWords() {
+        XCTAssertNil(ModelManagerState().downloadErrorText(engine: nil, language: .en))
+        let failed = ModelManagerState(lastError: "exhausted 4 attempts (NSURLErrorDomain:-1005)")
+        for language in [LanguageCode.en, .ar] {
+            XCTAssertEqual(
+                failed.downloadErrorText(engine: nil, language: language),
+                RecitationL10n.identifyErrorMessage(.download, engine: nil, language: language)
+            )
+        }
+    }
+
+    // MARK: Hide text, per word
+
+    @MainActor
+    func testEachSavedWordKeepsTheHideTextSettingItWasRecitedWith() async throws {
+        let first = [Self.word(112, 1, 0, .revealed), Self.word(112, 1, 1, .revealed)]
+        let second = first + [Self.word(112, 1, 2, .revealed), Self.word(112, 1, 3, .revealed)]
+        let rig = try Rig(engine: ScriptedHifzEngine(
+            steps: [.init(snapshot: first, updates: first), .init(snapshot: second, updates: second)],
+            finalSummary: Self.summary([112])
+        ))
+        defer { rig.cleanUp() }
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [], hideText: true)
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        await Self.wait { rig.controller.uiState.words.count == 2 }
+        rig.controller.setHideText(false)
+        rig.microphone.hear()
+        await Self.wait { rig.controller.uiState.words.count == 4 }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+
+        let take = try XCTUnwrap(rig.log.takes.first)
+        XCTAssertTrue(take.hidden, "The take started with the text hidden.")
+        XCTAssertEqual(take.words.map(\.hidden), [true, true, false, false])
+    }
+
+    func testAnExtraOrDismissedWordTakesTheSettingOfItsJudgement() {
+        var ledger = HifzTakeWordLedger(isTextHidden: true)
+        ledger.note([Self.word(2, 1, 0, .revealed)], atMs: 10)
+        ledger.isTextHidden = false
+        XCTAssertTrue(ledger.startedHidden)
+        XCTAssertTrue(ledger.hidden(surah: 2, ayah: 1, word: 1, added: false))
+        XCTAssertTrue(ledger.hidden(surah: 2, ayah: 1, word: 1, added: true))
+        ledger.isTextHidden = true
+        XCTAssertTrue(ledger.hidden(surah: 2, ayah: 1, word: 2, added: false))
+        XCTAssertFalse(ledger.hidden(surah: 2, ayah: 1, word: 2, added: true))
+    }
+
+    // MARK: Ayat that count as recited
+
+    private static func ayah(
+        _ surah: UInt16, _ ayah: UInt16, correct: Int = 0, mistakes: Int = 0, words: Int = 4
+    ) -> HifzAyahSummary {
+        HifzAyahSummary(surah: surah, ayah: ayah, words: words, correct: correct, mistakes: mistakes, peeked: 0)
+    }
+
+    func testAnAyahCountsOnlyWhenAWordOfItWasHeard() {
+        var ledger = HifzTakeWordLedger()
+        ledger.note([Self.word(2, 1, 0, .skipped), Self.word(2, 2, 0, .mistake)], atMs: 10)
+        ledger.note([Self.word(2, 3, 3, .revealed)], atMs: 20)
+        XCTAssertFalse(ledger.countsAsRecited(Self.ayah(2, 1, mistakes: 1, words: 1)), "Left out.")
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 2, mistakes: 1)), "Read wrongly.")
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 3, correct: 1)))
+    }
+
+    func testTheAyahTheReaderIsInCountsOnlyOnceItsLastWordWasJudged() {
+        var ledger = HifzTakeWordLedger()
+        ledger.note([Self.word(2, 5, 0, .revealed)], atMs: 10)
+        ledger.note([Self.word(2, 6, 0, .revealed), Self.word(2, 6, 1, .current)], atMs: 20)
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 5, correct: 1)), "The reader moved on from it.")
+        XCTAssertFalse(ledger.countsAsRecited(Self.ayah(2, 6, correct: 1)), "Barely started.")
+
+        // A second look answers for the earlier ayah after the reader has gone on.
+        ledger.note([Self.word(2, 5, 1, .mistake)], atMs: 30)
+        XCTAssertFalse(ledger.countsAsRecited(Self.ayah(2, 6, correct: 1)))
+
+        ledger.note([Self.word(2, 6, 3, .skipped)], atMs: 40)
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 6, correct: 1)))
+
+        // Back to an earlier ayah and stopped inside it: the later one was left.
+        ledger.note([Self.word(2, 4, 0, .revealed), Self.word(2, 4, 1, .current)], atMs: 50)
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 6, correct: 1)))
+        XCTAssertFalse(ledger.countsAsRecited(Self.ayah(2, 4, correct: 1)))
+
+        // An ayah read to its end stays recited when the reader starts it again.
+        ledger.note([Self.word(2, 6, 0, .revealed), Self.word(2, 6, 1, .current)], atMs: 60)
+        XCTAssertTrue(ledger.countsAsRecited(Self.ayah(2, 6, correct: 1)))
+
+        // The recogniser's four words of 37:130 end on the third word of the mushaf.
+        var split = HifzTakeWordLedger()
+        split.note([Self.word(37, 130, 0, .current)], atMs: 10)
+        split.note([Self.word(37, 130, 0, .revealed), Self.word(37, 130, 3, .revealed)], atMs: 20)
+        XCTAssertTrue(split.countsAsRecited(Self.ayah(37, 130, correct: 2)))
+    }
+
+    @MainActor
+    func testABarelyStartedAyahIsNotSavedAsRecited() async throws {
+        let words = [
+            Self.word(2, 1, 0, .revealed), Self.word(2, 1, 1, .revealed), Self.word(2, 2, 0, .revealed),
+            Self.word(2, 2, 1, .current),
+        ]
+        let summary = HifzSessionSummary(
+            totalWords: 4,
+            attempted: 3,
+            ayahs: [Self.ayah(2, 1, correct: 2, words: 2), Self.ayah(2, 2, correct: 1, words: 2)]
+        )
+        let rig = try Rig(engine: ScriptedHifzEngine(
+            steps: [.init(snapshot: words, updates: words)],
+            finalSummary: summary
+        ))
+        defer { rig.cleanUp() }
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        await Self.wait { rig.engine.remainingSteps == 0 }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+
+        XCTAssertEqual(rig.log.takes.first?.ayat.map(\.ayah), [1])
+        XCTAssertEqual(rig.log.takes.first?.words.map(\.ayah), [1, 1, 2], "The word itself is kept.")
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.ayat.map(\.ayah), [1])
+    }
+
+    // MARK: The settle wait of a watchdog stop
+
+    @MainActor
+    func testAWatchdogStopWaitsForTheLastChecksWithoutSpinning() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        rig.engine.isSettling = true
+        rig.engine.watchdogReason = .micSilent
+        await Self.wait(attempts: 800) { rig.controller.uiState.phase == .completed }
+        XCTAssertEqual(rig.controller.uiState.phase, .completed)
+        // One read every 25 ms of the 3 s wait. A cancelled task would read thousands of times.
+        XCTAssertGreaterThan(rig.engine.judgeStatsReads, 10)
+        XCTAssertLessThan(rig.engine.judgeStatsReads, 300)
     }
     // @ai-end
 }

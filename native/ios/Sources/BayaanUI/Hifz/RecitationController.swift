@@ -1235,6 +1235,7 @@ public final class IosRecitationController {
 
     public func startRecitation() {
         let myGen = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
         uiState.errorMessage = nil
         let models = modelManager.refresh()
         guard models.isV1BundleReady else {
@@ -2265,6 +2266,7 @@ public final class IosRecitationController {
 
     public func startWhichAyah(hint: VerseKey? = nil) {
         let myGen = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
         activeBootTask = Task { @MainActor [weak self] in
             await self?.bootWhichAyahSession(hint: hint, generation: myGen)
         }
@@ -2518,6 +2520,7 @@ public final class IosRecitationController {
 
     public func startPractice(target: PracticeTargetModel) {
         let myGen = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
         activeBootTask = Task { @MainActor [weak self] in
             await self?.bootPracticeSession(target: target, isRetry: false, generation: myGen)
         }
@@ -2526,6 +2529,7 @@ public final class IosRecitationController {
     public func retryPractice() {
         guard let target = practiceState.target else { return }
         let myGen = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
         activeBootTask = Task { @MainActor [weak self] in
             await self?.bootPracticeSession(target: target, isRetry: true, generation: myGen)
         }
@@ -3663,11 +3667,10 @@ public final class IosRecitationController {
         uiState.skippedAyat = []
     }
 
-    /// Ayat that count as recited. One left out whole does not, unless the reader went back to it.
     private func recitedAyat(in summary: HifzSessionSummary) -> [RecitationTakeAyahModel] {
-        summary.ayahs.compactMap { a in
-            let isSkipped = uiState.skippedAyat.contains(VerseKey(surah: a.surah, ayah: a.ayah))
-            guard a.correct > 0 || a.peeked > 0 || (a.mistakes > 0 && !isSkipped) else { return nil }
+        let ledger = takeWords.current()
+        return summary.ayahs.compactMap { a in
+            guard ledger.countsAsRecited(a) else { return nil }
             let conf = a.words > 0 ? Double(a.correct) / Double(a.words) : nil
             return RecitationTakeAyahModel(surah: a.surah, ayah: a.ayah, confidence: conf)
         }
@@ -3685,8 +3688,17 @@ public final class IosRecitationController {
 
         let ayat = recitedAyat(in: finalSummary)
         let flags = uiState.skippedAyahFlags.map(HifzSkippedAyat.takeFlag)
+        let ledger = takeWords.current()
+        let ledgerRows = ledger.wordRows(
+            takeId: takeId,
+            marks: marks,
+            checkMistakes: checkMistakesForTake,
+            skippedAyat: uiState.skippedAyat,
+            endedAtMs: endedMs
+        )
+        let hasWords = !ledgerRows.isEmpty || !marks.isEmpty
         let hasDismissals = !dismissedEntries.isEmpty || !liveDismissedMarks.isEmpty
-        guard !ayat.isEmpty || !marks.isEmpty || !flags.isEmpty || !recordedPeeks.isEmpty || hasDismissals else { return nil }
+        guard !ayat.isEmpty || hasWords || !flags.isEmpty || !recordedPeeks.isEmpty || hasDismissals else { return nil }
 
         // Deduplicate `recitation_words` on exact SQLite v4 PK `(take_id, surah, ayah, word, added)`
         // so live-dismissed words always persist as `result: .dismissed` and are never overwritten.
@@ -3701,13 +3713,6 @@ public final class IosRecitationController {
         }
 
         // Only log actually recited/resolved words — NEVER log an unrecited `.current` word as `.correct`!
-        let ledgerRows = takeWords.current().wordRows(
-            takeId: takeId,
-            marks: marks,
-            checkMistakes: checkMistakesForTake,
-            skippedAyat: uiState.skippedAyat,
-            endedAtMs: endedMs
-        )
         ledgerRows.forEach(upsertWordRow)
         for m in marks where m.kind == .added {
             upsertWordRow(
@@ -3718,7 +3723,7 @@ public final class IosRecitationController {
                     word: m.wordPosition1Based,
                     result: m.status == .corrected ? .corrected : .mistake,
                     kind: .added,
-                    hidden: uiState.hideText,
+                    hidden: ledger.hidden(surah: m.surah, ayah: m.ayah, word: m.wordPosition1Based, added: true),
                     atMs: endedMs,
                     added: true
                 )
@@ -3734,7 +3739,10 @@ public final class IosRecitationController {
                     word: entry.wordPosition1Based,
                     result: .dismissed,
                     kind: entry.kind.toMarkKind,
-                    hidden: uiState.hideText,
+                    hidden: ledger.hidden(
+                        surah: entry.surah, ayah: entry.ayah,
+                        word: entry.wordPosition1Based, added: entry.kind == .added
+                    ),
                     atMs: endedMs,
                     added: entry.kind == .added
                 )
@@ -3749,7 +3757,10 @@ public final class IosRecitationController {
                     word: dismissed.wordPosition,
                     result: .dismissed,
                     kind: dismissed.kind,
-                    hidden: uiState.hideText,
+                    hidden: ledger.hidden(
+                        surah: dismissed.surah, ayah: dismissed.ayah,
+                        word: dismissed.wordPosition, added: dismissed.isAddedMark
+                    ),
                     atMs: endedMs,
                     added: dismissed.isAddedMark
                 )
@@ -3762,7 +3773,7 @@ public final class IosRecitationController {
             purpose: .follow,
             startedAtMs: sessionStartedAtMs > 0 ? sessionStartedAtMs : endedMs,
             endedAtMs: endedMs,
-            hidden: uiState.hideText,
+            hidden: ledger.startedHidden,
             stopReason: reason.rawValue,
             ayat: ayat,
             flags: flags,

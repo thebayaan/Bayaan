@@ -50,7 +50,7 @@ extension MushafReaderView {
                 turnPage(delta: -pageStep)
             },
             BayaanKeyBinding(key: .cmdF, title: searchTitle, menu: .reader, enabled: true) {
-                showQuickJump = true
+                openQuickJump(focusingSearch: true)
             },
             BayaanKeyBinding(key: .escape, title: closeTitle, menu: .reader, enabled: true) {
                 handleReaderEscape()
@@ -66,23 +66,46 @@ extension MushafReaderView {
         store.onPageSettled(UInt16(next))
     }
 
-    /// Exact `keyActions.ts:71-89` `toggleRecitation(currentPage)`:
-    /// pauses if playing, resumes if paused, opens `mushaf-player-options` when idle, no-ops while loading.
+    enum PlaybackKeyAction: Equatable {
+        case openOptions
+        case toggle
+        case ignore
+    }
+
+    /// `keyActions.ts` `toggleRecitation`: it acts on the Mushaf's own playback only, never on the
+    /// surah of the main player.
+    /// - Parameter hasEnded: the Mushaf's playback finished or failed.
+    nonisolated static func playbackKeyAction(
+        isMushafActive: Bool,
+        isLoading: Bool,
+        hasEnded: Bool
+    ) -> PlaybackKeyAction {
+        guard isMushafActive else { return .openOptions }
+        if isLoading { return .ignore }
+        return hasEnded ? .openOptions : .toggle
+    }
+
     private func toggleReaderRecitation() {
-        switch player.playbackState.status {
-        case .playing:
-            player.dispatch(.pause)
-        case .paused:
-            player.dispatch(.play)
-        case .loading, .buffering:
-            break
-        case .idle, .ended, .error:
+        let status = player.playbackState.status
+        let action = Self.playbackKeyAction(
+            isMushafActive: store.isAudioActive,
+            isLoading: store.isAudioLoading,
+            // With the reader's own player running, the status can be the main player's.
+            hasEnded: !player.mushafState.active && (status == .ended || status == .error)
+        )
+        switch action {
+        case .openOptions:
             presentMushafAudioOptionsSheet()
+        case .toggle:
+            store.togglePlayPause()
+        case .ignore:
+            break
         }
     }
 
     /// Layered `Escape` matching `ReaderKeyCommands.tsx:20`:
-    /// topmost sheet overlay -> search/quick jump -> exit immersive mode -> exit Mushaf.
+    /// topmost sheet overlay -> search/quick jump -> exit immersive mode. It never leaves the Mushaf; the
+    /// binding stays on so that the app-wide Escape, which would, does not get the key.
     private func handleReaderEscape() {
         if sheetCoordinator?.dismissTopSheet() == true {
             return
@@ -116,9 +139,7 @@ extension MushafReaderView {
             withAnimation(.easeInOut(duration: 0.30)) {
                 store.isImmersive = false
             }
-            return
         }
-        onNavigateBack?()
     }
 
     /// Parses a Mushaf deep-link anchor in either 2-part `"S:A"` or 3-part `"S:A:W"` form.
