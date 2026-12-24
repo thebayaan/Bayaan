@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.collection
 
+import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.ffi.FfiUploadRecordingType
@@ -25,6 +26,9 @@ import com.bayaan.nativeapp.data.download.DownloadWorkScheduler
 import com.bayaan.nativeapp.media.BayaanAudioUrlResolver
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -1107,6 +1111,88 @@ class CollectionRustJniTest {
         assertEquals(listOf(114), filterNoteSurahs(surahs, "114").map { it.id.toInt() })
         assertEquals(listOf(2), filterNoteSurahs(surahs, "baqar").map { it.id.toInt() })
         assertEquals(114, filterNoteSurahs(surahs, " ").size)
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun uploadRowsNameTheReciterTheUploadIsTaggedWith() = withController("upload_reciter") { session, controller, _, _ ->
+        val engine = session.nativeEngine.engine
+        session.audioFile("user-recitations/who.mp3")
+        engine.upsertUserUpload(upload("who", 2))
+        controller.toggleLovedRecitation(2, null, null, "who")
+        val playlist = controller.createPlaylist("Who")!!
+        // The Uploads screen files an upload without a reciter under the text "upload".
+        controller.addTrackToPlaylist(playlist.id, 2, "upload", null, "who")
+
+        suspend fun rows(): List<Triple<String, String, String?>> {
+            val loved = controller.refreshAll().lovedTracks.single()
+            val item = controller.loadPlaylistTracks(playlist.id).single()
+            val lovedAudio = controller.buildAudioTrackForLoved(loved)!!
+            val itemAudio = controller.buildAudioTrackForPlaylistItem(item)!!
+            return listOf(
+                Triple(loved.reciterDisplayName, lovedAudio.artist, lovedAudio.reciterId),
+                Triple(item.reciterDisplayName, itemAudio.artist, itemAudio.reciterId),
+            )
+        }
+        fun both(name: String, id: String?) = List(2) { Triple(name, name, id) }
+
+        assertEquals(both("Unknown", null), rows())
+
+        val reciter = controller.uiState.value.catalogReciters.first()
+        engine.upsertUserUpload(upload("who", 2).copy(reciterId = reciter.id))
+        assertEquals(both(engine.reciterDisplayName(reciter.id, false)!!, reciter.id), rows())
+
+        engine.upsertCustomReciter(FfiCustomReciter("custom-ali", "Uncle Ali", null, 1L))
+        engine.upsertUserUpload(upload("who", 2).copy(customReciterId = "custom-ali"))
+        assertEquals(both("Uncle Ali", "custom-ali"), rows())
+    }
+
+    @Test
+    fun aDeletedUploadWithoutASurahShowsNoNumberOrPlaceholder() = withController("deleted_untagged") { session, controller, _, _ ->
+        val engine = session.nativeEngine.engine
+        engine.upsertUserUpload(upload("gone", null))
+        controller.toggleLovedRecitation(0, null, null, "gone")
+        val playlist = controller.createPlaylist("Gone")!!
+        controller.addTrackToPlaylist(playlist.id, 0, "upload", null, "gone")
+        engine.deleteUserUpload("gone")
+
+        val loved = controller.refreshAll().lovedTracks.single()
+        val item = controller.loadPlaylistTracks(playlist.id).single()
+
+        assertEquals("Recitation" to "Unknown", loved.surahName to loved.reciterDisplayName)
+        assertEquals("Recitation" to "Unknown", item.surahName to item.reciterDisplayName)
+    }
+
+    @Test
+    fun aReloadWaitsForTheOneStartedBeforeIt() = withController("one_reload") { session, _, _, _ ->
+        val reads = AtomicInteger()
+        val olderIsReading = CountDownLatch(1)
+        val letOlderFinish = CountDownLatch(1)
+        val newerIsReading = CountDownLatch(1)
+        val controller = RustCollectionController(
+            engineProvider = {
+                if (reads.incrementAndGet() == 1) {
+                    olderIsReading.countDown()
+                    letOlderFinish.await(10, TimeUnit.SECONDS)
+                } else {
+                    newerIsReading.countDown()
+                }
+                session.nativeEngine.engine
+            },
+            documentsDir = session.documentsDir,
+        )
+        coroutineScope {
+            launch(Dispatchers.Default) { controller.refreshDownloadsOnly() }
+            assertTrue(olderIsReading.await(10, TimeUnit.SECONDS))
+            launch(Dispatchers.Default) { controller.refreshAll() }
+            // Were it to read now, the older reload could publish its copy over the newer one.
+            val overlapped = newerIsReading.await(1, TimeUnit.SECONDS)
+            letOlderFinish.countDown()
+            assertFalse(overlapped)
+        }
+        assertEquals(0L, newerIsReading.count)
+        controller.close()
     }
     // @ai-end
 }
