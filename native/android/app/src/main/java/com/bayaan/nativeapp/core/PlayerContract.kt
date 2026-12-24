@@ -206,6 +206,17 @@ data class AudioNotice(
 }
 
 /**
+ * Why verse-by-verse playback in the Mushaf stopped (`isRetryablePlaybackError`,
+ * `store/mushafPlayerStore.ts`). [canRetry]: playing again may work; else only another reciter helps.
+ */
+enum class MushafPlaybackError(val messageKey: String, val canRetry: Boolean) {
+    TIMESTAMPS_UNAVAILABLE("reader:playback.timestampsUnavailable", canRetry = false),
+    TIMESTAMPS_LOAD_FAILED("reader:playback.timestampsLoadFailed", canRetry = true),
+    AUDIO_LOAD_FAILED("reader:playback.audioLoadFailed", canRetry = true),
+    VERSE_TIMING_UNAVAILABLE("reader:playback.verseTimingUnavailable", canRetry = false),
+}
+
+/**
  * Compact state consumed by the persistent `MiniPlayerBar` and `TabletDockedPlayer`.
  *
  * Neither `MiniPlayerBar` nor `TabletDockedPlayer` renders a progress bar, so [equals] and
@@ -310,7 +321,24 @@ data class PlayerUiState(
     val activeNotice: AudioNotice? = null,
     val playbackFailureNotice: AudioNotice? = null,
     val playbackFailureCount: Int = 0,
+    /** Stays until the next Mushaf start, `MushafStop` or `DismissPlaybackFailure`. */
+    val mushafPlaybackError: MushafPlaybackError? = null,
 ) {
+    /**
+     * Every Hafs verse being recited: one verse of another rewayah can cover several (Warsh 2:1 is
+     * Hafs 2:1 and 2:2). [activeVerseKey] is the first of them.
+     */
+    val activeVerseKeys: Set<VerseKey>
+        get() {
+            val first = activeVerseKey ?: return emptySet()
+            val keys = when (activeChannel) {
+                FfiAudioChannel.MUSHAF -> mushafState?.currentVerseKeys
+                FfiAudioChannel.MAIN -> activeMappedAyah?.hafsKeys
+                else -> null
+            }
+            return keys.orEmpty().mapNotNullTo(linkedSetOf(first)) { VerseKey.parse(it) }
+        }
+
     /** Matches `isActivelyPlaying.ts:16-18`: both `PLAYING` and `BUFFERING` render Pause and pause on first tap. */
     val isActivelyPlaying: Boolean
         get() = status == PlaybackStatus.PLAYING || status == PlaybackStatus.BUFFERING
@@ -372,6 +400,20 @@ data class AudioTransition(
     val effects: List<AudioEffect>,
 )
 
+/**
+ * The user upload this track plays, or `null` for a catalogue recording. Both id prefixes are in use:
+ * `UserUpload.trackIdFor` and the one of the Home and reciter screens.
+ */
+val AudioTrack.uploadId: String?
+    get() = when {
+        id.startsWith("upload-") -> id.removePrefix("upload-")
+        id.startsWith("upload:") -> id.removePrefix("upload:")
+        else -> null
+    }?.takeIf { it.isNotBlank() }
+
+/** Whether this track plays one of the uploads in [uploadIds]. */
+fun AudioTrack.isUploadIn(uploadIds: Set<String>): Boolean = uploadId?.let { it in uploadIds } == true
+
 /** Commands sent from Compose UI, Media3 session callbacks, or hardware buttons into Rust `UnifiedAudioState`. */
 @Immutable
 sealed interface AudioCommand {
@@ -406,6 +448,12 @@ sealed interface AudioCommand {
     @Immutable data class ReleaseSource(val source: AudioSourceKind) : AudioCommand
     @Immutable data class SelectQueueIndex(val index: Int) : AudioCommand
     @Immutable data class RemoveQueueItem(val index: Int) : AudioCommand
+
+    /**
+     * Takes deleted uploads out of the main queue, whichever player is active. When one of them is
+     * playing, playback goes on with the next track that is left.
+     */
+    @Immutable data class RemoveUploadsFromQueue(val uploadIds: Set<String>) : AudioCommand
     @Immutable data class MoveQueueItem(val fromIndex: Int, val toIndex: Int) : AudioCommand
     @Immutable
     data class AddToQueue(
@@ -450,8 +498,9 @@ sealed interface AudioCommand {
     /**
      * Plays verse by verse in the Mushaf from [start] (a Hafs verse key), then on through the Quran
      * or within [rangeStart]..[rangeEnd]. Repeat counts: `0` loops, `1` plays once. The controller
-     * resolves the audio stream, offline file and timings; [reciterId] and [rewayatId] default to
-     * the saved reciter, and [rate] to the current Mushaf speed.
+     * resolves the audio stream, offline file and timings. Without [reciterId] and [rewayatId] the
+     * Mushaf player's saved reciter reads, else the default one; [rate] defaults to the saved Mushaf
+     * speed. A given [rewayatId] or [rate] is saved for the next time.
      */
     @Immutable
     data class PlayMushafFromVerse(
@@ -493,7 +542,8 @@ sealed interface AudioCommand {
     @Immutable data object StopRepeatStudio : AudioCommand
 
     // ── Follow-Along Ayah / Rewayah-Unit Seek ─────────────────────────────────
-    @Immutable data class SeekToAyah(val ayah: Int) : AudioCommand
+    /** With [play], a paused player starts from the verse, and says so when it cannot find it. */
+    @Immutable data class SeekToAyah(val ayah: Int, val play: Boolean = false) : AudioCommand
     @Immutable
     data class SeekToRewayahUnit(
         val unitKey: String,
@@ -548,6 +598,7 @@ data class PlayerActions(
     val onStartRepeatStudio: (FfiRepeatStudioRequest, Float?) -> Unit = { _, _ -> },
     val onStopRepeatStudio: () -> Unit = {},
     val onSeekToAyah: (Int) -> Unit = {},
+    val onPlayFromAyah: (Int) -> Unit = {},
     val onSeekToRewayahUnit: (unitKey: String, rewayah: RewayahId, fallbackHafsAyah: Int) -> Unit = { _, _, _ -> },
     val onSetAmbient: (sound: AmbientSound?, enabled: Boolean, volume: Float) -> Unit = { _, _, _ -> },
     val onStopAllAmbient: () -> Unit = {},
@@ -575,6 +626,12 @@ interface PlayerBridge {
 
     fun dispatch(command: AudioCommand)
 
+    /**
+     * Waits until the queue of the last process is back, for a caller that acts right after a cold
+     * start. Returns whether the player holds a track.
+     */
+    suspend fun awaitRestoredSession(): Boolean = uiState.value.currentTrack != null
+
     fun createActions(
         onOpenFullPlayer: () -> Unit = {},
         onOpenQueue: () -> Unit = {},
@@ -591,12 +648,15 @@ interface PlayerBridge {
         onSelectQueueItem = { dispatch(AudioCommand.SelectQueueIndex(it)) },
         onRemoveQueueItem = { dispatch(AudioCommand.RemoveQueueItem(it)) },
         onMoveQueueItem = { from, to -> dispatch(AudioCommand.MoveQueueItem(from, to)) },
-        onClearUpNext = { dispatch(AudioCommand.ClearUpNext()) },
-        onShuffleUpNext = { dispatch(AudioCommand.ShuffleUpNext()) },
+        onClearUpNext = { dispatch(AudioCommand.ClearUpNext(uiState.value.activeSource ?: AudioSourceKind.MAIN)) },
+        onShuffleUpNext = {
+            dispatch(AudioCommand.ShuffleUpNext(uiState.value.activeSource ?: AudioSourceKind.MAIN))
+        },
         onPlayNext = { dispatch(AudioCommand.PlayNext(track = it)) },
         onStartRepeatStudio = { req, rate -> dispatch(AudioCommand.StartRepeatStudio(req, rate)) },
         onStopRepeatStudio = { dispatch(AudioCommand.StopRepeatStudio) },
         onSeekToAyah = { dispatch(AudioCommand.SeekToAyah(it)) },
+        onPlayFromAyah = { dispatch(AudioCommand.SeekToAyah(it, play = true)) },
         onSeekToRewayahUnit = { unitKey, rewayah, fallbackHafsAyah ->
             dispatch(AudioCommand.SeekToRewayahUnit(unitKey, rewayah, fallbackHafsAyah))
         },
@@ -779,6 +839,18 @@ class InMemoryPlayerBridge(
             val newIndex = state.queueIndex.coerceAtMost(updated.lastIndex)
             state.copy(queue = updated).selectTrackAt(newIndex)
         }
+        is AudioCommand.RemoveUploadsFromQueue -> {
+            val kept = state.queue.filterNot { it.isUploadIn(command.uploadIds) }
+            if (kept.size == state.queue.size) return state
+            if (kept.isEmpty()) return PlayerUiState(ambient = state.ambient)
+            val keptBefore = state.queue.take(state.queueIndex).count { !it.isUploadIn(command.uploadIds) }
+            val isCurrentKept = state.queue.getOrNull(state.queueIndex)?.isUploadIn(command.uploadIds) == false
+            if (isCurrentKept) {
+                state.copy(queue = kept, queueIndex = keptBefore)
+            } else {
+                state.copy(queue = kept).selectTrackAt(keptBefore.coerceAtMost(kept.lastIndex))
+            }
+        }
         is AudioCommand.MoveQueueItem -> {
             if (command.fromIndex !in state.queue.indices || command.toIndex !in state.queue.indices) {
                 return state
@@ -858,7 +930,8 @@ class InMemoryPlayerBridge(
         )
         is AudioCommand.SetCarMode -> state.copy(carMode = command.enabled)
         AudioCommand.DismissActiveNotice -> state.copy(activeNotice = null)
-        AudioCommand.DismissPlaybackFailure -> state.copy(playbackFailureNotice = null)
+        AudioCommand.DismissPlaybackFailure ->
+            state.copy(playbackFailureNotice = null, mushafPlaybackError = null)
         is AudioCommand.StartAdhkarSession,
         is AudioCommand.StartMushafPlayback,
         AudioCommand.MushafPause,
