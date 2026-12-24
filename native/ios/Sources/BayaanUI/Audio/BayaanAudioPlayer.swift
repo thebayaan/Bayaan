@@ -255,6 +255,7 @@ public enum BayaanAudioURLResolver {
     public static func resolvePlayableURL(
         for track: AudioTrack,
         unkeyedRewayatId: String? = nil,
+        recordedDownload: URL? = nil,
         documentsDirectory: URL = defaultDocumentsDirectory(),
         bundledDataRoots: [URL] = defaultBundledDataRoots()
     ) -> URL? {
@@ -275,11 +276,13 @@ public enum BayaanAudioURLResolver {
             }
         }
 
-        // 3. Offline downloaded catalog surah MP3 (unless remote URL carries `?v=` version override)
+        // 3. Offline downloaded catalog surah MP3 (unless remote URL carries `?v=` version override). An
+        //    upload whose file is gone must not play the catalogue recording under its title.
         if !hasVersionedRemoteOverride,
+           !track.id.hasPrefix("upload-"),
            let surah = track.surah,
            let reciterId = track.reciterId,
-           let offline = resolveOfflineSurahURL(
+           let offline = recordedDownload ?? resolveOfflineSurahURL(
                surah: surah,
                reciterId: reciterId,
                rewayatId: track.rewayahId,
@@ -418,6 +421,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
 
     /// First catalogue rewayah of a reciter, which is what a download saved without a rewayah holds.
     var unkeyedRewayatId: ((_ reciterId: String) -> String?)?
+    var recordedDownload: (@MainActor (_ track: AudioTrack) -> URL?)?
 
     public init(
         audioSessionCoordinator: BayaanAudioSessionCoordinator = .shared,
@@ -672,6 +676,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             guard let url = BayaanAudioURLResolver.resolvePlayableURL(
                 for: track,
                 unkeyedRewayatId: track.reciterId.flatMap { unkeyedRewayatId?($0) },
+                recordedDownload: recordedDownload?(track),
                 documentsDirectory: documentsDirectory,
                 bundledDataRoots: bundledDataRoots
             ) else {
@@ -723,6 +728,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             guard let url = BayaanAudioURLResolver.resolvePlayableURL(
                 for: track,
                 unkeyedRewayatId: track.reciterId.flatMap { unkeyedRewayatId?($0) },
+                recordedDownload: recordedDownload?(track),
                 documentsDirectory: documentsDirectory,
                 bundledDataRoots: bundledDataRoots
             ) else {
@@ -1669,6 +1675,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     private var sampleSurahsTask: Task<Void, Never>?
     @ObservationIgnored private var lastRequestedTimestampsKey: LoadedTimestampsKey?
     @ObservationIgnored private var timestampsLoadGeneration: UInt64 = 0
+    @ObservationIgnored
+    private(set) var failedTimestampsRequest: (rewayahId: String, surah: UInt16, reciterRewayahName: String?)?
     private var activeRewayatIdForTimings: String?
     @ObservationIgnored public private(set) var activeReciterRewayahNameForTimings: String?
     private var activeMushafReciterId: String?
@@ -2020,6 +2028,14 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 avBackend.unkeyedRewayatId = { [engine] reciterId in
                     Self.unkeyedRewayatId(ofReciter: reciterId, engine: engine)
                 }
+                avBackend.recordedDownload = { [downloadExecutor] track in
+                    guard let surah = track.surah, let reciterId = track.reciterId else { return nil }
+                    return downloadExecutor?.localSurahAudioURLIfDownloaded(
+                        reciterId: reciterId,
+                        rewayatId: track.rewayahId,
+                        surah: surah
+                    )
+                }
             }
             resolvedBackend.configureRemoteCommands { [weak self] command in
                 self?.handleRemoteCommand(command)
@@ -2054,6 +2070,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.syncSleepTimerWithWallClock()
+                    self?.retryFailedTimestampsIfNeeded()
                 }
             }
             #endif
@@ -2072,6 +2089,18 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     private static func unkeyedRewayatId(ofReciter reciterId: String, engine: any BayaanEngineProtocol) -> String? {
         (try? engine.reciter(id: reciterId))?.rewayat.first?.id
+    }
+
+    /// The downloaded file of a recitation: the one its download record names, else the one named after it.
+    private func downloadedSurahURL(surah: UInt16, reciterId: String, rewayatId: String?) -> URL? {
+        downloadExecutor?.localSurahAudioURLIfDownloaded(reciterId: reciterId, rewayatId: rewayatId, surah: surah)
+            ?? BayaanAudioURLResolver.resolveOfflineSurahURL(
+                surah: surah,
+                reciterId: reciterId,
+                rewayatId: rewayatId,
+                unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: reciterId, engine: engine),
+                documentsDirectory: documentsDirectory
+            )
     }
 
     /// Parses persisted `"follow-along-store"` supporting both RN Zustand JSON
@@ -2482,6 +2511,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         timestampsTask = nil
         sampleSurahsTask?.cancel()
         sampleSurahsTask = nil
+        failedTimestampsRequest = nil
         activeSurahCachedInRust = false
         pendingRepeatStudioInitialSeekSurah = nil
         clearLoadedTimings()
@@ -2779,15 +2809,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 ?? activeMushafReciterId
                 ?? resolveReciterIdFromCatalog(rewayatId: mushafSnapshot.rewayatId, reciterName: reciterName)
             let hasVersionOverride = url.contains("?v=") || url.contains("&v=")
-            let offlineURL: URL? = (!hasVersionOverride && resolvedReciterId != nil)
-                ? BayaanAudioURLResolver.resolveOfflineSurahURL(
-                    surah: surah,
-                    reciterId: resolvedReciterId!,
-                    rewayatId: mushafSnapshot.rewayatId,
-                    unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: resolvedReciterId!, engine: engine),
-                    documentsDirectory: documentsDirectory
-                )
-                : nil
+            let offlineURL: URL? = hasVersionOverride ? nil : resolvedReciterId.flatMap {
+                downloadedSurahURL(surah: surah, reciterId: $0, rewayatId: mushafSnapshot.rewayatId)
+            }
             let track = AudioTrack(
                 id: "mushaf-\(mushafSnapshot.rewayatId)-\(surah)",
                 source: .mushaf,
@@ -3527,7 +3551,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 persistTrackProgressRecord(
                     track: targetTrack,
                     positionMs: resolvedStartPositionMs,
-                    durationMs: targetTrack.durationMs ?? 0,
+                    // Catalogue tracks carry a guess (verses x 8 s); 0 keeps the saved duration.
+                    durationMs: targetTrack.id.hasPrefix("upload-") ? targetTrack.durationMs ?? 0 : 0,
                     incrementPlays: true
                 )
             }
@@ -3720,13 +3745,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         )) ?? "\(cleanBase)/\(padded).mp3"
         let offlineURL = remoteUrlString.contains("?v=")
             ? nil
-            : BayaanAudioURLResolver.resolveOfflineSurahURL(
-                surah: surah.id,
-                reciterId: reciterId,
-                rewayatId: rewayahId,
-                unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: reciterId, engine: engine),
-                documentsDirectory: documentsDirectory
-            )
+            : downloadedSurahURL(surah: surah.id, reciterId: reciterId, rewayatId: rewayahId)
         let catalogReciter = try? engine.reciter(id: reciterId)
         return AudioTrack(
             id: "\(reciterId)-\(rewayahId)-\(surah.id)",
@@ -4349,13 +4368,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         rewayatId: String? = nil,
         rewayahSubtitle: String? = nil
     ) -> Bool {
-        guard let fileURL = BayaanAudioURLResolver.resolveOfflineSurahURL(
-            surah: surah.id,
-            reciterId: reciterId,
-            rewayatId: rewayatId,
-            unkeyedRewayatId: Self.unkeyedRewayatId(ofReciter: reciterId, engine: engine),
-            documentsDirectory: documentsDirectory
-        ) else {
+        guard let fileURL = downloadedSurahURL(surah: surah.id, reciterId: reciterId, rewayatId: rewayatId) else {
             return false
         }
         let catalogReciter = try? engine.reciter(id: reciterId)
@@ -4891,6 +4904,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     ) {
         timestampsLoadGeneration &+= 1
         let generation = timestampsLoadGeneration
+        failedTimestampsRequest = nil
         let matchedReciterId: String? = {
             guard let track = playbackState.currentTrack,
                   track.surah == surah,
@@ -4904,6 +4918,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             reciterId: matchedReciterId
         )
         timestampsTask?.cancel()
+        timestampsTask = nil
         sampleSurahsTask?.cancel()
         activeRewayatIdForTimings = rewayahId
         // Always update `activeReciterRewayahNameForTimings` so a previous reciter's non-Hafs
@@ -4950,15 +4965,18 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             activeSurahCachedInRust = false
         }
 
-        let executor = self.downloadExecutor
+        // 2. Online CDN fallback / stale v0/v1 upgrade via shared executor.
+        guard let executor = downloadExecutor else { return }
         timestampsTask = Task { @MainActor [weak self] in
-            // 2. Online CDN fallback / stale v0/v1 upgrade via shared executor.
-            guard let executor,
-                  let json = try? await executor.fetchTimestampsJSON(rewayahId: rewayahId, surah: surah),
-                  !Task.isCancelled,
-                  let self,
-                  self.timestampsLoadGeneration == generation
-            else { return }
+            let json = try? await executor.fetchTimestampsJSON(rewayahId: rewayahId, surah: surah)
+            guard !Task.isCancelled, let self, self.timestampsLoadGeneration == generation else { return }
+            self.timestampsTask = nil
+            guard let json else {
+                if !localStatus.isCached {
+                    self.failedTimestampsRequest = (rewayahId, surah, reciterRewayahName)
+                }
+                return
+            }
             self.applyCdnTimestampsJson(
                 rewayahId: rewayahId,
                 surah: surah,
@@ -4966,7 +4984,28 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 seekToAyah: localStatus.isCached ? nil : seekToAyah,
                 reciterRewayahName: reciterRewayahName
             )
+            // A file with no verses in it (damaged, or a captive portal's page) is a failed load too.
+            if !localStatus.isCached, self.currentSurahTimestamps.isEmpty {
+                self.failedTimestampsRequest = (rewayahId, surah, reciterRewayahName)
+            }
         }
+    }
+
+    /// Loads verse timings again after a failed request (`retryTimestamps` in `timestampStore.ts`). Call
+    /// when the connection returns and when the app becomes active.
+    public func retryFailedTimestampsIfNeeded() {
+        guard let request = failedTimestampsRequest,
+              playbackState.activeSource == .main,
+              !readerOwnsPlayback,
+              let track = playbackState.currentTrack,
+              track.surah == request.surah,
+              track.rewayahId == request.rewayahId
+        else { return }
+        loadLiveTimestamps(
+            rewayahId: request.rewayahId,
+            surah: request.surah,
+            reciterRewayahName: request.reciterRewayahName
+        )
     }
 
     /// Applies raw CDN timestamp JSON strictly through Rust's parser, `timestamps_v5.db` cache,
@@ -4981,6 +5020,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         timestampsLoadGeneration &+= 1
         timestampsTask?.cancel()
         timestampsTask = nil
+        failedTimestampsRequest = nil
         activeRewayatIdForTimings = rewayahId
         if playbackState.activeSource == .main,
            !readerOwnsPlayback,
@@ -5092,7 +5132,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                 updateActiveTimestamp(atMs: startEntry.timestampFromMs)
                 dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
             } else {
-                self.seekToAyah(targetAyah)
+                self.seekToAyah(targetAyah, notify: false)
             }
         }
     }
@@ -5111,7 +5151,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         guard !mapped.isEmpty else { return }
         let didSeekForRepeatStudio = applySurahTimestamps(mapped, fromRustCache: true)
         if !didSeekForRepeatStudio, let targetAyah = seekToAyah, targetAyah > 1 {
-            self.seekToAyah(targetAyah)
+            self.seekToAyah(targetAyah, notify: false)
         }
     }
 
@@ -6007,25 +6047,90 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         seekToAyah(fallbackHafsAyah)
     }
 
-    public func seekToAyah(_ ayah: UInt16) {
-        if let surah = playbackState.currentTrack?.surah,
-           let rewayatId = activeRewayatIdForTimings,
-           let startEntry = (try? engine.timingStartEntryForHafsAyah(
-               rewayatId: rewayatId,
-               surah: surah,
-               hafsAyah: ayah,
-               reciterRewayahName: activeReciterRewayahNameForTimings
-           )) ?? nil {
-            if let hit = currentSurahTimestamps.first(where: { $0.ayahNumber == startEntry.ayah }) {
-                currentAyahTimestamp = hit
+    /// Moves to where Hafs verse `ayah` is recited, or says why it cannot (`getPlayFromHereTarget` in
+    /// `timestampUtils.ts`). It never moves to another verse instead.
+    public func seekToAyah(_ ayah: UInt16, notify: Bool = true) {
+        let numbering = currentSurahMapping?.mode
+        if numbering != .disabled {
+            if let surah = playbackState.currentTrack?.surah,
+               let rewayatId = activeRewayatIdForTimings,
+               let startEntry = (try? engine.timingStartEntryForHafsAyah(
+                   rewayatId: rewayatId,
+                   surah: surah,
+                   hafsAyah: ayah,
+                   reciterRewayahName: activeReciterRewayahNameForTimings
+               )) ?? nil {
+                if let hit = currentSurahTimestamps.first(where: { $0.ayahNumber == startEntry.ayah }) {
+                    currentAyahTimestamp = hit
+                }
+                dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
+                return
             }
-            dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
-            return
+            // Entry numbers are Hafs verses only for Hafs-numbered and caller-supplied timings.
+            if numbering == .hafs || (numbering == nil && currentRawTimings.isEmpty),
+               let ts = currentSurahTimestamps.first(where: { $0.ayahNumber == ayah }) {
+                currentAyahTimestamp = ts
+                dispatch(.seekTo(positionMs: ts.timestampFromMs))
+                return
+            }
         }
-        if let ts = currentSurahTimestamps.first(where: { $0.ayahNumber == ayah }) {
-            currentAyahTimestamp = ts
-            dispatch(.seekTo(positionMs: ts.timestampFromMs))
+        if notify {
+            postVerseStartUnavailableNotice()
+            retryFailedTimestampsIfNeeded()
         }
+    }
+
+    private func postVerseStartUnavailableNotice() {
+        guard let track = playbackState.currentTrack, let surah = track.surah else { return }
+        let language = engine.currentLanguage()
+        func text(_ key: String, _ en: String, _ ar: String) -> String {
+            BayaanLocalizedText.t(engine, key, language: language, en: en, ar: ar)
+        }
+        let isPending = currentSurahMapping?.needsSetClass == true
+            || (currentSurahTimestamps.isEmpty && timestampsTask != nil)
+        let title = isPending
+            ? text("native:playFromHere.preparing", "Preparing verse timing", "جارٍ تجهيز توقيت الآيات")
+            : text("native:playFromHere.unavailable", "Can't start at this verse", "تعذّر البدء من هذه الآية")
+        let message: String = if isPending {
+            text("reader:verseUnits.tryAgainShortly", "Try again in a moment.", "حاول مرة أخرى بعد قليل.")
+        } else if currentSurahMapping?.mode == .disabled || !currentSurahTimestamps.isEmpty {
+            text(
+                "native:playFromHere.unmatched",
+                "This reciter's timings for this surah can't be matched to its verses.",
+                "لا يمكن مطابقة توقيت هذا القارئ لهذه السورة مع آياتها."
+            )
+        } else if failedTimestampsRequest != nil && catalogueHasTimings(for: track) {
+            text(
+                "reader:playback.timestampsLoadFailed",
+                "Couldn't load the verse timings. Check your internet connection and try again.",
+                "تعذّر تحميل توقيت الآيات. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+            )
+        } else {
+            text(
+                "native:playFromHere.noTiming",
+                "This reciter has no verse timing for this surah.",
+                "لا يتوفر توقيت لآيات هذه السورة لدى هذا القارئ."
+            )
+        }
+        postNotice(AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: isPending ? AudioNoticePresetKind.none : .error,
+            title: title,
+            message: message,
+            surah: surah,
+            // A repeated tap is a new notice, with its full time on screen.
+            dedupeKey: "play-from-here|\(UUID().uuidString)"
+        ))
+    }
+
+    /// `false` only when the catalogue says the reciter has no timing for the surah.
+    private func catalogueHasTimings(for track: AudioTrack) -> Bool {
+        guard let reciterId = track.reciterId,
+              let stream = (try? engine.reciter(id: reciterId))?.rewayat.first(where: { $0.id == track.rewayahId }),
+              let surah = track.surah
+        else { return true }
+        return stream.hasTimestamps
+            && (stream.timestampsSurahList.isEmpty || stream.timestampsSurahList.contains(surah))
     }
 
     /// Atomically applies `config` to `repeatStudio` and delegates all loop/range/settle
