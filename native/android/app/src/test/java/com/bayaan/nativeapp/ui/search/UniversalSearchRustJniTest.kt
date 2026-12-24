@@ -3,9 +3,16 @@ package com.bayaan.nativeapp.ui.search
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
+import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
+import com.bayaan.nativeapp.ui.reciters.reciterHasSurah
+import com.bayaan.nativeapp.ui.reciters.streamHasSurah
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.ceil
@@ -17,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -616,6 +624,65 @@ class UniversalSearchRustJniTest {
             val nonsense = gateway.searchUniversal("ضظغثخذ")
             assertFalse(nonsense.quranFailed)
             assertFalse(nonsense.hasAnyResults)
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aRecentAyahTakesTheNumberOfTheUnitHoldingItsFirstMatchedWord() = runBlocking {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("recent_units"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            var unitCalls = 0
+            val repository = object : BayaanRepository by session.repository {
+                override suspend fun rewayahVerseUnitsForSurah(rewayah: RewayahId, surah: Int): List<FfiVerseUnit> {
+                    unitCalls++
+                    return session.repository.rewayahVerseUnitsForSurah(rewayah, surah)
+                }
+            }
+            fun recent(key: String, vararg positions: Int) =
+                SearchRecentItem(SearchRecentKind.VERSE, key, positions.toList(), null, 1L)
+            // Warsh splits Hafs 106:4 before its fifth word; 1:1 is the basmala Warsh does not number.
+            val recents = listOf(recent("106:4", 7, 5), recent("1:1", 1), recent("106:1"))
+
+            val warsh = loadRecentUnitAyahs(recents, RewayahId.WARSH, engine, repository)
+            assertEquals(5, warsh["106:4"])
+            assertFalse("1:1" in warsh)
+            assertEquals("One call per surah", 2, unitCalls)
+            val firstHalf = loadRecentUnitAyahs(listOf(recent("106:4", 1)), RewayahId.WARSH, engine, repository)
+            assertEquals("The first half stays verse 4", 4, firstHalf["106:4"])
+
+            unitCalls = 0
+            assertTrue(loadRecentUnitAyahs(recents, RewayahId.HAFS, engine, repository).isEmpty())
+            assertEquals(0, unitCalls)
+        }
+    }
+
+    @Test
+    fun theSharedRecitationLinkIsTheOnePlayWouldUse() = runBlocking {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("share_link"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val reciter = engine.listRecitersSortedByName(false).first { it.slug.isNotBlank() && reciterHasSurah(it, 18) }
+            val play = resolveDefaultReciterPlayback(engine, reciter.id, 18) as SurahPlaybackTarget.Play
+            assertEquals(reciter.id, play.reciter.id)
+            assertTrue(streamHasSurah(play.stream, 18))
+            assertEquals(
+                "https://app.thebayaan.com/reciter/${reciter.slug}/18?rewayah=${play.stream.id}",
+                surahShareUrl(engine, play, 18),
+            )
+
+            val partial = engine.listRecitersSortedByName(false).first { !reciterHasSurah(it, 2) }
+            val unavailable = resolveDefaultReciterPlayback(engine, partial.id, 2)
+            assertTrue(unavailable is SurahPlaybackTarget.Unavailable)
+            assertNull(surahShareUrl(engine, unavailable, 2))
         }
     }
     // @ai-end
