@@ -56,9 +56,10 @@ pub use decorations::{
     RUB_EL_HIZB_CHAR, RubQuarter, SAJDAH_SYMBOL_CHAR, SAJDAH_VERSES, SURAH_DIVIDER_CHAR,
     SURAH_ICON_LIGATURE, SajdahInfo, SajdahMarker, SajdahObligation, SurahBannerDescriptor,
     all_spreads_for_script, extract_page_decorations, extract_page_decorations_with_basmala,
-    format_localized_number, get_spread_by_index, get_spread_for_page, is_sajdah_verse,
-    qcf_surah_name_char, sajdah_for_verse, sajdahs_on_madani_page, spread_index_for_page,
-    surah_banner_for_surah, total_spreads_for_script, v4_surah_name_ligature,
+    format_localized_number, get_spread_by_index, get_spread_for_page, has_ayah_marker,
+    is_sajdah_verse, qcf_surah_name_char, sajdah_for_verse, sajdahs_on_madani_page,
+    spread_index_for_page, surah_banner_for_surah, total_spreads_for_script,
+    v4_surah_name_ligature,
 };
 pub use justify::{
     LineAlignment, LineGeometry, PageGeometry, PageMetrics, Rect, VerseGeometry,
@@ -800,9 +801,9 @@ impl MushafEngine {
         ))
     }
 
-    /// Projects a single Mushaf page into Verse-by-Verse reading entries (ZERO neighbor prefetch),
-    /// using authentic rewayah Basmala spellings, Rewayah [`bayaan_quran::RewayahVerseUnits`] grouping,
-    /// and Hafs-only Tajweed gating.
+    /// Projects a single Mushaf page into Verse-by-Verse reading entries (a neighbour page is
+    /// loaded only to complete a verse that crosses onto it), using authentic rewayah Basmala
+    /// spellings, Rewayah [`bayaan_quran::RewayahVerseUnits`] grouping, and Hafs-only Tajweed gating.
     pub fn project_page_verses(
         &self,
         script: MushafScript,
@@ -812,8 +813,30 @@ impl MushafEngine {
         numbering: NumberingSystem,
         audio_cues: &[AudioWordCue],
     ) -> BayaanResult<ReadingPageProjection> {
-        let page = self.get_page(script, rewayah, page_number)?;
         let basmala = self.reader.rewayah_basmala(rewayah);
+        self.project_page_verses_with_basmala(
+            script,
+            rewayah,
+            page_number,
+            tajweed_config,
+            numbering,
+            audio_cues,
+            &basmala,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn project_page_verses_with_basmala(
+        &self,
+        script: MushafScript,
+        rewayah: RewayahId,
+        page_number: u16,
+        tajweed_config: &TajweedConfig,
+        numbering: NumberingSystem,
+        audio_cues: &[AudioWordCue],
+        basmala: &RewayahBasmalaOverlay,
+    ) -> BayaanResult<ReadingPageProjection> {
+        let page = self.get_page(script, rewayah, page_number)?;
         let units = if rewayah == RewayahId::Hafs {
             None
         } else {
@@ -822,14 +845,25 @@ impl MushafEngine {
                 .rewayah_verse_units_for_surahs(rewayah, &surahs)
                 .ok()
         };
+        let mut neighbor_pages = Vec::new();
+        if let Some(units) = units.as_deref() {
+            let (continues_from_previous, continues_onto_next) = page_crossing_units(&page, units);
+            if continues_from_previous && page_number > 1 {
+                neighbor_pages.push(self.get_page(script, rewayah, page_number - 1)?);
+            }
+            if continues_onto_next && page_number < script.total_pages() {
+                neighbor_pages.push(self.get_page(script, rewayah, page_number + 1)?);
+            }
+        }
         Ok(project_page_verses_with_units(
             &page,
             &self.tajweed,
             tajweed_config,
             numbering,
             audio_cues,
-            Some(&basmala),
+            Some(basmala),
             units.as_deref(),
+            &neighbor_pages,
         ))
     }
 
@@ -860,24 +894,15 @@ impl MushafEngine {
             if is_cancelled() {
                 return Err(BayaanError::Cancelled);
             }
-            let page = self.get_page(script, rewayah, page_num)?;
-            let units = if rewayah == RewayahId::Hafs {
-                None
-            } else {
-                let surahs = page_surahs(&page);
-                self.reader
-                    .rewayah_verse_units_for_surahs(rewayah, &surahs)
-                    .ok()
-            };
-            out.push(project_page_verses_with_units(
-                &page,
-                &self.tajweed,
+            out.push(self.project_page_verses_with_basmala(
+                script,
+                rewayah,
+                page_num,
                 tajweed_config,
                 numbering,
                 audio_cues,
-                Some(&basmala),
-                units.as_deref(),
-            ));
+                &basmala,
+            )?);
         }
         Ok(out)
     }
@@ -915,7 +940,7 @@ impl MushafEngine {
             p.lines.iter().any(|l| {
                 l.words
                     .iter()
-                    .any(|w| w.verse_key == last_verse_key && w.is_ayah_end)
+                    .any(|w| w.verse_key == last_verse_key && has_ayah_marker(w))
             })
         });
         if !has_final_medallion && end_page < script.total_pages() {
@@ -1178,6 +1203,25 @@ fn page_surahs(page: &PageLayout) -> Vec<u16> {
         }
     }
     surahs
+}
+
+/// Whether the first verse unit of `page` starts on an earlier page, and whether its last one
+/// continues onto a later page.
+fn page_crossing_units(page: &PageLayout, units: &bayaan_quran::RewayahVerseUnits) -> (bool, bool) {
+    // The line bounds include blank slots, which `words` leaves out.
+    let first_id = page.lines.iter().filter_map(|l| l.first_word_id).min();
+    let last_id = page.lines.iter().filter_map(|l| l.last_word_id).max();
+    let starts_before = first_id.is_some_and(|id| {
+        units
+            .unit_for_word_id(id)
+            .is_some_and(|u| u.first_word_id < id)
+    });
+    let ends_after = last_id.is_some_and(|id| {
+        units
+            .unit_for_word_id(id)
+            .is_some_and(|u| u.last_word_id > id)
+    });
+    (starts_before, ends_after)
 }
 
 #[cfg(test)]

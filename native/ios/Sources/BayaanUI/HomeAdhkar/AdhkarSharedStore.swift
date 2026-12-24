@@ -3,6 +3,12 @@ import Foundation
 import Observation
 import SwiftUI
 
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
+
 // MARK: - Thin Display Helpers (100% Delegated to Rust `BayaanEngineProtocol`)
 
 /// Zero-duplication Adhkar display helpers backed strictly by Rust (`BayaanEngineProtocol`).
@@ -312,6 +318,7 @@ public final class AdhkarPlaybackCoordinator {
     @ObservationIgnored private var lastKnownAdhkarTrackId: String?
     @ObservationIgnored private var lastKnownAdhkarPositionSec: Double = 0
     @ObservationIgnored private var lastKnownAdhkarDurationSec: Double?
+    @ObservationIgnored private var leavingForegroundObservers: [NSObjectProtocol] = []
 
     public init() {}
 
@@ -326,6 +333,7 @@ public final class AdhkarPlaybackCoordinator {
         }
         boundPlayer = player
         hydrateIfNeeded(engine: engine)
+        observeLeavingForeground(player: player, engine: engine)
         clockObserverToken = player.timeClock.addObserver { [weak self, weak player] posMs, durMs in
             guard let self, let player, player.activeChannel == .adhkar else { return }
             if let trackId = player.currentTrackSummary?.id, trackId.hasPrefix("adhkar:") {
@@ -340,6 +348,26 @@ public final class AdhkarPlaybackCoordinator {
         player.onUnifiedStateChanged = { [weak self] updatedPlayer in
             prevHandler?(updatedPlayer)
             self?.syncFromPlayer(player: updatedPlayer, engine: engine)
+        }
+    }
+
+    /// Saves the place of a playing dhikr when the app leaves the foreground, as the `AppState`
+    /// listener of `adhkarPlaybackEngine.ts` does.
+    private func observeLeavingForeground(player: BayaanAudioPlayer, engine: any BayaanEngineProtocol) {
+        let center = NotificationCenter.default
+        leavingForegroundObservers.forEach { center.removeObserver($0) }
+        #if os(iOS)
+        let names = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification]
+        #else
+        let names = [NSApplication.willResignActiveNotification]
+        #endif
+        leavingForegroundObservers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self, weak player] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let player else { return }
+                    self.saveLivePosition(engine: engine, player: player)
+                }
+            }
         }
     }
 

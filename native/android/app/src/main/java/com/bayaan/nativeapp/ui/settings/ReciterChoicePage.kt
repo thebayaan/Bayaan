@@ -178,7 +178,9 @@ fun ReciterChoicePage(
                                         imageVector = SettingsVectors.CheckCircle,
                                         contentDescription = null,
                                         tint = colors.readablePrimaryIcon,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .testTag("reciter_choice_selected"),
                                     )
                                 }
                             }

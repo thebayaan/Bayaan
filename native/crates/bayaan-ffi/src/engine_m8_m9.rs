@@ -157,7 +157,7 @@ fn extract_page_opening_text(layout: &bayaan_models::PageLayout) -> (String, Opt
                 continue;
             }
             for token in w.text.split_whitespace() {
-                if !token.is_empty() {
+                if !token.starts_with(bayaan_mushaf::ARABIC_END_OF_AYAH_CHAR) {
                     words.push(token);
                     if words.len() >= 6 {
                         return (words.join(" "), first_surah);

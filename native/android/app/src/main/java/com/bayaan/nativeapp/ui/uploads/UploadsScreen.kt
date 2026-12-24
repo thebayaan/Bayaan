@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.uploads
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -87,10 +88,17 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Longest wait for the player to confirm that a deleted upload left the queue. */
+private const val QUEUE_REMOVAL_TIMEOUT_MS = 2_000L
 
 /** Pre-hydrated immutable upload row model built strictly off the main thread (`Dispatchers.IO`). */
 @Immutable
@@ -153,6 +161,8 @@ fun UploadsScreen(
     var isImporting by remember { mutableStateOf(false) }
     var newlyImported by remember { mutableStateOf<ImportResult.Success?>(null) }
     var organizingUpload by remember { mutableStateOf<UserUpload?>(null) }
+    var organizeError by remember(organizingUpload?.id) { mutableStateOf<String?>(null) }
+    var isSavingDetails by remember { mutableStateOf(false) }
     var playlistTargetUpload by remember { mutableStateOf<UserUpload?>(null) }
     var deletingRow by remember { mutableStateOf<ResolvedUploadRow?>(null) }
     var showRemoveAllDialog by remember { mutableStateOf(false) }
@@ -210,13 +220,30 @@ fun UploadsScreen(
         UploadsSnapshot(rows = hydrated, playlists = loadedPlaylists)
     }
 
-    fun refreshAsync() {
+    suspend fun reloadRows() {
         val repo = resolvedRepository ?: return
+        val snapshot = loadSnapshotOffMain(repo)
+        withContext(Dispatchers.Main.immediate) {
+            rows = snapshot.rows
+            playlists = snapshot.playlists
+        }
+    }
+
+    val unexpectedErrorMessage =
+        strings.get("content:errors.unexpected", "An unexpected error occurred. Please try again.")
+
+    /**
+     * Launches [block]; an exception shows the generic error message instead of crashing the app.
+     * [onFailure] returns true when it has already shown the error itself.
+     */
+    fun launchGuarded(onFailure: () -> Boolean = { false }, block: suspend () -> Unit) {
         scope.launch {
-            val snapshot = loadSnapshotOffMain(repo)
-            withContext(Dispatchers.Main.immediate) {
-                rows = snapshot.rows
-                playlists = snapshot.playlists
+            try {
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (!onFailure()) snackbar.showSnackbar(unexpectedErrorMessage)
             }
         }
     }
@@ -228,7 +255,7 @@ fun UploadsScreen(
             runCatching { repo.runOrphanCheckIfDue() }
             val loaded = loadSnapshotOffMain(repo)
             val target = initialOrganizeUploadId?.takeIf { it.isNotBlank() }?.let { id ->
-                loaded.rows.firstOrNull { it.upload.id == id }?.upload ?: repo.getUpload(id)
+                loaded.rows.firstOrNull { it.upload.id == id }?.upload ?: runCatching { repo.getUpload(id) }.getOrNull()
             }
             loaded to target
         }
@@ -251,7 +278,12 @@ fun UploadsScreen(
             isImporting = false
             return@rememberLauncherForActivityResult
         }
-        scope.launch {
+        launchGuarded(
+            onFailure = {
+                isImporting = false
+                false
+            },
+        ) {
             isImporting = true
             val (batch, action, snapshot) = withContext(ioDispatcher) {
                 val res = imp.importUris(uris)
@@ -295,16 +327,20 @@ fun UploadsScreen(
                     FfiShareExtensionPostImportAction.None -> {
                         val failure = batch.failures.firstOrNull()
                         if (failure != null) {
-                            snackbar.showSnackbar(
-                                strings.get(
-                                    failure.reasonKey,
-                                    strings.get("content:errors.unexpected", "An unexpected error occurred. Please try again."),
-                                ),
-                            )
+                            snackbar.showSnackbar(strings.get(failure.reasonKey, unexpectedErrorMessage))
                         }
                     }
                 }
             }
+        }
+    }
+
+    fun openPicker() {
+        if (isImporting) return
+        try {
+            safPicker.launch(arrayOf("audio/*"))
+        } catch (_: ActivityNotFoundException) {
+            scope.launch { snackbar.showSnackbar(unexpectedErrorMessage) }
         }
     }
 
@@ -375,11 +411,45 @@ fun UploadsScreen(
         }
     }
 
-    fun stopIfCurrentlyPlaying(deletedUploadIds: Set<String>) {
-        val currentId = playerBridge.uiState.value.currentTrack?.id ?: return
-        val deletedTrackIds = deletedUploadIds.map(UserUpload::trackIdFor).toSet()
-        if (currentId in deletedTrackIds) {
-            playerBridge.dispatch(AudioCommand.Stop)
+    /**
+     * Takes uploads that are about to be deleted out of the play queue. The player moves on to the next
+     * track, or stops when nothing is left. Commands run asynchronously and in no guaranteed order, so
+     * each removal is confirmed before the next index is computed from the fresh queue.
+     */
+    suspend fun removeFromPlayQueue(uploadIds: Set<String>) {
+        while (true) {
+            val state = playerBridge.uiState.value
+            // Queue commands act on the active source: never touch the queue of another one.
+            if (state.activeSource != AudioSourceKind.MAIN) return
+            val indices = queueIndicesToRemove(state.queue, state.queueIndex, uploadIds)
+            if (indices.isEmpty()) return
+            playerBridge.dispatch(
+                if (indices.size == state.queue.size) {
+                    AudioCommand.ClearQueue(AudioSourceKind.MAIN)
+                } else {
+                    AudioCommand.RemoveQueueItem(indices.first())
+                },
+            )
+            withTimeoutOrNull(QUEUE_REMOVAL_TIMEOUT_MS) {
+                playerBridge.uiState.first { it.queue.size < state.queue.size }
+            } ?: return
+        }
+    }
+
+    /**
+     * Deletes uploads with [delete] and reloads the list, also when it fails. A confirmed deletion is
+     * finished even if the user leaves the screen while the play queue is still being cleaned.
+     */
+    fun deleteUploads(uploadIds: Set<String>, delete: () -> Unit) {
+        launchGuarded {
+            try {
+                withContext(NonCancellable) {
+                    removeFromPlayQueue(uploadIds)
+                    withContext(ioDispatcher) { delete() }
+                }
+            } finally {
+                reloadRows()
+            }
         }
     }
 
@@ -435,9 +505,7 @@ fun UploadsScreen(
                     EmptyUploadsState(
                         isImporting = isImporting,
                         strings = strings,
-                        onAddRecitation = {
-                            if (!isImporting) safPicker.launch(arrayOf("audio/*"))
-                        },
+                        onAddRecitation = ::openPicker,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(bottom = bottomChromePadding),
@@ -476,9 +544,7 @@ fun UploadsScreen(
                             AddRecitationBar(
                                 isImporting = isImporting,
                                 strings = strings,
-                                onClick = {
-                                    if (!isImporting) safPicker.launch(arrayOf("audio/*"))
-                                },
+                                onClick = ::openPicker,
                             )
                         }
 
@@ -486,10 +552,14 @@ fun UploadsScreen(
                         itemsIndexed(rows, key = { _, item -> item.upload.id }) { index, row ->
                             val upload = row.upload
                             val isActiveTrack =
-                                playerState.currentTrack?.id == UserUpload.trackIdFor(upload.id)
+                                UserUpload.isTrackFor(playerState.currentTrack?.id, upload.id)
                             val rowTitle = formatUploadRowTitle(row, strings)
                             val rowSubtitle = row.reciterName
                                 ?: strings.get("collection:uploadsScreen.untagged", "Untagged")
+
+                            // Loved and playlist rows need a surah and a catalogue reciter
+                            // (`uploadOptions.tsx`). An upload saved earlier can still be unloved.
+                            val canCollect = upload.surahNumber in 1..114 && !upload.reciterId.isNullOrBlank()
 
                             val rowActions = buildList {
                                 add(
@@ -506,30 +576,34 @@ fun UploadsScreen(
                                         onClick = { addUploadToQueue(row) },
                                     ),
                                 )
-                                add(
-                                    CollectionOptionAction(
-                                        label = if (row.isLoved) {
-                                            strings.get("sheets:options.removeFromLoved", "Remove from Loved")
-                                        } else {
-                                            strings.get("sheets:options.addToLoved", "Add to Loved")
-                                        },
-                                        icon = BayaanIcon.Heart,
-                                        onClick = {
-                                            val repo = resolvedRepository ?: return@CollectionOptionAction
-                                            scope.launch {
-                                                withContext(ioDispatcher) { repo.toggleLovedUpload(upload) }
-                                                refreshAsync()
-                                            }
-                                        },
-                                    ),
-                                )
-                                add(
-                                    CollectionOptionAction(
-                                        label = strings.get("sheets:options.addToCollection", "Add to Collection"),
-                                        icon = BayaanIcon.Playlist,
-                                        onClick = { playlistTargetUpload = upload },
-                                    ),
-                                )
+                                if (canCollect || row.isLoved) {
+                                    add(
+                                        CollectionOptionAction(
+                                            label = if (row.isLoved) {
+                                                strings.get("sheets:options.removeFromLoved", "Remove from Loved")
+                                            } else {
+                                                strings.get("sheets:options.addToLoved", "Add to Loved")
+                                            },
+                                            icon = BayaanIcon.Heart,
+                                            onClick = {
+                                                val repo = resolvedRepository ?: return@CollectionOptionAction
+                                                launchGuarded {
+                                                    withContext(ioDispatcher) { repo.toggleLovedUpload(upload) }
+                                                    reloadRows()
+                                                }
+                                            },
+                                        ),
+                                    )
+                                }
+                                if (canCollect) {
+                                    add(
+                                        CollectionOptionAction(
+                                            label = strings.get("sheets:options.addToCollection", "Add to Collection"),
+                                            icon = BayaanIcon.Playlist,
+                                            onClick = { playlistTargetUpload = upload },
+                                        ),
+                                    )
+                                }
                                 add(
                                     CollectionOptionAction(
                                         label = strings.get("sheets:options.editDetails", "Edit Details"),
@@ -592,7 +666,7 @@ fun UploadsScreen(
             onDismiss = { playlistTargetUpload = null },
             onSelectPlaylist = { playlist ->
                 playlistTargetUpload = null
-                scope.launch {
+                launchGuarded {
                     val added = withContext(ioDispatcher) {
                         resolvedRepository.addUploadToPlaylist(playlist.id, playlistUpload)
                     }
@@ -610,7 +684,7 @@ fun UploadsScreen(
             },
             onCreateAndAdd = { name ->
                 playlistTargetUpload = null
-                scope.launch {
+                launchGuarded {
                     val ok = withContext(ioDispatcher) {
                         val created = resolvedRepository.createPlaylist(name)
                         if (created != null) {
@@ -642,17 +716,29 @@ fun UploadsScreen(
             upload = toOrganize,
             repository = resolvedRepository,
             onDismiss = { organizingUpload = null },
-            onSave = { draft ->
-                scope.launch {
-                    withContext(ioDispatcher) {
-                        resolvedRepository.organizeUpload(toOrganize.id, draft)
+            onSave = onSave@{ draft ->
+                // The sheet stays open while saving: a second tap must not save (and create a new
+                // custom reciter) twice.
+                if (isSavingDetails) return@onSave
+                isSavingDetails = true
+                organizeError = null
+                launchGuarded(
+                    onFailure = {
+                        // The snackbar is hidden behind the sheet, so an open sheet shows the error itself.
+                        val sheetIsOpen = organizingUpload?.id == toOrganize.id
+                        if (sheetIsOpen) organizeError = unexpectedErrorMessage
+                        sheetIsOpen
+                    },
+                ) {
+                    try {
+                        withContext(ioDispatcher) {
+                            resolvedRepository.organizeUpload(toOrganize.id, draft)
+                        }
+                    } finally {
+                        isSavingDetails = false
                     }
-                    val updated = loadSnapshotOffMain(resolvedRepository)
-                    withContext(Dispatchers.Main.immediate) {
-                        rows = updated.rows
-                        playlists = updated.playlists
-                        organizingUpload = null
-                    }
+                    if (organizingUpload?.id == toOrganize.id) organizingUpload = null
+                    reloadRows()
                 }
             },
             onDelete = {
@@ -667,6 +753,7 @@ fun UploadsScreen(
                 )
             },
             ioDispatcher = ioDispatcher,
+            errorMessage = organizeError,
         )
     }
 
@@ -759,18 +846,11 @@ fun UploadsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        stopIfCurrentlyPlaying(setOf(toDelete.upload.id))
-                        scope.launch {
-                            withContext(ioDispatcher) { resolvedImporter.delete(toDelete.upload.id) }
-                            val updated = resolvedRepository?.let { loadSnapshotOffMain(it) }
-                            withContext(Dispatchers.Main.immediate) {
-                                if (updated != null) {
-                                    rows = updated.rows
-                                    playlists = updated.playlists
-                                }
-                                deletingRow = null
-                            }
-                        }
+                        deletingRow = null
+                        deleteUploads(
+                            uploadIds = setOf(toDelete.upload.id),
+                            delete = { resolvedImporter.delete(toDelete.upload.id) },
+                        )
                     },
                 ) {
                     Text(
@@ -817,18 +897,11 @@ fun UploadsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        stopIfCurrentlyPlaying(rows.map { it.upload.id }.toSet())
-                        scope.launch {
-                            withContext(ioDispatcher) { resolvedImporter.deleteAll() }
-                            val updated = resolvedRepository?.let { loadSnapshotOffMain(it) }
-                            withContext(Dispatchers.Main.immediate) {
-                                if (updated != null) {
-                                    rows = updated.rows
-                                    playlists = updated.playlists
-                                }
-                                showRemoveAllDialog = false
-                            }
-                        }
+                        showRemoveAllDialog = false
+                        deleteUploads(
+                            uploadIds = rows.mapTo(HashSet()) { it.upload.id },
+                            delete = { resolvedImporter.deleteAll() },
+                        )
                     },
                 ) {
                     Text(

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,7 +70,16 @@ class BayaanNavActions(
     val openUploadsWithOrganize: (organizeUploadId: String?) -> Unit = { _ -> openUploads() },
     val openCollectionDestination: (CollectionDestination) -> Unit = { _ -> selectTab(BayaanRoutes.COLLECTION) },
     val openShareCard: (verse: VerseKey, endAyah: Int?) -> Unit = { _, _ -> },
+    /** Opens the reading settings over the Full Player; does nothing while the player is closed. */
+    val openPlayerReadingSettings: () -> Unit = {},
 )
+
+/** [BayaanNavActions] for slots that get no [BayaanDestinationScope], such as the Full Player. */
+val LocalBayaanNavActions = staticCompositionLocalOf<BayaanNavActions?> { null }
+
+/** Told which Collection section is on show, since Collection keeps its own stack inside one route. */
+val LocalCollectionDestinationObserver =
+    staticCompositionLocalOf<((CollectionDestination) -> Unit)?> { null }
 
 /** Everything a destination slot needs. */
 @Immutable

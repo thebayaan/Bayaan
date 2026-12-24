@@ -734,6 +734,7 @@ public struct CollectionPlaylistsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -744,9 +745,7 @@ public struct CollectionPlaylistsView: View {
     @State private var showCreateSheet: Bool = false
     @State private var editingPlaylist: UserPlaylist?
     @State private var deletingPlaylist: UserPlaylist?
-    @State private var downloadingPlaylistId: String?
-    @State private var downloadingPlaylistName: String = ""
-    @State private var activeBatchTaskIds: [String] = []
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -764,24 +763,6 @@ public struct CollectionPlaylistsView: View {
 
     private var titleText: String {
         CollectionCategoryKind.t(engine, "common:terms.playlists", fallback: "Playlists")
-    }
-
-    private var activeBatchStats: (done: Int, total: Int, inFlight: Bool) {
-        guard !activeBatchTaskIds.isEmpty else { return (0, 0, false) }
-        var done = 0
-        var inFlight = false
-        for tid in activeBatchTaskIds {
-            if let task = downloadExecutor.tasks[tid] {
-                if task.state.isTerminal {
-                    done += 1
-                } else {
-                    inFlight = true
-                }
-            } else {
-                done += 1
-            }
-        }
-        return (done, activeBatchTaskIds.count, inFlight)
     }
 
     public var body: some View {
@@ -866,53 +847,14 @@ public struct CollectionPlaylistsView: View {
                             }
                             .padding(.vertical, BayaanScale.ms(8))
 
-                            let stats = activeBatchStats
-                            if stats.inFlight && stats.total > 0 {
-                                let progressLabel = CollectionCategoryKind.tPlural(
-                                    engine,
-                                    "sheets:playlistContext.itemsProgress",
-                                    count: stats.total,
-                                    params: [
-                                        TranslationParam(key: "current", value: engine.formatNumber(Int64(stats.done))),
-                                        TranslationParam(key: "count", value: engine.formatNumber(Int64(stats.total))),
-                                    ],
-                                    fallback: "{{current}} of {{count}} items",
-                                    arFallback: "{{current}} من {{count}} عناصر",
-                                    language: language
+                            ForEach(collectionStore.playlists) { playlist in
+                                PlaylistDownloadBanner(
+                                    playlistId: playlist.id,
+                                    playlistName: playlist.name,
+                                    engine: engine,
+                                    collectionStore: collectionStore,
+                                    downloadExecutor: downloadExecutor
                                 )
-                                HStack(spacing: BayaanScale.ms(10)) {
-                                    ProgressView()
-                                        .tint(theme.text)
-                                    Text("\(downloadingPlaylistName): \(progressLabel)")
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                                        .foregroundStyle(theme.textSecondary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Button(
-                                        CollectionCategoryKind.t(
-                                            engine,
-                                            "common:actions.cancel",
-                                            fallback: "Cancel",
-                                            arFallback: "إلغاء",
-                                            language: language
-                                        )
-                                    ) {
-                                        for tid in activeBatchTaskIds {
-                                            downloadExecutor.cancel(taskId: tid)
-                                        }
-                                        activeBatchTaskIds = []
-                                        downloadingPlaylistId = nil
-                                    }
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                    .foregroundStyle(theme.error)
-                                }
-                                .padding(BayaanScale.ms(12))
-                                .background(
-                                    theme.text.opacity(0.04),
-                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
-                                )
-                                .padding(.horizontal, BayaanScale.ms(16))
-                                .padding(.bottom, BayaanScale.ms(8))
                             }
 
                             LazyVStack(spacing: 0) {
@@ -921,16 +863,14 @@ public struct CollectionPlaylistsView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.playlists.isEmpty, state: scrollTitle)
         .sheet(isPresented: sheetCoordinator == nil ? $showCreateSheet : Binding<Bool>.constant(false)) {
             CreatePlaylistSheetView(
                 engine: engine,
@@ -1007,10 +947,30 @@ public struct CollectionPlaylistsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_playlists_screen")
+        .modifier(downloadResultAlert)
+    }
+
+    private var downloadResultAlert: SavedDownloadResultModifier {
+        SavedDownloadResultModifier(engine: engine, collectionStore: collectionStore) { $0 != .loved }
+    }
+
+    private func playlistDownloadState(
+        of playlist: UserPlaylist,
+        recitations: [SavedRecitation]
+    ) -> SavedDownloadState {
+        // Whether a file exists cannot be observed; this list changes with every saved or removed download.
+        _ = collectionStore.downloadedSurahs
+        return collectionStore.savedDownloads.state(
+            of: .playlist(id: playlist.id),
+            recitations: recitations,
+            executor: downloadExecutor
+        )
     }
 
     private func playlistRow(_ playlist: UserPlaylist) -> some View {
         let color = Color(bayaanHex: playlist.colorHexString)
+        let recitations = collectionStore.downloadableRecitations(of: playlist)
+        let downloadState = playlistDownloadState(of: playlist, recitations: recitations)
 
         let menu = CollectionOptionsPayload(
             title: playlist.name,
@@ -1038,11 +998,15 @@ public struct CollectionPlaylistsView: View {
                 },
                 CollectionOptionItem(
                     id: "download",
-                    label: CollectionCategoryKind.t(engine, "sheets:playlistContext.download", fallback: "Download Playlist"),
-                    systemImage: "arrow.down.circle",
-                    isDisabled: playlist.items.allSatisfy { $0.userRecitationId != nil } || activeBatchStats.inFlight
+                    label: downloadState.playlistLabel(engine: engine, language: language),
+                    systemImage: downloadState.systemImage,
+                    isDisabled: downloadState.isDownloadDisabled
                 ) {
-                    enqueuePlaylistDownload(playlist)
+                    collectionStore.savedDownloads.start(
+                        .playlist(id: playlist.id),
+                        recitations: recitations,
+                        executor: downloadExecutor
+                    )
                 },
                 CollectionOptionItem(
                     id: "delete",
@@ -1123,28 +1087,6 @@ public struct CollectionPlaylistsView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_playlist_row_\(playlist.id)")
     }
-
-    private func enqueuePlaylistDownload(_ playlist: UserPlaylist) {
-        let downloadable = playlist.items.filter { $0.userRecitationId == nil && !$0.reciterId.isEmpty }
-        guard !downloadable.isEmpty else { return }
-        downloadingPlaylistId = playlist.id
-        downloadingPlaylistName = playlist.name
-        var taskIds: [String] = []
-        for item in downloadable {
-            if let plan = try? downloadExecutor.downloadSurah(
-                reciterId: item.reciterId,
-                rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId,
-                isBatch: true
-            ) {
-                taskIds.append(contentsOf: plan.specs.map(\.taskId))
-            }
-        }
-        activeBatchTaskIds = taskIds
-        if taskIds.isEmpty {
-            downloadingPlaylistId = nil
-        }
-    }
 }
 
 // MARK: - 5. User Playlist Detail Screen (`components/playlist-detail/PlaylistDetail.tsx`)
@@ -1154,6 +1096,7 @@ public struct CollectionPlaylistDetailView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let playlistId: String
     public let engine: any BayaanEngineProtocol
@@ -1165,29 +1108,11 @@ public struct CollectionPlaylistDetailView: View {
     @State private var showEditSheet: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var isReordering: Bool = false
-    @State private var activeBatchTaskIds: [String] = []
     @State private var selectPlaylistTrack: PlaylistTrackItem?
     @State private var shareURLItem: String?
     @State private var navigateToReciter: CatalogReciter?
     @State private var surahInfoTarget: SurahMeta?
-
-    private var batchDownloadStats: (done: Int, total: Int, inFlight: Bool) {
-        guard !activeBatchTaskIds.isEmpty else { return (0, 0, false) }
-        var done = 0
-        var inFlight = false
-        for tid in activeBatchTaskIds {
-            if let task = downloadExecutor.tasks[tid] {
-                if task.state.isTerminal {
-                    done += 1
-                } else {
-                    inFlight = true
-                }
-            } else {
-                done += 1
-            }
-        }
-        return (done, activeBatchTaskIds.count, inFlight)
-    }
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         playlistId: String,
@@ -1246,18 +1171,18 @@ public struct CollectionPlaylistDetailView: View {
                 .background(theme.background.ignoresSafeArea())
             }
         }
-        .navigationTitle(
+        .collectionScrollTitleBar(
             livePlaylist?.name ?? CollectionCategoryKind.t(
                 engine,
                 "common:terms.playlist",
                 fallback: "Playlist",
                 arFallback: "قائمة تشغيل",
                 language: language
-            )
+            ),
+            // The reorder list draws no large title.
+            hasContent: !isReordering && livePlaylist?.items.isEmpty == false,
+            state: scrollTitle
         )
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
             if let playlist = livePlaylist, playlist.items.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
@@ -1369,12 +1294,27 @@ public struct CollectionPlaylistDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_playlist_detail_screen")
+        .modifier(downloadResultAlert)
+    }
+
+    private var downloadResultAlert: SavedDownloadResultModifier {
+        SavedDownloadResultModifier(engine: engine, collectionStore: collectionStore) { [playlistId] source in
+            source == .playlist(id: playlistId)
+        }
     }
 
     @ViewBuilder
     private func playlistContent(_ playlist: UserPlaylist) -> some View {
-        let batchStats = batchDownloadStats
         let listedItems = collectionStore.listedItems(of: playlist)
+        let recitations = collectionStore.downloadableRecitations(of: playlist)
+        let activeTasks = downloadExecutor.activeSurahTasks
+        // Redraws the rows and the menu after a download is removed elsewhere.
+        let _ = collectionStore.downloadedSurahs
+        let downloadState = collectionStore.savedDownloads.state(
+            of: .playlist(id: playlist.id),
+            recitations: recitations,
+            executor: downloadExecutor
+        )
         let headerMenu = CollectionOptionsPayload(
             title: playlist.name,
             subtitle: collectionSurahCountLabel(count: playlist.items.count, engine: engine),
@@ -1401,13 +1341,15 @@ public struct CollectionPlaylistDetailView: View {
                 },
                 CollectionOptionItem(
                     id: "download",
-                    label: batchStats.inFlight
-                        ? CollectionCategoryKind.t(engine, "common:status.downloading", fallback: "Downloading...")
-                        : CollectionCategoryKind.t(engine, "sheets:playlistContext.download", fallback: "Download Playlist"),
-                    systemImage: "arrow.down.circle",
-                    isDisabled: batchStats.inFlight || listedItems.allSatisfy { $0.userRecitationId != nil }
+                    label: downloadState.playlistLabel(engine: engine, language: language),
+                    systemImage: downloadState.systemImage,
+                    isDisabled: downloadState.isDownloadDisabled
                 ) {
-                    startPlaylistDownload(playlist)
+                    collectionStore.savedDownloads.start(
+                        .playlist(id: playlist.id),
+                        recitations: recitations,
+                        executor: downloadExecutor
+                    )
                 },
                 CollectionOptionItem(
                     id: "delete",
@@ -1463,6 +1405,10 @@ public struct CollectionPlaylistDetailView: View {
             #if os(iOS)
             .environment(\.editMode, .constant(.active))
             #endif
+            // With one row left the Done button goes away, and this list has no header or Play.
+            .onChange(of: playlist.items.count) { _, count in
+                if count <= 1 { isReordering = false }
+            }
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 CollectionMaxWidthContainer {
@@ -1481,55 +1427,12 @@ public struct CollectionPlaylistDetailView: View {
                             BayaanIconView(.playlist, size: BayaanScale.ms(30), color: theme.text)
                         }
 
-                        if batchStats.inFlight && batchStats.total > 0 {
-                            let progressLabel = CollectionCategoryKind.tPlural(
-                                engine,
-                                "sheets:playlistContext.itemsProgress",
-                                count: batchStats.total,
-                                params: [
-                                    TranslationParam(key: "current", value: engine.formatNumber(Int64(batchStats.done))),
-                                    TranslationParam(key: "count", value: engine.formatNumber(Int64(batchStats.total))),
-                                ],
-                                fallback: "{{current}} of {{count}} items",
-                                arFallback: "{{current}} من {{count}} عناصر",
-                                language: language
-                            )
-                            VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
-                                HStack {
-                                    Text(
-                                        "\(CollectionCategoryKind.t(engine, "sheets:playlistContext.downloadingPlaylist", fallback: "Downloading playlist...", arFallback: "جارٍ تنزيل قائمة التشغيل...", language: language)) \(progressLabel)"
-                                    )
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                        .foregroundStyle(theme.text)
-                                    Spacer()
-                                    Button(
-                                        CollectionCategoryKind.t(
-                                            engine,
-                                            "common:actions.cancel",
-                                            fallback: "Cancel",
-                                            arFallback: "إلغاء",
-                                            language: language
-                                        )
-                                    ) {
-                                        for tid in activeBatchTaskIds {
-                                            downloadExecutor.cancel(taskId: tid)
-                                        }
-                                        activeBatchTaskIds = []
-                                    }
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                    .foregroundStyle(theme.error)
-                                }
-                                ProgressView(value: Double(batchStats.done), total: Double(batchStats.total))
-                                    .tint(theme.text)
-                            }
-                            .padding(BayaanScale.ms(12))
-                            .background(
-                                theme.text.opacity(0.04),
-                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
-                            )
-                            .padding(.horizontal, BayaanScale.ms(16))
-                            .padding(.bottom, BayaanScale.ms(12))
-                        }
+                        PlaylistDownloadBanner(
+                            playlistId: playlist.id,
+                            engine: engine,
+                            collectionStore: collectionStore,
+                            downloadExecutor: downloadExecutor
+                        )
 
                         if playlist.items.isEmpty {
                             CollectionEmptyStateView(
@@ -1554,12 +1457,18 @@ public struct CollectionPlaylistDetailView: View {
                         } else {
                             LazyVStack(spacing: 0) {
                                 ForEach(listedItems) { item in
-                                    playlistTrackRow(item, listedItems: listedItems, in: playlist)
+                                    playlistTrackRow(
+                                        item,
+                                        listedItems: listedItems,
+                                        activeTasks: activeTasks,
+                                        in: playlist
+                                    )
                                 }
                             }
                         }
                     }
-                    .padding(.bottom, 108)
+                    .padding(.bottom, listBottomPadding)
+                    .collectionScrollTitleContent(scrollTitle)
                 }
             }
             .background(theme.background.ignoresSafeArea())
@@ -1569,6 +1478,7 @@ public struct CollectionPlaylistDetailView: View {
     private func playlistTrackRow(
         _ item: PlaylistTrackItem,
         listedItems: [PlaylistTrackItem],
+        activeTasks: [DownloadStatusModel],
         in playlist: UserPlaylist
     ) -> some View {
         let reciter = try? engine.reciter(id: item.reciterId)
@@ -1581,14 +1491,14 @@ public struct CollectionPlaylistDetailView: View {
             UserCollectionStore.playableStream(in: $0, rewayatId: item.rewayahId, surah: item.surahId)
         }
         let playableRewayahId = stream?.id ?? (item.rewayahId.isEmpty ? nil : item.rewayahId)
-        let activeDownload = isUpload ? nil : downloadExecutor.activeSurahTask(
+        let activeDownload = isUpload ? nil : activeTasks.surahTask(
             reciterId: item.reciterId,
             rewayatId: playableRewayahId,
             surah: item.surahId
         )
         let isDownloaded = !isUpload && downloadExecutor.localSurahAudioURLIfDownloaded(
             reciterId: item.reciterId,
-            rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
+            rewayatId: playableRewayahId,
             surah: item.surahId
         ) != nil
         let isLoved = collectionStore.isLovedRecitation(
@@ -1601,9 +1511,13 @@ public struct CollectionPlaylistDetailView: View {
             if let uploadId = item.userRecitationId {
                 return player.currentTrackSummary?.id == "upload-\(uploadId)"
             }
-            return player.currentTrackSummary?.id.hasPrefix("upload-") != true
-                && player.currentTrackSummary?.surah == item.surahId
-                && player.currentTrackSummary?.reciterId == item.reciterId
+            return SavedRowPlayback.isCurrent(
+                surah: item.surahId,
+                reciterId: item.reciterId,
+                rewayatId: playableRewayahId,
+                reciter: reciter,
+                track: player.currentTrackSummary
+            )
         }()
 
         var options: [CollectionOptionItem] = [
@@ -1636,10 +1550,17 @@ public struct CollectionPlaylistDetailView: View {
                     systemImage: isDownloaded ? "checkmark.circle" : "arrow.down.circle",
                     isDisabled: isDownloaded || activeDownload != nil
                 ) {
-                    _ = try? downloadExecutor.downloadSurah(
-                        reciterId: item.reciterId,
-                        rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                        surah: item.surahId
+                    startSavedRowDownload(
+                        SavedRecitation(
+                            reciterId: item.reciterId,
+                            rewayatId: playableRewayahId,
+                            surah: item.surahId
+                        ),
+                        surah: surahMeta,
+                        executor: downloadExecutor,
+                        player: player,
+                        engine: engine,
+                        language: language
                     )
                 }
             )
@@ -1777,23 +1698,6 @@ public struct CollectionPlaylistDetailView: View {
             allowAutoResume: false
         )
     }
-
-    private func startPlaylistDownload(_ playlist: UserPlaylist) {
-        let downloadable = playlist.items.filter { $0.userRecitationId == nil && !$0.reciterId.isEmpty }
-        guard !downloadable.isEmpty else { return }
-        var taskIds: [String] = []
-        for item in downloadable {
-            if let plan = try? downloadExecutor.downloadSurah(
-                reciterId: item.reciterId,
-                rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId,
-                isBatch: true
-            ) {
-                taskIds.append(contentsOf: plan.specs.map(\.taskId))
-            }
-        }
-        activeBatchTaskIds = taskIds
-    }
 }
 
 // MARK: - 6. System Playlist Detail Screen (`components/system-playlist/SystemPlaylistDetail.tsx`)
@@ -1802,6 +1706,7 @@ public struct CollectionSystemPlaylistDetailView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let meta: SystemPlaylistLocalizedMetaModel
     public let engine: any BayaanEngineProtocol
@@ -1847,16 +1752,7 @@ public struct CollectionSystemPlaylistDetailView: View {
                 VStack(spacing: 0) {
                     // Header with Bayaan Curated badge + description + reciter pill + Play/Shuffle
                     VStack(spacing: BayaanScale.ms(10)) {
-                        Text(
-                            CollectionCategoryKind.tWith(
-                                engine,
-                                "collection:systemPlaylist.curatedBadge",
-                                params: [TranslationParam(key: "appName", value: language == .ar ? "بيان" : "Bayaan")],
-                                fallback: "Bayaan Curated",
-                                arFallback: "مختارات بيان",
-                                language: language
-                            )
-                        )
+                        Text(SystemPlaylistText.curatedBadge(engine: engine, language: language))
                             .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .bold, language: language))
                             .foregroundStyle(accent)
                             .padding(.horizontal, BayaanScale.ms(10))
@@ -1970,6 +1866,7 @@ public struct CollectionSystemPlaylistDetailView: View {
                                 },
                                 isDownloaded: false,
                                 isCurrentTrack: player.currentTrackSummary?.surah == surahId && player.currentTrackSummary?.reciterId == rec?.id,
+                                isPlaying: player.isActivelyPlaying,
                                 optionsMenuModel: nil,
                                 accessibilityId: "system_playlist_surah_\(surahId)"
                             ) {
@@ -1978,7 +1875,7 @@ public struct CollectionSystemPlaylistDetailView: View {
                         }
                     }
                 }
-                .padding(.bottom, 108)
+                .padding(.bottom, listBottomPadding)
             }
         }
         .background(theme.background.ignoresSafeArea())
@@ -2055,7 +1952,7 @@ private struct ReciterSinglePickerSheet: View {
         let all = (try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? []
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return all }
-        if let ranked = try? engine.rankReciters(query: q, limit: 50, cancel: nil) {
+        if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
             let byId = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
             return ranked.compactMap { byId[$0.reciterId] }
         }
@@ -2128,6 +2025,7 @@ public struct CollectionFavoriteRecitersView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -2138,6 +2036,7 @@ public struct CollectionFavoriteRecitersView: View {
     @State private var showSearchBar: Bool = false
     @State private var searchQuery: String = ""
     @State private var showAddPicker: Bool = false
+    @State private var scrollTitle = CollectionScrollTitleState()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -2158,13 +2057,8 @@ public struct CollectionFavoriteRecitersView: View {
     }
 
     private var favoriteReciters: [CatalogReciter] {
-        let allFavs = collectionStore.favoriteReciterIds
+        let allFavs = collectionStore.favoriteRecitersOrdered
             .compactMap { try? engine.reciter(id: $0) }
-            .sorted { a, b in
-                let na = language == .ar ? (a.nameArabic ?? a.name) : a.name
-                let nb = language == .ar ? (b.nameArabic ?? b.name) : b.name
-                return na.localizedCaseInsensitiveCompare(nb) == .orderedAscending
-            }
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return allFavs }
         if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
@@ -2289,16 +2183,14 @@ public struct CollectionFavoriteRecitersView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.favoriteReciterIds.isEmpty, state: scrollTitle)
         .toolbar {
             if !collectionStore.favoriteReciterIds.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -2430,19 +2322,17 @@ public struct FavoriteRecitersPickerSheet: View {
     @Bindable public var collectionStore: UserCollectionStore
 
     @State private var searchQuery: String = ""
-    @State private var selectedIds: Set<String>
 
     public init(engine: any BayaanEngineProtocol, collectionStore: UserCollectionStore) {
         self.engine = engine
         self.collectionStore = collectionStore
-        self._selectedIds = State(initialValue: collectionStore.favoriteReciterIds)
     }
 
     private var displayedReciters: [CatalogReciter] {
         let all = (try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? []
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return all }
-        if let ranked = try? engine.rankReciters(query: q, limit: 80, cancel: nil) {
+        if let ranked = try? engine.rankReciters(query: q, limit: nil, cancel: nil) {
             let map = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
             return ranked.compactMap { map[$0.reciterId] }
         }
@@ -2459,18 +2349,9 @@ public struct FavoriteRecitersPickerSheet: View {
         ) {
             VStack(spacing: 0) {
                 HStack {
-                    Button(
-                        CollectionCategoryKind.t(
-                            engine,
-                            "common:actions.cancel",
-                            fallback: "Cancel",
-                            arFallback: "إلغاء",
-                            language: language
-                        )
-                    ) { dismiss() }
-                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(minWidth: BayaanScale.ms(60), alignment: .leading)
+                    // Balances Done, so that the title stays centred.
+                    Color.clear
+                        .frame(width: BayaanScale.ms(60), height: 1)
 
                     Spacer()
 
@@ -2499,7 +2380,6 @@ public struct FavoriteRecitersPickerSheet: View {
                             language: language
                         )
                     ) {
-                        collectionStore.setFavoriteRecitersBatch(Array(selectedIds))
                         dismiss()
                     }
                     .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
@@ -2549,14 +2429,10 @@ public struct FavoriteRecitersPickerSheet: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(displayedReciters) { rec in
-                            let isSelected = selectedIds.contains(rec.id)
+                            let isSelected = collectionStore.favoriteReciterIds.contains(rec.id)
                             let displayName = language == .ar ? (rec.nameArabic ?? rec.name) : rec.name
                             Button {
-                                if isSelected {
-                                    selectedIds.remove(rec.id)
-                                } else {
-                                    selectedIds.insert(rec.id)
-                                }
+                                collectionStore.toggleFavoriteReciter(rec.id)
                             } label: {
                                 HStack(spacing: BayaanScale.ms(12)) {
                                     ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(46))
@@ -2591,6 +2467,7 @@ public struct CollectionLovedView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -2599,6 +2476,7 @@ public struct CollectionLovedView: View {
     public let onOpenVerse: ((VerseKey) -> Void)?
 
     @State private var showUnloveAllConfirm: Bool = false
+    @State private var scrollTitle = CollectionScrollTitleState()
     @State private var selectPlaylistTrack: PlaylistTrackItem?
     @State private var shareURLItem: String?
     @State private var navigateToReciter: CatalogReciter?
@@ -2622,39 +2500,28 @@ public struct CollectionLovedView: View {
         CollectionCategoryKind.t(engine, "collection:collectionScreen.loved", fallback: "Loved")
     }
 
-    private func isAllDownloaded(_ tracks: [LovedTrack]) -> Bool {
-        !tracks.isEmpty && tracks.allSatisfy { track in
-            downloadExecutor.localSurahAudioURLIfDownloaded(
-                reciterId: track.reciterId,
-                rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-                surah: track.surahId
-            ) != nil
-        }
-    }
-
     private var headerOptionsModel: OptionsMenuModel {
-        let downloadable = collectionStore.listedLovedTracks.filter { $0.userRecitationId == nil }
-        let allDownloaded = isAllDownloaded(downloadable)
+        let recitations = collectionStore.downloadableLovedRecitations
+        let downloadState = collectionStore.savedDownloads.state(
+            of: .loved,
+            recitations: recitations,
+            executor: downloadExecutor
+        )
         return CollectionOptionsPayload(
             title: titleText,
             subtitle: collectionSurahCountLabel(count: collectionStore.lovedTracks.count, engine: engine),
             options: [
                 CollectionOptionItem(
                     id: "download_all",
-                    label: allDownloaded
-                        ? CollectionCategoryKind.t(engine, "collection:lovedScreen.allDownloaded", fallback: "All Downloaded")
-                        : CollectionCategoryKind.t(engine, "collection:lovedScreen.downloadAll", fallback: "Download All"),
-                    systemImage: "arrow.down.circle",
-                    isDisabled: allDownloaded || downloadable.isEmpty
+                    label: downloadState.lovedLabel(engine: engine, language: language),
+                    systemImage: downloadState.systemImage,
+                    isDisabled: downloadState.isDownloadDisabled
                 ) {
-                    for track in downloadable {
-                        _ = try? downloadExecutor.downloadSurah(
-                            reciterId: track.reciterId,
-                            rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-                            surah: track.surahId,
-                            isBatch: true
-                        )
-                    }
+                    collectionStore.savedDownloads.start(
+                        .loved,
+                        recitations: recitations,
+                        executor: downloadExecutor
+                    )
                 },
                 CollectionOptionItem(
                     id: "unlove_all",
@@ -2692,6 +2559,9 @@ public struct CollectionLovedView: View {
                 .ignoresSafeArea()
             } else {
                 let listedTracks = collectionStore.listedLovedTracks
+                let activeTasks = downloadExecutor.activeSurahTasks
+                // Redraws the rows and the menu after a download is removed elsewhere.
+                let _ = collectionStore.downloadedSurahs
                 ScrollView(.vertical, showsIndicators: false) {
                     CollectionMaxWidthContainer {
                         VStack(spacing: 0) {
@@ -2708,20 +2578,18 @@ public struct CollectionLovedView: View {
 
                             LazyVStack(spacing: 0) {
                                 ForEach(listedTracks) { track in
-                                    lovedTrackRow(track, listedTracks: listedTracks)
+                                    lovedTrackRow(track, listedTracks: listedTracks, activeTasks: activeTasks)
                                 }
                             }
                         }
-                        .padding(.bottom, 108)
+                        .padding(.bottom, listBottomPadding)
+                        .collectionScrollTitleContent(scrollTitle)
                     }
                 }
             }
         }
         .background(theme.background.ignoresSafeArea())
-        .navigationTitle(titleText)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .collectionScrollTitleBar(titleText, hasContent: !collectionStore.lovedTracks.isEmpty, state: scrollTitle)
         .sheet(item: sheetCoordinator == nil ? $selectPlaylistTrack : Binding<PlaylistTrackItem?>.constant(nil)) { track in
             SelectPlaylistSheetView(engine: engine, collectionStore: collectionStore, track: track)
                 .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
@@ -2802,9 +2670,18 @@ public struct CollectionLovedView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("collection_loved_screen")
+        .modifier(downloadResultAlert)
     }
 
-    private func lovedTrackRow(_ track: LovedTrack, listedTracks: [LovedTrack]) -> some View {
+    private var downloadResultAlert: SavedDownloadResultModifier {
+        SavedDownloadResultModifier(engine: engine, collectionStore: collectionStore) { $0 == .loved }
+    }
+
+    private func lovedTrackRow(
+        _ track: LovedTrack,
+        listedTracks: [LovedTrack],
+        activeTasks: [DownloadStatusModel]
+    ) -> some View {
         let reciter = try? engine.reciter(id: track.reciterId)
         let isUpload = track.userRecitationId != nil
         let uploadTitle = track.userRecitationId.flatMap {
@@ -2815,23 +2692,27 @@ public struct CollectionLovedView: View {
             UserCollectionStore.playableStream(in: $0, rewayatId: track.rewayahId, surah: track.surahId)
         }
         let playableRewayahId = stream?.id ?? (track.rewayahId.isEmpty ? nil : track.rewayahId)
-        let activeDownload = isUpload ? nil : downloadExecutor.activeSurahTask(
+        let activeDownload = isUpload ? nil : activeTasks.surahTask(
             reciterId: track.reciterId,
             rewayatId: playableRewayahId,
             surah: track.surahId
         )
         let isDownloaded = !isUpload && downloadExecutor.localSurahAudioURLIfDownloaded(
             reciterId: track.reciterId,
-            rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
+            rewayatId: playableRewayahId,
             surah: track.surahId
         ) != nil
         let isCurrent: Bool = {
             if let uploadId = track.userRecitationId {
                 return player.currentTrackSummary?.id == "upload-\(uploadId)"
             }
-            return player.currentTrackSummary?.id.hasPrefix("upload-") != true
-                && player.currentTrackSummary?.surah == track.surahId
-                && player.currentTrackSummary?.reciterId == track.reciterId
+            return SavedRowPlayback.isCurrent(
+                surah: track.surahId,
+                reciterId: track.reciterId,
+                rewayatId: playableRewayahId,
+                reciter: reciter,
+                track: player.currentTrackSummary
+            )
         }()
 
         var options: [CollectionOptionItem] = [
@@ -2857,10 +2738,17 @@ public struct CollectionLovedView: View {
                     systemImage: isDownloaded ? "checkmark.circle" : "arrow.down.circle",
                     isDisabled: isDownloaded || activeDownload != nil
                 ) {
-                    _ = try? downloadExecutor.downloadSurah(
-                        reciterId: track.reciterId,
-                        rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-                        surah: track.surahId
+                    startSavedRowDownload(
+                        SavedRecitation(
+                            reciterId: track.reciterId,
+                            rewayatId: playableRewayahId,
+                            surah: track.surahId
+                        ),
+                        surah: surahMeta,
+                        executor: downloadExecutor,
+                        player: player,
+                        engine: engine,
+                        language: language
                     )
                 }
             )
@@ -3001,16 +2889,6 @@ public struct CollectionLovedView: View {
 }
 
 // MARK: - Playlist and Loved row helpers
-
-private extension BayaanDownloadExecutor {
-    /// The unfinished download of a surah. Task ids always hold the stream id, so pass the resolved one.
-    func activeSurahTask(reciterId: String, rewayatId: String?, surah: UInt16) -> DownloadStatusModel? {
-        tasks.values.first {
-            ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
-                && Self.matchesSurahTask($0, reciterId: reciterId, rewayatId: rewayatId, surah: surah)
-        }
-    }
-}
 
 @MainActor
 private func savedRowDownloadLabel(

@@ -34,7 +34,8 @@ import java.util.Locale
  * Thin typed facade over shared Rust [BayaanEngine] UniFFI calls consumed by the Android Home
  * screen (`ui/home/`). Keeps Kotlin strictly free of duplicated Home business logic, shelf
  * ordering, shuffle math, random pick weighting, remaining-time formatting, option-sheet
- * capability gating, and tablet peek layout math.
+ * capability gating, and tablet peek layout math. The one exception is [collapseRecents], which
+ * reduces the per-surah history rows to one Continue Listening card per reciter or upload.
  */
 @Stable
 interface HomeFeedEngine {

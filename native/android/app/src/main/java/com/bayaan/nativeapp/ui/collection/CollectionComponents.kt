@@ -122,8 +122,8 @@ fun CollectionMaxWidthWrapper(
         Box(
             modifier = if (tablet) {
                 Modifier
-                    .fillMaxWidth()
                     .widthIn(max = maxWidth)
+                    .fillMaxWidth()
             } else {
                 Modifier.fillMaxWidth()
             },
@@ -1109,6 +1109,16 @@ fun CollectionReciterImage(
     }
 }
 
+internal val CollectionTabletRowShape = RoundedCornerShape(12.dp)
+
+/** Page margin around track rows on tablets (`ipad-standards.md` section 5.2); 0 on phones. */
+@Composable
+internal fun collectionRowTabletInset(): Dp = when {
+    !isCollectionTablet() -> 0.dp
+    LocalConfiguration.current.screenWidthDp >= 900 -> 32.dp
+    else -> 24.dp
+}
+
 /**
  * Exact `TrackItem.tsx` row layout for Loved Surahs, Playlist Detail, and Single Downloads:
  * `colors.card` background, `50.dp` `10.dp`-radius neutral reciter portrait, `14sp` SemiBold
@@ -1133,6 +1143,7 @@ fun CollectionTrackRow(
     surahGlyphFont: FontFamily = rememberSurahNamesGlyphFontFamily(),
     showSurahNumberPrefix: Boolean = true,
     reciterLookupName: String? = null,
+    tabletInset: Dp = collectionRowTabletInset(),
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -1151,6 +1162,13 @@ fun CollectionTrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (isCollectionTablet()) {
+                    Modifier.padding(horizontal = tabletInset).clip(CollectionTabletRowShape)
+                } else {
+                    Modifier
+                },
+            )
             .background(colors.card)
             .combinedClickable(
                 role = Role.Button,

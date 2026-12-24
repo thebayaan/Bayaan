@@ -222,6 +222,19 @@ object A5FeatherIcons {
         }
     }
 
+    /** `components/Icons.tsx` `LearnAboutIcon` (light bulb) for the "Learn About Surah" option. */
+    val LearnAbout: ImageVector by lazy {
+        buildFeather("LearnAbout") {
+            strokePath(
+                d = "M12 2 C8 2 5 5 5 9 C5 12 7 14 8 15.5 V18 C8 18.55 8.45 19 9 19 H15 C15.55 19 16 18.55 16 18 V15.5 C17 14 19 12 19 9 C19 5 16 2 12 2 Z",
+                strokeWidth = 1.3f,
+            )
+            strokePath("M9 21 L15 21", strokeWidth = 1.2f)
+            strokePath("M10 23 L14 23", strokeWidth = 1.2f)
+            strokePath("M10 12 C10 12 11 10 12 10 C13 10 14 12 14 12", strokeWidth = 1f)
+        }
+    }
+
     /** Exact `develop-ref/components/Icons.tsx:147-161` outline `ProfileIcon` for reciter photo fallbacks. */
     val ProfileOutline: ImageVector by lazy {
         buildFeather("ProfileOutline") {

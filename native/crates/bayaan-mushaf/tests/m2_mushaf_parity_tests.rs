@@ -846,9 +846,12 @@ fn full_quran_604_pages_x_8_rewayat_parity_and_basmala_invariants() {
                     }
                 }
                 for word in &line.words {
-                    if word.is_ayah_end {
+                    // @ai-start
+                    // A split verse's marker shares its slot with a word, which is no marker token.
+                    if word.text.contains('\u{06DD}') {
                         verse_end_count += 1;
                     }
+                    // @ai-end
                 }
             }
 

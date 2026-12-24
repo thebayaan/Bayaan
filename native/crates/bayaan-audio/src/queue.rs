@@ -641,7 +641,8 @@ impl AudioQueue {
             return false;
         }
         match policy {
-            RepeatPolicy::All => self.tracks.len() > 1,
+            // A lone track wraps to itself (`playerStore.ts::skipToNext`).
+            RepeatPolicy::All => true,
             RepeatPolicy::Off | RepeatPolicy::SingleTrack | RepeatPolicy::VerseRange { .. } => {
                 self.current_index + 1 < self.tracks.len()
             }
@@ -669,7 +670,7 @@ impl AudioQueue {
         if self.current_index + 1 < self.tracks.len() {
             self.current_index += 1;
             self.tracks.get(self.current_index)
-        } else if matches!(policy, RepeatPolicy::All) && self.tracks.len() > 1 {
+        } else if matches!(policy, RepeatPolicy::All) {
             self.current_index = 0;
             self.tracks.first()
         } else {

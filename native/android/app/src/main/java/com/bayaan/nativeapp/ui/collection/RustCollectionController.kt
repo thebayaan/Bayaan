@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.collection
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.bayaan.core.ffi.BayaanEngine
@@ -43,6 +44,7 @@ import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.Closeable
 import java.io.File
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -368,7 +371,7 @@ class RustCollectionController(
             controllerScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 engineEvents.collect { event ->
                     when (event) {
-                        is FfiEngineEvent.AssetsHydrated -> refreshAll()
+                        is FfiEngineEvent.AssetsHydrated -> refreshAllOrStopLoading()
                         is FfiEngineEvent.DownloadProgress -> refreshDownloadsOnly()
                         is FfiEngineEvent.UserDataChanged -> {
                             val relevant = event.domains.any {
@@ -382,7 +385,7 @@ class RustCollectionController(
                                     it == FfiUserDataDomain.UPLOADS ||
                                     it == FfiUserDataDomain.SETTINGS
                             }
-                            if (relevant) refreshAll()
+                            if (relevant) refreshAllOrStopLoading()
                         }
                         else -> Unit
                     }
@@ -406,13 +409,25 @@ class RustCollectionController(
     fun setArabicLocale(isArabic: Boolean) {
         if (arabicLocale != isArabic) {
             arabicLocale = isArabic
-            controllerScope.launch { refreshAll() }
+            controllerScope.launch { refreshAllOrStopLoading() }
         }
     }
 
     /** Triggers an asynchronous full reload from Rust `UserDb` + `DownloadCoordinator`. */
     fun requestRefresh() {
-        controllerScope.launch { refreshAll() }
+        controllerScope.launch { refreshAllOrStopLoading() }
+    }
+
+    /** [refreshAll] that keeps the current state when the engine fails, and ends the loading state. */
+    internal suspend fun refreshAllOrStopLoading() {
+        try {
+            refreshAll()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Log.w("CollectionController", "Collection refresh failed", error)
+            _uiState.update { it.copy(isLoading = false) }
+        }
     }
 
     /** Loads complete Collection state directly from Rust `BayaanEngine`. */
@@ -1277,13 +1292,16 @@ class RustCollectionController(
             }
         }
         val activeDownloads = loadActiveSurahDownloads(engine, surahsMap, recitersMap, customReciters, isArabic)
-        val counts = runCatching { engine.collectionCounts() }.getOrDefault(current.counts)
-        _uiState.value = current.copy(
-            counts = counts,
-            downloadedSurahs = resolvedDownloads,
-            groupedDownloads = groupedRows,
-            activeDownloads = activeDownloads,
-        )
+        val counts = runCatching { engine.collectionCounts() }.getOrNull()
+        // Atomic: a full refresh may have finished meanwhile and must not be overwritten.
+        _uiState.update {
+            it.copy(
+                counts = counts ?: it.counts,
+                downloadedSurahs = resolvedDownloads,
+                groupedDownloads = groupedRows,
+                activeDownloads = activeDownloads,
+            )
+        }
     }
 
     private fun updateActiveDownloadsFromExecutor(projections: Map<String, DownloadTaskProjection>) {
@@ -1308,7 +1326,7 @@ class RustCollectionController(
                     errorMessage = p.errorMessage,
                 )
             }
-        _uiState.value = _uiState.value.copy(activeDownloads = active)
+        _uiState.update { it.copy(activeDownloads = active) }
     }
 
     private fun loadActiveSurahDownloads(

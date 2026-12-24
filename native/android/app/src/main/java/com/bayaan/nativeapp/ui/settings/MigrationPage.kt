@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
+import com.bayaan.nativeapp.migration.AndroidLegacySandboxInventory
 import com.bayaan.nativeapp.migration.AndroidMigrationDiagnosticsCard
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeFailure
@@ -51,10 +53,62 @@ import com.bayaan.nativeapp.migration.localizedMigrationJournalStatus
 import com.bayaan.nativeapp.migration.localizedMigrationStageLabel
 import com.bayaan.nativeapp.migration.localizedVerificationCategoryLabel
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Outlives [MigrationPage]: the upgrade overlay replaces the page as soon as an import starts, and
+ * an import owned by the page would then be cancelled.
+ */
+private val manualMigrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+/** Exactly one of [upgrade] (migrator) and [runnerReport] (legacy runner) is set. */
+private class ManualMigrationOutcome(
+    val inventory: AndroidLegacySandboxInventory,
+    val upgrade: AndroidUpgradeResult? = null,
+    val runnerReport: FfiRnV2FullMigrationReport? = null,
+)
+
+/**
+ * Runs discovery, the idempotent import (also for Re-run Import) and the refresh of the settings
+ * that depend on it. Cancelling the caller's `await()` does not stop the import.
+ */
+private fun startManualMigration(
+    context: Context,
+    migrator: AndroidUpgradeMigrator?,
+    runner: LegacyMigrationRunner?,
+    settingsBridge: RustSettingsBridge?,
+    analytics: BayaanAnalyticsCoordinator?,
+    ioDispatcher: CoroutineDispatcher,
+): Deferred<Result<ManualMigrationOutcome>> = manualMigrationScope.async(ioDispatcher) {
+    try {
+        val inventory = AndroidLegacyMigrationDiscovery(context).discover()
+        val outcome = if (migrator != null) {
+            ManualMigrationOutcome(inventory, upgrade = migrator.runMigration(inventory))
+        } else {
+            ManualMigrationOutcome(
+                inventory,
+                runnerReport = runner?.migrateFullAndroid(inventory.paths)?.getOrThrow(),
+            )
+        }
+        if (outcome.upgrade is AndroidUpgradeResult.Completed || outcome.runnerReport != null) {
+            runCatching { settingsBridge?.refreshFromRust() }
+            runCatching { analytics?.hydrateConsentFromRust() }
+        }
+        Result.success(outcome)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (err: Throwable) {
+        Result.failure(err)
+    }
+}
 
 /**
  * Non-destructive RN v2 -> Rust `UserDb` migration diagnostics screen powered by
@@ -202,46 +256,47 @@ fun MigrationPage(
                         onClick = {
                             busy = true
                             errorMessage = null
+                            val run = startManualMigration(
+                                context = context.applicationContext,
+                                migrator = resolvedMigrator,
+                                runner = resolvedRunner,
+                                settingsBridge = resolvedSettingsBridge,
+                                analytics = resolvedAnalytics,
+                                ioDispatcher = ioDispatcher,
+                            )
                             scope.launch {
-                                val inventory = withContext(ioDispatcher) {
-                                    AndroidLegacyMigrationDiscovery(context).discover()
-                                }
-                                detectedStores = LegacyInventory.fromInventory(inventory)
-                                var succeeded = false
-                                if (resolvedMigrator != null) {
-                                    // Always execute explicit idempotent runMigration (even for Re-run Import)
-                                    when (val result = resolvedMigrator.runMigration(inventory)) {
-                                        is AndroidUpgradeResult.Completed -> {
-                                            upgradeOutcome = result.outcome
-                                            fullReport = result.outcome.report
-                                            verification = result.outcome.verification
-                                            journal = result.outcome.journal
-                                            isCompleted = true
-                                            errorMessage = null
-                                            succeeded = true
+                                try {
+                                    run.await().onSuccess { outcome ->
+                                        detectedStores = LegacyInventory.fromInventory(outcome.inventory)
+                                        when (val result = outcome.upgrade) {
+                                            is AndroidUpgradeResult.Completed -> {
+                                                upgradeOutcome = result.outcome
+                                                fullReport = result.outcome.report
+                                                verification = result.outcome.verification
+                                                journal = result.outcome.journal
+                                                isCompleted = true
+                                                errorMessage = null
+                                            }
+                                            is AndroidUpgradeResult.Failed -> {
+                                                errorMessage = localizedMigrationFailureMessage(result.failure, strings)
+                                            }
+                                            AndroidUpgradeResult.NotNeeded -> if (resolvedMigrator != null) {
+                                                val ver = runCatching {
+                                                    resolvedMigrator.verifyCurrentMigration(outcome.inventory.paths)
+                                                }.getOrNull()
+                                                if (ver != null) verification = ver
+                                                journal = runCatching {
+                                                    resolvedMigrator.loadJournal()
+                                                }.getOrDefault(journal)
+                                                isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
+                                            }
+                                            null -> if (resolvedRunner != null && outcome.runnerReport != null) {
+                                                fullReport = outcome.runnerReport
+                                                isCompleted = resolvedRunner.isCompleted()
+                                                journal = resolvedRunner.journal()
+                                                errorMessage = null
+                                            }
                                         }
-                                        is AndroidUpgradeResult.Failed -> {
-                                            errorMessage = localizedMigrationFailureMessage(result.failure, strings)
-                                        }
-                                        AndroidUpgradeResult.NotNeeded -> {
-                                            val ver = runCatching {
-                                                resolvedMigrator.verifyCurrentMigration(inventory.paths)
-                                            }.getOrNull()
-                                            if (ver != null) verification = ver
-                                            journal = runCatching {
-                                                resolvedMigrator.loadJournal()
-                                            }.getOrDefault(journal)
-                                            isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
-                                        }
-                                    }
-                                } else if (resolvedRunner != null) {
-                                    val res = resolvedRunner.migrateFullAndroid(inventory.paths)
-                                    res.onSuccess { report ->
-                                        fullReport = report
-                                        isCompleted = resolvedRunner.isCompleted()
-                                        journal = resolvedRunner.journal()
-                                        errorMessage = null
-                                        succeeded = true
                                     }.onFailure { err ->
                                         errorMessage = localizedMigrationFailureMessage(
                                             failure = AndroidUpgradeFailure.MigrationFailed(
@@ -251,14 +306,9 @@ fun MigrationPage(
                                             strings = strings,
                                         )
                                     }
+                                } finally {
+                                    busy = false
                                 }
-                                if (succeeded) {
-                                    runCatching { resolvedSettingsBridge?.refreshFromRust() }
-                                    withContext(ioDispatcher) {
-                                        runCatching { resolvedAnalytics?.hydrateConsentFromRust() }
-                                    }
-                                }
-                                busy = false
                             }
                         },
                         colors = ButtonDefaults.buttonColors(

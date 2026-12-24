@@ -8,8 +8,8 @@
 //! chrome identically.
 
 use bayaan_models::{
-    BayaanError, BayaanResult, MushafLineType, MushafScript, NumberingSystem, PageLayout,
-    RevelationPlace, VerseKey,
+    BayaanError, BayaanResult, MushafLineType, MushafScript, MushafWord, NumberingSystem,
+    PageLayout, RevelationPlace, VerseKey,
 };
 use bayaan_quran::{
     HIZB_ANCHORS, JUZ_ANCHORS, RUB_ANCHORS, hizb_for_verse, juz_for_verse, rub_for_verse,
@@ -30,6 +30,12 @@ pub const SURAH_ICON_LIGATURE: &str = "surah-icon";
 
 /// Arabic End-of-Ayah medallion ornament (`U+06DD`).
 pub const ARABIC_END_OF_AYAH_CHAR: char = '\u{06DD}';
+
+/// True when `word` carries a verse-end marker: a bare marker token (`is_ayah_end`), or a non-Hafs
+/// content word with the marker of a split verse after it (`"عَلَي۟هِم۟ ۝٦"`).
+pub fn has_ayah_marker(word: &MushafWord) -> bool {
+    word.is_ayah_end || word.text.contains(ARABIC_END_OF_AYAH_CHAR)
+}
 
 /// Arabic Rub' al-Hizb quarter star ornament (`U+06DE`).
 pub const RUB_EL_HIZB_CHAR: char = '\u{06DE}';
@@ -583,7 +589,7 @@ pub fn extract_page_decorations_with_basmala(
                     let word_rect = geometry.and_then(|g| g.word_box(word.id)).map(|wb| wb.rect);
 
                     // 1. Ayah-end medallions
-                    if word.is_ayah_end {
+                    if has_ayah_marker(word) {
                         let localized = format_localized_number(word.verse_key.ayah, numbering);
                         let display_token = format!("{ARABIC_END_OF_AYAH_CHAR}{localized}");
                         ayah_medallions.push(AyahMedallionToken {
@@ -620,7 +626,7 @@ pub fn extract_page_decorations_with_basmala(
                     // 3. Sajdah prostration markers (on the word carrying ۩ or the verse-end medallion)
                     let has_inline_sajdah = word.text.contains(SAJDAH_SYMBOL_CHAR);
                     if let Some(sajdah_info) = sajdah_for_verse(word.verse_key)
-                        && (has_inline_sajdah || word.is_ayah_end)
+                        && (has_inline_sajdah || has_ayah_marker(word))
                         && !seen_sajdah_verses.contains(&word.verse_key)
                     {
                         seen_sajdah_verses.push(word.verse_key);

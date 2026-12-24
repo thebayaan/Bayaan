@@ -886,6 +886,14 @@ fun SystemPlaylistDetailScreen(
             }
         }
 
+        val optDownloadTask = if (rec != null && stream != null) {
+            activeDownloadTasks.values.firstOrNull { task ->
+                task.isActive && matchesSurahDownloadTask(task, rec.id, stream.id, optSurah.id)
+            }
+        } else {
+            null
+        }
+
         SurahOptionsModalSheet(
             surah = optSurah,
             onDismiss = { optionsTarget = null },
@@ -953,9 +961,8 @@ fun SystemPlaylistDetailScreen(
                 null
             },
             isDownloaded = optSurah.id in downloadedSurahIds,
-            isDownloading = rec != null && stream != null && activeDownloadTasks.values.any { task ->
-                task.isActive && matchesSurahDownloadTask(task, rec.id, stream.id, optSurah.id)
-            },
+            isDownloading = optDownloadTask != null,
+            downloadProgress = optDownloadTask?.progress,
             onDownloadOrRemove = if (rec != null && stream != null) {
                 {
                     val isCurrentlyDownloaded = optSurah.id in downloadedSurahIds

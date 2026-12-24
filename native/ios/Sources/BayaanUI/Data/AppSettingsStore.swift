@@ -1211,7 +1211,8 @@ public final class AppSettingsStore {
             rewayah: rewayah,
             page: clampedPage,
             viewMode: readingMode == .verseByVerse ? "list" : "mushaf",
-            lastVerseKey: nil,
+            // The first ayah of the saved surah: the widget snapshot reads the surah from here.
+            lastVerseKey: lastReadSurahId.map { VerseKey(surah: $0, ayah: 1) },
             updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
         try? engine.saveMushafSessionState(state)

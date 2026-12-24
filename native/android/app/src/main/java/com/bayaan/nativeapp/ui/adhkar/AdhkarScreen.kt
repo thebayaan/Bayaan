@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiDhikrEntry
@@ -55,17 +58,8 @@ import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
-private sealed interface AdhkarRoute {
-    data object Hub : AdhkarRoute
-    data class CategoryDetail(val superId: String) : AdhkarRoute
-    data object Saved : AdhkarRoute
-    data class Reader(
-        val listId: String,
-        val superId: String?,
-        val initialDhikrId: String?,
-        val isSaved: Boolean,
-    ) : AdhkarRoute
-}
+/** One theme per app process, as in RN (`components/hero/heroThemes.ts:6-7`), so revisits keep the color. */
+internal val ADHKAR_HERO_SEED: Long = System.currentTimeMillis()
 
 /**
  * Production Hisnul Muslim Adhkar & Tasbeeh surface hydrated 100% from Rust [BayaanEngine]:
@@ -88,6 +82,7 @@ fun AdhkarScreen(
     initialCategoryId: String? = null,
     initialDhikrId: String? = null,
     openSavedInitially: Boolean = false,
+    focusDhikrInList: Boolean = false,
     initialShowTasbeeh: Boolean = false,
     backend: AdhkarBackend? = null,
     assetsRootDir: File? = null,
@@ -167,7 +162,6 @@ fun AdhkarScreen(
     }
 
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
-    val heroSeed = remember { System.currentTimeMillis() }
     var refreshRevision by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(repository) {
@@ -190,7 +184,7 @@ fun AdhkarScreen(
     LaunchedEffect(store, isHydrated, refreshRevision) {
         store.hydrate(
             language = strings.language,
-            heroSeed = heroSeed,
+            heroSeed = ADHKAR_HERO_SEED,
             awaitingHydration = !isHydrated,
         )
     }
@@ -198,15 +192,50 @@ fun AdhkarScreen(
         store.onLanguageChanged(strings.language)
     }
 
+    LifecycleResumeEffect(store) {
+        store.onResume()
+        onPauseOrDispose {}
+    }
+
     val uiState by store.state.collectAsStateWithLifecycle()
     val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
 
-    var routeStack by remember { mutableStateOf<List<AdhkarRoute>>(listOf(AdhkarRoute.Hub)) }
-    var consumedInitialDeepLink by remember(initialCategoryId, initialDhikrId, openSavedInitially) {
+    var routeStack by rememberSaveable(stateSaver = AdhkarRouteStackSaver) {
+        mutableStateOf<List<AdhkarRoute>>(listOf(AdhkarRoute.Hub))
+    }
+    // Keeps scroll and pager positions of covered levels; a level that leaves the stack is forgotten.
+    val routeStateHolder = rememberSaveableStateHolder()
+    var consumedInitialDeepLink by rememberSaveable(
+        initialCategoryId,
+        initialDhikrId,
+        openSavedInitially,
+        focusDhikrInList,
+    ) {
         mutableStateOf(false)
     }
 
     val normalizedInitialDhikrId = remember(initialDhikrId) { stripAdhkarTrackPrefix(initialDhikrId) }
+
+    // Lives above the routes so Back from the reader shows the list at once.
+    var savedItems by remember(store) { mutableStateOf<List<FfiDhikrEntry>>(emptyList()) }
+    var savedLoaded by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store, uiState.favoriteOrder, uiState.isLoaded, uiState.hasLoadError) {
+        if (!uiState.isLoaded || uiState.hasLoadError) return@LaunchedEffect
+        savedItems = store.loadSavedAdhkarAsync()
+        savedLoaded = true
+    }
+    // A dhikr unsaved in the reader is gone from the list on the first frame.
+    val visibleSavedItems = remember(savedItems, uiState.favoriteIds) {
+        savedItems.filter { it.id in uiState.favoriteIds }
+    }
+
+    fun setRouteStack(next: List<AdhkarRoute>) {
+        val kept = adhkarStackStateKeys(next).toSet()
+        adhkarStackStateKeys(routeStack).filterNot { it in kept }.forEach(routeStateHolder::removeState)
+        routeStack = next
+    }
+
+    fun replaceRoutes(aboveHub: List<AdhkarRoute>) = setRouteStack(listOf(AdhkarRoute.Hub) + aboveHub)
 
     LaunchedEffect(
         uiState.isLoaded,
@@ -215,51 +244,28 @@ fun AdhkarScreen(
         initialCategoryId,
         normalizedInitialDhikrId,
         openSavedInitially,
+        focusDhikrInList,
     ) {
         if (!uiState.isLoaded || uiState.hasLoadError || uiState.allCategories.isEmpty() || consumedInitialDeepLink) {
             return@LaunchedEffect
         }
         if (openSavedInitially || initialCategoryId?.equals(SAVED_ADHKAR_LIST_ID, ignoreCase = true) == true) {
             consumedInitialDeepLink = true
-            routeStack = if (normalizedInitialDhikrId != null) {
-                listOf(
-                    AdhkarRoute.Hub,
-                    AdhkarRoute.Saved,
-                    AdhkarRoute.Reader(
-                        listId = SAVED_ADHKAR_LIST_ID,
-                        superId = null,
-                        initialDhikrId = normalizedInitialDhikrId,
-                        isSaved = true,
-                    ),
-                )
-            } else {
-                listOf(AdhkarRoute.Hub, AdhkarRoute.Saved)
-            }
+            replaceRoutes(
+                adhkarListRoutes(SAVED_ADHKAR_LIST_ID, normalizedInitialDhikrId, focusDhikrInList),
+            )
         } else if (!initialCategoryId.isNullOrBlank()) {
             val matched = resolveAdhkarSuperCategory(initialCategoryId, uiState.allCategories)
             if (matched != null) {
                 consumedInitialDeepLink = true
-                routeStack = if (normalizedInitialDhikrId != null) {
-                    listOf(
-                        AdhkarRoute.Hub,
-                        AdhkarRoute.CategoryDetail(matched.id),
-                        AdhkarRoute.Reader(
-                            listId = matched.id,
-                            superId = matched.id,
-                            initialDhikrId = normalizedInitialDhikrId,
-                            isSaved = false,
-                        ),
-                    )
-                } else {
-                    listOf(AdhkarRoute.Hub, AdhkarRoute.CategoryDetail(matched.id))
-                }
+                replaceRoutes(adhkarListRoutes(matched.id, normalizedInitialDhikrId, focusDhikrInList))
             }
         }
     }
 
     fun popRoute() {
         if (routeStack.size > 1) {
-            routeStack = routeStack.dropLast(1)
+            setRouteStack(routeStack.dropLast(1))
         } else {
             onNavigateBack()
         }
@@ -269,232 +275,222 @@ fun AdhkarScreen(
         routeStack = routeStack + route
     }
 
-    BackHandler(enabled = routeStack.size > 1) {
+    // A failed catalog load shows the hub's error and Retry whatever level was restored.
+    val activeRoute = if (uiState.hasLoadError && uiState.allCategories.isEmpty()) {
+        AdhkarRoute.Hub
+    } else {
+        routeStack.last()
+    }
+    val activeDepth = if (activeRoute == AdhkarRoute.Hub) 0 else routeStack.lastIndex
+
+    BackHandler(enabled = activeRoute != AdhkarRoute.Hub) {
         popRoute()
     }
 
     val savedLabel = bayaanString("home:adhkar.saved")
 
-    when (val activeRoute = routeStack.last()) {
-        AdhkarRoute.Hub -> {
-            AdhkarHubContent(
-                uiState = uiState,
-                assetsRootDir = resolvedAssetsDir,
-                onBack = onNavigateBack,
-                onOpenSaved = { pushRoute(AdhkarRoute.Saved) },
-                onOpenSuperCategory = { superId ->
-                    pushRoute(AdhkarRoute.CategoryDetail(superId))
-                },
-                onOpenPlayingSession = {
-                    val session = uiState.session ?: return@AdhkarHubContent
-                    val activeDhikrId = stripAdhkarTrackPrefix(
-                        session.items.getOrNull(session.index.toInt())?.dhikrId,
-                    )
-                    if (session.listId == SAVED_ADHKAR_LIST_ID) {
-                        pushRoute(
-                            AdhkarRoute.Reader(
-                                listId = SAVED_ADHKAR_LIST_ID,
-                                superId = null,
-                                initialDhikrId = activeDhikrId,
-                                isSaved = true,
-                            ),
-                        )
-                    } else {
-                        pushRoute(
-                            AdhkarRoute.Reader(
-                                listId = session.listId,
-                                superId = session.listId,
-                                initialDhikrId = activeDhikrId,
-                                isSaved = false,
-                            ),
-                        )
-                    }
-                },
-                onToggleSessionPlayPause = {
-                    val session = uiState.session
-                    val localizedTitle = session?.let {
-                        localizedAdhkarListTitle(
-                            listId = it.listId,
-                            fallbackTitle = it.listTitle,
-                            categories = uiState.allCategories,
-                            isRtl = strings.isRtl,
-                            savedLabel = savedLabel,
-                        )
-                    }
-                    store.toggleSessionPlayback(
-                        artistLabel = strings.termAdhkar,
-                        localizedListTitle = localizedTitle,
-                    )
-                },
-                onStopSession = { store.stopSession() },
-                onRetry = { refreshRevision += 1 },
-                modifier = modifier,
-            )
-        }
-
-        is AdhkarRoute.CategoryDetail -> {
-            var bundle by remember(activeRoute.superId) {
-                mutableStateOf(store.cachedSuperCategory(activeRoute.superId))
-            }
-            var detailLoaded by remember(activeRoute.superId) {
-                mutableStateOf(bundle != null)
-            }
-            LaunchedEffect(activeRoute.superId, uiState.isLoaded) {
-                if (bundle == null && uiState.isLoaded) {
-                    bundle = store.loadSuperCategoryAsync(activeRoute.superId)
-                    detailLoaded = true
-                }
-            }
-            val loadedBundle = bundle
-            if (!detailLoaded) {
-                Column(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .background(colors.background),
-                ) {
-                    AdhkarTopBar(title = bayaanString("common:terms.adhkar"), onBack = ::popRoute, centerTitle = true)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.primary)
-                    }
-                }
-            } else if (loadedBundle == null) {
-                Column(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .background(colors.background),
-                ) {
-                    AdhkarTopBar(title = bayaanString("common:terms.adhkar"), onBack = ::popRoute, centerTitle = true)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = bayaanString("home:adhkar.noneFound"),
-                            style = Bayaan.type.body,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-            } else {
-                AdhkarCategoryDetailScreen(
-                    bundle = loadedBundle,
+    routeStateHolder.SaveableStateProvider(adhkarRouteStateKey(activeDepth, activeRoute)) {
+        when (activeRoute) {
+            AdhkarRoute.Hub -> {
+                AdhkarHubContent(
                     uiState = uiState,
-                    store = store,
                     assetsRootDir = resolvedAssetsDir,
-                    onBack = ::popRoute,
-                    onOpenDhikr = { dhikrId ->
-                        pushRoute(
-                            AdhkarRoute.Reader(
-                                listId = activeRoute.superId,
-                                superId = activeRoute.superId,
-                                initialDhikrId = dhikrId,
-                                isSaved = false,
-                            ),
+                    onBack = onNavigateBack,
+                    onOpenSaved = { pushRoute(AdhkarRoute.Saved) },
+                    onOpenSuperCategory = { superId ->
+                        pushRoute(AdhkarRoute.CategoryDetail(superId))
+                    },
+                    onOpenPlayingSession = {
+                        val session = uiState.session ?: return@AdhkarHubContent
+                        val activeDhikrId = stripAdhkarTrackPrefix(
+                            session.items.getOrNull(session.index.toInt())?.dhikrId,
+                        )
+                        routeStack = routeStack + adhkarListRoutes(session.listId, activeDhikrId)
+                    },
+                    onToggleSessionPlayPause = {
+                        val session = uiState.session
+                        val localizedTitle = session?.let {
+                            localizedAdhkarListTitle(
+                                listId = it.listId,
+                                fallbackTitle = it.listTitle,
+                                categories = uiState.allCategories,
+                                isRtl = strings.isRtl,
+                                savedLabel = savedLabel,
+                            )
+                        }
+                        store.toggleSessionPlayback(
+                            artistLabel = strings.termAdhkar,
+                            localizedListTitle = localizedTitle,
                         )
                     },
+                    onStopSession = { store.stopSession() },
+                    onRetry = { refreshRevision += 1 },
                     modifier = modifier,
                 )
             }
-        }
 
-        AdhkarRoute.Saved -> {
-            var savedItems by remember { mutableStateOf<List<FfiDhikrEntry>>(emptyList()) }
-            var savedLoaded by remember { mutableStateOf(false) }
-            LaunchedEffect(uiState.favoriteOrder, uiState.isLoaded) {
-                if (!uiState.isLoaded) return@LaunchedEffect
-                savedItems = store.loadSavedAdhkarAsync()
-                savedLoaded = true
-            }
-            if (!savedLoaded && uiState.favoriteOrder.isNotEmpty()) {
-                Column(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .background(colors.background),
-                ) {
-                    AdhkarTopBar(title = savedLabel, onBack = ::popRoute, centerTitle = true)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.primary)
+            is AdhkarRoute.CategoryDetail -> {
+                var bundle by remember(activeRoute.superId) {
+                    mutableStateOf(store.cachedSuperCategory(activeRoute.superId))
+                }
+                var detailLoaded by remember(activeRoute.superId) {
+                    mutableStateOf(bundle != null)
+                }
+                LaunchedEffect(activeRoute.superId, uiState.isLoaded) {
+                    if (bundle == null && uiState.isLoaded) {
+                        bundle = store.loadSuperCategoryAsync(activeRoute.superId)
+                        detailLoaded = true
                     }
                 }
-            } else {
-                SavedAdhkarScreen(
-                    savedItems = savedItems,
-                    uiState = uiState,
-                    store = store,
-                    assetsRootDir = resolvedAssetsDir,
-                    onBack = ::popRoute,
-                    onOpenDhikr = { dhikrId ->
-                        pushRoute(
-                            AdhkarRoute.Reader(
-                                listId = SAVED_ADHKAR_LIST_ID,
-                                superId = null,
-                                initialDhikrId = dhikrId,
-                                isSaved = true,
-                            ),
-                        )
-                    },
-                    modifier = modifier,
-                )
-            }
-        }
-
-        is AdhkarRoute.Reader -> {
-            // Snapshot items ONCE per Reader route entry so un-bookmarking inside the Saved reader
-            // never mutates the live HorizontalPager underneath the user until navigating back (`R1-MINOR-2`).
-            var superBundle by remember(activeRoute) {
-                mutableStateOf<FfiSuperCategoryAdhkar?>(
-                    if (!activeRoute.isSaved && activeRoute.superId != null) {
-                        store.cachedSuperCategory(activeRoute.superId)
-                    } else {
-                        null
-                    },
-                )
-            }
-            var readerItems by remember(activeRoute) {
-                mutableStateOf<List<FfiDhikrEntry>>(
-                    superBundle?.categoryGroups?.flatMap { it.adhkar }.orEmpty(),
-                )
-            }
-            var readerLoaded by remember(activeRoute) {
-                mutableStateOf(readerItems.isNotEmpty())
-            }
-            LaunchedEffect(activeRoute, uiState.isLoaded) {
-                if (readerLoaded || !uiState.isLoaded) return@LaunchedEffect
-                if (activeRoute.isSaved) {
-                    readerItems = store.loadSavedAdhkarAsync()
-                    readerLoaded = true
-                } else if (activeRoute.superId != null) {
-                    val loaded = store.loadSuperCategoryAsync(activeRoute.superId)
-                    superBundle = loaded
-                    readerItems = loaded?.categoryGroups?.flatMap { it.adhkar }.orEmpty()
-                    readerLoaded = true
+                val loadedBundle = bundle
+                if (!detailLoaded) {
+                    Column(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .background(colors.background),
+                    ) {
+                        AdhkarTopBar(title = bayaanString("common:terms.adhkar"), onBack = ::popRoute, centerTitle = true)
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = colors.primary)
+                        }
+                    }
+                } else if (loadedBundle == null) {
+                    Column(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .background(colors.background),
+                    ) {
+                        AdhkarTopBar(title = bayaanString("common:terms.adhkar"), onBack = ::popRoute, centerTitle = true)
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = bayaanString("home:adhkar.noneFound"),
+                                style = Bayaan.type.body,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
                 } else {
-                    readerLoaded = true
+                    AdhkarCategoryDetailScreen(
+                        bundle = loadedBundle,
+                        uiState = uiState,
+                        store = store,
+                        assetsRootDir = resolvedAssetsDir,
+                        focusDhikrId = activeRoute.focusDhikrId,
+                        onBack = ::popRoute,
+                        onOpenDhikr = { dhikrId ->
+                            pushRoute(
+                                AdhkarRoute.Reader(
+                                    listId = activeRoute.superId,
+                                    superId = activeRoute.superId,
+                                    initialDhikrId = dhikrId,
+                                    isSaved = false,
+                                ),
+                            )
+                        },
+                        modifier = modifier,
+                    )
                 }
             }
-            if (!readerLoaded) {
-                Column(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .background(colors.background),
-                ) {
-                    AdhkarTopBar(title = bayaanString("home:adhkar.dhikr"), onBack = ::popRoute, centerTitle = true)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.primary)
+
+            AdhkarRoute.Saved -> {
+                if (!savedLoaded && (!uiState.isLoaded || uiState.favoriteOrder.isNotEmpty())) {
+                    Column(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .background(colors.background),
+                    ) {
+                        AdhkarTopBar(title = savedLabel, onBack = ::popRoute, centerTitle = true)
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = colors.primary)
+                        }
+                    }
+                } else {
+                    SavedAdhkarScreen(
+                        savedItems = visibleSavedItems,
+                        uiState = uiState,
+                        store = store,
+                        assetsRootDir = resolvedAssetsDir,
+                        onBack = ::popRoute,
+                        onOpenDhikr = { dhikrId ->
+                            pushRoute(
+                                AdhkarRoute.Reader(
+                                    listId = SAVED_ADHKAR_LIST_ID,
+                                    superId = null,
+                                    initialDhikrId = dhikrId,
+                                    isSaved = true,
+                                ),
+                            )
+                        },
+                        modifier = modifier,
+                    )
+                }
+            }
+
+            is AdhkarRoute.Reader -> {
+                // Snapshot items ONCE per Reader route entry so un-bookmarking inside the Saved reader
+                // never mutates the live HorizontalPager underneath the user until navigating back (`R1-MINOR-2`).
+                // The Saved ids are kept with the page, so a restored reader still shows the same dhikr.
+                var savedReaderIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+                var superBundle by remember(activeRoute) {
+                    mutableStateOf<FfiSuperCategoryAdhkar?>(
+                        if (!activeRoute.isSaved && activeRoute.superId != null) {
+                            store.cachedSuperCategory(activeRoute.superId)
+                        } else {
+                            null
+                        },
+                    )
+                }
+                var readerItems by remember(activeRoute) {
+                    mutableStateOf<List<FfiDhikrEntry>>(
+                        superBundle?.categoryGroups?.flatMap { it.adhkar }.orEmpty(),
+                    )
+                }
+                var readerLoaded by remember(activeRoute) {
+                    mutableStateOf(readerItems.isNotEmpty())
+                }
+                LaunchedEffect(activeRoute, uiState.isLoaded) {
+                    if (readerLoaded || !uiState.isLoaded) return@LaunchedEffect
+                    if (activeRoute.isSaved) {
+                        val ids = savedReaderIds ?: ArrayList(store.state.value.favoriteOrder)
+                        savedReaderIds = ids
+                        readerItems = store.loadSavedAdhkarAsync(ids)
+                        readerLoaded = true
+                    } else if (activeRoute.superId != null) {
+                        val loaded = store.loadSuperCategoryAsync(activeRoute.superId)
+                        superBundle = loaded
+                        readerItems = loaded?.categoryGroups?.flatMap { it.adhkar }.orEmpty()
+                        readerLoaded = true
+                    } else {
+                        readerLoaded = true
                     }
                 }
-            } else {
-                DhikrReaderScreen(
-                    items = readerItems,
-                    initialDhikrId = activeRoute.initialDhikrId,
-                    superCategory = superBundle?.superCategory,
-                    listId = activeRoute.listId,
-                    isSavedList = activeRoute.isSaved,
-                    uiState = uiState,
-                    playerState = playerState,
-                    store = store,
-                    assetsRootDir = resolvedAssetsDir,
-                    onBack = ::popRoute,
-                    initialShowTasbeeh = initialShowTasbeeh,
-                    modifier = modifier,
-                )
+                if (!readerLoaded) {
+                    Column(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .background(colors.background),
+                    ) {
+                        AdhkarTopBar(title = bayaanString("home:adhkar.dhikr"), onBack = ::popRoute, centerTitle = true)
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = colors.primary)
+                        }
+                    }
+                } else {
+                    DhikrReaderScreen(
+                        items = readerItems,
+                        initialDhikrId = activeRoute.initialDhikrId,
+                        superCategory = superBundle?.superCategory,
+                        listId = activeRoute.listId,
+                        isSavedList = activeRoute.isSaved,
+                        uiState = uiState,
+                        playerState = playerState,
+                        store = store,
+                        assetsRootDir = resolvedAssetsDir,
+                        onBack = ::popRoute,
+                        initialShowTasbeeh = initialShowTasbeeh,
+                        modifier = modifier,
+                    )
+                }
             }
         }
     }
