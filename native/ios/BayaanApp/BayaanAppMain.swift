@@ -228,6 +228,7 @@ final class BayaanAppCoordinator {
             self.startupErrorBoundary.captureBootstrapFailure(
                 message: error.localizedDescription,
                 engine: nil,
+                // The user's consent has not been read yet, so nothing may be sent.
                 telemetry: nil
             )
             return
@@ -255,6 +256,7 @@ final class BayaanAppCoordinator {
             self.startupErrorBoundary.captureBootstrapFailure(
                 message: error.localizedDescription,
                 engine: resolvedRustEngine,
+                // The user's consent has not been read yet, so nothing may be sent.
                 telemetry: nil
             )
             return
