@@ -213,13 +213,15 @@ struct TabletPlayerReciterPane: View {
     }
 
     private func toggleLoved(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
-        _ = try? engine.toggleLovedRecitation(
+        if let added = try? engine.toggleLovedRecitation(
             surahNumber: surah.id,
             reciterId: reciter.id,
             rewayatId: stream.id,
             userRecitationId: nil,
             nowMs: Int64(Date().timeIntervalSince1970 * 1000)
-        )
+        ) {
+            BayaanAnalytics.track(.favoriteToggled(surahId: Int(surah.id), reciterId: reciter.id, added: added))
+        }
         player.refreshLovedTracksFromEngine()
         refreshLovedSurahs()
     }
@@ -302,6 +304,7 @@ struct TabletPlayerReciterPane: View {
             rewayahId: stream.id,
             timestampSec: nil
         )
+        BayaanAnalytics.track(.shareCreated(url: url))
         BayaanSystemSharePresenter.presentURL(url, title: title)
     }
 

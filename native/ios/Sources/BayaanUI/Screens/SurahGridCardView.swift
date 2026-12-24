@@ -221,7 +221,9 @@ public struct SurahGridCardView: View {
                 localized("common:actions.share", en: "Share", ar: "مشاركة"),
                 systemImage: "square.and.arrow.up"
             ) {
-                M5ShareSheetPresenter.present(items: [engine.shareSurahUrl(surah: surah.id, ayah: nil)])
+                let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                BayaanAnalytics.track(.shareCreated(url: url))
+                M5ShareSheetPresenter.present(items: [url])
             }
         }
     }
