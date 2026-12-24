@@ -1,0 +1,224 @@
+// @ai-generated
+import BayaanCoreModels
+import BayaanRustBridge
+@testable import BayaanUI
+import Foundation
+import XCTest
+
+@MainActor
+private final class HomeRecordingBackend: AudioExecutionBackend {
+    var loads: [(surah: UInt16?, startPositionMs: UInt64)] = []
+
+    func execute(effect: AudioEffect) {
+        if case let .loadAndPlay(_, track, startPositionMs, _) = effect {
+            loads.append((track.surah, startPositionMs))
+        }
+    }
+
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+
+    func currentPositionMs() -> UInt64 { 0 }
+}
+
+final class ParityHomeTests: XCTestCase {
+    private func row(
+        _ id: String,
+        reciter: String,
+        surah: UInt16 = 1,
+        upload: String? = nil,
+        at updatedAtMs: Int64 = 0
+    ) -> ListeningHistoryRecord {
+        ListeningHistoryRecord(
+            id: id,
+            reciterId: reciter,
+            rewayatId: "rw",
+            surahNumber: surah,
+            isUserUpload: upload != nil,
+            userRecitationId: upload,
+            updatedAtMs: updatedAtMs
+        )
+    }
+
+    private func stream(_ id: String, surahs: [UInt16] = []) -> CatalogRewayatStream {
+        CatalogRewayatStream(
+            id: id,
+            reciterId: "rec",
+            rawName: "Hafs",
+            slug: "hafs",
+            displayName: "Hafs",
+            serverUrl: "https://example.com/\(id)",
+            surahList: surahs
+        )
+    }
+
+    private func reciter(_ rewayat: [CatalogRewayatStream]) -> CatalogReciter {
+        CatalogReciter(
+            id: "rec",
+            name: "Test Reciter",
+            nameArabic: nil,
+            slug: "test-reciter",
+            imageUrl: nil,
+            date: nil,
+            rewayat: rewayat
+        )
+    }
+
+    private func surah(_ id: UInt16) -> SurahMeta {
+        SurahMeta(
+            id: id,
+            name: "Surah \(id)",
+            nameArabic: "",
+            translatedNameEnglish: "",
+            revelationPlace: .makkah,
+            versesCount: 10,
+            startPage: 1,
+            endPage: 1,
+            juzStart: 1
+        )
+    }
+
+    // MARK: - Continue Listening cards
+
+    func testHomeRecentsKeepOneNewestCardPerReciterAndPerUpload() {
+        let rows = [
+            row("a-3", reciter: "a", surah: 3),
+            row("upload-u1", reciter: "a", surah: 2, upload: "u1"),
+            row("a-2", reciter: "a", surah: 2),
+            row("b-1", reciter: "b"),
+            row("upload:u1", reciter: "a", surah: 2, upload: "u1"),
+            row("a:rw:3", reciter: "a", surah: 3),
+        ]
+        XCTAssertEqual(HomeRecents.collapse(rows).map(\.id), ["a-3", "upload-u1", "b-1"])
+    }
+
+    func testHomeRecentsShowAtMostTenCards() {
+        let rows = (1...12).map { row("r\($0)", reciter: "r\($0)") }
+        XCTAssertEqual(HomeRecents.collapse(rows).map(\.id), rows.prefix(10).map(\.id))
+    }
+
+    func testRemovingHomeRecentCoversEveryRowOfItsReciterOrUpload() {
+        let rows = [
+            row("a-3", reciter: "a", surah: 3),
+            row("upload-u1", reciter: "a", upload: "u1"),
+            row("a:rw:3", reciter: "a", surah: 3),
+            row("b-1", reciter: "b"),
+            row("upload:u1", reciter: "a", upload: "u1"),
+        ]
+        XCTAssertEqual(HomeRecents.rowIds(sharingCardWith: "a-3", in: rows), ["a-3", "a:rw:3"])
+        XCTAssertEqual(HomeRecents.rowIds(sharingCardWith: "upload-u1", in: rows), ["upload-u1", "upload:u1"])
+        XCTAssertEqual(HomeRecents.rowIds(sharingCardWith: "gone", in: rows), ["gone"])
+    }
+
+    // MARK: - Resume queue
+
+    func testHomeResumeQueuesWholeRewayahFromTheTappedSurah() {
+        let all = (1...114).map { surah(UInt16($0)) }
+        let complete = HomeRecents.resumeOrder(startingAt: 36, surahList: [], allSurahs: all).map(\.id)
+        XCTAssertEqual(complete.count, 114)
+        XCTAssertEqual(complete.first, 36)
+        XCTAssertEqual(complete[1], 37)
+        XCTAssertEqual(complete.last, 35)
+
+        let partial = HomeRecents.resumeOrder(startingAt: 67, surahList: [114, 1, 67], allSurahs: all)
+        XCTAssertEqual(partial.map(\.id), [67, 114, 1])
+
+        let unlisted = HomeRecents.resumeOrder(startingAt: 2, surahList: [1, 67], allSurahs: all)
+        XCTAssertEqual(unlisted.map(\.id), [2])
+    }
+
+    func testHomeResumeNeverSubstitutesAnotherRewayah() {
+        let subject = reciter([stream("first"), stream("second")])
+        XCTAssertEqual(HomeRecents.stream(rewayatId: "second", in: subject)?.id, "second")
+        XCTAssertEqual(HomeRecents.stream(rewayatId: nil, in: subject)?.id, "first")
+        XCTAssertEqual(HomeRecents.stream(rewayatId: "", in: subject)?.id, "first")
+        XCTAssertNil(HomeRecents.stream(rewayatId: "withdrawn", in: subject))
+    }
+
+    // MARK: - Playback
+
+    @MainActor
+    private func makePlayer() throws -> (UniFfiBayaanEngine, BayaanAudioPlayer, HomeRecordingBackend) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_home_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let suiteName = "com.bayaan.tests.parity_home.\(UUID().uuidString)"
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: dir)
+            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        }
+
+        let engine = try UniFfiBayaanEngine(userDbPath: dir.appendingPathComponent("user.db").path)
+        let backend = HomeRecordingBackend()
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)),
+            sessionPersistenceKey: "test.parity_home.session"
+        )
+        return (engine, player, backend)
+    }
+
+    @MainActor
+    func testHomeResumeStartsWhereTheCardSaysNotAtAnotherRewayahsPosition() throws {
+        let (engine, player, backend) = try makePlayer()
+        let subject = reciter([stream("first", surahs: [1, 67, 68]), stream("second")])
+
+        func resume(_ rewayatId: String, at positionMs: UInt64) {
+            HomeRecents.resume(
+                surahId: 67,
+                reciter: subject,
+                rewayatId: rewayatId,
+                startPositionMs: positionMs,
+                engine: engine,
+                player: player,
+                language: .en
+            )
+        }
+
+        resume("second", at: 90_000)
+        XCTAssertEqual(backend.loads.last?.startPositionMs, 90_000)
+
+        resume("first", at: 0)
+        XCTAssertEqual(backend.loads.last?.surah, 67)
+        XCTAssertEqual(backend.loads.last?.startPositionMs, 0)
+        XCTAssertEqual(player.queueTracks.map(\.surah), [67, 68, 1])
+
+        let loadCount = backend.loads.count
+        resume("withdrawn", at: 0)
+        XCTAssertEqual(backend.loads.count, loadCount)
+    }
+
+    @MainActor
+    func testHomeRandomRecitationAnnouncesThePickAndStartsAtItsBeginning() throws {
+        let (engine, player, backend) = try makePlayer()
+        let track = AudioTrack(
+            id: "rec-rw-67",
+            source: .main,
+            title: "Al-Mulk",
+            subtitle: "",
+            artist: "Test Reciter",
+            url: "https://example.com/067.mp3",
+            durationMs: 240_000,
+            surah: 67,
+            reciterId: "rec",
+            rewayahId: "rw"
+        )
+        player.loadQueue(source: .main, tracks: [track], startPositionMs: 60_000)
+        XCTAssertEqual(player.savedPositionMs(for: track), 60_000)
+
+        HomeRandomRecitation.play([track], tapId: "1", engine: engine, player: player, language: .en)
+        let notice = try XCTUnwrap(player.activeNotice)
+        XCTAssertEqual(notice.preset, .done)
+        XCTAssertTrue(notice.title.contains("Al-Mulk"))
+        XCTAssertTrue(notice.title.contains("Test Reciter"))
+        XCTAssertEqual(backend.loads.last?.startPositionMs, 0)
+
+        let loadCount = backend.loads.count
+        HomeRandomRecitation.play([], tapId: "2", engine: engine, player: player, language: .en)
+        XCTAssertEqual(player.activeNotice?.preset, .error)
+        XCTAssertNotEqual(player.activeNotice?.id, notice.id)
+        XCTAssertEqual(backend.loads.count, loadCount)
+    }
+}
