@@ -50,6 +50,7 @@ impl BayaanEngine {
             .get_app_settings()
             .ok()
             .and_then(|s| s.default_reciter_id);
+        let language = self.current_language();
         let reciters_guard = read_lock(&self.reciters, "reciters")?;
         build_car_snapshot(
             &time,
@@ -57,6 +58,7 @@ impl BayaanEngine {
             &self.user_db,
             reciters_guard.as_ref(),
             default_reciter_id,
+            language,
         )
     }
 

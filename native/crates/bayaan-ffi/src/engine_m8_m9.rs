@@ -1332,6 +1332,7 @@ impl BayaanEngine {
                 &self.user_db,
                 reciters_guard.as_ref(),
                 default_reciter_id,
+                self.current_language(),
             )?
         };
         let surface = if cfg!(target_os = "android") {
@@ -1448,6 +1449,7 @@ impl BayaanEngine {
                 &self.user_db,
                 reciters_guard.as_ref(),
                 default_reciter_id,
+                self.current_language(),
             )?
         };
         Ok(validate_car_snapshot_coverage(&doc).into())

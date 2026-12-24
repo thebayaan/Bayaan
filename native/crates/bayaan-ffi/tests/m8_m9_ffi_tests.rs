@@ -746,6 +746,61 @@ fn system_playlist_ids_match_the_car_rows() -> TestResult {
 }
 // @ai-end
 
+// @ai-start
+/// `data/systemPlaylists.ts` names the curated playlists in the app language and gives a row the
+/// playlist's subtitle only, never its description.
+#[test]
+fn car_system_playlists_follow_the_app_language() -> TestResult {
+    let engine = BayaanEngine::new(BayaanEngineConfig::default())?;
+    engine.load_reciters_json(
+        r#"[{"id":"rec-1","name":"Reciter","slug":"reciter","image_url":null,"rewayat":[{"id":"rw-1","name":"Hafs A'n Assem","style":"Murattal","server":"https://cdn.thebayaan.com/audio/1/","surah_total":114}]}]"#
+            .to_owned(),
+    )?;
+    let rows = || -> Result<Vec<(String, Option<String>)>, Box<dyn Error>> {
+        let car = engine.car_build_snapshot(friday_time())?;
+        let playlists = car
+            .lists
+            .iter()
+            .find(|l| l.id == "playlists")
+            .ok_or("missing playlists list")?;
+        ["system:morning-reflections", "system:quick-listen"]
+            .iter()
+            .map(|id| {
+                let row = playlists.items.iter().find(|i| i.id == *id);
+                let row = row.ok_or("missing playlist row")?;
+                Ok((row.title.clone(), row.subtitle.clone()))
+            })
+            .collect()
+    };
+    let title_in = |language: LanguageCode, key: &str| {
+        engine.set_language(language);
+        engine.translate(format!("content:systemPlaylists.{key}"))
+    };
+
+    for language in [LanguageCode::En, LanguageCode::Ar] {
+        let morning = title_in(language, "morningReflections.title");
+        let quick = title_in(language, "quickListen.title");
+        let minutes = title_in(language, "quickListen.subtitle");
+        assert_eq!(rows()?, [(morning, None), (quick, Some(minutes))]);
+    }
+
+    // English requests still find the Arabic rows.
+    let hits = engine.car_voice_search(
+        Some("Morning Reflections".to_owned()),
+        None,
+        true,
+        false,
+        5,
+        friday_time(),
+    )?;
+    assert_eq!(
+        hits.first().map(|h| h.title.clone()),
+        Some(title_in(LanguageCode::Ar, "morningReflections.title"))
+    );
+    Ok(())
+}
+// @ai-end
+
 // ── 5. Round 2 End-to-End FFI Remediation Regressions (M8 & M9) ───────────────
 
 #[test]
