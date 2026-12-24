@@ -7,6 +7,7 @@
 //! medallions, and O(log n) audio highlight lookup.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bayaan_models::{
     BayaanError, BayaanResult, MushafLineType, MushafScript, MushafWord, NumberingSystem,
@@ -127,7 +128,7 @@ pub struct ReadingVerse {
     pub hafs_keys: Vec<String>,
     /// Canonical storage anchor (`"S:A"` or `"S:A:W"`), or `None` for unnumbered Basmala.
     pub hafs_anchor: Option<String>,
-    /// First Mushaf page on which this verse appears.
+    /// First Mushaf page on which this verse appears (may precede the page the row was projected for).
     pub page_number: u16,
     /// Last Mushaf page on which this verse appears (differs from `page_number` for cross-page verses).
     pub end_page_number: u16,
@@ -150,9 +151,9 @@ pub struct ReadingVerse {
     pub line_numbers: Vec<u8>,
     /// Aggregate audio time span `[min_start_ms, max_end_ms)` derived from word cues.
     pub audio_range_ms: Option<WordAudioTiming>,
-    /// True when projected from a single page and this verse started on an earlier page.
+    /// True when this verse starts on an earlier page whose words were not given to the projection.
     pub is_partial_start: bool,
-    /// True when projected from a single page and this verse continues onto the next page.
+    /// True when this verse continues onto a later page whose words were not given to the projection.
     pub is_partial_end: bool,
 }
 
@@ -318,12 +319,16 @@ pub fn project_page_verses_with_basmala(
         audio_cues,
         basmala_overlay,
         None,
+        &[],
     )
 }
 
 /// Projects a single [`PageLayout`] into Verse-by-Verse reading entries grouped by authentic
 /// Rewayah [`RewayahVerseUnits`] for non-Hafs rewayat (preserving unnumbered Fatiha Basmala
 /// `1:0`, split verses such as Warsh `1:6`/`1:7`, and merged verses such as Warsh `2:1`).
+///
+/// `neighbor_pages` completes the rows of verses that cross a page boundary: every verse with a
+/// word on `layout` is one whole row, and the neighbours add no rows of their own.
 #[allow(clippy::too_many_arguments)]
 pub fn project_page_verses_with_units(
     layout: &PageLayout,
@@ -333,6 +338,7 @@ pub fn project_page_verses_with_units(
     audio_cues: &[AudioWordCue],
     basmala_overlay: Option<&RewayahBasmalaOverlay>,
     units_index: Option<&RewayahVerseUnits>,
+    neighbor_pages: &[Arc<PageLayout>],
 ) -> ReadingPageProjection {
     let mut effective_tajweed_cfg = tajweed_config.clone();
     if !is_tajweed_allowed_for_rewayah(layout.rewayah) {
@@ -367,6 +373,24 @@ pub fn project_page_verses_with_units(
                 row_specs.insert(key.clone(), spec);
             }
             words_by_row.entry(key).or_default().push(word);
+        }
+    }
+
+    let neighbor_words = neighbor_pages
+        .iter()
+        .flat_map(|page| &page.lines)
+        .filter(|line| line.line_type == MushafLineType::Ayah)
+        .flat_map(|line| &line.words);
+    for word in neighbor_words {
+        let spec = resolve_word_row_spec(layout.rewayah, word, units_index);
+        let Some(row_words) = words_by_row.get_mut(&spec.row_key) else {
+            continue;
+        };
+        let precedes_row = row_words.first().is_some_and(|first| word.id < first.id);
+        row_words.push(word);
+        row_words.sort_by_key(|w| w.id);
+        if precedes_row {
+            row_specs.insert(spec.row_key.clone(), spec);
         }
     }
 
