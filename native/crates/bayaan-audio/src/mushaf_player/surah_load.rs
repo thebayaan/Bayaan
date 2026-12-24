@@ -61,6 +61,7 @@ impl MushafPlaybackController {
     pub(super) fn begin_surah_load(&mut self) -> bool {
         let outgoing_audible = self.is_running() && self.audio_loaded;
         self.audio_loaded = false;
+        self.listener_seek_ms = 0;
         outgoing_audible
     }
 
