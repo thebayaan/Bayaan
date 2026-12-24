@@ -760,4 +760,28 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(reopened.favoriteRecitersOrdered, ["alafasy", "maher", "yasser"])
         XCTAssertEqual(reopened.favoriteReciterIds, ["alafasy", "maher", "yasser"])
     }
+
+    @MainActor
+    func testClampedPlaylistNameIsSavedAsTyped() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        // Beh with a fatha: one character, two scalars.
+        let syllable = "\u{0628}\u{064E}"
+
+        let clamped = UserCollectionStore.clampPlaylistName(String(repeating: syllable, count: 35))
+        XCTAssertEqual(clamped, String(repeating: syllable, count: 25))
+        XCTAssertEqual(try engine.validatePlaylistName(clamped), clamped)
+
+        // A letter that does not fit goes with its mark.
+        let odd = UserCollectionStore.clampPlaylistName("a" + String(repeating: syllable, count: 30))
+        XCTAssertEqual(odd, "a" + String(repeating: syllable, count: 24))
+        XCTAssertEqual(UserCollectionStore.clampPlaylistName("Fajr"), "Fajr")
+
+        // A mark typed on a full name is refused; its letter stays.
+        let full = String(repeating: syllable, count: 25)
+        let marked = UserCollectionStore.clampPlaylistName(full + "\u{0651}", after: full)
+        XCTAssertEqual(marked, full)
+        // Text pasted onto a shorter name is still cut to fit.
+        let pasted = UserCollectionStore.clampPlaylistName("ab" + String(repeating: "c", count: 60), after: "ab")
+        XCTAssertEqual(pasted, "ab" + String(repeating: "c", count: 48))
+    }
 }

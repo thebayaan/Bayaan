@@ -520,6 +520,8 @@ public struct CollectionPlaylistDetailView: View {
                     )
                 }
             )
+        }
+        if let rec = reciter {
             options.append(
                 CollectionOptionItem(
                     id: "reciter",

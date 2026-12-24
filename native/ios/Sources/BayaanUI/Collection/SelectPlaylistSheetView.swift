@@ -11,7 +11,6 @@ public struct SelectPlaylistSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
@@ -22,7 +21,13 @@ public struct SelectPlaylistSheetView: View {
         case createFailed
     }
 
+    private enum CreateOutcome {
+        case saved
+        case failed
+    }
+
     @State private var showCreatePlaylist: Bool = false
+    @State private var createOutcome: CreateOutcome?
     @State private var saveError: SaveError?
     @State private var measuredScrollHeight: CGFloat = 0
 
@@ -114,10 +119,83 @@ public struct SelectPlaylistSheetView: View {
         }
     }
 
-    /// The create sheet is still closing when a failure is known, so the alert waits for it.
-    private func showCreateFailure() async {
-        try? await Task.sleep(for: .milliseconds(400))
-        saveError = .createFailed
+    /// Runs once the create sheet has closed: a cancelled sheet leaves this one open.
+    private func finishCreate() {
+        let outcome = createOutcome
+        createOutcome = nil
+        switch outcome {
+        case .saved: dismiss()
+        case .failed: saveError = .createFailed
+        case nil: break
+        }
+    }
+
+    private var surahHeader: some View {
+        let surah = try? engine.surah(number: track.surahId)
+        let name = surah.map { M5Formatting.surahDisplayName($0, language: language) } ?? track.surahName
+        let meaning = surah.flatMap { M5Formatting.surahMeaning($0, language: language) }
+        return VStack(spacing: BayaanScale.ms(2)) {
+            Text(name)
+                .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
+                .foregroundStyle(theme.text)
+            if let meaning {
+                Text(meaning)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
+                    .foregroundStyle(theme.textTertiary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.bottom, BayaanScale.ms(6))
+    }
+
+    private var lovedTile: some View {
+        let tint = isLoved ? Color(bayaanHex: "#FF6B6B") : theme.text
+        return ZStack {
+            RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
+                .fill(tint.opacity(isLoved ? 0.15 : 0.08))
+                .frame(width: BayaanScale.ms(46), height: BayaanScale.ms(46))
+            BayaanIconView(.heart, size: BayaanScale.ms(22), color: tint, filled: isLoved)
+        }
+    }
+
+    @ViewBuilder
+    private var playlistsHeading: some View {
+        if collectionStore.playlists.isEmpty {
+            VStack(spacing: BayaanScale.ms(12)) {
+                BayaanIconView(.playlist, size: BayaanScale.ms(40), color: theme.textSecondary)
+                Text(
+                    CollectionCategoryKind.t(
+                        engine,
+                        "sheets:selectPlaylist.empty",
+                        fallback: "No playlists yet. Create your first playlist above!",
+                        arFallback: "لا توجد قوائم تشغيل بعد. أنشئ أول قائمة من الأعلى!",
+                        language: language
+                    )
+                )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, BayaanScale.ms(16))
+            .padding(.vertical, BayaanScale.ms(24))
+        } else {
+            Text(
+                CollectionCategoryKind.t(
+                    engine,
+                    "sheets:selectPlaylist.yourPlaylists",
+                    fallback: "Your Playlists",
+                    arFallback: "قوائم التشغيل",
+                    language: language
+                )
+            )
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .textCase(.uppercase)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, BayaanScale.ms(16))
+                .padding(.top, BayaanScale.ms(6))
+        }
     }
 
     public var body: some View {
@@ -144,6 +222,8 @@ public struct SelectPlaylistSheetView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: BayaanScale.ms(10)) {
+                        surahHeader
+
                         // Loved toggle
                         Button {
                             _ = collectionStore.toggleLovedRecitation(
@@ -154,12 +234,7 @@ public struct SelectPlaylistSheetView: View {
                             )
                         } label: {
                             HStack(spacing: BayaanScale.ms(12)) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
-                                        .fill(Color(bayaanHex: "#FF6B6B").opacity(0.15))
-                                        .frame(width: BayaanScale.ms(46), height: BayaanScale.ms(46))
-                                    BayaanIconView(.heart, size: BayaanScale.ms(22), color: Color(bayaanHex: "#FF6B6B"), filled: true)
-                                }
+                                lovedTile
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(
                                         CollectionCategoryKind.t(
@@ -214,22 +289,10 @@ public struct SelectPlaylistSheetView: View {
                             ),
                             accessibilityId: "select_playlist_create_button"
                         ) {
-                            if let sheetCoordinator {
-                                sheetCoordinator.present(
-                                    .createPlaylist(
-                                        isEditMode: false,
-                                        initialColorHex: collectionStore.nextPlaylistColorHex()
-                                    ) { name, colorHex in
-                                        guard !createPlaylistWithTrack(name: name, colorHex: colorHex) else { return }
-                                        collectionStore.hasPendingCreatePlaylistFailure = true
-                                        sheetCoordinator.present(.selectPlaylist(track: track), replaceActive: true)
-                                    },
-                                    replaceActive: true
-                                )
-                            } else {
-                                showCreatePlaylist = true
-                            }
+                            showCreatePlaylist = true
                         }
+
+                        playlistsHeading
 
                         // Existing user playlists
                         ForEach(collectionStore.playlists) { playlist in
@@ -284,17 +347,13 @@ public struct SelectPlaylistSheetView: View {
                 .scrollDisabled(measuredScrollHeight > 0 && measuredScrollHeight <= 480)
             }
         }
-        .sheet(isPresented: sheetCoordinator == nil ? $showCreatePlaylist : Binding<Bool>.constant(false)) {
+        .sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
             CreatePlaylistSheetView(
                 engine: engine,
                 isEditMode: false,
                 initialColorHex: collectionStore.nextPlaylistColorHex()
             ) { name, colorHex in
-                if createPlaylistWithTrack(name: name, colorHex: colorHex) {
-                    dismiss()
-                } else {
-                    Task { await showCreateFailure() }
-                }
+                createOutcome = createPlaylistWithTrack(name: name, colorHex: colorHex) ? .saved : .failed
             }
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
             .environment(\.bayaanLanguage, language)
@@ -303,11 +362,6 @@ public struct SelectPlaylistSheetView: View {
             Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
         } message: {
             Text(saveErrorMessage)
-        }
-        .task {
-            guard collectionStore.hasPendingCreatePlaylistFailure else { return }
-            collectionStore.hasPendingCreatePlaylistFailure = false
-            await showCreateFailure()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("select_playlist_sheet")

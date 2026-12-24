@@ -74,9 +74,6 @@ public final class UserCollectionStore {
 
     let savedDownloads = SavedDownloads()
 
-    /// Set when creating a playlist from the Add to Collection sheet failed, so that sheet can say so when it reopens.
-    var hasPendingCreatePlaylistFailure = false
-
     public init(engine: any BayaanEngineProtocol, uploadsDirectory: URL? = nil, documentsDirectory: URL? = nil) {
         self.engine = engine
         let docs = documentsDirectory
