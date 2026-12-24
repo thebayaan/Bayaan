@@ -122,6 +122,11 @@ public struct CollectionView: View {
         ]
     }
 
+    /// The tablet shell docks the player in its sidebar, so nothing floats over the lists there.
+    private var listBottomPadding: CGFloat {
+        useDirectCategoryRoot ? 0 : CollectionListBottomPaddingKey.defaultValue
+    }
+
     private var isShowingDirectCategoryRoot: Bool {
         useDirectCategoryRoot && initialCategory != nil
     }
@@ -131,7 +136,8 @@ public struct CollectionView: View {
             if useDirectCategoryRoot, let initialCategory {
                 destinationView(for: .category(initialCategory))
                     .environment(\.collectionWindowWidth, windowWidth)
-            } else if BayaanScale.isTablet {
+                    .environment(\.collectionListBottomPadding, listBottomPadding)
+            } else if useDirectCategoryRoot {
                 TabletCollectionHomeView(
                     engine: engine,
                     title: resolvedTitle,
@@ -165,6 +171,7 @@ public struct CollectionView: View {
         .navigationDestination(item: $activeRoute) { route in
             destinationView(for: route)
                 .environment(\.collectionWindowWidth, windowWidth)
+                .environment(\.collectionListBottomPadding, listBottomPadding)
         }
         .onAppear {
             if !useDirectCategoryRoot, let initialCategory, lastConsumedPushToken != pushCategoryToken {
@@ -243,7 +250,7 @@ public struct CollectionView: View {
         #else
         .fileImporter(
             isPresented: $showAudioDocumentPicker,
-            allowedContentTypes: [.audio],
+            allowedContentTypes: BayaanUploadMetadataOptions.importContentTypes,
             allowsMultipleSelection: true
         ) { result in
             if case let .success(urls) = result {

@@ -120,6 +120,107 @@ final class ChromeRegressionTests: XCTestCase {
         XCTAssertEqual(info(entry: 2, mushaf: .warsh, rewayatId: "hafs-set", surah: 1), "Al-Fatihah 1:1")
     }
 
+    // MARK: - Theme for System
+
+    @MainActor
+    func testSystemShowsTheSavedThemeAndPairsOnlyForLightAndDark() throws {
+        let engine = try openEngine()
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(readingThemeId: "parchment", darkReadingThemeId: "oled")
+        )
+        func next(_ mode: BayaanAppearanceSegment, systemIsDark: Bool) -> BayaanReadingThemeID {
+            ReadingThemeContentView.theme(for: mode, from: .parchment, systemIsDark: systemIsDark, engine: engine)
+        }
+        XCTAssertEqual(next(.system, systemIsDark: true), .oled)
+        XCTAssertEqual(next(.system, systemIsDark: false), .parchment)
+        XCTAssertEqual(next(.dark, systemIsDark: false), .darkSepia)
+        XCTAssertEqual(next(.light, systemIsDark: true), .parchment)
+    }
+
+    // MARK: - Icons and tablet line
+
+    @MainActor
+    func testIconsDoNotMirrorInRightToLeft() {
+        XCTAssertEqual(BayaanIconLayerShape(normalizedPath: Path()).layoutDirectionBehavior, .fixed)
+        XCTAssertEqual(BayaanStarburstLogoShape().layoutDirectionBehavior, .fixed)
+    }
+
+    @MainActor
+    func testTabletLineIsTheOneOfTheSidebar() {
+        XCTAssertEqual(BayaanLayoutMetrics.tabletMinWidth, BayaanTabletSidebarMetrics.tabletBreakpointPt)
+        XCTAssertLessThan(BayaanLayoutMetrics.tabletMinWidth, 744) // iPad mini in portrait
+    }
+
+    // MARK: - Speed in the player bar
+
+    @MainActor
+    func testPlayerBarShowsTheChosenSpeed() throws {
+        let engine = try openEngine()
+        func info(_ rate: Float, engine: UniFfiBayaanEngine?) -> String {
+            MushafPlaybackNoticeEvaluator.formatPlaybackInfo(
+                surahName: "Al-Baqarah",
+                verseKey: VerseKey(surah: 2, ayah: 5),
+                playbackRate: rate,
+                engine: engine,
+                language: .en
+            )
+        }
+        let speeds: [(Float, String)] = [(0.5, "0.5x"), (0.75, "0.75x"), (1.25, "1.25x"), (1.75, "1.75x"), (2, "2x")]
+        for (rate, text) in speeds {
+            XCTAssertEqual(info(rate, engine: nil), "Al-Baqarah 2:5 · \(text)")
+            XCTAssertEqual(info(rate, engine: engine), "Al-Baqarah 2:5 · \(text)")
+        }
+        XCTAssertEqual(info(1, engine: engine), "Al-Baqarah 2:5")
+    }
+
+    // MARK: - VoiceOver recitation marks
+
+    private static func mark(
+        _ word: UInt16,
+        kind: RecitationMarkKind = .wrong,
+        status: RecitationWordMarkStatusKind = .mistake,
+        takeId: String? = nil
+    ) -> RecitationMistakeSelection {
+        RecitationMistakeSelection(
+            surah: 18, ayah: 3, wordPosition: word, arabicText: "", kind: kind, status: status, takeId: takeId
+        )
+    }
+
+    @MainActor
+    func testMarkAnnouncementSaysWhatAndWhere() throws {
+        let engine = try openEngine()
+        let surah = try engine.surah(number: 18).name
+        XCTAssertEqual(
+            RecitationMarkAnnouncer.announcementText(for: Self.mark(2), engine: engine),
+            "You may have said a different word here. \(surah) · ayah 3 · word 2"
+        )
+        XCTAssertEqual(
+            RecitationMarkAnnouncer.announcementText(for: Self.mark(2, kind: .added), engine: engine),
+            "An extra word may have been heard here. \(surah) · ayah 3 · before word 2"
+        )
+        let arabic = RecitationMarkAnnouncer.announcementText(for: Self.mark(2), language: .ar)
+        XCTAssertTrue(arabic.hasSuffix("الآية ٣ · الكلمة ٢"), arabic)
+    }
+
+    @MainActor
+    func testEachNewMarkIsAnnouncedOnceAndOnlyDuringATake() {
+        let announcer = RecitationMarkAnnouncer()
+        func said(_ marks: [RecitationMistakeSelection], active: Bool = true) -> [UInt16] {
+            announcer.takeNewMistakes(in: marks, isTakeActive: active).map(\.wordPosition)
+        }
+        XCTAssertEqual(said([Self.mark(1), Self.mark(2)]), [1, 2])
+        XCTAssertEqual(said([Self.mark(1, takeId: "saved"), Self.mark(2, takeId: "saved")]), [])
+        // The place is lost and found again.
+        XCTAssertEqual(said([]), [])
+        XCTAssertEqual(said([Self.mark(1), Self.mark(2), Self.mark(3)]), [3])
+        // Corrected, then wrong again.
+        XCTAssertEqual(said([Self.mark(1), Self.mark(2, status: .corrected), Self.mark(3)]), [])
+        XCTAssertEqual(said([Self.mark(1), Self.mark(2), Self.mark(3)]), [2])
+        // After the take.
+        XCTAssertEqual(said([Self.mark(1), Self.mark(3)], active: false), [])
+        XCTAssertEqual(said([Self.mark(3)], active: false), [])
+    }
+
     // MARK: - Playback range pickers
 
     @MainActor

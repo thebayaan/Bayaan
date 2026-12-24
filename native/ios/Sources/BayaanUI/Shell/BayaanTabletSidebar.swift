@@ -389,7 +389,7 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
                     .frame(width: 32, height: 32)
                     .accessibilityHidden(true)
 
-                Text(language == .ar ? "بيان" : "Bayaan")
+                Text(verbatim: "Bayaan")
                     .font(BayaanFont.ui(size: 18, weight: .semibold, language: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)

@@ -994,9 +994,6 @@ public struct SystemPlaylistDetailView: View {
 /// - 3-way sort pills (`Asc` / `Desc` / `Rev`) + Card / List toggle backed by Rust `buildSurahListItems`
 /// - Suppresses Juz headers while searching
 public struct BrowseAllSurahsView: View {
-    private static let viewModePrefKey = "browseViewMode"
-    private static let sortOptionPrefKey = "browseSortOption"
-
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -1011,7 +1008,6 @@ public struct BrowseAllSurahsView: View {
     @State private var searchQuery: String = ""
     @State private var sortOption: SurahBrowseSortOption = .asc
     @State private var viewMode: SurahBrowseViewMode = .card
-    @State private var hasLoadedPrefs: Bool = false
     @State private var cachedSurahMap: [UInt16: SurahMeta] = [:]
     @State private var filteredSurahIds: [UInt16]? = nil
     @State private var searchTask: Task<Void, Never>?
@@ -1091,15 +1087,13 @@ public struct BrowseAllSurahsView: View {
                         ]
 
                     LazyVGrid(columns: gridCols, spacing: BayaanScale.ms(12)) {
+                        // No now-playing mark: these cards stand for the surah, not for one recitation of it.
                         ForEach(orderedSurahs) { surah in
-                            let isCurrent = player?.playbackState.currentTrack?.surah == surah.id
                             SurahGridCardView(
                                 surah: surah,
                                 theme: theme,
                                 language: language,
                                 engine: engine,
-                                isCurrentTrack: isCurrent,
-                                isPlaying: isCurrent && (player?.isActivelyPlaying ?? false),
                                 onTap: { handleSurahTap(surah) },
                                 onPlayAudio: {
                                     player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
@@ -1204,8 +1198,8 @@ public struct BrowseAllSurahsView: View {
             if cachedSurahMap.isEmpty {
                 cachedSurahMap = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
             }
-            loadPersistedPreferences()
         }
+        .modifier(SurahBrowsePreferencesLoader { loadPersistedPreferences() })
         .onChange(of: searchQuery) { _, newValue in
             runSurahSearch(newValue)
         }
@@ -1226,7 +1220,7 @@ public struct BrowseAllSurahsView: View {
                         withAnimation(.easeInOut(duration: 0.16)) {
                             sortOption = option
                         }
-                        persistSortOption(option)
+                        SurahBrowsePreferences.save(option, engine: engine)
                     } label: {
                         HStack(spacing: BayaanScale.ms(4)) {
                             M5FeatherIconView(
@@ -1256,7 +1250,7 @@ public struct BrowseAllSurahsView: View {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     let next: SurahBrowseViewMode = (viewMode == .card) ? .list : .card
                     viewMode = next
-                    persistViewMode(next)
+                    SurahBrowsePreferences.save(next, engine: engine)
                 }
             } label: {
                 M5FeatherIconView(
@@ -1295,26 +1289,12 @@ public struct BrowseAllSurahsView: View {
     }
 
     private func loadPersistedPreferences() {
-        guard !hasLoadedPrefs else { return }
-        hasLoadedPrefs = true
-        if let rawMode = try? engine.getPreference(key: Self.viewModePrefKey),
-           let parsedMode = SurahBrowseViewMode(rawValue: rawMode) {
-            viewMode = parsedMode
+        if let savedMode = SurahBrowsePreferences.viewMode(engine: engine), savedMode != viewMode {
+            viewMode = savedMode
         }
-        if let rawSort = try? engine.getPreference(key: Self.sortOptionPrefKey),
-           let parsedSort = SurahBrowseSortOption(rawValue: rawSort) {
-            sortOption = parsedSort
+        if let savedSort = SurahBrowsePreferences.sortOption(engine: engine), savedSort != sortOption {
+            sortOption = savedSort
         }
-    }
-
-    private func persistViewMode(_ mode: SurahBrowseViewMode) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.viewModePrefKey, value: mode.rawValue, updatedAtMs: nowMs)
-    }
-
-    private func persistSortOption(_ option: SurahBrowseSortOption) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.sortOptionPrefKey, value: option.rawValue, updatedAtMs: nowMs)
     }
 
     private func runSurahSearch(_ raw: String) {

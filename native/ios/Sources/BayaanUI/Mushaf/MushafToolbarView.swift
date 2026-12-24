@@ -225,17 +225,10 @@ public enum MushafPlaybackNoticeEvaluator {
         }
 
         if abs(playbackRate - 1.0) >= 0.05 {
-            let rateStr = RecitationL10n.localizeDigits(String(format: "%.2g", playbackRate), language: resolvedLang)
-            parts.append(
-                RecitationL10n.tr(
-                    "sheets:playbackSpeed.speed",
-                    params: [TranslationParam(key: "speed", value: rateStr)],
-                    engine: engine,
-                    language: resolvedLang,
-                    en: "{{speed}}x",
-                    ar: "{{speed}}×"
-                )
-            )
+            let speed = engine.map { engine in
+                ListeningFormatting.formattedSpeedOption(playbackRate, engine: engine, language: resolvedLang)
+            }
+            parts.append(speed ?? ListeningFormatting.formattedSpeed(playbackRate, language: resolvedLang))
         }
         if let start = repeatRangeStart, let end = repeatRangeEnd {
             let startStr = RecitationL10n.localizeDigits(start.keyString, language: resolvedLang)
@@ -288,8 +281,7 @@ public enum MushafPlaybackNoticeEvaluator {
 
 // MARK: - VoiceOver Recitation Mark Announcer (`useRecitationMarkAnnouncements.ts` 1:1)
 
-/// Observes live recitation mistake marks and posts concise `UIAccessibility.post(notification: .announcement, ...)`
-/// announcements whenever new marks arrive, deduplicating by mark ID across the active session.
+/// Says each new recitation mark once while a take runs: what may have happened, and where.
 @MainActor
 @Observable
 public final class RecitationMarkAnnouncer {
@@ -303,27 +295,36 @@ public final class RecitationMarkAnnouncer {
 
     public func announceNewMarks(
         _ marks: [RecitationMistakeSelection],
+        isTakeActive: Bool = true,
         engine: (any BayaanEngineProtocol)? = nil,
         language: LanguageCode = .en
     ) {
-        guard !marks.isEmpty else {
-            if !announcedIds.isEmpty {
-                announcedIds.removeAll(keepingCapacity: false)
-            }
-            return
-        }
-
-        var newlyDetected: [RecitationMistakeSelection] = []
-        for mark in marks where !announcedIds.contains(mark.id) {
-            announcedIds.insert(mark.id)
-            newlyDetected.append(mark)
-        }
-        guard let latest = newlyDetected.last else { return }
-
-        let message = Self.announcementText(for: latest, engine: engine, language: language)
+        let fresh = takeNewMistakes(in: marks, isTakeActive: isTakeActive)
+        guard !fresh.isEmpty else { return }
+        // One announcement for all of them: a second one would cut the first off.
+        let message = fresh
+            .map { Self.announcementText(for: $0, engine: engine, language: language) }
+            .joined(separator: " ")
         #if os(iOS)
         UIAccessibility.post(notification: .announcement, argument: message)
         #endif
+    }
+
+    /// The mistakes not said yet. A corrected mark is forgotten, so the same slip is said again.
+    func takeNewMistakes(
+        in marks: [RecitationMistakeSelection],
+        isTakeActive: Bool
+    ) -> [RecitationMistakeSelection] {
+        guard isTakeActive else {
+            reset()
+            return []
+        }
+        // The controller drops all marks while it has lost the place and brings the same ones back.
+        guard !marks.isEmpty else { return [] }
+        let standing = marks.filter { $0.status == .mistake }
+        let fresh = standing.filter { !announcedIds.contains($0.id) }
+        announcedIds = Set(standing.map(\.id))
+        return fresh
     }
 
     public static func announcementText(
@@ -331,28 +332,47 @@ public final class RecitationMarkAnnouncer {
         engine: (any BayaanEngineProtocol)? = nil,
         language: LanguageCode = .en
     ) -> String {
-        if language == .ar {
-            let desc = RecitationL10n.markKindMessage(
-                kind: mark.kind,
-                status: mark.status,
+        let kind = RecitationL10n.markKindMessage(
+            kind: mark.kind,
+            status: mark.status,
+            engine: engine,
+            language: language
+        )
+        return "\(kind) \(wordReference(for: mark, engine: engine, language: language))"
+    }
+
+    /// Surah, ayah and word of a mark (`recitationMarkRef.ts`).
+    private static func wordReference(
+        for mark: RecitationMistakeSelection,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let surah = RecitationL10n.surahDisplayName(mark.surah, engine: engine, language: language)
+        let ayah = RecitationL10n.formatNumber(Int(mark.ayah), engine: engine, language: language)
+        let word = RecitationL10n.formatNumber(Int(mark.wordPosition), engine: engine, language: language)
+        let params = [
+            TranslationParam(key: "surah", value: surah),
+            TranslationParam(key: "ayah", value: ayah),
+            TranslationParam(key: "word", value: word),
+        ]
+        if mark.isAddedMark {
+            return RecitationL10n.tr(
+                "sheets:recitationSummary.addedRef",
+                params: params,
                 engine: engine,
-                language: language
+                language: language,
+                en: "{{surah}} · ayah {{ayah}} · before word {{word}}",
+                ar: "{{surah}} · الآية {{ayah}} · قبل الكلمة {{word}}"
             )
-            let ref = RecitationL10n.localizeDigits(mark.verseKey.keyString, language: language)
-            if !mark.arabicText.isEmpty && mark.kind != .added {
-                return "\(desc) \(mark.arabicText)، الآية \(ref)"
-            }
-            return "\(desc) الآية \(ref)"
         }
-        let wordDesc = mark.arabicText.isEmpty ? "verse \(mark.verseKey.keyString)" : mark.arabicText
-        switch mark.kind {
-        case .missed:
-            return "Missed word: \(wordDesc), ayah \(mark.verseKey.keyString)"
-        case .wrong:
-            return "Pronunciation mistake on \(wordDesc), ayah \(mark.verseKey.keyString)"
-        case .added:
-            return "Extra word added near \(wordDesc), ayah \(mark.verseKey.keyString)"
-        }
+        return RecitationL10n.tr(
+            "sheets:recitationSummary.wordRef",
+            params: params,
+            engine: engine,
+            language: language,
+            en: "{{surah}} · ayah {{ayah}} · word {{word}}",
+            ar: "{{surah}} · الآية {{ayah}} · الكلمة {{word}}"
+        )
     }
 }
 

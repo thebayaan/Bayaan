@@ -234,6 +234,8 @@ public struct AmbientMixerPanelContent: View {
     public let isPopoverLayout: Bool
     public let isMainActivelyPlaying: (() -> Bool)?
 
+    @State private var popoverContentHeight: CGFloat?
+
     public init(
         mixer: AmbientSoundsMixer,
         isPopoverLayout: Bool = false,
@@ -383,9 +385,17 @@ public struct AmbientMixerPanelContent: View {
 
         Group {
             if isPopoverLayout {
+                // As tall as its content; scrolls only when the window is too short.
                 ScrollView(showsIndicators: false) {
                     panelBody
+                        .onGeometryChange(for: CGFloat.self) { geo in
+                            geo.size.height
+                        } action: { newHeight in
+                            popoverContentHeight = newHeight
+                        }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(idealHeight: popoverContentHeight, maxHeight: popoverContentHeight)
                 .accessibilityIdentifier("ambient_mixer_scroll")
             } else {
                 panelBody
