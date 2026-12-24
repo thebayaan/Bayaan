@@ -1,9 +1,9 @@
 // @ai-generated
-//! Reciter search by the Arabic rewayah label.
+//! Reciter search by the Arabic rewayah label, and name-list search.
 
 use std::path::PathBuf;
 
-use bayaan_db::search::{ReciterSearchDoc, ReciterSearchIndex, ReciterSearchRewayah};
+use bayaan_db::search::{ReciterSearchDoc, ReciterSearchIndex, ReciterSearchRewayah, rank_names};
 
 /// Registry name of every single rewayah and its id in `content:rewayah.short`
 /// (`data/rewayat.ts`, `services/rewayah/RewayahIdentity.ts`).
@@ -102,5 +102,25 @@ fn every_arabic_label_in_the_locale_file_is_searchable() -> Result<(), String> {
             "{raw_name}: {label}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn rank_names_folds_arabic_and_tolerates_typos() -> Result<(), String> {
+    let rank = |names: &[&str], query: &str| {
+        let names: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+        rank_names(&names, query, Some(3), None).map_err(|e| e.to_string())
+    };
+    let names = ["أحمد", "Mohammed Ali", "Yusuf"];
+    assert_eq!(rank(&names, "احمد")?, [0]);
+    assert_eq!(rank(&names, "Mohamed")?, [1]);
+    assert_eq!(rank(&names, "yusuf")?, [2]);
+    // "احمد" typed on the English layout.
+    assert_eq!(rank(&names, "hpl]")?, [0]);
+    assert!(rank(&names, "  ")?.is_empty());
+    assert_eq!(
+        rank(&["Ali One", "Ali Two", "Ali Three", "Ali Four"], "ali")?,
+        [0, 1, 2]
+    );
     Ok(())
 }

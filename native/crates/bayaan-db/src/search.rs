@@ -2799,6 +2799,32 @@ impl ReciterSearchIndex {
     }
 }
 
+/// Ranks plain `names` for `query` with the catalog matcher (Arabic folding, accents, typos,
+/// wrong keyboard layout) and returns the indices of the matching names, best first. Same as the
+/// custom-reciter index in `components/sheets/OrganizeRecitationSheet.tsx`.
+pub fn rank_names(
+    names: &[String],
+    query: &str,
+    limit: Option<usize>,
+    cancel: Option<&AtomicBool>,
+) -> BayaanResult<Vec<usize>> {
+    let index = CatalogSearchIndex::new(
+        (0..names.len()).collect(),
+        |&i: &usize| {
+            vec![CatalogFieldSpec {
+                texts: names.get(i).cloned().into_iter().collect(),
+                weight: 1.0,
+                article_spellings: true,
+            }]
+        },
+        |_| 0.0,
+        true,
+        &[],
+    );
+    let hits = index.search(query, limit, CatalogSearchOptions::default(), cancel)?;
+    Ok(hits.into_iter().map(|hit| hit.item).collect())
+}
+
 /// Merged Home / Universal Search catalog hit (`utils/search/catalog.ts` `CatalogSearchResult`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum UnifiedCatalogHit {
