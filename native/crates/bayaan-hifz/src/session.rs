@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::aligner::{AlignEvent, MistakeKind, WordStatus};
 use crate::marks::{
     RecitationWordMark, RevealSource, RevealedThrough, WordMarkKind, WordMarkStatus,
-    advance_revealed, is_revealed, peek_ayah, peek_word,
+    advance_revealed, is_revealed, mushaf_word_position, peek_ayah, peek_word,
 };
 use crate::reference::ReferenceIndex;
 
@@ -132,6 +132,13 @@ struct WordMeta {
     first_of_ayah: bool,
 }
 
+impl WordMeta {
+    /// 1-based Mushaf position, which reveals and peeks count in.
+    fn position(&self) -> u16 {
+        mushaf_word_position(self.surah, self.ayah, self.word_in_ayah)
+    }
+}
+
 /// Passage-scoped [`RevealSource`] fallback for direct [`HifzSession`] callers without a
 /// [`ReferenceIndex`]. Advances across every word, ayah, and surah present in the session passage
 /// and clamps cleanly at the final word/ayah of the passage.
@@ -151,7 +158,7 @@ impl RevealSource for PassageRevealSource<'_> {
         self.0
             .iter()
             .filter(|m| m.surah == surah && m.ayah == ayah)
-            .map(|m| m.word_in_ayah.saturating_add(1))
+            .map(WordMeta::position)
             .max()
             .unwrap_or(0)
     }
@@ -393,7 +400,7 @@ impl HifzSession {
                 self.revealed_through,
                 meta.surah,
                 meta.ayah,
-                meta.word_in_ayah.saturating_add(1),
+                meta.position(),
             )
         {
             return WordVisibility::Visible;
@@ -535,28 +542,20 @@ impl HifzSession {
                                 let prev_through = self.revealed_through;
                                 let next_through = advance_revealed(
                                     prev_through,
-                                    RevealedThrough::new(
-                                        meta.surah,
-                                        meta.ayah,
-                                        meta.word_in_ayah.saturating_add(1),
-                                    ),
+                                    RevealedThrough::new(meta.surah, meta.ayah, meta.position()),
                                 );
                                 self.revealed_through = Some(next_through);
                                 if prev_through != self.revealed_through {
-                                    // Any earlier passage words newly covered by forward reveal.
-                                    for j in 0..i {
-                                        if let Some(mj) = self.meta.get(j)
-                                            && !is_revealed(
-                                                prev_through,
-                                                mj.surah,
-                                                mj.ayah,
-                                                mj.word_in_ayah.saturating_add(1),
-                                            )
+                                    // Every other word the cursor now covers, including a
+                                    // later one on the same Mushaf word.
+                                    for (j, mj) in self.meta.iter().enumerate() {
+                                        let pos = mj.position();
+                                        if !is_revealed(prev_through, mj.surah, mj.ayah, pos)
                                             && is_revealed(
                                                 self.revealed_through,
                                                 mj.surah,
                                                 mj.ayah,
-                                                mj.word_in_ayah.saturating_add(1),
+                                                pos,
                                             )
                                         {
                                             note(j, &mut touched);
@@ -666,7 +665,7 @@ impl HifzSession {
         }
         for i in 0..self.len() {
             let m = self.meta[i];
-            let pos = m.word_in_ayah.saturating_add(1);
+            let pos = m.position();
             if !is_revealed(prev, m.surah, m.ayah, pos)
                 && is_revealed(Some(next), m.surah, m.ayah, pos)
             {
@@ -695,7 +694,7 @@ impl HifzSession {
     /// Marks the words a peek from `after` to `through` showed, for a passage laid out later.
     pub(crate) fn mark_peeked(&mut self, after: Option<RevealedThrough>, through: RevealedThrough) {
         for (m, peeked) in self.meta.iter().zip(&mut self.peeked) {
-            let pos = m.word_in_ayah.saturating_add(1);
+            let pos = m.position();
             if (m.surah, m.ayah) == (through.surah, through.ayah)
                 && pos <= through.position
                 && !is_revealed(after, m.surah, m.ayah, pos)
@@ -1339,6 +1338,34 @@ mod tests {
         s.tick(24_000, &mut d);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].index, 1);
+    }
+
+    #[test]
+    fn reading_il_shows_the_whole_mushaf_word_of_ilyasin() {
+        let r = Arc::new(
+            ReferenceIndex::from_json_bytes(crate::marks::tests::SAFFAT.as_bytes()).expect("ref"),
+        );
+        let mut s = HifzSession::new(&r, 0, 5, HifzMode::HideAll);
+        let mut d = Vec::new();
+        s.apply(
+            &[
+                upd(0, WordStatus::Revealed),
+                upd(1, WordStatus::Revealed),
+                upd(2, WordStatus::Revealed),
+            ],
+            0,
+            &mut d,
+        );
+        assert_eq!(s.revealed_through(), Some(RevealedThrough::new(37, 130, 3)));
+        assert!(
+            d.iter()
+                .any(|w| w.index == 3 && w.visibility == WordVisibility::Visible),
+            "{d:?}"
+        );
+
+        d.clear();
+        s.peek_next_word(&mut d);
+        assert_eq!(d.iter().map(|w| w.index).collect::<Vec<_>>(), [4]);
     }
     // @ai-end
 
