@@ -330,7 +330,9 @@ pub fn parse_rewayah(input: &str) -> BayaanResult<RewayahId> {
         "qalon an nafi" | "qalun an nafi" | "qalon an nafi men tariq abi nasheet" => {
             Ok(RewayahId::Qalun)
         }
-        "aldori an abi amr" | "al-duri-amr" | "al-duri an abi amr" => Ok(RewayahId::Duri),
+        "aldori an abi amr" | "al-duri-amr" | "al-duri an abi amr" | "al-duri (abu amr)" => {
+            Ok(RewayahId::Duri)
+        }
         "assosi an abi amr" | "al-susi an abi amr" => Ok(RewayahId::Susi),
         "shubah an assem" | "shobah an asim" | "shubah an asim" => Ok(RewayahId::Shubah),
         "qunbol an ibn katheer" | "qunbul an ibn kathir" => Ok(RewayahId::Qunbul),

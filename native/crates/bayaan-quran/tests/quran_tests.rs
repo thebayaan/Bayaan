@@ -1198,6 +1198,10 @@ fn navigation_accepts_any_article_spelling() {
     for (input, id) in [
         ("surah al-rahman", 55),
         ("alrahman", 55),
+        ("alwaqia", 56),
+        ("adduha", 93),
+        ("surah assajda", 32),
+        ("alnisa", 4),
         ("al-nisa", 4),
         ("surah al-nur", 24),
         ("surah al-waqia", 56),
@@ -1221,7 +1225,9 @@ fn navigation_accepts_any_article_spelling() {
             ayah: 13
         }))
     );
-    assert_eq!(parse_navigation_command("al"), None);
+    for input in ["al", "anas", "arabic", "alnashr"] {
+        assert_eq!(parse_navigation_command(input), None, "{input}");
+    }
     assert_eq!(parse_navigation_command("surah al-unknown"), None);
 }
 
@@ -1305,6 +1311,7 @@ fn duri_short_label_names_abu_amr() {
     let meta = rewayah_meta(RewayahId::Duri);
     assert_eq!(meta.short_name_en, "Al-Duri (Abu Amr)");
     assert_eq!(meta.short_name_arabic, "الدوري (أبو عمرو)");
+    assert_eq!(parse_rewayah(meta.short_name_en), Ok(RewayahId::Duri));
 }
 
 #[test]

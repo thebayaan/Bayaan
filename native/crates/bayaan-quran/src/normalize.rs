@@ -575,8 +575,6 @@ fn insert_surah_name(map: &mut HashMap<String, u16>, raw: &str, id: u16) {
     let key = to_search_key(raw);
     if let Some(rest) = without_latin_article(&key) {
         insert_surah_alias(map, rest, id);
-        // "alrahman" for "Ar-Rahman": a joined article cannot be split off the query.
-        insert_surah_alias(map, &format!("al {rest}"), id);
     }
     if let Some(rest) = key.strip_prefix("ال")
         && rest.chars().count() >= 2
@@ -721,7 +719,15 @@ pub fn resolve_surah_by_name(name: &str) -> Option<u16> {
     }
     // The typed article may be spelled differently from the catalogue's
     // ("al rahman" for "Ar-Rahman"), so it is dropped when the full name misses.
-    lookup_surah_key(&key).or_else(|| lookup_surah_key(without_latin_article(&key)?))
+    lookup_surah_key(&key)
+        .or_else(|| lookup_surah_key(without_latin_article(&key)?))
+        .or_else(|| {
+            // Joined to the name: "alwaqia", "adduha".
+            LATIN_ARTICLES
+                .iter()
+                .filter_map(|article| key.strip_prefix(article))
+                .find_map(lookup_surah_key)
+        })
 }
 
 fn lookup_surah_key(key: &str) -> Option<u16> {
