@@ -1342,9 +1342,20 @@ private struct DhikrReaderPageView: View {
 
 // MARK: - Category Detail View (All 134 Sub-Categories, 2-Up iPad Rows, Play-All & Jump Pill)
 
+private extension ToolbarItemPlacement {
+    static var adhkarTrailing: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarTrailing
+        #else
+        return .automatic
+        #endif
+    }
+}
+
 public struct AdhkarCategoryDetailView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(BayaanAnalyticsPolicyCoordinator.self) private var analytics: BayaanAnalyticsPolicyCoordinator?
 
     public let superCategory: AdhkarSuperCategoryModel
     public let initialDhikrId: String?
@@ -1367,6 +1378,7 @@ public struct AdhkarCategoryDetailView: View {
 
     @State private var superCategoryModel: SuperCategoryAdhkarModel?
     @State private var items: [DhikrItem] = []
+    @State private var hasLoadedItems = false
     @State private var selectedReaderIndex: Int?
     @State private var visibleDhikrIds: Set<String> = []
     /// The last cards that were visible. A card taller than the screen leaves `visibleDhikrIds` empty.
@@ -1472,47 +1484,15 @@ public struct AdhkarCategoryDetailView: View {
             )
             let isTwoColumn = layout.isTwoColumn
             let horizontalInset: CGFloat = layout.isTablet ? layout.margin : BayaanScale.ms(16)
-            let playAllState = coordinator.playAllButtonState(listId: superCategory.id, engine: engine)
 
             ScrollViewReader { scrollProxy in
                 ZStack(alignment: .top) {
+                    if hasLoadedItems, items.isEmpty {
+                        AdhkarNoneFoundView(engine: engine)
+                    }
+
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
-                            // Top action row: count + Play All button
-                            HStack(spacing: BayaanScale.ms(10)) {
-                                Text(
-                                    AdhkarMetadataLookup.tPlural(
-                                        engine,
-                                        "player:adhkar.dhikrCount",
-                                        count: Int64(items.count),
-                                        fallback: language == .ar
-                                            ? (items.count == 1 ? "ذكر واحد" : (items.count == 2 ? "ذكران" : "\(items.count) أذكار"))
-                                            : (items.count == 1 ? "1 dhikr" : "\(items.count) adhkar")
-                                    )
-                                )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                                Spacer()
-                                if !items.isEmpty {
-                                    AdhkarPlayAllButtonView(state: playAllState, engine: engine) {
-                                        let wasIdle = (playAllState == .idle)
-                                        coordinator.pressPlayAll(
-                                            listId: superCategory.id,
-                                            engine: engine,
-                                            player: player
-                                        )
-                                        if wasIdle,
-                                           let firstPlayableId = coordinator.currentItem?.dhikrId,
-                                           let idx = items.firstIndex(where: { $0.id == firstPlayableId })
-                                        {
-                                            selectedReaderIndex = idx
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.top, BayaanScale.ms(6))
-                            .padding(.bottom, BayaanScale.ms(4))
-
                             if isMultiCategory {
                                 ForEach(groupedSections) { section in
                                     AdhkarCategorySectionHeaderView(title: section.title)
@@ -1525,6 +1505,7 @@ public struct AdhkarCategoryDetailView: View {
 
                             Spacer(minLength: 108)
                         }
+                        .padding(.top, isTwoColumn ? 12 : BayaanScale.ms(8))
                         .padding(.horizontal, horizontalInset)
                         .frame(maxWidth: isTwoColumn ? .infinity : 720)
                         .frame(maxWidth: .infinity)
@@ -1565,7 +1546,7 @@ public struct AdhkarCategoryDetailView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .automatic) {
+            ToolbarItem(placement: .adhkarTrailing) {
                 Button {
                     let url = engine.shareAdhkarUrl(superId: superCategory.id)
                     BayaanSystemSharePresenter.present(items: [URL(string: url) ?? url])
@@ -1576,6 +1557,9 @@ public struct AdhkarCategoryDetailView: View {
                     "\(AdhkarMetadataLookup.t(engine, "common:actions.share", fallback: language == .ar ? "مشاركة" : "Share")) \(displayTitle)"
                 )
                 .accessibilityIdentifier("adhkar_category_share_button")
+            }
+            ToolbarItem(placement: .adhkarTrailing) {
+                playAllButton
             }
         }
         .navigationDestination(item: $selectedReaderIndex) { startIndex in
@@ -1604,6 +1588,12 @@ public struct AdhkarCategoryDetailView: View {
                 } else {
                     items = engine.dhikrItems(categoryId: superCategory.id)
                 }
+                hasLoadedItems = true
+                if !items.isEmpty {
+                    analytics?.captureAdhkar(
+                        .listOpened(superCategoryId: superCategory.id, title: superCategory.title)
+                    )
+                }
             }
             if !hasAutoOpenedInitialDhikr,
                let targetId = initialDhikrId,
@@ -1628,6 +1618,20 @@ public struct AdhkarCategoryDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("adhkar_category_detail_\(superCategory.id)")
+    }
+
+    private var playAllButton: some View {
+        let state = coordinator.playAllButtonState(listId: superCategory.id, engine: engine)
+        return AdhkarPlayAllButtonView(state: state, engine: engine) {
+            coordinator.pressPlayAll(listId: superCategory.id, engine: engine, player: player)
+            if state == .idle,
+               let firstPlayableId = coordinator.currentItem?.dhikrId,
+               let idx = items.firstIndex(where: { $0.id == firstPlayableId })
+            {
+                selectedReaderIndex = idx
+            }
+        }
+        .disabled(items.isEmpty)
     }
 
     private func scrollTarget(for dhikrId: String, isTwoColumn: Bool) -> String? {
@@ -1787,7 +1791,6 @@ public struct SavedAdhkarListView: View {
             )
             let isTwoColumn = layout.isTwoColumn
             let horizontalInset: CGFloat = layout.isTablet ? layout.margin : BayaanScale.ms(16)
-            let playAllState = coordinator.playAllButtonState(listId: "saved", engine: engine)
 
             ScrollViewReader { scrollProxy in
                 ZStack(alignment: .top) {
@@ -1809,38 +1812,6 @@ public struct SavedAdhkarListView: View {
                     } else {
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
-                                HStack {
-                                    Text(
-                                        AdhkarMetadataLookup.tPlural(
-                                            engine,
-                                            "home:adhkar.count",
-                                            count: Int64(savedItems.count),
-                                            fallback: language == .ar
-                                                ? (savedItems.count == 1 ? "ذكر واحد" : (savedItems.count == 2 ? "ذكران" : "\(savedItems.count) أذكار"))
-                                                : "\(savedItems.count) adhkar"
-                                        )
-                                    )
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                        .foregroundStyle(theme.textSecondary)
-                                    Spacer()
-                                    AdhkarPlayAllButtonView(state: playAllState, engine: engine) {
-                                        let wasIdle = (playAllState == .idle)
-                                        coordinator.pressPlayAll(
-                                            listId: "saved",
-                                            engine: engine,
-                                            player: player
-                                        )
-                                        if wasIdle,
-                                           let firstPlayableId = coordinator.currentItem?.dhikrId,
-                                           let idx = savedItems.firstIndex(where: { $0.id == firstPlayableId })
-                                        {
-                                            selectedReaderIndex = idx
-                                        }
-                                    }
-                                }
-                                .padding(.top, BayaanScale.ms(6))
-                                .padding(.bottom, BayaanScale.ms(4))
-
                                 let indexed = Array(savedItems.enumerated().map { ($0.offset, $0.element) })
                                 if isTwoColumn {
                                     let rows = AdhkarListRows.pairs(indexed) { $0.1.id }
@@ -1868,6 +1839,7 @@ public struct SavedAdhkarListView: View {
 
                                 Spacer(minLength: 108)
                             }
+                            .padding(.top, isTwoColumn ? 12 : BayaanScale.ms(8))
                             .padding(.horizontal, horizontalInset)
                             .frame(maxWidth: isTwoColumn ? .infinity : 720)
                             .frame(maxWidth: .infinity)
@@ -1915,6 +1887,9 @@ public struct SavedAdhkarListView: View {
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
                 }
+            }
+            ToolbarItem(placement: .adhkarTrailing) {
+                playAllButton
             }
         }
         .navigationDestination(item: $selectedReaderIndex) { idx in
@@ -1964,6 +1939,20 @@ public struct SavedAdhkarListView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("saved_adhkar_list")
+    }
+
+    private var playAllButton: some View {
+        let state = coordinator.playAllButtonState(listId: "saved", engine: engine)
+        return AdhkarPlayAllButtonView(state: state, engine: engine) {
+            coordinator.pressPlayAll(listId: "saved", engine: engine, player: player)
+            if state == .idle,
+               let firstPlayableId = coordinator.currentItem?.dhikrId,
+               let idx = savedItems.firstIndex(where: { $0.id == firstPlayableId })
+            {
+                selectedReaderIndex = idx
+            }
+        }
+        .disabled(savedItems.isEmpty)
     }
 
     private func scrollTarget(for dhikrId: String, isTwoColumn: Bool) -> String? {
