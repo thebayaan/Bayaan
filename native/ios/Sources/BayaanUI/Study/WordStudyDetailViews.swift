@@ -499,7 +499,7 @@ public struct RootSearchStudyView: View {
                                 enOne: "{{count}} ayah",
                                 enOther: "{{count}} ayahs",
                                 arOne: "آية واحدة",
-                                arTwo: "آيتان",
+                                arTwo: "آيتين",
                                 arFew: "{{count}} آيات",
                                 arMany: "{{count}} آية",
                                 arOther: "{{count}} آية"
@@ -542,11 +542,12 @@ public struct RootSearchStudyView: View {
 
             // Lemma filter chips
             if !store.rootLemmas.isEmpty {
-                let totalAyahsDigits = ListeningFormatting.localizeDigits(
-                    "\(store.matchedRoot?.ayahs ?? UInt32(store.rootSearchHits.count))",
+                let allFormsLabel = RootLemmaChipText.allForms(
+                    tr("reader:quranSearch.allForms", en: "All forms", ar: "كل الصيغ"),
+                    root: store.matchedRoot,
+                    lemmas: store.rootLemmas,
                     language: language
                 )
-                let allFormsLabel = "\(tr("reader:quranSearch.allForms", en: "All forms", ar: "كل الصيغ")) (\(totalAyahsDigits))"
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -568,25 +569,7 @@ public struct RootSearchStudyView: View {
                         .buttonStyle(.plain)
 
                         ForEach(store.rootLemmas) { item in
-                            if let lemma = item.lemma, !lemma.isEmpty {
-                                let selected = store.selectedRootLemmaId == item.id || store.selectedRootLemma == lemma
-                                let itemDigits = ListeningFormatting.localizeDigits("\(item.ayahs)", language: language)
-                                Button {
-                                    store.filterRootByLemmaId(item.id, lemmaText: lemma)
-                                } label: {
-                                    Text("\(lemma) (\(itemDigits))")
-                                        .font(BayaanFont.ui(size: 13, weight: .semibold, language: .ar))
-                                        .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
-                                            in: Capsule()
-                                        )
-                                        .bayaanPointerHover(cornerRadius: 16)
-                                }
-                                .buttonStyle(.plain)
-                            }
+                            lemmaChip(item)
                         }
                     }
                 }
@@ -668,6 +651,33 @@ public struct RootSearchStudyView: View {
             lemmaId: store.selectedRootLemmaId,
             lemma: store.selectedRootLemma
         )
+    }
+
+    /// One form of the root, or the root's words without a lemma ("Other forms").
+    private func lemmaChip(_ item: QuranRootLemmaModel) -> some View {
+        let lemma = item.lemma.flatMap { $0.isEmpty ? nil : $0 }
+        let selected = store.selectedRootLemmaId == item.id || (lemma != nil && store.selectedRootLemma == lemma)
+        let label = RootLemmaChipText.lemma(
+            lemma,
+            otherForms: tr("reader:quranSearch.otherForms", en: "Other forms", ar: "صيغ أخرى"),
+            words: item.words,
+            language: language
+        )
+        return Button {
+            store.filterRootByLemmaId(item.id, lemmaText: lemma)
+        } label: {
+            Text(label)
+                .font(BayaanFont.ui(size: 13, weight: .semibold, language: lemma == nil ? language : .ar))
+                .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
+                    in: Capsule()
+                )
+                .bayaanPointerHover(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
     }
 
     private var searchingRow: some View {

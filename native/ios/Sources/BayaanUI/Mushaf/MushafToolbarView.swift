@@ -78,6 +78,16 @@ public enum MushafPlaybackErrorCode: String, CaseIterable, Sendable {
         }
     }
 
+    /// The refusal the player bar shows in place of its idle buttons (`MushafPlayerBar.tsx`). On iOS 26 RN has a
+    /// native toolbar without room for it, and an error that playing again may clear is only a notice.
+    static func shownInBar(_ error: String?, liquidGlass: Bool) -> MushafPlaybackErrorCode? {
+        guard !liquidGlass,
+              let code = error.flatMap({ MushafPlaybackErrorCode(rawValue: $0) }),
+              !code.isRetryable
+        else { return nil }
+        return code
+    }
+
     public var isRetryable: Bool {
         switch self {
         case .timestampsLoadFailed, .audioLoadFailed:
@@ -103,6 +113,16 @@ public struct MushafPlaybackNotice: Equatable, Sendable {
 /// Pure evaluator mirroring `getPlaybackNotice()` and `formatPlaybackInfo()` from
 /// `origin/develop/app/mushaf.tsx` & `mushaf_contract_reference.json:881-939`.
 public enum MushafPlaybackNoticeEvaluator {
+    /// The numbering mode worth a notice. Below iOS 26 the player bar names an untracked surah itself, so
+    /// only a skipped start verse needs one (`getPlayerBarNotice`, `store/mushafPlayerStore.ts`).
+    static func noticedNumberingMode(
+        _ mode: MushafPlaybackNumberingMode,
+        ignoredStartVerseKey: String?,
+        liquidGlass: Bool
+    ) -> MushafPlaybackNumberingMode {
+        liquidGlass || ignoredStartVerseKey != nil ? mode : .tracked
+    }
+
     public static func evaluate(
         numberingMode: MushafPlaybackNumberingMode,
         timestampError: String?,
@@ -464,7 +484,11 @@ public struct MushafToolbarView: View {
         VStack(spacing: 8) {
             switch mode {
             case .idle:
-                idleToolbar(theme: theme)
+                if let refusal = refusalInBar {
+                    refusalToolbar(refusal, theme: theme)
+                } else {
+                    idleToolbar(theme: theme)
+                }
             case .activeAudio:
                 activeAudioToolbar(theme: theme)
             case .reciting:
@@ -479,6 +503,59 @@ public struct MushafToolbarView: View {
         .onChange(of: store.audioIgnoredStartVerseKey) { _, _ in
             emitPlaybackNoticeIfNeeded()
         }
+        // The same refusal twice in a row keeps the same error.
+        .onChange(of: store.audioStartSerial) { _, _ in
+            emitPlaybackNoticeIfNeeded()
+        }
+        .onChange(of: store.audioNumberingMode) { _, _ in
+            // A surah asked for from verse 1 skips no verse. RN's player bar says it inline; its toolbar cannot.
+            if Self.hasLiquidGlass {
+                emitPlaybackNoticeIfNeeded()
+            }
+        }
+    }
+
+    private static var hasLiquidGlass: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
+
+    private var refusalInBar: MushafPlaybackErrorCode? {
+        MushafPlaybackErrorCode.shownInBar(store.audioTimestampError, liquidGlass: Self.hasLiquidGlass)
+    }
+
+    /// Takes the place of the idle buttons (`errorContainer`, `MushafPlayerBar.tsx`).
+    private func refusalToolbar(_ refusal: MushafPlaybackErrorCode, theme: MushafReadingThemeSpec) -> some View {
+        HStack(spacing: 10) {
+            Text(refusal.localizedMessage(engine: store.engine, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: language))
+                .foregroundStyle(theme.text.opacity(0.7))
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            changeReciterButton(theme: theme)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 52)
+        .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark, interactive: false)
+        .padding(.horizontal, 28)
+        .padding(.bottom, resolvedBottomPadding)
+    }
+
+    private func changeReciterButton(theme: MushafReadingThemeSpec) -> some View {
+        Button {
+            store.clearAudioTimestampError()
+            onOpenOptions()
+        } label: {
+            Text(tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ"))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                .foregroundStyle(theme.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(theme.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("reader:playerBar.changeReciter", en: "Change reciter", ar: "تغيير القارئ"))
+        .accessibilityIdentifier("mushaf_toolbar_change_reciter")
     }
 
     /// Native iOS 26 Liquid Glass light-mode toolbar symbol ink (`#161915`, `M2_GATE2V_PAGES_R3` `[F-09]`).
@@ -910,15 +987,18 @@ public struct MushafToolbarView: View {
     }
 
     private func emitPlaybackNoticeIfNeeded() {
-        let activeSurahName = store.activePlayingVerse.flatMap { vk -> String? in
-            guard let s = store.surahs.first(where: { $0.id == vk.surah }) else { return nil }
-            return (language == .ar && !s.nameArabic.isEmpty) ? s.nameArabic : s.name
-        }
+        // The bar already shows it.
+        guard refusalInBar == nil else { return }
+        let numberingMode = MushafPlaybackNoticeEvaluator.noticedNumberingMode(
+            store.audioNumberingMode,
+            ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
+            liquidGlass: Self.hasLiquidGlass
+        )
         if let notice = MushafPlaybackNoticeEvaluator.evaluate(
-            numberingMode: store.audioNumberingMode,
+            numberingMode: numberingMode,
             timestampError: store.audioTimestampError,
             ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
-            surahName: activeSurahName,
+            surahName: playingSurahName,
             rewayahLabel: MushafMetadata.shortRewayahLabel(store.rewayah),
             engine: store.engine,
             language: language

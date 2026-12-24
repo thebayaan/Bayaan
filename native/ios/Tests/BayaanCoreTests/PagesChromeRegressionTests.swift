@@ -1,5 +1,6 @@
 // @ai-generated
 import BayaanCoreModels
+import BayaanRustBridge
 @testable import BayaanUI
 import CoreText
 import Foundation
@@ -187,5 +188,93 @@ final class PagesChromeRegressionTests: XCTestCase {
         )
         XCTAssertEqual(RecitationModelRowState(isDownloading: false, fraction: 1, isReady: true), .downloaded)
         XCTAssertEqual(RecitationModelRowState(isDownloading: false, fraction: 0, isReady: false), .notDownloaded)
+    }
+
+    // MARK: - Marks the IndoPak font lacks
+
+    func testFallbackGlyphsAreDrawnFromTheFontRustNames() {
+        XCTAssertEqual(MushafFallbackFont.filename(family: "DigitalKhatt New Madina"), "DigitalKhattFont.otf")
+        XCTAssertNil(MushafFallbackFont.filename(family: "DigitalKhatt IndoPak"))
+        XCTAssertNil(MushafFallbackFont.filename(family: nil))
+    }
+
+    func testAnIndoPakPageKeepsTheMarksItsFontLacks() throws {
+        let assets = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("assets-linked")
+        guard FileManager.default.fileExists(atPath: assets.appendingPathComponent("mushaf").path) else {
+            throw XCTSkip("assets-linked directory not available")
+        }
+        let adapter = LiveRustMushafStudyAdapter(rust: try UniFfiBayaanEngine.openAssetsDir(assets.path))
+        // Page 4 has the small waw of 2:17, which the IndoPak font lacks.
+        let shaped = try XCTUnwrap(adapter.shapeMushafPageForRenderer(
+            renderer: .dkIndopak,
+            rewayah: .hafs,
+            page: 4,
+            viewportWidth: 390,
+            viewportHeight: 780,
+            darkMode: false,
+            tajweedEnabled: false,
+            fontSizePx: nil
+        ))
+        XCTAssertTrue(shaped.page.lines.allSatisfy { line in line.glyphs.allSatisfy { $0.glyphId != 0 } })
+        let marked = shaped.page.lines.filter { !$0.fallbackGlyphs.isEmpty }
+        XCTAssertFalse(marked.isEmpty)
+        XCTAssertTrue(marked.allSatisfy { MushafFallbackFont.filename(family: $0.fallbackFontFamily) != nil })
+    }
+
+    // MARK: - Search flash
+
+    func testASearchFlashMarksTheVerseAndTheMatchedWordsOverIt() {
+        let flashed = VerseKey(surah: 2, ayah: 5)
+        let next = VerseKey(surah: 2, ayah: 6)
+        let search = MushafSearchFlash(verse: flashed, wordPosition: nil, words: [2, 4], wordIds: nil)
+        XCTAssertTrue(search.holds(wordId: 1, verseKey: flashed))
+        XCTAssertFalse(search.holds(wordId: 1, verseKey: next))
+        XCTAssertTrue(search.matches(verseKey: flashed, position: 4, isAyahEnd: false))
+        XCTAssertFalse(search.matches(verseKey: flashed, position: 3, isAyahEnd: false))
+        XCTAssertFalse(search.matches(verseKey: flashed, position: 4, isAyahEnd: true))
+        XCTAssertFalse(search.matches(verseKey: next, position: 4, isAyahEnd: false))
+
+        let link = MushafSearchFlash(verse: flashed, wordPosition: 3, words: [], wordIds: nil)
+        XCTAssertTrue(link.holds(wordId: 1, verseKey: flashed), "the whole verse stays marked under the word")
+        XCTAssertTrue(link.matches(verseKey: flashed, position: 3, isAyahEnd: false))
+    }
+
+    /// A verse of another rewayah can begin inside a Hafs verse and end inside the next one.
+    func testAFlashedVerseOfAnotherRewayahIsToldByItsWords() {
+        let flash = MushafSearchFlash(
+            verse: VerseKey(surah: 2, ayah: 5), wordPosition: nil, words: [], wordIds: 40...44
+        )
+        XCTAssertTrue(flash.holds(wordId: 44, verseKey: VerseKey(surah: 2, ayah: 6)))
+        XCTAssertFalse(flash.holds(wordId: 39, verseKey: VerseKey(surah: 2, ayah: 5)))
+    }
+
+    // MARK: - Playback refusals
+
+    func testOnlyARefusalThatPlayingAgainCannotClearTakesTheBar() {
+        func shown(_ error: String?, glass: Bool = false) -> MushafPlaybackErrorCode? {
+            MushafPlaybackErrorCode.shownInBar(error, liquidGlass: glass)
+        }
+        XCTAssertEqual(shown("TIMESTAMPS_UNAVAILABLE_ERROR"), .timestampsUnavailable)
+        XCTAssertEqual(shown("RANGE_UNPLAYABLE_ERROR"), .rangeUnplayable)
+        XCTAssertNil(shown("TIMESTAMPS_LOAD_FAILED_ERROR"))
+        XCTAssertNil(shown("AUDIO_LOAD_FAILED_ERROR"))
+        XCTAssertNil(shown("TIMESTAMPS_UNAVAILABLE_ERROR", glass: true))
+        XCTAssertNil(shown(nil))
+    }
+
+    func testBelowIOS26OnlyASkippedStartVerseNoticesAnUntrackedSurah() {
+        func noticed(skipped: String?, glass: Bool) -> MushafPlaybackNumberingMode {
+            MushafPlaybackNoticeEvaluator.noticedNumberingMode(
+                .disabled, ignoredStartVerseKey: skipped, liquidGlass: glass
+            )
+        }
+        XCTAssertEqual(noticed(skipped: nil, glass: false), .tracked)
+        XCTAssertEqual(noticed(skipped: "2:5", glass: false), .disabled)
+        XCTAssertEqual(noticed(skipped: nil, glass: true), .disabled)
     }
 }

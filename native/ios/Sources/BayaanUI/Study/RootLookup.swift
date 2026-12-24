@@ -10,14 +10,15 @@ struct RootLookup: Sendable {
     var selectedLemmaId: UInt32?
 
     /// Finds a root written with or without spaces between its letters, on one of its forms if named.
+    /// Throws when the search fails, which is not the same as finding no root.
     static func find(
         root rootText: String,
         initialLemma: String?,
         in source: any MushafStudyDataSource
-    ) -> RootLookup {
-        var result = source.searchRoot(rootText: rootText)
+    ) throws -> RootLookup {
+        var result = try source.searchRoot(rootText: rootText)
         if result == nil, let resolved = similarRoot(to: rootText, in: source) {
-            result = source.searchRootById(rootId: resolved.id, lemmaId: nil)
+            result = try source.searchRootById(rootId: resolved.id, lemmaId: nil)
             if result == nil {
                 return RootLookup(root: resolved, lemmas: source.searchRootLemmas(rootId: resolved.id))
             }
@@ -29,7 +30,7 @@ struct RootLookup: Sendable {
         if let initialLemma,
            !initialLemma.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let lemma = lemma(named: initialLemma, in: lemmas),
-           let filtered = source.searchRootById(rootId: result.root.id, lemmaId: lemma.id)
+           let filtered = try source.searchRootById(rootId: result.root.id, lemmaId: lemma.id)
         {
             lookup.selectedLemma = lemma.lemma ?? initialLemma
             lookup.selectedLemmaId = lemma.id
@@ -44,11 +45,11 @@ struct RootLookup: Sendable {
         lemmaId: UInt32?,
         rootText: String?,
         in source: any MushafStudyDataSource
-    ) -> RootLookup {
-        if let rootId, let result = source.searchRootById(rootId: rootId, lemmaId: lemmaId) {
+    ) throws -> RootLookup {
+        if let rootId, let result = try source.searchRootById(rootId: rootId, lemmaId: lemmaId) {
             return RootLookup(root: result.root, lemmas: result.lemmas, hits: result.hits)
         }
-        if let rootText, let result = source.searchRoot(rootText: rootText) {
+        if let rootText, let result = try source.searchRoot(rootText: rootText) {
             return RootLookup(root: result.root, lemmas: result.lemmas, hits: result.hits)
         }
         return RootLookup()

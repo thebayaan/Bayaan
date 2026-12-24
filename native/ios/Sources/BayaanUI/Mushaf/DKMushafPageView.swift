@@ -233,6 +233,8 @@ public struct DKMushafRenderModel: Equatable {
     public let selectedVerseKeys: Set<VerseKey>
     public let searchHighlightedVerse: VerseKey?
     public let searchHighlightedWordPosition: UInt16?
+    public let searchHighlightedWords: Set<UInt16>
+    public let searchHighlightedWordIds: ClosedRange<UInt32>?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands
@@ -274,6 +276,8 @@ public struct DKMushafRenderModel: Equatable {
         selectedVerseKeys: Set<VerseKey> = [],
         searchHighlightedVerse: VerseKey? = nil,
         searchHighlightedWordPosition: UInt16? = nil,
+        searchHighlightedWords: Set<UInt16> = [],
+        searchHighlightedWordIds: ClosedRange<UInt32>? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
         verseBands: MushafVerseBands? = nil,
@@ -309,6 +313,8 @@ public struct DKMushafRenderModel: Equatable {
         self.selectedVerseKeys = selectedVerseKeys
         self.searchHighlightedVerse = searchHighlightedVerse
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
+        self.searchHighlightedWords = searchHighlightedWords
+        self.searchHighlightedWordIds = searchHighlightedWordIds
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
         self.verseBands = verseBands ?? MushafVerseBands(
@@ -486,7 +492,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             var boundsByWordId: [UInt32: (minX: CGFloat, maxX: CGFloat)] = [:]
             boundsByWordId.reserveCapacity(line.words.count)
             // Single O(G) pass across glyphs instead of O(W * G) per highlight/overlay pass.
-            for g in line.glyphs {
+            for g in [line.glyphs, line.fallbackGlyphs].joined() {
                 guard let wid = g.wordId else { continue }
                 let gw = CGFloat(g.xAdvance)
                 guard gw > 0 else { continue }
@@ -897,7 +903,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
         var minX = CGFloat.greatestFiniteMagnitude
         var maxX = -CGFloat.greatestFiniteMagnitude
-        for g in line.glyphs where g.wordId == word.wordId {
+        for g in [line.glyphs, line.fallbackGlyphs].joined() where g.wordId == word.wordId {
             let gx = CGFloat(g.x)
             let gw = CGFloat(g.xAdvance)
             if gw > 0 {
@@ -1040,14 +1046,20 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             }
         }
 
-        // Layer 2b: Whole-verse search flash (`Color(text).alpha(0.25 light / 0.22 dark)`, merged seamlessly)
-        if let flashVerse = model.searchHighlightedVerse, model.searchHighlightedWordPosition == nil {
-            let flashColor = UIColor(model.themeSpec.searchFlashFill).cgColor
+        // Layer 2b: Flashed verse, in the selection tint as RN flashes it (the matched words go over it in 2c)
+        let flash = MushafSearchFlash(
+            verse: model.searchHighlightedVerse,
+            wordPosition: model.searchHighlightedWordPosition,
+            words: model.searchHighlightedWords,
+            wordIds: model.searchHighlightedWordIds
+        )
+        if flash.verse != nil {
+            let flashColor = UIColor(model.themeSpec.selectedVerseFill).cgColor
             drawMergedVerseBands(
                 ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
                 bandY: bandY, bandH: bandH, radius: bandRadius
             ) { word in
-                word.verseKey == flashVerse ? ("flash", flashColor) : nil
+                flash.holds(wordId: word.wordId, verseKey: word.verseKey) ? ("flash", flashColor) : nil
             }
         }
 
@@ -1063,7 +1075,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             }
         }
 
-        // Layer 2c: Word-level overlays (Recitation monochrome highlight, Karaoke active word, single-word search flash)
+        // Layer 2c: Word-level overlays (Recitation monochrome highlight, Karaoke active word, matched search words)
         // Exact `useRecitationLineHighlights.ts:42-99` & `useRecitationHiddenText.ts:14-16`:
         // - Active recited word = monochrome `text @ 0.25 light / 0.22 dark` (NEVER over hidden/unrecited words!)
         // - Already-recited word = subtle `text @ 0.06 light / 0.05 dark`
@@ -1080,9 +1092,9 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             )
             let isPlaying = word.verseKey == model.activePlayingVerse
             let isKaraoke = isPlaying && model.activeWordPosition == word.position && !word.isAyahEnd
-            let isWordSearchFlash = word.verseKey == model.searchHighlightedVerse
-                && model.searchHighlightedWordPosition != nil
-                && model.searchHighlightedWordPosition == word.position
+            let isWordSearchFlash = flash.matches(
+                verseKey: word.verseKey, position: word.position, isAyahEnd: word.isAyahEnd
+            )
             let recitationKey = "\(word.verseKey.surah):\(word.verseKey.ayah):\(word.position)"
             let recitationStatus = !word.isAyahEnd ? model.recitationWordStatuses[recitationKey] : nil
             let isHiddenWord = model.effectiveRecitationHideText
@@ -1378,7 +1390,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         resolver: BayaanAssetResolver
     ) {
         let line = slot.line
-        guard !line.glyphs.isEmpty else { return }
+        guard !line.glyphs.isEmpty || !line.fallbackGlyphs.isEmpty else { return }
 
         let fontSize = CGFloat(max(10, line.effectiveFontSize))
         guard let ctFont = cachedCTFont(filename: fontFilename, size: fontSize, resolver: resolver) else {
@@ -1465,36 +1477,45 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         batchPositions.reserveCapacity(line.glyphs.count)
         var currentColor: CGColor = defaultColor
 
-        func flushBatch() {
+        func flushBatch(_ font: CTFont) {
             guard !batchGlyphs.isEmpty else { return }
             ctx.setFillColor(currentColor)
             if strokeWidth > 0 {
                 ctx.setStrokeColor(currentColor)
             }
-            CTFontDrawGlyphs(ctFont, &batchGlyphs, &batchPositions, batchGlyphs.count, ctx)
+            CTFontDrawGlyphs(font, &batchGlyphs, &batchPositions, batchGlyphs.count, ctx)
             batchGlyphs.removeAll(keepingCapacity: true)
             batchPositions.removeAll(keepingCapacity: true)
         }
 
         // Glyph 0 means the font lacks the character; the IndoPak font draws it as a question mark.
-        for g in line.glyphs where g.glyphId != 0 {
-            if let wid = g.wordId, hiddenWordIds.contains(wid) {
-                continue
+        func paint(_ glyphs: [PositionedGlyphModel], with font: CTFont) {
+            for g in glyphs where g.glyphId != 0 {
+                if let wid = g.wordId, hiddenWordIds.contains(wid) {
+                    continue
+                }
+                let color: CGColor
+                if let wid = g.wordId, let mistakeColor = mistakeWordColors[wid] {
+                    color = mistakeColor
+                } else {
+                    color = clusterColorMap[g.cluster] ?? defaultColor
+                }
+                if color != currentColor {
+                    flushBatch(font)
+                    currentColor = color
+                }
+                batchGlyphs.append(CGGlyph(g.glyphId))
+                batchPositions.append(CGPoint(x: CGFloat(g.x), y: CGFloat(g.yOffset)))
             }
-            let color: CGColor
-            if let wid = g.wordId, let mistakeColor = mistakeWordColors[wid] {
-                color = mistakeColor
-            } else {
-                color = clusterColorMap[g.cluster] ?? defaultColor
-            }
-            if color != currentColor {
-                flushBatch()
-                currentColor = color
-            }
-            batchGlyphs.append(CGGlyph(g.glyphId))
-            batchPositions.append(CGPoint(x: CGFloat(g.x), y: CGFloat(g.yOffset)))
+            flushBatch(font)
         }
-        flushBatch()
+        paint(line.glyphs, with: ctFont)
+
+        // Marks the page font lacks (IndoPak). Their ids belong to the fallback font.
+        if let fallback = MushafFallbackFont.filename(family: line.fallbackFontFamily),
+           let font = cachedCTFont(filename: fallback, size: fontSize, resolver: resolver) {
+            paint(line.fallbackGlyphs, with: font)
+        }
 
         ctx.restoreGState()
     }

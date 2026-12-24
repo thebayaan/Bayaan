@@ -130,6 +130,9 @@ struct MushafContinuousPageView: View {
             selectedVerseKeys: store.selectedVerseKeysOnCanvas,
             searchHighlightedVerse: store.searchHighlightedVerse,
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
+            searchHighlightedWords: store.searchHighlightedWords,
+            // Word ids are those of the reader's rewayah.
+            searchHighlightedWordIds: shown.rewayah == store.rewayah ? store.searchHighlightedWordIds : nil,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
             verseBands: store.verseBands.reciting(recitedVerse),

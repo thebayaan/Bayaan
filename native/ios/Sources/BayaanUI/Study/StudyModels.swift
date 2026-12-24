@@ -162,8 +162,14 @@ public struct VerseTranslationModel: Identifiable, Hashable, Sendable {
 
 public enum TafseerSectionNodeModel: Hashable, Sendable {
     case heading(text: String)
-    case paragraph(text: String)
+    /// The text of a paragraph, each run with its kind (narrator, hadith, Quran quote, reference).
+    case paragraph(spans: [TafseerInlineSpanModel])
     case quote(text: String)
+
+    /// A paragraph of plain text.
+    public static func paragraph(text: String) -> Self {
+        .paragraph(spans: [TafseerInlineSpanModel(kind: .text, text: text)])
+    }
 }
 
 public struct VerseTafseerModel: Identifiable, Hashable, Sendable {
