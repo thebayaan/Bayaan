@@ -753,14 +753,7 @@ impl MushafPlaybackController {
         {
             effects.extend(self.activate_surah_with_timings(surah, start_ayah, ts));
         } else {
-            effects.push(MushafPlayerEffect::FetchTimestamps {
-                rewayat_id: self.rewayat_id.clone(),
-                surah,
-                cdn_url: format!(
-                    "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
-                    self.rewayat_id, surah
-                ),
-            });
+            effects.push(self.fetch_current_surah_timestamps());
         }
         self.pause_outgoing_if_waiting(outgoing_audible, &mut effects);
         effects
@@ -1358,8 +1351,10 @@ impl MushafPlaybackController {
 
     /// Records an external OS pause (headphones unplugged, call, another app) without re-sending
     /// a redundant `PausePlayer` command.
+    ///
+    /// Ignored while loading: it concerns the previous surah's item, not the one being loaded.
     pub fn on_external_pause(&mut self) -> Vec<MushafPlayerEffect> {
-        if !self.active || self.paused {
+        if !self.active || self.paused || self.is_loading() {
             return Vec::new();
         }
         self.paused = true;
@@ -1377,12 +1372,20 @@ impl MushafPlaybackController {
         }
         self.paused = false;
         if self.is_loading() {
-            // The host still holds the previous surah's item, which must not sound again.
-            return vec![MushafPlayerEffect::EmitState {
-                playback_state: "loading".to_owned(),
-                surah: self.current_surah,
-                ayah: self.current_ayah,
-            }];
+            // The host still holds the previous surah's item, which must not sound again. It may
+            // also have dropped the timings while another channel played, so ask for them again
+            // (hosts replace a fetch still in flight).
+            if let Some((_, _, target_last_entry, _)) = self.pending_vote_timings.take() {
+                self.pending_target_last_entry = target_last_entry;
+            }
+            return vec![
+                MushafPlayerEffect::EmitState {
+                    playback_state: "loading".to_owned(),
+                    surah: self.current_surah,
+                    ayah: self.current_ayah,
+                },
+                self.fetch_current_surah_timestamps(),
+            ];
         }
         vec![
             MushafPlayerEffect::ResumePlayer,
@@ -1560,17 +1563,21 @@ impl MushafPlaybackController {
         {
             effects.extend(self.activate_surah_with_timings(surah, target_ayah, timings));
         } else {
-            effects.push(MushafPlayerEffect::FetchTimestamps {
-                rewayat_id: self.rewayat_id.clone(),
-                surah,
-                cdn_url: format!(
-                    "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
-                    self.rewayat_id, surah
-                ),
-            });
+            effects.push(self.fetch_current_surah_timestamps());
         }
         self.pause_outgoing_if_waiting(outgoing_audible, &mut effects);
         effects
+    }
+
+    fn fetch_current_surah_timestamps(&self) -> MushafPlayerEffect {
+        MushafPlayerEffect::FetchTimestamps {
+            rewayat_id: self.rewayat_id.clone(),
+            surah: self.current_surah,
+            cdn_url: format!(
+                "https://cdn.thebayaan.com/timestamps/{}/{:03}.json?v=2",
+                self.rewayat_id, self.current_surah
+            ),
+        }
     }
 
     /// Marks the host's current item as outgoing. Returns `true` when it is still sounding.
@@ -2599,13 +2606,15 @@ mod tests {
     fn resume_while_timings_load_plays_the_new_surah_only() {
         let (mut ctrl, _) = stepping_into_unfetched_114(true);
         let fx = ctrl.resume();
-        assert_eq!(
-            fx,
-            vec![MushafPlayerEffect::EmitState {
-                playback_state: "loading".to_owned(),
-                surah: 114,
-                ayah: 1,
-            }]
+        assert!(
+            matches!(
+                fx.as_slice(),
+                [
+                    MushafPlayerEffect::EmitState { playback_state, surah: 114, ayah: 1 },
+                    MushafPlayerEffect::FetchTimestamps { surah: 114, .. },
+                ] if playback_state == "loading"
+            ),
+            "{fx:?}"
         );
         assert!(ctrl.set_rate(1.5).is_empty());
         let fx = ctrl.provide_timestamps("rw", 114, even_timings(6));
@@ -2616,6 +2625,41 @@ mod tests {
                 |e| matches!(e, MushafPlayerEffect::LoadSurahAudio { rate, .. } if *rate == 1.5)
             )
         );
+    }
+
+    #[test]
+    fn resume_during_a_timing_vote_reloads_and_keeps_the_last_verse_target() {
+        // Previous from 2:1 targets the last entry of Al-Fatihah, whose seven entries need a vote.
+        let mut ctrl = MushafPlaybackController::new();
+        let mut config = session_config(2, None, "Warsh A'n Nafi'");
+        config.mushaf_rewayah = RewayahId::Warsh;
+        ctrl.start(config, None);
+        ctrl.provide_timestamps("rw", 2, even_timings(285));
+        ctrl.previous_verse();
+        ctrl.provide_timestamps("rw", 1, even_timings(7));
+        assert_eq!(ctrl.current_surah(), 1);
+        assert!(ctrl.is_loading());
+        ctrl.pause();
+        let fx = ctrl.resume();
+        assert!(
+            fx.iter()
+                .any(|e| matches!(e, MushafPlayerEffect::FetchTimestamps { surah: 1, .. }))
+        );
+        assert!(
+            ctrl.complete_timing_vote("rw", TimingSetClass::Riwayah)
+                .is_empty()
+        );
+        let fx = ctrl.provide_timestamps("rw", 1, even_timings(7));
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        assert_eq!(ctrl.current_ayah(), 7);
+    }
+
+    #[test]
+    fn external_pause_of_the_previous_surah_does_not_pause_the_loading_one() {
+        let (mut ctrl, _) = stepping_into_unfetched_114(false);
+        assert!(ctrl.on_external_pause().is_empty());
+        let fx = ctrl.provide_timestamps("rw", 114, even_timings(6));
+        assert_eq!(loaded_auto_play(&fx), Some(true));
     }
 
     #[test]
