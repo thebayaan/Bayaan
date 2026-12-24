@@ -903,8 +903,10 @@ fn unified_audio_mic_exclusion_and_offline_cross_surah_mushaf_playback() {
         }
     )));
     let t_word_done = engine.audio_on_word_ended().expect("word ended");
-    // @ai The paused Mushaf session gets the channel back.
+    // @ai-start
+    // The paused Mushaf session gets the channel back.
     assert_eq!(t_word_done.active_channel, FfiAudioChannel::Mushaf);
+    // @ai-end
 
     engine.clear_observer().expect("clear_observer");
 }

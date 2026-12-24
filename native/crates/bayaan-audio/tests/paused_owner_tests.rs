@@ -2,9 +2,13 @@
 //! Which paused source gets the channel and lock screen back when another one goes away.
 #![deny(clippy::unwrap_used)]
 
+use std::sync::Arc;
+
 use bayaan_audio::{
     AdhkarItemSpec, AudioChannel, AudioEffect, MushafAyahTiming, MushafPlaybackConfig,
-    MushafPlayerEffect, UnifiedAudioEffect, UnifiedAudioState, UnifiedAudioTransition,
+    MushafPlayerEffect, RawAyahTimestamp, RepeatStudioConfig, RewayahVerseMapService,
+    TimingNumbering, TimingNumberingMode, UnifiedAudioEffect, UnifiedAudioState,
+    UnifiedAudioTransition,
 };
 use bayaan_models::{
     AudioSourceKind, AudioTrack, PlaybackStatus, PlayerCommand, RewayahId, VerseKey,
@@ -384,4 +388,121 @@ fn stopped_main_does_not_come_back_after_other_audio() {
         assert!(t.lock_screen.is_none());
         assert!(has_effect(&t, &AudioEffect::ClearLockScreen));
     }
+}
+
+#[test]
+fn play_during_a_word_clip_or_recitation_resumes_the_mushaf_session() {
+    for command in [PlayerCommand::Play, PlayerCommand::TogglePlayPause] {
+        for use_mic in [false, true] {
+            let mut state = UnifiedAudioState::new();
+            let _ = state.mushaf_start(mushaf_config(112), Some(timings(4)));
+            if use_mic {
+                let _ = state.set_mic_active(true);
+            } else {
+                let _ = state
+                    .play_word(VerseKey { surah: 2, ayah: 1 }, 1, None)
+                    .expect("word");
+            }
+            let t = state.dispatch_command(command.clone());
+            assert_eq!(t.active_channel, AudioChannel::Mushaf);
+            assert_eq!(t.playback_state.status, PlaybackStatus::Playing);
+            assert!(resumes_or_loads(&t));
+            assert!(!t.mic_active && t.word_state.is_none());
+        }
+    }
+}
+
+#[test]
+fn stopping_adhkar_restores_main_even_if_a_mushaf_session_is_paused_behind_it() {
+    let mut state = playing_main(&["kahf"], 30_000);
+    let _ = state.mushaf_start(mushaf_config(112), Some(timings(4)));
+    let item = AdhkarItemSpec::new(track("dhikr", AudioSourceKind::Adhkar, 112), 1);
+    let _ = state
+        .start_adhkar_session("morning", "Morning", vec![item], 0, true)
+        .expect("adhkar");
+    let t = state.dispatch_command(PlayerCommand::Stop);
+    assert_paused_main(&t, "kahf", 30_000);
+}
+
+#[test]
+fn paused_cues_never_load_over_the_owner() {
+    type Cue = fn(&mut UnifiedAudioState) -> UnifiedAudioTransition;
+    let cues: [Cue; 3] = [
+        |s| {
+            s.queue_jump_to(AudioSourceKind::Main, 1, false)
+                .expect("jump")
+        },
+        |s| s.queue_remove(AudioSourceKind::Main, 0),
+        |s| {
+            let item = AdhkarItemSpec::new(track("dhikr", AudioSourceKind::Adhkar, 112), 1);
+            s.start_adhkar_session("morning", "Morning", vec![item], 0, false)
+                .expect("adhkar")
+        },
+    ];
+    for (i, cue) in cues.into_iter().enumerate() {
+        let mut state = playing_main(&["kahf", "maryam"], 30_000);
+        let _ = state.mushaf_start(mushaf_config(112), Some(timings(4)));
+        let t = cue(&mut state);
+        assert_eq!(t.active_channel, AudioChannel::Mushaf);
+        assert!(t.effects.is_empty(), "{:?}", t.effects);
+
+        if i < 2 {
+            assert_paused_main(&state.mushaf_stop(), "maryam", 0);
+            let t = state.dispatch_command(PlayerCommand::Play);
+            assert!(resumes_or_loads(&t));
+        }
+    }
+}
+
+#[test]
+fn repeat_studio_ignores_verse_audio_positions_after_the_hand_back() {
+    let raw: Vec<RawAyahTimestamp> = (1..=4u16)
+        .map(|a| RawAyahTimestamp {
+            surah_number: 112,
+            ayah_number: a,
+            timestamp_from_ms: u64::from(a - 1) * 5_000,
+            timestamp_to_ms: u64::from(a) * 5_000,
+            duration_ms: 5_000,
+        })
+        .collect();
+    let numbering = TimingNumbering::create(
+        112,
+        TimingNumberingMode::Hafs,
+        None,
+        "test",
+        &raw,
+        &RewayahVerseMapService::new(),
+    );
+    let mut state = UnifiedAudioState::new();
+    let _ = state.load_queue(
+        AudioSourceKind::Main,
+        vec![main_track("ikhlas", 112)],
+        0,
+        true,
+    );
+    let _ = state.on_track_ready(AudioSourceKind::Main, 20_000);
+    let _ = state
+        .start_repeat_studio(
+            RepeatStudioConfig {
+                source: AudioSourceKind::Main,
+                surah: 112,
+                from_ayah: 3,
+                to_ayah: 3,
+                verse_repeat_count: 0,
+                range_repeat_count: 0,
+                mushaf_rewayah: RewayahId::Hafs,
+            },
+            Some(Arc::new(numbering)),
+            false,
+            None,
+        )
+        .expect("repeat studio");
+    let _ = state.sync_position_ms(AudioSourceKind::Main, 12_000);
+    play_verse_queue(&mut state);
+    let _ = state.dispatch_command(PlayerCommand::ReleaseSource {
+        source: AudioSourceKind::Mushaf,
+    });
+    let t = state.sync_position_ms(AudioSourceKind::Main, 16_000);
+    assert!(t.effects.is_empty(), "{:?}", t.effects);
+    assert_eq!(t.playback_state.position_ms, 12_000);
 }

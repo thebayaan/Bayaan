@@ -767,8 +767,16 @@ impl UnifiedAudioState {
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
-        // Route remote transport buttons to `mushaf_player` when it owns the active channel.
-        if self.active_channel == AudioChannel::Mushaf && self.mushaf_player.is_active() {
+        // Route remote transport buttons to `mushaf_player` when it owns the active channel. Play
+        // also reaches a session paused for a word clip or the microphone.
+        let plays_interrupted_mushaf = self.coordinator.has_external_owner()
+            && matches!(
+                command,
+                PlayerCommand::Play | PlayerCommand::TogglePlayPause
+            );
+        if (self.active_channel == AudioChannel::Mushaf || plays_interrupted_mushaf)
+            && self.mushaf_player.is_active()
+        {
             match command {
                 PlayerCommand::Play => return self.mushaf_resume(),
                 PlayerCommand::Pause => return self.mushaf_pause(),
@@ -980,7 +988,10 @@ impl UnifiedAudioState {
             .map(UnifiedAudioEffect::Coordinator)
             .collect();
 
-        if self.repeat_studio.is_active() && !self.mushaf_player.is_active() {
+        if self.repeat_studio.is_active()
+            && !self.mushaf_player.is_active()
+            && !self.coordinator.needs_reload(source)
+        {
             match self
                 .repeat_studio
                 .tick(source, position_ms, now_ms, enforce_seek_settle)
@@ -2065,10 +2076,8 @@ impl UnifiedAudioState {
     /// `LockScreenService.ts:616-629` / `clearAdhkar`: once Adhkar or queue-mode Mushaf is gone,
     /// Main gets its paused lock-screen entry back if it still holds a track.
     fn restore_main_if_idle(&mut self, effects: &mut Vec<UnifiedAudioEffect>) {
-        if self.active_channel != AudioChannel::Idle
-            || self.mushaf_player.is_active()
-            || !self.coordinator.has_main_track()
-        {
+        // A Mushaf session that lost ownership to Adhkar does not hold Main back.
+        if self.active_channel != AudioChannel::Idle || !self.coordinator.has_main_track() {
             return;
         }
         effects.retain(|e| {

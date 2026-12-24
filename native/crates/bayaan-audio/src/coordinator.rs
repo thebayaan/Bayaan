@@ -821,12 +821,17 @@ impl AudioCoordinator {
             } else {
                 self.adhkar.status = PlaybackStatus::Paused;
                 self.adhkar.loading_auto_play = false;
-                effects.push(AudioEffect::LoadPaused {
-                    source: AudioSourceKind::Adhkar,
-                    track,
-                    start_position_ms: 0,
-                    playback_rate: self.adhkar.playback_rate,
-                });
+                if should_claim {
+                    effects.push(AudioEffect::LoadPaused {
+                        source: AudioSourceKind::Adhkar,
+                        track,
+                        start_position_ms: 0,
+                        playback_rate: self.adhkar.playback_rate,
+                    });
+                } else {
+                    // Loading now would replace the owner's audio in the shared player.
+                    self.adhkar.needs_reload = true;
+                }
             }
         }
 
@@ -1119,6 +1124,7 @@ impl AudioCoordinator {
             QueueRemovalOutcome::NewCurrent { track, .. } => {
                 let track = *track;
                 let is_active = self.active_source == Some(source);
+                let may_load = self.paused_cue_may_claim(source);
                 let channel = self.primary_channel_mut(source);
                 channel.position_ms = 0;
                 channel.error_message = None;
@@ -1135,12 +1141,17 @@ impl AudioCoordinator {
                 } else {
                     channel.status = PlaybackStatus::Paused;
                     channel.loading_auto_play = false;
-                    effects.push(AudioEffect::LoadPaused {
-                        source,
-                        track,
-                        start_position_ms: 0,
-                        playback_rate: channel.playback_rate,
-                    });
+                    if may_load {
+                        effects.push(AudioEffect::LoadPaused {
+                            source,
+                            track,
+                            start_position_ms: 0,
+                            playback_rate: channel.playback_rate,
+                        });
+                    } else {
+                        // Loading now would replace the owner's audio in the shared player.
+                        channel.needs_reload = true;
+                    }
                 }
                 if is_active {
                     self.push_lock_screen_update(&mut effects);
@@ -1214,12 +1225,17 @@ impl AudioCoordinator {
         } else {
             channel.status = PlaybackStatus::Paused;
             channel.loading_auto_play = false;
-            effects.push(AudioEffect::LoadPaused {
-                source,
-                track,
-                start_position_ms: 0,
-                playback_rate: channel.playback_rate,
-            });
+            if should_claim {
+                effects.push(AudioEffect::LoadPaused {
+                    source,
+                    track,
+                    start_position_ms: 0,
+                    playback_rate: channel.playback_rate,
+                });
+            } else {
+                // Loading now would replace the owner's audio in the shared player.
+                channel.needs_reload = true;
+            }
         }
 
         if self.active_source == Some(source) {
@@ -2493,7 +2509,7 @@ impl AudioCoordinator {
         }
     }
 
-    fn needs_reload(&self, source: AudioSourceKind) -> bool {
+    pub(crate) fn needs_reload(&self, source: AudioSourceKind) -> bool {
         match source {
             AudioSourceKind::Main => self.main.needs_reload,
             AudioSourceKind::Mushaf => self.mushaf.needs_reload,
