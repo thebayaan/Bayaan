@@ -1021,6 +1021,7 @@ public struct CollectionTrackRow: View {
             trigger: .tap,
             accessibilityLabel: language == .ar ? "خيارات إضافية" : "More options",
             accessibilityIdentifier: accessibilityId.map { "\($0)_options" },
+            labelToken: "\(isCurrentTrack)|\(isPlaying)",
             onPhoneFallback: onPhoneOptionsFallback
         ) {
             optionsIcon
