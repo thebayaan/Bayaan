@@ -6349,12 +6349,14 @@ impl CarSearchRecentsBuffer {
 }
 
 /// Cycles to the next supported CarPlay playback rate (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+/// A rate the car does not offer (such as the phone's 2x) goes back to 1.
 pub fn car_next_playback_rate(current: f64) -> f64 {
-    let idx = CAR_PLAYBACK_RATES
+    CAR_PLAYBACK_RATES
         .iter()
         .position(|&r| (r - current).abs() < 0.01)
-        .unwrap_or(1);
-    CAR_PLAYBACK_RATES[(idx + 1) % CAR_PLAYBACK_RATES.len()]
+        .map_or(1.0, |idx| {
+            CAR_PLAYBACK_RATES[(idx + 1) % CAR_PLAYBACK_RATES.len()]
+        })
 }
 
 /// Pagination helper matching Android Auto `CarBrowseTree.kt:slice` (clamped at 500 items/page).
