@@ -240,6 +240,8 @@ public protocol MushafStudyDataSource: AnyObject, Sendable {
     func getRasmSources() -> [WordStudySourceModel]
     func getVerseReadings(verseKey: VerseKey) -> [WordReadingSlotModel]
     func getVerseTransliteration(verseKey: VerseKey) -> String
+    /// The transliteration with its `<u>`, `<b>` and `<i>` tags, for the reading list.
+    func getVerseTransliterationMarkup(verseKey: VerseKey) -> String
     func getWordStudyWordsTab(verseKey: VerseKey, language: LanguageCode?) -> WordStudyWordsTabModel
     func getWordStudyBooksTab(verseKeys: [VerseKey]) -> WordStudyBooksTabModel
     func searchAllRoots(query: String?) -> [QuranRootModel]
@@ -499,6 +501,7 @@ public extension MushafStudyDataSource {
     func getRasmSources() -> [WordStudySourceModel] { [] }
     func getVerseReadings(verseKey: VerseKey) -> [WordReadingSlotModel] { [] }
     func getVerseTransliteration(verseKey: VerseKey) -> String { "" }
+    func getVerseTransliterationMarkup(verseKey: VerseKey) -> String { getVerseTransliteration(verseKey: verseKey) }
     func getWordStudyWordsTab(verseKey: VerseKey, language: LanguageCode?) -> WordStudyWordsTabModel {
         let bundle = getWordStudy(verseKey: verseKey)
         let wbw = getWbwWords(verseKey: verseKey, language: language ?? .en)

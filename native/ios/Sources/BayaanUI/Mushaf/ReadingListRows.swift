@@ -274,7 +274,7 @@ enum ReadingListRowBuilder {
     ) -> String {
         guard key.showTransliteration else { return "" }
         let parts: [String] = sourceVerses(hafsKeys, anchor: anchor).map {
-            dataSource.getVerseTransliteration(verseKey: $0).trimmingCharacters(in: .whitespacesAndNewlines)
+            dataSource.getVerseTransliterationMarkup(verseKey: $0).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " ")
     }

@@ -237,6 +237,11 @@ extension LiveRustMushafStudyDataSource {
         return (try? rustEngine.rawEngine.getVerseTransliteration(verseKey: ffiKey)) ?? ""
     }
 
+    public func getVerseTransliterationMarkup(verseKey: BayaanCoreModels.VerseKey) -> String {
+        let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
+        return (try? rustEngine.rawEngine.getVerseTransliterationMarkup(verseKey: ffiKey)) ?? ""
+    }
+
     public func getWordStudyWordsTab(
         verseKey: BayaanCoreModels.VerseKey,
         language: BayaanCoreModels.LanguageCode?
