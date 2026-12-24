@@ -1634,8 +1634,8 @@ impl HifzPipeline {
     /// (used on end-of-take teardown after `finish()` and the `V1_SETTLE_CHECKS_MS` settle window
     /// so no final-word mistake is ever silently dropped).
     pub fn fail_open_all_pending(&mut self) -> StepDiff {
-        let deferred: Vec<DeferredJudgeCheck> = self.deferred_checks.drain(..).collect();
-        let remaining: Vec<PendingJudgeCheck> = self.pending_checks.drain(..).collect();
+        let deferred: Vec<DeferredJudgeCheck> = std::mem::take(&mut self.deferred_checks);
+        let remaining: Vec<PendingJudgeCheck> = std::mem::take(&mut self.pending_checks);
         self.ev_scratch.clear();
         for d in deferred {
             self.fail_open_or_release_soft(d.event.index, &d.kind);
