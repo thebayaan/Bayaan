@@ -619,6 +619,29 @@ impl HifzSession {
         true
     }
 
+    /// Counts a peek made while the reader's place is unknown, when there may be no words.
+    pub(crate) fn count_peek(&mut self, through: RevealedThrough, is_ayah: bool) {
+        self.revealed_through = Some(through);
+        if is_ayah {
+            self.peek_ayahs += 1;
+        } else {
+            self.peek_words += 1;
+        }
+    }
+
+    /// Marks the words a peek from `after` to `through` showed, for a passage laid out later.
+    pub(crate) fn mark_peeked(&mut self, after: Option<RevealedThrough>, through: RevealedThrough) {
+        for (m, peeked) in self.meta.iter().zip(&mut self.peeked) {
+            let pos = m.word_in_ayah.saturating_add(1);
+            if (m.surah, m.ayah) == (through.surah, through.ayah)
+                && pos <= through.position
+                && !is_revealed(after, m.surah, m.ayah, pos)
+            {
+                *peeked = true;
+            }
+        }
+    }
+
     /// Peeks the next hidden word using `source` (`marks::peek_word` / `reveal.ts::peekWord`),
     /// advancing `revealed_through` monotonically across words, ayahs, and surahs and emitting
     /// every newly covered passage word.

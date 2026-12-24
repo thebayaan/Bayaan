@@ -21,7 +21,8 @@ use crate::judge::{
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
 };
 use crate::marks::{
-    RecitationWordMark, RevealedThrough, WordMarkKind, WordMarkStatus, advance_revealed,
+    RecitationWordMark, RevealSource, RevealedThrough, WordMarkKind, WordMarkStatus,
+    advance_revealed, peek_ayah, peek_word,
 };
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
@@ -617,6 +618,8 @@ impl TakeArchive {
     }
 }
 
+type PeekFn = fn(Option<RevealedThrough>, (u16, u16), &dyn RevealSource) -> RevealedThrough;
+
 /// Persistent whole-Quran free-recitation context retained across lock, relocation, and
 /// tracking-loss cycles (`@tilawa/core-v1` `tracker.js` parity).
 #[derive(Debug)]
@@ -645,6 +648,8 @@ struct AcquireState {
     /// Set once a leading Basmala was heard so Surah openings (`ayah == 1` and `1:2`) receive a
     /// gentle tie-breaker (`tracker.js::surahStart`).
     saw_basmala: bool,
+    /// Peeks made meanwhile, as `(revealed before, revealed after)`.
+    peeks: Vec<(Option<RevealedThrough>, RevealedThrough)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -932,6 +937,7 @@ impl HifzPipeline {
             acquire: Some(AcquireState {
                 buffered_tokens: Vec::with_capacity(MAX_ACQUIRE_TOKENS),
                 saw_basmala: false,
+                peeks: Vec::new(),
             }),
             tok_scratch: Vec::with_capacity(64),
             ev_scratch: Vec::with_capacity(32),
@@ -1337,11 +1343,12 @@ impl HifzPipeline {
 
     /// Peeks the next hidden word (`reveal.ts::peekWord`), advancing `revealed_through` across
     /// word, ayah, and surah boundaries via `self.reference`, and returns all newly revealed
-    /// passage word states. If tapped while still acquiring in free-recitation mode, anchors
-    /// onto the open page's hint ayah first.
+    /// passage word states. While free recitation is still finding the reader's place there is no
+    /// passage: only `revealed_through` moves, from the take's hint ayah if nothing is revealed.
     pub fn peek_next_word(&mut self) -> Vec<WordState> {
         if self.acquire.is_some() {
-            self.anchor_free_follow_to_hint();
+            self.peek_while_acquiring(peek_word, false);
+            return Vec::new();
         }
         let mut diffs = Vec::new();
         self.session
@@ -1351,16 +1358,36 @@ impl HifzPipeline {
 
     /// Peeks the rest of the current ayah, or the entire next ayah when the current ayah is
     /// already completely revealed (`reveal.ts::peekAyah`), advancing `revealed_through` via
-    /// `self.reference`, and returns all newly revealed passage word states. If tapped while
-    /// still acquiring in free-recitation mode, anchors onto the open page's hint ayah first.
+    /// `self.reference`, and returns all newly revealed passage word states. While still finding
+    /// the reader's place it behaves as [`Self::peek_next_word`] does.
     pub fn peek_next_ayah(&mut self) -> Vec<WordState> {
         if self.acquire.is_some() {
-            self.anchor_free_follow_to_hint();
+            self.peek_while_acquiring(peek_ayah, true);
+            return Vec::new();
         }
         let mut diffs = Vec::new();
         self.session
             .peek_next_ayah_with_source(self.reference.as_ref(), &mut diffs);
         diffs
+    }
+
+    /// A peek must not lock the take: that would drop what was heard and put the reader on a
+    /// passage they may have left (`RecitationTrackingService.ts::peekRecitation`).
+    fn peek_while_acquiring(&mut self, peek: PeekFn, is_ayah: bool) {
+        let start = self
+            .free_follow
+            .as_ref()
+            .and_then(|f| f.hint.or_else(|| f.page_ayat.first().copied()))
+            .unwrap_or((1, 1));
+        let prev = self.revealed_through();
+        let next = peek(prev, start, self.reference.as_ref());
+        if prev == Some(next) {
+            return;
+        }
+        self.session.count_peek(next, is_ayah);
+        if let Some(acq) = self.acquire.as_mut() {
+            acq.peeks.push((prev, next));
+        }
     }
 
     /// Dismisses a mistake on `word_index` ("I read it correctly") filtered strictly by `added`
@@ -3221,6 +3248,10 @@ impl HifzPipeline {
             self.take_archive.revealed_through =
                 Some(advance_revealed(self.take_archive.revealed_through, r));
         }
+        self.take_archive.peeks = self
+            .take_archive
+            .peeks
+            .saturating_add(self.session.peek_count());
         if self.session.is_empty() {
             return;
         }
@@ -3238,10 +3269,6 @@ impl HifzPipeline {
                     .insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
             }
         }
-        self.take_archive.peeks = self
-            .take_archive
-            .peeks
-            .saturating_add(self.session.peek_count());
         for &entry in self.session.all_log_entries() {
             self.take_archive.upsert_log_entry(entry);
             if entry.dismissed {
@@ -3379,17 +3406,9 @@ impl HifzPipeline {
         self.acquire = Some(AcquireState {
             buffered_tokens: seed_tokens,
             saw_basmala,
+            peeks: Vec::new(),
         });
         self.noop_step_diff()
-    }
-
-    fn anchor_free_follow_to_hint(&mut self) {
-        let target = self
-            .free_follow
-            .as_ref()
-            .and_then(|f| f.hint.or_else(|| f.page_ayat.first().copied()))
-            .unwrap_or((1, 1));
-        let _ = self.complete_acquire_lock(target, 0, usize::MAX);
     }
 
     fn complete_acquire_lock(
@@ -3420,13 +3439,21 @@ impl HifzPipeline {
             ff.relocate_candidate = None;
             ff.relocate_streak = 0;
         }
-        self.lock_onto_ayah(
+        let mut diff = self.lock_onto_ayah(
             locked,
             start_word_in_ayah,
             replay,
             hide_text,
             enable_second_look,
-        )
+        );
+        if !acq.peeks.is_empty() {
+            for &(after, through) in &acq.peeks {
+                self.session.mark_peeked(after, through);
+            }
+            diff.word_updates = self.session.snapshot();
+            diff.summary = self.summary();
+        }
+        diff
     }
 
     fn lock_onto_ayah(
@@ -6080,6 +6107,57 @@ mod tests {
             .find(|e| (e.surah, e.ayah, e.word_in_ayah) == (112, 3, 1))
             .expect("log row");
         assert!(logged.resolved);
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn a_peek_while_finding_the_place_does_not_lock() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let phonemes = |from: (u16, u16), to: (u16, u16)| -> Vec<u8> {
+            let (a, b) = ref_idx.passage_range(from, to).expect("range");
+            (a..b)
+                .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+                .collect()
+        };
+        let _ = say(&mut pipe, &phonemes((112, 1), (112, 2)));
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let before = pipe.revealed_through();
+
+        assert!(pipe.peek_next_word().is_empty());
+
+        assert!(!pipe.is_locked());
+        assert_eq!(pipe.current_verse_location(), None);
+        assert!(pipe.revealed_through() > before);
+        assert_eq!(pipe.summary().peeks, 1);
+
+        let _ = say(&mut pipe, &phonemes((114, 1), (114, 2)));
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.snapshot()[0].surah, 114);
+        assert_eq!(pipe.summary().peeks, 1);
+    }
+
+    #[test]
+    fn a_word_peeked_before_the_lock_counts_as_peeked() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        // The take's hint is 1:1: the whole ayah, then the first word of the next.
+        let _ = pipe.peek_next_ayah();
+        let _ = pipe.peek_next_word();
+        assert!(!pipe.is_locked());
+
+        let (from, to) = ref_idx.passage_range((1, 1), (1, 2)).expect("1:1..1:2");
+        let fatiha: Vec<u8> = (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        let _ = say(&mut pipe, &fatiha);
+        assert!(pipe.is_locked());
+
+        let peeked: Vec<bool> = pipe.snapshot().iter().take(6).map(|w| w.peeked).collect();
+        assert_eq!(peeked, [true, true, true, true, true, false]);
+        assert_eq!(pipe.summary().peeks, 2);
     }
     // @ai-end
 }
