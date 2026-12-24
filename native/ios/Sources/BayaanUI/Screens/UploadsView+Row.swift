@@ -179,6 +179,8 @@ struct UploadRowView: View {
 
     let uploadId: String
     let title: String
+    /// Picks the colours of the playing mark and title.
+    let surahId: UInt16?
     let tags: [String]
     let subtitle: String
     let rewayahLine: String?
@@ -194,6 +196,10 @@ struct UploadRowView: View {
 
     private var isCurrent: Bool {
         player.currentTrackSummary?.id == "upload-\(uploadId)"
+    }
+
+    private var isPlaying: Bool {
+        isCurrent && player.isActivelyPlaying
     }
 
     var body: some View {
@@ -277,10 +283,7 @@ struct UploadRowView: View {
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
             HStack(spacing: BayaanScale.ms(6)) {
-                Text(title)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
-                    .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                    .lineLimit(1)
+                titleText
                     .truncationMode(.middle)
 
                 ForEach(tags, id: \.self) { tag in
@@ -299,6 +302,19 @@ struct UploadRowView: View {
                     .foregroundStyle(theme.textSecondary.opacity(0.85))
                     .lineLimit(1)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var titleText: some View {
+        let font = BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language)
+        if isCurrent {
+            M5GradientText(title, font: font, seed: Int(surahId ?? 0))
+        } else {
+            Text(title)
+                .font(font)
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
         }
     }
 
@@ -328,15 +344,24 @@ struct UploadRowView: View {
                 language: language
             ),
             accessibilityIdentifier: "upload_row_options_\(uploadId)",
-            labelToken: isCurrent ? "playing" : nil,
+            labelToken: "\(isCurrent)|\(isPlaying)",
             onPhoneFallback: onPhoneOptions
         ) {
-            Image(systemName: isCurrent ? "waveform" : "ellipsis")
-                .font(.system(size: BayaanScale.ms(16), weight: .medium))
-                .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
+            optionsIcon
                 .frame(width: BayaanScale.ms(52), height: BayaanScale.ms(50))
                 .contentShape(Rectangle())
         }
         .padding(.trailing, BayaanScale.ms(8))
+    }
+
+    @ViewBuilder
+    private var optionsIcon: some View {
+        if isCurrent {
+            PlayerNowPlayingIndicator(isPlaying: isPlaying, surahId: Int(surahId ?? 0))
+        } else {
+            Image(systemName: "ellipsis")
+                .font(.system(size: BayaanScale.ms(16), weight: .medium))
+                .foregroundStyle(theme.text)
+        }
     }
 }

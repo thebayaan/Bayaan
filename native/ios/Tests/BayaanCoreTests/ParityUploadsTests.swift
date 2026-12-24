@@ -3,6 +3,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import UniformTypeIdentifiers
 import XCTest
 
 final class ParityUploadsTests: XCTestCase {
@@ -119,6 +120,44 @@ final class ParityUploadsTests: XCTestCase {
                 language: .en
             )
         )
+    }
+
+    func testAudioPickerOffersOnlyTheTypesRnAccepts() throws {
+        func isOffered(_ fileExtension: String) throws -> Bool {
+            let type = try XCTUnwrap(UTType(filenameExtension: fileExtension))
+            return BayaanUploadMetadataOptions.importContentTypes.contains { type.conforms(to: $0) }
+        }
+
+        XCTAssertFalse(BayaanUploadMetadataOptions.importContentTypes.contains(.audio))
+        for fileExtension in ["mp3", "m4a", "wav", "aac"] {
+            XCTAssertTrue(try isOffered(fileExtension), fileExtension)
+        }
+        XCTAssertFalse(try isOffered("mid"))
+    }
+
+    func testOrganizeSurahLabelUsesTheAppsDigits() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let surah = try engine.surah(number: 18)
+        XCTAssertEqual(OrganizeSearch.surahLabel(surah, engine: engine, language: .en), "18. \(surah.name)")
+        engine.setLanguage(.ar)
+        XCTAssertTrue(OrganizeSearch.surahLabel(surah, engine: engine, language: .ar).hasPrefix("١٨. "))
+    }
+
+    func testOrganizeSearchFindsCustomReciters() {
+        let reciters = ["Imam Ahmed Khalil", "Ahmed", "José", "أَحْمَد"].map {
+            CustomReciterRecord(id: $0, name: $0, createdAtMs: 0)
+        }
+        func names(_ query: String) -> [String] {
+            OrganizeSearch.customReciters(reciters, matching: query).map(\.name)
+        }
+
+        XCTAssertEqual(names("ahmed"), ["Ahmed", "Imam Ahmed Khalil"], "A full match comes first")
+        XCTAssertEqual(names(" khalil  imam "), ["Imam Ahmed Khalil"])
+        XCTAssertEqual(names("jose"), ["José"])
+        XCTAssertEqual(names("احمد"), ["أَحْمَد"])
+        XCTAssertEqual(names("  "), [])
+        XCTAssertEqual(names("Yusuf"), [])
     }
 
     func testOrganizeDraftKeepsUntaggedUploadUntagged() {
