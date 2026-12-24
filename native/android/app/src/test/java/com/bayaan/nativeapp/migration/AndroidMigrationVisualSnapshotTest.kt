@@ -6,11 +6,14 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiMediaContinuityReport
@@ -340,7 +344,42 @@ class AndroidMigrationVisualSnapshotTest {
 
             composeRule.onNodeWithTag("android-upgrade-retry-button").performClick()
             composeRule.waitForIdle()
+            composeRule.onNodeWithText("Open Bayaan without the old data").assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Your old data stays on this phone. You can import it later in Settings > Data Migration.",
+            ).assertIsDisplayed()
             composeRule.onNodeWithTag("android-upgrade-continue-button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, continueClicks.get())
+        }
+    }
+
+    @Test
+    fun failedOverlayKeepsContinueReachableWithLargeTextOnAShortScreen() {
+        withHydratedSnapshotHarness("overlay_continue_short", LanguageCode.EN) { session, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val continueClicks = AtomicInteger(0)
+            composeRule.setContent {
+                SnapshotShell(session, i18n, fontProvider, theme) {
+                    val density = LocalDensity.current.density
+                    CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                        AndroidUpgradeProgressOverlay(
+                            state = AndroidUpgradeState.Failed(
+                                AndroidUpgradeFailure.MigrationFailed("SQLiteException: locked"),
+                            ),
+                            modifier = Modifier.height(360.dp),
+                            onContinue = { continueClicks.incrementAndGet() },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("android-upgrade-retry-button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("android-upgrade-continue-button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
             composeRule.waitForIdle()
             assertEquals(1, continueClicks.get())
         }
