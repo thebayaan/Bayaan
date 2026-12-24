@@ -26,19 +26,18 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
-  # The Rust core is shared, so a change there runs every job. A change to one
-  # app runs only that app's jobs.
+  # In a pull request the Rust core is shared, so a change there runs every job, and a
+  # change to one app runs only that app's jobs. A push runs them all: a waiting job
+  # may have been dropped for a newer push, so nothing earlier counts as tested.
   #
-  # Each of the three long jobs has its own queue, so the Mac does not hold up the
-  # others: a push waits for that job of an earlier push, and only the newest
-  # waiting one is kept.
+  # Each of the long jobs has its own queue, so the Mac does not hold up the others: a
+  # push waits for that job of an earlier push, and only the newest waiting one is kept.
   changes:
     name: Changed parts
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
-      actions: read
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       android: ${{ steps.scope.outputs.android }}
@@ -50,24 +49,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
-          BRANCH: ${{ github.ref_name }}
         run: |
           files=
           if [ "$EVENT" = pull_request ]; then
             files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') || files=
-          elif [ "$EVENT" = push ]; then
-            # Compare with the last commit this workflow finished on, not with the
-            # previous push: a waiting run may have been dropped for a newer one.
-            base=$(gh api "repos/$REPO/actions/workflows/native.yml/runs?branch=$BRANCH&per_page=50" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // empty') || base=
-            [ -n "$base" ] || base=${BEFORE//0000000000000000000000000000000000000000/}
-            if [ -n "$base" ]; then
-              files=$(gh api "repos/$REPO/compare/$base...$AFTER" --jq '.files[].filename') || files=
-            fi
           fi
-          # Unknown or very long lists (the API stops at 300 files) run everything.
+          # No list, or a very long one (the API stops at 300 files), runs everything.
           count=$(printf '%s\n' "$files" | grep -c . || true)
           has() { [ "$count" -eq 0 ] || [ "$count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$1"; }
           shared='^native/(crates|scripts|Cargo)|^\.github/workflows/native\.yml$'
