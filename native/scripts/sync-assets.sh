@@ -98,6 +98,7 @@ for catalog in \
   reciterNamesAr.json \
   rewayat-slugs.json \
   surahInfo.json \
+  transliteration.json \
   quran-themes.json \
   quran-themes.ar.json; do
   link_if_exists "${RN_DIR}/data/${catalog}" "${OUT_DIR}/catalogs/${catalog}" || true
