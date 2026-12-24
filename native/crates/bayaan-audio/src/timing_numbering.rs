@@ -233,14 +233,14 @@ impl CanonicalRewayah {
             Self::Qunbul => "Qunbul",
             Self::Warsh => "Warsh",
             Self::Qalun => "Qalun",
-            Self::AlDuriAbiAmr => "Al-Duri",
+            Self::AlDuriAbiAmr => "Al-Duri (Abu Amr)",
             Self::AlSusi => "Al-Susi",
             Self::Hisham => "Hisham",
             Self::IbnDhakwan => "Ibn Dhakwan",
             Self::KhalafAnHamzah => "Khalaf (Hamzah)",
             Self::Khallad => "Khallad",
-            Self::AlDuriAlKisai => "Al-Duri (Al-Kisa'i)",
-            Self::AbuAlHarith => "Abu Al-Harith",
+            Self::AlDuriAlKisai => "Al-Duri (al-Kisa'i)",
+            Self::AbuAlHarith => "Abu al-Harith",
             Self::IbnJammaz => "Ibn Jammaz",
             Self::IbnWardan => "Ibn Wardan",
             Self::Rawh => "Rawh",
@@ -252,7 +252,8 @@ impl CanonicalRewayah {
 
     /// Resolves a Postgres/API `rewayat.name` (including all `"Men Tariq"` aliases from
     /// `data/rewayat.ts`, canonical registry kebab IDs, and canonical slugs) to a
-    /// [`CanonicalRewayah`].
+    /// [`CanonicalRewayah`]. Also accepts the reciter catalog's slugs and English display
+    /// names (`bayaan-content`), which clients hand back as a track's rewayah name.
     ///
     /// Returns `None` for unrecognized names AND for combined field recordings like
     /// `"Rowis and Rawh A'n Yakoob Al Hadrami"` (`rowis-rawh-an-yakoob`), matching
@@ -280,7 +281,7 @@ impl CanonicalRewayah {
             }
             // Shu'bah
             "shu'bah a'n assem" | "shubah a'n assem" | "shubah an assem" | "shubah an asim"
-            | "shubah-an-assem" | "shouba" => Some(Self::Shubah),
+            | "shubah-an-assem" | "shouba" | "shu'bah" => Some(Self::Shubah),
             // Warsh
             "warsh a'n nafi'"
             | "warsh a'n nafi' men tariq alazraq"
@@ -315,7 +316,9 @@ impl CanonicalRewayah {
             | "al-duri a'n abi amr"
             | "aldori-an-abi-amr"
             | "doori"
-            | "duri" => Some(Self::AlDuriAbiAmr),
+            | "duri"
+            | "al-duri (abu amr)"
+            | "al-duri-amr" => Some(Self::AlDuriAbiAmr),
             // Al-Susi
             "assosi a'n abi amr"
             | "al-susi a'n abi amr"
@@ -323,27 +326,38 @@ impl CanonicalRewayah {
             | "soosi"
             | "susi" => Some(Self::AlSusi),
             // Ibn Dhakwan
-            "ibn thakwan a'n ibn amer" | "ibn dhakwan a'n ibn amir" | "ibn-thakwan-an-ibn-amer" => {
-                Some(Self::IbnDhakwan)
-            }
+            "ibn thakwan a'n ibn amer"
+            | "ibn dhakwan a'n ibn amir"
+            | "ibn-thakwan-an-ibn-amer"
+            | "ibn dhakwan" => Some(Self::IbnDhakwan),
             // Hisham
             "hesham a'n ibn amer" | "hisham a'n ibn amir" | "hesham-an-ibn-amer" => {
                 Some(Self::Hisham)
             }
             // Khalaf 'an Hamzah
-            "khalaf a'n hamzah" | "khalaf an hamzah" => Some(Self::KhalafAnHamzah),
+            "khalaf a'n hamzah" | "khalaf an hamzah" | "khalaf (hamzah)" | "khalaf" => {
+                Some(Self::KhalafAnHamzah)
+            }
             // Khallad
             "khallad a'n hamzah" | "khallad-an-hamzah" => Some(Self::Khallad),
             // Al-Duri (Al-Kisa'i)
-            "aldorai a'n al-kisa'ai" | "al-duri a'n al-kisa'i" | "aldorai-an-alkisaai" => {
-                Some(Self::AlDuriAlKisai)
-            }
+            "aldorai a'n al-kisa'ai"
+            | "al-duri a'n al-kisa'i"
+            | "aldorai-an-alkisaai"
+            | "al-duri (al-kisa'i)"
+            | "al-duri-kisai" => Some(Self::AlDuriAlKisai),
             // Abu Al-Harith
-            "abu al-harith a'n al-kisa'i" | "abu-al-harith-an-alkisai" => Some(Self::AbuAlHarith),
+            "abu al-harith a'n al-kisa'i" | "abu-al-harith-an-alkisai" | "abu al-harith" => {
+                Some(Self::AbuAlHarith)
+            }
             // Ibn Jammaz
-            "ibn jammaz a'n abi ja'far" | "ibn-jammaz-an-abi-jafar" => Some(Self::IbnJammaz),
+            "ibn jammaz a'n abi ja'far" | "ibn-jammaz-an-abi-jafar" | "ibn jammaz" => {
+                Some(Self::IbnJammaz)
+            }
             // Ibn Wardan
-            "ibn wardan a'n abi ja'far" | "ibn-wardan-an-abi-jafar" => Some(Self::IbnWardan),
+            "ibn wardan a'n abi ja'far" | "ibn-wardan-an-abi-jafar" | "ibn wardan" => {
+                Some(Self::IbnWardan)
+            }
             // Rawh
             "rawh a'n ya'qub" | "rawh-an-yaqub" => Some(Self::Rawh),
             // Ruwais
