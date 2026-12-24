@@ -140,8 +140,9 @@ fn play_after_repeat_studio_reaches_the_end_of_the_file_loads_the_next_surah() {
     }
 }
 
+// @ai-start
 #[test]
-fn play_after_the_end_of_surah_timer_reloads_the_dhikr() {
+fn the_end_of_surah_timer_lets_adhkar_play_on() {
     let mut state = UnifiedAudioState::new();
     let items = vec![
         AdhkarItemSpec::new(track("d1", AudioSourceKind::Adhkar, 1), 3),
@@ -154,14 +155,13 @@ fn play_after_the_end_of_surah_timer_reloads_the_dhikr() {
     state
         .set_sleep_timer(Some(SleepTimer::EndOfSurah))
         .expect("timer");
+    // A dhikr is not a surah: the timer stays armed for the recitation.
     let ended = state.on_track_ended(AudioSourceKind::Adhkar);
-    // `Ended` would make the app stores advance Play-All.
-    assert_eq!(ended.playback_state.status, PlaybackStatus::Paused);
-
-    let play = state.dispatch_command(PlayerCommand::Play);
-    assert_eq!(loaded(&play), Some(("d1", 0)));
-    assert!(!resumes(&play));
+    // The first of its three recitations is followed by the second.
+    assert_eq!(loaded(&ended), Some(("d1", 0)));
+    assert!(ended.sleep_timer.is_some());
 }
+// @ai-end
 
 #[test]
 fn play_after_a_failure_loads_the_track_where_it_was_left() {
