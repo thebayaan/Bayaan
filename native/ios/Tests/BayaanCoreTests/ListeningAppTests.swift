@@ -65,8 +65,8 @@ final class ListeningAppTests: XCTestCase {
         )
     }
 
-    private func track(surah: UInt16, title: String) -> AudioTrack {
-        AudioTrack(
+    private func track(surah: UInt16, title: String) -> BayaanCoreModels.AudioTrack {
+        BayaanCoreModels.AudioTrack(
             id: "rec-1-rew-1-\(surah)",
             source: .main,
             title: title,
