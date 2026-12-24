@@ -240,6 +240,7 @@ public struct RecitationIntroSheetView: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .onDisappear { controller.cancelPendingAutoStart() }
     }
 
     private func introContent(

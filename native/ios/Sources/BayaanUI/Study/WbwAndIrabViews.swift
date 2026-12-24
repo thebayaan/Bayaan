@@ -814,7 +814,7 @@ public struct WordStudyContentView: View {
                     }
                     if let irab {
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(irab.entries) { entry in
+                            ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
                                 irabEntryRow(entry)
                             }
                         }
@@ -844,8 +844,8 @@ public struct WordStudyContentView: View {
             let t = e.wordTo ?? f
             return currentPosition >= f && currentPosition <= t
         }
-        let wordRasm = activeRasmNotes.filter { r in
-            currentPosition >= r.wordFrom && currentPosition <= r.wordTo
+        let wordRasm = RasmWordUnit.units(from: activeRasmNotes).first { unit in
+            currentPosition >= unit.wordFrom && currentPosition <= unit.wordTo
         }
         // `gharib-v1.db` and `rasm-v1.db` are independent SQLite databases whose `sources.id`
         // both start at 1. Never combine them into `Dictionary(uniqueKeysWithValues:)`!
@@ -969,7 +969,8 @@ public struct WordStudyContentView: View {
                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                 DisclosureGroup(isExpanded: $irabExpanded) {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(focusedIrab.entries) { entry in
+                        // Two lines of a word can be the same text, so the index is the identity.
+                        ForEach(Array(focusedIrab.entries.enumerated()), id: \.offset) { _, entry in
                             irabEntryRow(entry)
                         }
                         if focusedIrab.agreed {
@@ -1161,83 +1162,8 @@ public struct WordStudyContentView: View {
             }
 
             // 6. Inline Rasm al-Uthmani for selected word
-            if !wordRasm.isEmpty {
-                let rasmTitle = tr("sheets:wordStudy.rasm.title", en: "Rasm", ar: "الرسم")
-                let mushafLabel = tr("sheets:wordStudy.rasm.uthmani", en: "Mushaf", ar: "العثماني")
-                let standardLabel = tr("sheets:wordStudy.rasm.imlaei", en: "Standard", ar: "الإملائي")
-                Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(language == .ar ? rasmTitle : rasmTitle.uppercased())
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                        .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
-                        .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    let rasmSourcesList: [WordStudySourceModel] = store.rasmSources.isEmpty
-                        ? Array(store.rasmSourcesById.values)
-                        : store.rasmSources
-                    let rasmCitation = WordStudyTextFormatter.formatRasmSourceCitation(
-                        sources: rasmSourcesList,
-                        engine: store.engine,
-                        language: language
-                    )
-                    ForEach(wordRasm) { note in
-                        let rawExplanation = note.localizedExplanation(engine: store.engine, language: language)
-                        let formattedExplanation = WordStudyTextFormatter.formatRasmExplanation(
-                            rawExplanation,
-                            isRTL: language.isRTL
-                        )
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(note.kind.localizedLabel(engine: store.engine, language: language))
-                                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(themeSpec.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-                            HStack {
-                                Text(mushafLabel)
-                                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                                Spacer()
-                                Text(note.mushaf)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 20))
-                                    .foregroundStyle(themeSpec.text)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
-                            HStack {
-                                Text(standardLabel)
-                                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-                                Spacer()
-                                Text(note.standard.isEmpty ? note.imlaei : note.standard)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
-                                    .foregroundStyle(themeSpec.text)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
-                            Text(formattedExplanation)
-                                .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
-                                .foregroundStyle(themeSpec.textSecondary)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-
-                            if let rasmCitation {
-                                Text(rasmCitation)
-                                    .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
-                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-                                    .accessibilityIdentifier("word_study_rasm_source")
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-                    }
-                }
+            if let wordRasm {
+                rasmSection(wordRasm)
             }
         }
         .padding(14)
@@ -1246,6 +1172,50 @@ public struct WordStudyContentView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func rasmSection(_ unit: RasmWordUnit) -> some View {
+        let rasmTitle = tr("sheets:wordStudy.rasm.title", en: "Rasm", ar: "الرسم")
+        let rasmSourcesList: [WordStudySourceModel] = store.rasmSources.isEmpty
+            ? Array(store.rasmSourcesById.values)
+            : store.rasmSources
+        let rasmCitation = WordStudyTextFormatter.formatRasmSourceCitation(
+            sources: rasmSourcesList,
+            engine: store.engine,
+            language: language
+        )
+        Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(language == .ar ? rasmTitle : rasmTitle.uppercased())
+                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 6) {
+                RasmUnitView(
+                    unit: unit,
+                    mushafText: unit.mushafText(in: activeWords),
+                    arabicSize: 20,
+                    language: language,
+                    themeSpec: themeSpec,
+                    engine: store.engine
+                )
+                if let rasmCitation {
+                    Text(rasmCitation)
+                        .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+                        .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+                        .accessibilityIdentifier("word_study_rasm_source")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
     }
 
     // MARK: - Tab 2: 'books' (Classical I'rab Books, Lazily Loaded)
@@ -1262,7 +1232,8 @@ public struct WordStudyContentView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 if store.hafsKeys.count > 1 || store.rewayah != .hafs {
-                    Text(localizedVerseRef(store.rangeLabel))
+                    // The passages are about Hafs verses, so never the rewayah's own `rangeLabel`.
+                    Text(localizedVerseRef(HafsVerseRange.label(of: store.hafsKeys)))
                         .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1520,6 +1491,37 @@ public struct WordReadingsSectionView: View {
         )
     }
 
+    /// A member's own spelling, smaller than the group's text.
+    private func memberLine(_ line: MemberReadingLine) -> some View {
+        let name = BayaanPlayerStudyL10n.shortRewayah(line.rewayah, engine: engine, language: language)
+        let label = BayaanPlayerStudyL10n.tWith(
+            "sheets:wordReadings.memberA11y",
+            params: [
+                TranslationParam(key: "name", value: name),
+                TranslationParam(key: "text", value: line.text),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{name}}: {{text}}",
+            ar: "{{name}}: {{text}}"
+        )
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name)
+                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+            Text(line.text)
+                // The Uthmani font lacks marks that these texts use.
+                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: line.rewayah, size: 18))
+                .foregroundStyle(themeSpec.text)
+                .multilineTextAlignment(.leading)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
     public var body: some View {
         let titleText = tr("sheets:wordReadings.title", en: "Readings", ar: "القراءات")
         let currentTag = tr("sheets:wordReadings.current", en: "Current", ar: "الحالية")
@@ -1576,6 +1578,10 @@ public struct WordReadingsSectionView: View {
                             Text(memberLabels)
                                 .font(BayaanFont.ui(size: 11.5, weight: includesCurrent ? .semibold : .regular, language: language))
                                 .foregroundStyle(includesCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
+
+                            ForEach(MemberReadingLine.lines(of: group, in: slot), id: \.rewayah) { line in
+                                memberLine(line)
+                            }
                         }
                     }
                     .padding(.vertical, 8)

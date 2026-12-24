@@ -3,6 +3,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import SQLite3
 import XCTest
 
 final class ParityPlaylistsTests: XCTestCase {
@@ -23,6 +24,33 @@ final class ParityPlaylistsTests: XCTestCase {
         )
         _ = try engine.hydrateBackground(cancel: nil)
         return (engine, tempDir)
+    }
+
+    /// Makes every later read and write of `table` throw.
+    private func dropTable(_ table: String, in tempDir: URL) {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(tempDir.appendingPathComponent("user.db").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(sqlite3_exec(db, "DROP TABLE \(table)", nil, nil, nil), SQLITE_OK)
+    }
+
+    /// Records a share as the app does after reading the share extension's mailbox.
+    private func recordShare(_ names: [String?], engine: UniFfiBayaanEngine, tempDir: URL) throws {
+        let files = try names.map { name in
+            let staged = tempDir.appendingPathComponent("\(UUID().uuidString).m4a")
+            try Data([0, 1, 2]).write(to: staged)
+            return ShareExtensionMediaFileModel(path: staged.path, mimeType: "audio/mp4", fileName: name)
+        }
+        let id = UUID().uuidString
+        let handoff = ShareExtensionHandoffModel(
+            appGroupId: "group.com.bayaan.app",
+            defaultsKey: "bayaanShareKey",
+            nonce: id,
+            redirectType: "media",
+            audioFiles: files,
+            skippedNonAudioCount: 0
+        )
+        XCTAssertTrue(try engine.recordShareExtensionHandoff(id: id, handoff: handoff, receivedAtMs: 1_000))
     }
 
     private func track(surah: UInt16) -> PlaylistTrackItem {
@@ -184,5 +212,315 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(track.title, try engine.surah(number: 18).nameArabic)
         XCTAssertEqual(track.artist, M5Formatting.reciterDisplayName(reciter, engine: engine, language: .ar))
         XCTAssertNotEqual(track.artist, reciter.name)
+    }
+
+    @MainActor
+    func testSharedFileKeepsItsRealName() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        try recordShare(["Khutbah.m4a"], engine: engine, tempDir: tempDir)
+
+        guard case let .openOrganizeSheet(uploadId) = store.pickupPendingShareExtensionImports() else {
+            return XCTFail("One shared file opens Edit Details")
+        }
+        let named = try XCTUnwrap(store.uploads.first(where: { $0.id == uploadId }))
+        XCTAssertEqual(named.originalFilename, "Khutbah.m4a")
+        XCTAssertEqual(named.title, "Khutbah")
+        XCTAssertEqual(store.takeShareImportCount(), 1)
+        XCTAssertNil(store.takeShareImportCount(), "A share is announced once")
+
+        try recordShare([nil], engine: engine, tempDir: tempDir)
+        store.pickupPendingShareExtensionImports()
+        XCTAssertTrue(store.uploads.contains(where: { $0.originalFilename == "Shared Audio" }))
+    }
+
+    @MainActor
+    func testSharePickupThatArrivesDuringAnotherOneIsNotDropped() async throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        try recordShare(["A.m4a", "B.m4a"], engine: engine, tempDir: tempDir)
+
+        let first = Task { @MainActor in await store.pickupPendingShareExtensionImportsAsync() }
+        await Task.yield()
+        try recordShare(["C.m4a"], engine: engine, tempDir: tempDir)
+        await store.pickupPendingShareExtensionImportsAsync()
+        _ = await first.value
+
+        XCTAssertEqual(store.uploads.map(\.originalFilename).sorted(), ["A.m4a", "B.m4a", "C.m4a"])
+        let later = await store.pickupPendingShareExtensionImportsAsync()
+        XCTAssertEqual(later, ShareExtensionPostImportActionModel.none)
+    }
+
+    @MainActor
+    func testSyncSharePickupDuringAnAsyncOneIsNotDropped() async throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        try recordShare(["A.m4a", "B.m4a"], engine: engine, tempDir: tempDir)
+
+        let first = Task { @MainActor in await store.pickupPendingShareExtensionImportsAsync() }
+        await Task.yield()
+        try recordShare(["C.m4a"], engine: engine, tempDir: tempDir)
+        store.pickupPendingShareExtensionImports()
+        _ = await first.value
+        for _ in 0 ..< 200 where store.uploads.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(store.uploads.map(\.originalFilename).sorted(), ["A.m4a", "B.m4a", "C.m4a"])
+    }
+
+    @MainActor
+    func testBatchImportContinuesAfterAFailedFile() async throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let first = tempDir.appendingPathComponent("first.m4a")
+        let last = tempDir.appendingPathComponent("last.m4a")
+        try Data([0, 1, 2]).write(to: first)
+        try Data([0, 1, 2]).write(to: last)
+
+        let result = await store.importAudioFilesAsync(
+            from: [first, tempDir.appendingPathComponent("missing.m4a"), last]
+        )
+        XCTAssertEqual(result.imported.map(\.title), ["first", "last"])
+        XCTAssertNotNil(result.lastError)
+        XCTAssertEqual(store.uploads.count, 2)
+    }
+
+    @MainActor
+    func testLargeFileWarningGoesAwayWithItsUpload() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let large = tempDir.appendingPathComponent("large.m4a")
+        XCTAssertTrue(FileManager.default.createFile(atPath: large.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: large)
+        try handle.truncate(atOffset: 101 * 1024 * 1024)
+        try handle.close()
+        let small = tempDir.appendingPathComponent("small.m4a")
+        try Data([0, 1, 2]).write(to: small)
+
+        let largeUpload = try store.importAudioFile(from: large)
+        let smallUpload = try store.importAudioFile(from: small)
+        XCTAssertEqual(store.largeFileWarningFilename, "large.m4a")
+        store.deleteUploadsCascade(ids: [smallUpload.id])
+        XCTAssertEqual(store.largeFileWarningFilename, "large.m4a")
+        store.deleteUploadsCascade(ids: [largeUpload.id])
+        XCTAssertNil(store.largeFileWarningFilename)
+    }
+
+    @MainActor
+    func testFailedReadKeepsBookmarksAndNotesOnScreen() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        store.addFlatBookmark(anchor: "2:255", surahNumber: 2, ayahNumber: 255)
+        store.addMultiVerseNote(anchor: "2:255", surahNumber: 2, ayahNumber: 255, content: "Note")
+        XCTAssertEqual(store.flatBookmarks.count, 1)
+        XCTAssertEqual(store.notes.count, 1)
+
+        dropTable("bookmarks", in: tempDir)
+        dropTable("verse_notes", in: tempDir)
+        XCTAssertThrowsError(try engine.listFlatBookmarks())
+        XCTAssertThrowsError(try engine.listMultiVerseNotes())
+        store.refreshFromEngine()
+        store.refreshFromEngine(domains: [.bookmarks, .notes])
+        store.reloadNotesFromEngine()
+
+        XCTAssertEqual(store.flatBookmarks.map(\.verseKey), ["2:255"])
+        XCTAssertEqual(store.notes.map(\.content), ["Note"])
+        XCTAssertEqual(store.collectionCounts.notes, 1)
+    }
+
+    @MainActor
+    func testFailedDeletesKeepUploadFilesAndReportDownloads() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let source = tempDir.appendingPathComponent("voice.m4a")
+        try Data([0, 1, 2]).write(to: source)
+        let upload = try store.importAudioFile(from: source)
+        let stored = store.localURL(for: upload).path
+
+        dropTable("user_uploads", in: tempDir)
+        store.deleteUploadsCascade(ids: [upload.id])
+        store.deleteAllUploadsCascade()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stored))
+
+        dropTable("downloaded_surahs", in: tempDir)
+        XCTAssertFalse(store.deleteAllDownloads().errors.isEmpty)
+    }
+
+    private func reciters(_ engine: UniFfiBayaanEngine) throws -> [CatalogReciter] {
+        try engine.browseReciters(filter: BrowseRecitersFilterModel(), arabic: false, cancel: nil)
+            .compactMap { try engine.reciter(id: $0.id) }
+    }
+
+    /// Adds rows as the migration does: without checking the reciter, the rewayah or the upload.
+    private func playlist(
+        _ rows: [(id: String, reciterId: String, surah: UInt16, uploadId: String?)],
+        engine: UniFfiBayaanEngine
+    ) throws {
+        try engine.createPlaylist(UserPlaylistRecord(
+            id: "saved",
+            name: "Saved",
+            color: "#6366F1",
+            createdAtMs: 1_000,
+            updatedAtMs: 1_000
+        ))
+        for (index, row) in rows.enumerated() {
+            _ = try engine.addPlaylistTrackDedup(
+                PlaylistTrackRecord(
+                    id: row.id,
+                    playlistId: "saved",
+                    surahNumber: row.surah,
+                    reciterId: row.reciterId,
+                    rewayatId: nil,
+                    userRecitationId: row.uploadId,
+                    orderIndex: UInt32(index),
+                    addedAtMs: 1_000 + Int64(index)
+                ),
+                nowMs: 1_000 + Int64(index)
+            )
+        }
+    }
+
+    @MainActor
+    func testRowsSavedWithoutRewayahPlayTheFirstOneWithTheSurah() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let subject = try XCTUnwrap(reciters(engine).first(where: { reciter in
+            guard let first = reciter.rewayat.first, !first.surahList.isEmpty else { return false }
+            return reciter.rewayat.dropFirst().contains { stream in
+                stream.surahList.contains { !first.surahList.contains($0) }
+            }
+        }))
+        let first = try XCTUnwrap(subject.rewayat.first)
+        let surah = try XCTUnwrap(
+            subject.rewayat.dropFirst().flatMap(\.surahList).first(where: { !first.surahList.contains($0) })
+        )
+        let expected = try XCTUnwrap(subject.rewayat.first(where: { $0.surahList.contains(surah) }))
+        XCTAssertNotEqual(expected.id, first.id)
+
+        try playlist([(id: "row", reciterId: subject.id, surah: surah, uploadId: nil)], engine: engine)
+        XCTAssertTrue(try engine.toggleLovedRecitation(
+            surahNumber: surah,
+            reciterId: subject.id,
+            rewayatId: nil,
+            userRecitationId: nil,
+            nowMs: 1_000
+        ))
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let expectedUrl = try engine.buildSurahAudioUrl(reciterId: subject.id, rewayahId: expected.id, surah: surah)
+
+        let item = try XCTUnwrap(store.playlists.first?.items.first)
+        XCTAssertEqual(item.rewayahId, "", "The saved value stays")
+        XCTAssertEqual(item.audioUrl, expectedUrl)
+        XCTAssertEqual(store.audioTrack(for: item)?.rewayahId, expected.id)
+
+        let loved = try XCTUnwrap(store.lovedTracks.first)
+        XCTAssertEqual(loved.rewayahId, "")
+        XCTAssertEqual(loved.audioUrl, expectedUrl)
+        XCTAssertEqual(store.audioTrack(for: loved)?.rewayahId, expected.id)
+
+        let download = store.audioTrack(for: DownloadQueueItemModel(
+            reciterId: subject.id,
+            rewayatId: "",
+            surahNumber: surah,
+            relativePath: "x.mp3",
+            resolvedLocalPath: "/tmp/x.mp3",
+            fileSizeBytes: 1
+        ))
+        XCTAssertEqual(download.rewayahId, expected.id)
+
+        store.toggleLovedTrack(loved)
+        XCTAssertTrue(store.lovedTracks.isEmpty)
+    }
+
+    @MainActor
+    func testUnplayableRowsStayOutOfTheQueue() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let known = try XCTUnwrap(reciters(engine).first(where: { reciter in
+            reciter.rewayat.contains { $0.surahList.contains(18) }
+        }))
+        try playlist([
+            (id: "removed-reciter", reciterId: "left-the-catalogue", surah: 18, uploadId: nil),
+            (id: "deleted-upload", reciterId: known.id, surah: 18, uploadId: "gone"),
+            (id: "good", reciterId: known.id, surah: 18, uploadId: nil),
+        ], engine: engine)
+        XCTAssertTrue(try engine.toggleLovedRecitation(
+            surahNumber: 18,
+            reciterId: known.id,
+            rewayatId: nil,
+            userRecitationId: "gone",
+            nowMs: 1_000
+        ))
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let saved = try XCTUnwrap(store.playlists.first)
+        XCTAssertEqual(saved.items.count, 3, "Hidden rows stay saved")
+
+        let listed = store.listedItems(of: saved)
+        XCTAssertEqual(listed.map(\.id), ["deleted-upload", "good"])
+        XCTAssertEqual(listed.first?.audioUrl, "", "Not the reciter's own recording")
+
+        let queue = { (start: String?) in
+            UserCollectionStore.playbackQueue(listed, startingAt: start) { store.audioTrack(for: $0) }
+        }
+        XCTAssertEqual(queue(nil)?.tracks.map(\.id), ["good"])
+        XCTAssertEqual(queue("good")?.startIndex, 0)
+        XCTAssertNil(queue("deleted-upload"))
+
+        let loved = try XCTUnwrap(store.listedLovedTracks.first)
+        XCTAssertEqual(loved.audioUrl, "")
+        XCTAssertNil(store.audioTrack(for: loved))
+    }
+
+    @MainActor
+    func testPlaybackQueueStartsAtTheTappedRow() {
+        let rows = [track(surah: 1), track(surah: 2), track(surah: 3)]
+        let queue = UserCollectionStore.playbackQueue(rows, startingAt: rows[2].id) { row -> AudioTrack? in
+            row.surahId == 2 ? nil : AudioTrack(
+                id: row.id,
+                source: .main,
+                title: "",
+                subtitle: "",
+                artist: "",
+                url: "https://example.com/\(row.surahId).mp3"
+            )
+        }
+        XCTAssertEqual(queue?.tracks.map(\.id), [rows[0].id, rows[2].id])
+        XCTAssertEqual(queue?.startIndex, 1)
+    }
+
+    @MainActor
+    func testSavedRowTrackHasArabicTitleAndArtwork() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let subject = try XCTUnwrap(reciters(engine).first(where: { reciter in
+            let portrait = BayaanAssetResolver.shared.reciterPortraitURL(
+                slug: reciter.slug,
+                id: reciter.id,
+                name: reciter.name
+            )
+            return (reciter.imageUrl != nil || portrait != nil)
+                && reciter.rewayat.contains { $0.surahList.contains(2) }
+        }))
+        try playlist([(id: "row", reciterId: subject.id, surah: 2, uploadId: nil)], engine: engine)
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let item = try XCTUnwrap(store.playlists.first?.items.first)
+        let surah = try engine.surah(number: 2)
+
+        let english = try XCTUnwrap(store.audioTrack(for: item))
+        XCTAssertEqual(english.title, surah.name)
+        XCTAssertNotNil(english.artworkUrl)
+
+        engine.setLanguage(.ar)
+        let arabic = try XCTUnwrap(store.audioTrack(for: item))
+        XCTAssertEqual(arabic.title, surah.nameArabic)
+        XCTAssertEqual(arabic.artworkUrl, english.artworkUrl)
     }
 }

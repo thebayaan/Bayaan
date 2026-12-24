@@ -1134,7 +1134,8 @@ public struct CollectionPlaylistsView: View {
             if let plan = try? downloadExecutor.downloadSurah(
                 reciterId: item.reciterId,
                 rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId
+                surah: item.surahId,
+                isBatch: true
             ) {
                 taskIds.append(contentsOf: plan.specs.map(\.taskId))
             }
@@ -1373,6 +1374,7 @@ public struct CollectionPlaylistDetailView: View {
     @ViewBuilder
     private func playlistContent(_ playlist: UserPlaylist) -> some View {
         let batchStats = batchDownloadStats
+        let listedItems = collectionStore.listedItems(of: playlist)
         let headerMenu = CollectionOptionsPayload(
             title: playlist.name,
             subtitle: collectionSurahCountLabel(count: playlist.items.count, engine: engine),
@@ -1403,7 +1405,7 @@ public struct CollectionPlaylistDetailView: View {
                         ? CollectionCategoryKind.t(engine, "common:status.downloading", fallback: "Downloading...")
                         : CollectionCategoryKind.t(engine, "sheets:playlistContext.download", fallback: "Download Playlist"),
                     systemImage: "arrow.down.circle",
-                    isDisabled: batchStats.inFlight || playlist.items.allSatisfy { $0.userRecitationId != nil }
+                    isDisabled: batchStats.inFlight || listedItems.allSatisfy { $0.userRecitationId != nil }
                 ) {
                     startPlaylistDownload(playlist)
                 },
@@ -1428,9 +1430,15 @@ public struct CollectionPlaylistDetailView: View {
                         collectionStore.displayTitle(forUploadId: $0, language: language)
                     }
                     let displaySurah = uploadTitle ?? surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? item.surahName
-                    let displayReciter = language == .ar ? (reciterMeta?.nameArabic ?? item.reciterName) : (reciterMeta?.name ?? item.reciterName)
+                    // The name of a reciter that left the catalogue is only its id.
+                    let displayReciter = isUpload
+                        ? item.reciterName
+                        : reciterMeta.map { M5Formatting.reciterDisplayName($0, language: language) } ?? ""
+                    let rowTitle = item.surahId == 0
+                        ? displaySurah
+                        : CollectionTrackRow.titleText(surahId: item.surahId, surahName: displaySurah, language: language)
                     HStack(spacing: BayaanScale.ms(12)) {
-                        Text("\(item.surahId). \(displaySurah)")
+                        Text(verbatim: rowTitle)
                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                             .foregroundStyle(theme.text)
                         Spacer()
@@ -1466,9 +1474,9 @@ public struct CollectionPlaylistDetailView: View {
                             onPhoneOptionsFallback: sheetCoordinator != nil
                                 ? { sheetCoordinator?.present(.playlistContext(model: headerMenu)) }
                                 : nil,
-                            onPlayAll: { playTracks(playlist.items, startIndex: 0) },
-                            onShuffle: { playTracks(playlist.items.shuffled(), startIndex: 0) },
-                            actionsDisabled: playlist.items.isEmpty
+                            onPlayAll: { playTracks(listedItems) },
+                            onShuffle: { playTracks(listedItems.shuffled()) },
+                            actionsDisabled: listedItems.isEmpty
                         ) {
                             BayaanIconView(.playlist, size: BayaanScale.ms(30), color: theme.text)
                         }
@@ -1545,8 +1553,8 @@ public struct CollectionPlaylistDetailView: View {
                             }
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(playlist.items.enumerated()), id: \.element.id) { idx, item in
-                                    playlistTrackRow(item, index: idx, in: playlist)
+                                ForEach(listedItems) { item in
+                                    playlistTrackRow(item, listedItems: listedItems, in: playlist)
                                 }
                             }
                         }
@@ -1558,9 +1566,26 @@ public struct CollectionPlaylistDetailView: View {
         }
     }
 
-    private func playlistTrackRow(_ item: PlaylistTrackItem, index: Int, in playlist: UserPlaylist) -> some View {
+    private func playlistTrackRow(
+        _ item: PlaylistTrackItem,
+        listedItems: [PlaylistTrackItem],
+        in playlist: UserPlaylist
+    ) -> some View {
         let reciter = try? engine.reciter(id: item.reciterId)
         let isUpload = item.userRecitationId != nil
+        let uploadTitle = item.userRecitationId.flatMap {
+            collectionStore.displayTitle(forUploadId: $0, language: language)
+        }
+        let surahMeta = try? engine.surah(number: item.surahId)
+        let stream = isUpload ? nil : reciter.flatMap {
+            UserCollectionStore.playableStream(in: $0, rewayatId: item.rewayahId, surah: item.surahId)
+        }
+        let playableRewayahId = stream?.id ?? (item.rewayahId.isEmpty ? nil : item.rewayahId)
+        let activeDownload = isUpload ? nil : downloadExecutor.activeSurahTask(
+            reciterId: item.reciterId,
+            rewayatId: playableRewayahId,
+            surah: item.surahId
+        )
         let isDownloaded = !isUpload && downloadExecutor.localSurahAudioURLIfDownloaded(
             reciterId: item.reciterId,
             rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
@@ -1602,11 +1627,14 @@ public struct CollectionPlaylistDetailView: View {
             options.append(
                 CollectionOptionItem(
                     id: "download",
-                    label: isDownloaded
-                        ? CollectionCategoryKind.t(engine, "sheets:options.downloaded", fallback: "Downloaded")
-                        : CollectionCategoryKind.t(engine, "common:actions.download", fallback: "Download"),
+                    label: savedRowDownloadLabel(
+                        isDownloaded: isDownloaded,
+                        activeDownload: activeDownload,
+                        engine: engine,
+                        language: language
+                    ),
                     systemImage: isDownloaded ? "checkmark.circle" : "arrow.down.circle",
-                    isDisabled: isDownloaded
+                    isDisabled: isDownloaded || activeDownload != nil
                 ) {
                     _ = try? downloadExecutor.downloadSurah(
                         reciterId: item.reciterId,
@@ -1620,9 +1648,11 @@ public struct CollectionPlaylistDetailView: View {
             CollectionOptionItem(
                 id: "queue",
                 label: CollectionCategoryKind.t(engine, "sheets:options.addToQueue", fallback: "Add to Queue"),
-                systemImage: "text.badge.plus"
+                systemImage: "text.badge.plus",
+                isDisabled: isUpload && uploadTitle == nil
             ) {
-                player.addToQueue([makeAudioTrack(item)], source: .main)
+                guard let queued = collectionStore.audioTrack(for: item) else { return }
+                player.addToQueue([queued], source: .main)
             }
         )
         options.append(
@@ -1648,7 +1678,7 @@ public struct CollectionPlaylistDetailView: View {
                     shareURLItem = engine.shareRecitationUrl(
                         reciterSlug: rec.slug,
                         surahNum: item.surahId,
-                        rewayahId: item.rewayahId.isEmpty ? nil : item.rewayahId,
+                        rewayahId: playableRewayahId,
                         timestampSec: nil
                     )
                 }
@@ -1663,28 +1693,28 @@ public struct CollectionPlaylistDetailView: View {
                 }
             )
         }
-        options.append(
-            CollectionOptionItem(
-                id: "surah_info",
-                label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
-                systemImage: "info.circle"
-            ) {
-                if let meta = try? engine.surah(number: item.surahId) {
+        if let surahMeta {
+            options.append(
+                CollectionOptionItem(
+                    id: "surah_info",
+                    label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
+                    systemImage: "info.circle"
+                ) {
                     if let sheetCoordinator {
                         sheetCoordinator.present(
                             .surahOptions(
-                                model: OptionsMenuModel(title: meta.name, entries: [], onSelect: { _ in }),
-                                surahInfo: meta,
+                                model: OptionsMenuModel(title: surahMeta.name, entries: [], onSelect: { _ in }),
+                                surahInfo: surahMeta,
                                 showInfoInitially: true
                             ),
                             replaceActive: true
                         )
                     } else {
-                        surahInfoTarget = meta
+                        surahInfoTarget = surahMeta
                     }
                 }
-            }
-        )
+            )
+        }
         options.append(
             CollectionOptionItem(
                 id: "remove",
@@ -1697,13 +1727,10 @@ public struct CollectionPlaylistDetailView: View {
         )
 
         let displaySurahName: String = {
-            if let uploadId = item.userRecitationId {
-                return collectionStore.displayTitle(forUploadId: uploadId, language: language) ?? item.surahName
+            if isUpload {
+                return uploadTitle ?? item.surahName
             }
-            if let meta = try? engine.surah(number: item.surahId) {
-                return language == .ar ? meta.nameArabic : meta.name
-            }
-            return item.surahName
+            return surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? item.surahName
         }()
         let displayReciterName: String = {
             if !isUpload, let rec = reciter {
@@ -1725,59 +1752,30 @@ public struct CollectionPlaylistDetailView: View {
             reciterSlug: reciter?.slug,
             reciterName: displayReciterName,
             reciterImageUrl: reciter?.imageUrl,
+            rewayatLabel: savedRowRewayahLabel(isUpload: isUpload, stream: stream, engine: engine, language: language),
             isDownloaded: isDownloaded,
+            isDownloading: activeDownload != nil,
+            downloadProgress: activeDownload?.progress ?? 0,
             isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
             optionsMenuModel: menu,
             accessibilityId: "playlist_track_row_\(item.id)"
         ) {
-            playTracks(playlist.items, startIndex: index)
+            playTracks(listedItems, startingAt: item.id)
         }
     }
 
-    private func makeAudioTrack(_ item: PlaylistTrackItem) -> AudioTrack {
-        // Upload playback isolation: NEVER route uploads through downloaded catalog MP3 lookup!
-        if let uploadId = item.userRecitationId {
-            if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                return collectionStore.audioTrack(for: upload)
-            }
-            let fallbackPath = URL(string: item.audioUrl)?.path
-            return AudioTrack(
-                id: "upload-\(uploadId)",
-                source: .main,
-                title: item.surahName,
-                subtitle: item.reciterName,
-                artist: item.reciterName,
-                url: item.audioUrl,
-                surah: nil,
-                localPath: fallbackPath,
-                reciterId: item.reciterId,
-                rewayahId: item.rewayahId.isEmpty ? nil : item.rewayahId
-            )
-        }
-        let local = downloadExecutor.localSurahAudioURLIfDownloaded(
-            reciterId: item.reciterId,
-            rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-            surah: item.surahId
-        )
-        return AudioTrack(
-            id: item.id,
+    private func playTracks(_ items: [PlaylistTrackItem], startingAt itemId: String? = nil) {
+        guard let queue = UserCollectionStore.playbackQueue(items, startingAt: itemId, track: { item in
+            collectionStore.audioTrack(for: item)
+        }) else { return }
+        player.loadQueue(
             source: .main,
-            title: item.surahName,
-            subtitle: item.reciterName,
-            artist: item.reciterName,
-            url: local?.absoluteString ?? item.audioUrl,
-            surah: item.surahId,
-            localPath: local?.path,
-            reciterId: item.reciterId,
-            rewayahId: item.rewayahId.isEmpty ? nil : item.rewayahId
+            tracks: queue.tracks,
+            startIndex: UInt32(queue.startIndex),
+            autoPlay: true,
+            allowAutoResume: false
         )
-    }
-
-    private func playTracks(_ items: [PlaylistTrackItem], startIndex: Int) {
-        let tracks = items.map(makeAudioTrack)
-        guard !tracks.isEmpty else { return }
-        let clamped = max(0, min(startIndex, tracks.count - 1))
-        player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(clamped), autoPlay: true)
     }
 
     private func startPlaylistDownload(_ playlist: UserPlaylist) {
@@ -1788,7 +1786,8 @@ public struct CollectionPlaylistDetailView: View {
             if let plan = try? downloadExecutor.downloadSurah(
                 reciterId: item.reciterId,
                 rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId
+                surah: item.surahId,
+                isBatch: true
             ) {
                 taskIds.append(contentsOf: plan.specs.map(\.taskId))
             }
@@ -2623,12 +2622,8 @@ public struct CollectionLovedView: View {
         CollectionCategoryKind.t(engine, "collection:collectionScreen.loved", fallback: "Loved")
     }
 
-    private var downloadableLoved: [LovedTrack] {
-        collectionStore.lovedTracks.filter { $0.userRecitationId == nil && !$0.reciterId.isEmpty }
-    }
-
-    private var allDownloaded: Bool {
-        !downloadableLoved.isEmpty && downloadableLoved.allSatisfy { track in
+    private func isAllDownloaded(_ tracks: [LovedTrack]) -> Bool {
+        !tracks.isEmpty && tracks.allSatisfy { track in
             downloadExecutor.localSurahAudioURLIfDownloaded(
                 reciterId: track.reciterId,
                 rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
@@ -2638,7 +2633,9 @@ public struct CollectionLovedView: View {
     }
 
     private var headerOptionsModel: OptionsMenuModel {
-        CollectionOptionsPayload(
+        let downloadable = collectionStore.listedLovedTracks.filter { $0.userRecitationId == nil }
+        let allDownloaded = isAllDownloaded(downloadable)
+        return CollectionOptionsPayload(
             title: titleText,
             subtitle: collectionSurahCountLabel(count: collectionStore.lovedTracks.count, engine: engine),
             options: [
@@ -2648,13 +2645,14 @@ public struct CollectionLovedView: View {
                         ? CollectionCategoryKind.t(engine, "collection:lovedScreen.allDownloaded", fallback: "All Downloaded")
                         : CollectionCategoryKind.t(engine, "collection:lovedScreen.downloadAll", fallback: "Download All"),
                     systemImage: "arrow.down.circle",
-                    isDisabled: allDownloaded || downloadableLoved.isEmpty
+                    isDisabled: allDownloaded || downloadable.isEmpty
                 ) {
-                    for track in downloadableLoved {
+                    for track in downloadable {
                         _ = try? downloadExecutor.downloadSurah(
                             reciterId: track.reciterId,
                             rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-                            surah: track.surahId
+                            surah: track.surahId,
+                            isBatch: true
                         )
                     }
                 },
@@ -2693,6 +2691,7 @@ public struct CollectionLovedView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
             } else {
+                let listedTracks = collectionStore.listedLovedTracks
                 ScrollView(.vertical, showsIndicators: false) {
                     CollectionMaxWidthContainer {
                         VStack(spacing: 0) {
@@ -2700,15 +2699,16 @@ public struct CollectionLovedView: View {
                                 title: titleText,
                                 subtitle: collectionSurahCountLabel(count: collectionStore.lovedTracks.count, engine: engine),
                                 optionsMenuModel: headerOptionsModel,
-                                onPlayAll: { playLovedQueue(collectionStore.lovedTracks, startIndex: 0) },
-                                onShuffle: { playLovedQueue(collectionStore.lovedTracks.shuffled(), startIndex: 0) }
+                                onPlayAll: { playLovedQueue(listedTracks) },
+                                onShuffle: { playLovedQueue(listedTracks.shuffled()) },
+                                actionsDisabled: listedTracks.isEmpty
                             ) {
                                 BayaanIconView(.heart, size: BayaanScale.ms(30), color: theme.text, filled: true)
                             }
 
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(collectionStore.lovedTracks.enumerated()), id: \.element.id) { idx, track in
-                                    lovedTrackRow(track, index: idx)
+                                ForEach(listedTracks) { track in
+                                    lovedTrackRow(track, listedTracks: listedTracks)
                                 }
                             }
                         }
@@ -2804,9 +2804,22 @@ public struct CollectionLovedView: View {
         .accessibilityIdentifier("collection_loved_screen")
     }
 
-    private func lovedTrackRow(_ track: LovedTrack, index: Int) -> some View {
+    private func lovedTrackRow(_ track: LovedTrack, listedTracks: [LovedTrack]) -> some View {
         let reciter = try? engine.reciter(id: track.reciterId)
         let isUpload = track.userRecitationId != nil
+        let uploadTitle = track.userRecitationId.flatMap {
+            collectionStore.displayTitle(forUploadId: $0, language: language)
+        }
+        let surahMeta = try? engine.surah(number: track.surahId)
+        let stream = isUpload ? nil : reciter.flatMap {
+            UserCollectionStore.playableStream(in: $0, rewayatId: track.rewayahId, surah: track.surahId)
+        }
+        let playableRewayahId = stream?.id ?? (track.rewayahId.isEmpty ? nil : track.rewayahId)
+        let activeDownload = isUpload ? nil : downloadExecutor.activeSurahTask(
+            reciterId: track.reciterId,
+            rewayatId: playableRewayahId,
+            surah: track.surahId
+        )
         let isDownloaded = !isUpload && downloadExecutor.localSurahAudioURLIfDownloaded(
             reciterId: track.reciterId,
             rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
@@ -2835,11 +2848,14 @@ public struct CollectionLovedView: View {
             options.append(
                 CollectionOptionItem(
                     id: "download",
-                    label: isDownloaded
-                        ? CollectionCategoryKind.t(engine, "sheets:options.downloaded", fallback: "Downloaded")
-                        : CollectionCategoryKind.t(engine, "common:actions.download", fallback: "Download"),
+                    label: savedRowDownloadLabel(
+                        isDownloaded: isDownloaded,
+                        activeDownload: activeDownload,
+                        engine: engine,
+                        language: language
+                    ),
                     systemImage: isDownloaded ? "checkmark.circle" : "arrow.down.circle",
-                    isDisabled: isDownloaded
+                    isDisabled: isDownloaded || activeDownload != nil
                 ) {
                     _ = try? downloadExecutor.downloadSurah(
                         reciterId: track.reciterId,
@@ -2853,9 +2869,11 @@ public struct CollectionLovedView: View {
             CollectionOptionItem(
                 id: "queue",
                 label: CollectionCategoryKind.t(engine, "sheets:options.addToQueue", fallback: "Add to Queue"),
-                systemImage: "text.badge.plus"
+                systemImage: "text.badge.plus",
+                isDisabled: isUpload && uploadTitle == nil
             ) {
-                player.addToQueue([makeAudioTrack(track)], source: .main)
+                guard let queued = collectionStore.audioTrack(for: track) else { return }
+                player.addToQueue([queued], source: .main)
             }
         )
         options.append(
@@ -2869,7 +2887,7 @@ public struct CollectionLovedView: View {
                     surahName: track.surahName,
                     reciterId: track.reciterId,
                     reciterName: track.reciterName,
-                    rewayahId: track.rewayahId,
+                    rewayahId: playableRewayahId ?? "",
                     audioUrl: track.audioUrl,
                     userRecitationId: track.userRecitationId
                 )
@@ -2890,7 +2908,7 @@ public struct CollectionLovedView: View {
                     shareURLItem = engine.shareRecitationUrl(
                         reciterSlug: rec.slug,
                         surahNum: track.surahId,
-                        rewayahId: track.rewayahId.isEmpty ? nil : track.rewayahId,
+                        rewayahId: playableRewayahId,
                         timestampSec: nil
                     )
                 }
@@ -2906,37 +2924,34 @@ public struct CollectionLovedView: View {
             )
         }
 
-        options.append(
-            CollectionOptionItem(
-                id: "surah_info",
-                label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
-                systemImage: "info.circle"
-            ) {
-                if let meta = try? engine.surah(number: track.surahId) {
+        if let surahMeta {
+            options.append(
+                CollectionOptionItem(
+                    id: "surah_info",
+                    label: CollectionCategoryKind.t(engine, "sheets:options.learnAboutSurah", fallback: "Learn About Surah"),
+                    systemImage: "info.circle"
+                ) {
                     if let sheetCoordinator {
                         sheetCoordinator.present(
                             .surahOptions(
-                                model: OptionsMenuModel(title: meta.name, entries: [], onSelect: { _ in }),
-                                surahInfo: meta,
+                                model: OptionsMenuModel(title: surahMeta.name, entries: [], onSelect: { _ in }),
+                                surahInfo: surahMeta,
                                 showInfoInitially: true
                             ),
                             replaceActive: true
                         )
                     } else {
-                        surahInfoTarget = meta
+                        surahInfoTarget = surahMeta
                     }
                 }
-            }
-        )
+            )
+        }
 
         let displaySurahName: String = {
-            if let uploadId = track.userRecitationId {
-                return collectionStore.displayTitle(forUploadId: uploadId, language: language) ?? track.surahName
+            if isUpload {
+                return uploadTitle ?? track.surahName
             }
-            if let meta = try? engine.surah(number: track.surahId) {
-                return language == .ar ? meta.nameArabic : meta.name
-            }
-            return track.surahName
+            return surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? track.surahName
         }()
         let displayReciterName: String = {
             if !isUpload, let rec = reciter {
@@ -2958,67 +2973,83 @@ public struct CollectionLovedView: View {
             reciterSlug: reciter?.slug,
             reciterName: displayReciterName,
             reciterImageUrl: reciter?.imageUrl,
-            rewayatLabel: isUpload
-                ? CollectionCategoryKind.t(
-                    engine,
-                    "sheets:uploads.uploadedAudio",
-                    fallback: "Uploaded Audio",
-                    arFallback: "مقطع صوتي مرفوع",
-                    language: language
-                )
-                : nil,
+            rewayatLabel: savedRowRewayahLabel(isUpload: isUpload, stream: stream, engine: engine, language: language),
             isDownloaded: isDownloaded,
+            isDownloading: activeDownload != nil,
+            downloadProgress: activeDownload?.progress ?? 0,
             isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
             optionsMenuModel: menu,
             accessibilityId: "collection_loved_row_\(track.id)"
         ) {
-            playLovedQueue(collectionStore.lovedTracks, startIndex: index)
+            playLovedQueue(listedTracks, startingAt: track.id)
         }
     }
 
-    private func makeAudioTrack(_ track: LovedTrack) -> AudioTrack {
-        // Upload playback isolation: NEVER route uploads through catalog MP3 lookup!
-        if let uploadId = track.userRecitationId {
-            if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                return collectionStore.audioTrack(for: upload)
-            }
-            let fallbackPath = URL(string: track.audioUrl)?.path
-            return AudioTrack(
-                id: "upload-\(uploadId)",
-                source: .main,
-                title: track.surahName,
-                subtitle: track.reciterName,
-                artist: track.reciterName,
-                url: track.audioUrl,
-                surah: nil,
-                localPath: fallbackPath,
-                reciterId: track.reciterId,
-                rewayahId: track.rewayahId.isEmpty ? nil : track.rewayahId
-            )
-        }
-        let local = downloadExecutor.localSurahAudioURLIfDownloaded(
-            reciterId: track.reciterId,
-            rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-            surah: track.surahId
-        )
-        return AudioTrack(
-            id: track.id,
+    private func playLovedQueue(_ list: [LovedTrack], startingAt trackId: String? = nil) {
+        guard let queue = UserCollectionStore.playbackQueue(list, startingAt: trackId, track: { track in
+            collectionStore.audioTrack(for: track)
+        }) else { return }
+        player.loadQueue(
             source: .main,
-            title: track.surahName,
-            subtitle: track.reciterName,
-            artist: track.reciterName,
-            url: local?.absoluteString ?? track.audioUrl,
-            surah: track.surahId,
-            localPath: local?.path,
-            reciterId: track.reciterId,
-            rewayahId: track.rewayahId.isEmpty ? nil : track.rewayahId
+            tracks: queue.tracks,
+            startIndex: UInt32(queue.startIndex),
+            autoPlay: true,
+            allowAutoResume: false
         )
     }
+}
 
-    private func playLovedQueue(_ list: [LovedTrack], startIndex: Int) {
-        let tracks = list.map(makeAudioTrack)
-        guard !tracks.isEmpty else { return }
-        let clamped = max(0, min(startIndex, tracks.count - 1))
-        player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(clamped), autoPlay: true)
+// MARK: - Playlist and Loved row helpers
+
+private extension BayaanDownloadExecutor {
+    /// The unfinished download of a surah. Task ids always hold the stream id, so pass the resolved one.
+    func activeSurahTask(reciterId: String, rewayatId: String?, surah: UInt16) -> DownloadStatusModel? {
+        tasks.values.first {
+            ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+                && Self.matchesSurahTask($0, reciterId: reciterId, rewayatId: rewayatId, surah: surah)
+        }
     }
+}
+
+@MainActor
+private func savedRowDownloadLabel(
+    isDownloaded: Bool,
+    activeDownload: DownloadStatusModel?,
+    engine: any BayaanEngineProtocol,
+    language: LanguageCode
+) -> String {
+    if let activeDownload {
+        let percent = Int((activeDownload.progress * 100).rounded())
+        return CollectionCategoryKind.tWith(
+            engine,
+            "sheets:options.downloading",
+            params: [TranslationParam(key: "percent", value: "\(percent)")],
+            fallback: "Downloading {{percent}}%",
+            arFallback: "جارٍ التنزيل {{percent}}٪",
+            language: language
+        )
+    }
+    return isDownloaded
+        ? CollectionCategoryKind.t(engine, "sheets:options.downloaded", fallback: "Downloaded")
+        : CollectionCategoryKind.t(engine, "common:actions.download", fallback: "Download")
+}
+
+@MainActor
+private func savedRowRewayahLabel(
+    isUpload: Bool,
+    stream: CatalogRewayatStream?,
+    engine: any BayaanEngineProtocol,
+    language: LanguageCode
+) -> String? {
+    if isUpload {
+        return CollectionCategoryKind.t(
+            engine,
+            "sheets:uploads.uploadedAudio",
+            fallback: "Uploaded Audio",
+            arFallback: "مقطع صوتي مرفوع",
+            language: language
+        )
+    }
+    return stream.map { collectionRewayatRowLabel($0, engine: engine, language: language) }
 }

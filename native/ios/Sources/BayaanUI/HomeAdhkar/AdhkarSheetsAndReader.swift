@@ -525,6 +525,14 @@ public struct AdhkarAudioControlsView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .frame(height: BayaanScale.ms(40))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(scrubberLabel)
+                .accessibilityValue(scrubberValue(progress: progress))
+                .accessibilityAdjustableAction { direction in
+                    step(direction, from: displayedPosition, duration: effectiveDuration)
+                }
+                .accessibilityHidden(!canScrub)
+                .accessibilityIdentifier("dhikr_reader_scrubber")
                 .padding(.horizontal, BayaanScale.ms(16))
                 .padding(.bottom, BayaanScale.ms(8))
             }
@@ -599,6 +607,7 @@ public struct AdhkarAudioControlsView: View {
                                 ? AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.disableRepeat", fallback: language == .ar ? "إيقاف التكرار" : "Disable repeat")
                                 : AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.enableRepeat", fallback: language == .ar ? "تفعيل التكرار" : "Enable repeat")
                         )
+                        .accessibilityAddTraits(isRepeatOn ? .isSelected : [])
                         .accessibilityIdentifier("dhikr_reader_repeat_toggle")
                     }
                 }
@@ -638,6 +647,7 @@ public struct AdhkarAudioControlsView: View {
                             ? AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.removeBookmark", fallback: language == .ar ? "إزالة العلامة المرجعية" : "Remove bookmark")
                             : AdhkarMetadataLookup.t(engine, "player:adhkar.a11y.addBookmark", fallback: language == .ar ? "إضافة علامة مرجعية" : "Add bookmark")
                     )
+                    .accessibilityAddTraits(isSaved ? .isSelected : [])
                     .accessibilityIdentifier("dhikr_reader_bookmark_button")
 
                     Button(action: onShare) {
@@ -749,11 +759,33 @@ public struct AdhkarAudioControlsView: View {
         }
     }
 
-    private func formatTime(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        let m = total / 60
-        let s = total % 60
-        return String(format: "%d:%02d", m, s)
+    private var scrubberLabel: String {
+        AdhkarMetadataLookup.t(
+            engine,
+            "player:adhkar.a11y.playbackPosition",
+            fallback: language == .ar ? "موضع التشغيل" : "Playback position"
+        )
+    }
+
+    private func scrubberValue(progress: Double) -> String {
+        let percent = engine.formatNumber(Int64((progress * 100).rounded()))
+        return AdhkarMetadataLookup.tWith(
+            engine,
+            "player:adhkar.tasbeeh.percent",
+            params: [TranslationParam(key: "value", value: percent)],
+            fallback: language == .ar ? "\(percent)٪" : "\(percent)%"
+        )
+    }
+
+    private func step(_ direction: AccessibilityAdjustmentDirection, from position: Double, duration: Double) {
+        guard direction == .increment || direction == .decrement, duration > 0 else { return }
+        let target = AdhkarReaderMetrics.steppedPosition(
+            from: position,
+            duration: duration,
+            forward: direction == .increment
+        )
+        clockPositionSec = target
+        coordinator.seek(toSeconds: target, engine: engine, player: player)
     }
 }
 
@@ -1084,6 +1116,20 @@ private struct DhikrReaderPageView: View {
     @State private var showTasbeehCounter: Bool = false
     @State private var showInstruction: Bool = false
 
+    /// On iPhone before iOS 26.1 the mini player is drawn over the tab content; later the system's
+    /// tab accessory makes room for it.
+    private static var miniPlayerCoversContent: Bool {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *) { return false }
+        #endif
+        return true
+        #else
+        return false
+        #endif
+    }
+
     private var instructionText: String? {
         let trimmed = dhikr.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -1140,14 +1186,15 @@ private struct DhikrReaderPageView: View {
                     }
                 }
 
-                // 2. Arabic Text (`ScheherazadeNew-Regular` + Hafs `dk_v1` Digital Khatt Quran passages, physically right-aligned)
+                // 2. Arabic Text (`ScheherazadeNew-Regular` + Hafs Digital Khatt Quran passages, physically right-aligned)
                 if !dhikr.arabic.isEmpty {
                     AdhkarArabicTextView(
                         dhikrId: dhikr.id,
                         arabic: dhikr.arabic,
                         fontSize: settings.arabicFontSize,
                         engine: engine,
-                        alignment: .trailing
+                        alignment: .trailing,
+                        quranStyle: settings.quranStyle
                     )
                     .padding(.horizontal, BayaanScale.ms(8))
                     .padding(.bottom, BayaanScale.ms(16))
@@ -1277,7 +1324,12 @@ private struct DhikrReaderPageView: View {
                     .padding(.top, BayaanScale.ms(20))
                 }
 
-                Spacer(minLength: BayaanScale.ms(40))
+                Spacer(
+                    minLength: AdhkarReaderMetrics.bottomSpace(
+                        isMiniPlayerVisible: player.isMiniPlayerVisible,
+                        miniPlayerCoversContent: Self.miniPlayerCoversContent
+                    )
+                )
             }
             .padding(BayaanScale.ms(16))
             .frame(maxWidth: 720)
@@ -1290,9 +1342,20 @@ private struct DhikrReaderPageView: View {
 
 // MARK: - Category Detail View (All 134 Sub-Categories, 2-Up iPad Rows, Play-All & Jump Pill)
 
+private extension ToolbarItemPlacement {
+    static var adhkarTrailing: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarTrailing
+        #else
+        return .automatic
+        #endif
+    }
+}
+
 public struct AdhkarCategoryDetailView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(BayaanAnalyticsPolicyCoordinator.self) private var analytics: BayaanAnalyticsPolicyCoordinator?
 
     public let superCategory: AdhkarSuperCategoryModel
     public let initialDhikrId: String?
@@ -1301,6 +1364,11 @@ public struct AdhkarCategoryDetailView: View {
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var coordinator: AdhkarPlaybackCoordinator
     @Bindable public var settings: AdhkarLayoutSettingsStore
+    /// `nil` uses the width of the pane for the breakpoints.
+    public let windowWidth: CGFloat?
+    public let isTabletShell: Bool
+    /// `false` scrolls the list to `initialDhikrId` instead of opening the reader on it.
+    public let openReader: Bool
 
     private struct CategorySectionGroup: Identifiable {
         let id: String
@@ -1310,9 +1378,13 @@ public struct AdhkarCategoryDetailView: View {
 
     @State private var superCategoryModel: SuperCategoryAdhkarModel?
     @State private var items: [DhikrItem] = []
+    @State private var hasLoadedItems = false
     @State private var selectedReaderIndex: Int?
     @State private var visibleDhikrIds: Set<String> = []
+    /// The last cards that were visible. A card taller than the screen leaves `visibleDhikrIds` empty.
+    @State private var headerDhikrIds: Set<String> = []
     @State private var hasAutoOpenedInitialDhikr = false
+    @State private var focusedDhikrId: String?
 
     public init(
         superCategory: AdhkarSuperCategoryModel,
@@ -1321,8 +1393,14 @@ public struct AdhkarCategoryDetailView: View {
         player: BayaanAudioPlayer,
         collectionStore: UserCollectionStore,
         coordinator: AdhkarPlaybackCoordinator = .shared,
-        settings: AdhkarLayoutSettingsStore = .shared
+        settings: AdhkarLayoutSettingsStore = .shared,
+        windowWidth: CGFloat? = nil,
+        isTabletShell: Bool = false,
+        openReader: Bool = true
     ) {
+        self.windowWidth = windowWidth
+        self.isTabletShell = isTabletShell
+        self.openReader = openReader
         self.superCategory = superCategory
         self.initialDhikrId = initialDhikrId
         self.engine = engine
@@ -1375,7 +1453,7 @@ public struct AdhkarCategoryDetailView: View {
     private var activeVisibleSubcategorySubtitle: String? {
         guard isMultiCategory else { return nil }
         for section in groupedSections {
-            if section.items.contains(where: { visibleDhikrIds.contains($0.dhikr.id) }) {
+            if section.items.contains(where: { headerDhikrIds.contains($0.dhikr.id) }) {
                 return section.title
             }
         }
@@ -1386,92 +1464,64 @@ public struct AdhkarCategoryDetailView: View {
         guard let session = coordinator.session,
               session.listId == superCategory.id,
               let current = coordinator.currentItem,
-              !visibleDhikrIds.contains(current.dhikrId),
               let playingIdx = items.firstIndex(where: { $0.id == current.dhikrId })
         else {
             return nil
         }
         let visibleIndices = items.enumerated().compactMap { visibleDhikrIds.contains($0.element.id) ? $0.offset : nil }
-        let direction: AdhkarJumpDirection
-        if let firstVis = visibleIndices.min(), playingIdx < firstVis {
-            direction = .up
-        } else {
-            direction = .down
+        guard let direction = AdhkarListRows.jumpDirection(visible: visibleIndices, target: playingIdx) else {
+            return nil
         }
         return (current.dhikrId, direction, session.status == .playing)
     }
 
     public var body: some View {
         GeometryReader { proxy in
-            let width = proxy.size.width
-            let isTwoColumn = width >= 900
-            let spacing = HomePageSpacing.forWindowWidth(width)
-            let horizontalInset: CGFloat = width >= 700 ? spacing.margin : BayaanScale.ms(16)
-            let playAllState = coordinator.playAllButtonState(listId: superCategory.id, engine: engine)
+            let layout = AdhkarPaneLayout(
+                paneWidth: proxy.size.width,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell
+            )
+            let isTwoColumn = layout.isTwoColumn
+            let horizontalInset: CGFloat = layout.isTablet ? layout.margin : BayaanScale.ms(16)
 
             ScrollViewReader { scrollProxy in
-                ZStack(alignment: .bottom) {
+                ZStack(alignment: .top) {
+                    if hasLoadedItems, items.isEmpty {
+                        AdhkarNoneFoundView(engine: engine)
+                    }
+
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
-                            // Top action row: count + Play All button
-                            HStack(spacing: BayaanScale.ms(10)) {
-                                Text(
-                                    AdhkarMetadataLookup.tPlural(
-                                        engine,
-                                        "player:adhkar.dhikrCount",
-                                        count: Int64(items.count),
-                                        fallback: language == .ar
-                                            ? (items.count == 1 ? "ذكر واحد" : (items.count == 2 ? "ذكران" : "\(items.count) أذكار"))
-                                            : (items.count == 1 ? "1 dhikr" : "\(items.count) adhkar")
-                                    )
-                                )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                                Spacer()
-                                if !items.isEmpty {
-                                    AdhkarPlayAllButtonView(state: playAllState, engine: engine) {
-                                        let wasIdle = (playAllState == .idle)
-                                        coordinator.pressPlayAll(
-                                            listId: superCategory.id,
-                                            engine: engine,
-                                            player: player
-                                        )
-                                        if wasIdle,
-                                           let firstPlayableId = coordinator.currentItem?.dhikrId,
-                                           let idx = items.firstIndex(where: { $0.id == firstPlayableId })
-                                        {
-                                            selectedReaderIndex = idx
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.top, BayaanScale.ms(6))
-                            .padding(.bottom, BayaanScale.ms(4))
-
                             if isMultiCategory {
                                 ForEach(groupedSections) { section in
                                     AdhkarCategorySectionHeaderView(title: section.title)
-                                    dhikrItemsBlock(section.items, isTwoColumn: isTwoColumn, gap: spacing.gap)
+                                    dhikrItemsBlock(section.items, isTwoColumn: isTwoColumn, gap: layout.gap)
                                 }
                             } else {
                                 let indexed = items.enumerated().map { (globalIndex: $0.offset, localIndex: $0.offset, dhikr: $0.element) }
-                                dhikrItemsBlock(indexed, isTwoColumn: isTwoColumn, gap: spacing.gap)
+                                dhikrItemsBlock(indexed, isTwoColumn: isTwoColumn, gap: layout.gap)
                             }
 
                             Spacer(minLength: 108)
                         }
+                        .padding(.top, isTwoColumn ? 12 : BayaanScale.ms(8))
                         .padding(.horizontal, horizontalInset)
                         .frame(maxWidth: isTwoColumn ? .infinity : 720)
                         .frame(maxWidth: .infinity)
                     }
+                    .task(id: focusedDhikrId) {
+                        await scrollToFocusedDhikr(scrollProxy, isTwoColumn: isTwoColumn)
+                    }
 
                     if let jump = jumpTargetInfo {
                         AdhkarJumpPillView(direction: jump.direction, isPlaying: jump.isPlaying, engine: engine) {
+                            guard let target = scrollTarget(for: jump.dhikrId, isTwoColumn: isTwoColumn) else { return }
                             withAnimation(.easeInOut(duration: 0.30)) {
-                                scrollProxy.scrollTo(jump.dhikrId, anchor: .center)
+                                scrollProxy.scrollTo(target, anchor: .top)
                             }
                         }
-                        .padding(.bottom, BayaanScale.ms(20))
+                        .padding(.top, BayaanScale.ms(8))
                     }
                 }
             }
@@ -1496,7 +1546,7 @@ public struct AdhkarCategoryDetailView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .automatic) {
+            ToolbarItem(placement: .adhkarTrailing) {
                 Button {
                     let url = engine.shareAdhkarUrl(superId: superCategory.id)
                     BayaanSystemSharePresenter.present(items: [URL(string: url) ?? url])
@@ -1507,6 +1557,9 @@ public struct AdhkarCategoryDetailView: View {
                     "\(AdhkarMetadataLookup.t(engine, "common:actions.share", fallback: language == .ar ? "مشاركة" : "Share")) \(displayTitle)"
                 )
                 .accessibilityIdentifier("adhkar_category_share_button")
+            }
+            ToolbarItem(placement: .adhkarTrailing) {
+                playAllButton
             }
         }
         .navigationDestination(item: $selectedReaderIndex) { startIndex in
@@ -1535,13 +1588,23 @@ public struct AdhkarCategoryDetailView: View {
                 } else {
                     items = engine.dhikrItems(categoryId: superCategory.id)
                 }
+                hasLoadedItems = true
+                if !items.isEmpty {
+                    analytics?.captureAdhkar(
+                        .listOpened(superCategoryId: superCategory.id, title: superCategory.title)
+                    )
+                }
             }
             if !hasAutoOpenedInitialDhikr,
                let targetId = initialDhikrId,
                let idx = items.firstIndex(where: { $0.id == targetId })
             {
                 hasAutoOpenedInitialDhikr = true
-                selectedReaderIndex = idx
+                if openReader {
+                    selectedReaderIndex = idx
+                } else if idx > 0 {
+                    focusedDhikrId = targetId
+                }
             }
         }
         .onChange(of: language) { _, next in
@@ -1557,6 +1620,51 @@ public struct AdhkarCategoryDetailView: View {
         .accessibilityIdentifier("adhkar_category_detail_\(superCategory.id)")
     }
 
+    private var playAllButton: some View {
+        let state = coordinator.playAllButtonState(listId: superCategory.id, engine: engine)
+        return AdhkarPlayAllButtonView(state: state, engine: engine) {
+            coordinator.pressPlayAll(listId: superCategory.id, engine: engine, player: player)
+            if state == .idle,
+               let firstPlayableId = coordinator.currentItem?.dhikrId,
+               let idx = items.firstIndex(where: { $0.id == firstPlayableId })
+            {
+                selectedReaderIndex = idx
+            }
+        }
+        .disabled(items.isEmpty)
+    }
+
+    private func scrollTarget(for dhikrId: String, isTwoColumn: Bool) -> String? {
+        AdhkarListRows.scrollTarget(dhikrId: dhikrId, sections: groupedSections.map { $0.items.map(\.dhikr.id) }, isTwoColumn: isTwoColumn)
+    }
+
+    /// Puts the dhikr of a `?dhikr=` link at the top of the list.
+    private func scrollToFocusedDhikr(_ proxy: ScrollViewProxy, isTwoColumn: Bool) async {
+        guard let dhikrId = focusedDhikrId,
+              let target = scrollTarget(for: dhikrId, isTwoColumn: isTwoColumn)
+        else { return }
+        // The rows exist after this update. The second pass corrects the first, which used
+        // estimated heights for the rows above.
+        await Task.yield()
+        proxy.scrollTo(target, anchor: .top)
+        try? await Task.sleep(for: .milliseconds(100))
+        guard !Task.isCancelled else { return }
+        proxy.scrollTo(target, anchor: .top)
+        focusedDhikrId = nil
+    }
+
+    private func setCardVisible(_ dhikrId: String, _ visible: Bool) {
+        guard visibleDhikrIds.contains(dhikrId) != visible else { return }
+        if visible {
+            visibleDhikrIds.insert(dhikrId)
+        } else {
+            visibleDhikrIds.remove(dhikrId)
+        }
+        if !visibleDhikrIds.isEmpty {
+            headerDhikrIds = visibleDhikrIds
+        }
+    }
+
     @ViewBuilder
     private func dhikrItemsBlock(
         _ indexedItems: [(globalIndex: Int, localIndex: Int, dhikr: DhikrItem)],
@@ -1564,17 +1672,15 @@ public struct AdhkarCategoryDetailView: View {
         gap: CGFloat
     ) -> some View {
         if isTwoColumn {
-            let pairs = stride(from: 0, to: indexedItems.count, by: 2).map { start -> [(globalIndex: Int, localIndex: Int, dhikr: DhikrItem)] in
-                Array(indexedItems[start..<min(start + 2, indexedItems.count)])
-            }
+            let rows = AdhkarListRows.pairs(indexedItems) { $0.dhikr.id }
             LazyVStack(spacing: gap) {
-                ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
+                ForEach(rows) { row in
                     HStack(alignment: .top, spacing: gap) {
-                        ForEach(pair, id: \.dhikr.id) { entry in
+                        ForEach(row.entries, id: \.dhikr.id) { entry in
                             cardView(entry: entry, fillHeight: true)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        if pair.count == 1 {
+                        if row.entries.count == 1 {
                             Color.clear
                                 .frame(maxWidth: .infinity)
                         }
@@ -1603,17 +1709,15 @@ public struct AdhkarCategoryDetailView: View {
             isPlaying: coordinator.isDhikrPlaying(listId: superCategory.id, dhikrId: dhikr.id),
             showTranslation: settings.showTranslation,
             fillHeight: fillHeight,
+            quranStyle: settings.quranStyle,
             engine: engine
         ) {
             selectedReaderIndex = entry.globalIndex
         }
         .id(dhikr.id)
-        .onAppear {
-            visibleDhikrIds.insert(dhikr.id)
-        }
-        .onDisappear {
-            visibleDhikrIds.remove(dhikr.id)
-        }
+        .modifier(AdhkarCardVisibilityModifier { visible in
+            setCardVisible(dhikr.id, visible)
+        })
     }
 }
 
@@ -1629,11 +1733,17 @@ public struct SavedAdhkarListView: View {
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var coordinator: AdhkarPlaybackCoordinator
     @Bindable public var settings: AdhkarLayoutSettingsStore
+    /// `nil` uses the width of the pane for the breakpoints.
+    public let windowWidth: CGFloat?
+    public let isTabletShell: Bool
+    /// `false` scrolls the list to `initialDhikrId` instead of opening the reader on it.
+    public let openReader: Bool
 
     @State private var savedItems: [DhikrItem] = []
     @State private var selectedReaderIndex: Int?
     @State private var visibleDhikrIds: Set<String> = []
     @State private var hasAutoOpenedInitial = false
+    @State private var focusedDhikrId: String?
 
     public init(
         initialDhikrId: String? = nil,
@@ -1641,8 +1751,14 @@ public struct SavedAdhkarListView: View {
         player: BayaanAudioPlayer,
         collectionStore: UserCollectionStore,
         coordinator: AdhkarPlaybackCoordinator = .shared,
-        settings: AdhkarLayoutSettingsStore = .shared
+        settings: AdhkarLayoutSettingsStore = .shared,
+        windowWidth: CGFloat? = nil,
+        isTabletShell: Bool = false,
+        openReader: Bool = true
     ) {
+        self.windowWidth = windowWidth
+        self.isTabletShell = isTabletShell
+        self.openReader = openReader
         self.initialDhikrId = initialDhikrId
         self.engine = engine
         self.player = player
@@ -1655,31 +1771,29 @@ public struct SavedAdhkarListView: View {
         guard let session = coordinator.session,
               session.listId == "saved",
               let current = coordinator.currentItem,
-              !visibleDhikrIds.contains(current.dhikrId),
               let playingIdx = savedItems.firstIndex(where: { $0.id == current.dhikrId })
         else {
             return nil
         }
         let visibleIndices = savedItems.enumerated().compactMap { visibleDhikrIds.contains($0.element.id) ? $0.offset : nil }
-        let direction: AdhkarJumpDirection
-        if let firstVis = visibleIndices.min(), playingIdx < firstVis {
-            direction = .up
-        } else {
-            direction = .down
+        guard let direction = AdhkarListRows.jumpDirection(visible: visibleIndices, target: playingIdx) else {
+            return nil
         }
         return (current.dhikrId, direction, session.status == .playing)
     }
 
     public var body: some View {
         GeometryReader { proxy in
-            let width = proxy.size.width
-            let isTwoColumn = width >= 900
-            let spacing = HomePageSpacing.forWindowWidth(width)
-            let horizontalInset: CGFloat = width >= 700 ? spacing.margin : BayaanScale.ms(16)
-            let playAllState = coordinator.playAllButtonState(listId: "saved", engine: engine)
+            let layout = AdhkarPaneLayout(
+                paneWidth: proxy.size.width,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell
+            )
+            let isTwoColumn = layout.isTwoColumn
+            let horizontalInset: CGFloat = layout.isTablet ? layout.margin : BayaanScale.ms(16)
 
             ScrollViewReader { scrollProxy in
-                ZStack(alignment: .bottom) {
+                ZStack(alignment: .top) {
                     if savedItems.isEmpty {
                         VStack(spacing: BayaanScale.ms(12)) {
                             Image(systemName: "bookmark")
@@ -1698,51 +1812,17 @@ public struct SavedAdhkarListView: View {
                     } else {
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
-                                HStack {
-                                    Text(
-                                        AdhkarMetadataLookup.tPlural(
-                                            engine,
-                                            "home:adhkar.count",
-                                            count: Int64(savedItems.count),
-                                            fallback: language == .ar
-                                                ? (savedItems.count == 1 ? "ذكر واحد" : (savedItems.count == 2 ? "ذكران" : "\(savedItems.count) أذكار"))
-                                                : "\(savedItems.count) adhkar"
-                                        )
-                                    )
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                        .foregroundStyle(theme.textSecondary)
-                                    Spacer()
-                                    AdhkarPlayAllButtonView(state: playAllState, engine: engine) {
-                                        let wasIdle = (playAllState == .idle)
-                                        coordinator.pressPlayAll(
-                                            listId: "saved",
-                                            engine: engine,
-                                            player: player
-                                        )
-                                        if wasIdle,
-                                           let firstPlayableId = coordinator.currentItem?.dhikrId,
-                                           let idx = savedItems.firstIndex(where: { $0.id == firstPlayableId })
-                                        {
-                                            selectedReaderIndex = idx
-                                        }
-                                    }
-                                }
-                                .padding(.top, BayaanScale.ms(6))
-                                .padding(.bottom, BayaanScale.ms(4))
-
                                 let indexed = Array(savedItems.enumerated().map { ($0.offset, $0.element) })
                                 if isTwoColumn {
-                                    let pairs = stride(from: 0, to: indexed.count, by: 2).map { start in
-                                        Array(indexed[start..<min(start + 2, indexed.count)])
-                                    }
-                                    LazyVStack(spacing: spacing.gap) {
-                                        ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
-                                            HStack(alignment: .top, spacing: spacing.gap) {
-                                                ForEach(pair, id: \.1.id) { entry in
+                                    let rows = AdhkarListRows.pairs(indexed) { $0.1.id }
+                                    LazyVStack(spacing: layout.gap) {
+                                        ForEach(rows) { row in
+                                            HStack(alignment: .top, spacing: layout.gap) {
+                                                ForEach(row.entries, id: \.1.id) { entry in
                                                     savedCard(entry: entry, fillHeight: true)
                                                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                                                 }
-                                                if pair.count == 1 {
+                                                if row.entries.count == 1 {
                                                     Color.clear.frame(maxWidth: .infinity)
                                                 }
                                             }
@@ -1759,19 +1839,24 @@ public struct SavedAdhkarListView: View {
 
                                 Spacer(minLength: 108)
                             }
+                            .padding(.top, isTwoColumn ? 12 : BayaanScale.ms(8))
                             .padding(.horizontal, horizontalInset)
                             .frame(maxWidth: isTwoColumn ? .infinity : 720)
                             .frame(maxWidth: .infinity)
+                        }
+                        .task(id: focusedDhikrId) {
+                            await scrollToFocusedDhikr(scrollProxy, isTwoColumn: isTwoColumn)
                         }
                     }
 
                     if let jump = jumpTargetInfo {
                         AdhkarJumpPillView(direction: jump.direction, isPlaying: jump.isPlaying, engine: engine) {
+                            guard let target = scrollTarget(for: jump.dhikrId, isTwoColumn: isTwoColumn) else { return }
                             withAnimation(.easeInOut(duration: 0.30)) {
-                                scrollProxy.scrollTo(jump.dhikrId, anchor: .center)
+                                scrollProxy.scrollTo(target, anchor: .top)
                             }
                         }
-                        .padding(.bottom, BayaanScale.ms(20))
+                        .padding(.top, BayaanScale.ms(8))
                     }
                 }
             }
@@ -1803,6 +1888,9 @@ public struct SavedAdhkarListView: View {
                     .lineLimit(1)
                 }
             }
+            ToolbarItem(placement: .adhkarTrailing) {
+                playAllButton
+            }
         }
         .navigationDestination(item: $selectedReaderIndex) { idx in
             DhikrReaderPagerScreen(
@@ -1830,7 +1918,11 @@ public struct SavedAdhkarListView: View {
                let idx = savedItems.firstIndex(where: { $0.id == targetId })
             {
                 hasAutoOpenedInitial = true
-                selectedReaderIndex = idx
+                if openReader {
+                    selectedReaderIndex = idx
+                } else if idx > 0 {
+                    focusedDhikrId = targetId
+                }
             }
         }
         .onChange(of: language) { _, next in
@@ -1849,6 +1941,48 @@ public struct SavedAdhkarListView: View {
         .accessibilityIdentifier("saved_adhkar_list")
     }
 
+    private var playAllButton: some View {
+        let state = coordinator.playAllButtonState(listId: "saved", engine: engine)
+        return AdhkarPlayAllButtonView(state: state, engine: engine) {
+            coordinator.pressPlayAll(listId: "saved", engine: engine, player: player)
+            if state == .idle,
+               let firstPlayableId = coordinator.currentItem?.dhikrId,
+               let idx = savedItems.firstIndex(where: { $0.id == firstPlayableId })
+            {
+                selectedReaderIndex = idx
+            }
+        }
+        .disabled(savedItems.isEmpty)
+    }
+
+    private func scrollTarget(for dhikrId: String, isTwoColumn: Bool) -> String? {
+        AdhkarListRows.scrollTarget(dhikrId: dhikrId, sections: [savedItems.map(\.id)], isTwoColumn: isTwoColumn)
+    }
+
+    /// Puts the dhikr of a `?dhikr=` link at the top of the list.
+    private func scrollToFocusedDhikr(_ proxy: ScrollViewProxy, isTwoColumn: Bool) async {
+        guard let dhikrId = focusedDhikrId,
+              let target = scrollTarget(for: dhikrId, isTwoColumn: isTwoColumn)
+        else { return }
+        // The rows exist after this update. The second pass corrects the first, which used
+        // estimated heights for the rows above.
+        await Task.yield()
+        proxy.scrollTo(target, anchor: .top)
+        try? await Task.sleep(for: .milliseconds(100))
+        guard !Task.isCancelled else { return }
+        proxy.scrollTo(target, anchor: .top)
+        focusedDhikrId = nil
+    }
+
+    private func setCardVisible(_ dhikrId: String, _ visible: Bool) {
+        guard visibleDhikrIds.contains(dhikrId) != visible else { return }
+        if visible {
+            visibleDhikrIds.insert(dhikrId)
+        } else {
+            visibleDhikrIds.remove(dhikrId)
+        }
+    }
+
     private func savedCard(entry: (Int, DhikrItem), fillHeight: Bool) -> some View {
         let dhikr = entry.1
         return DhikrListItemCardView(
@@ -1858,17 +1992,15 @@ public struct SavedAdhkarListView: View {
             isPlaying: coordinator.isDhikrPlaying(listId: "saved", dhikrId: dhikr.id),
             showTranslation: settings.showTranslation,
             fillHeight: fillHeight,
+            quranStyle: settings.quranStyle,
             engine: engine
         ) {
             selectedReaderIndex = entry.0
         }
         .id(dhikr.id)
-        .onAppear {
-            visibleDhikrIds.insert(dhikr.id)
-        }
-        .onDisappear {
-            visibleDhikrIds.remove(dhikr.id)
-        }
+        .modifier(AdhkarCardVisibilityModifier { visible in
+            setCardVisible(dhikr.id, visible)
+        })
     }
 
     private func reloadSavedItems() {

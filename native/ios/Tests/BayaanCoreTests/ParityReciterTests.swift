@@ -132,4 +132,313 @@ final class ParityReciterTests: XCTestCase {
         XCTAssertTrue(store.uploads.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
     }
+
+    @MainActor
+    func testReciterSurahOptionsOrderAndDownloadStates() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let engine = try UniFfiBayaanEngine(userDbPath: dir.appendingPathComponent("user.db").path)
+        engine.setLanguage(.en)
+
+        var performed: [ReciterSurahAction] = []
+        func items(
+            hasRewayah: Bool = true,
+            isDownloaded: Bool = false,
+            isDownloading: Bool = false,
+            canOpenMushaf: Bool = true,
+            language: LanguageCode = .en
+        ) -> [CollectionOptionItem] {
+            ReciterSurahOptions.items(
+                hasRewayah: hasRewayah,
+                isLoved: false,
+                isDownloaded: isDownloaded,
+                isDownloading: isDownloading,
+                downloadProgress: 0.45,
+                canOpenMushaf: canOpenMushaf,
+                engine: engine,
+                language: language,
+                perform: { performed.append($0) }
+            )
+        }
+
+        let idle = items()
+        XCTAssertEqual(
+            idle.map(\.id),
+            ["love", "download", "queue", "collection", "share", "surah_info", "play", "mushaf"]
+        )
+        XCTAssertTrue(idle.allSatisfy { !$0.isDisabled && !$0.isDestructive })
+        idle[2].action()
+        XCTAssertEqual(performed, [.queue])
+
+        let downloading = items(isDownloading: true)
+        XCTAssertEqual(downloading[1].label, "Downloading 45%")
+        XCTAssertTrue(downloading[1].isDisabled)
+
+        let downloaded = items(isDownloaded: true)
+        XCTAssertEqual(downloaded[1].label, "Downloaded")
+        XCTAssertTrue(downloaded[1].isDisabled)
+        XCTAssertEqual(downloaded.filter(\.isDestructive).map(\.id), ["remove_download"])
+
+        XCTAssertEqual(items(hasRewayah: false, canOpenMushaf: false).map(\.id), ["surah_info"])
+
+        engine.setLanguage(.ar)
+        XCTAssertTrue(items(isDownloading: true, language: .ar)[1].label.contains("٤٥"))
+    }
+
+    @MainActor
+    func testReciterQueueGoesRoundToTheEarlierSurahs() {
+        let all = Array(1...114)
+        XCTAssertEqual(ReciterDetailView.rotatedQueue(all, startingAt: 113), [114] + Array(1...113))
+        XCTAssertEqual(ReciterDetailView.rotatedQueue(all, startingAt: 0), all)
+        XCTAssertEqual(ReciterDetailView.rotatedQueue([1, 2, 3], startingAt: 2), [3, 1, 2])
+        XCTAssertEqual(ReciterDetailView.rotatedQueue([Int](), startingAt: 0), [])
+    }
+
+    @MainActor
+    func testReciterTrackStreamsAgainAfterItsDownloadIsRemoved() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("036_rec_rw.mp3")
+        try Data("audio".utf8).write(to: file)
+        let remote = "https://cdn.thebayaan.com/rw/036.mp3"
+
+        let address = try XCTUnwrap(ReciterDetailView.trackURL(remote: remote) { file })
+        let track = AudioTrack(
+            id: "rec-rw-36",
+            source: .main,
+            title: "Ya-Sin",
+            subtitle: "Hafs",
+            artist: "Reciter",
+            url: address,
+            surah: 36,
+            reciterId: "rec",
+            rewayahId: "rw"
+        )
+        XCTAssertEqual(
+            BayaanAudioURLResolver.resolvePlayableURL(for: track, documentsDirectory: dir, bundledDataRoots: [])?.path,
+            file.path
+        )
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(
+            BayaanAudioURLResolver.resolvePlayableURL(for: track, documentsDirectory: dir, bundledDataRoots: [])?
+                .absoluteString,
+            remote
+        )
+
+        // The player streams `?v=` addresses even when downloaded, so the file's address is kept.
+        XCTAssertEqual(
+            ReciterDetailView.trackURL(remote: remote + "?v=2") { file },
+            file.absoluteString
+        )
+        XCTAssertEqual(ReciterDetailView.trackURL(remote: remote + "?v=2") { nil }, remote + "?v=2")
+        XCTAssertNil(ReciterDetailView.trackURL(remote: nil) { nil })
+    }
+
+    // MARK: - Download All
+
+    private func makeStatus(
+        _ surah: UInt16,
+        rewayatId: String = "rw1",
+        state: DownloadTaskState,
+        bytesDone: UInt64 = 0
+    ) -> DownloadStatusModel {
+        let padded = String(format: "%03d", Int(surah))
+        return DownloadStatusModel(
+            taskId: "surah:rec1:\(rewayatId):\(padded)",
+            kind: .surahAudio,
+            state: state,
+            bytesDone: bytesDone,
+            bytesTotal: 100,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: "/docs/\(padded)_rec1_\(rewayatId).mp3",
+            updatedAtMs: 0
+        )
+    }
+
+    private func byId(_ tasks: [DownloadStatusModel]) -> [String: DownloadStatusModel] {
+        Dictionary(uniqueKeysWithValues: tasks.map { ($0.taskId, $0) })
+    }
+
+    @MainActor
+    private func makeExecutor(in dir: URL) throws -> BayaanDownloadExecutor {
+        BayaanDownloadExecutor(
+            engine: try UniFfiBayaanEngine.inMemory(),
+            documentsDirectory: dir,
+            cachesDirectory: dir
+        )
+    }
+
+    @MainActor
+    private func download(_ surah: UInt16, with executor: BayaanDownloadExecutor) throws -> DownloadPlanModel {
+        try executor.downloadSurah(
+            serverUrl: "https://example.invalid/afs",
+            reciterId: "rec1",
+            rewayatId: "rw1",
+            surah: surah
+        )
+    }
+
+    @MainActor
+    func testReciterHeroKeepsTheLastRewayahOnMyUploads() {
+        XCTAssertEqual(ReciterDetailView.heroTabIndex(selected: 0, lastRewayat: 2), 2)
+        XCTAssertEqual(ReciterDetailView.heroTabIndex(selected: 3, lastRewayat: 2), 3)
+    }
+
+    func testReciterActiveSurahTasksAreTheRunningOnesOfOneRewayah() {
+        let tasks = byId([
+            makeStatus(1, state: .completed),
+            makeStatus(2, state: .downloading),
+            makeStatus(3, state: .pending),
+            makeStatus(4, rewayatId: "rw2", state: .downloading),
+        ])
+        let active = ReciterSurahTasks.active(in: tasks, reciterId: "rec1", rewayatId: "rw1")
+        XCTAssertEqual(Set(active.keys), [2, 3])
+        XCTAssertEqual(active[2]?.state, .downloading)
+    }
+
+    func testReciterLovedSurahsLeaveOutUploadsAndOtherRewayat() {
+        func loved(_ surah: UInt16, rewayah: String, upload: String? = nil) -> LovedTrack {
+            LovedTrack(
+                surahId: surah,
+                surahName: "",
+                reciterId: "rec1",
+                reciterName: "",
+                rewayahId: rewayah,
+                audioUrl: "",
+                userRecitationId: upload
+            )
+        }
+        let tracks = [
+            loved(1, rewayah: "rw1"),
+            loved(2, rewayah: "rw2"),
+            loved(3, rewayah: ""),
+            loved(4, rewayah: "rw1", upload: "u1"),
+        ]
+        XCTAssertEqual(
+            ReciterSurahTasks.lovedSurahIds(in: tracks, reciterId: "rec1", rewayatId: "rw1"),
+            [1, 3]
+        )
+    }
+
+    func testReciterDownloadBatchProgressAndResult() {
+        let ids = Set([1, 2, 3].map { makeStatus($0, state: .pending).taskId })
+        var batch = ReciterDownloadBatch(taskIds: ids)
+
+        let running = byId([
+            makeStatus(1, state: .completed),
+            makeStatus(2, state: .downloading, bytesDone: 50),
+            makeStatus(3, state: .pending),
+        ])
+        XCTAssertFalse(batch.isFinished(in: running))
+        XCTAssertEqual(batch.progress(in: running), 0.5, accuracy: 0.001)
+
+        let ended = byId([
+            makeStatus(1, state: .completed),
+            makeStatus(2, state: .completed),
+            makeStatus(3, state: .failed),
+        ])
+        XCTAssertTrue(batch.isFinished(in: ended))
+        XCTAssertEqual(batch.result(in: ended), .finished(downloaded: 2, failed: 1))
+
+        batch.isStopped = true
+        XCTAssertEqual(batch.result(in: ended), .stopped(downloaded: 2))
+
+        let all = byId([1, 2, 3].map { makeStatus($0, state: .completed) })
+        XCTAssertEqual(ReciterDownloadBatch(taskIds: ids).result(in: all), .complete)
+    }
+
+    @MainActor
+    func testReciterStoppingDownloadAllKeepsASurahPickedOnItsOwn() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = try makeExecutor(in: dir)
+        defer { executor.invalidate() }
+        let tracker = ReciterDownloadTracker(network: NetworkStatusMonitor(autoStart: false))
+        let key = ReciterDownloadTracker.Key(reciterId: "rec1", rewayatId: "rw1")
+
+        tracker.startSurah(executor: executor, onFailure: { _ in }) {
+            try download(2, with: executor)
+        }
+        XCTAssertNil(tracker.batches[key])
+        XCTAssertFalse(tracker.stopBatch(key))
+
+        tracker.startBatch(key, surahs: [1, 3], executor: executor) { try download($0, with: executor) }
+        XCTAssertEqual(tracker.batches[key]?.taskIds.count, 2)
+        XCTAssertTrue(tracker.stopBatch(key))
+        XCTAssertNil(tracker.batches[key])
+        XCTAssertEqual(tracker.lastSummary?.result, .stopped(downloaded: 0))
+        XCTAssertEqual(executor.tasks["surah:rec1:rw1:001"]?.state, .cancelled)
+        XCTAssertEqual(executor.tasks["surah:rec1:rw1:003"]?.state, .cancelled)
+        XCTAssertEqual(executor.tasks["surah:rec1:rw1:002"]?.state.isTerminal, false)
+    }
+
+    @MainActor
+    func testReciterFailedSurahDownloadIsReportedOnce() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = try makeExecutor(in: dir)
+        defer { executor.invalidate() }
+        let tracker = ReciterDownloadTracker(network: NetworkStatusMonitor(autoStart: false))
+        var reports: [Bool] = []
+        for surah in [UInt16(1), 2] {
+            tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+                try download(surah, with: executor)
+            }
+        }
+
+        executor.cancel(taskId: "surah:rec1:rw1:002")
+        executor.simulateSessionTransportErrorForTesting(
+            taskId: "surah:rec1:rw1:001",
+            error: NSError(domain: "http", code: 404),
+            httpStatus: 404
+        )
+        XCTAssertEqual(executor.tasks["surah:rec1:rw1:001"]?.state, .failed)
+        for _ in 0 ..< 100 where reports.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(reports, [false])
+    }
+
+    @MainActor
+    func testReciterDownloadsAreRefusedOffline() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = try makeExecutor(in: dir)
+        defer { executor.invalidate() }
+        let network = NetworkStatusMonitor(autoStart: false)
+        network.applyPathStatus(isOnline: false, isConnected: false)
+        let tracker = ReciterDownloadTracker(network: network)
+        var reports: [Bool] = []
+
+        tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+            try download(1, with: executor)
+        }
+        XCTAssertEqual(reports, [true])
+
+        let key = ReciterDownloadTracker.Key(reciterId: "rec1", rewayatId: "rw1")
+        tracker.startBatch(key, surahs: [1, 2], executor: executor) { try download($0, with: executor) }
+        XCTAssertEqual(tracker.lastSummary?.result, .finished(downloaded: 0, failed: 2))
+        XCTAssertTrue(executor.tasks.isEmpty)
+    }
+
+    @MainActor
+    func testReciterDownloadMessagesAreLocalized() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        func message(_ result: ReciterDownloadResult, _ language: LanguageCode) -> String {
+            engine.setLanguage(language)
+            return ReciterDownloadText.message(result, reciterName: "R", engine: engine, language: language)
+        }
+        XCTAssertEqual(message(.stopped(downloaded: 1), .en), "Downloaded 1 surah before stopping.")
+        XCTAssertEqual(message(.stopped(downloaded: 12), .en), "Downloaded 12 surahs before stopping.")
+        XCTAssertEqual(message(.stopped(downloaded: 2), .ar), "نُزِّلت سورتان قبل التوقف.")
+        XCTAssertEqual(
+            message(.finished(downloaded: 110, failed: 4), .en),
+            "110 downloaded, 4 failed. Tap again to retry the rest."
+        )
+        XCTAssertTrue(message(.finished(downloaded: 110, failed: 4), .ar).contains("١١٠"))
+        XCTAssertEqual(message(.complete, .en), "All surahs for R are now available offline.")
+    }
 }

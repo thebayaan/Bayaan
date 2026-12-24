@@ -1016,6 +1016,20 @@ private final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecke
         }
     }
 
+    // @ai-start
+    func getMushafWordSlots(
+        verseKey: BayaanCoreModels.VerseKey,
+        rewayah: BayaanCoreModels.RewayahId
+    ) -> [SharedPhraseText.Slot] {
+        let words = try? rust.rawEngine.mushafVerseWords(
+            script: .madani1421,
+            rewayah: Self.toFfiRewayah(rewayah),
+            verseKey: BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
+        )
+        return (words ?? []).map { SharedPhraseText.Slot(position: $0.position, text: $0.text) }
+    }
+    // @ai-end
+
     func hasSimilarVerses(verseKey: BayaanCoreModels.VerseKey) -> Bool {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         return (try? rust.rawEngine.studyHasSimilarVerses(verseKey: ffiKey)) ?? false
@@ -2000,7 +2014,9 @@ final class MushafStudyTests: XCTestCase {
     }
 
     @MainActor
-    func testWordStudyWordsAndBooksTabsRootsBackStackAndSharePresenter() throws {
+    // @ai-start
+    func testWordStudyWordsAndBooksTabsRootsBackStackAndSharePresenter() async throws {
+        // @ai-end
         guard let assetsDir = locateRepoAssetsDir() else {
             throw XCTSkip("assets-linked directory not available for live Word Study test")
         }
@@ -2044,6 +2060,9 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertFalse(allRoots.isEmpty)
         let rhmRoot = try allRoots.first { $0.root == "ر ح م" } ?? XCTUnwrap(allRoots.first)
         store.openRootSearch(root: rhmRoot.root)
+        // @ai-start
+        await store.rootSearchTask?.value
+        // @ai-end
         XCTAssertEqual(store.activeScreen, .rootSearch)
         XCTAssertEqual(store.matchedRoot?.root, rhmRoot.root)
         XCTAssertFalse(store.rootLemmas.isEmpty)
@@ -2051,9 +2070,15 @@ final class MushafStudyTests: XCTestCase {
         let allHitsCount = store.rootSearchHits.count
         if let firstLemma = store.rootLemmas.first(where: { ($0.lemma ?? "").isEmpty == false }) {
             store.filterRootByLemmaId(firstLemma.id, lemmaText: firstLemma.lemma)
+            // @ai-start
+            await store.rootSearchTask?.value
+            // @ai-end
             XCTAssertFalse(store.rootSearchHits.isEmpty, "Filtering by Rust lemma_id MUST return non-empty hits")
             XCTAssertLessThanOrEqual(store.rootSearchHits.count, allHitsCount)
             store.filterRootByLemmaId(nil, lemmaText: nil)
+            // @ai-start
+            await store.rootSearchTask?.value
+            // @ai-end
             XCTAssertEqual(store.rootSearchHits.count, allHitsCount)
         }
 
@@ -2757,6 +2782,29 @@ final class MushafStudyTests: XCTestCase {
             "2:1–3 preview must contain Tajweed spans inside verse 2:3 after combined scalar offset"
         )
     }
+
+    // @ai-start
+    @MainActor
+    func testSharedPhrasesShowTheWordsOfTheirSourceVerse() throws {
+        guard let assetsDir = locateStagedIosBayaanDataDir() else {
+            throw XCTSkip("Staged bayaan_data directory not available")
+        }
+        let rust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
+        let adapter = LiveRustMushafStudyAdapter(rust: rust)
+        let study = VerseStudyStore(
+            initialVerseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 107),
+            engine: rust,
+            dataSource: adapter
+        )
+        study.loadSharedPhrases()
+
+        // Phrase 50 is words 15-17 of 2:23, not of the open verse 2:107.
+        let source = adapter.getMushafWordSlots(verseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 23), rewayah: .hafs)
+        let expected = source.filter { (15...17).contains($0.position) }.map(\.text).joined(separator: " ")
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(study.sharedPhraseTexts[50], expected)
+    }
+    // @ai-end
 
     @MainActor
     func testGate2R2Major2PlaySelectionReciterAndRepeatMultiVerseRange() throws {

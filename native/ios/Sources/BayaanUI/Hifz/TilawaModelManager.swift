@@ -450,7 +450,7 @@ public final class TilawaModelManager {
             }
             try? FileManager.default.removeItem(at: targetURL)
             if let spec = plan.specs.first(where: { $0.taskId == artifact.rawValue }) {
-                pendingSpecs.append((artifact, spec))
+                pendingSpecs.append((artifact, spec.allowingCellular()))
             }
         }
 

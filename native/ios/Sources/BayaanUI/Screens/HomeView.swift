@@ -81,7 +81,7 @@ public struct HomePlaylistItem: Hashable, Sendable, Identifiable {
 ///   `favorites`, `featured`, `adhkar`, `follow-along`, `playlists`, `exclusives`, `tajweed`,
 ///   `memorization`, `rewayat`, `collection`) — **ZERO** Khatmah / Reminders / Onboarding banners.
 /// - Exact horizontal shelf peek formula via Rust `computeIpadShelfLayout(paneWidth:)` (`peek = 0.3`)
-///   and responsive iPad margins (`24/32/40pt`).
+///   and the same `ms(16)` margin for heroes, titles and cards.
 /// - Long-press `HomeCardOptionsSheetView` (Rust `resolveHomeCardOptions`) + `AdhkarSessionOptionsSheetView`
 ///   + iPad `.contextMenu` + `HomeAddToPlaylistSheetView`.
 public struct HomeView: View {
@@ -89,18 +89,6 @@ public struct HomeView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.bayaanZoomNamespace) private var zoomNamespace
-
-    private static let openCountPreferenceKey = "home.reciters_view_open_count"
-
-    private static func initialSessionSeed() -> Int64 {
-        let args = ProcessInfo.processInfo.arguments
-        if let idx = args.firstIndex(of: "-BayaanHomeSeed"),
-           idx + 1 < args.count,
-           let seed = Int64(args[idx + 1]) {
-            return seed
-        }
-        return Int64(Date().timeIntervalSince1970)
-    }
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -113,6 +101,8 @@ public struct HomeView: View {
     public let hydrationRevision: Int
     public let showAllSurahsHero: Bool
     public let showFloatingSettingsButton: Bool
+    /// False while Home stays mounted behind another tab, which stops its animations.
+    public let isTabActive: Bool
     public let onOpenMushafPage: (UInt16) -> Void
     public let onOpenSurahInMushaf: (UInt16) -> Void
     public let onOpenSurahsBrowse: (() -> Void)?
@@ -136,13 +126,9 @@ public struct HomeView: View {
     @State private var lovedSurahRecords: [FavoriteSurahRecord] = []
     @State private var lovedUploadPrefIds: Set<String> = []
     @State private var refreshFeedTask: Task<Void, Never>?
-    @State private var refreshFeedGeneration: UInt64 = 0
-    @State private var sessionSeed: Int64 = Self.initialSessionSeed()
-    @State private var openCount: UInt32 = 0
-    @State private var hasIncrementedOpenCount = false
+    @State private var feedRefresh = HomeFeedRefreshState()
     @State private var isRandomLoading = false
     @State private var isScreenActive = true
-    @State private var needsFeedRefreshOnAppear = false
     @State private var cardOptionsRequest: HomeCardOptionsRequest?
     @State private var showAdhkarSessionOptions = false
     @State private var addToPlaylistRequest: HomeAddToPlaylistRequest?
@@ -160,6 +146,7 @@ public struct HomeView: View {
         hydrationRevision: Int = 0,
         showAllSurahsHero: Bool = false,
         showFloatingSettingsButton: Bool = false,
+        isTabActive: Bool = true,
         onOpenMushafPage: @escaping (UInt16) -> Void = { _ in },
         onOpenSurahInMushaf: @escaping (UInt16) -> Void = { _ in },
         onOpenSurahsBrowse: (() -> Void)? = nil,
@@ -184,6 +171,7 @@ public struct HomeView: View {
         self.hydrationRevision = hydrationRevision
         self.showAllSurahsHero = showAllSurahsHero
         self.showFloatingSettingsButton = showFloatingSettingsButton
+        self.isTabActive = isTabActive
         self.onOpenMushafPage = onOpenMushafPage
         self.onOpenSurahInMushaf = onOpenSurahInMushaf
         self.onOpenSurahsBrowse = onOpenSurahsBrowse
@@ -198,12 +186,15 @@ public struct HomeView: View {
         self.onWillZoomFromSource = onWillZoomFromSource
     }
 
+    private var isOnScreen: Bool {
+        isScreenActive && isTabActive
+    }
+
     public var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            let isTablet = width >= 700
-            let pageSpacing = HomePageSpacing.forWindowWidth(width)
-            let horizontalInset: CGFloat = isTablet ? pageSpacing.margin : BayaanScale.ms(16)
+            let isTablet = HomeShelfSizing.usesTabletLayout(paneWidth: width, isPad: BayaanScale.isTablet)
+            let horizontalInset = BayaanScale.ms(16)
             let tabletShelfLayout: IpadShelfLayoutModel? = isTablet
                 ? scaledTabletShelfLayout(
                     from: engine.computeIpadShelfLayout(paneWidth: Double(width)),
@@ -220,7 +211,7 @@ public struct HomeView: View {
                                 heroBundle: feed.heroCards,
                                 isTablet: isTablet,
                                 paneWidth: width,
-                                isScreenActive: isScreenActive,
+                                isScreenActive: isOnScreen,
                                 engine: engine,
                                 browseZoomSourceID: "home-browse-all-hero",
                                 onBrowseAllReciters: {
@@ -260,9 +251,9 @@ public struct HomeView: View {
                                 }
                             }
                         } else {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 80)
+                            HomeFeedPlaceholderView(hasFailed: feedRefresh.hasFailed, engine: engine) {
+                                scheduleRefreshFeed()
+                            }
                         }
 
                         Spacer(minLength: 120)
@@ -325,16 +316,13 @@ public struct HomeView: View {
             isScreenActive = true
             coordinator.hydrateIfNeeded(engine: engine)
             coordinator.dropStaleSession(engine: engine, player: player)
-            if !hasIncrementedOpenCount {
-                hasIncrementedOpenCount = true
-                incrementAndLoadOpenCount()
-            }
-            if feed == nil || needsFeedRefreshOnAppear {
+            if feed == nil || feedRefresh.isPending {
                 scheduleRefreshFeed()
             }
         }
         .onDisappear {
             isScreenActive = false
+            feedRefresh.suspend()
             refreshFeedTask?.cancel()
             refreshFeedTask = nil
         }
@@ -364,34 +352,8 @@ public struct HomeView: View {
         }
     }
 
-    private struct CollectionReactivityToken: Equatable {
-        let historyCount: Int
-        let latestHistoryId: String?
-        let favoriteReciterIds: Set<String>
-        let playlistsFingerprint: [String]
-        let lovedTrackIds: [String]
-        let uploadsFingerprint: [String]
-    }
-
-    private var collectionReactivityToken: CollectionReactivityToken {
-        guard let store = collectionStore else {
-            return CollectionReactivityToken(
-                historyCount: 0,
-                latestHistoryId: nil,
-                favoriteReciterIds: [],
-                playlistsFingerprint: [],
-                lovedTrackIds: [],
-                uploadsFingerprint: []
-            )
-        }
-        return CollectionReactivityToken(
-            historyCount: store.listeningHistory.count,
-            latestHistoryId: store.listeningHistory.first?.id,
-            favoriteReciterIds: store.favoriteReciterIds,
-            playlistsFingerprint: store.playlists.map { "\($0.id):\($0.name):\($0.items.count):\($0.updatedAtMs)" },
-            lovedTrackIds: store.lovedTracks.map(\.id),
-            uploadsFingerprint: store.uploads.map { "\($0.id):\($0.title):\($0.reciterId ?? ""):\($0.customReciterId ?? ""):\($0.surahId ?? 0)" }
-        )
+    private var collectionReactivityToken: HomeCollectionReactivityToken {
+        HomeCollectionReactivityToken(store: collectionStore)
     }
 
     // MARK: - 12 `branding.js` Shelf Renderer
@@ -600,7 +562,7 @@ public struct HomeView: View {
                 AdhkarSessionCardView(
                     session: activeSession,
                     engine: engine,
-                    isScreenActive: isScreenActive,
+                    isScreenActive: isOnScreen,
                     tabletLayout: tabletLayout,
                     zoomSourceID: sessionZoomID,
                     onOpenSession: {
@@ -610,7 +572,7 @@ public struct HomeView: View {
                     onTogglePlayPause: {
                         coordinator.toggle(engine: engine, player: player)
                     },
-                    onLongPress: {
+                    onLongPress: isTablet ? nil : {
                         presentAdhkarSessionOptions(activeSession)
                     }
                 )
@@ -643,7 +605,7 @@ public struct HomeView: View {
                 )
                 let progress = durSec > 0 ? min(1.0, max(0.0, posSec / durSec)) : 0.0
                 let isCurrent = isHistoryEntryCurrent(entry)
-                let isPlaying = isCurrent && player.currentPlaybackStatus == .playing
+                let isPlaying = isCurrent && player.isActivelyPlaying
                 let recentZoomID: String? = !entry.isUserUpload ? "home-recent-\(entry.id)" : nil
 
                 HomeRecentReciterCardView(
@@ -654,7 +616,7 @@ public struct HomeView: View {
                     progressFraction: progress,
                     isCurrentTrack: isCurrent,
                     isPlaying: isPlaying,
-                    isScreenActive: isScreenActive,
+                    isScreenActive: isOnScreen,
                     tabletLayout: tabletLayout,
                     engine: engine,
                     zoomSourceID: recentZoomID,
@@ -673,10 +635,13 @@ public struct HomeView: View {
                         } else if let fresh = try? engine.reciter(id: entry.reciterId) {
                             openCatalogReciter(fresh)
                         } else {
-                            onOpenReciter(HomeReciterSummary(id: entry.reciterId, name: entry.artistOverride ?? entry.reciterId))
+                            onOpenReciter(HomeReciterSummary(
+                                id: entry.reciterId,
+                                name: HomeRecentCardText.reciterName(for: entry, reciter: nil, engine: engine, language: language)
+                            ))
                         }
                     } : nil,
-                    onLongPress: {
+                    onLongPress: isTablet ? nil : {
                         presentHomeCardOptions(
                             makeOptionsRequest(forRecent: entry, reciter: reciter, surahTitle: surahTitle)
                         )
@@ -703,7 +668,7 @@ public struct HomeView: View {
                         onWillZoomFromSource?(zoomID)
                         openCatalogReciter(reciter)
                     },
-                    onLongPress: {
+                    onLongPress: isTablet ? nil : {
                         presentHomeCardOptions(makeOptionsRequest(forReciter: reciter))
                     }
                 )
@@ -724,7 +689,7 @@ public struct HomeView: View {
                         onWillZoomFromSource?(zoomID)
                         openCatalogReciter(reciter)
                     },
-                    onLongPress: {
+                    onLongPress: isTablet ? nil : {
                         presentHomeCardOptions(makeOptionsRequest(forReciter: reciter))
                     }
                 )
@@ -804,30 +769,15 @@ public struct HomeView: View {
         }
     }
 
-    // MARK: - Rust Feed Hydration & Open-Count Persistence
-
-    private func incrementAndLoadOpenCount() {
-        let current = (try? engine.getPreference(key: Self.openCountPreferenceKey))
-            .flatMap { UInt32($0) } ?? 0
-        openCount = current
-        let next = current &+ 1
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(
-            key: Self.openCountPreferenceKey,
-            value: String(next),
-            updatedAtMs: nowMs
-        )
-    }
+    // MARK: - Rust Feed Hydration
 
     private func scheduleRefreshFeed() {
         guard isScreenActive else {
-            needsFeedRefreshOnAppear = true
+            feedRefresh.postpone()
             return
         }
-        needsFeedRefreshOnAppear = false
         refreshFeedTask?.cancel()
-        refreshFeedGeneration &+= 1
-        let generation = refreshFeedGeneration
+        let generation = feedRefresh.start()
         refreshFeedTask = Task { @MainActor in
             await refreshFeed(generation: generation)
         }
@@ -835,8 +785,8 @@ public struct HomeView: View {
 
     private func refreshFeed(generation: UInt64) async {
         let engineRef = engine
-        let seed = sessionSeed
-        let opens = openCount
+        let seed = HomeSession.seed
+        let opens = HomeSession.openCount(engine: engine)
         let adhkarSummary = coordinator.activeSessionSummary
         let audioPlaying = player.currentPlaybackStatus == .playing
         let now = LocalTimeContext.now()
@@ -897,7 +847,8 @@ public struct HomeView: View {
             return (built, recents, rMap, sMap, favs, uploadMap, loved, lovedUploadPrefs)
         }.value
 
-        guard !Task.isCancelled, generation == refreshFeedGeneration else { return }
+        // A failed load keeps the shelves that are on screen.
+        guard feedRefresh.finish(generation: generation, loaded: result.feed != nil) else { return }
         feed = result.feed
         recentEntries = result.recents
         recitersById = result.reciters
@@ -994,33 +945,37 @@ public struct HomeView: View {
                 ?? ((try? engine.listUserUploads()) ?? []).first(where: { $0.id == uploadId })
             guard let match else {
                 // Upload is missing/deleted — never fall through to default catalog Surah playback.
+                postResumeFailure()
                 return
             }
             let surahMeta = match.surahNumber.flatMap { try? engine.surah(number: $0) }
-            let artistName: String? = {
+            let artistName: String = {
                 if let rid = match.reciterId, !rid.isEmpty,
                    let rec = recitersById[rid] ?? (try? engine.reciter(id: rid))
                 {
                     return M5Formatting.reciterDisplayName(rec, engine: engine, language: language)
                 }
-                if let override = entry.artistOverride, !override.isEmpty {
-                    return override
-                }
-                return nil
+                return HomeRecentCardText.reciterName(for: entry, reciter: nil, engine: engine, language: language)
             }()
-            _ = player.playUploadedRecitation(
+            let started = player.playUploadedRecitation(
                 match,
                 reciterName: artistName,
                 surahMeta: surahMeta,
                 startPositionMs: entry.positionMs > 1000 ? entry.positionMs : 0
             )
+            if !started {
+                postResumeFailure()
+            }
             return
         }
 
         guard let surahId = entry.surahNumber,
               let resolvedReciter = reciter ?? (try? engine.reciter(id: entry.reciterId))
-        else { return }
-        HomeRecents.resume(
+        else {
+            postResumeFailure()
+            return
+        }
+        let started = HomeRecents.resume(
             surahId: surahId,
             reciter: resolvedReciter,
             rewayatId: entry.rewayatId,
@@ -1029,6 +984,13 @@ public struct HomeView: View {
             player: player,
             language: language
         )
+        if !started {
+            postResumeFailure()
+        }
+    }
+
+    private func postResumeFailure() {
+        player.postNotice(HomeRecents.failureNotice(engine: engine, language: language))
     }
 
     private func openCatalogReciter(_ reciter: CatalogReciter) {
@@ -1111,7 +1073,7 @@ public struct HomeView: View {
         reciter: CatalogReciter?,
         surahTitle: String
     ) -> HomeCardOptionsRequest {
-        let isUpload = entry.isUserUpload || (entry.userRecitationId?.isEmpty == false)
+        let isUpload = HomeRecentCardText.isUpload(entry)
         let upload: UserUploadRecord? = {
             guard isUpload, let uploadId = entry.userRecitationId, !uploadId.isEmpty else { return nil }
             return uploadsById[uploadId]
@@ -1132,16 +1094,22 @@ public struct HomeView: View {
             rewayatId: entry.rewayatId
         )
 
-        let reciterName = reciter.map { M5Formatting.reciterDisplayName($0, engine: engine, language: language) }
-            ?? entry.artistOverride
-            ?? entry.reciterId
+        let reciterName = HomeRecentCardText.reciterName(
+            for: entry,
+            reciter: reciter,
+            engine: engine,
+            language: language
+        )
         let activeFavorites = collectionStore?.favoriteReciterIds ?? favoriteReciterIds
         let isFavorite = actionReciterId.map { activeFavorites.contains($0) } ?? false
-        let resolvedSurahName = entry.titleOverride
-            ?? upload?.title.flatMap { $0.isEmpty ? nil : $0 }
+        let uploadTitle: String? = upload?.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? actionSurahId.flatMap { surahNamesById[$0] }
-            ?? (isUpload ? upload?.originalFilename : nil)
-            ?? surahTitle
+            ?? upload.map { ($0.originalFilename as NSString).deletingPathExtension }
+        let resolvedSurahName = HomeRecentCardText.surahTitle(
+            for: entry,
+            surahName: surahTitle,
+            uploadTitle: uploadTitle
+        )
 
         let input = HomeCardOptionsInputModel(
             reciterId: entry.reciterId,
@@ -1246,11 +1214,19 @@ public struct HomeView: View {
             if let uploadId = input.userRecitationId,
                let upload = uploadsById[uploadId] ?? ((try? engine.listUserUploads()) ?? []).first(where: { $0.id == uploadId }),
                let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(localPath: upload.localPath) {
+                if let collectionStore, let stored = collectionStore.uploads.first(where: { $0.id == uploadId }) {
+                    player.addToQueue([collectionStore.audioTrack(for: stored)], source: .main)
+                    return
+                }
                 let surahMeta = upload.surahNumber.flatMap { try? engine.surah(number: $0) }
+                let surahName = surahMeta.map { M5Formatting.surahDisplayName($0, language: language) }
+                let ownTitle = upload.title
+                    ?? surahName
+                    ?? (upload.originalFilename as NSString).deletingPathExtension
                 let track = AudioTrack(
                     id: "upload-\(upload.id)",
                     source: .main,
-                    title: upload.title ?? surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? upload.originalFilename,
+                    title: upload.uploadType == .surah ? surahName ?? ownTitle : ownTitle,
                     subtitle: upload.rewayah ?? upload.style ?? BayaanLocalizedText.t(
                         engine,
                         "sheets:uploads.upload",
@@ -1264,7 +1240,7 @@ public struct HomeView: View {
                     surah: upload.surahNumber,
                     ayah: upload.startVerse,
                     localPath: fileURL.path,
-                    reciterId: upload.reciterId ?? upload.customReciterId,
+                    reciterId: upload.reciterId,
                     rewayahId: upload.rewayah
                 )
                 player.addToQueue([track], source: .main)
@@ -1469,10 +1445,10 @@ public struct HomeView: View {
                     rewayahId: input.rewayatId,
                     timestampSec: nil
                 )
-                BayaanSystemSharePresenter.presentURL(url, title: "\(input.surahName ?? localizedSurahNumber(surahId)) — \(input.reciterName)")
+                BayaanSystemSharePresenter.presentURL(url)
             } else {
                 let url = engine.shareReciterUrl(slug: slug)
-                BayaanSystemSharePresenter.presentURL(url, title: input.reciterName)
+                BayaanSystemSharePresenter.presentURL(url)
             }
 
         case .remove:

@@ -271,6 +271,15 @@ public struct MushafSettingsSheetView: View {
         externalAppearanceMode?.wrappedValue ?? store.appearanceMode
     }
 
+    /// System shows the theme saved for the device's mode; only an explicit Light or Dark pairs themes.
+    private func savedReadingTheme(dark: Bool) -> ReadingThemeId? {
+        guard let settings = try? store.engine.getAppSettings(),
+              let saved = ReadingThemeId.fromId(dark ? settings.darkReadingThemeId : settings.readingThemeId),
+              saved.isDark == dark
+        else { return nil }
+        return saved
+    }
+
     private var appearanceModeBinding: Binding<BayaanAppearanceSegment> {
         Binding(
             get: { externalAppearanceMode?.wrappedValue ?? store.appearanceMode },
@@ -290,7 +299,9 @@ public struct MushafSettingsSheetView: View {
 
                 let resolved: ReadingThemeId
                 if store.readingThemeId.isDark != targetIsDark {
-                    if let currentBayaan = BayaanReadingTheme(rawValue: store.readingThemeId.rawValue) {
+                    if next == .system, let saved = savedReadingTheme(dark: targetIsDark) {
+                        resolved = saved
+                    } else if let currentBayaan = BayaanReadingTheme(rawValue: store.readingThemeId.rawValue) {
                         let paired = currentBayaan.switchedMode(
                             to: targetIsDark ? .dark : .light,
                             using: store.engine

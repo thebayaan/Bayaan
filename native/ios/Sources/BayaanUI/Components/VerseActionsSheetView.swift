@@ -181,6 +181,12 @@ public struct VerseActionsSheetView: View {
         )
     }
 
+    /// Page saved with a mark. `pageNumber` belongs to the verse the sheet was opened on.
+    private var selectionPageNumber: UInt16 {
+        guard store.verseKey != verseKey else { return pageNumber }
+        return (try? engine.pageForVerse(script: .madani1421, verseKey: store.verseKey)) ?? pageNumber
+    }
+
     private var uiLanguage: LanguageCode {
         envLanguage != .en ? envLanguage : engine.currentLanguage()
     }
@@ -253,7 +259,7 @@ public struct VerseActionsSheetView: View {
             return .handled
         }
         .onAppear {
-            store.loadForVerse(verseKey, rewayah: rewayah)
+            store.loadForVerse()
             refreshArabicPreviewCache()
             refreshWordTajweedCache()
             syncVerseActionsKeyboardLayer()
@@ -391,7 +397,7 @@ public struct VerseActionsSheetView: View {
                         )
                     }
                 ) {
-                    store.toggleBookmark(pageNumber: pageNumber)
+                    store.toggleBookmark(pageNumber: selectionPageNumber)
                     dismiss()
                 }
                 cardDivider
@@ -682,6 +688,7 @@ public struct VerseActionsSheetView: View {
         case .theme:
             AyahThemesStudyView(
                 themeInfo: store.ayahTheme,
+                rewayah: store.rewayah,
                 surahs: store.surahs,
                 themeSpec: themeSpec,
                 engine: engine,
@@ -716,6 +723,7 @@ public struct VerseActionsSheetView: View {
         case .rootSearch:
             RootSearchStudyView(
                 store: store,
+                searchState: store.rootSearchState,
                 themeSpec: themeSpec,
                 onJumpToVerse: { target in
                     jumpToRelatedVerse(target)
@@ -740,7 +748,7 @@ public struct VerseActionsSheetView: View {
             SharedPhrasesStudyView(
                 sourceVerseKey: store.verseKey,
                 rewayah: store.rewayah,
-                sourceWords: store.wbwWords,
+                phraseTexts: store.sharedPhraseTexts,
                 phraseGroups: store.sharedPhraseGroups,
                 verseArabicPreviews: store.similarArabicPreviews,
                 surahs: store.surahs,
@@ -771,7 +779,7 @@ public struct VerseActionsSheetView: View {
                     let isSelected = store.activeHighlight?.colorHex.caseInsensitiveCompare(swatch.hex) == .orderedSame
                         || store.activeHighlight?.colorHex.caseInsensitiveCompare(swatch.key) == .orderedSame
                     Button {
-                        store.setHighlightColor(swatch.hex, pageNumber: pageNumber)
+                        store.setHighlightColor(swatch.hex, pageNumber: selectionPageNumber)
                         dismiss()
                     } label: {
                         Circle()
@@ -1034,46 +1042,9 @@ public struct VerseActionsSheetView: View {
     }
 
     private var shareVerseSubScreen: some View {
-        let request = store.makeShareCardRequest(readingThemeId: themeSpec.id.rawValue)
-        let selectedKeys: [VerseKey] = store.hafsKeys.isEmpty ? [store.verseKey] : store.hafsKeys
-        let firstKey = selectedKeys.first ?? store.verseKey
-        let displaySurahName = store.localizedSurahTitle(language: uiLanguage)
-        let verses: [StudioVerseEntryModel] = selectedKeys.map { vk in
-            // Use `verseShareText` so rewayah-accurate `is_ayah_end` rosettes (`۝`) are preserved!
-            let shareText = (try? engine.verseShareText(rewayah: store.rewayah, verseKey: vk))
-                ?? (try? engine.verseArabicText(rewayah: store.rewayah, verseKey: vk))
-                ?? (vk == store.verseKey ? request.arabicText : "")
-            let trimmed = shareText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let localizedKey = ListeningFormatting.localizeDigits(vk.keyString, language: uiLanguage)
-            return StudioVerseEntryModel(
-                surahNumber: vk.surah,
-                verseKey: vk.keyString,
-                text: trimmed.isEmpty ? "\(displaySurahName) (\(localizedKey))" : trimmed,
-                // Pass `nil` so Rust `plan_studio_share_card_for_rewayah` applies the rewayah-accurate Basmala!
-                basmallahText: nil
-            )
-        }
-        let localizedFirstRef = ListeningFormatting.localizeDigits(
-            "\(firstKey.surah):\(firstKey.ayah)",
-            language: uiLanguage
-        )
-        let localizedRangeRef = ListeningFormatting.localizeDigits(
-            store.rangeLabel,
-            language: uiLanguage
-        )
-        let singleRef = "\(displaySurahName) \(localizedFirstRef)"
-        let verseRef = "\(displaySurahName) \(localizedRangeRef)"
-        let fontFilename = resolvedShareCardFontFilename
-        let input = StudioShareCardInput(
-            verses: verses,
-            rewayah: store.rewayah,
-            translation: request.translationText,
-            verseRefText: verseRef,
-            linkRefText: singleRef,
-            anchorKey: firstKey.keyString,
-            linkSurah: firstKey.surah,
-            linkAyah: firstKey.ayah,
-            digitalKhattFontFilename: fontFilename
+        let input = store.makeStudioShareCardInput(
+            language: uiLanguage,
+            digitalKhattFontFilename: resolvedShareCardFontFilename
         )
         return InlineShareCardStudioView(
             input: input,

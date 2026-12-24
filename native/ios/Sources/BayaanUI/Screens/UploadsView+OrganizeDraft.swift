@@ -154,3 +154,41 @@ struct OrganizeUploadDraft: Equatable, Sendable {
         value.map { .set($0) } ?? .clear
     }
 }
+
+// MARK: - Picker Search
+
+/// Texts and matching for the surah and reciter searches in `OrganizeRecitationSheetView`.
+enum OrganizeSearch {
+    static func surahLabel(
+        _ surah: SurahMeta,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        let number = M5Formatting.formatInt(Int(surah.id), engine: engine)
+        return "\(number). \(M5Formatting.surahDisplayName(surah, language: language))"
+    }
+
+    /// Reciters whose name has every word of the query, in any order, with a full match first.
+    static func customReciters(
+        _ reciters: [CustomReciterRecord],
+        matching query: String
+    ) -> [CustomReciterRecord] {
+        let folded = fold(query)
+        let words = folded.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return [] }
+        let hits = reciters.filter { reciter in
+            let name = fold(reciter.name)
+            return words.allSatisfy { name.contains($0) }
+        }
+        return hits.filter { fold($0.name) == folded } + hits.filter { fold($0.name) != folded }
+    }
+
+    /// Ignores case, accents, Arabic vowel marks and the hamza on a letter.
+    private static func fold(_ text: String) -> String {
+        let scalars = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .decomposedStringWithCanonicalMapping
+            .unicodeScalars
+            .filter { $0.properties.generalCategory != .nonspacingMark }
+        return String(String.UnicodeScalarView(scalars)).lowercased()
+    }
+}

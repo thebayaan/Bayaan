@@ -877,7 +877,8 @@ final class DataAndScreensTests: XCTestCase {
         let sorted = try engine.sortReciterRewayatForProfile(reciterId: multiRewayah.id)
         XCTAssertGreaterThanOrEqual(sorted.count, 2)
 
-        // 1. Without a recitation deep link, saved `"uploads"` preference opens tab 0 (Uploads).
+        // @ai-start
+        // 1. `"uploads"`, saved by earlier versions, is no preference: the first rewayah opens, as in RN.
         let uploadsTab = ReciterDetailView.resolveInitialTabIndex(
             sortedRewayat: sorted,
             initialRewayatId: nil,
@@ -885,7 +886,8 @@ final class DataAndScreensTests: XCTestCase {
             savedPreference: "uploads",
             engine: engine
         )
-        XCTAssertEqual(uploadsTab, 0, "Non-deep-link profile visit must honor saved 'uploads' tab")
+        XCTAssertEqual(uploadsTab, 1, "A profile must not reopen on My Uploads")
+        // @ai-end
 
         // 2. With `?t=45` recitation deep link (`deepLinkSurahId = 1`), saved `"uploads"` MUST be overridden!
         let deepLinkOverrideTab = ReciterDetailView.resolveInitialTabIndex(
@@ -1649,23 +1651,26 @@ final class DataAndScreensTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: widgetsSubdir.appendingPathComponent("catalog.json").path))
 
         // 4. 4-Tab CarPlay Snapshot + `surahArtworkBase` + 30 Juz Groups + `<= 250` Reciters + 6 Search Recents.
-        // Record 8 recent listening entries for a real catalog reciter to verify CarPlay caps searchRecents at 6.
+        // @ai-start
+        // The car shows one card per reciter, so 8 recents need 8 reciters to reach the cap of 6.
         let allCatalogReciters = try engine.searchReciters(
             query: nil,
             rewayahFilter: nil,
             styleFilter: nil,
             favoritesOnly: false
         )
-        let sampleReciter = try XCTUnwrap(allCatalogReciters.first(where: { !$0.rewayat.isEmpty }))
-        let sampleRewayah = try XCTUnwrap(sampleReciter.rewayat.first)
-        let sampleSurahs = Array(sampleRewayah.surahList.prefix(8))
-        XCTAssertEqual(sampleSurahs.count, 8, "Expected reciter with at least 8 surahs for CarPlay recents cap test")
-        for (idx, surahNum) in sampleSurahs.enumerated() {
+        let sampleReciters = Array(
+            allCatalogReciters.filter { $0.rewayat.first?.surahList.isEmpty == false }.prefix(8)
+        )
+        XCTAssertEqual(sampleReciters.count, 8, "Expected 8 reciters with surahs for CarPlay recents cap test")
+        for (idx, reciter) in sampleReciters.enumerated() {
+            let rewayah = try XCTUnwrap(reciter.rewayat.first)
+            let surahNum = try XCTUnwrap(rewayah.surahList.first)
             try engine.recordListeningHistory(
                 ListeningHistoryRecord(
-                    id: "\(sampleReciter.id)-\(sampleRewayah.id)-\(surahNum)",
-                    reciterId: sampleReciter.id,
-                    rewayatId: sampleRewayah.id,
+                    id: "\(reciter.id)-\(rewayah.id)-\(surahNum)",
+                    reciterId: reciter.id,
+                    rewayatId: rewayah.id,
                     surahNumber: surahNum,
                     positionMs: 12_000,
                     durationMs: 120_000,
@@ -1675,6 +1680,7 @@ final class DataAndScreensTests: XCTestCase {
                 incrementPlays: true
             )
         }
+        // @ai-end
         let carSnapshot = try engine.carBuildSnapshot(time: nowContext)
         XCTAssertEqual(carSnapshot.tabs, [.home, .library, .reciters, .surahs])
         XCTAssertEqual(carSnapshot.surahArtworkBase, "https://cdn.thebayaan.com/assets/car/surah/")

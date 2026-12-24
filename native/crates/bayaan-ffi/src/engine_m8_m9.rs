@@ -55,17 +55,18 @@ use bayaan_content::translations::{
     static_translation_language_codes,
 };
 use bayaan_content::widget_car_planner::{
-    HIFZ_TAB_ENABLED, PRIMARY_TABS, REGISTERED_SHEETS, WIDGET_ALWAYS_CACHED_SURAHS,
-    WIDGET_COMMAND_MAX_AGE_MS, WidgetThemeMode, append_pending_tasbeeh,
-    build_car_surah_artwork_url, build_car_surah_artwork_url_for_style, build_deep_link_url,
-    build_universal_link_url, car_download_key, car_next_playback_rate, car_voice_search,
-    classify_sheet_id, expand_widget_reload_cascades, is_forbidden_shell_route, parse_deep_link,
-    parse_deep_link_with_context, parse_pending_tasbeeh, parse_widget_artwork_requests,
-    parse_widget_command, parse_widget_pending_events, plan_widget_command_drain,
-    reconcile_pending_widget_tasbeeh_into_db, reduce_widget_adhkar_session,
-    resolve_carplay_tab_bar, resolve_widget_adhkar_session, rewrite_warm_native_intent,
-    tasbeeh_display_count, validate_car_snapshot_coverage, validate_widget_snapshot_coverage,
-    widget_reciter_artwork_filename, widget_surah_artwork_filename,
+    CarVoiceSurface, HIFZ_TAB_ENABLED, PRIMARY_TABS, REGISTERED_SHEETS,
+    WIDGET_ALWAYS_CACHED_SURAHS, WIDGET_COMMAND_MAX_AGE_MS, WidgetThemeMode,
+    append_pending_tasbeeh, build_car_surah_artwork_url, build_car_surah_artwork_url_for_style,
+    build_deep_link_url, build_universal_link_url, car_download_key, car_next_playback_rate,
+    car_voice_search, classify_sheet_id, expand_widget_reload_cascades, is_forbidden_shell_route,
+    parse_deep_link, parse_deep_link_with_context, parse_pending_tasbeeh,
+    parse_widget_artwork_requests, parse_widget_command, parse_widget_pending_events,
+    plan_widget_command_drain, reconcile_pending_widget_tasbeeh_into_db,
+    reduce_widget_adhkar_session, resolve_carplay_tab_bar, resolve_widget_adhkar_session,
+    rewrite_warm_native_intent, tasbeeh_display_count, validate_car_snapshot_coverage,
+    validate_widget_snapshot_coverage, widget_reciter_artwork_filename,
+    widget_surah_artwork_filename,
 };
 use bayaan_db::WHATS_NEW_LAST_SEEN_VERSION_KEY;
 use bayaan_i18n::{
@@ -1330,8 +1331,14 @@ impl BayaanEngine {
                 default_reciter_id,
             )?
         };
+        let surface = if cfg!(target_os = "android") {
+            CarVoiceSurface::AndroidAuto
+        } else {
+            CarVoiceSurface::Siri
+        };
         Ok(car_voice_search(
             &doc,
+            surface,
             query.as_deref(),
             artist_hint.as_deref(),
             wants_playlist,

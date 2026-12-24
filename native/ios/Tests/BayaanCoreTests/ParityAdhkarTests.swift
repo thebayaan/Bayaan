@@ -260,4 +260,173 @@ final class ParityAdhkarTests: XCTestCase {
         XCTAssertNil(coordinator.session)
         XCTAssertEqual(try engine.getPreference(key: "adhkar-session-v1"), json)
     }
+
+    func testAdhkarLayoutUsesTheWindowAndNotThePane() {
+        func layout(_ pane: CGFloat, _ window: CGFloat?, _ shell: Bool) -> AdhkarPaneLayout {
+            AdhkarPaneLayout(paneWidth: pane, windowWidth: window, isTabletShell: shell)
+        }
+        // iPad 13-inch portrait, 11-inch class just below and at the breakpoint.
+        XCTAssertTrue(layout(792, 1032, true).isTwoColumn)
+        XCTAssertFalse(layout(811, 899, true).isTwoColumn)
+        XCTAssertTrue(layout(660, 900, true).isTwoColumn)
+        // iPad mini portrait beside its rail is still a tablet.
+        XCTAssertTrue(layout(656, 744, true).isTablet)
+        XCTAssertFalse(layout(656, 744, true).isTwoColumn)
+        // 13-inch landscape: margins of the window.
+        XCTAssertEqual(layout(1096, 1376, true).margin, 40)
+        XCTAssertEqual(layout(1096, 1376, true).gap, 24)
+        // A phone in landscape keeps one column.
+        XCTAssertFalse(layout(932, 932, false).isTwoColumn)
+        // Callers that do not know the window.
+        XCTAssertTrue(layout(900, nil, false).isTwoColumn)
+        XCTAssertTrue(layout(700, nil, false).isTablet)
+        XCTAssertFalse(layout(699, nil, true).isTablet)
+    }
+
+    func testJumpTargetIsTheRowThatHoldsTheDhikr() {
+        let sections = [["a", "b", "c"], ["d", "e"]]
+        func target(_ id: String, _ twoColumn: Bool) -> String? {
+            AdhkarListRows.scrollTarget(dhikrId: id, sections: sections, isTwoColumn: twoColumn)
+        }
+        XCTAssertEqual(target("e", false), "e")
+        XCTAssertNil(target("x", true))
+
+        let rows = sections.flatMap { AdhkarListRows.pairs($0) { $0 } }
+        XCTAssertEqual(rows.map(\.entries), [["a", "b"], ["c"], ["d", "e"]])
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
+        for row in rows {
+            for id in row.entries {
+                XCTAssertEqual(target(id, true), row.id)
+            }
+        }
+    }
+
+    func testJumpDirectionNeedsAVisibleRow() {
+        XCTAssertNil(AdhkarListRows.jumpDirection(visible: [], target: 4))
+        XCTAssertNil(AdhkarListRows.jumpDirection(visible: [3, 4], target: 4))
+        XCTAssertEqual(AdhkarListRows.jumpDirection(visible: [6, 5], target: 4), .up)
+        XCTAssertEqual(AdhkarListRows.jumpDirection(visible: [1, 2], target: 4), .down)
+    }
+
+    func testUnresolvedPassagesAreNotComplete() {
+        XCTAssertTrue(AdhkarPassageText.isComplete(passageCount: 0, resolvedTexts: []))
+        XCTAssertFalse(AdhkarPassageText.isComplete(passageCount: 1, resolvedTexts: []))
+        XCTAssertFalse(AdhkarPassageText.isComplete(passageCount: 1, resolvedTexts: [""]))
+        XCTAssertFalse(AdhkarPassageText.isComplete(passageCount: 2, resolvedTexts: ["x", ""]))
+        XCTAssertTrue(AdhkarPassageText.isComplete(passageCount: 1, resolvedTexts: ["x"]))
+        XCTAssertNil(AdhkarPassageText.resolved(0, in: [""]))
+        XCTAssertNil(AdhkarPassageText.resolved(2, in: ["x"]))
+        XCTAssertEqual(AdhkarPassageText.resolved(0, in: ["x"]), "x")
+    }
+
+    func testPassageInsideNarrationIsSmallAndMuted() throws {
+        let theme = BayaanTheme(readingThemeID: .default)
+        XCTAssertEqual(AdhkarSegmentTone.scale(for: .narration), 0.80)
+        XCTAssertEqual(AdhkarSegmentTone.scale(for: .dhikr), 1)
+        XCTAssertEqual(AdhkarSegmentTone.color(for: .narration, theme: theme), theme.textSecondary)
+        XCTAssertEqual(AdhkarSegmentTone.color(for: .dhikr, theme: theme), theme.text)
+
+        // The verse quoted after the Istikharah dua is explanation, Ayat al-Kursi is recited.
+        let engine = try openEngine()
+        func passageKinds(_ dhikrId: String) throws -> [AdhkarSegmentKindModel] {
+            let arabic = try XCTUnwrap(engine.getAdhkarByIds([dhikrId]).first).arabic
+            let passages = try XCTUnwrap(engine.adhkarResolvedQuranPassages(dhikrId: dhikrId))
+            XCTAssertTrue(
+                AdhkarPassageText.isComplete(
+                    passageCount: passages.ranges.count,
+                    resolvedTexts: passages.resolvedTexts
+                )
+            )
+            return engine.adhkarParseArabicSegments(arabic: arabic, quranRanges: passages.ranges)
+                .filter { $0.quranIndex != nil }
+                .map(\.kind)
+        }
+        XCTAssertEqual(try passageKinds("74"), [.narration])
+        XCTAssertEqual(try passageKinds("75"), [.dhikr])
+    }
+
+    @MainActor
+    func testQuranPassagesFollowTheMushafSettings() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let settings = AdhkarLayoutSettingsStore()
+        settings.hydrate(engine: engine, language: .en)
+        XCTAssertEqual(settings.quranStyle, AdhkarQuranTextStyle(renderer: .dkV1, weight: .normal))
+        XCTAssertEqual(settings.quranStyle.strokeWidth(fontSize: 26), 0)
+
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(mushafScript: .indoPak, arabicTextWeight: "bold"))
+        settings.hydrate(engine: engine, language: .en)
+        XCTAssertEqual(settings.quranStyle, AdhkarQuranTextStyle(renderer: .dkIndopak, weight: .bold))
+        XCTAssertEqual(settings.quranStyle.strokeWidth(fontSize: 26), 0.728, accuracy: 0.001)
+        XCTAssertEqual(AdhkarQuranTextStyle(weight: .medium).strokeWidth(fontSize: 10), 0.25, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testReaderClearsTheMiniPlayerOnlyWhereItCoversTheText() {
+        let covered = AdhkarReaderMetrics.bottomSpace(isMiniPlayerVisible: true, miniPlayerCoversContent: true)
+        XCTAssertEqual(covered, 108)
+        XCTAssertLessThan(
+            AdhkarReaderMetrics.bottomSpace(isMiniPlayerVisible: false, miniPlayerCoversContent: true),
+            covered
+        )
+        XCTAssertLessThan(
+            AdhkarReaderMetrics.bottomSpace(isMiniPlayerVisible: true, miniPlayerCoversContent: false),
+            covered
+        )
+    }
+
+    func testScrubberStepsStayInsideTheClip() {
+        XCTAssertEqual(AdhkarReaderMetrics.steppedPosition(from: 10, duration: 40, forward: true), 14, accuracy: 0.001)
+        XCTAssertEqual(AdhkarReaderMetrics.steppedPosition(from: 39, duration: 40, forward: true), 40, accuracy: 0.001)
+        XCTAssertEqual(AdhkarReaderMetrics.steppedPosition(from: 2, duration: 40, forward: false), 0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testLivePositionIsSavedWhilePlaying() throws {
+        let engine = try openEngine()
+        let (player, coordinator, _) = makePlayer(engine)
+        let dhikrId = try XCTUnwrap(playableItems("morning-adhkar", engine).first?.dhikrId)
+        coordinator.pressCard(listId: "morning-adhkar", dhikrId: dhikrId, engine: engine, player: player)
+        player.audioBackendDidBecomeReady(durationMs: 20_000)
+        player.audioBackendDidUpdatePosition(ms: 7_000, durationMs: 20_000)
+        coordinator.saveLivePosition(engine: engine, player: player)
+
+        XCTAssertNotEqual(coordinator.session?.status, .paused)
+        let restored = AdhkarPlaybackCoordinator()
+        restored.hydrateIfNeeded(engine: engine)
+        XCTAssertEqual(restored.session?.positionSec ?? 0, 7, accuracy: 0.1)
+    }
+
+    func testAdhkarLinkOpensTheListTheHubOrTheEmptyScreen() throws {
+        let engine = try openEngine()
+        let categories = try engine.adhkarBentoInterleaved(section: .main)
+        let morning = try XCTUnwrap(categories.first { $0.id == "morning-adhkar" })
+        func entry(_ id: String?, saved: Bool = false, in categories: [AdhkarSuperCategoryModel]) -> AdhkarDestination? {
+            .entry(categoryId: id, openSaved: saved, dhikrId: "76", openReader: false, categories: categories)
+        }
+
+        XCTAssertEqual(
+            entry("morning-adhkar", in: categories),
+            .category(morning, initialDhikrId: "76", openReader: false)
+        )
+        XCTAssertEqual(entry("saved", in: []), .saved(initialDhikrId: "76", openReader: false))
+        XCTAssertEqual(entry(nil, saved: true, in: categories), .saved(initialDhikrId: "76", openReader: false))
+        XCTAssertNil(entry(nil, in: categories))
+        XCTAssertEqual(entry("old-list", in: categories), .notFound)
+        // Until the catalogue loads, a valid link must not say that the list is gone.
+        XCTAssertNil(entry("morning-adhkar", in: []))
+    }
+
+    func testAdhkarAnalyticsEventsMatchReactNative() {
+        let opened = AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "Morning Adhkar")
+        XCTAssertEqual(opened.name, "adhkar_session_started")
+        XCTAssertEqual(opened.properties, ["category": "Morning Adhkar"])
+        XCTAssertEqual(
+            AdhkarAnalyticsEvent.listOpened(superCategoryId: "morning-adhkar", title: "").properties,
+            ["category": "morning-adhkar"]
+        )
+
+        let completed = AdhkarAnalyticsEvent.tasbeehCompleted(dhikrId: "76", targetCount: 33)
+        XCTAssertEqual(completed.name, "tasbeeh_completed")
+        XCTAssertEqual(completed.properties, ["category": "76", "count": "33"])
+    }
 }

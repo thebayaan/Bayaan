@@ -100,10 +100,11 @@ enum HomeRecents {
         }
     }
 
-    /// Plays `surahId` and queues the rest of its rewayah. Does nothing when the rewayah or the
-    /// surah is unknown. `startPositionMs` is where the card says the listener stopped; `nil` lets
+    /// Plays `surahId` and queues the rest of its rewayah. Does nothing and returns false when the
+    /// rewayah or the surah is unknown. `startPositionMs` is where the card says the listener stopped; `nil` lets
     /// the player look up the saved position.
     @MainActor
+    @discardableResult
     static func resume(
         surahId: UInt16,
         reciter: CatalogReciter,
@@ -112,15 +113,15 @@ enum HomeRecents {
         engine: any BayaanEngineProtocol,
         player: BayaanAudioPlayer,
         language: LanguageCode
-    ) {
-        guard let stream = Self.stream(rewayatId: rewayatId, in: reciter) else { return }
+    ) -> Bool {
+        guard let stream = Self.stream(rewayatId: rewayatId, in: reciter) else { return false }
         let surahs = resumeOrder(
             startingAt: surahId,
             surahList: stream.surahList,
             allSurahs: engine.surahs()
         )
         let queue = tracks(for: surahs, reciter: reciter, stream: stream, engine: engine, language: language)
-        guard queue.first?.surah == surahId else { return }
+        guard queue.first?.surah == surahId else { return false }
         player.loadQueue(
             source: .main,
             tracks: queue,
@@ -133,6 +134,26 @@ enum HomeRecents {
             rewayahId: stream.id,
             surah: surahId,
             reciterRewayahName: stream.displayName.isEmpty ? stream.rawName : stream.displayName
+        )
+        return true
+    }
+
+    /// Not of kind `playbackFailure`: a tap on that one retries whatever is in the queue.
+    static func failureNotice(
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> AudioNoticeModel {
+        AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: .error,
+            title: BayaanLocalizedText.t(
+                engine,
+                "player:playback.failedTitle",
+                language: language,
+                en: "Couldn't play this recitation",
+                ar: "تعذّر تشغيل هذه التلاوة"
+            ),
+            dedupeKey: "home-resume-failed|\(UUID().uuidString)"
         )
     }
 }

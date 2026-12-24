@@ -841,6 +841,8 @@ public protocol MushafStudyDataSource: AnyObject, Sendable {
     func getSimilarVerses(verseKey: VerseKey) -> [SimilarVerseGroupModel]
     func getSimilarVerseMatches(verseKey: VerseKey, minScore: UInt16) -> [SimilarVerseMatchModel]
     func getSharedPhrases(verseKey: VerseKey) -> [SharedPhraseGroupModel]
+    /// Mushaf word slots of a Hafs verse as `rewayah` reads them; empty when they cannot be read.
+    func getMushafWordSlots(verseKey: VerseKey, rewayah: RewayahId) -> [SharedPhraseText.Slot]
     func hasSimilarVerses(verseKey: VerseKey) -> Bool
     func hasSharedPhrases(verseKey: VerseKey) -> Bool
     func getIrabBooks() -> [IrabBookInfoModel]
@@ -1099,6 +1101,7 @@ public extension MushafStudyDataSource {
 
     func getSimilarVerseMatches(verseKey: VerseKey, minScore: UInt16) -> [SimilarVerseMatchModel] { [] }
     func getSharedPhrases(verseKey: VerseKey) -> [SharedPhraseGroupModel] { [] }
+    func getMushafWordSlots(verseKey: VerseKey, rewayah: RewayahId) -> [SharedPhraseText.Slot] { [] }
     func hasSimilarVerses(verseKey: VerseKey) -> Bool { !getSimilarVerses(verseKey: verseKey).isEmpty }
     func hasSharedPhrases(verseKey: VerseKey) -> Bool { !getSharedPhrases(verseKey: verseKey).isEmpty }
     func getIrabBooks() -> [IrabBookInfoModel] { [] }

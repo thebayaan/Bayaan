@@ -12,6 +12,17 @@ enum BayaanUploadMetadataOptions {
     static let defaultRewayah = "Hafs A'n Assem"
     static let defaultStyle = "murattal"
 
+    /// The same types as `importAudio.ts`. `.audio` would also offer files that cannot play, such as MIDI.
+    static let importContentTypes: [UTType] = {
+        var types: [UTType] = [.mp3, .mpeg4Audio, .wav]
+        for fileExtension in ["m4a", "aac"] {
+            if let type = UTType(filenameExtension: fileExtension, conformingTo: .audio) {
+                types.append(type)
+            }
+        }
+        return types
+    }()
+
     static let rewayat21: [(raw: String, slug: String)] = [
         ("Hafs A'n Assem", "hafs-an-assem"),
         ("Warsh A'n Nafi'", "warsh-an-nafi"),
@@ -97,8 +108,10 @@ public struct BayaanAudioDocumentPicker: UIViewControllerRepresentable {
     }
 
     public func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let contentTypes: [UTType] = [.mp3, .mpeg4Audio, .wav, .audio]
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: BayaanUploadMetadataOptions.importContentTypes,
+            asCopy: true
+        )
         picker.allowsMultipleSelection = allowsMultipleSelection
         picker.delegate = context.coordinator
         return picker
@@ -132,13 +145,12 @@ public struct BayaanAudioDocumentPicker: UIViewControllerRepresentable {
 /// User Audio Uploads screen:
 /// - `UIDocumentPickerViewController` audio import -> `<Documents>/user-recitations/`
 /// - Temporary picker cache copy cleanup + >100 MB non-blocking large-file warning
-/// - App Group (`group.com.bayaan.app`, `bayaanShareKey`) ShareExtension pending handoff pickup
+/// - Says how many shared files the root view imported
 /// - Full `OrganizeRecitationSheet` backed 100% by Rust `organizeUserUpload` & `deleteUserUploadsCascade`
 public struct UploadsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
-    @Environment(\.scenePhase) private var scenePhase
 
     public let player: BayaanAudioPlayer
     @Bindable public var collectionStore: UserCollectionStore
@@ -148,6 +160,8 @@ public struct UploadsView: View {
     @State private var showDocumentPicker: Bool = false
     @State private var importError: String?
     @State private var importNotice: String?
+    /// A second pick can start before the first one is done, so this counts.
+    @State private var runningImports: Int = 0
     @State private var singleImportedUpload: UserAudioUpload?
     @State private var editingUpload: UserAudioUpload?
     @State private var deletingUpload: UserAudioUpload?
@@ -215,89 +229,152 @@ public struct UploadsView: View {
         ).buildMenuModel()
     }
 
-    public var body: some View {
-        Group {
-            if collectionStore.uploads.isEmpty {
-                CollectionMaxWidthContainer {
-                    CollectionEmptyStateView(
-                        title: CollectionCategoryKind.t(
-                            engine,
-                            "collection:collectionScreen.empty.uploads",
-                            fallback: "No uploads yet"
-                        ),
-                        subtitle: CollectionCategoryKind.t(
-                            engine,
-                            "collection:uploadsScreen.emptySubtitle",
-                            fallback: "Upload recitations to see them here"
-                        ),
-                        actionTitle: CollectionCategoryKind.t(
-                            engine,
-                            "collection:uploadsScreen.addRecitation",
-                            fallback: "Add Recitation"
-                        ),
-                        actionSystemImage: "plus"
-                    ) {
-                        showDocumentPicker = true
-                    } glyph: {
-                        BayaanIconView(.microphone, size: BayaanScale.ms(48), color: theme.textSecondary)
-                    }
-                    .accessibilityIdentifier("collection_uploads_empty")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea()
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    CollectionMaxWidthContainer {
-                        VStack(spacing: 0) {
-                            CollectionHeroHeader(
-                                title: titleText,
-                                subtitle: uploadsCountSubtitle,
-                                optionsMenuModel: headerOptionsModel,
-                                onPlayAll: { playUploadsQueue(collectionStore.uploads, startIndex: 0) },
-                                onShuffle: { playUploadsQueue(collectionStore.uploads.shuffled(), startIndex: 0) }
-                            ) {
-                                BayaanIconView(.microphone, size: BayaanScale.ms(30), color: theme.text)
-                            }
+    private var isImporting: Bool {
+        runningImports > 0
+    }
 
-                            CollectionActionBarButton(
-                                title: CollectionCategoryKind.t(
-                                    engine,
-                                    "collection:uploadsScreen.addRecitation",
-                                    fallback: "Add Recitation"
-                                ),
-                                accessibilityId: "uploads_add_recitation_button"
-                            ) {
-                                showDocumentPicker = true
-                            }
-                            .padding(.vertical, BayaanScale.ms(8))
+    private var addButtonTitle: String {
+        isImporting
+            ? CollectionCategoryKind.t(
+                engine,
+                "collection:uploadsScreen.opening",
+                fallback: "Opening...",
+                arFallback: "جارٍ الفتح…",
+                language: language
+            )
+            : CollectionCategoryKind.t(
+                engine,
+                "collection:uploadsScreen.addRecitation",
+                fallback: "Add Recitation"
+            )
+    }
 
-                            if let notice = importNotice {
-                                bannerMessage(notice, isError: false)
-                            }
-                            if let importError {
-                                bannerMessage(importError, isError: true)
-                            }
-                            if let largeFile = collectionStore.largeFileWarningFilename {
-                                let sizeLimit = collectionFormatStorageBytes(100 * 1024 * 1024, engine: engine, language: language)
-                                bannerMessage(
-                                    language == .ar
-                                        ? "حجم «\(largeFile)» يتجاوز \(sizeLimit). تم استيراده محليًا في مساحة تخزين جهازك."
-                                        : "\"\(largeFile)\" exceeds 100 MB. It was imported locally into your device storage.",
-                                    isError: false
-                                )
-                            }
-
-                            LazyVStack(spacing: 0) {
-                                ForEach(Array(collectionStore.uploads.enumerated()), id: \.element.id) { idx, upload in
-                                    uploadRow(upload, index: idx)
-                                }
-                            }
-                        }
-                        .padding(.bottom, 108)
-                    }
+    @ViewBuilder
+    private var uploadsContent: some View {
+        if collectionStore.uploads.isEmpty {
+            ZStack(alignment: .top) {
+                emptyState
+                if let importError {
+                    bannerMessage(importError, isError: true)
+                        .padding(.top, BayaanScale.ms(8))
                 }
             }
+        } else {
+            uploadsList
         }
+    }
+
+    private var emptyState: some View {
+        CollectionMaxWidthContainer {
+            CollectionEmptyStateView(
+                title: CollectionCategoryKind.t(
+                    engine,
+                    "collection:collectionScreen.empty.uploads",
+                    fallback: "No uploads yet"
+                ),
+                subtitle: CollectionCategoryKind.t(
+                    engine,
+                    "collection:uploadsScreen.emptySubtitle",
+                    fallback: "Upload recitations to see them here"
+                ),
+                actionTitle: addButtonTitle,
+                actionSystemImage: "plus",
+                isLoading: isImporting
+            ) {
+                showDocumentPicker = true
+            } glyph: {
+                BayaanIconView(.microphone, size: BayaanScale.ms(48), color: theme.textSecondary)
+            }
+            .accessibilityIdentifier("collection_uploads_empty")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+    }
+
+    private var uploadsList: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            CollectionMaxWidthContainer {
+                VStack(spacing: 0) {
+                    CollectionHeroHeader(
+                        title: titleText,
+                        subtitle: uploadsCountSubtitle,
+                        optionsMenuModel: headerOptionsModel,
+                        onPlayAll: { playUploadsQueue(collectionStore.uploads, startIndex: 0) },
+                        onShuffle: { playUploadsQueue(collectionStore.uploads.shuffled(), startIndex: 0) }
+                    ) {
+                        BayaanIconView(.microphone, size: BayaanScale.ms(30), color: theme.text)
+                    }
+
+                    addButton
+                    noticeBanners
+
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(collectionStore.uploads.enumerated()), id: \.element.id) { idx, upload in
+                            uploadRow(upload, index: idx)
+                        }
+                    }
+                }
+                .padding(.bottom, 108)
+            }
+        }
+    }
+
+    private var addButton: some View {
+        CollectionActionBarButton(
+            title: addButtonTitle,
+            isLoading: isImporting,
+            accessibilityId: "uploads_add_recitation_button"
+        ) {
+            showDocumentPicker = true
+        }
+        .padding(.vertical, BayaanScale.ms(8))
+    }
+
+    @ViewBuilder
+    private var noticeBanners: some View {
+        if let notice = importNotice {
+            bannerMessage(notice, isError: false)
+        }
+        if let importError {
+            bannerMessage(importError, isError: true)
+        }
+        if let largeFile = collectionStore.largeFileWarningFilename {
+            let sizeLimit = collectionFormatStorageBytes(100 * 1024 * 1024, engine: engine, language: language)
+            bannerMessage(
+                language == .ar
+                    ? "حجم «\(largeFile)» يتجاوز \(sizeLimit). تم استيراده محليًا في مساحة تخزين جهازك."
+                    : "\"\(largeFile)\" exceeds 100 MB. It was imported locally into your device storage.",
+                isError: false
+            )
+        }
+    }
+
+    private var observedContent: some View {
+        // Not a Group: that would run onDisappear each time the list becomes empty or stops being empty.
+        ZStack { uploadsContent }
+            .onAppear {
+                announceShareImport()
+                collectionStore.runUploadOrphanCheckIfDue()
+            }
+            .onDisappear {
+                importError = nil
+                importNotice = nil
+                collectionStore.largeFileWarningFilename = nil
+            }
+            .onChange(of: collectionStore.pendingShareExtensionAction) { _, _ in
+                announceShareImport()
+            }
+            .task(id: importNotice) {
+                guard importNotice != nil else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled {
+                    importNotice = nil
+                }
+            }
+    }
+
+    public var body: some View {
+        observedContent
         .background(theme.background.ignoresSafeArea())
         .navigationTitle(titleText)
         #if os(iOS)
@@ -313,7 +390,7 @@ public struct UploadsView: View {
         #else
         .fileImporter(
             isPresented: $showDocumentPicker,
-            allowedContentTypes: [.audio],
+            allowedContentTypes: BayaanUploadMetadataOptions.importContentTypes,
             allowsMultipleSelection: true
         ) { result in
             switch result {
@@ -324,20 +401,11 @@ public struct UploadsView: View {
             }
         }
         #endif
-        .onAppear {
-            handlePendingShareExtensionHandoffs()
-            collectionStore.runUploadOrphanCheckIfDue()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                handlePendingShareExtensionHandoffs()
-            }
-        }
         .alert(
             CollectionCategoryKind.t(
                 engine,
-                "common:app.fileImported",
-                fallback: "File imported",
+                "content:importAudio.fileImported",
+                fallback: "File Imported",
                 arFallback: "تم استيراد الملف",
                 language: language
             ),
@@ -349,7 +417,7 @@ public struct UploadsView: View {
             Button(
                 CollectionCategoryKind.t(
                     engine,
-                    "sheets:options.editDetails",
+                    "content:importAudio.editDetails",
                     fallback: "Edit Details",
                     arFallback: "تعديل التفاصيل",
                     language: language
@@ -375,11 +443,7 @@ public struct UploadsView: View {
                 singleImportedUpload = nil
             }
         } message: {
-            Text(
-                language == .ar
-                    ? "تم حفظ «\(singleImportedUpload?.title ?? "")» في ملفاتك المستوردة."
-                    : "\"\(singleImportedUpload?.title ?? "")\" has been saved to your uploads."
-            )
+            Text(singleImportedUpload?.originalFilename ?? "")
         }
         .sheet(
             item: Binding(
@@ -425,13 +489,12 @@ public struct UploadsView: View {
                 .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
                 .environment(\.bayaanLanguage, language)
         }
-        .confirmationDialog(
+        .alert(
             CollectionCategoryKind.t(engine, "collection:uploadsScreen.removeAllTitle", fallback: "Remove All Uploads"),
-            isPresented: $showRemoveAllConfirm,
-            titleVisibility: .visible
+            isPresented: $showRemoveAllConfirm
         ) {
             Button(
-                CollectionCategoryKind.t(engine, "collection:uploadsScreen.removeAll", fallback: "Remove All Uploads"),
+                CollectionCategoryKind.t(engine, "common:actions.remove", fallback: "Remove"),
                 role: .destructive
             ) {
                 let ids = Set(collectionStore.uploads.map(\.id))
@@ -449,7 +512,7 @@ public struct UploadsView: View {
                 )
             )
         }
-        .confirmationDialog(
+        .alert(
             CollectionCategoryKind.t(
                 engine,
                 "sheets:uploads.deleteTitle",
@@ -460,8 +523,7 @@ public struct UploadsView: View {
             isPresented: Binding(
                 get: { deletingUpload != nil },
                 set: { if !$0 { deletingUpload = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button(
                 CollectionCategoryKind.t(
@@ -519,16 +581,46 @@ public struct UploadsView: View {
 
     private func uploadRow(_ upload: UserAudioUpload, index: Int) -> some View {
         let catalogReciter = upload.reciterId.flatMap { try? engine.reciter(id: $0) }
+        let title = collectionStore.displayTitle(for: upload, language: language)
+        let reciterName = UploadRowText.reciterName(
+            upload,
+            catalogReciter: catalogReciter,
+            store: collectionStore,
+            language: language
+        )
+        let menu = uploadOptionsMenu(
+            upload,
+            index: index,
+            title: title,
+            reciterName: reciterName,
+            catalogReciter: catalogReciter
+        )
+        return UploadRowView(
+            uploadId: upload.id,
+            title: ReciterUploadText.numberedTitle(upload, displayTitle: title, engine: engine),
+            surahId: upload.surahId,
+            tags: ReciterUploadText.tags(upload, engine: engine, language: language),
+            subtitle: UploadRowText.subtitle(upload, reciterName: reciterName, engine: engine, language: language),
+            rewayahLine: UploadRowText.rewayahLine(upload, engine: engine, language: language),
+            catalogReciter: catalogReciter,
+            engine: engine,
+            player: player,
+            menu: menu,
+            onPlay: { playUploadsQueue(collectionStore.uploads, startIndex: index) },
+            onPhoneOptions: sheetCoordinator != nil
+                ? { sheetCoordinator?.present(.uploadOptions(model: menu)) }
+                : nil
+        )
+    }
+
+    private func uploadOptionsMenu(
+        _ upload: UserAudioUpload,
+        index: Int,
+        title: String,
+        reciterName: String?,
+        catalogReciter: CatalogReciter?
+    ) -> OptionsMenuModel {
         let hasReciter = catalogReciter != nil || !(upload.customReciterId ?? "").isEmpty
-        let surahMeta = upload.surahId.flatMap { try? engine.surah(number: $0) }
-        let displayTitle: String = {
-            if upload.uploadType == .surah, let s = surahMeta {
-                let sName = language == .ar ? s.nameArabic : s.name
-                return "\(s.id). \(sName)"
-            }
-            return collectionStore.displayTitle(for: upload, language: language)
-        }()
-        let isCurrent = player.currentTrackSummary?.id == "upload-\(upload.id)"
         let isLoved = upload.surahId.map {
             collectionStore.isLovedRecitation(
                 surahNumber: $0,
@@ -537,84 +629,6 @@ public struct UploadsView: View {
                 userRecitationId: upload.id
             )
         } ?? false
-
-        let tagLabel: String? = {
-            if let recType = upload.recordingType {
-                return recType == .salah
-                    ? CollectionCategoryKind.t(
-                        engine,
-                        "collection:uploadsScreen.recordingType.salah",
-                        fallback: "Salah",
-                        arFallback: "صلاة",
-                        language: language
-                    )
-                    : CollectionCategoryKind.t(
-                        engine,
-                        "collection:uploadsScreen.recordingType.studio",
-                        fallback: "Studio",
-                        arFallback: "استوديو",
-                        language: language
-                    )
-            }
-            if let cat = upload.category {
-                return BayaanUploadMetadataOptions.localizedCategory(cat, engine: engine, language: language)
-            }
-            return nil
-        }()
-
-        let displayReciterName: String = {
-            if let rec = catalogReciter {
-                return M5Formatting.reciterDisplayName(rec, engine: engine, language: language)
-            }
-            return collectionStore.localizedReciterName(for: upload, language: language)
-        }()
-
-        let secondaryLine: String = {
-            var parts: [String] = [displayReciterName]
-            if let start = upload.startAyah, let end = upload.endAyah, end >= start {
-                parts.append(
-                    CollectionCategoryKind.tWith(
-                        engine,
-                        "sheets:uploads.versesRange",
-                        params: [
-                            TranslationParam(key: "from", value: "\(start)"),
-                            TranslationParam(key: "to", value: "\(end)"),
-                        ],
-                        fallback: "Verses {{from}}-{{to}}",
-                        arFallback: "الآيات {{from}}-{{to}}",
-                        language: language
-                    )
-                )
-            } else if let start = upload.startAyah {
-                parts.append(
-                    CollectionCategoryKind.tWith(
-                        engine,
-                        "sheets:uploads.verse",
-                        params: [TranslationParam(key: "verse", value: "\(start)")],
-                        fallback: "Verse {{verse}}",
-                        arFallback: "الآية {{verse}}",
-                        language: language
-                    )
-                )
-            }
-            if let dur = collectionFormatDurationMs(upload.durationMs, language: language, engine: engine) {
-                parts.append(dur)
-            } else if upload.fileSizeBytes > 0 {
-                parts.append(collectionFormatStorageBytes(upload.fileSizeBytes, engine: engine, language: language))
-            }
-            return parts.joined(separator: " · ")
-        }()
-
-        let tertiaryLine: String? = {
-            var parts: [String] = []
-            if !upload.rewayahId.isEmpty && upload.rewayahId.lowercased() != "hafs" {
-                parts.append(BayaanUploadMetadataOptions.localizedRewayah(upload.rewayahId, engine: engine, language: language))
-            }
-            if let style = upload.style, !style.isEmpty {
-                parts.append(collectionRecitationStyleDisplayName(style, engine: engine, language: language))
-            }
-            return parts.isEmpty ? nil : parts.joined(separator: " • ")
-        }()
 
         var options: [CollectionOptionItem] = [
             CollectionOptionItem(
@@ -668,14 +682,26 @@ public struct UploadsView: View {
                     presentSelectPlaylist(
                         PlaylistTrackItem(
                             surahId: surahId,
-                            surahName: displayTitle,
+                            surahName: title,
                             reciterId: rid,
-                            reciterName: displayReciterName,
+                            reciterName: reciterName
+                                ?? collectionStore.localizedReciterName(for: upload, language: language),
                             rewayahId: "",
                             audioUrl: collectionStore.localURL(for: upload).absoluteString,
                             userRecitationId: upload.id
                         )
                     )
+                }
+            )
+        }
+        if let rec = catalogReciter, let onOpenReciter {
+            options.append(
+                CollectionOptionItem(
+                    id: "reciter",
+                    label: CollectionCategoryKind.t(engine, "sheets:options.goToReciter", fallback: "Go to Reciter"),
+                    systemImage: "person"
+                ) {
+                    onOpenReciter(rec)
                 }
             )
         }
@@ -692,17 +718,6 @@ public struct UploadsView: View {
                 }
             )
         }
-        if let rec = catalogReciter, let onOpenReciter {
-            options.append(
-                CollectionOptionItem(
-                    id: "reciter",
-                    label: CollectionCategoryKind.t(engine, "sheets:options.goToReciter", fallback: "Go to Reciter"),
-                    systemImage: "person"
-                ) {
-                    onOpenReciter(rec)
-                }
-            )
-        }
         options.append(
             CollectionOptionItem(
                 id: "delete",
@@ -714,104 +729,16 @@ public struct UploadsView: View {
             }
         )
 
-        let menu = CollectionOptionsPayload(
-            title: displayTitle,
-            subtitle: displayReciterName,
+        return CollectionOptionsPayload(
+            title: title,
+            subtitle: UploadRowText.optionsSubtitle(
+                upload,
+                reciterName: reciterName,
+                engine: engine,
+                language: language
+            ),
             options: options
         ).buildMenuModel()
-
-        return HStack(spacing: 0) {
-            Button {
-                playUploadsQueue(collectionStore.uploads, startIndex: index)
-            } label: {
-                HStack(spacing: BayaanScale.ms(10)) {
-                    if let rec = catalogReciter {
-                        CollectionReciterImageView(
-                            reciterId: rec.id,
-                            slug: rec.slug,
-                            name: rec.name,
-                            imageUrl: rec.imageUrl,
-                            size: BayaanScale.ms(44),
-                            cornerRadius: BayaanScale.ms(10),
-                            placeholderIconSize: BayaanScale.ms(18)
-                        )
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
-                                .fill(theme.text.opacity(0.06))
-                                .frame(width: BayaanScale.ms(44), height: BayaanScale.ms(44))
-                            Image(systemName: "music.note")
-                                .font(.system(size: BayaanScale.ms(18), weight: .medium))
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                        HStack(spacing: BayaanScale.ms(6)) {
-                            Text(displayTitle)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
-                                .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                                .lineLimit(1)
-
-                            if let tagLabel {
-                                Text(tagLabel)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(9), weight: .semibold, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                                    .padding(.horizontal, BayaanScale.ms(6))
-                                    .padding(.vertical, BayaanScale.ms(1.5))
-                                    .background(
-                                        theme.text.opacity(0.06),
-                                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(4), style: .continuous)
-                                    )
-                            }
-                        }
-
-                        Text(secondaryLine)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
-
-                        if let tertiaryLine {
-                            Text(tertiaryLine)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .regular, language: language))
-                                .foregroundStyle(theme.textSecondary.opacity(0.85))
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-                }
-                .padding(.vertical, BayaanScale.ms(8))
-                .padding(.leading, BayaanScale.ms(18))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            OptionsMenuView(
-                model: menu,
-                trigger: .tap,
-                accessibilityLabel: CollectionCategoryKind.t(
-                    engine,
-                    "home:surahItem.moreOptions",
-                    fallback: "More options",
-                    arFallback: "خيارات إضافية",
-                    language: language
-                ),
-                accessibilityIdentifier: "upload_row_options_\(upload.id)",
-                onPhoneFallback: sheetCoordinator != nil
-                    ? { sheetCoordinator?.present(.uploadOptions(model: menu)) }
-                    : nil
-            ) {
-                Image(systemName: isCurrent ? "waveform" : "ellipsis")
-                    .font(.system(size: BayaanScale.ms(16), weight: .medium))
-                    .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                    .frame(width: BayaanScale.ms(52), height: BayaanScale.ms(50))
-                    .contentShape(Rectangle())
-            }
-            .padding(.trailing, BayaanScale.ms(8))
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("collection_upload_row_\(upload.id)")
     }
 
     private func bannerMessage(_ text: String, isError: Bool) -> some View {
@@ -839,50 +766,43 @@ public struct UploadsView: View {
         guard !urls.isEmpty else { return }
         importError = nil
         importNotice = nil
-        var imported: [UserAudioUpload] = []
-        for url in urls {
-            do {
-                let item = try collectionStore.importAudioFile(from: url)
-                imported.append(item)
-            } catch {
-                importError = error.localizedDescription
+        runningImports += 1
+        Task { @MainActor in
+            let result = await collectionStore.importAudioFilesAsync(from: urls)
+            runningImports -= 1
+            importError = result.lastError?.localizedDescription
+            if result.imported.count == 1 {
+                singleImportedUpload = result.imported[0]
+            } else if result.imported.count > 1 {
+                importNotice = importedNotice(count: result.imported.count)
             }
-        }
-        if imported.count == 1 {
-            singleImportedUpload = imported[0]
-        } else if imported.count > 1 {
-            importNotice = CollectionCategoryKind.tPlural(
-                engine,
-                "common:app.filesImported",
-                count: imported.count,
-                fallback: "{{count}} files imported",
-                arFallback: "تم استيراد {{count}} ملفات",
-                language: language
-            )
         }
     }
 
-    private func handlePendingShareExtensionHandoffs() {
-        let action = collectionStore.pickupPendingShareExtensionImports()
-        switch action {
-        case let .openOrganizeSheet(uploadId):
-            if let match = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                presentOrganizeUpload(match)
-            }
-            collectionStore.pendingShareExtensionAction = .none
-        case let .navigateToUploadsList(importedCount):
-            importNotice = CollectionCategoryKind.tPlural(
+    /// The root view picks up shares; this covers one that came in before this screen opened.
+    private func announceShareImport() {
+        guard let count = collectionStore.takeShareImportCount() else { return }
+        importNotice = importedNotice(count: count)
+    }
+
+    private func importedNotice(count: Int) -> String {
+        if count == 1 {
+            return CollectionCategoryKind.t(
                 engine,
-                "common:app.filesImported",
-                count: Int(importedCount),
-                fallback: "{{count}} files imported",
-                arFallback: "تم استيراد {{count}} ملفات",
+                "common:app.fileImported",
+                fallback: "File imported",
+                arFallback: "تم استيراد الملف",
                 language: language
             )
-            collectionStore.pendingShareExtensionAction = .none
-        case .none:
-            break
         }
+        return CollectionCategoryKind.tPlural(
+            engine,
+            "common:app.filesImported",
+            count: count,
+            fallback: "{{count}} files imported",
+            arFallback: "تم استيراد {{count}} ملفات",
+            language: language
+        )
     }
 
     private func presentOrganizeUpload(_ upload: UserAudioUpload) {
@@ -935,7 +855,13 @@ public struct UploadsView: View {
         let tracks = list.map { collectionStore.audioTrack(for: $0) }
         guard !tracks.isEmpty else { return }
         let clamped = max(0, min(startIndex, tracks.count - 1))
-        player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(clamped), autoPlay: true)
+        player.loadQueue(
+            source: .main,
+            tracks: tracks,
+            startIndex: UInt32(clamped),
+            autoPlay: true,
+            allowAutoResume: false
+        )
     }
 }
 
@@ -952,6 +878,12 @@ public struct OrganizeRecitationSheetView: View {
     public let onSaved: () -> Void
     public let onDeleted: () -> Void
 
+    /// Also the scroll id of the field's section.
+    private enum SearchField: String {
+        case surah
+        case reciter
+    }
+
     private let initialDraft: OrganizeUploadDraft
     @State private var draft: OrganizeUploadDraft
     @State private var surahQuery: String = ""
@@ -959,6 +891,7 @@ public struct OrganizeRecitationSheetView: View {
     @State private var showMoreOptions: Bool
     @State private var showDeleteConfirm: Bool = false
     @State private var saveErrorMessage: String?
+    @FocusState private var focusedSearch: SearchField?
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -1027,13 +960,7 @@ public struct OrganizeRecitationSheetView: View {
     }
 
     private var filteredCustomReciters: [CustomReciterRecord] {
-        let q = reciterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return [] }
-        return Array(
-            collectionStore.customReciters
-                .filter { $0.name.localizedCaseInsensitiveContains(q) }
-                .prefix(3)
-        )
+        Array(OrganizeSearch.customReciters(collectionStore.customReciters, matching: reciterQuery).prefix(3))
     }
 
     private var selectedReciterDisplay: String? {
@@ -1124,130 +1051,10 @@ public struct OrganizeRecitationSheetView: View {
                     Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                 }
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let saveErrorMessage {
-                            HStack(spacing: BayaanScale.ms(8)) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(theme.error)
-                                Text(saveErrorMessage)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
-                                    .foregroundStyle(theme.error)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, BayaanScale.ms(12))
-                            .padding(.vertical, BayaanScale.ms(10))
-                            .background(
-                                theme.error.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
-                            )
-                            .padding(.top, BayaanScale.ms(12))
-                            .accessibilityIdentifier("organize_upload_error_banner")
-                        }
-
-                        // File Info Row
-                        HStack(spacing: BayaanScale.ms(12)) {
-                            ZStack {
-                                Circle()
-                                    .fill(theme.text.opacity(0.06))
-                                    .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
-                                Image(systemName: "music.note")
-                                    .font(.system(size: BayaanScale.ms(16)))
-                                    .foregroundStyle(theme.text)
-                            }
-                            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                                Text(upload.originalFilename)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                                    .foregroundStyle(theme.text)
-                                    .lineLimit(1)
-                                Text(fileInfoLine)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(.vertical, BayaanScale.ms(16))
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
-                        }
-                        .padding(.bottom, BayaanScale.ms(20))
-
-                        // Type Pill Chips (Surah vs Other)
-                        sectionLabel(
-                            CollectionCategoryKind.t(
-                                engine,
-                                "sheets:organize.type",
-                                fallback: "Type",
-                                arFallback: "النوع",
-                                language: language
-                            )
-                        )
-                        HStack(spacing: BayaanScale.ms(8)) {
-                            pillChip(
-                                CollectionCategoryKind.t(
-                                    engine,
-                                    "sheets:organize.surah",
-                                    fallback: "Surah",
-                                    arFallback: "سورة",
-                                    language: language
-                                ),
-                                isSelected: draft.uploadType == .surah
-                            ) {
-                                draft.toggleType(.surah)
-                            }
-                            pillChip(
-                                CollectionCategoryKind.t(
-                                    engine,
-                                    "sheets:uploads.categories.other",
-                                    fallback: "Other",
-                                    arFallback: "أخرى",
-                                    language: language
-                                ),
-                                isSelected: draft.uploadType == .other
-                            ) {
-                                draft.toggleType(.other)
-                            }
-                        }
-                        .padding(.bottom, BayaanScale.ms(24))
-
-                        typeSpecificFields
-
-                        // Bottom Destructive Delete CTA (`OrganizeRecitationSheet.tsx:1770-1778`)
-                        Button {
-                            showDeleteConfirm = true
-                        } label: {
-                            HStack(spacing: BayaanScale.ms(8)) {
-                                Image(systemName: "minus.circle")
-                                    .font(.system(size: BayaanScale.ms(16)))
-                                Text(
-                                    CollectionCategoryKind.t(
-                                        engine,
-                                        "sheets:uploads.deleteTitle",
-                                        fallback: "Delete Recitation",
-                                        arFallback: "حذف التلاوة",
-                                        language: language
-                                    )
-                                )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                            }
-                            .foregroundStyle(Color(bayaanHex: "#EF4444"))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, BayaanScale.ms(14))
-                            .background(
-                                Color(bayaanHex: "#EF4444").opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, BayaanScale.ms(16))
-                        .accessibilityIdentifier("organize_upload_delete_button")
-                    }
-                    .padding(.horizontal, BayaanScale.ms(20))
-                    .padding(.bottom, BayaanScale.ms(40))
-                }
+                scrollingForm
             }
         }
-        .confirmationDialog(
+        .alert(
             CollectionCategoryKind.t(
                 engine,
                 "sheets:uploads.deleteTitle",
@@ -1255,8 +1062,7 @@ public struct OrganizeRecitationSheetView: View {
                 arFallback: "حذف التلاوة",
                 language: language
             ),
-            isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            isPresented: $showDeleteConfirm
         ) {
             Button(
                 CollectionCategoryKind.t(
@@ -1303,6 +1109,150 @@ public struct OrganizeRecitationSheetView: View {
         .accessibilityIdentifier("organize_recitation_sheet")
     }
 
+    private var searchScrollTrigger: [String?] {
+        [focusedSearch?.rawValue, surahQuery, reciterQuery]
+    }
+
+    /// Keeps the section being searched at the top, so that the keyboard does not cover its results.
+    private var scrollingForm: some View {
+        ScrollViewReader { proxy in
+            formContent
+                .task(id: searchScrollTrigger) {
+                    guard let section = focusedSearch else { return }
+                    // Lets the keyboard open first, and waits for a pause in typing.
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled else { return }
+                    withAnimation {
+                        proxy.scrollTo(section, anchor: .top)
+                    }
+                }
+        }
+    }
+
+    private var formContent: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let saveErrorMessage {
+                    HStack(spacing: BayaanScale.ms(8)) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(theme.error)
+                        Text(saveErrorMessage)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                            .foregroundStyle(theme.error)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, BayaanScale.ms(12))
+                    .padding(.vertical, BayaanScale.ms(10))
+                    .background(
+                        theme.error.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
+                    )
+                    .padding(.top, BayaanScale.ms(12))
+                    .accessibilityIdentifier("organize_upload_error_banner")
+                }
+
+                // File Info Row
+                HStack(spacing: BayaanScale.ms(12)) {
+                    ZStack {
+                        Circle()
+                            .fill(theme.text.opacity(0.06))
+                            .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
+                        Image(systemName: "music.note")
+                            .font(.system(size: BayaanScale.ms(16)))
+                            .foregroundStyle(theme.text)
+                    }
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
+                        Text(upload.originalFilename)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                            .foregroundStyle(theme.text)
+                            .lineLimit(1)
+                        Text(fileInfoLine)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, BayaanScale.ms(16))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
+                }
+                .padding(.bottom, BayaanScale.ms(20))
+
+                // Type Pill Chips (Surah vs Other)
+                sectionLabel(
+                    CollectionCategoryKind.t(
+                        engine,
+                        "sheets:organize.type",
+                        fallback: "Type",
+                        arFallback: "النوع",
+                        language: language
+                    )
+                )
+                HStack(spacing: BayaanScale.ms(8)) {
+                    pillChip(
+                        CollectionCategoryKind.t(
+                            engine,
+                            "sheets:organize.surah",
+                            fallback: "Surah",
+                            arFallback: "سورة",
+                            language: language
+                        ),
+                        isSelected: draft.uploadType == .surah
+                    ) {
+                        draft.toggleType(.surah)
+                    }
+                    pillChip(
+                        CollectionCategoryKind.t(
+                            engine,
+                            "sheets:uploads.categories.other",
+                            fallback: "Other",
+                            arFallback: "أخرى",
+                            language: language
+                        ),
+                        isSelected: draft.uploadType == .other
+                    ) {
+                        draft.toggleType(.other)
+                    }
+                }
+                .padding(.bottom, BayaanScale.ms(24))
+
+                typeSpecificFields
+
+                // Bottom Destructive Delete CTA (`OrganizeRecitationSheet.tsx:1770-1778`)
+                Button {
+                    showDeleteConfirm = true
+                } label: {
+                    HStack(spacing: BayaanScale.ms(8)) {
+                        Image(systemName: "minus.circle")
+                            .font(.system(size: BayaanScale.ms(16)))
+                        Text(
+                            CollectionCategoryKind.t(
+                                engine,
+                                "sheets:uploads.deleteTitle",
+                                fallback: "Delete Recitation",
+                                arFallback: "حذف التلاوة",
+                                language: language
+                            )
+                        )
+                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                    }
+                    .foregroundStyle(Color(bayaanHex: "#EF4444"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, BayaanScale.ms(14))
+                    .background(
+                        Color(bayaanHex: "#EF4444").opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .padding(.top, BayaanScale.ms(16))
+                .accessibilityIdentifier("organize_upload_delete_button")
+            }
+            .padding(.horizontal, BayaanScale.ms(20))
+            .padding(.bottom, BayaanScale.ms(40))
+        }
+    }
+
     /// Nothing until a type is chosen; More Options only once a reciter is chosen.
     @ViewBuilder
     private var typeSpecificFields: some View {
@@ -1332,12 +1282,13 @@ public struct OrganizeRecitationSheetView: View {
                 language: language
             )
         )
+        .id(SearchField.surah)
         if let surah = selectedSurahMeta {
             HStack(spacing: BayaanScale.ms(10)) {
                 Text(BayaanSurahCalligraphy.glyph(for: surah.id))
                     .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(20)))
                     .foregroundStyle(theme.text)
-                Text("\(surah.id). \(language == .ar ? surah.nameArabic : surah.name)")
+                Text(OrganizeSearch.surahLabel(surah, engine: engine, language: language))
                     .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                     .foregroundStyle(theme.text)
                 Spacer()
@@ -1405,7 +1356,8 @@ public struct OrganizeRecitationSheetView: View {
                     arFallback: "ابحث عن سورة...",
                     language: language
                 ),
-                text: $surahQuery
+                text: $surahQuery,
+                field: .surah
             )
                 .accessibilityIdentifier("organize_surah_search_field")
             if !filteredSurahs.isEmpty {
@@ -1419,9 +1371,10 @@ public struct OrganizeRecitationSheetView: View {
                                 Text(BayaanSurahCalligraphy.glyph(for: surah.id))
                                     .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(20)))
                                     .foregroundStyle(theme.text)
-                                Text("\(surah.id). \(language == .ar ? surah.nameArabic : surah.name)")
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
-                                    .foregroundStyle(theme.text)
+                                resultText(
+                                    OrganizeSearch.surahLabel(surah, engine: engine, language: language),
+                                    detail: M5Formatting.surahMeaning(surah, language: language)
+                                )
                                 Spacer()
                             }
                             .padding(.horizontal, BayaanScale.ms(14))
@@ -1557,6 +1510,7 @@ public struct OrganizeRecitationSheetView: View {
                 language: language
             )
         )
+        .id(SearchField.reciter)
         if let recName = selectedReciterDisplay {
             HStack(spacing: BayaanScale.ms(10)) {
                 CollectionProfileIconView(size: BayaanScale.ms(18), color: theme.text, filled: true)
@@ -1585,12 +1539,46 @@ public struct OrganizeRecitationSheetView: View {
                     arFallback: "ابحث عن قارئ...",
                     language: language
                 ),
-                text: $reciterQuery
+                text: $reciterQuery,
+                field: .reciter
             )
                 .accessibilityIdentifier("organize_reciter_search_field")
             let trimmed = reciterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 VStack(spacing: 0) {
+                    // Inline Create Custom Reciter option (`OrganizeRecitationSheet.tsx`)
+                    if !collectionStore.customReciters.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                        Button {
+                            draft.selectNewReciter(name: trimmed)
+                            showMoreOptions = false
+                            reciterQuery = ""
+                        } label: {
+                            HStack(spacing: BayaanScale.ms(8)) {
+                                Image(systemName: "plus.circle.fill")
+                                    .foregroundStyle(theme.readableAccent())
+                                Text(
+                                    CollectionCategoryKind.tWith(
+                                        engine,
+                                        "sheets:organize.createReciter",
+                                        params: [TranslationParam(key: "name", value: trimmed)],
+                                        fallback: "Create \"{{name}}\"",
+                                        arFallback: "إنشاء «{{name}}»",
+                                        language: language
+                                    )
+                                )
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                                    .foregroundStyle(theme.readableAccent())
+                                Spacer()
+                            }
+                            .padding(.horizontal, BayaanScale.ms(14))
+                            .padding(.vertical, BayaanScale.ms(10))
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     ForEach(filteredReciters) { rec in
                         Button {
                             draft.selectReciter(id: rec.id)
@@ -1620,9 +1608,16 @@ public struct OrganizeRecitationSheetView: View {
                         } label: {
                             HStack(spacing: BayaanScale.ms(10)) {
                                 CollectionProfileIconView(size: BayaanScale.ms(18), color: theme.textSecondary, filled: true)
-                                Text(custom.name)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
-                                    .foregroundStyle(theme.text)
+                                resultText(
+                                    custom.name,
+                                    detail: CollectionCategoryKind.t(
+                                        engine,
+                                        "sheets:organize.customReciter",
+                                        fallback: "Custom reciter",
+                                        arFallback: "قارئ مخصّص",
+                                        language: language
+                                    )
+                                )
                                 Spacer()
                             }
                             .padding(.horizontal, BayaanScale.ms(14))
@@ -1630,36 +1625,6 @@ public struct OrganizeRecitationSheetView: View {
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                             }
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // Inline Create Custom Reciter option (`OrganizeRecitationSheet.tsx`)
-                    if !collectionStore.customReciters.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-                        Button {
-                            draft.selectNewReciter(name: trimmed)
-                            showMoreOptions = false
-                            reciterQuery = ""
-                        } label: {
-                            HStack(spacing: BayaanScale.ms(8)) {
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(theme.readableAccent())
-                                Text(
-                                    CollectionCategoryKind.tWith(
-                                        engine,
-                                        "sheets:organize.createReciter",
-                                        params: [TranslationParam(key: "name", value: trimmed)],
-                                        fallback: "Create \"{{name}}\"",
-                                        arFallback: "إنشاء «{{name}}»",
-                                        language: language
-                                    )
-                                )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                                    .foregroundStyle(theme.readableAccent())
-                                Spacer()
-                            }
-                            .padding(.horizontal, BayaanScale.ms(14))
-                            .padding(.vertical, BayaanScale.ms(10))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1785,11 +1750,30 @@ public struct OrganizeRecitationSheetView: View {
             }
     }
 
-    private func searchInputBox(placeholder: String, text: Binding<String>) -> some View {
+    private func resultText(_ title: String, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
+            Text(title)
+                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+                .foregroundStyle(theme.text)
+            if let detail {
+                Text(detail)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+            }
+        }
+    }
+
+    private func searchInputBox(placeholder: String, text: Binding<String>, field: SearchField) -> some View {
         HStack(spacing: BayaanScale.ms(8)) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(theme.textSecondary)
             TextField(placeholder, text: text)
+                .focused($focusedSearch, equals: field)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(field == .reciter ? TextInputAutocapitalization.words : .never)
+                #endif
+                .submitLabel(.search)
                 .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
                 .foregroundStyle(theme.text)
                 .padding(.vertical, BayaanScale.ms(12))

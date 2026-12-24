@@ -295,9 +295,11 @@ public struct AdhkarSessionPlayerView: View {
                     }
                 }
                 .frame(width: buttonSize, height: buttonSize)
-                .contentShape(Rectangle())
+                .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            // Above the open button, and above close so that a near miss on pause does not end the session.
+            .zIndex(2)
             .accessibilityLabel(
                 isActive
                     ? AdhkarMetadataLookup.t(engine, "home:adhkar.pause", fallback: language == .ar ? "إيقاف الأذكار مؤقتًا" : "Pause adhkar")
@@ -308,9 +310,10 @@ public struct AdhkarSessionPlayerView: View {
             Button(action: onClose) {
                 BayaanIconView(.close, size: iconSize, color: theme.text.opacity(0.60))
                     .frame(width: buttonSize, height: buttonSize)
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            .zIndex(1)
             .accessibilityLabel(
                 AdhkarMetadataLookup.t(engine, "home:adhkar.stopSession", fallback: language == .ar ? "إنهاء الأذكار" : "Stop adhkar")
             )
@@ -340,6 +343,7 @@ public struct AdhkarSessionPlayerView: View {
 public struct AdhkarPlayAllButtonView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.isEnabled) private var isEnabled
 
     public let state: PlayAllButtonStateModel
     public let engine: (any BayaanEngineProtocol)?
@@ -355,54 +359,64 @@ public struct AdhkarPlayAllButtonView: View {
         self.action = action
     }
 
+    private var label: String {
+        switch state {
+        case .idle: return text("player:adhkar.playAll", en: "Play All", ar: "تشغيل الكل")
+        case .playing: return text("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
+        case .paused: return text("player:adhkar.resume", en: "Resume", ar: "استئناف")
+        }
+    }
+
+    private var spokenLabel: String {
+        switch state {
+        case .idle: return text("player:adhkar.a11y.playAll", en: "Play all", ar: "تشغيل الكل")
+        case .playing: return text("player:adhkar.a11y.pauseAll", en: "Pause all", ar: "إيقاف الكل مؤقتًا")
+        case .paused: return text("player:adhkar.a11y.resumeAll", en: "Resume all", ar: "استئناف الكل")
+        }
+    }
+
+    private func text(_ key: String, en: String, ar: String) -> String {
+        let fallback = language == .ar ? ar : en
+        return engine.map { AdhkarMetadataLookup.t($0, key, fallback: fallback) } ?? fallback
+    }
+
     public var body: some View {
-        let isPlaying = state == .playing
-        let isPaused = state == .paused
-        let label: String = {
-            switch state {
-            case .idle:
-                let fallback = language == .ar ? "تشغيل الكل" : "Play All"
-                return engine.map { AdhkarMetadataLookup.t($0, "player:adhkar.playAll", fallback: fallback) } ?? fallback
-            case .playing:
-                let fallback = language == .ar ? "إيقاف مؤقت" : "Pause"
-                return engine.map { AdhkarMetadataLookup.t($0, "common:actions.pause", fallback: fallback) } ?? fallback
-            case .paused:
-                let fallback = language == .ar ? "استئناف" : "Resume"
-                return engine.map { AdhkarMetadataLookup.t($0, "player:adhkar.resume", fallback: fallback) } ?? fallback
-            }
-        }()
+        let color = isEnabled ? theme.text : theme.textSecondary
 
         Button(action: action) {
-            HStack(spacing: BayaanScale.ms(6)) {
-                if isPlaying {
-                    BayaanIconView(.pause, size: BayaanScale.ms(13), color: theme.background)
-                } else {
-                    BayaanIconView(
-                        .play,
-                        size: BayaanScale.ms(13),
-                        color: isPaused ? theme.primary : theme.background
-                    )
-                }
-
+            HStack(spacing: BayaanScale.ms(4)) {
+                BayaanIconView(state == .playing ? .pause : .play, size: BayaanScale.ms(16), color: color)
                 Text(label)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
-                    .foregroundStyle(isPaused ? theme.primary : theme.background)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .padding(.horizontal, BayaanScale.ms(14))
-            .padding(.vertical, BayaanScale.ms(8))
-            .background(
-                isPaused ? theme.primary.opacity(0.14) : theme.text,
-                in: Capsule(style: .continuous)
-            )
-            .overlay {
-                if isPaused {
-                    Capsule(style: .continuous)
-                        .strokeBorder(theme.primary.opacity(0.30), lineWidth: 1)
-                }
-            }
+            .contentShape(Rectangle().inset(by: -10))
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityLabel(spokenLabel)
         .accessibilityIdentifier("adhkar_play_all_button")
+    }
+}
+
+// MARK: - Empty Adhkar List
+
+/// Shown for a list that has no adhkar or no longer exists.
+struct AdhkarNoneFoundView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let engine: any BayaanEngineProtocol
+
+    var body: some View {
+        Text(AdhkarMetadataLookup.t(engine, "home:adhkar.noneFound", fallback: language == .ar ? "لم يتم العثور على أذكار" : "No adhkar found"))
+            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("adhkar_none_found")
     }
 }
 
@@ -523,7 +537,6 @@ private final class AdhkarTextParseCache {
     private var arabicCache: [ArabicKey: ParsedArabicEntry] = [:]
     private var transliterationCache: [LatinKey: [AdhkarArabicSegmentModel]] = [:]
     private var translationCache: [LatinKey: [AdhkarTranslationSegmentModel]] = [:]
-    private var translationCopyCache: [LatinKey: String] = [:]
     private var cardLabelCache: [CardLabelKey: String] = [:]
 
     private init() {}
@@ -550,7 +563,7 @@ private final class AdhkarTextParseCache {
             blocks: blocks
         )
         // Avoid caching unresolved Quran passages before background DB hydration finishes.
-        if ranges.isEmpty || !resolvedTexts.isEmpty {
+        if AdhkarPassageText.isComplete(passageCount: ranges.count, resolvedTexts: resolvedTexts) {
             if arabicCache.count >= Self.maxEntries {
                 arabicCache.removeAll(keepingCapacity: true)
             }
@@ -589,22 +602,6 @@ private final class AdhkarTextParseCache {
         }
         translationCache[key] = segments
         return segments
-    }
-
-    func translationCopyText(
-        text: String,
-        engine: any BayaanEngineProtocol
-    ) -> String {
-        let key = LatinKey(engineId: ObjectIdentifier(engine), text: text)
-        if let cached = translationCopyCache[key] {
-            return cached
-        }
-        let copy = engine.adhkarTranslationCopyText(text)
-        if translationCopyCache.count >= Self.maxEntries {
-            translationCopyCache.removeAll(keepingCapacity: true)
-        }
-        translationCopyCache[key] = copy
-        return copy
     }
 
     func cardLabel(
@@ -653,8 +650,8 @@ private final class AdhkarTextParseCache {
 /// - `.narration`: `0.8x` fontSize, `theme.textSecondary`
 /// - `.addition`: `0.75` opacity
 /// - Quran passage segments (`quranIndex != nil`): Hafs Mushaf words with ornate `U+06DD` ayah
-///   rosettes rendered in `DigitalKhattQuranicV1.otf` (`dk_v1`), zero background card box,
-///   physical right alignment, `gap = fontSize * 0.4`.
+///   rosettes in the mushaf font and weight of `quranStyle`, with the size and colour of their kind,
+///   zero background card box, physical right alignment, `gap = fontSize * 0.4`.
 public struct AdhkarArabicTextView: View {
     @Environment(\.bayaanTheme) private var theme
 
@@ -663,20 +660,28 @@ public struct AdhkarArabicTextView: View {
     public let fontSize: CGFloat
     public let engine: any BayaanEngineProtocol
     public let alignment: TextAlignment
+    public let quranStyle: AdhkarQuranTextStyle
 
     public init(
         dhikrId: String,
         arabic: String,
         fontSize: CGFloat,
         engine: any BayaanEngineProtocol,
-        alignment: TextAlignment = .trailing
+        alignment: TextAlignment = .trailing,
+        quranStyle: AdhkarQuranTextStyle = AdhkarQuranTextStyle()
     ) {
         self.dhikrId = dhikrId
         self.arabic = arabic
         self.fontSize = fontSize
         self.engine = engine
         self.alignment = alignment
+        self.quranStyle = quranStyle
     }
+
+    // Inside `.environment(\.layoutDirection, .rightToLeft)`, `.leading` is the physical RIGHT edge
+    // matching `writingDirection: 'rtl', textAlign: 'right'` in `DhikrReader.tsx:314-315`.
+    private var rtlTextAlign: TextAlignment { alignment == .center ? .center : .leading }
+    private var frameAlign: Alignment { alignment == .center ? .center : .leading }
 
     public var body: some View {
         let parsed = AdhkarTextParseCache.shared.parsedArabic(
@@ -687,11 +692,7 @@ public struct AdhkarArabicTextView: View {
         let segments = parsed.segments
         let resolvedTexts = parsed.resolvedTexts
         let scaledSize = BayaanScale.ms(fontSize)
-        // Inside `.environment(\.layoutDirection, .rightToLeft)`, `.leading` is the physical RIGHT edge
-        // matching `writingDirection: 'rtl', textAlign: 'right'` in `DhikrReader.tsx:314-315`.
-        let rtlTextAlign: TextAlignment = alignment == .center ? .center : .leading
         let hAlign: HorizontalAlignment = alignment == .center ? .center : .leading
-        let frameAlign: Alignment = alignment == .center ? .center : .leading
 
         Group {
             if parsed.hasQuranSegments {
@@ -700,34 +701,14 @@ public struct AdhkarArabicTextView: View {
                     ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                         switch block {
                         case let .quran(seg, idx):
-                            let quranText: String = {
-                                if idx >= 0 && idx < resolvedTexts.count && !resolvedTexts[idx].isEmpty {
-                                    return resolvedTexts[idx]
-                                }
-                                return seg.text
-                            }()
-                            // `DigitalKhattQuranicV1.otf` has `asc+desc = 2.20em` and `hhea.lineGap = 0.20em`
-                            // (`2.40em` natural Skia pitch = ~202px @3x at ms(26)); SwiftUI adds `.lineSpacing`
-                            // directly on top of `asc+desc`, so `scaledSize * 0.20` matches SkiaVerseText 1:1.
-                            Text(quranText)
-                                .font(
-                                    MushafFontLoader.shared.digitalKhattReadingFont(
-                                        for: .dkV1,
-                                        rewayah: .hafs,
-                                        size: scaledSize
-                                    )
-                                )
-                                .foregroundStyle(theme.text)
-                                .lineSpacing(scaledSize * 0.20)
-                                .multilineTextAlignment(rtlTextAlign)
-                                .frame(maxWidth: .infinity, alignment: frameAlign)
+                            if let quranText = AdhkarPassageText.resolved(idx, in: resolvedTexts) {
+                                quranPassage(quranText, segment: seg, scaledSize: scaledSize)
+                            } else {
+                                // The mushaf fonts are made for the mushaf's own spelling, not the row's.
+                                textBlock([seg], scaledSize: scaledSize)
+                            }
                         case let .text(textSegments):
-                            // `ScheherazadeNew-Regular` natural hhea height is `2.04em` vs RN `lineHeight: 1.80em`
-                            // (excess `0.24em` sits in the top ascender padding above Bismillah).
-                            combinedAttributedText(segments: textSegments, scaledSize: scaledSize)
-                                .multilineTextAlignment(rtlTextAlign)
-                                .padding(.top, alignment == .center ? 0 : -scaledSize * 0.24)
-                                .frame(maxWidth: .infinity, alignment: frameAlign)
+                            textBlock(textSegments, scaledSize: scaledSize)
                         }
                     }
                 }
@@ -746,21 +727,47 @@ public struct AdhkarArabicTextView: View {
         .environment(\.layoutDirection, .rightToLeft)
     }
 
+    /// The Digital Khatt fonts have `asc+desc = 2.20em` and `hhea.lineGap = 0.20em`
+    /// (`2.40em` natural Skia pitch = ~202px @3x at ms(26)); SwiftUI adds `.lineSpacing`
+    /// directly on top of `asc+desc`, so `size * 0.20` matches SkiaVerseText 1:1.
+    private func quranPassage(
+        _ text: String,
+        segment: AdhkarArabicSegmentModel,
+        scaledSize: CGFloat
+    ) -> some View {
+        let size = scaledSize * AdhkarSegmentTone.scale(for: segment.kind)
+        return Text(text)
+            .font(
+                MushafFontLoader.shared.digitalKhattReadingFont(
+                    for: quranStyle.renderer,
+                    rewayah: .hafs,
+                    size: size
+                )
+            )
+            .foregroundStyle(AdhkarSegmentTone.color(for: segment.kind, theme: theme))
+            .lineSpacing(size * 0.20)
+            .multilineTextAlignment(rtlTextAlign)
+            .frame(maxWidth: .infinity, alignment: frameAlign)
+            .modifier(AdhkarGlyphStrokeModifier(strokeWidth: quranStyle.strokeWidth(fontSize: size)))
+            // The mushaf words carry marks and an ayah sign that VoiceOver cannot read.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(segment.text)
+    }
+
+    /// `ScheherazadeNew-Regular` natural hhea height is `2.04em` vs RN `lineHeight: 1.80em`
+    /// (excess `0.24em` sits in the top ascender padding above Bismillah).
+    private func textBlock(_ segments: [AdhkarArabicSegmentModel], scaledSize: CGFloat) -> some View {
+        combinedAttributedText(segments: segments, scaledSize: scaledSize)
+            .multilineTextAlignment(rtlTextAlign)
+            .padding(.top, alignment == .center ? 0 : -scaledSize * 0.24)
+            .frame(maxWidth: .infinity, alignment: frameAlign)
+    }
+
     private func styledSegmentText(_ segment: AdhkarArabicSegmentModel, scaledSize: CGFloat) -> Text {
-        switch segment.kind {
-        case .dhikr:
-            return Text(segment.text)
-                .font(MushafFontLoader.shared.scheherazadeRegularFont(size: scaledSize))
-                .foregroundStyle(theme.text)
-        case .narration:
-            return Text(segment.text)
-                .font(MushafFontLoader.shared.scheherazadeRegularFont(size: scaledSize * 0.80))
-                .foregroundStyle(theme.textSecondary)
-        case .addition:
-            return Text(segment.text)
-                .font(MushafFontLoader.shared.scheherazadeRegularFont(size: scaledSize))
-                .foregroundStyle(theme.text.opacity(0.75))
-        }
+        let size = scaledSize * AdhkarSegmentTone.scale(for: segment.kind)
+        return Text(segment.text)
+            .font(MushafFontLoader.shared.scheherazadeRegularFont(size: size))
+            .foregroundStyle(AdhkarSegmentTone.color(for: segment.kind, theme: theme))
     }
 
     private func combinedAttributedText(segments: [AdhkarArabicSegmentModel], scaledSize: CGFloat) -> Text {
@@ -797,6 +804,11 @@ public struct AdhkarLatinTextView: View {
     public let isItalicBase: Bool
     public let baseColor: Color
     public let engine: (any BayaanEngineProtocol)?
+    public let alignment: TextAlignment
+    /// `nil` means light for italic text and regular otherwise.
+    public let weight: Font.Weight?
+    /// Extra space between lines, as a part of the font size.
+    public let lineSpacingRatio: CGFloat
 
     public init(
         text: String,
@@ -804,7 +816,10 @@ public struct AdhkarLatinTextView: View {
         fontSize: CGFloat,
         isItalicBase: Bool = false,
         baseColor: Color,
-        engine: (any BayaanEngineProtocol)? = nil
+        engine: (any BayaanEngineProtocol)? = nil,
+        alignment: TextAlignment = .leading,
+        weight: Font.Weight? = nil,
+        lineSpacingRatio: CGFloat = 0.55
     ) {
         self.text = text
         self.variant = variant
@@ -812,6 +827,9 @@ public struct AdhkarLatinTextView: View {
         self.isItalicBase = isItalicBase
         self.baseColor = baseColor
         self.engine = engine
+        self.alignment = alignment
+        self.weight = weight
+        self.lineSpacingRatio = lineSpacingRatio
     }
 
     private static func isAsciiDigitsOnly(_ s: String) -> Bool {
@@ -820,7 +838,7 @@ public struct AdhkarLatinTextView: View {
 
     public var body: some View {
         let scaled = BayaanScale.ms(fontSize)
-        let weight: Font.Weight = isItalicBase ? .light : .regular
+        let weight: Font.Weight = self.weight ?? (isItalicBase ? .light : .regular)
         let combined: Text = {
             switch variant {
             case .transliteration:
@@ -898,9 +916,9 @@ public struct AdhkarLatinTextView: View {
             }
         }()
         return combined
-            .lineSpacing(scaled * 0.55)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .lineSpacing(scaled * lineSpacingRatio)
+            .multilineTextAlignment(alignment)
+            .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
             .environment(\.layoutDirection, .leftToRight)
     }
 }
@@ -917,6 +935,7 @@ public struct DhikrListItemCardView: View {
     public let isPlaying: Bool
     public let showTranslation: Bool
     public let fillHeight: Bool
+    public let quranStyle: AdhkarQuranTextStyle
     public let engine: any BayaanEngineProtocol
     public let onPress: () -> Void
 
@@ -927,6 +946,7 @@ public struct DhikrListItemCardView: View {
         isPlaying: Bool,
         showTranslation: Bool = true,
         fillHeight: Bool = false,
+        quranStyle: AdhkarQuranTextStyle = AdhkarQuranTextStyle(),
         engine: any BayaanEngineProtocol,
         onPress: @escaping () -> Void
     ) {
@@ -936,6 +956,7 @@ public struct DhikrListItemCardView: View {
         self.isPlaying = isPlaying
         self.showTranslation = showTranslation
         self.fillHeight = fillHeight
+        self.quranStyle = quranStyle
         self.engine = engine
         self.onPress = onPress
     }
@@ -989,21 +1010,23 @@ public struct DhikrListItemCardView: View {
                     arabic: dhikr.arabic,
                     fontSize: 18,
                     engine: engine,
-                    alignment: .center
+                    alignment: .center,
+                    quranStyle: quranStyle
                 )
 
                 if showTranslation, !dhikr.translation.isEmpty {
-                    Text(
-                        AdhkarTextParseCache.shared.translationCopyText(
-                            text: dhikr.translation,
-                            engine: engine
-                        )
+                    // Manrope's own line height is 1.366em; RN sets 20 for 13.
+                    AdhkarLatinTextView(
+                        text: dhikr.translation,
+                        variant: .translation,
+                        fontSize: 13,
+                        isItalicBase: true,
+                        baseColor: theme.textSecondary,
+                        engine: engine,
+                        alignment: .center,
+                        weight: .regular,
+                        lineSpacingRatio: 0.17
                     )
-                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language).italic())
-                        .foregroundStyle(theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity)
                 }
 
                 if fillHeight {
@@ -1072,6 +1095,7 @@ public struct TasbeehCounterView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(BayaanAnalyticsPolicyCoordinator.self) private var analytics: BayaanAnalyticsPolicyCoordinator?
 
     public static let successColor = Color(bayaanHex: "#22C55E")
 
@@ -1183,6 +1207,9 @@ public struct TasbeehCounterView: View {
                                         .monospacedDigit()
                                         .foregroundStyle(theme.textSecondary)
                                 }
+                                // Three digits and large text sizes shrink instead of wrapping.
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .environment(\.layoutDirection, .leftToRight)
 
                                 if targetReached {
@@ -1216,7 +1243,7 @@ public struct TasbeehCounterView: View {
                                     .foregroundStyle(theme.textSecondary.opacity(0.70))
                                     .padding(.top, BayaanScale.ms(4))
                             }
-                            .padding(.horizontal, BayaanScale.ms(12))
+                            .padding(.horizontal, 1)
                         }
                 }
                 .scaleEffect(tapScale)
@@ -1340,6 +1367,9 @@ public struct TasbeehCounterView: View {
             BayaanHaptics.success()
         }
         #endif
+        if nextCount == targetCount {
+            analytics?.captureAdhkar(.tasbeehCompleted(dhikrId: dhikrId, targetCount: targetCount))
+        }
     }
 
     private func scheduleDebouncedFlush() {

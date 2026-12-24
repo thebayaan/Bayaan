@@ -191,4 +191,113 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertTrue(backend.loads.isEmpty)
         XCTAssertNil(player.currentTrackSummary)
     }
+
+    func testPortraitOfAnotherReciterIsNotShown() {
+        let image = BayaanPlatformImage()
+        let portrait = LoadedReciterPortrait(key: "Al-Husary", image: image)
+        XCTAssertTrue(portrait.image(for: "Al-Husary") === image)
+        XCTAssertNil(portrait.image(for: "Al-Minshawi"))
+        XCTAssertNil(LoadedReciterPortrait(key: "Al-Husary", image: nil).image(for: "Al-Husary"))
+    }
+
+    func testFilterStyleChipsFollowTheAppLanguage() throws {
+        let engine = try makeEngine()
+        let styles: [RecitationStyleKind] = [.mojawwad, .muallim, .murattal]
+        engine.setLanguage(.en)
+        XCTAssertEqual(
+            styles.map { M5Formatting.localizedRecitationStyle($0, engine: engine, language: .en) },
+            ["Mojawwad", "Molim", "Murattal"]
+        )
+        engine.setLanguage(.ar)
+        XCTAssertEqual(
+            styles.map { M5Formatting.localizedRecitationStyle($0, engine: engine, language: .ar) },
+            ["مجوّد", "معلّم", "مرتل"]
+        )
+    }
+
+    func testBrowseTitleNamesTheRewayahItWasOpenedFor() throws {
+        let engine = try makeEngine()
+        func title(_ initialTitle: String = "Browse All", rewayatName: String?, _ language: LanguageCode) -> String {
+            BrowseRecitersText.title(
+                initialTitle: initialTitle,
+                rewayatName: rewayatName,
+                engine: engine,
+                language: language
+            )
+        }
+        engine.setLanguage(.en)
+        XCTAssertEqual(title(rewayatName: nil, .en), "Browse All")
+        XCTAssertEqual(title(rewayatName: Self.qalon, .en), "Qalun")
+        XCTAssertEqual(title("Teachers", rewayatName: Self.qalon, .en), "Teachers")
+        engine.setLanguage(.ar)
+        XCTAssertEqual(title(rewayatName: nil, .ar), "تصفّح الكل")
+        XCTAssertEqual(title(rewayatName: Self.qalon, .ar), "قالون")
+    }
+
+    func testFilteredCountUsesTheAppTexts() throws {
+        let engine = try makeEngine()
+        engine.setLanguage(.en)
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(12, engine: engine, language: .en),
+            "12 reciters found with current filters"
+        )
+        engine.setLanguage(.ar)
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(12, engine: engine, language: .ar),
+            "\(engine.formatNumber(12)) قارئًا مطابقًا للفلاتر الحالية"
+        )
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(2, engine: engine, language: .ar),
+            "قارئان مطابقان للفلاتر الحالية"
+        )
+    }
+
+    func testBrowseChipsWrapOnlyInWideTabletWindows() {
+        let portrait = BrowseRecitersLayout(isTablet: true, windowWidth: 899)
+        XCTAssertFalse(portrait.wrapsChips)
+        XCTAssertEqual(portrait.tabletMargin, 24)
+        let landscape = BrowseRecitersLayout(isTablet: true, windowWidth: 900)
+        XCTAssertTrue(landscape.wrapsChips)
+        XCTAssertEqual(landscape.tabletMargin, 32)
+        XCTAssertFalse(BrowseRecitersLayout(isTablet: false, windowWidth: 932).wrapsChips)
+    }
+
+    func testSurahRowIsSpokenAsOneButton() throws {
+        let engine = try makeEngine()
+        let surah = SurahMeta(
+            id: 1,
+            name: "Al-Fatihah",
+            nameArabic: "الفاتحة",
+            translatedNameEnglish: "The Opener",
+            revelationPlace: .makkah,
+            versesCount: 7,
+            startPage: 1,
+            endPage: 1,
+            juzStart: 1
+        )
+        engine.setLanguage(.en)
+        XCTAssertEqual(
+            SurahRowAccessibility.label(for: surah, isPlaying: false, engine: engine, language: .en),
+            "Surah Al-Fatihah, The Opener, 7 verses"
+        )
+        XCTAssertEqual(
+            SurahRowAccessibility.label(for: surah, isPlaying: true, engine: engine, language: .en),
+            "Surah Al-Fatihah, The Opener, 7 verses, currently playing"
+        )
+        XCTAssertEqual(
+            SurahRowAccessibility.hint(for: .read, engine: engine, language: .en),
+            "Opens the surah in the reader"
+        )
+        XCTAssertEqual(SurahRowAccessibility.longPressName(for: .read, engine: engine, language: .en), "Play")
+        XCTAssertEqual(SurahRowAccessibility.hint(for: .play, engine: engine, language: .en), "Plays the surah")
+        XCTAssertEqual(
+            SurahRowAccessibility.longPressName(for: .play, engine: engine, language: .en),
+            "Open in mushaf"
+        )
+
+        engine.setLanguage(.ar)
+        let arabic = SurahRowAccessibility.label(for: surah, isPlaying: true, engine: engine, language: .ar)
+        XCTAssertTrue(arabic.hasPrefix("سورة الفاتحة، "), arabic)
+        XCTAssertTrue(arabic.hasSuffix("آيات، قيد التشغيل"), arabic)
+    }
 }

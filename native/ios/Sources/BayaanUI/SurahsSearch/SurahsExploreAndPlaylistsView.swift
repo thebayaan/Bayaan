@@ -386,6 +386,7 @@ public struct SystemPlaylistDetailView: View {
     @State private var compatibleReciters: [CatalogReciter] = []
     @State private var showReciterPicker: Bool = false
     @State private var isLoadingReciter: Bool = true
+    @State private var loadedPlaylistId: String?
     @State private var cachedSurahsById: [UInt16: SurahMeta] = [:]
 
     public init(
@@ -435,6 +436,8 @@ public struct SystemPlaylistDetailView: View {
     }
 
     private func presentReciterPicker() {
+        // Until the load ends the reciters who have every surah are unknown, and it sets the default.
+        guard !isLoadingReciter else { return }
         if let sheetCoordinator {
             sheetCoordinator.present(
                 .selectReciter(
@@ -524,6 +527,15 @@ public struct SystemPlaylistDetailView: View {
         .task(id: playlist.id) {
             if cachedSurahsById.isEmpty {
                 cachedSurahsById = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+            }
+            // The task runs again on every appearance; the reciter picked here must stay.
+            guard loadedPlaylistId != playlist.id else { return }
+            if loadedPlaylistId != nil {
+                loadedPlaylistId = nil
+                resolvedReciter = nil
+                resolvedRewayah = nil
+                compatibleReciters = []
+                isLoadingReciter = true
             }
             await loadDefaultReciter()
         }
@@ -721,12 +733,11 @@ public struct SystemPlaylistDetailView: View {
             isDownloaded: localURL != nil,
             rewayatName: reciterSubtitle,
             accessibilityIdPrefix: "system_playlist_track",
+            pressAction: .play,
             onPress: {
                 playPlaylist(shuffled: false, startIndex: index)
             },
-            onLongPress: {
-                onOpenSurahInMushaf?(surah.id)
-            }
+            onLongPress: onOpenSurahInMushaf.map { open in { open(surah.id) } }
         ) {
             Button {
                 playPlaylist(shuffled: false, startIndex: index)
@@ -896,6 +907,7 @@ public struct SystemPlaylistDetailView: View {
         }
         compatibleReciters = result.1
         isLoadingReciter = false
+        loadedPlaylistId = pid
     }
 
     private func selectReciter(_ reciter: CatalogReciter) {
@@ -968,7 +980,7 @@ public struct SystemPlaylistDetailView: View {
             safeStart = min(max(0, startIndex), tracks.count - 1)
         }
         let active = tracks[safeStart]
-        player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(safeStart), autoPlay: true)
+        player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(safeStart), autoPlay: true, allowAutoResume: false)
         if let sid = active.surah {
             player.loadLiveTimestamps(rewayahId: rew.id, surah: sid)
         }
@@ -998,7 +1010,7 @@ public struct BrowseAllSurahsView: View {
 
     @State private var searchQuery: String = ""
     @State private var sortOption: SurahBrowseSortOption = .asc
-    @State private var viewMode: SurahBrowseViewMode = .list
+    @State private var viewMode: SurahBrowseViewMode = .card
     @State private var hasLoadedPrefs: Bool = false
     @State private var cachedSurahMap: [UInt16: SurahMeta] = [:]
     @State private var filteredSurahIds: [UInt16]? = nil
@@ -1121,8 +1133,9 @@ public struct BrowseAllSurahsView: View {
                                         isPlaying: (player?.isActivelyPlaying ?? false)
                                             && player?.playbackState.currentTrack?.surah == surah.id,
                                         accessibilityIdPrefix: "browse_surah_row",
+                                        pressAction: .play,
                                         onPress: { handleSurahTap(surah) },
-                                        onLongPress: { onOpenSurahInMushaf?(surah.id) }
+                                        onLongPress: onOpenSurahInMushaf.map { open in { open(surah.id) } }
                                     ) {
                                         Button {
                                             player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)

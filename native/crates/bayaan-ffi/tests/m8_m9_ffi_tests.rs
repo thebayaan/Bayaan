@@ -539,8 +539,8 @@ fn ir_and_003_widget_snapshot_tasbeeh_and_car_snapshot_full_coverage() -> TestRe
         engine.record_listening_history(
             FfiListeningHistoryEntry {
                 id: format!("hist-{s}"),
-                reciter_id: "rec-265".to_owned(),
-                rewayat_id: Some("rw-265".to_owned()),
+                reciter_id: format!("rec-{s:03}"),
+                rewayat_id: Some(format!("rw-{s:03}")),
                 surah_number: Some(s),
                 position_ms: 45_000,
                 duration_ms: 90_000,
@@ -713,6 +713,39 @@ fn ir_and_003_widget_snapshot_tasbeeh_and_car_snapshot_full_coverage() -> TestRe
     Ok(())
 }
 
+// @ai-start
+/// A tapped system playlist row starts the exported queue at the row's index, so both must list the
+/// same surahs.
+#[test]
+fn system_playlist_ids_match_the_car_rows() -> TestResult {
+    let engine = BayaanEngine::new(BayaanEngineConfig::default())?;
+    engine.load_reciters_json(
+        r#"[{"id":"rec-1","name":"Partial Reciter","slug":"partial","image_url":null,"rewayat":[{"id":"rw-1","name":"Hafs A'n Assem","style":"Murattal","server":"https://cdn.thebayaan.com/audio/1/","surah_total":4,"surah_list":[36,55,67,78]}]}]"#
+            .to_owned(),
+    )?;
+    let car = engine.car_build_snapshot(friday_time())?;
+    let playlist = car
+        .system_playlists
+        .iter()
+        .find(|p| p.id == "quick-listen")
+        .ok_or("missing quick-listen")?;
+    assert_eq!(playlist.surah_ids, [36, 55, 67, 78]);
+    let rows = car
+        .lists
+        .iter()
+        .find(|l| l.id == "system:quick-listen")
+        .ok_or("missing quick-listen rows")?;
+    let row_ids: Vec<&str> = rows.items.iter().map(|i| i.id.as_str()).collect();
+    let expected: Vec<String> = playlist
+        .surah_ids
+        .iter()
+        .map(|id| format!("sys:quick-listen:{id}"))
+        .collect();
+    assert_eq!(row_ids, expected);
+    Ok(())
+}
+// @ai-end
+
 // ── 5. Round 2 End-to-End FFI Remediation Regressions (M8 & M9) ───────────────
 
 #[test]
@@ -749,6 +782,16 @@ fn round2_m8_ffi_tafseer_pages_ibn_kathir_storage_picker_reading_aids_and_teleme
     assert!(v4[0].plain_text.contains("Page two verse 4"));
 
     // M8-M2: Deleting bundled Ibn Kathir ("169") transitions catalog install_state to Available.
+    // @ai-start
+    // An edition counts as installed once all 114 surahs are saved.
+    for surah in (1..=114u16).filter(|s| *s != 2) {
+        engine.import_tafseer_chapter_json(
+            "169".to_owned(),
+            surah,
+            r#"{"tafsirs":[]}"#.to_owned(),
+        )?;
+    }
+    // @ai-end
     let before_del = engine.list_tafseer_catalog(Some(LanguageCode::En))?;
     let ik_before = before_del
         .iter()

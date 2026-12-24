@@ -582,13 +582,14 @@ public enum HifzStopReason: String, Hashable, Codable, Sendable {
     case background
     case superseded
     case modelRemoved = "model_removed"
+    case mushafClosed = "mushaf_closed"
 
     /// `SUMMARY_REASONS` matching `origin/develop` `RecitationTrackingService.ts:172-176`.
     public var triggersSummary: Bool {
         switch self {
         case .user, .micSilent, .interruption:
             return true
-        case .completed, .notFound, .background, .superseded, .modelRemoved:
+        case .completed, .notFound, .background, .superseded, .modelRemoved, .mushafClosed:
             return false
         }
     }

@@ -193,4 +193,127 @@ final class ParityCollectionTests: XCTestCase {
         let hafsText = try XCTUnwrap(store.previewText(for: hafsNote, description: .hafs, engine: engine))
         XCTAssertEqual(hafsText.unicodeScalars.filter { $0 == "\u{06DD}" }.count, 6)
     }
+
+    @MainActor
+    func testRemovingOnePartOfASplitVerseKeepsTheOtherBookmark() throws {
+        let dataDir = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_collection_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        for anchor in ["1:7:1", "1:7:5"] {
+            store.addFlatBookmark(anchor: anchor, surahNumber: 1, ayahNumber: 7, rewayahId: .warsh)
+        }
+        XCTAssertEqual(Set(store.flatBookmarks.map(\.verseKey)), ["1:7:1", "1:7:5"])
+
+        store.removeFlatBookmark(anchor: "1:7:1", fallbackVerseKey: VerseKey(surah: 1, ayah: 7))
+        XCTAssertEqual(store.flatBookmarks.map(\.verseKey), ["1:7:5"])
+        XCTAssertEqual(store.flatBookmarks.map(\.rewayahId), [.warsh])
+    }
+
+    // MARK: - Learn About Surah article
+
+    func testSurahEssayKeepsInlineStylesAndDecodesEntities() {
+        let blocks = SurahEssayParser.parse(
+            "<h2>Name</h2><p><em>a</em> <strong>b</strong> <a href=\"/2/1\" target=\"_blank\">1-2</a></p>\n<p>Allah'&gt; peace &amp;lt;</p>"
+        )
+        XCTAssertEqual(blocks.map(\.text), ["Name", "a b 1-2", "Allah'> peace &lt;"])
+        XCTAssertEqual(blocks.map(\.isHeading), [true, false, false])
+        XCTAssertEqual(
+            blocks[1].spans,
+            [
+                SurahEssaySpan(text: "a", isItalic: true),
+                SurahEssaySpan(text: " "),
+                SurahEssaySpan(text: "b", isBold: true),
+                SurahEssaySpan(text: " "),
+                SurahEssaySpan(text: "1-2", isLink: true),
+            ]
+        )
+    }
+
+    func testSurahEssayNumbersOrderedListsOnly() {
+        let blocks = SurahEssayParser.parse(
+            "<ol><li>one</li><li><p>two</p><p>more</p><ol><li>inner</li></ol></li><li class=\"x\">three</li></ol>"
+                + "<ul><li>dot</li></ul><p>end</p><ol><li>again</li></ol>"
+        )
+        XCTAssertEqual(blocks.map(\.text), ["one", "two", "more", "inner", "three", "dot", "end", "again"])
+        XCTAssertEqual(blocks.map(\.marker), ["1.", "2.", nil, "1.", "3.", "•", nil, "1."])
+        XCTAssertEqual(blocks.map(\.listDepth), [1, 1, 1, 2, 1, 1, 0, 1])
+    }
+
+    func testSurahInfoTitleAndSummaryUseTheAppLanguage() {
+        let baqarah = BayaanCoreModels.SurahMeta(
+            id: 2,
+            name: "Al-Baqarah",
+            nameArabic: "البقرة",
+            translatedNameEnglish: "The Cow",
+            revelationPlace: .madinah,
+            versesCount: 286,
+            startPage: 2,
+            endPage: 49,
+            juzStart: 1
+        )
+        XCTAssertEqual(CollectionSurahInfoSheetView.title(for: baqarah, language: .en), "About Al-Baqarah")
+        XCTAssertEqual(CollectionSurahInfoSheetView.title(for: baqarah, language: .ar), "عن سورة البقرة")
+        XCTAssertTrue(SurahInfoArticleView.summary(of: baqarah, language: .ar).contains("٢٨٦"))
+        XCTAssertTrue(SurahInfoArticleView.summary(of: baqarah, language: .en).contains("286 verses."))
+    }
+
+    // MARK: - Track rows
+
+    func testTrackRowTitleLocalizesOnlyTheNumber() {
+        XCTAssertEqual(CollectionTrackRow.titleText(surahId: 18, surahName: "Al-Kahf", language: .en), "18. Al-Kahf")
+        XCTAssertEqual(CollectionTrackRow.titleText(surahId: 18, surahName: "الكهف", language: .ar), "١٨. الكهف")
+    }
+
+    func testTrackRowAccessibilityTextNamesRecitationAndPlayback() {
+        func text(_ surahId: UInt16, _ name: String, _ rewayah: String?, _ isPlaying: Bool, _ language: LanguageCode) -> String {
+            CollectionTrackRow.accessibilityText(
+                surahId: surahId,
+                surahName: name,
+                reciterName: "Reciter",
+                rewayatLabel: rewayah,
+                isPlaying: isPlaying,
+                language: language
+            )
+        }
+        XCTAssertEqual(
+            text(18, "Al-Kahf", "Hafs • Murattal", true, .en),
+            "Surah Al-Kahf, Reciter, Hafs • Murattal, currently playing"
+        )
+        XCTAssertEqual(text(18, "Al-Kahf", nil, false, .en), "Surah Al-Kahf, Reciter")
+        XCTAssertEqual(text(18, "الكهف", nil, true, .ar), "سورة الكهف، Reciter، قيد التشغيل")
+        XCTAssertEqual(text(0, "My recording", nil, false, .en), "My recording, Reciter")
+    }
+
+    func testTrackRowInsetFollowsTheWindowWidth() {
+        func inset(_ isTablet: Bool, _ isRegular: Bool, _ width: CGFloat?) -> CGFloat {
+            CollectionTrackRow.tabletInset(isTablet: isTablet, isRegularWidth: isRegular, windowWidth: width)
+        }
+        XCTAssertEqual(inset(false, true, 932), 0)
+        XCTAssertEqual(inset(true, true, 834), 24)
+        XCTAssertEqual(inset(true, true, 1194), 32)
+        XCTAssertEqual(inset(true, true, 500), 0)
+        XCTAssertEqual(inset(true, true, nil), 24)
+        XCTAssertEqual(inset(true, false, nil), 0)
+    }
+
+    func testReciterPortraitKeyChangesWithTheReciter() {
+        func key(_ id: String, _ name: String) -> String {
+            CollectionReciterImageView.portraitKey(reciterId: id, slug: nil, name: name, pixelSize: 150)
+        }
+        XCTAssertEqual(key("a", "A"), key("a", "A"))
+        XCTAssertNotEqual(key("a", "A"), key("b", "B"))
+    }
 }

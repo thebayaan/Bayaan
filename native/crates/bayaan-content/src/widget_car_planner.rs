@@ -23,8 +23,9 @@
 //!   vocabulary/alias metadata.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::sync::LazyLock;
 
-use bayaan_db::{UserDb, parse_share_extension_handoff_url};
+use bayaan_db::{UserDb, UserUploadType, parse_share_extension_handoff_url};
 use bayaan_models::{
     BayaanError, BayaanResult, LocalTimeContext, RewayahId, SURAH_VERSE_COUNTS, TOTAL_SURAHS,
 };
@@ -35,6 +36,11 @@ use bayaan_quran::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
+
+use crate::adhkar::{
+    AdhkarSegmentKind, AdhkarTranslationSegmentKind, parse_adhkar_arabic_segments,
+    segment_adhkar_translation,
+};
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. Shell Identity, Tabs (5, NO Hifz, NO Khatmah) & 32 Registered Sheets
@@ -103,6 +109,23 @@ pub const CAR_SEARCH_RECENTS_LIMIT: usize = 6;
 
 /// Maximum "Jump back in" entries included in a Car snapshot (`buildCarSnapshot.ts`).
 pub const CAR_JUMP_BACK_IN_LIMIT: usize = 10;
+
+/// Newest history rows the car players read to resume a card by its upload id. For an older upload
+/// they play the newest row instead, so it must not get a card until they look it up by id.
+const CAR_RESUME_HISTORY_ROWS: usize = 20;
+
+/// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
+pub const CAR_BUILT_IN_DEFAULT_RECITER_ID: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
+
+/// Most cards in the "On repeat" and "More from" sections (`personalized.ts`).
+const CAR_PERSONALIZED_CARD_LIMIT: usize = 8;
+
+/// Days a surah must have been listened to before it counts as "On repeat".
+const CAR_ON_REPEAT_MIN_DAYS: u32 = 2;
+
+/// Widely listened surahs, in the order "More from" offers them (`personalized.ts`).
+const CAR_POPULAR_SURAH_IDS: [u16; 15] =
+    [18, 36, 55, 56, 67, 19, 12, 32, 73, 76, 78, 25, 1, 112, 2];
 
 /// Canonical HTTPS CDN base URL for CarPlay / Android Auto / Widget surah artwork cards
 /// (ALWAYS ends with a trailing `'/'`, matching `utils/surahArtworkBase.ts` & `IR-AND-003`).
@@ -913,6 +936,7 @@ pub enum DeepLinkRoute {
         page: u16,
         theme: Option<DeepLinkThemeHint>,
     },
+    /// `bayaan://mushaf` (no query: resume reading) or
     /// `bayaan://mushaf?page=<page>&surah=<surah>&ayah=<ayah>[&rewayah=<id>&anchor=<key>&theme=light|dark]`
     MushafQuery {
         page: Option<u16>,
@@ -1272,7 +1296,11 @@ pub fn build_deep_link_url(route: &DeepLinkRoute) -> String {
                     }
                 ));
             }
-            format!("{APP_URL_SCHEME}://mushaf?{}", parts.join("&"))
+            if parts.is_empty() {
+                format!("{APP_URL_SCHEME}://mushaf")
+            } else {
+                format!("{APP_URL_SCHEME}://mushaf?{}", parts.join("&"))
+            }
         }
         DeepLinkRoute::QuranSurah {
             surah,
@@ -1698,7 +1726,7 @@ fn parse_mushaf_route(
     segments: &[String],
     query: &BTreeMap<String, String>,
 ) -> BayaanResult<(DeepLinkRoute, DeepLinkPatternKind)> {
-    let theme = parse_theme_hint(query.get("theme").map(String::as_str))?;
+    let theme = parse_theme_hint(query.get("theme").map(String::as_str));
     match segments.len() {
         2 => {
             let page = parse_strict_u16(&segments[1], "page")?;
@@ -1746,11 +1774,8 @@ fn parse_mushaf_route(
                 }
                 None => None,
             };
-            let rewayah = match query.get("rewayah") {
-                Some(raw) => Some(parse_rewayah(raw)?),
-                None => None,
-            };
-            if page.is_none() && surah.is_none() && anchor.is_none() {
+            let rewayah = query.get("rewayah").and_then(|raw| parse_rewayah(raw).ok());
+            if !query.is_empty() && page.is_none() && surah.is_none() && anchor.is_none() {
                 return Err(BayaanError::InvalidArgument {
                     message: "mushaf query deep link requires page, surah, or anchor".to_owned(),
                 });
@@ -1777,11 +1802,8 @@ fn parse_quran_route(
     segments: &[String],
     query: &BTreeMap<String, String>,
 ) -> BayaanResult<(DeepLinkRoute, DeepLinkPatternKind)> {
-    let theme = parse_theme_hint(query.get("theme").map(String::as_str))?;
-    let rewayah = match query.get("rewayah") {
-        Some(raw) => Some(parse_rewayah(raw)?),
-        None => None,
-    };
+    let theme = parse_theme_hint(query.get("theme").map(String::as_str));
+    let rewayah = query.get("rewayah").and_then(|raw| parse_rewayah(raw).ok());
 
     match segments.len() {
         2 => {
@@ -1789,14 +1811,9 @@ fn parse_quran_route(
             validate_surah_id(surah)?;
             // Custom scheme & widget links use `?ayah=N`; universal links (`surahShareUrl`) use `?v=N`.
             let ayah_raw = query.get("ayah").or_else(|| query.get("v"));
-            let ayah = match ayah_raw {
-                Some(raw) => {
-                    let a = parse_strict_u16(raw, "ayah")?;
-                    validate_ayah_for_surah(surah, a)?;
-                    Some(a)
-                }
-                None => None,
-            };
+            let ayah = ayah_raw
+                .and_then(|raw| parse_strict_u16(raw, "ayah").ok())
+                .filter(|a| validate_ayah_for_surah(surah, *a).is_ok());
             Ok((
                 DeepLinkRoute::QuranSurah {
                     surah,
@@ -1812,18 +1829,10 @@ fn parse_quran_route(
             validate_surah_id(surah)?;
             let ayah = parse_strict_u16(&segments[2], "ayah")?;
             validate_ayah_for_surah(surah, ayah)?;
-            let word = match query.get("word") {
-                Some(raw) => {
-                    let w = parse_strict_u16(raw, "word")?;
-                    if w == 0 {
-                        return Err(BayaanError::InvalidArgument {
-                            message: "word position must be >= 1".to_owned(),
-                        });
-                    }
-                    Some(w)
-                }
-                None => None,
-            };
+            let word = query
+                .get("word")
+                .and_then(|raw| parse_strict_u16(raw, "word").ok())
+                .filter(|w| *w > 0);
             Ok((
                 DeepLinkRoute::QuranVerse {
                     surah,
@@ -1866,22 +1875,7 @@ fn parse_reciter_route(
                 }
                 None => None,
             };
-            let start_seconds = match query.get("t") {
-                Some(raw) => {
-                    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
-                        return Err(BayaanError::InvalidArgument {
-                            message: format!("invalid timestamp t='{raw}'"),
-                        });
-                    }
-                    let sec = raw
-                        .parse::<u32>()
-                        .map_err(|_| BayaanError::InvalidArgument {
-                            message: format!("timestamp t='{raw}' out of range"),
-                        })?;
-                    (sec > 0).then_some(sec)
-                }
-                None => None,
-            };
+            let start_seconds = query.get("t").and_then(|raw| parse_start_seconds(raw));
             Ok((
                 DeepLinkRoute::ReciterRecitation {
                     slug,
@@ -2305,15 +2299,21 @@ fn parse_query_params(raw_query: Option<&str>) -> BayaanResult<BTreeMap<String, 
     Ok(map)
 }
 
-fn parse_theme_hint(raw: Option<&str>) -> BayaanResult<Option<DeepLinkThemeHint>> {
+/// The theme of a link. Like every optional parameter, an unknown value is ignored, as RN does: it
+/// must not stop the link from opening.
+fn parse_theme_hint(raw: Option<&str>) -> Option<DeepLinkThemeHint> {
     match raw {
-        None | Some("") => Ok(None),
-        Some("light") => Ok(Some(DeepLinkThemeHint::Light)),
-        Some("dark") => Ok(Some(DeepLinkThemeHint::Dark)),
-        Some(other) => Err(BayaanError::InvalidArgument {
-            message: format!("invalid theme hint '{other}': expected 'light' or 'dark'"),
-        }),
+        Some("light") => Some(DeepLinkThemeHint::Light),
+        Some("dark") => Some(DeepLinkThemeHint::Dark),
+        _ => None,
     }
+}
+
+/// Seconds of a `t` parameter, read as RN's `parseInt(t, 10)`: leading digits count (`90s`), and
+/// anything else starts from the beginning.
+fn parse_start_seconds(raw: &str) -> Option<u32> {
+    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
+    raw[..digits].parse().ok().filter(|seconds| *seconds > 0)
 }
 
 fn parse_strict_u16(raw: &str, field: &str) -> BayaanResult<u16> {
@@ -3237,54 +3237,15 @@ pub struct WidgetBundleInput {
     pub bedtime_feature_enabled: bool,
 }
 
-/// Built-in curated fallback Ayat used when `ayat.json` is not supplied by the caller.
-pub fn fallback_ayat_of_the_day() -> Vec<StaticAyahEntry> {
-    vec![
-        StaticAyahEntry {
-            key: "1:2".to_owned(),
-            surah_id: 1,
-            ayah: 2,
-            surah_name: "Al-Fatihah".to_owned(),
-            arabic: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ ۝٢".to_owned(),
-            translation: "[All] praise is [due] to Allah, Lord of the worlds -".to_owned(),
-        },
-        StaticAyahEntry {
-            key: "2:152".to_owned(),
-            surah_id: 2,
-            ayah: 152,
-            surah_name: "Al-Baqarah".to_owned(),
-            arabic: "فَٱذْكُرُونِيٓ أَذْكُرْكُمْ وَٱشْكُرُوا۟ لِي وَلَا تَكْفُرُونِ ۝١٥٢".to_owned(),
-            translation:
-                "So remember Me; I will remember you. And be grateful to Me and do not deny Me."
-                    .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "2:186".to_owned(),
-            surah_id: 2,
-            ayah: 186,
-            surah_name: "Al-Baqarah".to_owned(),
-            arabic: "وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ".to_owned(),
-            translation: "And when My servants ask you concerning Me - indeed I am near."
-                .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "13:28".to_owned(),
-            surah_id: 13,
-            ayah: 28,
-            surah_name: "Ar-Ra'd".to_owned(),
-            arabic: "أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ۝٢٨".to_owned(),
-            translation: "Unquestionably, by the remembrance of Allah hearts are assured."
-                .to_owned(),
-        },
-        StaticAyahEntry {
-            key: "94:6".to_owned(),
-            surah_id: 94,
-            ayah: 6,
-            surah_name: "Ash-Sharh".to_owned(),
-            arabic: "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا ۝٦".to_owned(),
-            translation: "Indeed, with hardship [will be] ease.".to_owned(),
-        },
-    ]
+/// The 390-entry Ayah of the Day list the app ships, used when the caller supplies no pool.
+///
+/// `data/ayat.json` is a byte-for-byte copy of `targets/widgets/ayat.json`
+/// (`scripts/generate-widget-data.ts`); regenerate it there and copy it, never edit it by hand.
+pub fn bundled_ayat_of_the_day() -> &'static [StaticAyahEntry] {
+    static AYAT: LazyLock<Vec<StaticAyahEntry>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../data/ayat.json")).unwrap_or_default()
+    });
+    &AYAT
 }
 
 /// Parsed payload from the shared App Group key `widgets.artworkRequests`
@@ -4136,25 +4097,97 @@ pub fn build_widget_content_document(input: &WidgetBundleInput) -> WidgetContent
     }
 }
 
+/// Replaces every innermost `open ... close` group with a space.
+fn replace_innermost_groups(text: &str, open: char, close: char) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut group_start = None;
+    for ch in text.chars() {
+        if ch == open {
+            group_start = Some(out.len());
+        } else if ch == close
+            && let Some(start) = group_start.take()
+        {
+            out.truncate(start);
+            out.push(' ');
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Drops `( )` and `[ ]` groups, innermost first, and tidies the whitespace they leave
+/// (`services/widgets/dhikrText.ts:withoutParentheticals`).
+fn without_parentheticals(text: &str) -> String {
+    let mut current = text.to_owned();
+    loop {
+        let next =
+            replace_innermost_groups(&replace_innermost_groups(&current, '(', ')'), '[', ']');
+        if next == current {
+            break;
+        }
+        current = next;
+    }
+    let mut out = String::with_capacity(current.len());
+    for word in current.split_whitespace() {
+        if !out.is_empty() && !word.starts_with([',', '.', ';', ':', '!', '?', '،']) {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// The dhikr itself: the `(( ))` segments of a row that opens with one, without narration,
+/// additions or counts (`services/widgets/dhikrText.ts:tasbeehDisplayText`).
+///
+/// A row with no `((` at all is already clean text (the built-in default dhikr) and is kept.
+fn tasbeeh_display_text(arabic: &str) -> Option<String> {
+    let text = arabic.trim();
+    if text.contains("((") && !text.starts_with("((") {
+        return None;
+    }
+    let dhikr = parse_adhkar_arabic_segments(text, &[])
+        .into_iter()
+        .filter(|segment| segment.kind == AdhkarSegmentKind::Dhikr)
+        .map(|segment| without_parentheticals(&segment.text))
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let dhikr =
+        dhikr.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '.' | '،' | ',' | ':'));
+    (!dhikr.is_empty()).then(|| dhikr.to_owned())
+}
+
+/// The translated dhikr without narration, counts or wrapping quotes
+/// (`services/widgets/dhikrText.ts:tasbeehTranslation`).
+fn tasbeeh_translation(translation: &str) -> Option<String> {
+    let dhikr = segment_adhkar_translation(translation)
+        .into_iter()
+        .filter(|segment| segment.kind == AdhkarTranslationSegmentKind::Dhikr)
+        .map(|segment| segment.text)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let cleaned = without_parentheticals(&dhikr);
+    let cleaned = cleaned.trim_matches(['‘', '’', '\'', '"']).trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
+}
+
 /// Filters seed adhkar into the Tasbeeh widget pick list (`buildCatalog.ts:tasbeehAdhkar`).
-/// Drops `repeat_count <= 1`, non-recited instruction ID `"114"`, empty text, and > 180 chars.
+/// Drops `repeat_count <= 1`, non-recited instruction ID `"114"`, rows that open with narration,
+/// and rows whose cleaned text is empty or > 180 chars.
 pub fn build_widget_tasbeeh_catalog(seed: &[PlannerDhikrCatalogInput]) -> Vec<WidgetCatalogDhikr> {
     seed.iter()
         .filter(|d| d.repeat_count > 1 && d.id != "114")
         .filter_map(|d| {
-            let trimmed = d.arabic.trim();
-            if trimmed.is_empty() || trimmed.chars().count() > WIDGET_MAX_DHIKR_CHARS {
+            let arabic = tasbeeh_display_text(&d.arabic)?;
+            if arabic.chars().count() > WIDGET_MAX_DHIKR_CHARS {
                 return None;
             }
             Some(WidgetCatalogDhikr {
                 id: d.id.clone(),
-                arabic: trimmed.to_owned(),
-                translation: d
-                    .translation
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned),
+                arabic,
+                translation: d.translation.as_deref().and_then(tasbeeh_translation),
                 repeat_count: d.repeat_count,
             })
         })
@@ -4273,11 +4306,11 @@ pub fn build_complete_widget_bundle(
     let catalog = build_widget_catalog_document(input, &content);
 
     let ayat_pool = if input.ayat_of_the_day_pool.is_empty() {
-        fallback_ayat_of_the_day()
+        bundled_ayat_of_the_day()
     } else {
-        input.ayat_of_the_day_pool.clone()
+        input.ayat_of_the_day_pool.as_slice()
     };
-    let ayah_of_the_day = select_ayah_of_the_day(&ayat_pool, time).map(|a| AyahOfTheDayState {
+    let ayah_of_the_day = select_ayah_of_the_day(ayat_pool, time).map(|a| AyahOfTheDayState {
         reference: format!("{} {}", a.surah_name, a.key),
         deep_link: format!("{APP_URL_SCHEME}://quran/{}?ayah={}", a.surah_id, a.ayah),
         ayah: a.clone(),
@@ -5274,6 +5307,9 @@ pub struct CarSnapshotDocument {
     pub local_ymd: String,
     pub tabs: [CarTabKind; CAR_ROOT_TAB_COUNT],
     pub top_reciter_id: Option<String>,
+    /// Rewayah of the top reciter that system playlist rows are filtered by and numbered for.
+    #[serde(default)]
+    pub top_rewayat_id: Option<String>,
     pub home: CarHome,
     pub library: Vec<CarItem>,
     pub lists: BTreeMap<String, CarList>,
@@ -5315,14 +5351,29 @@ pub struct PlannerLovedTrackInput {
     pub is_user_upload: bool,
 }
 
-/// User upload input entry for CarPlay / Android Auto.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// User upload input entry for CarPlay / Android Auto, as stored. The planner derives the row
+/// title and subtitle (`services/car/snapshot/uploads.ts`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlannerUploadInput {
     pub id: String,
-    pub title: String,
-    pub subtitle: String,
+    pub original_filename: String,
+    pub title: Option<String>,
+    pub upload_type: Option<UserUploadType>,
     pub surah_id: Option<u16>,
+    pub reciter_id: Option<String>,
+    /// Name of the user's own reciter this upload is tagged with.
+    pub custom_reciter_name: Option<String>,
+    pub created_at_ms: i64,
     pub playable: bool,
+}
+
+/// How many recent days a surah was listened to for at least a minute
+/// (`personalized.ts:playCountsFromDailyListening`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlannerSurahPlayCount {
+    pub surah_id: u16,
+    pub days: u32,
+    pub last_played_ms: i64,
 }
 
 /// Complete input bundle for [`build_car_snapshot`].
@@ -5332,6 +5383,8 @@ pub struct CarSnapshotInput {
     pub reciters: Vec<PlannerReciterInput>,
     pub default_reciter_id: Option<String>,
     pub recent_tracks: Vec<PlannerTrackInput>,
+    /// Drives the "On repeat" section, which is left out while this is empty.
+    pub play_counts: Vec<PlannerSurahPlayCount>,
     pub loved_tracks: Vec<PlannerLovedTrackInput>,
     pub downloads: Vec<PlannerDownloadInput>,
     pub user_playlists: Vec<PlannerUserPlaylistInput>,
@@ -5389,6 +5442,104 @@ fn available_surah_ids(rw: &PlannerRewayahInput) -> Vec<u16> {
     ids
 }
 
+/// The item with the highest `count`; the first one wins a tie. (`max_by_key` alone keeps the
+/// last, which would pick another rewayah than the RN app for reciters with several full ones.)
+fn first_fullest<T>(
+    items: impl DoubleEndedIterator<Item = T>,
+    count: impl Fn(&T) -> usize,
+) -> Option<T> {
+    items.rev().max_by_key(count)
+}
+
+/// The user's default reciter, else the built-in one, else the first with a Hafs rewayah, else
+/// the first (`store/reciterStore.ts:resolveDefaultReciter`).
+fn default_car_reciter(input: &CarSnapshotInput) -> Option<&PlannerReciterInput> {
+    let by_id = |id: &str| input.reciters.iter().find(|r| r.id == id);
+    input
+        .default_reciter_id
+        .as_deref()
+        .and_then(by_id)
+        .or_else(|| by_id(CAR_BUILT_IN_DEFAULT_RECITER_ID))
+        .or_else(|| {
+            input.reciters.iter().find(|r| {
+                r.rewayat
+                    .iter()
+                    .any(|rw| rw.name == "Hafs" || rw.name == "Hafs A'n Assem")
+            })
+        })
+        .or_else(|| input.reciters.first())
+}
+
+fn strip_file_extension(filename: &str) -> &str {
+    match filename.rsplit_once('.') {
+        Some((stem, ext)) if !ext.is_empty() && !ext.contains('/') => stem,
+        _ => filename,
+    }
+}
+
+/// The surah an upload is tagged with, if any.
+fn upload_surah(upload: &PlannerUploadInput) -> Option<u16> {
+    upload.surah_id.filter(|sid| {
+        upload.upload_type == Some(UserUploadType::Surah) && (1..=TOTAL_SURAHS).contains(sid)
+    })
+}
+
+fn upload_title(upload: &PlannerUploadInput) -> String {
+    if let Some(sid) = upload_surah(upload) {
+        return surah_name_or_empty(sid);
+    }
+    match upload.title.as_deref() {
+        Some(title) if upload.upload_type == Some(UserUploadType::Other) && !title.is_empty() => {
+            title.to_owned()
+        }
+        _ => strip_file_extension(&upload.original_filename).to_owned(),
+    }
+}
+
+fn upload_subtitle(upload: &PlannerUploadInput, reciters: &[PlannerReciterInput]) -> String {
+    let reciter_name = match upload.reciter_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => reciters
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| r.name.as_str()),
+        None => upload.custom_reciter_name.as_deref(),
+    };
+    let untagged = upload.upload_type.is_none().then_some("Untagged");
+    let parts: Vec<&str> = reciter_name
+        .filter(|name| !name.is_empty())
+        .into_iter()
+        .chain(untagged)
+        .collect();
+    if parts.is_empty() {
+        strip_file_extension(&upload.original_filename).to_owned()
+    } else {
+        parts.join(" \u{b7} ")
+    }
+}
+
+fn upload_artwork(upload: &PlannerUploadInput) -> CarArtwork {
+    match upload_surah(upload) {
+        Some(surah_id) => CarArtwork::Surah { surah_id },
+        None => CarArtwork::Icon {
+            name: CarIconName::Uploads,
+            hex: None,
+        },
+    }
+}
+
+/// `"Mar 18, 2025"` in the user's time zone.
+fn format_upload_date(created_at_ms: i64, tz_offset_seconds: i32) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let date = LocalTimeContext::from_unix_ms_with_offset(created_at_ms, tz_offset_seconds);
+    let month = MONTHS
+        .get(usize::from(date.month.saturating_sub(1)))
+        .copied()
+        .unwrap_or_default();
+    format!("{month} {}, {}", date.day, date.year)
+}
+
 fn find_best_rewayah<'a>(
     reciter: &'a PlannerReciterInput,
     preferred_id: Option<&str>,
@@ -5398,10 +5549,7 @@ fn find_best_rewayah<'a>(
     {
         return Some(exact);
     }
-    reciter
-        .rewayat
-        .iter()
-        .max_by_key(|r| available_surah_ids(r).len())
+    first_fullest(reciter.rewayat.iter(), |r| available_surah_ids(r).len())
 }
 
 fn count_label(count: usize, singular: &str) -> String {
@@ -5520,29 +5668,52 @@ pub fn build_car_snapshot(
         })
         .collect();
 
-    // Pick top reciter: first non-upload recent track's reciter, else default_reciter_id.
-    let mut recent_sorted = input.recent_tracks.clone();
+    // Recent cards, newest first: one per reciter and one per playable upload
+    // (`recentlyPlayedStore.ts`, `uploads.ts:isCarRecent`). Listening history has a row per surah,
+    // so one long sitting would otherwise fill the whole row with a single reciter.
+    let mut recent_sorted: Vec<&PlannerTrackInput> = input.recent_tracks.iter().collect();
     recent_sorted.sort_by_key(|b| std::cmp::Reverse(b.timestamp_ms));
-    let first_non_upload = recent_sorted.iter().find(|t| !t.is_user_upload);
+    let mut seen_recents: HashSet<(bool, &str)> = HashSet::new();
+    let recent_cards: Vec<&PlannerTrackInput> = recent_sorted
+        .into_iter()
+        .enumerate()
+        .filter(|(row, t)| {
+            if t.is_user_upload {
+                t.user_recitation_id.as_deref().is_some_and(|uid| {
+                    *row < CAR_RESUME_HISTORY_ROWS
+                        && input.uploads.iter().any(|u| u.id == uid && u.playable)
+                        && seen_recents.insert((true, uid))
+                })
+            } else {
+                (1..=TOTAL_SURAHS).contains(&t.surah_id)
+                    && seen_recents.insert((false, t.reciter_id.as_str()))
+            }
+        })
+        .map(|(_, t)| t)
+        .collect();
 
-    let top_reciter_pair: Option<(&PlannerReciterInput, &PlannerRewayahInput)> = first_non_upload
+    // Top reciter: the latest catalog recent's, else the default reciter.
+    let last_played = recent_cards
+        .iter()
+        .copied()
+        .find(|t| !t.is_user_upload)
         .and_then(|t| {
             let rec = input.reciters.iter().find(|r| r.id == t.reciter_id)?;
             let rw = find_best_rewayah(rec, t.rewayat_id.as_deref())?;
-            Some((rec, rw))
-        })
-        .or_else(|| {
-            let def_id = input.default_reciter_id.as_deref()?;
-            let rec = input.reciters.iter().find(|r| r.id == def_id)?;
-            let rw = find_best_rewayah(rec, None)?;
-            Some((rec, rw))
+            Some((t, rec, rw))
+        });
+    let top_reciter_pair: Option<(&PlannerReciterInput, &PlannerRewayahInput)> =
+        last_played.map(|(_, rec, rw)| (rec, rw)).or_else(|| {
+            let rec = default_car_reciter(input)?;
+            Some((rec, find_best_rewayah(rec, None)?))
         });
 
     let top_reciter_id = top_reciter_pair.map(|(r, _)| r.id.clone());
+    let top_rewayat_id = top_reciter_pair.map(|(_, rw)| rw.id.clone());
 
     // Build Jump Back In (max 10) with completion status + download status.
     let mut jump_back_in: Vec<CarItem> = Vec::new();
-    for t in recent_sorted.iter().take(CAR_JUMP_BACK_IN_LIMIT) {
+    for t in recent_cards.iter().take(CAR_JUMP_BACK_IN_LIMIT) {
         let (completion_status, clamped_progress) = car_completion_for_progress(Some(t.progress));
         let duration = t
             .duration_sec
@@ -5557,17 +5728,9 @@ pub fn build_car_snapshot(
             };
             jump_back_in.push(CarItem {
                 id: format!("recent:upload:{}", upload.id),
-                title: upload.title.clone(),
-                subtitle: Some(upload.subtitle.clone()),
-                artwork: match upload.surah_id {
-                    Some(sid) if (1..=TOTAL_SURAHS).contains(&sid) => {
-                        CarArtwork::Surah { surah_id: sid }
-                    }
-                    _ => CarArtwork::Icon {
-                        name: CarIconName::Uploads,
-                        hex: None,
-                    },
-                },
+                title: upload_title(upload),
+                subtitle: Some(upload_subtitle(upload, &input.reciters)),
+                artwork: upload_artwork(upload),
                 progress: clamped_progress,
                 duration,
                 completion_status,
@@ -5578,9 +5741,6 @@ pub fn build_car_snapshot(
                     },
                 },
             });
-            continue;
-        }
-        if !(1..=TOTAL_SURAHS).contains(&t.surah_id) {
             continue;
         }
         let rewayat_id = t
@@ -5701,24 +5861,35 @@ pub fn build_car_snapshot(
     };
 
     // Build Uploads list.
-    let upload_items: Vec<CarItem> = input
+    let playable_uploads: Vec<(&PlannerUploadInput, String, String)> = input
         .uploads
         .iter()
         .filter(|u| u.playable)
+        .map(|u| (u, upload_title(u), upload_subtitle(u, &input.reciters)))
+        .collect();
+    let mut upload_label_counts: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (_, title, subtitle) in &playable_uploads {
+        *upload_label_counts.entry((title, subtitle)).or_default() += 1;
+    }
+    let upload_items: Vec<CarItem> = playable_uploads
+        .iter()
         .enumerate()
-        .map(|(idx, u)| CarItem {
+        .map(|(idx, (u, title, subtitle))| CarItem {
             id: format!("upload:{}", u.id),
-            title: u.title.clone(),
-            subtitle: Some(u.subtitle.clone()),
-            artwork: match u.surah_id {
-                Some(sid) if (1..=TOTAL_SURAHS).contains(&sid) => {
-                    CarArtwork::Surah { surah_id: sid }
-                }
-                _ => CarArtwork::Icon {
-                    name: CarIconName::Uploads,
-                    hex: None,
+            title: title.clone(),
+            // Rows that read the same get their upload date, so the driver can tell them apart.
+            subtitle: Some(
+                if upload_label_counts
+                    .get(&(title.as_str(), subtitle.as_str()))
+                    .is_some_and(|&n| n > 1)
+                {
+                    let date = format_upload_date(u.created_at_ms, time.tz_offset_seconds);
+                    format!("{subtitle} \u{b7} {date}")
+                } else {
+                    subtitle.clone()
                 },
-            },
+            ),
+            artwork: upload_artwork(u),
             progress: None,
             duration: None,
             completion_status: CarCompletionStatus::NotPlayed,
@@ -5923,55 +6094,80 @@ pub fn build_car_snapshot(
             },
         });
     }
-    if let Some((top_rec, top_rw)) = top_reciter_pair {
-        if time.is_friday_kahf_window() && top_surah_ids.contains(&18) {
-            for_now.push(CarItem {
-                id: "now:kahf".to_owned(),
-                title: surah_name_of(18),
-                subtitle: Some("Friday".to_owned()),
-                artwork: CarArtwork::Surah { surah_id: 18 },
-                progress: None,
-                duration: None,
-                completion_status: CarCompletionStatus::NotPlayed,
-                is_downloaded: downloaded_set.contains(&car_download_key(
-                    &top_rec.id,
-                    &top_rw.id,
-                    18,
-                )),
-                action: CarItemAction::Play {
-                    request: CarPlayRequest::Surah {
-                        reciter_id: top_rec.id.clone(),
-                        rewayat_id: top_rw.id.clone(),
-                        surah_id: 18,
-                        start_at: None,
-                    },
+    let surah_card = |id: String,
+                      surah_id: u16,
+                      subtitle: String,
+                      rec: &PlannerReciterInput,
+                      rw: &PlannerRewayahInput| CarItem {
+        id,
+        title: surah_name_of(surah_id),
+        subtitle: Some(subtitle),
+        artwork: CarArtwork::Surah { surah_id },
+        progress: None,
+        duration: None,
+        completion_status: CarCompletionStatus::NotPlayed,
+        is_downloaded: downloaded_set.contains(&car_download_key(&rec.id, &rw.id, surah_id)),
+        action: CarItemAction::Play {
+            request: CarPlayRequest::Surah {
+                reciter_id: rec.id.clone(),
+                rewayat_id: rw.id.clone(),
+                surah_id,
+                start_at: None,
+            },
+        },
+    };
+    let top_surah_card = |id: &str, surah_id: u16, subtitle: &str| {
+        top_reciter_pair
+            .filter(|_| top_surah_ids.contains(&surah_id))
+            .map(|(rec, rw)| surah_card(id.to_owned(), surah_id, subtitle.to_owned(), rec, rw))
+    };
+    let playlist_card = |id: &str, playlist_id: &str| {
+        let playlist = sys_sorted.iter().find(|p| p.id == playlist_id)?;
+        let list_id = format!("system:{playlist_id}");
+        let list = playlist_lists
+            .iter()
+            .find(|l| l.id == list_id && !l.items.is_empty())?;
+        Some(CarItem {
+            id: id.to_owned(),
+            title: playlist.title.clone(),
+            subtitle: Some(count_label(list.items.len(), "surah")),
+            artwork: CarArtwork::Icon {
+                name: CarIconName::Playlist,
+                hex: Some(playlist.background_color.clone()),
+            },
+            progress: None,
+            duration: None,
+            completion_status: CarCompletionStatus::NotPlayed,
+            is_downloaded: false,
+            action: CarItemAction::Play {
+                request: CarPlayRequest::Playlist {
+                    playlist_id: playlist.id.clone(),
+                    system: true,
+                    start_index: None,
                 },
-            });
+            },
+        })
+    };
+    if time.is_friday_kahf_window() {
+        for_now.extend(top_surah_card("now:kahf", 18, "Friday"));
+    }
+    match time.hour {
+        4..=10 => for_now.extend(playlist_card("now:morning", "morning-reflections")),
+        11..=16 => for_now.extend(playlist_card("now:afternoon", "quick-listen")),
+        17..=20 => for_now.extend(playlist_card("now:evening", "evening-serenity")),
+        _ => {
+            for_now.extend(top_surah_card("now:mulk", 67, "Bedtime"));
+            for_now.extend(playlist_card("now:evening", "evening-serenity"));
         }
-        if time.is_bedtime_mulk_window() && top_surah_ids.contains(&67) {
-            for_now.push(CarItem {
-                id: "now:mulk".to_owned(),
-                title: surah_name_of(67),
-                subtitle: Some("Bedtime".to_owned()),
-                artwork: CarArtwork::Surah { surah_id: 67 },
-                progress: None,
-                duration: None,
-                completion_status: CarCompletionStatus::NotPlayed,
-                is_downloaded: downloaded_set.contains(&car_download_key(
-                    &top_rec.id,
-                    &top_rw.id,
-                    67,
-                )),
-                action: CarItemAction::Play {
-                    request: CarPlayRequest::Surah {
-                        reciter_id: top_rec.id.clone(),
-                        rewayat_id: top_rw.id.clone(),
-                        surah_id: 67,
-                        start_at: None,
-                    },
-                },
-            });
-        }
+    }
+    if let Some((track, rec, rw)) = last_played
+        && car_completion_for_progress(Some(track.progress)).0 == CarCompletionStatus::FullyPlayed
+        && let Some(next) = available_surah_ids(rw)
+            .into_iter()
+            .find(|id| *id > track.surah_id)
+    {
+        let card = surah_card("now:upnext".to_owned(), next, "Up next".to_owned(), rec, rw);
+        for_now.push(card);
     }
     if !loved_list.items.is_empty() {
         for_now.push(CarItem {
@@ -6016,6 +6212,58 @@ pub fn build_car_snapshot(
         Vec::new()
     };
 
+    // "On repeat": the surahs listened to on the most days, each with the reciter it was last
+    // played with, else the top reciter.
+    let mut on_repeat_counts: Vec<PlannerSurahPlayCount> = input
+        .play_counts
+        .iter()
+        .copied()
+        .filter(|c| c.days >= CAR_ON_REPEAT_MIN_DAYS && (1..=TOTAL_SURAHS).contains(&c.surah_id))
+        .collect();
+    on_repeat_counts.sort_by_key(|c| std::cmp::Reverse((c.days, c.last_played_ms)));
+    let on_repeat: Vec<CarItem> = on_repeat_counts
+        .iter()
+        .filter_map(|c| {
+            let (rec, rw) = recent_cards
+                .iter()
+                .find(|t| !t.is_user_upload && t.surah_id == c.surah_id)
+                .and_then(|t| {
+                    let rec = input.reciters.iter().find(|r| r.id == t.reciter_id)?;
+                    Some((rec, find_best_rewayah(rec, t.rewayat_id.as_deref())?))
+                })
+                .filter(|(_, rw)| available_surah_ids(rw).contains(&c.surah_id))
+                .or_else(|| top_reciter_pair.filter(|_| top_surah_ids.contains(&c.surah_id)))?;
+            let id = format!("repeat:{}", c.surah_id);
+            Some(surah_card(id, c.surah_id, rec.name.clone(), rec, rw))
+        })
+        .take(CAR_PERSONALIZED_CARD_LIMIT)
+        .collect();
+
+    // "More from <top reciter>": well-known surahs that are not already a recent card.
+    let recent_surah_ids: HashSet<u16> = recent_cards
+        .iter()
+        .filter(|t| !t.is_user_upload)
+        .take(CAR_JUMP_BACK_IN_LIMIT)
+        .map(|t| t.surah_id)
+        .collect();
+    let (more_from_title, more_from) = match top_reciter_pair {
+        Some((rec, rw)) => (
+            format!("More from {}", rec.name),
+            CAR_POPULAR_SURAH_IDS
+                .into_iter()
+                .filter(|id| top_surah_ids.contains(id) && !recent_surah_ids.contains(id))
+                .take(CAR_PERSONALIZED_CARD_LIMIT)
+                .map(|id| {
+                    let translation = surahs
+                        .get(usize::from(id - 1))
+                        .map_or_else(String::new, |s| s.translation.clone());
+                    surah_card(format!("more:{}:{id}", rec.id), id, translation, rec, rw)
+                })
+                .collect(),
+        ),
+        None => (String::new(), Vec::new()),
+    };
+
     let sections: Vec<CarSection> = vec![
         CarSection {
             id: "for-now".to_owned(),
@@ -6034,6 +6282,18 @@ pub fn build_car_snapshot(
             title: "Jump back in".to_owned(),
             style: CarSectionStyle::Rows,
             items: jump_back_in.clone(),
+        },
+        CarSection {
+            id: "on-repeat".to_owned(),
+            title: "On repeat".to_owned(),
+            style: CarSectionStyle::Cards,
+            items: on_repeat,
+        },
+        CarSection {
+            id: "more-from".to_owned(),
+            title: more_from_title,
+            style: CarSectionStyle::Cards,
+            items: more_from,
         },
         CarSection {
             id: "your-reciters".to_owned(),
@@ -6194,6 +6454,7 @@ pub fn build_car_snapshot(
             CarTabKind::Surahs,
         ],
         top_reciter_id,
+        top_rewayat_id,
         home: CarHome { sections },
         library,
         lists,
@@ -6305,12 +6566,14 @@ impl CarSearchRecentsBuffer {
 }
 
 /// Cycles to the next supported CarPlay playback rate (`0.75 -> 1.0 -> 1.25 -> 1.5 -> 0.75`).
+/// A rate the car does not offer (such as the phone's 2x) goes back to 1.
 pub fn car_next_playback_rate(current: f64) -> f64 {
-    let idx = CAR_PLAYBACK_RATES
+    CAR_PLAYBACK_RATES
         .iter()
         .position(|&r| (r - current).abs() < 0.01)
-        .unwrap_or(1);
-    CAR_PLAYBACK_RATES[(idx + 1) % CAR_PLAYBACK_RATES.len()]
+        .map_or(1.0, |idx| {
+            CAR_PLAYBACK_RATES[(idx + 1) % CAR_PLAYBACK_RATES.len()]
+        })
 }
 
 /// Pagination helper matching Android Auto `CarBrowseTree.kt:slice` (clamped at 500 items/page).
@@ -6688,9 +6951,21 @@ pub fn car_voice_list_score(
     0
 }
 
+/// Which voice assistant asked. The RN app answers two cases differently per platform
+/// (`CarVoiceSearch.swift` and `CarSearch.kt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarVoiceSurface {
+    /// A reciter that is not in the catalog falls back to the user's usual reciter.
+    Siri,
+    /// Results are shown as a list: a reciter that is not in the catalog finds nothing, and a
+    /// surah alone is also offered by each favorite reciter who has it.
+    AndroidAuto,
+}
+
 /// Unified Siri / Android Auto voice search against [`CarSnapshotDocument`].
 pub fn car_voice_search(
     snapshot: &CarSnapshotDocument,
+    surface: CarVoiceSurface,
     media_name: Option<&str>,
     artist_name: Option<&str>,
     wants_playlist: bool,
@@ -6705,6 +6980,17 @@ pub fn car_voice_search(
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
 
+    // RN Android Auto reads only the query. There the Assistant's artist hint is a fallback: it is
+    // used when the query names no reciter and the hint is a reciter we have.
+    if surface == CarVoiceSurface::AndroidAuto {
+        let query_names_reciter = car_voice_split_reciter(&name)
+            .1
+            .is_some_and(|tail| !tail.trim().is_empty());
+        artist = artist
+            .filter(|hint| !query_names_reciter && best_voice_reciter(hint, snapshot).is_some());
+    }
+    let artist_is_android_hint = surface == CarVoiceSurface::AndroidAuto && artist.is_some();
+
     if artist.is_none() && !name.is_empty() {
         let (head, tail) = car_voice_split_reciter(&name);
         name = head.trim().to_owned();
@@ -6714,6 +7000,9 @@ pub fn car_voice_search(
     let reciter = artist
         .as_deref()
         .and_then(|a| best_voice_reciter(a, snapshot));
+    if surface == CarVoiceSurface::AndroidAuto && artist.is_some() && reciter.is_none() {
+        return Vec::new();
+    }
 
     if name.is_empty() {
         if let Some(r) = reciter
@@ -6759,7 +7048,22 @@ pub fn car_voice_search(
     let surah_results: Vec<CarVoiceMatch> = surah_hits
         .iter()
         .take(3)
-        .filter_map(|(surah, score)| voice_surah_match(surah, reciter, snapshot, *score))
+        .flat_map(|(surah, score)| {
+            let mut matches: Vec<CarVoiceMatch> =
+                voice_surah_match(surah, reciter, snapshot, *score)
+                    .into_iter()
+                    .collect();
+            if surface == CarVoiceSurface::AndroidAuto && reciter.is_none() {
+                for favorite in snapshot.reciters.iter().filter(|r| r.is_favorite) {
+                    if let Some(m) = voice_surah_match_by(surah, favorite, *score)
+                        && matches.iter().all(|seen| seen.request != m.request)
+                    {
+                        matches.push(m);
+                    }
+                }
+            }
+            matches
+        })
         .collect();
 
     let mut results = Vec::new();
@@ -6772,7 +7076,7 @@ pub fn car_voice_search(
     }
 
     if results.is_empty()
-        && artist.is_none()
+        && (artist.is_none() || artist_is_android_hint)
         && let Some(spoken) = best_voice_reciter(&name, snapshot)
         && let Some(m) = voice_reciter_match(spoken, snapshot, 85)
     {
@@ -6807,11 +7111,35 @@ fn best_voice_reciter<'a>(
 }
 
 fn fullest_rewayah_for_surah(reciter: &CarReciter, surah_id: u16) -> Option<&CarRewayah> {
-    reciter
-        .rewayat
-        .iter()
-        .filter(|rw| rw.surah_ids.contains(&surah_id))
-        .max_by_key(|rw| rw.surah_ids.len())
+    first_fullest(
+        reciter
+            .rewayat
+            .iter()
+            .filter(|rw| rw.surah_ids.contains(&surah_id)),
+        |rw| rw.surah_ids.len(),
+    )
+}
+
+fn voice_surah_match_by(
+    surah: &CarSurah,
+    reciter: &CarReciter,
+    score: u32,
+) -> Option<CarVoiceMatch> {
+    let rw = fullest_rewayah_for_surah(reciter, surah.id)?;
+    Some(CarVoiceMatch {
+        request: CarPlayRequest::Surah {
+            reciter_id: reciter.id.clone(),
+            rewayat_id: rw.id.clone(),
+            surah_id: surah.id,
+            start_at: None,
+        },
+        identifier: format!("surah:{}:{}:{}", reciter.id, rw.id, surah.id),
+        title: surah.name.clone(),
+        artist: Some(reciter.name.clone()),
+        artwork: CarArtwork::Surah { surah_id: surah.id },
+        kind: CarVoiceMatchKind::Item,
+        score,
+    })
 }
 
 fn voice_surah_match(
@@ -6832,26 +7160,9 @@ fn voice_surah_match(
     candidates.extend(snapshot.reciters.iter().filter(|r| r.is_favorite));
     candidates.extend(snapshot.reciters.iter());
 
-    for r in candidates {
-        let Some(rw) = fullest_rewayah_for_surah(r, surah.id) else {
-            continue;
-        };
-        return Some(CarVoiceMatch {
-            request: CarPlayRequest::Surah {
-                reciter_id: r.id.clone(),
-                rewayat_id: rw.id.clone(),
-                surah_id: surah.id,
-                start_at: None,
-            },
-            identifier: format!("surah:{}:{}:{}", r.id, rw.id, surah.id),
-            title: surah.name.clone(),
-            artist: Some(r.name.clone()),
-            artwork: CarArtwork::Surah { surah_id: surah.id },
-            kind: CarVoiceMatchKind::Item,
-            score,
-        });
-    }
-    None
+    candidates
+        .into_iter()
+        .find_map(|r| voice_surah_match_by(surah, r, score))
 }
 
 fn voice_list_match(list: &CarList, shuffle: bool, score: u32) -> Option<CarVoiceMatch> {
@@ -6919,7 +7230,7 @@ fn voice_reciter_match(
             }
         }
     }
-    let rw = reciter.rewayat.iter().max_by_key(|w| w.surah_ids.len())?;
+    let rw = first_fullest(reciter.rewayat.iter(), |w| w.surah_ids.len())?;
     let &surah_id = rw.surah_ids.iter().min()?;
     let surah = snapshot.surahs.iter().find(|s| s.id == surah_id)?;
     voice_surah_match(surah, Some(reciter), snapshot, score)

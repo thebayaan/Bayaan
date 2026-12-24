@@ -1,6 +1,6 @@
 import BayaanCoreModels
 import BayaanRustBridge
-import BayaanUI
+@testable import BayaanUI
 import CryptoKit
 import Foundation
 import SQLite3
@@ -426,7 +426,11 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
 
         // 5. Drained transient IPC keys cleared; preserved widget keys intact!
         XCTAssertNil(defaults.object(forKey: "widgets.pendingTasbeeh"))
-        XCTAssertNil(defaults.object(forKey: "widgets.pendingEvents"))
+        // @ai-start
+        // BayaanWidgetSyncBridge sends the queued events to analytics after the upgrade.
+        XCTAssertNotNil(defaults.string(forKey: "widgets.pendingEvents"))
+        XCTAssertNil(defaults.object(forKey: RnUpgradeCoordinator.migratingTasbeehKey))
+        // @ai-end
         XCTAssertNil(defaults.object(forKey: "bayaanShareKey"))
         XCTAssertNotNil(defaults.string(forKey: "widgets.adhkarSession"))
         XCTAssertNotNil(defaults.string(forKey: "widgets.artworkRequests"))
