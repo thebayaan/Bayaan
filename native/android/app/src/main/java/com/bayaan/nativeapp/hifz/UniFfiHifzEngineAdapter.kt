@@ -152,6 +152,28 @@ class UniFfiHifzEngineAdapter(
         ).map { it.toAppModel(passageWords) }
     }
 
+    override fun startFreeFollowSessionV1(
+        pageWords: List<HifzPassageWord>,
+        hint: HifzVerseRef?,
+        hideText: Boolean,
+        enableSecondLook: Boolean,
+        checkMistakes: Boolean,
+    ): List<HifzWordState> = synchronized(lock) {
+        passageWords = pageWords
+        requireEngineLocked().startFreeFollowSessionV1(
+            hintSurah = hint?.surah?.toUShort(),
+            hintAyah = hint?.ayah?.toUShort(),
+            pageAyat = pageWords.map { HifzVerseRef(it.surah, it.ayah) }.distinct().map { it.toFfi() },
+            hideText = hideText,
+            enableSecondLook = enableSecondLook,
+            checkMistakes = checkMistakes,
+        ).map { it.toAppModel(pageWords) }
+    }
+
+    override fun isFollowLocked(): Boolean = synchronized(lock) {
+        requireEngineLocked().isFollowLocked()
+    }
+
     override fun feedPcmChunkLe(pcmI16Le: ByteArray): HifzPcmStepLe = synchronized(lock) {
         requireEvenPcmBytes(pcmI16Le)
         requireEngineLocked().feedPcmChunkLe(pcmI16Le).toAppModel(passageWords)

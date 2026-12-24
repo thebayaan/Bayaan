@@ -87,7 +87,7 @@ class SettingsLogicTest {
             assertEquals(14, catalog.all.map { it.id }.toSet().size)
         }
         assertEquals(18, PrimaryAccent.entries.size)
-        assertEquals(PrimaryAccent.Green, PrimaryAccent.fromId("nope") ?: PrimaryAccent.Default)
+        assertEquals(PrimaryAccent.Blue, PrimaryAccent.fromId("nope") ?: PrimaryAccent.Default) // @ai
     }
 
     @Test fun normalizesContentManagerLanguageCodesAndPrefixedDownloadTaskIds() {

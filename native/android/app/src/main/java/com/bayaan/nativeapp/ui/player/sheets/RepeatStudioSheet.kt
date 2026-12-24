@@ -89,6 +89,8 @@ fun RepeatStudioSheet(
     reciterRewayahName: String? = null,
     language: LanguageCode = LanguageCode.EN,
     strings: RepeatStudioStrings = RepeatStudioStrings(),
+    /** Verse the user asked to repeat; it wins over the range that is already repeating. */
+    seedAyah: Int? = null,
 ) {
     val colors = Bayaan.colors
     val i18n = LocalBayaanStrings.current
@@ -100,14 +102,14 @@ fun RepeatStudioSheet(
     val ayahCount = (surahMeta?.versesCount ?: 7).coerceAtLeast(1)
     val activeForSurah = repeatStudio.isActive && repeatStudio.surah == surahId
 
-    var fromAyah by remember(surahId, activeForSurah) {
+    var fromAyah by remember(surahId, activeForSurah, seedAyah) {
         mutableIntStateOf(
-            (if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
+            (seedAyah ?: if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
         )
     }
-    var toAyah by remember(surahId, activeForSurah) {
+    var toAyah by remember(surahId, activeForSurah, seedAyah) {
         mutableIntStateOf(
-            (if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
+            (seedAyah ?: if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
         )
     }
     var verseRepeatCount by remember(surahId, activeForSurah) {
@@ -201,7 +203,7 @@ fun RepeatStudioSheet(
             ) {
                 speedPresets.forEach { preset ->
                     SheetPillChip(
-                        label = PlaybackSpeed.format(preset, language),
+                        label = PlaybackSpeed.label(preset, language, i18n),
                         selected = abs(selectedSpeed - preset) < 0.01f,
                         onClick = { selectedSpeed = preset },
                         modifier = Modifier.weight(1f),

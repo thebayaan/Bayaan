@@ -23,6 +23,13 @@ public struct HafsWordGridView: View {
     public let tajweedSpansByPosition: [UInt16: [LineTajweedSpanModel]]
     public let fontScale: Float
     public let annotatedPositions: Set<UInt16>
+    /// The reader's Quran text settings. Without them the words take `fontScale` in the Uthmani face.
+    public let arabicStyle: StudyArabicStyle?
+    /// Words that hold a name of Allah, coloured while the highlight is on.
+    public let divineNamePositions: Set<UInt16>
+    /// The mushaf's own text of the words, by position, which takes the mushaf face. A word without one
+    /// shows its word-by-word text in the Uthmani face. `tajweedSpansByPosition` is of the text shown.
+    public let mushafTexts: [UInt16: String]
     public let selectOnTap: Bool
     public let onTapBackground: (() -> Void)?
     public let onWordPress: (WbwWord) -> Void
@@ -38,6 +45,9 @@ public struct HafsWordGridView: View {
         tajweedSpansByPosition: [UInt16: [LineTajweedSpanModel]] = [:],
         fontScale: Float = 1.0,
         annotatedPositions: Set<UInt16> = [],
+        arabicStyle: StudyArabicStyle? = nil,
+        divineNamePositions: Set<UInt16> = [],
+        mushafTexts: [UInt16: String] = [:],
         selectOnTap: Bool = true,
         onTapBackground: (() -> Void)? = nil,
         onWordPress: @escaping (WbwWord) -> Void
@@ -52,6 +62,9 @@ public struct HafsWordGridView: View {
         self.tajweedSpansByPosition = tajweedSpansByPosition
         self.fontScale = fontScale
         self.annotatedPositions = annotatedPositions
+        self.arabicStyle = arabicStyle
+        self.divineNamePositions = divineNamePositions
+        self.mushafTexts = mushafTexts
         self.selectOnTap = selectOnTap
         self.onTapBackground = onTapBackground
         self.onWordPress = onWordPress
@@ -67,23 +80,36 @@ public struct HafsWordGridView: View {
     }
 
     @ViewBuilder
+    private func arabicWord(_ word: WbwWord, isSelected: Bool) -> some View {
+        let style = arabicStyle ?? StudyArabicStyle()
+        let mushafText = mushafTexts[word.position]
+        let text = style.attributedWord(
+            mushafText ?? word.textUthmani,
+            isDivineName: divineNamePositions.contains(word.position),
+            tajweedSpans: tajweedSpansByPosition[word.position] ?? [],
+            tajweedEnabled: tajweedEnabled,
+            theme: themeSpec
+        )
+        if let arabicStyle {
+            let size = arabicStyle.size(.grid)
+            Text(text)
+                .font(arabicStyle.font(size: size, isMushafText: mushafText != nil))
+                .studyArabicWeight(arabicStyle.weight, size: size)
+        } else {
+            // List view's grid stands for the verse line, which grows to this size.
+            let size = CGFloat(22 * min(max(0.8, fontScale), 2.2))
+            Text(text)
+                .font(MushafFontLoader.shared.arabicReadingFont(size: size, weight: isSelected ? .semibold : .regular))
+        }
+    }
+
+    @ViewBuilder
     private func wordChip(_ word: WbwWord) -> some View {
         let isSelected = selectedWordPosition == word.position
         let hasAnnotation = annotatedPositions.contains(word.position)
-        let formattedArabic = TajweedSpanRenderer.attributedString(
-            text: word.textUthmani,
-            tajweedSpans: tajweedSpansByPosition[word.position] ?? [],
-            defaultColor: themeSpec.text,
-            isDarkMode: themeSpec.isDark,
-            tajweedEnabled: tajweedEnabled
-        )
-        // List view's grid stands for the verse line, which grows to this size.
-        let arabicSize = CGFloat(22 * min(max(0.8, fontScale), 2.2))
-
         let chipContent = VStack(spacing: 3) {
             HStack(spacing: 4) {
-                Text(formattedArabic)
-                    .font(MushafFontLoader.shared.arabicReadingFont(size: arabicSize, weight: isSelected ? .semibold : .regular))
+                arabicWord(word, isSelected: isSelected)
                 if hasAnnotation {
                     Circle()
                         .fill(themeSpec.text.opacity(0.65))

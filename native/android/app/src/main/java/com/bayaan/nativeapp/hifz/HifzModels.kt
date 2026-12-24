@@ -196,7 +196,24 @@ enum class HifzStopReason(val wireValue: String, val triggersSummary: Boolean) {
     BACKGROUND("background", false),
     SUPERSEDED("superseded", false),
     MODEL_REMOVED("model_removed", false),
+    MUSHAF_CLOSED("mushaf_closed", false),
 }
+
+/** What went wrong, for the UI to word (`IdentifyErrorCode`, `PracticeErrorCode`). */
+enum class RecitationErrorCode {
+    PERMISSION,
+    DOWNLOAD,
+    MIC,
+    INTERRUPTED,
+    OTHER,
+}
+
+/**
+ * 1-based position in the mushaf of Tilawa's 0-based [word]. Tilawa divides verses as the mushaf does
+ * but for 37:130, where it splits the last word in two (`recitedWord.ts`).
+ */
+internal fun mushafWordPosition(surah: Int, ayah: Int, word: Int): Int =
+    if (surah == 37 && ayah == 130) minOf(word + 1, 3) else word + 1
 
 /** Compact `(surah, ayah)` coordinate record (`FfiHifzVerseRef`). */
 data class HifzVerseRef(
@@ -226,7 +243,7 @@ data class HifzWordState(
 ) {
     /** 1-based Hafs word position matching Mushaf canvases & `RecitationLog` v4. */
     val wordPosition1Based: Int
-        get() = wordInAyah + 1
+        get() = mushafWordPosition(surah, ayah, wordInAyah)
 }
 
 /** Live canvas mistake mark (`FfiHifzWordMark`). */
@@ -241,7 +258,7 @@ data class HifzWordMark(
     val sinceMs: Long,
 ) {
     val wordPosition1Based: Int
-        get() = word + 1
+        get() = mushafWordPosition(surah, ayah, word)
 }
 
 /** Monotonic forward reveal cursor (`FfiHifzRevealedThrough`). */
@@ -282,7 +299,7 @@ data class HifzMistakeEntry(
     val dismissed: Boolean = false,
 ) {
     val wordPosition1Based: Int
-        get() = wordInAyah + 1
+        get() = mushafWordPosition(surah, ayah, wordInAyah)
 }
 
 /** Per-ayah aggregate metrics (`FfiHifzAyahSummary`). */
@@ -632,6 +649,22 @@ interface HifzEngineAdapter : AutoCloseable {
         enableSecondLook: Boolean,
         checkMistakes: Boolean = true,
     ): List<HifzWordState>
+
+    /**
+     * Follows the reader anywhere in the Quran. [hint] and the verses of [pageWords] (the open page)
+     * only break ties until [isFollowLocked]. The word indexes of later updates belong to the passage
+     * locked onto, which changes when the reader goes elsewhere: see [snapshot].
+     */
+    fun startFreeFollowSessionV1(
+        pageWords: List<HifzPassageWord>,
+        hint: HifzVerseRef?,
+        hideText: Boolean,
+        enableSecondLook: Boolean,
+        checkMistakes: Boolean,
+    ): List<HifzWordState>
+
+    /** `false` while the reader's place is being searched for. */
+    fun isFollowLocked(): Boolean
 
     fun feedPcmChunkLe(pcmI16Le: ByteArray): HifzPcmStepLe
     fun feedPcmChunkLeAt(pcmI16Le: ByteArray, nowMs: Long): HifzPcmStepLe

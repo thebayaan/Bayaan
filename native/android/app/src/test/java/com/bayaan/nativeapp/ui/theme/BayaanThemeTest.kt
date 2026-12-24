@@ -111,11 +111,17 @@ class BayaanThemeTest {
     // ── 18 accents + readableAccent ──────────────────────────────────────────────────────────
 
     @Test
-    fun eighteenAccentsWithGreenDefault() {
+    fun eighteenAccentsWithBlueDefault() {
         assertEquals(18, PrimaryAccent.entries.size)
         assertEquals(18, PrimaryAccent.entries.map { it.color }.toSet().size)
-        assertEquals(PrimaryAccent.Green, PrimaryAccent.Default)
-        assertEquals("#4CAF50", hex(PrimaryAccent.Default.color))
+        // @ai-start
+        assertEquals(PrimaryAccent.Blue, PrimaryAccent.Default)
+        assertEquals("#2196F3", hex(PrimaryAccent.Default.color))
+        for (spec in listOf(ReadingThemeSpec.PreHydrationLight, ReadingThemeSpec.PreHydrationDark)) {
+            assertEquals("#2196f3", spec.accentHex)
+            assertEquals("#2196f3", spec.highlightTintHex)
+        }
+        // @ai-end
         val expected = mapOf(
             "Blue" to "#2196F3", "Green" to "#4CAF50", "Red" to "#F44336", "Orange" to "#FF9800",
             "Purple" to "#673AB7", "DeepBlue" to "#1565C0", "Teal" to "#009688", "Cyan" to "#00BCD4",

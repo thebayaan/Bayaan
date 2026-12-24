@@ -463,7 +463,7 @@ struct DownloadTransferRow: View, Equatable {
         case .downloading:
             return CollectionCategoryKind.t(engine, "common:status.downloading", fallback: "Downloading…", arFallback: "جارٍ التنزيل…", language: language)
         case .paused:
-            return CollectionCategoryKind.t(engine, "common:status.paused", fallback: "Paused", arFallback: "متوقف مؤقتًا", language: language)
+            return CollectionCategoryKind.t(engine, "native:downloads.paused", fallback: "Paused", arFallback: "متوقف مؤقتًا", language: language)
         case .completed:
             return CollectionCategoryKind.t(engine, "common:status.downloaded", fallback: "Downloaded", arFallback: "تم التنزيل", language: language)
         case .failed:

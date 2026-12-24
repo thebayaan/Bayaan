@@ -32,8 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -123,6 +126,7 @@ fun MiniPlayerBar(
                         interactionSource = bodyInteraction,
                         indication = rippleIndication,
                         role = Role.Button,
+                        onClickLabel = strings.get("player:a11y.openPlayer", fallback = "Opens the full player"),
                         onClick = actions.onOpenFullPlayer,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +137,7 @@ fun MiniPlayerBar(
                     size = BayaanDimens.MiniPlayerAvatar,
                     shape = RoundedCornerShape(8.dp),
                     iconSize = 18.dp,
+                    artist = state.artist,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -164,6 +169,7 @@ fun MiniPlayerBar(
             MiniPlayerPlayButton(
                 isPlaying = state.isPlaying || (state.isBuffering && !state.isLoading),
                 isLoading = state.isLoading,
+                isWaiting = state.isLoading || state.isBuffering,
                 playLabel = strings.actionPlay,
                 pauseLabel = strings.actionPause,
                 onClick = actions.onTogglePlayPause,
@@ -176,6 +182,8 @@ fun MiniPlayerBar(
 private fun MiniPlayerPlayButton(
     isPlaying: Boolean,
     isLoading: Boolean,
+    /** No sound yet, or none for now. While a stream only stalls, a tap still pauses. */
+    isWaiting: Boolean,
     playLabel: String,
     pauseLabel: String,
     onClick: () -> Unit,
@@ -187,7 +195,10 @@ private fun MiniPlayerPlayButton(
         modifier = Modifier
             .size(BayaanDimens.MiniPlayerPlayButton)
             .clip(CircleShape)
-            .semantics { contentDescription = if (isPlaying) pauseLabel else playLabel }
+            .semantics {
+                contentDescription = if (isPlaying) pauseLabel else playLabel
+                if (isWaiting) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
             .clickable(
                 interactionSource = interaction,
                 indication = rippleIndication,
@@ -197,9 +208,9 @@ private fun MiniPlayerPlayButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (isLoading) {
+        if (isWaiting) {
             CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(18.dp).clearAndSetSemantics {},
                 strokeWidth = 2.dp,
                 color = colors.text,
             )

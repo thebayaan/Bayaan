@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,11 +58,14 @@ import com.bayaan.core.ffi.FfiQcfPage
 import com.bayaan.core.ffi.FfiQcfPlacedLine
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.QcfFontVariant
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
+import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
+import com.bayaan.nativeapp.ui.study.isAllahNameWord
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import java.io.File
-import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +84,8 @@ data class QcfLongPressHit(
 private sealed interface QcfRenderState {
     @Immutable data object Loading : QcfRenderState
     @Immutable data class Ready(val prepared: PreparedQcfPage) : QcfRenderState
-    @Immutable data class Failed(val message: String) : QcfRenderState
+    /** @property decorations the page data there was when the load began */
+    @Immutable data class Failed(val message: String, val decorations: FfiPageDecorations?) : QcfRenderState
 }
 
 /**
@@ -91,7 +96,7 @@ private sealed interface QcfRenderState {
  * - **ZERO UniFFI calls or allocations inside `Canvas.onDraw`.**
  * - Supports all 3 Rust-patched COLR/CPAL variants: `v4` (Tajweed light), `v4-dark` (Tajweed dark),
  *   and `v4-mono` (stripped COLR/CPAL for monochrome ink and Allah/Rabb divine-name tinting).
- * - Renders an exact themed offline-retry placeholder if the page font is not yet downloaded.
+ * - Renders a themed error with a retry when the page font cannot be loaded.
  * - Exact Android `origin/develop` gestures: single tap -> `onToggleImmersive()`; 400 ms
  *   long-press (`maxDistance = 20dp`) -> `onLongPressQcf(dpX, dpY, fallbackHit)`.
  */
@@ -108,13 +113,18 @@ fun QcfPageCanvas(
     annotations: MushafPageAnnotations,
     activePlayingVerses: Set<VerseKey>,
     searchHighlightedVerse: VerseKey?,
-    searchHighlightedWordPosition: Int?,
+    /** The words of [searchHighlightedVerse] to flash; empty: all of it. */
+    searchHighlightedWordPositions: Set<Int>,
     arabicTextWeight: MushafTextWeight,
     onToggleImmersive: () -> Unit,
     onLongPressQcf: (dpX: Float, dpY: Float, fallbackHit: QcfLongPressHit?) -> Unit,
     onLongPressNotReady: () -> Unit,
     modifier: Modifier = Modifier,
     centerOpeningPages: Boolean = true,
+    /** One page of the vertical scroll: the lines fill the canvas from its top. */
+    continuous: Boolean = false,
+    recitation: MushafRecitationOverlayState = MushafRecitationOverlayState.Dormant,
+    onRecitationMarkTap: (MushafRecitationWordMark) -> Unit = {},
 ) {
     val allahHighlightedWordKeys = annotations.allahHighlightedWordKeys
     val themeZebraVerses = annotations.themeZebraVerses
@@ -122,21 +132,20 @@ fun QcfPageCanvas(
     val highlightsByVerse = annotations.highlightsByVerse
     val selectedVerseKeys = annotations.selectedVerseKeys
     val selectedWordIds = annotations.selectedWordIds
+    val playingWordIds = annotations.playingWordIds
+    val flashWordIds = annotations.flashWordIds
+    val playingBasmalaSurah = annotations.playingBasmalaSurah
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext ?: context }
     val view = LocalView.current
     val density = LocalDensity.current.density
     val strings = LocalBayaanStrings.current
+    // Mushaf 1440 is drawn for Hafs only.
+    val pageRecitation = rememberPageRecitation(recitation, RewayahId.HAFS, themeSpec)
 
     val primaryVariant = remember(tajweedEnabled, themeSpec.isDark) {
         QcfFontVariant.resolve(tajweedEnabled = tajweedEnabled, isDark = themeSpec.isDark)
     }
-    val needMonoOverlay = remember(primaryVariant, allahNameHighlightEnabled, allahHighlightedWordKeys) {
-        primaryVariant != QcfFontVariant.V4_MONO &&
-            allahNameHighlightEnabled &&
-            allahHighlightedWordKeys.isNotEmpty()
-    }
-
     val ornamentTypeface = remember(context) { MushafFontLoader.loadSurahOrnamentTypeface(context) }
     val calligraphyTypeface = remember(context) { MushafFontLoader.loadSurahCalligraphyTypeface(context) }
     val basmalaTypeface = remember(context) { MushafFontLoader.loadBasmalaTypeface(context) }
@@ -210,16 +219,50 @@ fun QcfPageCanvas(
     var renderState by remember(pageNumber, primaryVariant) {
         mutableStateOf<QcfRenderState>(QcfRenderState.Loading)
     }
+    // The mushaf's files may have arrived after the page failed; the view model then loads its data.
+    val latestDecorations by rememberUpdatedState(decorations)
+    LaunchedEffect(decorations, renderState) {
+        val failed = renderState as? QcfRenderState.Failed ?: return@LaunchedEffect
+        if (hasNewPageData(failed.decorations, decorations)) retryNonce += 1
+    }
+    val recitationInk = remember(renderState, pageRecitation) {
+        val page = (renderState as? QcfRenderState.Ready)?.prepared
+        if (page == null || pageRecitation == null) emptyMap() else recitationInkByWord(page, pageRecitation)
+    }
+
+    // The tajweed colours are in the font, so a word in its own colour is drawn from the plain
+    // outlines. They load on their own: the page stays on screen in its first font meanwhile.
+    val needsPlainFont = primaryVariant != QcfFontVariant.V4_MONO &&
+        renderState is QcfRenderState.Ready &&
+        ((allahNameHighlightEnabled && allahHighlightedWordKeys.isNotEmpty()) || recitationInk.values.any { it != 0 })
+    var plainTypeface by remember(pageNumber) { mutableStateOf<AndroidTypeface?>(null) }
+    LaunchedEffect(pageNumber, needsPlainFont) {
+        if (!needsPlainFont || plainTypeface != null) return@LaunchedEffect
+        plainTypeface = try {
+            val loaded = MushafFontLoader.loadQcfPageTypefaces(
+                context = appContext,
+                repository = repository,
+                pageNumber = pageNumber,
+                primaryVariant = QcfFontVariant.V4_MONO,
+                needMonoOverlay = false,
+            )
+            (loaded as? QcfFontLoadResult.Ready)?.primary?.typeface
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthDp = maxWidth.value.coerceAtLeast(1f)
         val heightDp = maxHeight.value.coerceAtLeast(1f)
         val padHDp = 8f
-        val padTopDp = 6f
-        val padBottomDp = 6f
+        val padTopDp = if (continuous) 0f else 6f
+        val padBottomDp = if (continuous) 0f else 6f
         val contentWidthDp = (widthDp - padHDp * 2f).coerceAtLeast(1f)
         val contentHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
-        val baseLineHeightDp = contentHeightDp / 15f
+        val baseLineHeightDp = contentHeightDp / (if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE)
 
         val qWidthDp = contentWidthDp.toInt().coerceAtLeast(120)
         val qHeightDp = contentHeightDp.toInt().coerceAtLeast(200)
@@ -228,7 +271,6 @@ fun QcfPageCanvas(
         LaunchedEffect(
             pageNumber,
             primaryVariant,
-            needMonoOverlay,
             qWidthDp,
             qHeightDp,
             density,
@@ -236,17 +278,18 @@ fun QcfPageCanvas(
             retryNonce,
         ) {
             renderState = QcfRenderState.Loading
+            val loadedWith = latestDecorations
             try {
                 val loadResult = MushafFontLoader.loadQcfPageTypefaces(
                     context = appContext,
                     repository = repository,
                     pageNumber = pageNumber,
                     primaryVariant = primaryVariant,
-                    needMonoOverlay = needMonoOverlay,
+                    needMonoOverlay = false,
                 )
                 when (loadResult) {
                     is QcfFontLoadResult.OfflineOrFailed -> {
-                        renderState = QcfRenderState.Failed(loadResult.reason)
+                        renderState = QcfRenderState.Failed(loadResult.reason, loadedWith)
                     }
                     is QcfFontLoadResult.Ready -> {
                         MushafFontLoader.prefetchQcfNeighbors(appContext, repository, pageNumber)
@@ -284,20 +327,19 @@ fun QcfPageCanvas(
                                 contentWidthPx = contentWidthDp * density,
                                 density = density,
                                 primaryTypeface = loadResult.primary.typeface,
-                                monoTypeface = loadResult.mono?.typeface ?: loadResult.primary.typeface,
                             )
                         }
                         renderState = if (prepared != null) {
                             QcfRenderState.Ready(prepared)
                         } else {
-                            QcfRenderState.Failed("QCF page layout unavailable")
+                            QcfRenderState.Failed("QCF page layout unavailable", loadedWith)
                         }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Throwable) {
-                renderState = QcfRenderState.Failed(err.message ?: "Unable to load QCF page")
+                renderState = QcfRenderState.Failed(err.message ?: "Unable to load QCF page", loadedWith)
             }
         }
 
@@ -306,9 +348,8 @@ fun QcfPageCanvas(
         val strokeWidthPx = arabicTextWeight.strokeDp * density
         val isColorColrFont = primaryVariant != QcfFontVariant.V4_MONO
         val boldOffsetPx = strokeWidthPx * 0.55f
-        val a11yDescription = remember(pageNumber, decorations) {
-            val surah = decorations?.primarySurahNameEn ?: decorations?.primarySurahNameAr.orEmpty()
-            if (surah.isNotBlank()) "Mushaf page $pageNumber, $surah" else "Mushaf page $pageNumber"
+        val a11yDescription = remember(pageNumber, decorations, strings) {
+            pageContentDescription(pageNumber, decorations, strings)
         }
 
         when (val state = renderState) {
@@ -357,16 +398,6 @@ fun QcfPageCanvas(
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = strings.get(
-                                "sheets:options.downloadOfflineHint",
-                                fallback = "You're offline. Connect to the internet and try again.",
-                            ),
-                            color = themeSpec.textSecondary.copy(alpha = 0.75f),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                        )
                         Spacer(modifier = Modifier.height(16.dp))
                         OutlinedButton(
                             onClick = { retryNonce += 1 },
@@ -383,7 +414,7 @@ fun QcfPageCanvas(
                             )
                             Spacer(modifier = Modifier.size(6.dp))
                             Text(
-                                text = strings.get("common:actions.retry", fallback = "Retry"),
+                                text = strings.get("common:actions.tryAgain", fallback = "Try again"),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -410,10 +441,9 @@ fun QcfPageCanvas(
                         if (line.lineType != FfiQcfLineType.SURAH_NAME) {
                             null
                         } else {
-                            val surahNum = line.surahNumber ?: 1
-                            val banner = bannersByLine[line.lineNumber] ?: bannersBySurah[surahNum]
                             prepareSurahHeaderBanner(
-                                banner = banner,
+                                banner = line.surahNumber?.let { bannersBySurah[it] } ?: bannersByLine[line.lineNumber],
+                                surahNumber = line.surahNumber,
                                 yTopPx = line.yTopPx,
                                 lineHeightPx = line.heightPx,
                                 xOriginPx = prepared.contentLeftPx,
@@ -439,7 +469,7 @@ fun QcfPageCanvas(
                     for (idx in prepared.lines.indices) {
                         val line = prepared.lines[idx]
                         if (line.lineType == FfiQcfLineType.BASMALLAH) {
-                            val textSize = (line.heightPx * 0.56f).coerceIn(16f * density, 28f * density)
+                            val textSize = prepared.contentWidthPx * BASMALA_SIZE_TO_WIDTH
                             basmalaPaint.textSize = textSize
                             basmalaPaint.getFontMetrics(scratchFontMetrics)
                             sizes[idx] = textSize
@@ -452,6 +482,16 @@ fun QcfPageCanvas(
                 val basmalaSizes = preparedBasmalaMetrics.first
                 val basmalaBaselines = preparedBasmalaMetrics.second
                 val resolvedBasmalaTypeface = basmalaTypeface ?: AndroidTypeface.SERIF
+                val basmalaAllahSpan = remember(basmalaText, allahNameHighlightEnabled) {
+                    if (allahNameHighlightEnabled) allahNameWord(basmalaText) else null
+                }
+                val hasVerseTints = selectedWordIds.isNotEmpty() ||
+                    selectedVerseKeys.isNotEmpty() ||
+                    activePlayingVerses.isNotEmpty() ||
+                    playingWordIds.isNotEmpty() ||
+                    resolvedHighlightColors.isNotEmpty() ||
+                    bookmarkedVerses.isNotEmpty() ||
+                    themeZebraVerses.isNotEmpty()
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -461,6 +501,12 @@ fun QcfPageCanvas(
                             key2 = prepared,
                             key3 = primaryVariant,
                             onSingleTap = onToggleImmersive,
+                            onTapAt = { offsetPx ->
+                                val mark = pageRecitation?.takeIf { it.hasMarks }
+                                    ?.let { recitationMarkAt(prepared, offsetPx, it) }
+                                if (mark != null) onRecitationMarkTap(mark)
+                                mark != null
+                            },
                             onLongPressAt = { offsetPx ->
                                 val dpX = offsetPx.x / density
                                 val dpY = offsetPx.y / density
@@ -478,14 +524,26 @@ fun QcfPageCanvas(
                         // 1. Continuous merged per-line highlight bands (r = 4dp; zero per-frame allocs)
                         for (i in prepared.lines.indices) {
                             val line = prepared.lines[i]
+                            if (line.lineType == FfiQcfLineType.BASMALLAH &&
+                                playingBasmalaSurah != null &&
+                                line.surahNumber == playingBasmalaSurah
+                            ) {
+                                fillPaint.color = activeVerseArgb
+                                scratchRectF.set(
+                                    prepared.contentLeftPx,
+                                    line.yTopPx + line.heightPx * 0.10f,
+                                    prepared.contentLeftPx + prepared.contentWidthPx,
+                                    line.yTopPx + line.heightPx * 0.90f,
+                                )
+                                canvas.drawRoundRect(scratchRectF, highlightRadiusPx, highlightRadiusPx, fillPaint)
+                            }
                             if (line.lineType != FfiQcfLineType.AYAH) continue
                             val words = line.words
                             if (words.isEmpty()) continue
                             val bandTop = line.yTopPx + line.heightPx * 0.10f
                             val bandBottom = bandTop + line.heightPx * 0.80f
 
-                            // Layer 0: Theme zebra alternation (text @ 12%)
-                            if (themeZebraVerses.isNotEmpty()) {
+                            if (pageRecitation != null) {
                                 drawMergedQcfBands(
                                     canvas = canvas,
                                     words = words,
@@ -497,12 +555,12 @@ fun QcfPageCanvas(
                                     fillPaint = fillPaint,
                                     scratchRectF = scratchRectF,
                                 ) { w ->
-                                    if (themeZebraVerses.contains(w.verseKey)) themeZebraArgb else 0
+                                    pageRecitation.recitedTintOf(w.verseKey)
                                 }
                             }
 
-                            // Layer 0.5 & 1: User highlight (@ 30%) OR Bookmark Teal (#40BEBE @ 34%)
-                            if (resolvedHighlightColors.isNotEmpty() || bookmarkedVerses.isNotEmpty()) {
+                            // One tint per verse, as in MushafCanvas: they never add up.
+                            if (hasVerseTints) {
                                 drawMergedQcfBands(
                                     canvas = canvas,
                                     words = words,
@@ -514,70 +572,82 @@ fun QcfPageCanvas(
                                     fillPaint = fillPaint,
                                     scratchRectF = scratchRectF,
                                 ) { w ->
-                                    resolvedHighlightColors[w.verseKey]
-                                        ?: if (bookmarkedVerses.contains(w.verseKey)) bookmarkArgb else 0
-                                }
-                            }
-
-                            // Layer 2: Active playback verse band (uniform monochrome — no per-word karaoke box)
-                            if (activePlayingVerses.isNotEmpty()) {
-                                drawMergedQcfBands(
-                                    canvas = canvas,
-                                    words = words,
-                                    bandTop = bandTop,
-                                    bandBottom = bandBottom,
-                                    padXPx = highlightPadXPx,
-                                    minWidthPx = 6f * density,
-                                    radiusPx = highlightRadiusPx,
-                                    fillPaint = fillPaint,
-                                    scratchRectF = scratchRectF,
-                                ) { w ->
-                                    if (w.verseKey in activePlayingVerses) activeVerseArgb else 0
-                                }
-                            }
-
-                            // Layer 2c: Search jump flash
-                            if (searchHighlightedVerse != null) {
-                                drawMergedQcfBands(
-                                    canvas = canvas,
-                                    words = words,
-                                    bandTop = bandTop,
-                                    bandBottom = bandBottom,
-                                    padXPx = highlightPadXPx,
-                                    minWidthPx = 6f * density,
-                                    radiusPx = highlightRadiusPx,
-                                    fillPaint = fillPaint,
-                                    scratchRectF = scratchRectF,
-                                ) { w ->
-                                    if (w.verseKey == searchHighlightedVerse &&
-                                        (searchHighlightedWordPosition == null || searchHighlightedWordPosition == w.position)
-                                    ) {
-                                        searchFlashArgb
+                                    val isPlaying = if (playingWordIds.isNotEmpty()) {
+                                        playingWordIds.contains(w.wordId)
                                     } else {
-                                        0
+                                        w.verseKey in activePlayingVerses
                                     }
-                                }
-                            }
-
-                            // Layer 3: Selected verse-unit tint
-                            if (selectedWordIds.isNotEmpty() || selectedVerseKeys.isNotEmpty()) {
-                                drawMergedQcfBands(
-                                    canvas = canvas,
-                                    words = words,
-                                    bandTop = bandTop,
-                                    bandBottom = bandBottom,
-                                    padXPx = highlightPadXPx,
-                                    minWidthPx = 6f * density,
-                                    radiusPx = highlightRadiusPx,
-                                    fillPaint = fillPaint,
-                                    scratchRectF = scratchRectF,
-                                ) { w ->
-                                    val selected = if (selectedWordIds.isNotEmpty()) {
+                                    val isSelected = if (selectedWordIds.isNotEmpty()) {
                                         selectedWordIds.contains(w.wordId)
                                     } else {
                                         selectedVerseKeys.contains(w.verseKey)
                                     }
-                                    if (selected) selectedVerseArgb else 0
+                                    when {
+                                        isSelected -> selectedVerseArgb
+                                        isPlaying -> activeVerseArgb
+                                        else -> resolvedHighlightColors[w.verseKey] ?: when (w.verseKey) {
+                                            in bookmarkedVerses -> bookmarkArgb
+                                            in themeZebraVerses -> themeZebraArgb
+                                            else -> 0
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Layer 2c: Search jump flash
+                            if (searchHighlightedVerse != null || flashWordIds.isNotEmpty()) {
+                                drawMergedQcfBands(
+                                    canvas = canvas,
+                                    words = words,
+                                    bandTop = bandTop,
+                                    bandBottom = bandBottom,
+                                    padXPx = highlightPadXPx,
+                                    minWidthPx = 6f * density,
+                                    radiusPx = highlightRadiusPx,
+                                    fillPaint = fillPaint,
+                                    scratchRectF = scratchRectF,
+                                ) { w ->
+                                    val isFlashed = isSearchFlashed(
+                                        w.wordId,
+                                        w.verseKey,
+                                        w.position,
+                                        searchHighlightedVerse,
+                                        searchHighlightedWordPositions,
+                                        flashWordIds,
+                                    )
+                                    if (isFlashed) searchFlashArgb else 0
+                                }
+                            }
+
+                            if (pageRecitation != null && pageRecitation.hasFlags) {
+                                drawMergedQcfBands(
+                                    canvas = canvas,
+                                    words = words,
+                                    bandTop = bandTop,
+                                    bandBottom = bandBottom,
+                                    padXPx = highlightPadXPx,
+                                    minWidthPx = 6f * density,
+                                    radiusPx = highlightRadiusPx,
+                                    fillPaint = fillPaint,
+                                    scratchRectF = scratchRectF,
+                                ) { w ->
+                                    pageRecitation.flagTintOf(w.verseKey)
+                                }
+                            }
+
+                            if (pageRecitation != null) {
+                                drawMergedQcfBands(
+                                    canvas = canvas,
+                                    words = words,
+                                    bandTop = bandTop,
+                                    bandBottom = bandBottom,
+                                    padXPx = highlightPadXPx,
+                                    minWidthPx = 6f * density,
+                                    radiusPx = highlightRadiusPx,
+                                    fillPaint = fillPaint,
+                                    scratchRectF = scratchRectF,
+                                ) { w ->
+                                    pageRecitation.activeWordTintOf(w.verseKey, w.position)
                                 }
                             }
                         }
@@ -607,11 +677,23 @@ fun QcfPageCanvas(
                                         basmalaPaint.typeface = resolvedBasmalaTypeface
                                         basmalaPaint.color = defaultTextArgb
                                         basmalaPaint.textSize = basmalaSizes[i]
-                                        canvas.drawText(
-                                            basmalaText,
-                                            prepared.contentLeftPx + prepared.contentWidthPx * 0.5f,
-                                            basmalaBaselines[i],
-                                            basmalaPaint,
+                                        if (strokeWidthPx > 0f) {
+                                            basmalaPaint.style = Paint.Style.FILL_AND_STROKE
+                                            basmalaPaint.strokeWidth = strokeWidthPx
+                                            basmalaPaint.strokeJoin = Paint.Join.ROUND
+                                        } else {
+                                            basmalaPaint.style = Paint.Style.FILL
+                                        }
+                                        drawBasmala(
+                                            canvas = canvas,
+                                            text = basmalaText,
+                                            centerX = prepared.contentLeftPx + prepared.contentWidthPx * 0.5f,
+                                            baseline = basmalaBaselines[i],
+                                            top = line.yTopPx - line.heightPx,
+                                            bottom = line.yTopPx + line.heightPx * 2f,
+                                            allahSpan = basmalaAllahSpan,
+                                            allahArgb = allahArgb,
+                                            paint = basmalaPaint,
                                         )
                                     }
                                 }
@@ -623,13 +705,16 @@ fun QcfPageCanvas(
                                         val word = words[wIdx]
                                         val glyph = word.glyph
                                         if (glyph.isEmpty()) continue
-                                        val tintAllah = allahNameHighlightEnabled &&
-                                            allahArgb != null &&
-                                            allahHighlightedWordKeys.contains(word.wordKey)
-                                        val useMono = tintAllah || !isColorColrFont
-                                        if (tintAllah) {
-                                            qcfPaint.typeface = prepared.monoTypeface
-                                            qcfPaint.color = allahArgb!!
+                                        val ownInk = recitationInk[word.wordId] ?: allahArgb?.takeIf {
+                                            allahNameHighlightEnabled && allahHighlightedWordKeys.contains(word.wordKey)
+                                        }
+                                        // Hidden until it is recited.
+                                        if (ownInk == 0) continue
+                                        val plain = if (isColorColrFont) plainTypeface else prepared.primaryTypeface
+                                        val useMono = !isColorColrFont || (ownInk != null && plain != null)
+                                        if (ownInk != null && plain != null) {
+                                            qcfPaint.typeface = plain
+                                            qcfPaint.color = ownInk
                                         } else {
                                             qcfPaint.typeface = prepared.primaryTypeface
                                             qcfPaint.color = defaultTextArgb
@@ -671,9 +756,134 @@ fun QcfPageCanvas(
                                 }
                             }
                         }
+
+                        // 3. Marks of the reader's own recitation, over the words
+                        if (pageRecitation != null && pageRecitation.hasMarks) {
+                            for (i in prepared.lines.indices) {
+                                drawRecitationMarks(
+                                    canvas = canvas,
+                                    line = prepared.lines[i],
+                                    maxRightPx = prepared.contentLeftPx + prepared.contentWidthPx,
+                                    recitation = pageRecitation,
+                                    density = density,
+                                    paint = fillPaint,
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Size of the surah-opening basmala as a share of the page width, as on DigitalKhatt pages. */
+private const val BASMALA_SIZE_TO_WIDTH = 0.9f * 1000f / 17000f
+
+/** The characters of the first word of [text] that names Allah. */
+internal fun allahNameWord(text: String, isAllahName: (String) -> Boolean = ::isAllahNameWord): IntRange? {
+    var start = 0
+    for (word in text.split(' ')) {
+        if (word.isNotEmpty() && isAllahName(word)) return start until start + word.length
+        start += word.length + 1
+    }
+    return null
+}
+
+/**
+ * Draws the centred basmala. The Name is drawn by clipping the whole line to it, so its letters
+ * keep the shapes they have in the line.
+ */
+private fun drawBasmala(
+    canvas: AndroidCanvas,
+    text: String,
+    centerX: Float,
+    baseline: Float,
+    top: Float,
+    bottom: Float,
+    allahSpan: IntRange?,
+    allahArgb: Int?,
+    paint: Paint,
+) {
+    if (allahSpan == null || allahArgb == null) {
+        canvas.drawText(text, centerX, baseline, paint)
+        return
+    }
+    val length = text.length
+    val right = centerX + paint.measureText(text) / 2f
+    val nameRight = right - paint.getRunAdvance(text, 0, length, 0, length, true, allahSpan.first)
+    val nameLeft = right - paint.getRunAdvance(text, 0, length, 0, length, true, allahSpan.last + 1)
+    val textArgb = paint.color
+    canvas.save()
+    canvas.clipRect(0f, top, nameLeft, bottom)
+    canvas.drawText(text, centerX, baseline, paint)
+    canvas.restore()
+    canvas.save()
+    canvas.clipRect(nameRight, top, centerX * 2f, bottom)
+    canvas.drawText(text, centerX, baseline, paint)
+    canvas.restore()
+    canvas.save()
+    canvas.clipRect(nameLeft, top, nameRight, bottom)
+    paint.color = allahArgb
+    canvas.drawText(text, centerX, baseline, paint)
+    canvas.restore()
+    paint.color = textArgb
+}
+
+/** Letter colours the recitation gives to words of the page, by word id. */
+private fun recitationInkByWord(page: PreparedQcfPage, recitation: PageRecitation): Map<Long, Int> =
+    buildMap {
+        for (line in page.lines) {
+            for (word in line.words) {
+                recitation.inkOf(word.verseKey, word.position, word.isAyahEnd)?.let { put(word.wordId, it) }
+            }
+        }
+    }
+
+private fun recitationMarkAt(
+    page: PreparedQcfPage,
+    tapPx: Offset,
+    recitation: PageRecitation,
+): MushafRecitationWordMark? {
+    val line = page.lines.firstOrNull { tapPx.y >= it.yTopPx && tapPx.y <= it.yTopPx + it.heightPx } ?: return null
+    return recitation.markAt(
+        x = tapPx.x,
+        boxes = line.words.map {
+            RecitationWordBox(RecitationWord(it.verseKey, it.position), it.xPx, it.xPx + it.widthPx)
+        },
+        slackPx = line.hitSlackPx,
+    )
+}
+
+private fun drawRecitationMarks(
+    canvas: AndroidCanvas,
+    line: PreparedQcfLine,
+    maxRightPx: Float,
+    recitation: PageRecitation,
+    density: Float,
+    paint: Paint,
+) {
+    val bottom = line.yTopPx + line.heightPx * 0.90f
+    for (i in line.words.indices) {
+        val word = line.words[i]
+        val right = word.xPx + word.widthPx
+        if (recitation.isUnderlined(word.verseKey, word.position)) {
+            drawMistakeUnderline(
+                canvas, word.xPx, right, bottom, line.fontSizePx, density, recitation.mistakeArgb, paint,
+            )
+        }
+        if (recitation.hasCaret(word.verseKey, word.position)) {
+            drawAddedCaret(
+                canvas = canvas,
+                wordRight = right,
+                previousWordLeft = line.words.getOrNull(i + 1)?.xPx,
+                maxRight = maxRightPx,
+                bottom = bottom,
+                fontSizePx = line.fontSizePx,
+                density = density,
+                argb = recitation.mistakeArgb,
+                paint = paint,
+            )
         }
     }
 }
@@ -701,15 +911,19 @@ private class PreparedQcfLine(
     val heightPx: Float,
     val baselinePx: Float,
     val fontSizePx: Float,
+    /** Width of the space between words. */
+    val gapPx: Float,
     val words: List<PreparedQcfWord>,
-)
+) {
+    /** How far from a word a touch still counts for it (`QCFPageLayout.ts:qcfWordAt`). */
+    val hitSlackPx: Float get() = max(gapPx, fontSizePx * 0.25f)
+}
 
 @Immutable
 private class PreparedQcfPage(
     val contentLeftPx: Float,
     val contentWidthPx: Float,
     val primaryTypeface: AndroidTypeface,
-    val monoTypeface: AndroidTypeface,
     val lines: List<PreparedQcfLine>,
 )
 
@@ -720,7 +934,6 @@ private fun prepareQcfPage(
     contentWidthPx: Float,
     density: Float,
     primaryTypeface: AndroidTypeface,
-    monoTypeface: AndroidTypeface,
 ): PreparedQcfPage {
     val linesOut = ArrayList<PreparedQcfLine>(placedLines.size)
     for (placed in placedLines) {
@@ -759,6 +972,7 @@ private fun prepareQcfPage(
                 heightPx = placed.height * density,
                 baselinePx = placed.baseline * density,
                 fontSizePx = max(10f, placed.fontSize) * density,
+                gapPx = placed.gap * density,
                 words = wordsOut,
             ),
         )
@@ -767,7 +981,6 @@ private fun prepareQcfPage(
         contentLeftPx = contentLeftPx,
         contentWidthPx = contentWidthPx,
         primaryTypeface = primaryTypeface,
-        monoTypeface = monoTypeface,
         lines = linesOut,
     )
 }
@@ -832,21 +1045,10 @@ private fun hitTestPreparedQcfPage(
     } ?: return null
     if (targetLine.lineType != FfiQcfLineType.AYAH || targetLine.words.isEmpty()) return null
 
-    var best: PreparedQcfWord? = null
-    var bestDist = Float.MAX_VALUE
-    for (w in targetLine.words) {
-        if (tapPx.x >= w.xPx - 6f && tapPx.x <= w.xPx + w.widthPx + 6f) {
-            best = w
-            break
-        }
-        val center = w.xPx + w.widthPx * 0.5f
-        val dist = abs(tapPx.x - center)
-        if (dist < bestDist) {
-            bestDist = dist
-            best = w
-        }
-    }
-    val word = best ?: return null
+    fun distance(word: PreparedQcfWord) = max(0f, max(word.xPx - tapPx.x, tapPx.x - word.xPx - word.widthPx))
+    // Blank space beside a short line is not a word, as in Rust's hit test.
+    val word = targetLine.words.minByOrNull(::distance)?.takeIf { distance(it) <= targetLine.hitSlackPx }
+        ?: return null
     return QcfLongPressHit(
         wordId = word.wordId,
         verseKey = word.verseKey,
