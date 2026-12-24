@@ -82,6 +82,7 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import java.io.File
 
@@ -243,6 +244,7 @@ private fun AdaptiveAdhkarSheet(
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
+            DialogSystemBars(isDark = colors.isDark)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

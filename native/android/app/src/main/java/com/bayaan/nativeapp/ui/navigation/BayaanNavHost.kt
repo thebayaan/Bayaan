@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.navigation
 
 import android.os.Build
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -75,9 +76,11 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
@@ -87,6 +90,7 @@ import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.mushaf.LocalOpenContentSettings
+import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.player.FullPlayerSheet
 import com.bayaan.nativeapp.ui.player.LocalPlayerShell
 import com.bayaan.nativeapp.ui.player.MiniPlayerBar
@@ -347,6 +351,20 @@ fun BayaanNavHost(
         }
     }
 
+    val openQuranHit: (VerseKey, List<Int>) -> Unit =
+        remember(repository, prefs.mushafScript, prefs.rewayah, navigateToMushafPage) {
+            { verseKey, words ->
+                scope.launch {
+                    val page = pageOfMatchedWord(context, prefs.mushafScript, prefs.rewayah, verseKey, words)
+                        ?: repository.getPageForVerse(verseKey, prefs.mushafScript)
+                    withContext(Dispatchers.Main.immediate) {
+                        MushafSearchFlash.offer(verseKey, words)
+                        navigateToMushafPage(page, verseKey)
+                    }
+                }
+            }
+        }
+
     val showCollectionAt: (CollectionDestination) -> Unit = remember {
         { destination ->
             collectionDestination = destination
@@ -498,6 +516,7 @@ fun BayaanNavHost(
             selectTab = selectTab,
             openMushafPage = navigateToMushafPage,
             openVerse = navigateToVerse,
+            openQuranHit = openQuranHit,
             openReciters = {
                 showFullPlayer = false
                 navController.navigate(BayaanRoutes.RECITERS) { launchSingleTop = true }
@@ -1370,4 +1389,22 @@ internal suspend fun resolvePersistedAdhkarPlayingTarget(
         null
     }
     return listId to dhikrId
+}
+
+/** The page of the first word a search matched: a long ayah can run over several pages. */
+private suspend fun pageOfMatchedWord(
+    context: Context,
+    script: MushafScript,
+    rewayah: RewayahId,
+    verse: VerseKey,
+    words: List<Int>,
+): Int? {
+    val first = words.minOrNull() ?: return null
+    val engine = (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine ?: return null
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            engine.mushafVerseWords(script.toFfi(), rewayah.toFfi(), verse.toFfi())
+                .firstOrNull { it.position.toInt() == first }?.pageNumber?.toInt()
+        }.getOrNull()
+    }
 }
