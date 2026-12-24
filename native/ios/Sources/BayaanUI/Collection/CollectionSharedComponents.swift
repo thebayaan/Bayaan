@@ -524,17 +524,21 @@ public struct CollectionActionBarButton: View {
 
     public let title: String
     public let systemImage: String
+    /// Shows a spinner in place of the icon and disables the button.
+    public let isLoading: Bool
     public let accessibilityId: String?
     public let action: () -> Void
 
     public init(
         title: String,
         systemImage: String = "plus",
+        isLoading: Bool = false,
         accessibilityId: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.systemImage = systemImage
+        self.isLoading = isLoading
         self.accessibilityId = accessibilityId
         self.action = action
     }
@@ -547,7 +551,10 @@ public struct CollectionActionBarButton: View {
             action()
         } label: {
             HStack(spacing: BayaanScale.ms(8)) {
-                if systemImage == "plus" {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if systemImage == "plus" {
                     BayaanExtendedIconView(.featherPlus, size: BayaanScale.ms(16), color: theme.textSecondary)
                 } else {
                     Image(systemName: systemImage)
@@ -566,6 +573,7 @@ public struct CollectionActionBarButton: View {
             )
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.98))
+        .disabled(isLoading)
         .padding(.horizontal, BayaanScale.ms(16))
         .accessibilityIdentifier(accessibilityId ?? "collection_action_bar")
     }
@@ -581,6 +589,8 @@ public struct CollectionEmptyStateView<Glyph: View>: View {
     public let subtitle: String
     public let actionTitle: String?
     public let actionSystemImage: String
+    /// Shows a spinner in place of the action's icon and disables it.
+    public let isLoading: Bool
     public let ignoresSafeArea: Bool
     public let action: (() -> Void)?
     public let glyph: () -> Glyph
@@ -590,6 +600,7 @@ public struct CollectionEmptyStateView<Glyph: View>: View {
         subtitle: String,
         actionTitle: String? = nil,
         actionSystemImage: String = "plus",
+        isLoading: Bool = false,
         ignoresSafeArea: Bool = true,
         action: (() -> Void)? = nil,
         @ViewBuilder glyph: @escaping () -> Glyph
@@ -598,6 +609,7 @@ public struct CollectionEmptyStateView<Glyph: View>: View {
         self.subtitle = subtitle
         self.actionTitle = actionTitle
         self.actionSystemImage = actionSystemImage
+        self.isLoading = isLoading
         self.ignoresSafeArea = ignoresSafeArea
         self.action = action
         self.glyph = glyph
@@ -623,7 +635,10 @@ public struct CollectionEmptyStateView<Glyph: View>: View {
             if let actionTitle, let action {
                 Button(action: action) {
                     HStack(spacing: BayaanScale.ms(8)) {
-                        if actionSystemImage == "plus" {
+                        if isLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else if actionSystemImage == "plus" {
                             BayaanExtendedIconView(.featherPlus, size: BayaanScale.ms(16), color: theme.textSecondary)
                         } else {
                             Image(systemName: actionSystemImage)
@@ -641,6 +656,7 @@ public struct CollectionEmptyStateView<Glyph: View>: View {
                     )
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.97))
+                .disabled(isLoading)
             }
         }
         .padding(.horizontal, BayaanScale.ms(32))
