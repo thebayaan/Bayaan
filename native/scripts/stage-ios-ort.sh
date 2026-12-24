@@ -215,4 +215,8 @@ rm -rf "${STAGE_TMP}"
 cp -R "${SRC}" "${STAGE_TMP}"
 rm -rf "${DEST}"
 mv "${STAGE_TMP}" "${DEST}"
-echo "Staged ${DEST} (onnxruntime-c ${ORT_VERSION}, pinned SHA-256 verified) from ${SRC}"
+if [[ "${SKIP_VERIFY}" -eq 1 ]]; then
+  echo "Staged ${DEST} (onnxruntime-c ${ORT_VERSION}, SHA-256 NOT verified: BAYAAN_ORT_SKIP_VERIFY=1) from ${SRC}"
+else
+  echo "Staged ${DEST} (onnxruntime-c ${ORT_VERSION}, pinned SHA-256 verified) from ${SRC}"
+fi

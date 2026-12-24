@@ -298,7 +298,7 @@ fn real_wbw_en_db_fixes_and_overlay() {
         return;
     };
 
-    let db = WbwDb::open(&wbw_path).expect("open real wbw-en.db");
+    let db = WbwDb::open(&wbw_path, None).expect("open real wbw-en.db");
 
     // 1:1 has 4 words
     let k11 = VerseKey::new(1, 1).expect("1:1");
@@ -465,3 +465,101 @@ fn real_timestamps_db_120hz_binary_search_and_edge_reciters() {
         "[real_timestamps_db] open={open_ms:.2}ms 10k_baqarah_lookups={bench_ms:.2}ms ({avg_ns:.0}ns/lookup)"
     );
 }
+
+// @ai-start
+/// The 55 words that `wbw-en.db` holds with U+FFFD come from the mushaf's own words, and every
+/// other word keeps its stored text.
+#[test]
+fn real_wbw_damaged_arabic_words_come_from_the_mushaf() {
+    let (Some(wbw_path), Some(mushaf_path)) = (
+        require_asset("wbw/wbw-en.db"),
+        require_asset("mushaf/digitalkhatt/digital-khatt-v2.db"),
+    ) else {
+        eprintln!("skipping: wbw-en.db or digital-khatt-v2.db absent");
+        return;
+    };
+    let raw = rusqlite::Connection::open_with_flags(
+        &wbw_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .expect("raw wbw");
+    let mushaf = rusqlite::Connection::open_with_flags(
+        &mushaf_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .expect("raw mushaf");
+    let db = WbwDb::open(&wbw_path, Some(&mushaf_path)).expect("open");
+    let without_mushaf = WbwDb::open(&wbw_path, None).expect("open");
+
+    // Bare letters. The two sources encode a hamza seat differently (one code point, or the seat
+    // and a combining hamza), so a seat counts as its plain letter.
+    let letters = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter_map(|c| match c {
+                '\u{0622}' | '\u{0623}' | '\u{0625}' | '\u{0671}' => Some('\u{0627}'),
+                '\u{0624}' => Some('\u{0648}'),
+                '\u{0626}' | '\u{0649}' => Some('\u{064A}'),
+                '\u{0627}'..='\u{063A}' | '\u{0641}'..='\u{064A}' | '\u{FFFD}' => Some(c),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut damaged = 0;
+    let mut stmt = raw
+        .prepare("SELECT verse_key, position, text_uthmani FROM words")
+        .expect("prepare");
+    let rows: Vec<(String, u16, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    let mut current: Option<(String, Vec<bayaan_models::WbwWord>)> = None;
+    for (key, position, stored) in rows {
+        let verse = VerseKey::parse(&key).expect("key");
+        if current.as_ref().is_none_or(|(k, _)| *k != key) {
+            current = Some((key.clone(), db.words_for_verse(verse).expect("words")));
+        }
+        let word = current
+            .as_ref()
+            .and_then(|(_, words)| words.iter().find(|w| w.position == position))
+            .expect("word");
+        let shown = word.text_uthmani.as_deref().expect("every word has text");
+        assert!(!shown.contains('\u{FFFD}'), "{key}:{position}");
+        if let Some(indopak) = word.text_indopak.as_deref() {
+            assert!(!indopak.contains('\u{FFFD}'), "{key}:{position}");
+        }
+        if !stored.contains('\u{FFFD}') {
+            assert_eq!(shown, stored, "{key}:{position}");
+            continue;
+        }
+        damaged += 1;
+        let slot: String = mushaf
+            .query_row(
+                "SELECT text FROM words WHERE location = ?1",
+                [format!("{key}:{position}")],
+                |r| r.get(0),
+            )
+            .expect("slot");
+        assert_eq!(shown, slot, "{key}:{position}");
+        // The letters that survived in wbw-en.db before the damage are the slot's first letters.
+        let before: Vec<char> = letters(&stored)
+            .into_iter()
+            .take_while(|c| *c != '\u{FFFD}')
+            .collect();
+        assert!(
+            letters(&slot).starts_with(&before),
+            "{key}:{position} is another word"
+        );
+        assert_eq!(
+            without_mushaf
+                .word_at(verse, position, None)
+                .expect("word_at")
+                .expect("exists")
+                .text_uthmani,
+            None,
+            "{key}:{position} must not show damaged text"
+        );
+    }
+    assert_eq!(damaged, 55);
+}
+// @ai-end

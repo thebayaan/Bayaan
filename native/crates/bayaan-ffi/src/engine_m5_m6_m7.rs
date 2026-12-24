@@ -1792,33 +1792,40 @@ impl BayaanEngine {
         if request.rewayah_short_label.is_none() && rewayah != RewayahId::Hafs {
             request.rewayah_short_label = Some(meta.short_name_en.to_owned());
         }
-        // Ensure every verse carries its rewayah-accurate ayah-end marker token (fixes callers
-        // that passed stripped `get_verse_arabic_text` strings instead of `get_verse_share_text`).
-        let needs_markers = request
-            .verses
-            .iter()
-            .any(|v| !v.text.trim().is_empty() && !ends_with_ayah_marker_or_digits(&v.text));
-        if needs_markers {
+        // Restore the ayah-end marker for callers that passed stripped `get_verse_arabic_text`
+        // strings instead of `get_verse_share_text`. Only the rewayah's own marker is used: where
+        // it reads a Hafs verse on into the next one, the verse has no end and gets no number.
+        let needs_marker = |text: &str| {
+            let trimmed = text.trim();
+            !trimmed.is_empty() && !ends_with_ayah_marker_or_digits(trimmed)
+        };
+        if request.verses.iter().any(|v| needs_marker(&v.text)) {
             let _ = self.ensure_mushaf();
             let mushaf_guard = read_lock(&self.mushaf, "mushaf").ok();
             let mushaf_ref = mushaf_guard.as_ref().and_then(|g| g.as_ref());
-            for entry in &mut request.verses {
-                let trimmed = entry.text.trim();
-                if trimmed.is_empty() || ends_with_ayah_marker_or_digits(trimmed) {
+            for entry in request.verses.iter_mut().filter(|v| needs_marker(&v.text)) {
+                let Ok(vk) = VerseKey::parse(&entry.verse_key) else {
                     continue;
-                }
-                if let Ok(vk) = VerseKey::parse(&entry.verse_key) {
-                    let marker = mushaf_ref
-                        .and_then(|m| read_verse_words_with_script_fallback(m, rewayah, vk).ok())
-                        .and_then(|words| {
-                            words
-                                .into_iter()
-                                .rev()
-                                .find(|w| w.is_ayah_end && !w.text.trim().is_empty())
-                                .map(|w| w.text)
-                        })
-                        .unwrap_or_else(|| format!("\u{06DD}{}", to_arabic_indic_digits(vk.ayah)));
-                    entry.text = format!("{trimmed} {marker}");
+                };
+                let last_word = mushaf_ref
+                    .and_then(|m| read_verse_words_with_script_fallback(m, rewayah, vk).ok())
+                    .and_then(|words| {
+                        words
+                            .into_iter()
+                            .rev()
+                            .map(|w| w.text)
+                            .find(|t| !t.trim().is_empty())
+                    });
+                let marker = match last_word {
+                    Some(word) => trailing_ayah_marker(&word).map(str::to_owned),
+                    // Hafs verse keys are their own numbers, so no words are needed.
+                    None if rewayah == RewayahId::Hafs => {
+                        Some(format!("\u{06DD}{}", to_arabic_indic_digits(vk.ayah)))
+                    }
+                    None => None,
+                };
+                if let Some(marker) = marker {
+                    entry.text = format!("{} {marker}", entry.text.trim());
                 }
             }
         }
@@ -1861,6 +1868,17 @@ fn resolve_hafs_span_text(
             })
             .unwrap_or_default()
     })
+}
+
+/// Returns the `\u{06DD}` + digits a word slot ends with. A slot can hold a word and its marker.
+fn trailing_ayah_marker(word: &str) -> Option<&str> {
+    let word = word.trim_end();
+    let marker = &word[word.rfind('\u{06DD}')?..];
+    marker
+        .chars()
+        .skip(1)
+        .all(|ch| ('\u{0660}'..='\u{0669}').contains(&ch))
+        .then_some(marker)
 }
 
 fn ends_with_ayah_marker_or_digits(text: &str) -> bool {

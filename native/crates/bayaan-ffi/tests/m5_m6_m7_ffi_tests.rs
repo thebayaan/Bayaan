@@ -1434,6 +1434,35 @@ fn m5_m6_m7_repair_r1_end_to_end_remediation_invariants() -> TestResult {
             .iter()
             .any(|r| r.is_ayah_space)
     );
+    // @ai-start
+    // Warsh reads Hafs 4:44 on into 4:45 as its verse 44, so 4:44 ends without a number.
+    let mut verses = Vec::new();
+    for ayah in [44, 45] {
+        verses.push(FfiStudioVerseEntry {
+            surah_number: 4,
+            verse_key: format!("4:{ayah}"),
+            text: engine.get_verse_arabic_text(RewayahId::Warsh, VerseKey::new(4, ayah)?)?,
+            basmallah_text: None,
+        });
+    }
+    let merged_plan = engine.plan_studio_share_card_for_rewayah(
+        RewayahId::Warsh,
+        FfiStudioShareCardRequest {
+            verses,
+            canvas_width: 1080.0,
+            is_dark_mode: false,
+            show_watermark: true,
+            show_basmallah: true,
+            rewayah_slug: String::new(),
+            rewayah_short_label: None,
+            watermark_text: "made with Bayaan".to_owned(),
+            metrics: FfiStudioHostMetrics::default(),
+        },
+    );
+    let merged_text = &merged_plan.sections[0].verse_text;
+    assert_eq!(merged_text.matches('\u{06DD}').count(), 1, "{merged_text}");
+    assert!(merged_text.ends_with("\u{06DD}٤٤"), "{merged_text}");
+    // @ai-end
     assert_eq!(
         engine.studio_font_filename_for_rewayah(RewayahId::Hafs, Some(MushafScript::Madani1405)),
         "DigitalKhattQuranicV1.otf"

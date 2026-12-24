@@ -3,7 +3,7 @@
 //! Supports all verified Bayaan production asset layouts documented in `docs/SCHEMAS.md`:
 //! - 604-page Madani (`Madani1405`, `Madani1421` via `digital-khatt-15-lines.db`; `Madani1441` via `qcf-pages.json`)
 //! - 604-page IndoPak (`digital-khatt-15-lines.db` + `digital-khatt-v2.db`, rendered with `DigitalKhattIndoPak.otf`)
-//! - 604-page QCF (`qpc-mushaf-layout.db` + `qpc-quran-script.db` or `qcf-pages.json`)
+//! - 604-page QCF (`qcf-pages.json`, or `qpc-mushaf-layout.db` without it, + Digital Khatt words)
 //! - All 8 Digital Khatt Rewayat word databases (`digital-khatt-v2.db`, `dk_words_*.db`)
 //! - Cross-rewayah word comparison index (`dk_readings.db`)
 
@@ -799,7 +799,7 @@ impl MushafReader {
                     script
                 };
 
-                if uses_qcf_json_layout(&dir.root, effective_script)
+                if uses_qcf_json_layout(effective_script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -952,7 +952,7 @@ impl MushafReader {
                 query_layout_info(&conn, script)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if uses_qcf_json_layout(&dir.root, script)
+                if uses_qcf_json_layout(script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -994,7 +994,7 @@ impl MushafReader {
                 query_page_for_word_id(&layout_conn, first_word_id, verse_key)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if uses_qcf_json_layout(&dir.root, script)
+                if uses_qcf_json_layout(script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1162,7 +1162,7 @@ impl MushafReader {
                 query_page_line_count(&conn, page_number)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if uses_qcf_json_layout(&dir.root, script)
+                if uses_qcf_json_layout(script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1312,9 +1312,11 @@ fn open_readonly_sqlite(path: &Path) -> BayaanResult<Connection> {
     })
 }
 
-fn uses_qcf_json_layout(root: &Path, script: MushafScript) -> bool {
-    script == MushafScript::Madani1441
-        || (script == MushafScript::QcfV2 && resolve_layout_db_path(root, script).is_err())
+/// Mushaf 1440 (`QcfV2`) is drawn from `qcf-pages.json`, the 1441H print. The layout databases
+/// hold the 1421H print, which breaks 375 pages differently and puts 18 surah titles on another
+/// page, so callers use them only when the JSON is not staged.
+fn uses_qcf_json_layout(script: MushafScript) -> bool {
+    matches!(script, MushafScript::Madani1441 | MushafScript::QcfV2)
 }
 
 fn resolve_layout_db_path(root: &Path, script: MushafScript) -> BayaanResult<PathBuf> {
@@ -1346,25 +1348,18 @@ fn resolve_words_db_path(
     script: MushafScript,
     rewayah: RewayahId,
 ) -> BayaanResult<PathBuf> {
-    let candidates: Vec<PathBuf> = match script {
-        MushafScript::Madani1405
-        | MushafScript::Madani1421
-        | MushafScript::Madani1441
-        | MushafScript::IndoPak => {
-            vec![root.join("digitalkhatt").join(rewayah.words_db_filename())]
-        }
-        MushafScript::QcfV1 | MushafScript::QcfV2 => {
-            vec![root.join("qcf").join("qpc-quran-script.db")]
-        }
-    };
-
-    candidates
-        .into_iter()
-        .find(|p| p.is_file())
-        .ok_or_else(|| BayaanError::NotFound {
+    // Every script reads the Digital Khatt words, which share word ids with the QCF layouts.
+    // `qpc-quran-script.db` holds page-font glyph codes, not Arabic text, so it must never
+    // supply `MushafWord::text`. QCF glyphs are drawn from `QcfPagesIndex` instead.
+    let path = root.join("digitalkhatt").join(rewayah.words_db_filename());
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(BayaanError::NotFound {
             entity: format!("words database for {script:?}/{rewayah:?}"),
             key: root.display().to_string(),
         })
+    }
 }
 
 fn query_raw_page_lines(conn: &Connection, page_number: u16) -> BayaanResult<Vec<RawPageLine>> {
@@ -2274,13 +2269,39 @@ mod tests {
         let p604_labels = page_header_labels(&p604_ip);
         assert_eq!(p604_labels.surah_header_banners, vec![112, 113, 114]);
 
-        // 5. QCF V2 layout + glyph words
+        // 5. QCF V2 layout + Digital Khatt words
         let qcf_p1 = reader
             .load_page(MushafScript::QcfV2, RewayahId::Hafs, 1)
             .expect("QcfV2 p.1");
         assert_eq!(qcf_p1.lines.len(), 8);
         assert_eq!(qcf_p1.lines[1].words.len(), 5);
         assert!(qcf_p1.lines[1].words[4].is_ayah_end);
+
+        // @ai-start
+        // Word text is Arabic, never the page-font glyph codes of qpc-quran-script.db, and the
+        // lines are the 1441H print's: an-Nisa's title opens page 77 instead of closing page 76.
+        assert_eq!(qcf_p1.lines[1].words[0].text, "بِسْمِ");
+        for page_number in 1..=604 {
+            let page = reader
+                .load_page(MushafScript::QcfV2, RewayahId::Hafs, page_number)
+                .expect("QcfV2 page");
+            for word in page.lines.iter().flat_map(|l| &l.words) {
+                assert!(
+                    !word
+                        .text
+                        .chars()
+                        .any(|c| ('\u{E000}'..='\u{FDFF}').contains(&c)),
+                    "glyph codes in {} on page {page_number}",
+                    word.location
+                );
+            }
+        }
+        let qcf_p77 = reader
+            .load_page(MushafScript::QcfV2, RewayahId::Hafs, 77)
+            .expect("QcfV2 p.77");
+        assert_eq!(qcf_p77.lines[0].line_type, MushafLineType::SurahName);
+        assert_eq!(qcf_p77.lines[0].surah_number, Some(4));
+        // @ai-end
 
         // 6. All 8 Digital Khatt Rewayat load cleanly on page 1
         for rewayah in RewayahId::ALL {
