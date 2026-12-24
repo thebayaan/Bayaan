@@ -1016,6 +1016,20 @@ private final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecke
         }
     }
 
+    // @ai-start
+    func getMushafWordSlots(
+        verseKey: BayaanCoreModels.VerseKey,
+        rewayah: BayaanCoreModels.RewayahId
+    ) -> [SharedPhraseText.Slot] {
+        let words = try? rust.rawEngine.mushafVerseWords(
+            script: .madani1421,
+            rewayah: Self.toFfiRewayah(rewayah),
+            verseKey: BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
+        )
+        return (words ?? []).map { SharedPhraseText.Slot(position: $0.position, text: $0.text) }
+    }
+    // @ai-end
+
     func hasSimilarVerses(verseKey: BayaanCoreModels.VerseKey) -> Bool {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         return (try? rust.rawEngine.studyHasSimilarVerses(verseKey: ffiKey)) ?? false
@@ -2757,6 +2771,29 @@ final class MushafStudyTests: XCTestCase {
             "2:1–3 preview must contain Tajweed spans inside verse 2:3 after combined scalar offset"
         )
     }
+
+    // @ai-start
+    @MainActor
+    func testSharedPhrasesShowTheWordsOfTheirSourceVerse() throws {
+        guard let assetsDir = locateStagedIosBayaanDataDir() else {
+            throw XCTSkip("Staged bayaan_data directory not available")
+        }
+        let rust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
+        let adapter = LiveRustMushafStudyAdapter(rust: rust)
+        let study = VerseStudyStore(
+            initialVerseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 107),
+            engine: rust,
+            dataSource: adapter
+        )
+        study.loadSharedPhrases()
+
+        // Phrase 50 is words 15-17 of 2:23, not of the open verse 2:107.
+        let source = adapter.getMushafWordSlots(verseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 23), rewayah: .hafs)
+        let expected = source.filter { (15...17).contains($0.position) }.map(\.text).joined(separator: " ")
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(study.sharedPhraseTexts[50], expected)
+    }
+    // @ai-end
 
     @MainActor
     func testGate2R2Major2PlaySelectionReciterAndRepeatMultiVerseRange() throws {
