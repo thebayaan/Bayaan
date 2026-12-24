@@ -25,23 +25,27 @@ public struct ReciterItemRowView: View {
     public let reciter: CatalogReciter
     public let engine: any BayaanEngineProtocol
     public let accessibilityIdPrefix: String
+    /// Only the Follow Along sheet marks its reciters; search rows do not.
+    public let showFollowAlong: Bool
     public var onRemove: (() -> Void)?
 
     public init(
         reciter: CatalogReciter,
         engine: any BayaanEngineProtocol,
         accessibilityIdPrefix: String = "search_reciter_row",
+        showFollowAlong: Bool = true,
         onRemove: (() -> Void)? = nil
     ) {
         self.reciter = reciter
         self.engine = engine
         self.accessibilityIdPrefix = accessibilityIdPrefix
+        self.showFollowAlong = showFollowAlong
         self.onRemove = onRemove
     }
 
     public var body: some View {
         let displayName = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
-        let subtitle = M5Formatting.reciterRewayatSubtitle(reciter, engine: engine, language: language)
+        let subtitle = M5Formatting.browseReciterCardSubtitle(reciter, engine: engine, language: language)
 
         HStack(spacing: 0) {
             ReciterAvatarView(
@@ -63,7 +67,7 @@ public struct ReciterItemRowView: View {
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
 
-                    if reciter.hasFollowAlongTimestamps {
+                    if showFollowAlong && reciter.hasFollowAlongTimestamps {
                         M5FollowAlongBadge(compact: true)
                     }
                 }
@@ -351,6 +355,7 @@ public struct QuranVerseHitRowView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(formattedRef), \(hit.verseSnippet.text)")
+        .accessibilityHint(QuranResultCopy.hitHint(engine: engine, language: language))
         .accessibilityIdentifier("search_verse_hit_\(hit.verseKey.keyString)")
     }
 

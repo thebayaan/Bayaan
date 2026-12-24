@@ -496,15 +496,11 @@ public struct TabletSearchResultsView: View {
     }
 
     private func tabletSurahRow(_ surah: SurahMeta) -> some View {
-        let isCurrent = player?.playbackState.currentTrack?.surah == surah.id
-        let isPlaying = (player?.isActivelyPlaying ?? false) && isCurrent
         let longPress: (() -> Void)? = canPlaySurahs ? { playSurah(surah) } : nil
         return HStack(spacing: BayaanScale.ms(4)) {
             SurahItemRowView(
                 surah: surah,
                 engine: engine,
-                isCurrentTrack: isCurrent,
-                isPlaying: isPlaying,
                 showOptionsButton: false,
                 accessibilityIdPrefix: "tablet_search_surah",
                 pressAction: .read,
@@ -583,6 +579,8 @@ public struct TabletSearchResultsView: View {
         }
         .frame(maxWidth: M5SearchLayoutConstants.tabletMaxAyahWidth, alignment: .leading)
         .padding(.horizontal, BayaanScale.ms(6))
+        // The Ayahs scope is a centred column; the preview in All lines up with the sections around it.
+        .frame(maxWidth: .infinity, alignment: isAllScopePreview ? .leading : .center)
     }
 
     private func sectionHeaderRow(_ title: String, moreScope: TabletSearchScope?) -> some View {
