@@ -1,9 +1,6 @@
 import BayaanCoreModels
 import Observation
 import SwiftUI
-#if os(iOS)
-import UIKit
-#endif
 
 // MARK: - WhatsNewOnboarding Controller (`components/modals/WhatsNewOnboarding/index.tsx`)
 
@@ -104,6 +101,8 @@ public struct WhatsNewOnboardingView: View {
 
     @State private var appeared: Bool = false
     @State private var isClosing: Bool = false
+    /// Set while the pager moves to the next page, so a double tap advances only one page.
+    @State private var isAdvancing: Bool = false
     @State private var dismissTask: Task<Void, Never>?
     @State private var measuredMaxPageHeight: CGFloat = 0
 
@@ -172,10 +171,11 @@ public struct WhatsNewOnboardingView: View {
 
                             // Next / Get Started CTA
                             Button {
-                                SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
+                                guard !isAdvancing else { return }
                                 if isLastPage {
                                     closeModal()
                                 } else {
+                                    holdNextTap()
                                     let nextIndex = min(controller.pages.count - 1, controller.currentPageIndex + 1)
                                     if reduceMotion {
                                         controller.currentPageIndex = nextIndex
@@ -215,7 +215,6 @@ public struct WhatsNewOnboardingView: View {
 
                         // Top-trailing absolute Skip button (`top: ms(16)`, `right: ms(20)`)
                         Button {
-                            SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
                             closeModal()
                         } label: {
                             Text(settingsStore.translateLocalized(
@@ -228,12 +227,13 @@ public struct WhatsNewOnboardingView: View {
                                     language: settingsStore.language
                                 ))
                                 .foregroundStyle(theme.textSecondary)
-                                .padding(BayaanScale.ms(4))
+                                .padding(BayaanScale.ms(4) + 12)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, BayaanScale.ms(16))
-                        .padding(.trailing, BayaanScale.ms(20))
+                        // The 12 pt taken off here are inside the button (`hitSlop={12}`).
+                        .padding(.top, BayaanScale.ms(16) - 12)
+                        .padding(.trailing, BayaanScale.ms(20) - 12)
                         .accessibilityIdentifier("whats_new_onboarding_skip")
                     }
                     .frame(width: modalWidth)
@@ -314,6 +314,14 @@ public struct WhatsNewOnboardingView: View {
                 appeared = false
                 measuredMaxPageHeight = 0
             }
+        }
+    }
+
+    private func holdNextTap() {
+        isAdvancing = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            isAdvancing = false
         }
     }
 
@@ -523,85 +531,6 @@ private struct WhatsNewPageContentView: View {
         }
     }
 }
-
-#if os(iOS)
-/// UIKit `UILabel` wrapper enforcing strict greedy word wrapping (`lineBreakStrategy = []`)
-/// so `"Welcome to\nBayaan"` wraps identically to React Native `RCTText` instead of iOS 26
-/// SwiftUI `Text`'s balanced line-breaking (`M8-R2-01`).
-private struct WhatsNewGreedyTitleLabel: UIViewRepresentable {
-    let text: String
-    let fontSize: CGFloat
-    let language: LanguageCode
-    let textColor: Color
-    let maxWidth: CGFloat
-
-    func makeUIView(context _: Context) -> UILabel {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.lineBreakMode = .byWordWrapping
-        label.lineBreakStrategy = []
-        label.textAlignment = .center
-        label.backgroundColor = .clear
-        label.isOpaque = false
-        label.setContentHuggingPriority(.required, for: .vertical)
-        label.setContentCompressionResistancePriority(.required, for: .vertical)
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        configure(label)
-        return label
-    }
-
-    func updateUIView(_ label: UILabel, context _: Context) {
-        configure(label)
-    }
-
-    private func configure(_ label: UILabel) {
-        let uiFont: UIFont
-        if let name = BayaanFont.fontName(for: language, weight: .bold),
-           let font = UIFont(name: name, size: fontSize)
-        {
-            uiFont = font
-        } else {
-            uiFont = UIFont.systemFont(ofSize: fontSize, weight: .bold)
-        }
-
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        style.baseWritingDirection = language.isRTL ? .rightToLeft : .leftToRight
-        style.lineBreakMode = .byWordWrapping
-        style.lineBreakStrategy = []
-
-        label.semanticContentAttribute = language.isRTL ? .forceRightToLeft : .forceLeftToRight
-        label.preferredMaxLayoutWidth = maxWidth
-        label.attributedText = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: uiFont,
-                .foregroundColor: UIColor(textColor),
-                .paragraphStyle: style,
-            ]
-        )
-        label.accessibilityLabel = text
-    }
-
-    func sizeThatFits(
-        _ proposal: ProposedViewSize,
-        uiView: UILabel,
-        context _: Context
-    ) -> CGSize? {
-        let targetWidth: CGFloat
-        if let proposed = proposal.width, proposed.isFinite, proposed > 0 {
-            targetWidth = min(proposed, maxWidth)
-        } else {
-            targetWidth = maxWidth
-        }
-        uiView.preferredMaxLayoutWidth = targetWidth
-        let fitted = uiView.sizeThatFits(CGSize(width: targetWidth, height: .greatestFiniteMagnitude))
-        let scale = max(uiView.window?.screen.scale ?? UIScreen.main.scale, 1.0)
-        let pixelSnappedHeight = ceil(fitted.height * scale) / scale
-        return CGSize(width: targetWidth, height: pixelSnappedHeight)
-    }
-}
-#endif
 
 // MARK: - Animated Dynamic-Fit Dot Indicator (`DotIndicator.tsx` 1:1)
 

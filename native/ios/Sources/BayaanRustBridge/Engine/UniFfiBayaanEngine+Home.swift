@@ -238,6 +238,17 @@ extension UniFfiBayaanEngine {
         rawEngine.adhkarCardLabel(arabic: arabic, translation: translation)
     }
 
+    public func allahNameSpans(in text: String) -> [BayaanCoreModels.AllahNameSpanModel] {
+        BayaanFFI.findTextAllahNameSpans(text: text).map {
+            BayaanCoreModels.AllahNameSpanModel(
+                startByte: $0.startByte,
+                endByte: $0.endByte,
+                startChar: $0.startChar,
+                endChar: $0.endChar
+            )
+        }
+    }
+
     public func adhkarParseArabicSegments(
         arabic: String,
         quranRanges: [BayaanCoreModels.AdhkarTextRangeModel]

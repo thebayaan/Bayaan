@@ -182,9 +182,9 @@ public struct CollectionLovedView: View {
             Button(
                 CollectionCategoryKind.t(
                     engine,
-                    "collection:lovedScreen.unloveAll",
-                    fallback: "Unlove All Surahs",
-                    arFallback: "إزالة كل السور المحبّبة",
+                    "common:actions.remove",
+                    fallback: "Remove",
+                    arFallback: "إزالة",
                     language: language
                 ),
                 role: .destructive
@@ -345,6 +345,8 @@ public struct CollectionLovedView: View {
                     )
                 }
             )
+        }
+        if let rec = reciter {
             options.append(
                 CollectionOptionItem(
                     id: "reciter",

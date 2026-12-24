@@ -637,6 +637,11 @@ public final class BayaanDownloadExecutor {
         )
     }
 
+    internal func simulateWaitingForConnectivityForTesting(taskId: String) {
+        guard let active = activeURLTasks[taskId] else { return }
+        handleSessionWaitingForConnectivity(lane: active.lane, sessionTaskId: active.task.taskIdentifier)
+    }
+
     /// Delivers a finished background file as iOS does after relaunching the app for it.
     internal func simulateRelaunchedFinishForTesting(
         sessionTaskId: Int,

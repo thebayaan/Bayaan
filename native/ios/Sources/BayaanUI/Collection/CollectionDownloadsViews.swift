@@ -84,7 +84,9 @@ public struct CollectionDownloadsView: View {
     }
 
     public var body: some View {
-        Group {
+        // A stack, so `navigationDestination` survives the switch to the empty state: the pushed reciter
+        // screen stays open when its removals empty the library.
+        ZStack {
             if totalDownloadedCount == 0 && !hasActiveTransfers {
                 CollectionMaxWidthContainer {
                     CollectionEmptyStateView(
@@ -214,10 +216,13 @@ public struct CollectionDownloadsView: View {
 
     private func reciterGroupRow(_ group: ReciterDownloadsGroupModel) -> some View {
         let reciter = try? engine.reciter(id: group.reciterId)
-        let reciterName = (try? engine.reciterDisplayName(reciterId: group.reciterId, arabic: language == .ar))
-            ?? reciter?.name
-            ?? group.reciterId
+        let reciterName = DownloadRowText.reciterName(id: group.reciterId, engine: engine, language: language)
 
+        let rowSubtitle = DownloadRowText.groupSubtitle(
+            count: Int(group.downloadCount),
+            engine: engine,
+            language: language
+        )
         let groupSubtitle = collectionDownloadedSurahsLabel(
             count: Int(group.downloadCount),
             engine: engine,
@@ -239,7 +244,7 @@ public struct CollectionDownloadsView: View {
                     systemImage: "play"
                 ) {
                     let queue = collectionStore.buildReciterDownloadsPlayAllQueue(reciterId: group.reciterId)
-                    let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+                    let tracks = collectionStore.downloadTracks(queue, language: language)
                     if !tracks.isEmpty {
                         player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
                     }
@@ -284,7 +289,7 @@ public struct CollectionDownloadsView: View {
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
 
-                        Text(groupSubtitle)
+                        Text(rowSubtitle)
                             .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
@@ -338,9 +343,7 @@ public struct CollectionDownloadsView: View {
         let surah = try? engine.surah(number: download.surahNumber)
         let surahName = language == .ar ? (surah?.nameArabic ?? "سورة \(download.surahNumber)") : (surah?.name ?? "Surah \(download.surahNumber)")
         let reciter = try? engine.reciter(id: download.reciterId)
-        let reciterName = (try? engine.reciterDisplayName(reciterId: download.reciterId, arabic: language == .ar))
-            ?? reciter?.name
-            ?? download.reciterId
+        let reciterName = DownloadRowText.reciterName(id: download.reciterId, engine: engine, language: language)
         let rewayat = reciter?.rewayat.first(where: { $0.id == download.rewayatId })
         let rewayatLabel = rewayat.map {
             collectionRewayatRowLabel($0, engine: engine, language: language)
@@ -475,7 +478,11 @@ public struct CollectionDownloadsView: View {
 
         return CollectionOptionsPayload(
             title: surahName,
-            subtitle: reciterName,
+            subtitle: DownloadRowText.optionsSubtitle(
+                surahNumber: download.surahNumber,
+                engine: engine,
+                language: language
+            ),
             options: [
                 CollectionOptionItem(
                     id: "play",
@@ -544,15 +551,15 @@ public struct CollectionDownloadsView: View {
     }
 
     private func playAllDownloads() {
-        let queue = collectionStore.buildDownloadsPlayAllQueue()
-        let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+        let queue = collectionStore.listedDownloads(collectionStore.buildDownloadsPlayAllQueue())
+        let tracks = collectionStore.downloadTracks(queue, language: language)
         guard !tracks.isEmpty else { return }
         player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
     }
 
     private func shuffleAllDownloads() {
-        let queue = collectionStore.buildDownloadsShuffleQueue(reciterId: nil)
-        let tracks = queue.map { collectionStore.audioTrack(for: $0) }
+        let queue = collectionStore.listedDownloads(collectionStore.buildDownloadsShuffleQueue(reciterId: nil))
+        let tracks = collectionStore.downloadTracks(queue, language: language)
         guard !tracks.isEmpty else { return }
         player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
     }

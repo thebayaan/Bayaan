@@ -453,6 +453,18 @@ final class ParityReciterTests: XCTestCase {
     }
 
     @MainActor
+    func testReciterEmptyListDependsOnlyOnSearch() {
+        XCTAssertEqual(
+            ReciterDetailView.surahEmptyTextKey(isSearching: true),
+            "player:reciterProfile.noSurahsFound"
+        )
+        XCTAssertEqual(
+            ReciterDetailView.surahEmptyTextKey(isSearching: false),
+            "player:reciterProfile.noSurahsAvailable"
+        )
+    }
+
+    @MainActor
     func testReciterTimingsUseTheCatalogueRewayahName() {
         func stream(rawName: String) -> CatalogRewayatStream {
             CatalogRewayatStream(

@@ -370,6 +370,26 @@ final class ParitySearchTests: XCTestCase {
         XCTAssertTrue(rows.hasMoreSurahs)
     }
 
+    func testTabletScopeChipsKeepRecitersAndSurahsAndCountEachScope() {
+        let empty = TabletSearchScopeChip.chips(reciterCount: 0, surahCount: 3, ayahCount: 0, hasAyahs: false)
+        XCTAssertEqual(empty.map(\.scope), [.all, .reciters, .surahs])
+        XCTAssertEqual(empty.map(\.count), [nil, 0, 3])
+
+        let withAyahs = TabletSearchScopeChip.chips(reciterCount: 2, surahCount: 0, ayahCount: 56, hasAyahs: true)
+        XCTAssertEqual(withAyahs.map(\.scope), [.all, .reciters, .surahs, .ayahs])
+        XCTAssertEqual(withAyahs.map(\.count), [nil, 2, 0, 56])
+
+        let rootsOnly = TabletSearchScopeChip.chips(reciterCount: 0, surahCount: 0, ayahCount: 0, hasAyahs: true)
+        XCTAssertEqual(rootsOnly.last, TabletSearchScopeChip(scope: .ayahs, count: nil))
+    }
+
+    func testTabletReciterGridFillsEachRow() {
+        let grid = TabletReciterGrid(width: 700, minTileWidth: 104, spacing: 14)
+        XCTAssertEqual(grid.columns, 6)
+        XCTAssertEqual(grid.tileWidth, 105)
+        XCTAssertEqual(TabletReciterGrid(width: 90, minTileWidth: 104, spacing: 14).columns, 1)
+    }
+
     // MARK: iPad surah result options
 
     @MainActor

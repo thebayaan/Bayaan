@@ -82,6 +82,10 @@ Prerequisites: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `
 open ios/Bayaan.xcodeproj
 ```
 
+The live reciter catalogue is off until the build sets `BAYAAN_API_KEY`. Release builds pass
+`BAYAAN_API_KEY=...` as an `xcodebuild` build setting, and `BAYAAN_KILLSWITCH_URL=...` to be able to
+switch the backend off remotely. A blank value means off.
+
 ### 4. Build & Verify the Native Android App (Linux / Android SDK 36 + NDK r27)
 
 Prerequisites: JDK 17, Android SDK 35/36, NDK r27 (`27.2.12479018`), `rustup target add aarch64-linux-android x86_64-linux-android`, and `cargo-ndk`.
