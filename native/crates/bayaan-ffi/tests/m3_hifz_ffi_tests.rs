@@ -593,7 +593,7 @@ fn ffi_blocker2_clock_alignment_blocker5_final_word_settle_major4_dismiss_and_tr
     for chunk in wrong_le.chunks(VOCAB_SIZE * 8 * 4) {
         let f = (chunk.len() / (VOCAB_SIZE * 4)) as u32;
         let _ = engine
-            .feed_ctc_logits_le(chunk.to_vec(), f, VOCAB_SIZE as u32)
+            .feed_ctc_logits_le_at(chunk.to_vec(), f, VOCAB_SIZE as u32, 7_500)
             .expect("feed ctc");
     }
     assert_eq!(engine.judge_stats().expect("stats").pending_count, 1);
