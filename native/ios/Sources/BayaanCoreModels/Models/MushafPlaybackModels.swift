@@ -19,6 +19,11 @@ public struct MushafPlaybackSnapshotModel: Hashable, Codable, Sendable {
     public let rangePlayCount: UInt32
     public let ignoredStartVerseKey: String?
     public let reciterId: String?
+    /// The Hafs range being played; nil when no range was chosen.
+    public let rangeStartSurah: UInt16?
+    public let rangeStartAyah: UInt16?
+    public let rangeEndSurah: UInt16?
+    public let rangeEndAyah: UInt16?
 
     public static let idle = MushafPlaybackSnapshotModel(
         active: false,
@@ -50,7 +55,11 @@ public struct MushafPlaybackSnapshotModel: Hashable, Codable, Sendable {
         versePlayCount: UInt32 = 1,
         rangePlayCount: UInt32 = 1,
         ignoredStartVerseKey: String? = nil,
-        reciterId: String? = nil
+        reciterId: String? = nil,
+        rangeStartSurah: UInt16? = nil,
+        rangeStartAyah: UInt16? = nil,
+        rangeEndSurah: UInt16? = nil,
+        rangeEndAyah: UInt16? = nil
     ) {
         self.active = active
         self.paused = paused
@@ -70,6 +79,10 @@ public struct MushafPlaybackSnapshotModel: Hashable, Codable, Sendable {
         self.rangePlayCount = rangePlayCount
         self.ignoredStartVerseKey = ignoredStartVerseKey
         self.reciterId = reciterId
+        self.rangeStartSurah = rangeStartSurah
+        self.rangeStartAyah = rangeStartAyah
+        self.rangeEndSurah = rangeEndSurah
+        self.rangeEndAyah = rangeEndAyah
     }
 
     public func matchesCoreMushafState(_ other: MushafPlaybackSnapshotModel) -> Bool {
