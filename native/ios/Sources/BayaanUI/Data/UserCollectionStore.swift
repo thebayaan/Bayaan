@@ -40,7 +40,7 @@ public final class UserCollectionStore {
 
     public private(set) var bookmarks: [Bookmark] = []
     public private(set) var flatBookmarks: [FlatBookmarkModel] = []
-    public var highlights: [AnnotatedHighlightModel] = []
+    public internal(set) var highlights: [AnnotatedHighlightModel] = []
     public private(set) var notes: [MultiVerseNoteModel] = []
     public private(set) var collectionCounts: CollectionCountsModel = CollectionCountsModel()
     public private(set) var playlists: [UserPlaylist] = []
@@ -49,14 +49,14 @@ public final class UserCollectionStore {
     public private(set) var favoriteReciterIds: Set<String> = []
     /// The same reciters, oldest favorite first.
     public private(set) var favoriteRecitersOrdered: [String] = []
-    public var listeningHistory: [ListeningHistoryEntry] = []
+    public internal(set) var listeningHistory: [ListeningHistoryEntry] = []
     public private(set) var customReciters: [CustomReciterRecord] = []
     public private(set) var uploads: [UserAudioUpload] = []
     public private(set) var downloadedSurahs: [DownloadedSurahModel] = []
     public private(set) var groupedDownloads: [DownloadsListRowModel] = []
-    public var recentSearches: [String] = []
-    public var savedAdhkarIds: Set<String> = []
-    public var adhkarDailySummary: AdhkarDailySummaryModel?
+    public internal(set) var recentSearches: [String] = []
+    public internal(set) var savedAdhkarIds: Set<String> = []
+    public internal(set) var adhkarDailySummary: AdhkarDailySummaryModel?
 
     /// Populated when an imported audio file exceeds 100 MB (warns without blocking).
     public var largeFileWarningFilename: String?
