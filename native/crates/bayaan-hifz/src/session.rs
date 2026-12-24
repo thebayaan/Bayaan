@@ -75,6 +75,12 @@ pub struct MistakeLogEntry {
     pub dismissed: bool,
 }
 
+impl MistakeLogEntry {
+    fn added(&self) -> bool {
+        self.kind == MistakeKind::Added
+    }
+}
+
 /// Per-ayah aggregate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AyahSummary {
@@ -113,7 +119,7 @@ pub struct SessionSummary {
     pub progress: f32,
     /// Per-ayah rows (only ayahs touched).
     pub ayahs: Vec<AyahSummary>,
-    /// Full mistake log.
+    /// Mistake log, one row a word (an added sound has its own).
     pub mistake_log: Vec<MistakeLogEntry>,
 }
 
@@ -149,6 +155,24 @@ impl RevealSource for PassageRevealSource<'_> {
             .max()
             .unwrap_or(0)
     }
+}
+
+/// The rows the reader is shown: one a word, red marks and added ones apart. Dismissed rows are
+/// left out, a standing mistake beats a corrected one, and otherwise the later row wins
+/// (`v1/marks.ts::shownV1`). The log itself keeps every row, as new mistakes are read off its growth.
+fn one_row_a_word(log: &[MistakeLogEntry]) -> Vec<MistakeLogEntry> {
+    let mut out: Vec<MistakeLogEntry> = Vec::new();
+    for &e in log.iter().filter(|e| !e.dismissed) {
+        match out
+            .iter_mut()
+            .find(|x| x.index == e.index && x.added() == e.added())
+        {
+            Some(kept) if e.resolved && !kept.resolved => {}
+            Some(kept) => *kept = e,
+            None => out.push(e),
+        }
+    }
+    out
 }
 
 /// Hifz session over one passage.
@@ -775,10 +799,7 @@ impl HifzSession {
     #[must_use]
     pub fn active_marks(&self) -> Vec<RecitationWordMark> {
         let mut out = Vec::new();
-        for entry in &self.log {
-            if entry.dismissed {
-                continue;
-            }
+        for entry in one_row_a_word(&self.log) {
             let i = entry.index as usize;
             let total_words = self.meta.get(i).map_or(1, |m| m.ayah_word_count);
             let kind = match entry.kind {
@@ -794,6 +815,7 @@ impl HifzSession {
             let since_ms = self
                 .mark_since_ms
                 .iter()
+                .rev()
                 .find(|&&(idx, k, _)| idx == entry.index && k == entry.kind)
                 .map_or(0, |&(_, _, t)| t);
             out.push(RecitationWordMark {
@@ -882,7 +904,7 @@ impl HifzSession {
                 attempted as f32 / self.len() as f32
             },
             ayahs,
-            mistake_log: self.log.iter().filter(|e| !e.dismissed).copied().collect(),
+            mistake_log: one_row_a_word(&self.log),
         }
     }
 }
@@ -1131,6 +1153,70 @@ mod tests {
         s.apply(&[upd(2, WordStatus::Mistake)], 1, &mut Vec::new());
         assert_eq!(s.state(2).status, WordStatus::Mistake);
     }
+    // @ai-end
+
+    // @ai-start
+    fn wrong(i: u32) -> AlignEvent {
+        AlignEvent::Mistake(MistakeEvent {
+            index: i,
+            kind: MistakeKind::Wrong,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        })
+    }
+
+    #[test]
+    fn a_word_misread_again_after_a_correction_has_one_mark() {
+        let mut s = session(HifzMode::HideAll);
+        let misread = [upd(2, WordStatus::Mistake), wrong(2)];
+        s.apply(&misread, 100, &mut Vec::new());
+        let reread = [
+            upd(2, WordStatus::Revealed),
+            AlignEvent::Resolved { index: 2 },
+        ];
+        s.apply(&reread, 200, &mut Vec::new());
+        s.apply(&[AlignEvent::Restart { index: 0 }], 300, &mut Vec::new());
+        s.apply(&misread, 300, &mut Vec::new());
+
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(marks[0].status, WordMarkStatus::Mistake);
+        assert_eq!(marks[0].since_ms, 300);
+        let log = s.summary().mistake_log;
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(!log[0].resolved);
+    }
+
+    #[test]
+    fn a_later_kind_of_mistake_replaces_the_mark_on_the_word() {
+        let mut s = session(HifzMode::HideAll);
+        s.apply(
+            &[upd(2, WordStatus::Mistake), wrong(2)],
+            100,
+            &mut Vec::new(),
+        );
+        let omitted = AlignEvent::Mistake(MistakeEvent {
+            index: 2,
+            kind: MistakeKind::Omitted,
+            confidence: 0.9,
+            start_frame: 0,
+            end_frame: 4,
+        });
+        s.apply(
+            &[upd(2, WordStatus::Skipped), omitted],
+            200,
+            &mut Vec::new(),
+        );
+        let marks = s.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].kind, marks[0].since_ms),
+            (WordMarkKind::Missed, 200)
+        );
+        assert_eq!(s.summary().mistake_log.len(), 1);
+    }
+
     // @ai-end
 
     #[test]
