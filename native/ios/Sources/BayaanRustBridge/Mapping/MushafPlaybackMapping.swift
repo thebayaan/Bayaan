@@ -44,7 +44,22 @@ extension BayaanCoreModels.MushafPlaybackRequestModel {
             rate: rate,
             reciterRewayahName: reciterRewayahName,
             mushafRewayah: mushafRewayah?.toFfi(),
-            reciterId: reciterId
+            reciterId: reciterId,
+            startUnit: startUnit?.toFfi(),
+            rangeStartUnit: rangeStartUnit?.toFfi(),
+            rangeEndUnit: rangeEndUnit?.toFfi()
+        )
+    }
+}
+
+extension BayaanCoreModels.AudioUnitTargetModel {
+    func toFfi() -> BayaanFFI.FfiAudioUnitTarget {
+        BayaanFFI.FfiAudioUnitTarget(
+            rewayah: rewayah.toFfi(),
+            surah: surah,
+            ayah: ayah,
+            hafsFirstAyah: hafsFirstAyah,
+            hafsLastAyah: hafsLastAyah
         )
     }
 }

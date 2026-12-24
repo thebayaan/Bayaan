@@ -101,6 +101,12 @@ public struct MushafPlaybackRequestModel: Hashable, Codable, Sendable {
     public let reciterRewayahName: String?
     public let mushafRewayah: RewayahId?
     public let reciterId: String?
+    /// The verse to start at. Applies only when `surah` and `startAyah` are its `surah` and `hafsFirstAyah`.
+    public let startUnit: AudioUnitTargetModel?
+    /// First and last verse of a range given in verses of the rewayah. Together they replace the Hafs range; the
+    /// same verse at both ends repeats it alone.
+    public let rangeStartUnit: AudioUnitTargetModel?
+    public let rangeEndUnit: AudioUnitTargetModel?
 
     public init(
         rewayatId: String,
@@ -117,7 +123,10 @@ public struct MushafPlaybackRequestModel: Hashable, Codable, Sendable {
         rate: Float = 1.0,
         reciterRewayahName: String? = nil,
         mushafRewayah: RewayahId? = nil,
-        reciterId: String? = nil
+        reciterId: String? = nil,
+        startUnit: AudioUnitTargetModel? = nil,
+        rangeStartUnit: AudioUnitTargetModel? = nil,
+        rangeEndUnit: AudioUnitTargetModel? = nil
     ) {
         self.rewayatId = rewayatId
         self.reciterName = reciterName
@@ -134,6 +143,9 @@ public struct MushafPlaybackRequestModel: Hashable, Codable, Sendable {
         self.reciterRewayahName = reciterRewayahName
         self.mushafRewayah = mushafRewayah
         self.reciterId = reciterId
+        self.startUnit = startUnit
+        self.rangeStartUnit = rangeStartUnit
+        self.rangeEndUnit = rangeEndUnit
     }
 }
 
