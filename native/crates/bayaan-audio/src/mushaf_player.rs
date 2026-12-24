@@ -12,6 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use bayaan_content::build_surah_audio_url;
 use bayaan_models::{BayaanError, BayaanResult, RewayahId, VerseKey};
 use bayaan_quran::surah as surah_catalog_meta;
 
@@ -909,8 +910,7 @@ impl MushafPlaybackController {
         self.current_ayah = resolved_entry_ayah;
         self.numbering = Some(numbering);
 
-        let clean_server = self.server_url.trim_end_matches('/');
-        if clean_server.is_empty() {
+        if self.server_url.trim_end_matches('/').is_empty() {
             self.active = false;
             return vec![
                 MushafPlayerEffect::EmitError {
@@ -924,7 +924,7 @@ impl MushafPlaybackController {
             ];
         }
 
-        let url = format!("{clean_server}/{surah:03}.mp3");
+        let url = build_surah_audio_url(&self.server_url, &self.rewayat_id, surah);
         let seek_ms = if self.numbering_mode == TimingNumberingMode::Disabled {
             0
         } else if resolved_entry_ayah > 1 {
@@ -2662,6 +2662,26 @@ mod tests {
         assert!(ctrl.resume().contains(&MushafPlayerEffect::ResumePlayer));
         ctrl.on_surah_ended();
         assert_eq!(ctrl.current_surah(), 114);
+    }
+
+    #[test]
+    fn replaced_recordings_load_with_their_version_query() {
+        let url_for = |surah: u16| {
+            let mut ctrl = MushafPlaybackController::new();
+            let mut config = session_config(surah, None, HAFS);
+            config.rewayat_id = "4b4c0de9-da86-4ba1-a674-c51e17db05ff".to_owned();
+            ctrl.start(config, Some(even_timings(ayah_count_for_surah(surah))))
+                .into_iter()
+                .find_map(|e| match e {
+                    MushafPlayerEffect::LoadSurahAudio { url, .. } => Some(url),
+                    _ => None,
+                })
+        };
+        assert_eq!(
+            url_for(113).as_deref(),
+            Some("https://s.example/x/113.mp3?v=2")
+        );
+        assert_eq!(url_for(1).as_deref(), Some("https://s.example/x/001.mp3"));
     }
     // @ai-end
 }
