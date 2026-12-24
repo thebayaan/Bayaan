@@ -1,5 +1,7 @@
 //! The Tilawa `tilawa-atomic-v3` phoneme inventory (38 symbols: CTC blank + 37 compact tokens).
 
+use std::sync::LazyLock;
+
 /// Compact token string of `ref-v3.json`'s inventory; token `i` has model id `i + 1`.
 pub const COMPACT_TOKENS: &str = "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~";
 
@@ -63,6 +65,18 @@ pub fn short_of_long(id: u8) -> Option<u8> {
 /// confusable (the ASR frequently swaps them), `Some(false)` otherwise.
 #[must_use]
 pub fn confusable(a: u8, b: u8) -> bool {
+    // Read once per alignment cell, so the pairs are resolved to ids only once.
+    static TABLE: LazyLock<[[bool; VOCAB_SIZE]; VOCAB_SIZE]> = LazyLock::new(|| {
+        std::array::from_fn(|a| std::array::from_fn(|b| confusable_pair(a as u8, b as u8)))
+    });
+    TABLE
+        .get(usize::from(a))
+        .and_then(|row| row.get(usize::from(b)))
+        .copied()
+        .unwrap_or(false)
+}
+
+fn confusable_pair(a: u8, b: u8) -> bool {
     let (x, y) = (a.min(b), a.max(b));
     // Vowel quality/length confusions.
     if is_vowel(x) && is_vowel(y) {
