@@ -673,6 +673,11 @@ class UniFfiBayaanNativeEngine(
             engine.getVerseTransliteration(verseKey.toFfi())
         }.orEmpty()
 
+    override fun getVerseTransliterationMarkup(verseKey: VerseKey): String =
+        optionalDbCall {
+            engine.getVerseTransliterationMarkup(verseKey.toFfi())
+        }.orEmpty()
+
     override fun prefetchMushafPages(
         pageNumber: Int,
         script: MushafScript,

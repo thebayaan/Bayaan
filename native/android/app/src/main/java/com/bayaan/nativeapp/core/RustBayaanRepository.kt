@@ -579,6 +579,11 @@ class RustBayaanRepository(
             nativeEngine.getVerseTransliteration(verseKey)
         }
 
+    override suspend fun getVerseTransliterationMarkup(verseKey: VerseKey): String =
+        withContext(ioDispatcher) {
+            nativeEngine.getVerseTransliterationMarkup(verseKey)
+        }
+
     override suspend fun prefetchMushafNeighbors(
         script: MushafScript,
         rewayah: RewayahId,
