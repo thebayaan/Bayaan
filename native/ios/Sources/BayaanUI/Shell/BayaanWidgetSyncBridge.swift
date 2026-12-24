@@ -101,21 +101,32 @@ public struct BayaanAdhkarSessionLiveActivityPayload: Hashable, Codable, Sendabl
     }
 }
 
+public enum BayaanLiveActivityStartResult: Hashable, Sendable {
+    case started
+    /// One was already on screen and now shows the new state.
+    case updated
+    /// ActivityKit refuses requests while the app is not active; the bridge retries on foreground.
+    case deferred
+    case failed
+}
+
 /// Pluggable Live Activity driver bound by `BayaanApp` (Wave 4A connects concrete `ActivityKit`
-/// `Activity<NowPlayingAttributes>` and `Activity<AdhkarSessionAttributes>`).
+/// `Activity<NowPlayingAttributes>` and `Activity<AdhkarSessionAttributes>`). The bridge decides
+/// when an adhkar activity starts, updates and ends; the driver only carries it out.
 @MainActor
 public protocol BayaanLiveActivityDriver: AnyObject {
     func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?)
-    func updateAdhkarSession(_ payload: BayaanAdhkarSessionLiveActivityPayload?)
-    /// Ends the adhkar activity now but leaves it on screen until `dismissAt`.
-    func endAdhkarSession(dismissAt: Date)
-    func endAllActivities()
-}
-
-public extension BayaanLiveActivityDriver {
-    func endAdhkarSession(dismissAt _: Date) {
-        updateAdhkarSession(nil)
-    }
+    func startAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate: Date
+    ) async -> BayaanLiveActivityStartResult
+    /// `false` when no activity is on screen: the user dismissed it or the system ended it.
+    func updateAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate: Date
+    ) async -> Bool
+    /// Ends the adhkar activity now; with `dismissAt` it stays on screen until then.
+    func endAdhkarSession(dismissAt: Date?) async
 }
 
 /// Default driver persisting the latest Live Activity payloads into the shared App Group container
@@ -136,15 +147,29 @@ public final class BayaanAppGroupLiveActivityPayloadDriver: BayaanLiveActivityDr
         persist(payload, filename: "live-activity-now-playing.json")
     }
 
-    public func updateAdhkarSession(_ payload: BayaanAdhkarSessionLiveActivityPayload?) {
-        guard payload != lastAdhkarSession else { return }
-        lastAdhkarSession = payload
-        persist(payload, filename: "live-activity-adhkar.json")
+    public func startAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate _: Date
+    ) async -> BayaanLiveActivityStartResult {
+        persistAdhkarSession(payload)
+        return .started
     }
 
-    public func endAllActivities() {
-        updateNowPlaying(nil)
-        updateAdhkarSession(nil)
+    public func updateAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate _: Date
+    ) async -> Bool {
+        persistAdhkarSession(payload)
+        return true
+    }
+
+    public func endAdhkarSession(dismissAt _: Date?) async {
+        persistAdhkarSession(nil)
+    }
+
+    private func persistAdhkarSession(_ payload: BayaanAdhkarSessionLiveActivityPayload?) {
+        lastAdhkarSession = payload
+        persist(payload, filename: "live-activity-adhkar.json")
     }
 
     private let persistQueue = DispatchQueue(label: "com.bayaan.liveactivity.persist", qos: .utility)
@@ -163,6 +188,144 @@ public final class BayaanAppGroupLiveActivityPayloadDriver: BayaanLiveActivityDr
                 try? FileManager.default.removeItem(at: fileURL)
             }
         }
+    }
+}
+
+// MARK: - Adhkar Live Activity Policy
+
+/// Adhkar activity policy of `planAdhkarActivity.ts`: what to ask ActivityKit for given what was
+/// last sent, and how each result changes that memory.
+struct AdhkarActivityPlanner {
+    /// A paused session's activity ends this long after the pause (`ADHKAR_PAUSED_END_MS`).
+    static let pausedEndMs: Int64 = 15 * 60 * 1_000
+    /// A playing activity goes stale this long after its last update (`ADHKAR_PLAYING_STALE_MS`).
+    static let playingStaleMs: Int64 = 10 * 60 * 1_000
+    /// A single dhikr on repeat never changes what is shown, so its activity is sent again this
+    /// long before it would go stale and read as paused (`ADHKAR_STALE_REFRESH_MARGIN_MS`).
+    static let staleRefreshMarginMs: Int64 = 2 * 60 * 1_000
+
+    /// A single session also keys on its dhikr: another card in the list starts a new session.
+    struct SessionKey: Hashable {
+        let listId: String
+        let mode: AdhkarPlaybackModeModel
+        let dhikrId: String?
+
+        init(_ session: AdhkarPlaybackSessionModel) {
+            listId = session.listId
+            mode = session.mode
+            let index = Int(session.index)
+            dhikrId = session.mode == .single && session.items.indices.contains(index)
+                ? session.items[index].dhikrId
+                : nil
+        }
+    }
+
+    enum Plan: Equatable {
+        case start(SessionKey, BayaanAdhkarSessionLiveActivityPayload)
+        case update(SessionKey, BayaanAdhkarSessionLiveActivityPayload)
+        case end
+        case nothing
+    }
+
+    private struct Shown {
+        let key: SessionKey
+        let payload: BayaanAdhkarSessionLiveActivityPayload
+        let sentAtMs: Int64
+    }
+
+    private var shown: Shown?
+    /// The session whose activity was dismissed or refused; not started again until the session
+    /// changes or ends.
+    private var suppressedSession: SessionKey?
+
+    var isLive: Bool { shown != nil }
+
+    mutating func plan(
+        session: AdhkarPlaybackSessionModel?,
+        otherSourceActive: Bool,
+        nowMs: Int64
+    ) -> Plan {
+        guard let session, let payload = Self.payload(for: session) else {
+            suppressedSession = nil
+            return isLive ? .end : .nothing
+        }
+        let key = SessionKey(session)
+        let isPaused = session.status == .paused
+        guard let shown else {
+            guard session.status == .playing, key != suppressedSession else { return .nothing }
+            return .start(key, payload)
+        }
+        if isPaused, otherSourceActive || nowMs - session.lastActiveAtMs >= Self.pausedEndMs {
+            return .end
+        }
+        let isUnchanged = shown.key == key && shown.payload == payload
+        if isUnchanged, isPaused || nowMs < Self.refreshDueAtMs(shown) { return .nothing }
+        return .update(key, payload)
+    }
+
+    mutating func didStart(
+        _ key: SessionKey,
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        result: BayaanLiveActivityStartResult,
+        nowMs: Int64
+    ) {
+        switch result {
+        case .started, .updated:
+            shown = Shown(key: key, payload: payload, sentAtMs: nowMs)
+            suppressedSession = nil
+        case .deferred:
+            shown = nil
+        case .failed:
+            shown = nil
+            suppressedSession = key
+        }
+    }
+
+    mutating func didUpdate(
+        _ key: SessionKey,
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        succeeded: Bool,
+        nowMs: Int64
+    ) {
+        shown = succeeded ? Shown(key: key, payload: payload, sentAtMs: nowMs) : nil
+        suppressedSession = succeeded ? nil : key
+    }
+
+    mutating func didEnd() {
+        shown = nil
+        suppressedSession = nil
+    }
+
+    /// When the plan changes without the session changing: the end of a long pause or the refresh.
+    func nextCheckAtMs(session: AdhkarPlaybackSessionModel?) -> Int64? {
+        guard let shown, let session else { return nil }
+        return session.status == .paused
+            ? session.lastActiveAtMs + Self.pausedEndMs
+            : Self.refreshDueAtMs(shown)
+    }
+
+    static func staleAtMs(session: AdhkarPlaybackSessionModel, nowMs: Int64) -> Int64 {
+        session.status == .paused ? session.lastActiveAtMs + pausedEndMs : nowMs + playingStaleMs
+    }
+
+    private static func refreshDueAtMs(_ shown: Shown) -> Int64 {
+        shown.sentAtMs + playingStaleMs - staleRefreshMarginMs
+    }
+
+    private static func payload(
+        for session: AdhkarPlaybackSessionModel
+    ) -> BayaanAdhkarSessionLiveActivityPayload? {
+        let index = Int(session.index)
+        guard session.items.indices.contains(index) else { return nil }
+        return BayaanAdhkarSessionLiveActivityPayload(
+            listTitle: session.listTitle,
+            preview: session.items[index].preview,
+            position: session.index + 1,
+            total: UInt32(session.items.count),
+            // Loading between tracks reads as playing, so the activity does not flash.
+            isPlaying: session.status != .paused,
+            deepLink: "bayaan://adhkar-playing"
+        )
     }
 }
 
@@ -463,10 +626,10 @@ public final class BayaanWidgetSyncBridge {
     }
 
     private var needsAnotherCommandDrain: Bool = false
-    /// A paused adhkar activity ends this long after the pause (`ADHKAR_PAUSED_END_MS`).
-    static let adhkarPausedEndMs: Int64 = 15 * 60 * 1_000
-    private var isAdhkarActivityLive: Bool = false
-    private var adhkarActivityExpiryTask: Task<Void, Never>?
+    @ObservationIgnored private var adhkarActivityPlanner = AdhkarActivityPlanner()
+    /// One chain for every adhkar activity call, so a start cannot race an update or end.
+    @ObservationIgnored private var adhkarActivityChain: Task<Void, Never>?
+    @ObservationIgnored private var adhkarActivityTimer: Task<Void, Never>?
     @ObservationIgnored private let observerBox = WidgetNotificationObserverBox()
 
     public init(
@@ -525,6 +688,8 @@ public final class BayaanWidgetSyncBridge {
     /// 4. Write updated Rust widget snapshots atomically & reload timelines.
     /// 5. Prefetch reciter artwork requested by widgets off-main.
     public func handleAppBecameActive() {
+        // An activity that could not start in the background starts now.
+        syncAdhkarLiveActivity()
         lifecycleTask?.cancel()
         lifecycleTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -550,7 +715,9 @@ public final class BayaanWidgetSyncBridge {
         lifecycleTask = nil
         artworkPrefetchTask?.cancel()
         artworkPrefetchTask = nil
-        endPausedAdhkarActivityForBackground()
+        let adhkarActivityWork = enqueueAdhkarActivityWork { bridge in
+            await bridge.endPausedAdhkarActivity(session: AdhkarPlaybackCoordinator.shared.session)
+        }
 
         syncGeneration &+= 1
         let targetGeneration = syncGeneration
@@ -576,6 +743,7 @@ public final class BayaanWidgetSyncBridge {
 
         let work = Task { @MainActor [weak self] in
             defer { guardRef.end(cancelWork: false) }
+            await adhkarActivityWork.value
             let result = await Task.detached(priority: .utility) {
                 Self.buildPersistAndReloadOffMain(
                     engine: engineRef,
@@ -600,6 +768,7 @@ public final class BayaanWidgetSyncBridge {
         guardRef.bind(workTask: work)
         #else
         Task { @MainActor [weak self] in
+            await adhkarActivityWork.value
             guard let self else { return }
             _ = await self.syncSnapshotsAsync(changedKinds: nil, reloadAll: false, time: time)
         }
@@ -889,72 +1058,85 @@ public final class BayaanWidgetSyncBridge {
         syncAdhkarLiveActivity()
     }
 
-    /// Adhkar activity policy of `planAdhkarActivity.ts`; `nil` means no activity. It starts only
-    /// while a dhikr is playing, and a paused one ends when Quran audio starts or after 15 minutes.
-    static func adhkarActivityPayload(
-        session: AdhkarPlaybackSessionModel?,
-        isLive: Bool,
-        otherSourceActive: Bool,
-        nowMs: Int64
-    ) -> BayaanAdhkarSessionLiveActivityPayload? {
-        guard let session, session.items.indices.contains(Int(session.index)) else { return nil }
-        let isPaused = session.status == .paused
-        if isLive {
-            let pausedTooLong = nowMs - session.lastActiveAtMs >= adhkarPausedEndMs
-            if isPaused, otherSourceActive || pausedTooLong { return nil }
-        } else if session.status != .playing {
-            return nil
+    /// Reads the session when it runs, so queued calls collapse. The session comes from
+    /// `AdhkarPlaybackCoordinator`, which clears it on stop and at the end of the list; the audio
+    /// engine keeps its last adhkar queue after both.
+    @discardableResult
+    func syncAdhkarLiveActivity() -> Task<Void, Never> {
+        enqueueAdhkarActivityWork { bridge in
+            await bridge.reconcileAdhkarActivity(
+                session: AdhkarPlaybackCoordinator.shared.session,
+                nowMs: Self.currentEpochMs()
+            )
         }
-        return BayaanAdhkarSessionLiveActivityPayload(
-            listTitle: session.listTitle,
-            preview: session.items[Int(session.index)].preview,
-            position: session.index + 1,
-            total: UInt32(session.items.count),
-            isPlaying: !isPaused,
-            deepLink: "bayaan://adhkar-playing"
-        )
     }
 
-    /// Reads the session from `AdhkarPlaybackCoordinator`, which clears it on stop and at the end of
-    /// the list; the audio engine keeps its last adhkar queue after both.
-    private func syncAdhkarLiveActivity() {
-        let session = AdhkarPlaybackCoordinator.shared.session
+    private func enqueueAdhkarActivityWork(
+        _ work: @escaping @MainActor (BayaanWidgetSyncBridge) async -> Void
+    ) -> Task<Void, Never> {
+        let previous = adhkarActivityChain
+        let task = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await work(self)
+        }
+        adhkarActivityChain = task
+        return task
+    }
+
+    func reconcileAdhkarActivity(session: AdhkarPlaybackSessionModel?, nowMs: Int64) async {
         let channel = player?.activeChannel
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
-        let payload = Self.adhkarActivityPayload(
+        let plan = adhkarActivityPlanner.plan(
             session: session,
-            isLive: isAdhkarActivityLive,
             otherSourceActive: channel == .main || channel == .mushaf,
             nowMs: nowMs
         )
-        isAdhkarActivityLive = payload != nil
-        liveActivityDriver.updateAdhkarSession(payload)
+        let staleAtMs = session.map { AdhkarActivityPlanner.staleAtMs(session: $0, nowMs: nowMs) } ?? nowMs
+        let staleDate = Self.date(epochMs: staleAtMs)
+        switch plan {
+        case let .start(key, payload):
+            let result = await liveActivityDriver.startAdhkarSession(payload, staleDate: staleDate)
+            adhkarActivityPlanner.didStart(key, payload, result: result, nowMs: nowMs)
+        case let .update(key, payload):
+            let succeeded = await liveActivityDriver.updateAdhkarSession(payload, staleDate: staleDate)
+            adhkarActivityPlanner.didUpdate(key, payload, succeeded: succeeded, nowMs: nowMs)
+        case .end:
+            await liveActivityDriver.endAdhkarSession(dismissAt: nil)
+            adhkarActivityPlanner.didEnd()
+        case .nothing:
+            break
+        }
+        scheduleAdhkarActivityTimer(session: session)
+    }
 
-        adhkarActivityExpiryTask?.cancel()
-        adhkarActivityExpiryTask = nil
-        guard payload != nil, let session, session.status == .paused else { return }
-        let remainingMs = max(0, session.lastActiveAtMs + Self.adhkarPausedEndMs - nowMs)
-        adhkarActivityExpiryTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(remainingMs))
+    private func scheduleAdhkarActivityTimer(session: AdhkarPlaybackSessionModel?) {
+        adhkarActivityTimer?.cancel()
+        adhkarActivityTimer = nil
+        guard let dueAtMs = adhkarActivityPlanner.nextCheckAtMs(session: session) else { return }
+        let delayMs = max(0, dueAtMs - Self.currentEpochMs())
+        adhkarActivityTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled else { return }
             self?.syncAdhkarLiveActivity()
         }
     }
 
-    /// The expiry task does not run in a suspended app, so a paused activity is ended on the way to
-    /// the background and ActivityKit removes it when the 15 minutes are over.
-    private func endPausedAdhkarActivityForBackground() {
-        guard isAdhkarActivityLive,
-              let session = AdhkarPlaybackCoordinator.shared.session,
-              session.status == .paused
-        else { return }
-        adhkarActivityExpiryTask?.cancel()
-        adhkarActivityExpiryTask = nil
-        isAdhkarActivityLive = false
-        let dismissAtMs = session.lastActiveAtMs + Self.adhkarPausedEndMs
-        liveActivityDriver.endAdhkarSession(
-            dismissAt: Date(timeIntervalSince1970: Double(dismissAtMs) / 1000.0)
-        )
+    /// The timer does not run in a suspended app, so a paused activity is ended on the way to the
+    /// background and ActivityKit removes it when the 15 minutes are over. Play starts a new one.
+    func endPausedAdhkarActivity(session: AdhkarPlaybackSessionModel?) async {
+        guard adhkarActivityPlanner.isLive, let session, session.status == .paused else { return }
+        let dismissAtMs = session.lastActiveAtMs + AdhkarActivityPlanner.pausedEndMs
+        await liveActivityDriver.endAdhkarSession(dismissAt: Self.date(epochMs: dismissAtMs))
+        adhkarActivityPlanner.didEnd()
+        scheduleAdhkarActivityTimer(session: session)
+    }
+
+    private static func currentEpochMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000.0)
+    }
+
+    private static func date(epochMs: Int64) -> Date {
+        Date(timeIntervalSince1970: Double(epochMs) / 1000.0)
     }
 
     // MARK: - Drain Pending Widget Tasbeeh (`drainPendingWidgetTasbeehDetailed`)

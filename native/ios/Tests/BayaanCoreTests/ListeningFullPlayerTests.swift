@@ -306,6 +306,63 @@ final class ListeningFullPlayerTests: XCTestCase {
         XCTAssertEqual(FullPlayerView.loadPersistedDisplayOptions(from: relaunched), options)
     }
 
+    @MainActor
+    func testTranslationIsOffByDefaultInArabicAndKeptPerLanguage() throws {
+        var config = BayaanFFI.defaultEngineConfig()
+        config.userDbPath = try makeTempDir().appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: config)
+        func isTranslationShown() -> Bool {
+            FullPlayerView.loadPersistedDisplayOptions(from: engine).showTranslation
+        }
+
+        engine.setLanguage(.ar)
+        XCTAssertFalse(isTranslationShown())
+        engine.setLanguage(.en)
+        XCTAssertTrue(isTranslationShown())
+
+        engine.setLanguage(.ar)
+        var options = FullPlayerView.loadPersistedDisplayOptions(from: engine)
+        options.showTranslation = true
+        FullPlayerView.savePersistedDisplayOptions(options, to: engine)
+        engine.setLanguage(.en)
+        options.showTranslation = false
+        FullPlayerView.savePersistedDisplayOptions(options, to: engine)
+        XCTAssertFalse(isTranslationShown())
+        engine.setLanguage(.ar)
+        XCTAssertTrue(isTranslationShown())
+    }
+
+    /// The player and its verse sheet each keep a list; they must change in the same way.
+    @MainActor
+    func testTranslationChoicesFollowTheVerseSheet() throws {
+        var config = BayaanFFI.defaultEngineConfig()
+        config.userDbPath = try makeTempDir().appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: config)
+        let sheet = VerseStudyStore(
+            initialVerseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 255),
+            initialSelectedTranslationIds: ["saheeh"],
+            engine: engine
+        )
+        var saved = ["saheeh"]
+
+        for id in ["85", "20", "saheeh", "20", "85"] {
+            sheet.toggleTranslationEdition(id)
+            saved = FullPlayerView.togglingTranslation(id, in: saved)
+            XCTAssertEqual(saved, sheet.selectedTranslationIds)
+        }
+        XCTAssertEqual(saved, ["85"], "The last edition stays selected")
+
+        sheet.toggleTranslationEdition("20")
+        sheet.toggleTranslationEdition("saheeh")
+        saved = sheet.selectedTranslationIds
+        for (from, to) in [(0, 2), (2, 1), (1, 1), (0, 3)] {
+            sheet.reorderTranslationEdition(fromIndex: from, toIndex: to)
+            saved = FullPlayerView.movingTranslation(from: from, to: to, in: saved)
+            XCTAssertEqual(saved, sheet.selectedTranslationIds)
+        }
+        XCTAssertEqual(saved, ["20", "85", "saheeh"])
+    }
+
     // MARK: - Share link
 
     private func track(

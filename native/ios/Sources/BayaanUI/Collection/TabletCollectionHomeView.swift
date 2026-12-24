@@ -352,6 +352,8 @@ public struct TabletCollectionHomeView: View {
 /// so SwiftUI `Button`'s iOS 18/26 balanced line-breaking does not prematurely split
 /// subtitles like `"Create your first playlist"` into `"Create your\nfirst playlist"`.
 private struct TabletGreedySubtitleLabel: UIViewRepresentable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let text: String
     let fontSize: CGFloat
     let language: LanguageCode
@@ -360,12 +362,16 @@ private struct TabletGreedySubtitleLabel: UIViewRepresentable {
     let isRTL: Bool
 
     private func resolvedFont() -> UIFont {
-        if let name = BayaanFont.fontName(for: language, weight: .medium),
-           let custom = UIFont(name: name, size: fontSize)
-        {
-            return custom
-        }
-        return UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let custom = BayaanFont.fontName(for: language, weight: .medium)
+            .flatMap { UIFont(name: $0, size: fontSize) }
+        let base = custom ?? UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        // `.footnote` is the style `BayaanFont.ui` scales 13 pt text by.
+        return UIFontMetrics(forTextStyle: .footnote).scaledFont(
+            for: base,
+            compatibleWith: UITraitCollection(
+                preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize)
+            )
+        )
     }
 
     private func configure(_ label: UILabel) {

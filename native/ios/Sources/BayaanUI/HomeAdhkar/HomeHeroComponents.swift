@@ -404,6 +404,9 @@ public struct HomeBrowseAllHeroView: View {
                             )
                         )
                         .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
+                        // SwiftUI can mirror a shape by itself in a right-to-left layout. Keep it
+                        // left-to-right so that the scale below is the only flip.
+                        .environment(\.layoutDirection, .leftToRight)
                         .scaleEffect(x: language.isRTL ? -1 : 1, y: 1)
                         .padding(.leading, BayaanScale.ms(8))
                         .padding(.bottom, BayaanScale.ms(2))
@@ -662,17 +665,16 @@ public struct HomeHeroSectionView: View {
     }
 
     public var body: some View {
-        let tabletSpacing = HomePageSpacing.forWindowWidth(paneWidth)
-        let pad: CGFloat = isTablet ? tabletSpacing.margin : BayaanScale.ms(16)
-        let gap: CGFloat = isTablet ? tabletSpacing.gap : BayaanScale.ms(10)
+        // The same edge as the shelf titles and cards below (`RecitersHero.tsx`, `HeroSection.tsx`).
+        let pad = BayaanScale.ms(16)
         let heroHeight = BayaanScale.ms(CGFloat(heroBundle.browseAllHero.heightPt > 0 ? heroBundle.browseAllHero.heightPt : 150))
 
         Group {
             if isTablet {
-                let innerWidth = max(0, paneWidth - pad * 2 - gap)
+                let innerWidth = max(0, paneWidth - pad * 3)
                 let mainWidth = innerWidth * (2.0 / 3.0)
                 let randomWidth = innerWidth * (1.0 / 3.0)
-                HStack(spacing: gap) {
+                HStack(spacing: pad) {
                     HomeBrowseAllHeroView(
                         model: heroBundle.browseAllHero,
                         sessionSeed: heroBundle.sessionSeed,

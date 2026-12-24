@@ -1,8 +1,15 @@
 // @ai-generated
 import BayaanCoreModels
 import BayaanRustBridge
-import BayaanUI
+@testable import BayaanUI
 import XCTest
+
+@MainActor
+private final class ListeningShellSilentBackend: AudioExecutionBackend {
+    func execute(effect: BayaanCoreModels.AudioEffect) {}
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+    func currentPositionMs() -> UInt64 { 0 }
+}
 
 final class ListeningShellTests: XCTestCase {
     private func press(
@@ -165,6 +172,120 @@ final class ListeningShellTests: XCTestCase {
         XCTAssertNil(registry.binding(for: .space))
         XCTAssertTrue(registry.activeLayers.isEmpty)
     }
+
+    @MainActor
+    private func resolved(_ entries: [BayaanKeyLayerEntry]) -> [BayaanKeyId: String] {
+        BayaanKeyCommandRegistry.resolveEffectiveBindings(from: entries).mapValues(\.title)
+    }
+
+    @MainActor
+    private func layer(
+        _ kind: BayaanKeyboardLayerKind,
+        _ titles: [BayaanKeyId: String] = [:],
+        covers: Set<BayaanKeyId> = []
+    ) -> BayaanKeyLayerEntry {
+        BayaanKeyLayerEntry(
+            kind: kind,
+            bindings: titles.map { BayaanKeyBinding(key: $0.key, title: $0.value, menu: .playback) {} },
+            covers: covers
+        )
+    }
+
+    // `keyCommands.test.ts`: "takes a covered key from the screen under the cover, never from the app-wide table"
+    @MainActor
+    func testSheetOverTheReaderLeavesSpaceWithNothingToDo() {
+        let app = layer(.appBase, [.space: "Play", .escape: "Close"])
+        let reader = layer(.reader, [.space: "Next Page", .left: "Next Page", .escape: "Leave"])
+        let sheet = layer(.verseActionsSuppression, covers: [.space, .shiftSpace, .left, .right])
+
+        XCTAssertEqual(resolved([app, reader, sheet]), [.escape: "Leave"])
+        XCTAssertEqual(resolved([app, reader])[.space], "Next Page")
+        XCTAssertEqual(resolved([app, sheet])[.space], "Play", "no screen under the sheet binds Space")
+    }
+
+    @MainActor
+    func testReaderHasNoKeysUnderTheFullPlayer() {
+        let app = layer(.appBase, [.space: "Play", .escape: "Close"])
+        let reader = layer(.reader, [.space: "Next Page", .shiftSpace: "Previous Page", .escape: "Leave"])
+        let player = layer(.player, [.left: "Back 15 Seconds"], covers: [.space, .shiftSpace, .escape])
+        let sheet = layer(.verseActionsSuppression, covers: [.space, .shiftSpace, .left, .right])
+
+        XCTAssertEqual(
+            resolved([app, reader, player]),
+            [.space: "Play", .escape: "Close", .left: "Back 15 Seconds"]
+        )
+        XCTAssertEqual(resolved([app, reader, player, sheet]), [.space: "Play", .escape: "Close"])
+    }
+
+    // MARK: - Reciter choice sheet
+
+    @MainActor
+    func testReciterChoiceSheetAndSettingsShareTheirValues() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let store = AppSettingsStore(engine: engine)
+        let sheet = BayaanReciterChoicePreferences(settingsStore: store, engine: engine)
+
+        sheet.recordChoice(.useDefault)
+        XCTAssertNil(store.defaultReciterSelection, "the sheet will ask again, so the pick is for once")
+
+        sheet.setAskEveryTime(false)
+        sheet.recordChoice(.randomReciter)
+        XCTAssertFalse(store.askEveryTime)
+        XCTAssertEqual(store.defaultReciterSelection, .randomReciter)
+        XCTAssertEqual(try engine.getPreference(key: "settings.askEveryTime"), "0")
+        XCTAssertEqual(try engine.getPreference(key: "settings.defaultReciterSelection"), "randomReciter")
+
+        store.askEveryTime = true
+        XCTAssertTrue(sheet.askEveryTime)
+    }
+
+    @MainActor
+    func testNoticeNamesTheDefaultReciterWhoLacksTheSurah() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        engine.setLanguage(.en)
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "rec-partial")
+        )
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: ListeningShellSilentBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            isReadOnlyPreview: true
+        )
+
+        XCTAssertFalse(player.postNoticeIfDefaultReciterLacks(try engine.surah(number: 112)))
+        XCTAssertNil(player.activeNotice)
+
+        let yaSin = try engine.surah(number: 36)
+        XCTAssertTrue(player.postNoticeIfDefaultReciterLacks(yaSin))
+        XCTAssertEqual(player.activeNotice?.title, "Partial Reciter has not recorded \(yaSin.name)")
+        XCTAssertEqual(player.activeNotice?.message, "Choose another reciter for it.")
+        XCTAssertEqual(player.activeNotice?.preset, .error)
+    }
+
+    @MainActor
+    func testFollowAlongSheetListsOnlyRecitersWithVerseTimings() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let listed = BayaanFollowAlongSheetView.supportedReciters(engine: engine, language: .en)
+        XCTAssertEqual(listed.map(\.id), ["rec-timed"])
+    }
+
+    private static let recitersJson = """
+    [
+      {"id": "rec-partial", "name": "Partial Reciter", "slug": "partial-reciter", "rewayat": [
+        {"id": "rw-partial", "name": "Hafs A'n Assem", "style": "Murattal",
+         "server": "https://cdn.thebayaan.com/audio/partial/", "surah_total": 2, "surah_list": [1, 112]}
+      ]},
+      {"id": "rec-timed", "name": "Timed Reciter", "slug": "timed-reciter", "rewayat": [
+        {"id": "rw-timed", "name": "Hafs A'n Assem", "style": "Murattal",
+         "server": "https://cdn.thebayaan.com/audio/timed/", "surah_total": 2, "surah_list": [1, 2],
+         "has_timestamps": true, "timestamps_surah_list": [1, 2]}
+      ]}
+    ]
+    """
 
     // MARK: - Adhkar links
 

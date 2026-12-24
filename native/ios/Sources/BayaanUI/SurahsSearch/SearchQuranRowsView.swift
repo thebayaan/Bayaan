@@ -127,7 +127,7 @@ public struct RecentVerseRowView: View {
         return item.displayLabel ?? item.targetId
     }
 
-    public var body: some View {
+    private var openZone: some View {
         HStack(spacing: 0) {
             ZStack {
                 M5FeatherIconView(.bookOpen, size: BayaanScale.ms(20), color: theme.text)
@@ -149,6 +149,18 @@ public struct RecentVerseRowView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(formattedTitle)
+        .accessibilityHint(QuranResultCopy.hitHint(engine: engine, language: language))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onPress() }
+        .accessibilityIdentifier("search_recent_verse_\(item.targetId)")
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            openZone
 
             if let onRemove {
                 Button(action: onRemove) {
@@ -167,9 +179,6 @@ public struct RecentVerseRowView: View {
         .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
         .contentShape(Rectangle())
         .onTapGesture(perform: onPress)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(formattedTitle)
-        .accessibilityIdentifier("search_recent_verse_\(item.targetId)")
     }
 }
 
@@ -458,6 +467,26 @@ private struct QuranResultNoteView: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("search_quran_note")
+    }
+}
+
+/// Stands where the ayahs go when the Quran text could not be searched.
+struct QuranSearchFailedRowView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let engine: any BayaanEngineProtocol
+
+    var body: some View {
+        Text(QuranResultCopy.searchFailed(engine: engine, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, BayaanScale.ms(18))
+            .padding(.vertical, BayaanScale.ms(16))
+            .accessibilityIdentifier("search_quran_failed")
     }
 }
 
@@ -771,6 +800,7 @@ public struct TabletSearchResultsView: View {
     public let totalOccurrenceCount: UInt32
     public let matchKind: QuranTextMatchKindModel?
     public let showHafsNote: Bool
+    public let quranSearchFailed: Bool
     public let engine: any BayaanEngineProtocol
     public let renderer: MushafRenderer
     public let player: BayaanAudioPlayer?
@@ -783,6 +813,7 @@ public struct TabletSearchResultsView: View {
     public let onShowMoreVerses: () -> Void
     public let onOpenSurahInMushaf: (UInt16) -> Void
     public let onPlaySurah: ((SurahMeta) -> Void)?
+    public let onScopeChange: () -> Void
 
     @State private var scope: TabletSearchScope = .all
 
@@ -798,6 +829,7 @@ public struct TabletSearchResultsView: View {
         totalOccurrenceCount: UInt32,
         matchKind: QuranTextMatchKindModel? = nil,
         showHafsNote: Bool = false,
+        quranSearchFailed: Bool = false,
         engine: any BayaanEngineProtocol,
         renderer: MushafRenderer = .dkV2,
         player: BayaanAudioPlayer?,
@@ -809,7 +841,8 @@ public struct TabletSearchResultsView: View {
         onSelectRoot: @escaping (QuranRootModel) -> Void = { _ in },
         onShowMoreVerses: @escaping () -> Void,
         onOpenSurahInMushaf: @escaping (UInt16) -> Void,
-        onPlaySurah: ((SurahMeta) -> Void)? = nil
+        onPlaySurah: ((SurahMeta) -> Void)? = nil,
+        onScopeChange: @escaping () -> Void = {}
     ) {
         self.viewportWidth = viewportWidth
         self.catalogHits = catalogHits
@@ -822,6 +855,7 @@ public struct TabletSearchResultsView: View {
         self.totalOccurrenceCount = totalOccurrenceCount
         self.matchKind = matchKind
         self.showHafsNote = showHafsNote
+        self.quranSearchFailed = quranSearchFailed
         self.engine = engine
         self.renderer = renderer
         self.player = player
@@ -834,10 +868,11 @@ public struct TabletSearchResultsView: View {
         self.onShowMoreVerses = onShowMoreVerses
         self.onOpenSurahInMushaf = onOpenSurahInMushaf
         self.onPlaySurah = onPlaySurah
+        self.onScopeChange = onScopeChange
     }
 
     private var hasAyahs: Bool {
-        !verseHits.isEmpty || !rootSuggestions.isEmpty
+        !verseHits.isEmpty || !rootSuggestions.isEmpty || quranSearchFailed
     }
 
     private var activeScopes: [TabletSearchScope] {
@@ -901,6 +936,9 @@ public struct TabletSearchResultsView: View {
             if !newScopes.contains(scope) {
                 scope = .all
             }
+        }
+        .onChange(of: resolvedScope) { _, _ in
+            onScopeChange()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tablet_search_results")
@@ -1076,6 +1114,7 @@ public struct TabletSearchResultsView: View {
             isPlaying: isPlaying,
             showOptionsButton: true,
             accessibilityIdPrefix: "tablet_search_surah",
+            pressAction: .read,
             onPress: { onSelectSurah(surah) }
         ) {
             Button {
@@ -1156,6 +1195,9 @@ public struct TabletSearchResultsView: View {
             } else if isAllScopePreview {
                 sectionTitle(QuranResultCopy.ayahsTitle(engine: engine, language: language))
                     .padding(.horizontal, BayaanScale.ms(18))
+            }
+            if quranSearchFailed {
+                QuranSearchFailedRowView(engine: engine)
             }
             if !rootSuggestions.isEmpty {
                 QuranRootSuggestionsView(

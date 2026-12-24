@@ -877,7 +877,8 @@ final class DataAndScreensTests: XCTestCase {
         let sorted = try engine.sortReciterRewayatForProfile(reciterId: multiRewayah.id)
         XCTAssertGreaterThanOrEqual(sorted.count, 2)
 
-        // 1. Without a recitation deep link, saved `"uploads"` preference opens tab 0 (Uploads).
+        // @ai-start
+        // 1. `"uploads"`, saved by earlier versions, is no preference: the first rewayah opens, as in RN.
         let uploadsTab = ReciterDetailView.resolveInitialTabIndex(
             sortedRewayat: sorted,
             initialRewayatId: nil,
@@ -885,7 +886,8 @@ final class DataAndScreensTests: XCTestCase {
             savedPreference: "uploads",
             engine: engine
         )
-        XCTAssertEqual(uploadsTab, 0, "Non-deep-link profile visit must honor saved 'uploads' tab")
+        XCTAssertEqual(uploadsTab, 1, "A profile must not reopen on My Uploads")
+        // @ai-end
 
         // 2. With `?t=45` recitation deep link (`deepLinkSurahId = 1`), saved `"uploads"` MUST be overridden!
         let deepLinkOverrideTab = ReciterDetailView.resolveInitialTabIndex(
