@@ -19,7 +19,8 @@ extension BayaanAudioPlayer {
         switch command {
         case .seekTo, .stop:
             pendingRepeatStudioInitialSeekSurah = nil
-        case let .setRate(rate):
+            pendingStartVerse = nil
+        case let .setRate(rate) where !readerOwnsPlayback:
             let clamped = min(2.0, max(0.5, rate))
             persistedPlaybackRate = clamped
             persistPlaybackSpeedToEngine(clamped)
@@ -116,13 +117,15 @@ extension BayaanAudioPlayer {
         }
     }
 
+    /// Playback starts at `startPositionMs`, 0 unless the caller resumes something (RN `updateQueue`).
+    /// `allowAutoResume` looks the saved position up, for a resume that does not know it.
     public func loadQueue(
         source: AudioSourceKind,
         tracks: [AudioTrack],
         startIndex: UInt32 = 0,
         autoPlay: Bool = true,
         startPositionMs: UInt64 = 0,
-        allowAutoResume: Bool = true,
+        allowAutoResume: Bool = false,
         recordListeningPlay: Bool = true
     ) {
         let previousActiveSource = playbackState.activeSource
@@ -135,7 +138,8 @@ extension BayaanAudioPlayer {
             silentRestoreAwaitingPlay = false
         }
 
-        let targetTrack: AudioTrack? = tracks.indices.contains(Int(startIndex))
+        var tracks = tracks
+        var targetTrack: AudioTrack? = tracks.indices.contains(Int(startIndex))
             ? tracks[Int(startIndex)]
             : nil
         var resolvedStartPositionMs = startPositionMs
@@ -144,12 +148,26 @@ extension BayaanAudioPlayer {
            allowAutoResume,
            let targetTrack
         {
+            // A finished surah is saved as 0.
             let saved = savedPositionMs(for: targetTrack)
-            let estDuration = targetTrack.durationMs ?? 0
-            let nearEnd = estDuration > 10_000 && saved + 5_000 >= estDuration
-            if saved >= 2_000 && !nearEnd {
+            if saved >= 2_000 {
                 resolvedStartPositionMs = saved
             }
+        }
+
+        // A catalogue duration is a guess (verses x 8 s). A start beyond it proves it too short, and it
+        // would clamp the position and save the surah as finished.
+        if source == .main,
+           let track = targetTrack,
+           !track.id.hasPrefix("upload-"),
+           let estimate = track.durationMs,
+           resolvedStartPositionMs > 0,
+           resolvedStartPositionMs + 3_000 >= estimate
+        {
+            let unknownLength = Self.track(track, durationMs: nil)
+            targetTrack = unknownLength
+            tracks[Int(startIndex)] = unknownLength
+            queueTracks = tracks
         }
 
         if source != .ambient {
@@ -198,58 +216,77 @@ extension BayaanAudioPlayer {
         }
     }
 
-    /// Removes any queued or active upload tracks whose IDs or local paths were deleted
-    /// (`collection_share_contract_reference.json:1002`, `forgetDeletedUploads.ts`).
+    static func track(_ track: AudioTrack, durationMs: UInt64?) -> AudioTrack {
+        AudioTrack(
+            id: track.id,
+            source: track.source,
+            title: track.title,
+            subtitle: track.subtitle,
+            artist: track.artist,
+            artworkUrl: track.artworkUrl,
+            url: track.url,
+            durationMs: durationMs,
+            surah: track.surah,
+            ayah: track.ayah,
+            localPath: track.localPath,
+            reciterId: track.reciterId,
+            rewayahId: track.rewayahId
+        )
+    }
+
+    /// Takes deleted uploads out of Main's queue (`forgetDeletedUploads.ts`). A current one gives way to the
+    /// next track; Mushaf and adhkar audio is left alone.
     public func purgeDeletedUploads(uploadIds: Set<String>, filePaths: Set<String> = []) {
         guard !uploadIds.isEmpty || !filePaths.isEmpty else { return }
         let normalizedPaths = Set(filePaths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
         let deletedFilenames = Set(filePaths.map { URL(fileURLWithPath: $0).lastPathComponent }.filter { !$0.isEmpty })
 
         func matchesDeletedUpload(_ track: AudioTrack) -> Bool {
-            for uid in uploadIds where track.id == "upload-\(uid)" || track.id == uid || track.id.hasSuffix("-\(uid)") {
+            if uploadIds.contains(where: { track.id == "upload-\($0)" || track.id == $0 }) {
                 return true
             }
-            if let local = track.localPath, !local.isEmpty {
-                let std = URL(fileURLWithPath: local).standardizedFileURL.path
-                if normalizedPaths.contains(std) || deletedFilenames.contains(URL(fileURLWithPath: local).lastPathComponent) {
-                    return true
-                }
+            let fileUrl = URL(string: track.url).flatMap { $0.isFileURL ? $0 : nil }
+            let local = track.localPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            return [local, fileUrl].compactMap { $0 }.contains { url in
+                normalizedPaths.contains(url.standardizedFileURL.path)
+                    // The app container can move; only an upload is known by its file name alone.
+                    || (track.id.hasPrefix("upload-") && deletedFilenames.contains(url.lastPathComponent))
             }
-            if let url = URL(string: track.url), url.isFileURL {
-                let std = url.standardizedFileURL.path
-                if normalizedPaths.contains(std) || deletedFilenames.contains(url.lastPathComponent) {
-                    return true
-                }
-            }
-            return false
         }
 
-        let activeMatches = playbackState.currentTrack.map(matchesDeletedUpload) ?? false
-        let remaining = queueTracks.filter { !matchesDeletedUpload($0) }
-        guard activeMatches || remaining.count != queueTracks.count else { return }
-
-        if remaining.isEmpty {
-            queueTracks = []
-            dispatch(.stop)
-            return
+        for uploadId in uploadIds {
+            savedPositionsByKey["upload-\(uploadId)"] = nil
         }
 
-        if activeMatches {
-            let wasPlaying = isActivelyPlaying
-            loadQueue(source: .main, tracks: remaining, startIndex: 0, autoPlay: wasPlaying)
-        } else {
-            let currentId = playbackState.currentTrack?.id
-            queueTracks = remaining
-            let newIdx = remaining.firstIndex(where: { $0.id == currentId }) ?? 0
-            let wasPlaying = isActivelyPlaying
-            let resumeMs = livePositionMs
-            loadQueue(
-                source: .main,
-                tracks: remaining,
-                startIndex: UInt32(newIdx),
-                autoPlay: wasPlaying,
-                startPositionMs: resumeMs
-            )
+        if let snapshot = try? engine.audioQueueSnapshot(source: .main) {
+            let current = Int(snapshot.currentIndex)
+            let matches = snapshot.tracks.indices.filter { matchesDeletedUpload(snapshot.tracks[$0]) }
+            // The current track goes last, so that the queue moves on to a track that stays.
+            var order = Array(matches.filter { $0 != current }.reversed())
+            if matches.contains(current) {
+                order.append(current - matches.filter { $0 < current }.count)
+            }
+            for index in order {
+                if let transition = try? engine.audioQueueRemove(source: .main, index: UInt32(index)) {
+                    applyOwnedUnifiedTransition(transition)
+                }
+            }
+            if !matches.isEmpty {
+                // Otherwise `queueTracks` holds the Mushaf queue.
+                if playbackState.activeSource != .mushaf || mushafState.active {
+                    refreshQueueSnapshot(source: .main)
+                }
+                syncCuedMainTrack()
+                if matches.count == snapshot.tracks.count {
+                    clearPersistedMainSession()
+                } else if isMainPlayerActive {
+                    persistMainSessionSnapshot()
+                }
+            }
+        }
+        // Main saves no snapshot while another source plays.
+        if !isMainPlayerActive {
+            removeFromPersistedSession(where: matchesDeletedUpload)
         }
     }
 
@@ -351,8 +388,7 @@ extension BayaanAudioPlayer {
             tracks: [track],
             startIndex: 0,
             autoPlay: true,
-            startPositionMs: startPositionMs,
-            allowAutoResume: seekToAyah == nil
+            startPositionMs: startPositionMs
         )
         loadLiveTimestamps(
             rewayahId: effectiveRewayahId,
@@ -628,6 +664,14 @@ extension BayaanAudioPlayer {
         loadQueue(source: .main, tracks: tracks, startIndex: startIndex, autoPlay: autoPlay)
     }
 
+    /// The reader's own speed, which it also starts with.
+    private var savedMushafRate: Float {
+        MushafReaderPlaybackRules.savedRate(
+            preference: (try? engine.getPreference(key: MushafReaderStore.playbackRatePrefKey)) ?? nil,
+            migratedStore: (try? engine.getPreference(key: SavedRepeatCounts.upgradedStoreKey)) ?? nil
+        )
+    }
+
     /// The rewayah to play for `reciter` when none is asked for: the one the user last chose for them
     /// (`pickRewayatId`), else Hafs (`withHafsFirst`), else the first in the catalogue.
     /// - Returns: `nil` when none of them has `surah` (and its timings, when `needsTimings`).
@@ -755,7 +799,7 @@ extension BayaanAudioPlayer {
             rangeStartAyah: verseKey.ayah,
             rangeEndSurah: verseKey.surah,
             rangeEndAyah: QuranCatalog.verseCount(forSurah: verseKey.surah),
-            rate: playbackState.playbackRate,
+            rate: savedMushafRate,
             reciterRewayahName: timingRewayahName(reciterId: effectiveReciterId, rewayahId: effectiveRewayahId),
             mushafRewayah: displayedMushafRewayah,
             reciterId: effectiveReciterId

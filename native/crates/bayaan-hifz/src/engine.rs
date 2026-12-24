@@ -27,7 +27,7 @@ use crate::marks::{
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
 use crate::session::{
-    AyahSummary, HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState,
+    AyahSummary, HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState, one_row_a_word,
 };
 use crate::tokens::WORD_BOUNDARY;
 use crate::vad::{Vad, VadConfig};
@@ -221,7 +221,7 @@ const FREE_RELOCATE_STRONG_CONFIDENCE: f32 = 0.80;
 
 /// Canonical Isti'adha (`أَعُوذُ بِٱللَّهِ مِنَ ٱلشَّيْطَـٰنِ ٱلرَّجِيمِ`) in `tilawa-atomic-v3`
 /// compact phoneme IDs.
-fn istiadha_phonemes() -> Vec<u8> {
+pub(crate) fn istiadha_phonemes() -> Vec<u8> {
     "ءaعUذuبiلAهiمiنaشaيطAنiرaجIم"
         .chars()
         .filter_map(crate::tokens::id_of)
@@ -559,7 +559,10 @@ impl TakeArchive {
                 e.kind == MistakeKind::Added,
             ) == key
         }) {
-            *existing = entry;
+            // A standing mistake keeps the kind it was first given.
+            if existing.resolved || existing.dismissed || entry.resolved || entry.dismissed {
+                *existing = entry;
+            }
         } else {
             self.mistake_log.push(entry);
         }
@@ -577,6 +580,9 @@ impl TakeArchive {
             .iter_mut()
             .find(|m| (m.surah, m.ayah, m.word, m.kind == WordMarkKind::Added) == key)
         {
+            if keeps_standing(existing, &mark) {
+                return;
+            }
             *existing = mark;
         } else {
             self.marks.push(mark);
@@ -616,6 +622,11 @@ impl TakeArchive {
         }
         changed
     }
+}
+
+/// A standing mistake keeps the kind and time it was first given (`v1/marks.ts::shownV1`).
+fn keeps_standing(old: &RecitationWordMark, new: &RecitationWordMark) -> bool {
+    old.status == WordMarkStatus::Mistake && new.status == WordMarkStatus::Mistake
 }
 
 type PeekFn = fn(Option<RevealedThrough>, (u16, u16), &dyn RevealSource) -> RevealedThrough;
@@ -1089,11 +1100,8 @@ impl HifzPipeline {
         for i in 0..self.session.len() {
             let st = self.session.state(i);
             live_ayahs.insert((st.surah, st.ayah));
-            if matches!(
-                st.status,
-                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
-            ) {
-                word_outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+            if let Some(status) = self.session.settled_status(i) {
+                word_outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (status, st.peeked));
                 if seen_ayahs.insert((st.surah, st.ayah)) {
                     ayah_order.push((st.surah, st.ayah));
                 }
@@ -1168,44 +1176,13 @@ impl HifzPipeline {
             (attempted as f32 / total_words as f32).clamp(0.0, 1.0)
         };
 
-        let mut combined_log: Vec<MistakeLogEntry> = self
-            .take_archive
-            .mistake_log
-            .iter()
-            .filter(|e| !e.dismissed)
-            .copied()
-            .collect();
-        for &e in self.session.all_log_entries() {
-            let key = (
-                e.surah,
-                e.ayah,
-                e.word_in_ayah,
-                e.kind == MistakeKind::Added,
-            );
-            if e.dismissed {
-                combined_log.retain(|x| {
-                    (
-                        x.surah,
-                        x.ayah,
-                        x.word_in_ayah,
-                        x.kind == MistakeKind::Added,
-                    ) != key
-                });
-                continue;
-            }
-            if let Some(slot) = combined_log.iter_mut().find(|x| {
-                (
-                    x.surah,
-                    x.ayah,
-                    x.word_in_ayah,
-                    x.kind == MistakeKind::Added,
-                ) == key
-            }) {
-                *slot = e;
-            } else {
-                combined_log.push(e);
-            }
-        }
+        let live_log = self.session.all_log_entries();
+        let mut combined_log = one_row_a_word(self.take_archive.mistake_log.iter().chain(live_log));
+        combined_log.retain(|x| {
+            !live_log
+                .iter()
+                .any(|e| e.dismissed && e.place() == x.place())
+        });
 
         SessionSummary {
             total_words,
@@ -1308,7 +1285,9 @@ impl HifzPipeline {
                 .iter_mut()
                 .find(|x| (x.surah, x.ayah, x.word, x.kind == WordMarkKind::Added) == key)
             {
-                *slot = m;
+                if !keeps_standing(slot, &m) {
+                    *slot = m;
+                }
             } else {
                 out.push(m);
             }
@@ -3302,16 +3281,13 @@ impl HifzPipeline {
         }
         for i in 0..self.session.len() {
             let st = self.session.state(i);
-            if matches!(
-                st.status,
-                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
-            ) {
+            if let Some(status) = self.session.settled_status(i) {
                 if !self.take_archive.ayah_order.contains(&(st.surah, st.ayah)) {
                     self.take_archive.ayah_order.push((st.surah, st.ayah));
                 }
                 self.take_archive
                     .word_outcomes
-                    .insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+                    .insert((st.surah, st.ayah, st.word_in_ayah), (status, st.peeked));
             }
         }
         for &entry in self.session.all_log_entries() {
@@ -6448,6 +6424,80 @@ mod tests {
         assert!(marked(&pipe).is_empty());
         assert!(pipe.set_hide_text(false).is_empty());
         assert!(pipe.set_mode(HifzMode::HideAll).is_empty());
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn going_back_to_the_first_ayah_keeps_the_later_ones_in_the_take() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 3));
+        let _ = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 0..10, &[], &[])),
+        );
+        assert_eq!(pipe.summary().attempted, 10);
+        let again = ctc_logits_for(&recited(&ref_idx, 0..4, &[], &[]));
+        let mut restarted = false;
+        for chunk in again.chunks(VOCAB_SIZE * 8) {
+            restarted |= pipe.push_ctc_logits(chunk).restarted_at.is_some();
+        }
+        assert!(restarted);
+        assert_eq!(pipe.snapshot()[9].status, WordStatus::Pending);
+
+        let ayahs = |summary: &SessionSummary| -> Vec<u16> {
+            summary.ayahs.iter().map(|a| a.ayah).collect()
+        };
+        let summary = pipe.finish().summary;
+        assert_eq!(ayahs(&summary), [1, 2, 3], "{summary:?}");
+        assert_eq!(
+            (summary.attempted, summary.correct),
+            (10, 10),
+            "{summary:?}"
+        );
+
+        // With an earlier passage in the take the report is put together from the archive.
+        pipe.take_archive.peeks = 1;
+        assert_eq!(ayahs(&pipe.summary()), [1, 2, 3]);
+        assert_eq!(pipe.summary().attempted, 10);
+        pipe.archive_current_session();
+        assert_eq!(pipe.take_archive.word_outcomes.len(), 10);
+    }
+
+    #[test]
+    fn a_later_passage_leaves_a_standing_mark_as_it_was() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 3));
+        let flag = |pipe: &mut HifzPipeline, kind, at_ms| {
+            let event = AlignEvent::Mistake(MistakeEvent {
+                index: 2,
+                kind,
+                confidence: 0.9,
+                start_frame: 0,
+                end_frame: 4,
+            });
+            pipe.session.apply(&[event], at_ms, &mut Vec::new());
+        };
+        flag(&mut pipe, MistakeKind::Wrong, 100);
+        pipe.archive_current_session();
+        pipe.session = HifzSession::new_follow(&ref_idx, 0, 10, true);
+        flag(&mut pipe, MistakeKind::Omitted, 200);
+
+        let check = |pipe: &HifzPipeline| {
+            let marks = pipe.active_marks();
+            assert_eq!(marks.len(), 1, "{marks:?}");
+            assert_eq!(
+                (marks[0].kind, marks[0].since_ms),
+                (WordMarkKind::Wrong, 100)
+            );
+            let log = pipe.summary().mistake_log;
+            assert_eq!(log.len(), 1, "{log:?}");
+            assert_eq!(log[0].kind, MistakeKind::Wrong);
+        };
+        check(&pipe);
+        pipe.archive_current_session();
+        pipe.session = HifzSession::new_follow(&ref_idx, 0, 10, true);
+        check(&pipe);
     }
     // @ai-end
 }

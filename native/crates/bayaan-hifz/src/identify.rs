@@ -10,9 +10,9 @@
 use std::sync::Arc;
 
 use crate::ctc::{CtcDecoder, DecodedToken};
-use crate::engine::{AudioFrontend, PcmStep};
+use crate::engine::{AudioFrontend, PcmStep, istiadha_phonemes};
 use crate::reference::ReferenceIndex;
-use crate::tokens::{VOCAB_SIZE, WORD_BOUNDARY, confusable, is_vowel};
+use crate::tokens::{VOCAB_SIZE, WORD_BOUNDARY, confusable, id_of, is_vowel};
 
 /// Default timeout before "Which Ayah?" finishes as `NotFound` (`AyahIdentifyService.ts`).
 pub const IDENTIFY_TIMEOUT_MS: u64 = 20_000;
@@ -25,6 +25,33 @@ const TOP_RERANK_CANDIDATES: usize = 28;
 const MAX_RETURNED_CANDIDATES: usize = 5;
 /// Minimum normalized DP confidence required to lock onto a verse.
 const LOCK_CONFIDENCE: f32 = 0.62;
+/// Extra confidence a place found on a short tail of the hypothesis needs.
+const TAIL_CONFIDENCE_BONUS: f32 = 0.08;
+/// Phonemes that must follow an opening phrase before anything is placed (fewer when finishing).
+const MIN_SEARCH_TOKENS: usize = 6;
+/// Edits by which the best place must beat every other one (`tracker.js::commitMargin`): at least
+/// one, and more for a short hypothesis, which many ayat share.
+const COMMIT_MIN_EDITS: f32 = 1.0;
+const COMMIT_EDITS_SCALE: f32 = 30.0;
+/// Phonemes a distant place must hold before following leaves the current one for it
+/// (`tracker.js::jumpPhonemes`).
+const JUMP_PHONEMES: u64 = 8;
+/// Maximum per-phoneme cost of a complete Isti'adha or Basmala (`tracker.js::PHRASE_MAX_COST`).
+const PHRASE_MAX_COST: f32 = 0.30;
+/// Shortest phrase opening that counts as a phrase in progress (`tracker.js::PHRASE_PREFIX`).
+const PHRASE_PREFIX: usize = 12;
+/// Tails of the hypothesis searched when all of it fits nothing well.
+const TAIL_LENGTHS: [usize; 3] = [28, 18, 12];
+/// Recent phonemes that must fit the followed place well on their own: a long hypothesis keeps a
+/// passable average long after the reciter has left it.
+const RECENT_TOKENS: usize = 18;
+const RECENT_CONFIDENCE: f32 = 0.80;
+/// Phonemes heard in the next ayah before the finished one is dropped from the hypothesis.
+const NEXT_AYAH_TOKENS: usize = 12;
+/// Decoded tokens evaluated at a time, so one large push follows the reciter like many small ones.
+const EVALUATE_STEP: usize = 8;
+/// Ayat shorter than this are indexed together with the opening of what follows them.
+const INDEXED_MIN_PHONEMES: usize = 28;
 
 /// Tilawa engine version selector (`FFI_SPEC.md` §3.4 — `'v1'` default, `'v0'` optional compat).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -157,13 +184,27 @@ impl IdentifyIndex {
         let mut seen_bi = Vec::with_capacity(128);
 
         for ayah_idx in 0..ayah_count {
-            let Some((_, _, first_word, word_count)) = reference.ayah_meta(ayah_idx) else {
+            let Some((surah, _, first_word, word_count)) = reference.ayah_meta(ayah_idx) else {
                 continue;
             };
             let ayah_id = u16::try_from(ayah_idx).unwrap_or(u16::MAX);
             phonemes.clear();
             for offset in 0..u32::from(word_count) {
                 phonemes.extend_from_slice(reference.primary_form(first_word + offset));
+            }
+            // A reciter is well into the next ayah before a short one can be told apart.
+            for next in ayah_idx + 1..ayah_count {
+                let Some((next_surah, _, next_first, next_count)) = reference.ayah_meta(next)
+                else {
+                    break;
+                };
+                if next_surah != surah || phonemes.len() >= INDEXED_MIN_PHONEMES {
+                    break;
+                }
+                for offset in 0..u32::from(next_count) {
+                    phonemes.extend_from_slice(reference.primary_form(next_first + offset));
+                }
+                phonemes.truncate(INDEXED_MIN_PHONEMES);
             }
             seen_tri.clear();
             for win in phonemes.windows(3) {
@@ -427,6 +468,15 @@ pub(crate) struct VerifiedSpan {
     pub(crate) active_word_index: u16,
     pub(crate) active_total_words: u16,
     pub(crate) active_matched_indices: Vec<u16>,
+    /// Reference phonemes the hypothesis covers in the active ayah, and that ayah's length.
+    active_len: usize,
+    active_total_len: usize,
+}
+
+impl VerifiedSpan {
+    fn active(&self) -> (u16, u16) {
+        (self.active_surah, self.active_ayah)
+    }
 }
 
 /// Evaluates `hyp` against `ayah_idx` (plus optional continuation into `ayah_idx + 1`) via
@@ -445,7 +495,8 @@ fn verify_ayah_candidate(
         return None;
     }
 
-    // Build reference tokens spanning this ayah and, if `hyp` is long, the following ayah.
+    // Build reference tokens spanning this ayah and the following one: `hyp` may start late in this
+    // ayah, so its length does not tell whether it runs past the end.
     let mut ref_toks = Vec::with_capacity(192);
     let mut word_meta: Vec<(u16, u16, u16, u16, usize, usize)> = Vec::new();
     let append_ayah =
@@ -461,8 +512,7 @@ fn verify_ayah_candidate(
         };
     append_ayah(ayah_idx, &mut ref_toks, &mut word_meta);
     let first_ayah_tok_len = ref_toks.len();
-    if hyp.len() + 4 > first_ayah_tok_len
-        && ayah_idx + 1 < reference.ayah_count()
+    if ayah_idx + 1 < reference.ayah_count()
         && reference
             .ayah_meta(ayah_idx + 1)
             .is_some_and(|(next_s, _, _, _)| next_s == surah)
@@ -509,6 +559,8 @@ fn verify_ayah_candidate(
     let mut active_total_words = word_count;
     let mut active_word_index = 0u16;
     let mut active_matched = Vec::new();
+    let mut active_start = 0usize;
+    let mut active_end = first_ayah_tok_len;
 
     for &(ws, wa, wi, wc, w_start, w_end) in &word_meta {
         let overlap = best_end.min(w_end).saturating_sub(best_start.max(w_start));
@@ -521,6 +573,8 @@ fn verify_ayah_candidate(
                 active_surah = ws;
                 active_ayah = wa;
                 active_total_words = wc;
+                active_start = first_ayah_tok_len;
+                active_end = ref_toks.len();
                 active_matched.clear();
             }
             active_word_index = wi;
@@ -582,6 +636,8 @@ fn verify_ayah_candidate(
         active_word_index,
         active_total_words,
         active_matched_indices: active_matched,
+        active_len: best_end.saturating_sub(best_start.max(active_start)),
+        active_total_len: active_end - active_start,
     })
 }
 
@@ -732,6 +788,58 @@ pub(crate) fn align_suffix_phrase(
 
 // ── Streaming AyahIdentifyEngine ────────────────────────────────────────────
 
+/// The Isti'adha as a take opens: naming As-Sami' Al-'Alim, and plain.
+fn istiadha_forms() -> [Vec<u8>; 2] {
+    let long = "ءaعUذuبiلAهiسaمIعiلعaلIمiمiنaشaيطAنiرaجIم";
+    [
+        long.chars().filter_map(id_of).collect(),
+        istiadha_phonemes(),
+    ]
+}
+
+/// Confidence lead that amounts to the required edits over `heard` phonemes.
+fn commit_margin(heard: usize) -> f32 {
+    let heard = heard.max(1) as f32;
+    (COMMIT_EDITS_SCALE / heard).max(COMMIT_MIN_EDITS) / heard
+}
+
+/// Whether the best of `ranked` beats every rival by the commit margin for `heard` phonemes.
+/// Identical ayat and spans that put the reciter in the same ayah are not rivals.
+fn is_separated(reference: &ReferenceIndex, ranked: &[VerifiedSpan], heard: usize) -> bool {
+    let Some(best) = ranked.first() else {
+        return false;
+    };
+    let margin = commit_margin(heard);
+    let twins = reference.identical_ayat_of(best.surah, best.ayah);
+    ranked
+        .iter()
+        .skip(1)
+        .take_while(|c| best.tie_score - c.tie_score < margin)
+        .all(|c| {
+            (c.surah, c.ayah) == (best.surah, best.ayah)
+                || c.active() == best.active()
+                || twins.contains(&(c.surah, c.ayah))
+        })
+}
+
+/// Whether `span` starts where a surah does after its Basmala.
+fn opens_surah(span: &VerifiedSpan) -> bool {
+    span.start_ref <= 2 && (span.ayah == 1 || (span.surah == 1 && span.ayah == 2))
+}
+
+/// Whether `heard` is the opening of `phrase` still being said.
+fn opens_phrase(phrase: &[u8], heard: &[u8], max_cost_per: f32) -> bool {
+    heard.len() <= phrase.len() + 2 && align_prefix_phrase(heard, phrase, max_cost_per).is_some()
+}
+
+/// A distant place that fits better than the followed one, and since when.
+#[derive(Debug, Clone, Copy)]
+struct Rival {
+    ayah: (u16, u16),
+    active: (u16, u16),
+    since: u64,
+}
+
 /// Stateful whole-Quran "Which Ayah?" streaming engine (`AyahIdentifyService.ts` parity).
 #[derive(Debug)]
 pub struct AyahIdentifyEngine {
@@ -750,6 +858,13 @@ pub struct AyahIdentifyEngine {
     last_word_progress: Option<IdentifyWordProgress>,
     recited_ayat: Vec<(u16, u16, f32)>,
     last_confidence: f32,
+    /// Ayah the hypothesis starts in once placed: `current` or the one before it.
+    anchor: Option<(u16, u16)>,
+    rival: Option<Rival>,
+    /// A Basmala was just heard between surahs, so a surah opening is expected.
+    after_basmala: bool,
+    /// Phonemes heard so far.
+    heard: u64,
 }
 
 impl AyahIdentifyEngine {
@@ -776,6 +891,10 @@ impl AyahIdentifyEngine {
             last_word_progress: None,
             recited_ayat: Vec::new(),
             last_confidence: 0.0,
+            anchor: None,
+            rival: None,
+            after_basmala: false,
+            heard: 0,
         }
     }
 
@@ -830,16 +949,24 @@ impl AyahIdentifyEngine {
     pub fn push_ctc_logits(&mut self, log_probs: &[f32]) -> IdentifyUpdate {
         self.tok_scratch.clear();
         self.ctc.push_window(log_probs, &mut self.tok_scratch);
-        self.ingest_decoded_tokens();
-        self.evaluate(false)
+        self.step_scratch()
     }
 
     /// Evaluates the hypothesis directly from pre-decoded tokens (shared by `PracticeEngine`).
     pub(crate) fn push_decoded_tokens(&mut self, tokens: &[DecodedToken]) -> IdentifyUpdate {
         self.tok_scratch.clear();
         self.tok_scratch.extend_from_slice(tokens);
-        self.ingest_decoded_tokens();
-        self.evaluate(false)
+        self.step_scratch()
+    }
+
+    fn step_scratch(&mut self) -> IdentifyUpdate {
+        let tokens = std::mem::take(&mut self.tok_scratch);
+        for chunk in tokens.chunks(EVALUATE_STEP) {
+            self.ingest_decoded_tokens(chunk);
+            self.evaluate(false);
+        }
+        self.tok_scratch = tokens;
+        self.update()
     }
 
     /// Resets audio/CTC state while retaining the index & config.
@@ -856,24 +983,22 @@ impl AyahIdentifyEngine {
         self.last_word_progress = None;
         self.recited_ayat.clear();
         self.last_confidence = 0.0;
+        self.anchor = None;
+        self.rival = None;
+        self.after_basmala = false;
+        self.heard = 0;
     }
 
     /// Finalizes the session, flushing any pending CTC run and computing final twins & summary.
     pub fn finish(&mut self) -> IdentifySummary {
         self.tok_scratch.clear();
         self.ctc.finish(&mut self.tok_scratch);
-        if !self.tok_scratch.is_empty() {
-            self.ingest_decoded_tokens();
-        }
-        let _ = self.evaluate(true);
+        let tokens = std::mem::take(&mut self.tok_scratch);
+        self.ingest_decoded_tokens(&tokens);
+        self.evaluate(true);
 
-        if let Some((cs, ca)) = self.current
-            && !self
-                .recited_ayat
-                .iter()
-                .any(|&(s, a, _)| s == cs && a == ca)
-        {
-            self.recited_ayat.push((cs, ca, self.last_confidence));
+        if let Some(current) = self.current {
+            self.record_recited(current, self.last_confidence);
         }
 
         let final_status = if self.matched.is_some() {
@@ -905,8 +1030,8 @@ impl AyahIdentifyEngine {
         }
     }
 
-    fn ingest_decoded_tokens(&mut self) {
-        for &t in &self.tok_scratch {
+    fn ingest_decoded_tokens(&mut self, tokens: &[DecodedToken]) {
+        for &t in tokens {
             if t.id == WORD_BOUNDARY {
                 continue;
             }
@@ -919,6 +1044,7 @@ impl AyahIdentifyEngine {
                 continue;
             }
             self.hyp.push(t);
+            self.heard += 1;
         }
         if self.hyp.len() > MAX_IDENTIFY_HYP {
             let drop = self.hyp.len() - MAX_IDENTIFY_HYP;
@@ -926,61 +1052,111 @@ impl AyahIdentifyEngine {
         }
     }
 
-    fn evaluate(&mut self, finishing: bool) -> IdentifyUpdate {
-        let now_ms = self.audio_clock_ms();
-        let min_tokens = if finishing { 4 } else { 6 };
+    fn evaluate(&mut self, finishing: bool) {
+        let min_tokens = if finishing { 4 } else { MIN_SEARCH_TOKENS };
         if self.hyp.len() < min_tokens {
-            if self.matched.is_none() && now_ms >= self.config.timeout_ms {
-                self.status = IdentifyStatus::NotFound;
-            }
-            let twins = self
-                .current
-                .or(self.matched)
-                .map(|(s, a)| self.reference.identical_ayat_of(s, a))
-                .unwrap_or_default();
-            return IdentifyUpdate {
-                status: self.status,
-                verse_candidates: self.last_candidates.clone(),
-                word_progress: self.last_word_progress.clone(),
-                matched: self.matched,
-                current: self.current,
-                twins,
-                elapsed_ms: now_ms,
-            };
+            return;
         }
+        if self.matched.is_none() {
+            self.acquire(min_tokens, finishing);
+        } else {
+            self.follow(min_tokens, finishing);
+        }
+    }
 
-        let hyp_ids: Vec<u8> = self.hyp.iter().map(|t| t.id).collect();
+    fn update(&mut self) -> IdentifyUpdate {
+        let now_ms = self.audio_clock_ms();
+        if self.matched.is_none() && now_ms >= self.config.timeout_ms {
+            self.status = IdentifyStatus::NotFound;
+        }
+        let twins = self
+            .current
+            .or(self.matched)
+            .map(|(s, a)| self.reference.identical_ayat_of(s, a))
+            .unwrap_or_default();
+        IdentifyUpdate {
+            status: self.status,
+            verse_candidates: self.last_candidates.clone(),
+            word_progress: self.last_word_progress.clone(),
+            matched: self.matched,
+            current: self.current,
+            twins,
+            elapsed_ms: now_ms,
+        }
+    }
+
+    fn hyp_ids(&self) -> Vec<u8> {
+        self.hyp.iter().map(|t| t.id).collect()
+    }
+
+    fn basmala_phonemes(&self) -> Vec<u8> {
+        let Some((b0, b1)) = self.reference.ayah_word_range(1, 1) else {
+            return Vec::new();
+        };
+        (b0..b1)
+            .flat_map(|g| self.reference.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    /// Searches the whole Quran for the first place.
+    fn acquire(&mut self, min_tokens: usize, finishing: bool) {
+        let ids = self.hyp_ids();
+        // The Isti'adha is not Quran, but parts of it are (`2:67`, `16:98`, `23:98`): place nothing
+        // until something else follows it.
+        let istiadha = istiadha_forms();
+        let mut from = istiadha
+            .iter()
+            .filter_map(|phrase| align_prefix_phrase(phrase, &ids, PHRASE_MAX_COST))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0, |(_, end)| end);
+        if ids.len() - from < min_tokens
+            || (from == 0
+                && (0..=2usize).any(|skip| {
+                    ids.len() >= skip + MIN_SEARCH_TOKENS
+                        && istiadha
+                            .iter()
+                            .any(|phrase| opens_phrase(phrase, &ids[skip..], PHRASE_MAX_COST / 2.0))
+                }))
+        {
+            self.last_candidates.clear();
+            return;
+        }
+        let after_istiadha = from;
+
         // When not explicitly practicing `1:1` (`hint == Some((1, 1))`), handle leading Basmala
         // cleanly so saying `بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ` before another Surah (e.g.
         // As-Saffat `37:1`) strips the Basmala once post-Basmala phonemes arrive, while bare
         // Basmala still surfaces `1:1` in `verse_candidates` without prematurely locking
-        // (`bare_basmala_hold` below).
-        let mut search_ids: &[u8] = &hyp_ids;
-        let mut stripped_basmala = false;
-        if self.matched.is_none()
-            && self.config.hint != Some((1, 1))
-            && let Some((b0, b1)) = self.reference.ayah_word_range(1, 1)
+        // (`bare_basmala` below).
+        let hinted_fatihah = self.config.hint == Some((1, 1));
+        if !hinted_fatihah
+            && let Some((_, end)) = align_prefix_phrase(
+                &self.basmala_phonemes(),
+                &ids[after_istiadha..],
+                PHRASE_MAX_COST,
+            )
+            && ids.len() - after_istiadha - end >= MIN_SEARCH_TOKENS
         {
-            let basmala: Vec<u8> = (b0..b1)
-                .flat_map(|g| self.reference.primary_form(g).iter().copied())
-                .collect();
-            if let Some((_, end)) = align_prefix_phrase(&basmala, &hyp_ids, 0.30) {
-                let post = &hyp_ids[end..];
-                if post.len() >= 6 {
-                    search_ids = post;
-                    stripped_basmala = true;
-                }
+            from += end;
+        }
+        let after_basmala = from > after_istiadha;
+        let mut verified = self.rank_hypothesis(&ids[from..], after_basmala);
+        // The Basmala opens a surah, so an ayah that only contains these words is no rival.
+        if after_basmala && let Some(top) = verified.first().map(|b| b.confidence) {
+            let as_good = |b: &VerifiedSpan| opens_surah(b) && b.confidence >= top - 0.03;
+            if verified.iter().any(as_good) {
+                verified.retain(as_good);
             }
         }
-        let mut verified = self.rank_hypothesis(search_ids);
         // If Basmala was followed by Al-Fatihah `1:2`, re-rank the full Basmala + `1:2` span so
         // `1:1` locks cleanly with active progress on `1:2`.
-        if stripped_basmala
+        if after_basmala
             && verified
                 .first()
                 .is_some_and(|b| b.surah == 1 && b.ayah == 2 && b.confidence >= LOCK_CONFIDENCE)
+            && is_separated(&self.reference, &verified, ids.len() - from)
         {
-            let full_verified = self.rank_hypothesis(&hyp_ids);
+            let full_verified = self.rank_hypothesis(&ids[after_istiadha..], false);
             if full_verified.first().is_some_and(|b| {
                 b.surah == 1
                     && b.ayah == 1
@@ -989,51 +1165,307 @@ impl AyahIdentifyEngine {
                     && b.confidence >= LOCK_CONFIDENCE
             }) {
                 verified = full_verified;
-                stripped_basmala = false;
+                from = after_istiadha;
             }
         }
-        let mut trimmed_tail = stripped_basmala;
 
-        // If full sliding hypothesis no longer matches well (e.g. reader opened with Isti'adha/
-        // Basmala, skipped an ayah, restarted, or jumped to another surah), re-check recent
-        // suffixes so live tracking recovers cleanly instead of staying anchored to old prefix tokens.
-        let mut kept_tail_len = search_ids.len().min(28);
+        // If the full hypothesis matches nothing well (e.g. noise or a false start before the
+        // ayah), re-check recent suffixes.
         if verified
             .first()
             .is_none_or(|b| b.confidence < LOCK_CONFIDENCE)
         {
-            for &tail_len in &[28usize, 18usize, 12usize] {
-                if search_ids.len() <= tail_len {
+            for tail_len in TAIL_LENGTHS {
+                if ids.len() - from <= tail_len {
                     continue;
                 }
-                let tail_slice = &search_ids[search_ids.len() - tail_len..];
-                let tail_verified = self.rank_hypothesis(tail_slice);
+                let tail_from = ids.len() - tail_len;
+                let tail_verified = self.rank_hypothesis(&ids[tail_from..], false);
                 if tail_verified
                     .first()
-                    .is_some_and(|b| b.confidence >= LOCK_CONFIDENCE + 0.08)
+                    .is_some_and(|b| b.confidence >= LOCK_CONFIDENCE + TAIL_CONFIDENCE_BONUS)
                 {
                     verified = tail_verified;
-                    trimmed_tail = true;
-                    kept_tail_len = tail_len;
+                    from = tail_from;
                     break;
                 }
             }
         }
+        self.last_candidates = self.candidates_of(&verified);
 
+        let Some(best) = verified.first() else {
+            return;
+        };
+        if best.confidence < LOCK_CONFIDENCE
+            || !(best.matched_indices.len() >= 2
+                || best.total_words <= 2
+                || (finishing && !best.matched_indices.is_empty()))
+        {
+            return;
+        }
         // Hold bare partial/complete Basmala `(1, 1)` until `1:2` continues or `finishing`
         // (unless the caller explicitly hinted `(1, 1)` for Al-Fatihah practice).
-        let bare_basmala_hold = self.matched.is_none()
-            && !finishing
-            && self.config.hint != Some((1, 1))
-            && verified.first().is_some_and(|b| {
-                b.surah == 1
-                    && b.ayah == 1
-                    && !(b.active_surah == 1
-                        && b.active_ayah == 2
-                        && b.active_matched_indices.len() >= 2)
-            });
+        let bare_basmala = best.surah == 1
+            && best.ayah == 1
+            && !(best.active_surah == 1
+                && best.active_ayah == 2
+                && best.active_matched_indices.len() >= 2);
+        if bare_basmala && !finishing && !hinted_fatihah {
+            return;
+        }
+        // A whole hinted ayah may be equally part of another one; the hint decides then.
+        let hinted_whole = self.config.hint == Some((best.surah, best.ayah))
+            && best.matched_indices.last().copied() == best.total_words.checked_sub(1);
+        if !(is_separated(&self.reference, &verified, ids.len() - from)
+            || (bare_basmala && finishing)
+            || hinted_whole)
+        {
+            return;
+        }
+        self.matched = Some((best.surah, best.ayah));
+        self.matched_at_ms = Some(self.audio_clock_ms());
+        self.status = IdentifyStatus::Found;
+        self.place(best, from);
+    }
 
-        let candidates: Vec<IdentifyCandidate> = verified
+    /// Follows the reciter from the current place, leaving it for a distant one only when the
+    /// distant one clearly fits better for a while.
+    fn follow(&mut self, min_tokens: usize, finishing: bool) {
+        let basmala = self.basmala_phonemes();
+        let [long, plain] = istiadha_forms();
+        let phrases = [(&long, false), (&plain, false), (&basmala, true)];
+        for (phrase, is_basmala) in phrases {
+            if let Some(end) = self.finished_phrase(phrase, &self.hyp_ids()) {
+                self.hyp.drain(..end);
+                self.rival = None;
+                self.after_basmala = is_basmala;
+            }
+        }
+        let ids = self.hyp_ids();
+        if ids.len() < min_tokens {
+            return;
+        }
+        if phrases
+            .iter()
+            .any(|&(phrase, _)| self.phrase_in_progress(phrase, &ids))
+        {
+            self.rival = None;
+            return;
+        }
+
+        let full = self
+            .rank_local(&ids)
+            .into_iter()
+            .next()
+            .filter(|b| b.confidence >= LOCK_CONFIDENCE);
+        let steady = full.as_ref().is_some_and(|full| {
+            self.rank_local(&ids[ids.len().saturating_sub(RECENT_TOKENS)..])
+                .first()
+                .is_some_and(|recent| {
+                    recent.confidence >= RECENT_CONFIDENCE && recent.active() == full.active()
+                })
+        });
+        if let Some(full) = &full
+            && steady
+        {
+            self.settle(full, 0);
+            return;
+        }
+
+        for len in TAIL_LENGTHS {
+            let from = ids.len().saturating_sub(len);
+            let tail = &ids[from..];
+            let needed = if from == 0 {
+                LOCK_CONFIDENCE
+            } else {
+                LOCK_CONFIDENCE + TAIL_CONFIDENCE_BONUS
+            };
+            let local = self
+                .rank_local(tail)
+                .into_iter()
+                .next()
+                .filter(|b| b.confidence >= needed);
+            let ranked = self.rank_hypothesis(tail, self.after_basmala);
+            if let Some(best) = ranked.first()
+                && best.confidence >= needed
+                && (best.matched_indices.len() >= 2 || best.total_words <= 2)
+                && !self.is_local((best.surah, best.ayah))
+                && !self.is_local(best.active())
+                && local
+                    .as_ref()
+                    .is_none_or(|l| best.tie_score - l.confidence >= commit_margin(tail.len()))
+                && is_separated(&self.reference, &ranked, tail.len())
+            {
+                if self.rival_holds(best, finishing) {
+                    self.settle(best, from);
+                }
+                return;
+            }
+            if let Some(local) = local {
+                match &full {
+                    Some(full) if full.active() == local.active() => self.settle(full, 0),
+                    _ => self.settle(&local, from),
+                }
+                return;
+            }
+            if from == 0 {
+                break;
+            }
+        }
+        self.rival = None;
+    }
+
+    /// Whether `best` has been the distant place for long enough to move there.
+    fn rival_holds(&mut self, best: &VerifiedSpan, finishing: bool) -> bool {
+        if self.after_basmala && opens_surah(best) {
+            return true;
+        }
+        let ayah = (best.surah, best.ayah);
+        let active = best.active();
+        let held = self
+            .rival
+            .filter(|r| ayah == r.ayah || ayah == r.active || active == r.active);
+        let since = held.map_or(self.heard, |r| r.since);
+        self.rival = Some(Rival {
+            ayah,
+            active,
+            since,
+        });
+        held.is_some() && (finishing || self.heard - since >= JUMP_PHONEMES)
+    }
+
+    fn settle(&mut self, best: &VerifiedSpan, from: usize) {
+        self.rival = None;
+        // The hypothesis starts in the previous ayah and now reaches only its end: alignment jitter
+        // at the boundary, not a return.
+        if from == 0 && self.anchor == Some(best.active()) && self.current != self.anchor {
+            return;
+        }
+        self.last_candidates = self.candidates_of(std::slice::from_ref(best));
+        self.place(best, from);
+    }
+
+    /// Makes `best`, aligned with the hypothesis from `from` on, the current place.
+    fn place(&mut self, best: &VerifiedSpan, from: usize) {
+        let active = best.active();
+        let start = (best.surah, best.ayah);
+        if let Some(prev) = self.current
+            && prev != active
+        {
+            self.after_basmala = false;
+            let left = self.occurrence_before(prev, start);
+            self.record_recited(left, self.last_confidence);
+        }
+        // A short ayah can be over before anything is placed: log it if the alignment holds it.
+        if start != active && best.matched_indices.len() * 2 >= usize::from(best.total_words) {
+            self.record_recited(start, best.confidence);
+        }
+        self.current = Some(active);
+        self.anchor = Some(start);
+        self.rival = None;
+        self.last_confidence = best.confidence;
+        self.last_word_progress = Some(IdentifyWordProgress {
+            surah: best.active_surah,
+            ayah: best.active_ayah,
+            word_index: best.active_word_index,
+            total_words: best.active_total_words,
+            matched_indices: best.active_matched_indices.clone(),
+        });
+        self.hyp.drain(..from);
+        // Once the next ayah is under way, drop the finished one so that the one after it fits.
+        if active != start && best.active_len >= NEXT_AYAH_TOKENS.min(best.active_total_len) {
+            let drop = self.hyp.len().saturating_sub(best.active_len);
+            self.hyp.drain(..drop);
+            self.anchor = Some(active);
+        }
+    }
+
+    fn record_recited(&mut self, ayah: (u16, u16), confidence: f32) {
+        if !self.recited_ayat.iter().any(|&(s, a, _)| (s, a) == ayah) {
+            self.recited_ayat.push((ayah.0, ayah.1, confidence));
+        }
+    }
+
+    /// The occurrence of `ayah`'s wording that leads into `next`, when the reciter turns out not to
+    /// be at the one first picked among identical ayat.
+    fn occurrence_before(&self, ayah: (u16, u16), next: (u16, u16)) -> (u16, u16) {
+        if self.is_local(next) {
+            return ayah;
+        }
+        let next_idx = self.reference.ayah_index(next.0, next.1);
+        self.reference
+            .identical_ayat_of(ayah.0, ayah.1)
+            .into_iter()
+            .find(|&(s, a)| {
+                self.reference
+                    .ayah_index(s, a)
+                    .zip(next_idx)
+                    .is_some_and(|(idx, next_idx)| (idx..=idx + 2).contains(&next_idx))
+            })
+            .unwrap_or(ayah)
+    }
+
+    /// The followed ayah and the two after it.
+    fn local_ayat(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        std::iter::successors(self.anchor, |&(s, a)| self.reference.next_ayah(s, a)).take(3)
+    }
+
+    fn is_local(&self, ayah: (u16, u16)) -> bool {
+        self.local_ayat().any(|a| a == ayah)
+    }
+
+    /// Ranks [`Self::local_ayat`] against `ids`, nearer ones first when they fit about equally.
+    fn rank_local(&self, ids: &[u8]) -> Vec<VerifiedSpan> {
+        let mut spans: Vec<VerifiedSpan> = self
+            .local_ayat()
+            .enumerate()
+            .filter_map(|(ahead, (s, a))| {
+                let idx = self.reference.ayah_index(s, a)?;
+                let mut span =
+                    verify_ayah_candidate(&self.reference, idx, ids, None, &[], None, false)?;
+                span.tie_score = span.confidence - 0.05 * ahead as f32;
+                Some(span)
+            })
+            .collect();
+        spans.sort_by(|a, b| b.tie_score.total_cmp(&a.tie_score));
+        spans
+    }
+
+    /// Whether the text around the current place accounts for `ids` at least as well as a phrase
+    /// that costs `cost_per` (the Basmala in `1:1` and `27:30`, the Isti'adha wording in `16:98`).
+    fn expects(&self, ids: &[u8], cost_per: f32) -> bool {
+        self.rank_local(ids)
+            .iter()
+            .any(|b| b.confidence >= 1.0 - cost_per)
+    }
+
+    /// End of a finished `phrase` in `ids` that the current place does not itself expect.
+    fn finished_phrase(&self, phrase: &[u8], ids: &[u8]) -> Option<usize> {
+        if phrase.len() < PHRASE_PREFIX || ids.len() * 3 < phrase.len() * 2 {
+            return None;
+        }
+        let (cost, start, end) = semi_global_align(phrase, ids);
+        let cost_per = cost / phrase.len() as f32;
+        // The last word may still be coming: it is cheap to leave out.
+        let finished =
+            end > 0 && (ids[end - 1] == phrase[phrase.len() - 1] || ids.len() >= end + 4);
+        (finished
+            && cost_per <= PHRASE_MAX_COST
+            && end.saturating_sub(start) * 3 >= phrase.len() * 2
+            && !self.expects(&ids[start..end], cost_per))
+        .then_some(end)
+    }
+
+    fn phrase_in_progress(&self, phrase: &[u8], ids: &[u8]) -> bool {
+        (PHRASE_PREFIX..=ids.len().min(phrase.len())).any(|len| {
+            let tail = &ids[ids.len() - len..];
+            align_prefix_phrase(tail, phrase, PHRASE_MAX_COST / 2.0)
+                .is_some_and(|(cost_per, _)| !self.expects(tail, cost_per))
+        })
+    }
+
+    fn candidates_of(&self, spans: &[VerifiedSpan]) -> Vec<IdentifyCandidate> {
+        spans
             .iter()
             .take(MAX_RETURNED_CANDIDATES)
             .map(|v| IdentifyCandidate {
@@ -1044,74 +1476,10 @@ impl AyahIdentifyEngine {
                 total_words: v.total_words,
                 twins: self.reference.identical_ayat_of(v.surah, v.ayah),
             })
-            .collect();
-        self.last_candidates = candidates.clone();
-
-        if !bare_basmala_hold
-            && let Some(best) = verified.first()
-            && best.confidence >= LOCK_CONFIDENCE
-            && (best.matched_indices.len() >= 2
-                || best.total_words <= 2
-                || (finishing && !best.matched_indices.is_empty()))
-        {
-            let active = (best.active_surah, best.active_ayah);
-            if self.matched.is_none() {
-                self.matched = Some((best.surah, best.ayah));
-                self.matched_at_ms = Some(now_ms);
-                self.status = IdentifyStatus::Found;
-            }
-            if let Some(prev) = self.current
-                && prev != active
-                && !self
-                    .recited_ayat
-                    .iter()
-                    .any(|&(s, a, _)| s == prev.0 && a == prev.1)
-            {
-                self.recited_ayat
-                    .push((prev.0, prev.1, self.last_confidence));
-            }
-            self.current = Some(active);
-            self.last_confidence = best.confidence;
-            self.last_word_progress = Some(IdentifyWordProgress {
-                surah: best.active_surah,
-                ayah: best.active_ayah,
-                word_index: best.active_word_index,
-                total_words: best.active_total_words,
-                matched_indices: best.active_matched_indices.clone(),
-            });
-            // If we crossed into the next ayah or recovered via tail jump, trim older tokens so
-            // multi-ayah following keeps advancing smoothly.
-            if (trimmed_tail || active != (best.surah, best.ayah)) && self.hyp.len() > 24 {
-                let keep = if trimmed_tail {
-                    kept_tail_len.min(self.hyp.len())
-                } else {
-                    20
-                };
-                let drop = self.hyp.len() - keep;
-                self.hyp.drain(..drop);
-            }
-        } else if self.matched.is_none() && now_ms >= self.config.timeout_ms {
-            self.status = IdentifyStatus::NotFound;
-        }
-
-        let twins = self
-            .current
-            .or(self.matched)
-            .map(|(s, a)| self.reference.identical_ayat_of(s, a))
-            .unwrap_or_default();
-
-        IdentifyUpdate {
-            status: self.status,
-            verse_candidates: candidates,
-            word_progress: self.last_word_progress.clone(),
-            matched: self.matched,
-            current: self.current,
-            twins,
-            elapsed_ms: now_ms,
-        }
+            .collect()
     }
 
-    fn rank_hypothesis(&self, hyp_ids: &[u8]) -> Vec<VerifiedSpan> {
+    fn rank_hypothesis(&self, hyp_ids: &[u8], prefer_surah_start: bool) -> Vec<VerifiedSpan> {
         let cand_indices = self.index.retrieve_candidates(
             &self.reference,
             hyp_ids,
@@ -1130,7 +1498,7 @@ impl AyahIdentifyEngine {
                     self.config.hint,
                     &[],
                     self.current,
-                    false,
+                    prefer_surah_start,
                 )
             })
             .collect();

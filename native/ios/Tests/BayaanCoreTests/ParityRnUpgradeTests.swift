@@ -189,6 +189,28 @@ final class ParityRnUpgradeTests: XCTestCase {
         )
     }
 
+    func testSettingsImportsTheLeftOutDataLater() async throws {
+        let sandbox = try makeSandbox()
+        func hasEntry() -> Bool {
+            SettingsHubCatalog.sections(engine: sandbox.engine).flatMap(\.items)
+                .contains { $0.route == .dataMigration }
+        }
+        XCTAssertFalse(hasEntry())
+        _ = try requiredPaths(sandbox)
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine))
+        XCTAssertTrue(hasEntry())
+
+        // Taps on the native widget since then are not the old app's.
+        sandbox.defaults.set(taps(4), forKey: Self.tasbeehKey)
+        await sandbox.coordinator.runLaterImport(engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.state.isCompleted)
+        XCTAssertNil(sandbox.coordinator.laterImportError)
+        XCTAssertEqual(sandbox.defaults.string(forKey: Self.tasbeehKey), taps(4))
+        XCTAssertFalse(hasEntry())
+        XCTAssertTrue(try cleanupIsDueNextMonth(sandbox.engine))
+    }
+
     func testVerifiedImportAfterAFailedOneAllowsTheCleanupAgain() async throws {
         let sandbox = try makeSandbox()
         let paths = try requiredPaths(sandbox)

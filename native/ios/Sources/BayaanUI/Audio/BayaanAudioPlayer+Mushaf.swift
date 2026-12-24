@@ -53,11 +53,10 @@ extension BayaanAudioPlayer {
         return transition
     }
 
+    /// The reader's speed only; the main player keeps the one saved for it.
     @discardableResult
     public func mushafSetRate(_ rate: Float) throws -> UnifiedAudioTransition {
         let clamped = min(2.0, max(0.5, rate))
-        persistedPlaybackRate = clamped
-        persistPlaybackSpeedToEngine(clamped)
         let transition = try engine.mushafPlayerSetRate(clamped)
         applyOwnedUnifiedTransition(transition)
         return transition

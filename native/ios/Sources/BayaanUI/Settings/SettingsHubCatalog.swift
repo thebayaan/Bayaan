@@ -17,6 +17,8 @@ public enum SettingsRoute: String, CaseIterable, Hashable, Codable, Sendable, Id
     case whatsNew = "whats-new"
     case about = "about"
     case credits = "credits"
+    /// Not in RN: listed only after an import from the old app was left out or failed.
+    case dataMigration = "data-migration"
 
     public var id: String { rawValue }
 
@@ -197,6 +199,26 @@ public enum SettingsHubCatalog {
             ),
         ])
 
+        var appDataExtras: [SettingsHubItemSpec] = []
+        if RnUpgradeCoordinator.canImportLater(engine: engine) {
+            let isArabic = engine.currentLanguage() == .ar
+            appDataExtras.append(
+                SettingsHubItemSpec(
+                    id: "dataMigration",
+                    route: .dataMigration,
+                    externalKind: nil,
+                    icon: .download,
+                    isFeatherIcon: false,
+                    titleI18nKey: "native:upgrade.pageTitle",
+                    titleFallback: isArabic ? "نقل البيانات" : "Data Migration",
+                    descriptionI18nKey: "native:upgrade.pageDescription",
+                    descriptionFallback: isArabic ? "استيراد بيانات التطبيق السابق" : "Import the data of the old app",
+                    interpolatesAppNameInTitle: false,
+                    interpolatesAppNameInDescription: false
+                )
+            )
+        }
+
         return [
             SettingsHubSectionSpec(
                 id: "quran",
@@ -298,7 +320,7 @@ public enum SettingsHubCatalog {
                         interpolatesAppNameInTitle: false,
                         interpolatesAppNameInDescription: false
                     ),
-                ]
+                ] + appDataExtras
             ),
             SettingsHubSectionSpec(
                 id: "feedback",
