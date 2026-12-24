@@ -118,6 +118,7 @@ fn play_after_repeat_studio_reaches_the_end_of_the_file_loads_the_next_surah() {
                     verse_repeat_count: 1,
                     range_repeat_count: 1,
                     mushaf_rewayah: RewayahId::Hafs,
+                    units: None,
                 },
                 Some(Arc::clone(&numbering)),
                 true,

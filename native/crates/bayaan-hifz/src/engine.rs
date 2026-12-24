@@ -20,7 +20,10 @@ use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
 };
-use crate::marks::{RecitationWordMark, RevealedThrough, WordMarkKind, advance_revealed};
+use crate::marks::{
+    RecitationWordMark, RevealSource, RevealedThrough, WordMarkKind, WordMarkStatus,
+    advance_revealed, peek_ayah, peek_word,
+};
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
 use crate::session::{
@@ -615,6 +618,8 @@ impl TakeArchive {
     }
 }
 
+type PeekFn = fn(Option<RevealedThrough>, (u16, u16), &dyn RevealSource) -> RevealedThrough;
+
 /// Persistent whole-Quran free-recitation context retained across lock, relocation, and
 /// tracking-loss cycles (`@tilawa/core-v1` `tracker.js` parity).
 #[derive(Debug)]
@@ -643,6 +648,8 @@ struct AcquireState {
     /// Set once a leading Basmala was heard so Surah openings (`ayah == 1` and `1:2`) receive a
     /// gentle tie-breaker (`tracker.js::surahStart`).
     saw_basmala: bool,
+    /// Peeks made meanwhile, as `(revealed before, revealed after)`.
+    peeks: Vec<(Option<RevealedThrough>, RevealedThrough)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -737,6 +744,11 @@ pub struct HifzPipeline {
     pending_checks: Vec<PendingJudgeCheck>,
     /// Second-look verification telemetry.
     judge_stats: JudgeStats,
+    /// Log entries of `session` already taken into `unreported` or a returned diff.
+    reported_log_len: usize,
+    /// Mistakes no returned [`StepDiff`] has carried yet: raised during [`Self::push_pcm`], whose
+    /// [`PcmStep`] has no place for them, or in a diff that was not handed out.
+    unreported: Vec<MistakeLogEntry>,
 }
 
 impl HifzPipeline {
@@ -808,6 +820,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         })
     }
 
@@ -861,6 +875,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         })
     }
 
@@ -921,6 +937,7 @@ impl HifzPipeline {
             acquire: Some(AcquireState {
                 buffered_tokens: Vec::with_capacity(MAX_ACQUIRE_TOKENS),
                 saw_basmala: false,
+                peeks: Vec::new(),
             }),
             tok_scratch: Vec::with_capacity(64),
             ev_scratch: Vec::with_capacity(32),
@@ -935,6 +952,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         }
     }
 
@@ -1312,23 +1331,33 @@ impl HifzPipeline {
         }
         let mut diffs = Vec::new();
         self.session.set_hide_text(hidden, &mut diffs);
-        diffs
+        self.on_the_page(diffs)
     }
 
     /// Switches masking mode and returns changed words.
     pub fn set_mode(&mut self, mode: HifzMode) -> Vec<WordState> {
         let mut diffs = Vec::new();
         self.session.set_mode(mode, &mut diffs);
-        diffs
+        self.on_the_page(diffs)
+    }
+
+    /// A passage kept after a basmala is off the apps' page while the next one is looked for:
+    /// its words are not reported, or they would show alone on the emptied page.
+    fn on_the_page(&self, mut words: Vec<WordState>) -> Vec<WordState> {
+        if self.acquire.is_some() {
+            words.clear();
+        }
+        words
     }
 
     /// Peeks the next hidden word (`reveal.ts::peekWord`), advancing `revealed_through` across
     /// word, ayah, and surah boundaries via `self.reference`, and returns all newly revealed
-    /// passage word states. If tapped while still acquiring in free-recitation mode, anchors
-    /// onto the open page's hint ayah first.
+    /// passage word states. While free recitation is still finding the reader's place there is no
+    /// passage: only `revealed_through` moves, from the take's hint ayah if nothing is revealed.
     pub fn peek_next_word(&mut self) -> Vec<WordState> {
         if self.acquire.is_some() {
-            self.anchor_free_follow_to_hint();
+            self.peek_while_acquiring(peek_word, false);
+            return Vec::new();
         }
         let mut diffs = Vec::new();
         self.session
@@ -1338,16 +1367,36 @@ impl HifzPipeline {
 
     /// Peeks the rest of the current ayah, or the entire next ayah when the current ayah is
     /// already completely revealed (`reveal.ts::peekAyah`), advancing `revealed_through` via
-    /// `self.reference`, and returns all newly revealed passage word states. If tapped while
-    /// still acquiring in free-recitation mode, anchors onto the open page's hint ayah first.
+    /// `self.reference`, and returns all newly revealed passage word states. While still finding
+    /// the reader's place it behaves as [`Self::peek_next_word`] does.
     pub fn peek_next_ayah(&mut self) -> Vec<WordState> {
         if self.acquire.is_some() {
-            self.anchor_free_follow_to_hint();
+            self.peek_while_acquiring(peek_ayah, true);
+            return Vec::new();
         }
         let mut diffs = Vec::new();
         self.session
             .peek_next_ayah_with_source(self.reference.as_ref(), &mut diffs);
         diffs
+    }
+
+    /// A peek must not lock the take: that would drop what was heard and put the reader on a
+    /// passage they may have left (`RecitationTrackingService.ts::peekRecitation`).
+    fn peek_while_acquiring(&mut self, peek: PeekFn, is_ayah: bool) {
+        let start = self
+            .free_follow
+            .as_ref()
+            .and_then(|f| f.hint.or_else(|| f.page_ayat.first().copied()))
+            .unwrap_or((1, 1));
+        let prev = self.revealed_through();
+        let next = peek(prev, start, self.reference.as_ref());
+        if prev == Some(next) {
+            return;
+        }
+        self.session.count_peek(next, is_ayah);
+        if let Some(acq) = self.acquire.as_mut() {
+            acq.peeks.push((prev, next));
+        }
     }
 
     /// Dismisses a mistake on `word_index` ("I read it correctly") filtered strictly by `added`
@@ -1399,8 +1448,12 @@ impl HifzPipeline {
         } else {
             false
         };
+        if dismissed_archive {
+            // The mark came from an earlier passage: this one's log does not hold the dismissal.
+            self.session.seed_dismissed(word_index, added);
+        }
         if dismissed_live || dismissed_archive {
-            for u in extra_updates {
+            for u in self.on_the_page(extra_updates) {
                 if !diff.word_updates.iter().any(|w| w.index == u.index) {
                     diff.word_updates.push(u);
                 }
@@ -1497,6 +1550,7 @@ impl HifzPipeline {
                 if let Some(reloc_diff) = self.try_relocate_locked(true) {
                     word_updates = reloc_diff.word_updates;
                     judge_requests = reloc_diff.judge_requests;
+                    self.unreported.extend(reloc_diff.new_mistakes);
                     return PcmStep {
                         level: fe.level,
                         is_speech: fe.is_speech,
@@ -1530,9 +1584,11 @@ impl HifzPipeline {
                 .apply(&self.ev_scratch, audio_ms, &mut word_updates);
             self.enqueue_suspects_from_events();
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, true);
+            self.correct_reread_marks();
             if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
                 word_updates = roll_diff.word_updates;
                 judge_requests = roll_diff.judge_requests;
+                self.unreported.extend(roll_diff.new_mistakes);
             }
         } else if !self.deferred_checks.is_empty() {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, false);
@@ -1546,6 +1602,7 @@ impl HifzPipeline {
             }
         }
         judge_requests.extend(expired.judge_requests);
+        self.unreported.extend(expired.new_mistakes);
         let audio_ms = self.audio_clock_ms();
         self.session.tick(audio_ms, &mut word_updates);
 
@@ -1595,6 +1652,7 @@ impl HifzPipeline {
             });
             if any_overdue {
                 self.promote_deferred_judge_checks(&mut promoted_words, &mut promoted_reqs, true);
+                promoted_words = self.on_the_page(promoted_words);
             }
         }
         let mut expired_checks = Vec::new();
@@ -1609,7 +1667,7 @@ impl HifzPipeline {
         if expired_checks.is_empty() {
             return StepDiff {
                 word_updates: promoted_words,
-                new_mistakes: Vec::new(),
+                new_mistakes: self.take_new_mistakes(),
                 judge_requests: promoted_reqs,
                 restarted_at: None,
                 summary: self.summary(),
@@ -1687,8 +1745,22 @@ impl HifzPipeline {
             if !at_expected_basmala
                 && let Some(basmala_start) = self.recent_tail_ends_with_basmala()
             {
+                // What was said before it still belongs to the passage being left.
+                let from = self
+                    .free_follow
+                    .as_ref()
+                    .and_then(|ff| ff.recent_tokens.get(basmala_start))
+                    .map(|t| t.start_frame);
                 self.ev_scratch.clear();
-                return self.drop_lock_to_acquire(Some(basmala_start));
+                if let Some(from) = from {
+                    self.aligner.close_before(from, &mut self.ev_scratch);
+                }
+                let mut diff = self.apply_events();
+                // Left for the next diff, as in `drop_lock_to_acquire`.
+                self.unreported = std::mem::take(&mut diff.new_mistakes);
+                self.drop_lock_to_acquire(Some(basmala_start));
+                diff.summary = self.summary();
+                return diff;
             }
             if !at_expected_basmala {
                 let to_align = self.filter_or_hold_basmala_prefix();
@@ -1699,9 +1771,11 @@ impl HifzPipeline {
             }
             // Safety rollover BEFORE feeding incoming tokens if the previous window already hit
             // `settled >= word_count` (ensuring `aligner.rs:777` never discards incoming tokens).
-            if self.aligner.word_count() > 0 && self.aligner.settled() >= self.aligner.word_count()
+            if self.aligner.word_count() > 0
+                && self.aligner.settled() >= self.aligner.word_count()
+                && let Some(roll_diff) = self.maybe_extend_free_follow_window()
             {
-                let _ = self.maybe_extend_free_follow_window();
+                self.unreported.extend(roll_diff.new_mistakes);
             }
         }
         self.ev_scratch.clear();
@@ -1738,29 +1812,69 @@ impl HifzPipeline {
                 ff.relocate_streak = 0;
             }
         }
-        let diff = self.apply_events();
-        if let Some(mut roll_diff) = self.maybe_extend_free_follow_window() {
-            if !diff.new_mistakes.is_empty() {
-                let mut merged = diff.new_mistakes;
-                merged.extend(roll_diff.new_mistakes);
-                roll_diff.new_mistakes = merged;
-            }
+        let mut diff = self.apply_events();
+        // Handed over after a window roll, so their indices count in the passage then on the page.
+        self.unreported = std::mem::take(&mut diff.new_mistakes);
+        if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
             return roll_diff;
         }
+        diff.new_mistakes = self.take_new_mistakes();
         diff
     }
 
-    fn noop_step_diff(&self) -> StepDiff {
+    /// Every live mistake no returned diff has carried yet, oldest first.
+    fn take_new_mistakes(&mut self) -> Vec<MistakeLogEntry> {
+        self.collect_unreported();
+        let mut out = std::mem::take(&mut self.unreported);
+        let dismissed = self.dismissed_mistakes();
+        out.retain(|e| {
+            !e.dismissed
+                && !dismissed.iter().any(|d| {
+                    (
+                        d.surah,
+                        d.ayah,
+                        d.word_in_ayah,
+                        d.kind == MistakeKind::Added,
+                    ) == (
+                        e.surah,
+                        e.ayah,
+                        e.word_in_ayah,
+                        e.kind == MistakeKind::Added,
+                    )
+                })
+        });
+        // An entry may come from a passage since replaced, and the apps look its word up by
+        // index: it counts in the current passage, or names no word.
+        let (first, count) = (self.aligner.first_global(), self.aligner.word_count());
+        for e in &mut out {
+            e.index = self
+                .reference
+                .ayah_word_range(e.surah, e.ayah)
+                .and_then(|(start, _)| (start + u32::from(e.word_in_ayah)).checked_sub(first))
+                .filter(|&i| (i as usize) < count)
+                .unwrap_or(u32::MAX);
+        }
+        out
+    }
+
+    fn collect_unreported(&mut self) {
+        let log = self.session.all_log_entries();
+        self.unreported
+            .extend(log.iter().skip(self.reported_log_len));
+        self.reported_log_len = log.len();
+    }
+
+    fn noop_step_diff(&mut self) -> StepDiff {
         StepDiff {
             word_updates: Vec::new(),
-            new_mistakes: Vec::new(),
+            new_mistakes: self.take_new_mistakes(),
             judge_requests: Vec::new(),
             restarted_at: None,
             summary: self.summary(),
         }
     }
 
-    fn noop_judge_step(&self) -> JudgeStep {
+    fn noop_judge_step(&mut self) -> JudgeStep {
         JudgeStep {
             diff: self.noop_step_diff(),
             answer: Answer::Neither,
@@ -2381,12 +2495,7 @@ impl HifzPipeline {
                     .confirm_kind(word_index, true, &mut self.ev_scratch);
             }
             PendingCheckKind::SkippedPassage { word_indices } => {
-                for &idx in word_indices.iter().take(MAX_SKIPPED_WORDS_MARKED) {
-                    self.aligner.confirm_kind(idx, false, &mut self.ev_scratch);
-                }
-                for &idx in word_indices.iter().skip(MAX_SKIPPED_WORDS_MARKED) {
-                    self.aligner.drop_held_kind(idx, false);
-                }
+                fail_open_skip(&mut self.aligner, word_indices, &mut self.ev_scratch);
             }
         }
     }
@@ -3177,10 +3286,17 @@ impl HifzPipeline {
     /// monotonic `revealed_through` from the current `self.session` into `self.take_archive`
     /// before switching segments (mid-take Basmala, Surah relocation, or window continuation).
     fn archive_current_session(&mut self) {
+        // The session is replaced next, and its log with it.
+        self.collect_unreported();
+        self.reported_log_len = 0;
         if let Some(r) = self.session.revealed_through() {
             self.take_archive.revealed_through =
                 Some(advance_revealed(self.take_archive.revealed_through, r));
         }
+        self.take_archive.peeks = self
+            .take_archive
+            .peeks
+            .saturating_add(self.session.peek_count());
         if self.session.is_empty() {
             return;
         }
@@ -3198,10 +3314,6 @@ impl HifzPipeline {
                     .insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
             }
         }
-        self.take_archive.peeks = self
-            .take_archive
-            .peeks
-            .saturating_add(self.session.peek_count());
         for &entry in self.session.all_log_entries() {
             self.take_archive.upsert_log_entry(entry);
             if entry.dismissed {
@@ -3270,7 +3382,8 @@ impl HifzPipeline {
         // Finalize any still-open judge checks on the outgoing window before archiving so real
         // mistakes near the boundary are preserved (while soft-held suspects release cleanly).
         if !self.deferred_checks.is_empty() || !self.pending_checks.is_empty() {
-            let _ = self.fail_open_all_pending();
+            let closed = self.fail_open_all_pending();
+            self.unreported.extend(closed.new_mistakes);
         }
 
         let pending_tokens = self.aligner.pending_hyp_tokens();
@@ -3293,11 +3406,13 @@ impl HifzPipeline {
     }
 
     /// Drops lock cleanly back into `"Finding your place…"` acquiring state after tracking loss
-    /// or a mid-take Surah-boundary Basmala, archiving all prior take progress and cancelling
-    /// untrustworthy pending suspects from the misfit window
-    /// (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`).
+    /// or a mid-take Surah-boundary Basmala.
+    ///
+    /// After a tracking loss the passage is archived at once, cancelling the untrustworthy
+    /// pending suspects from the misfit window
+    /// (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`). After a basmala it stays in
+    /// place until the next lock, so that its checks can still be answered.
     fn drop_lock_to_acquire(&mut self, basmala_start: Option<usize>) -> StepDiff {
-        self.archive_current_session();
         let saw_basmala = basmala_start.is_some();
         let (hide_text, enable_second_look, seed_tokens) =
             if let Some(ff) = self.free_follow.as_mut() {
@@ -3319,36 +3434,39 @@ impl HifzPipeline {
                 (self.session.is_hide_text(), false, Vec::new())
             };
 
-        let align_cfg = AlignerConfig {
-            check_mistakes: self.check_mistakes,
-            hold_for_judge: self.check_mistakes && enable_second_look,
-            resolve_on_restart: self.v1_constants.restart.on,
-            ..AlignerConfig::default()
-        };
-        self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
-        self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
-        self.session
-            .set_revealed_through(self.take_archive.revealed_through);
-        self.ayah_entered_s.clear();
-        self.word_times_s.clear();
-        self.timeline_path.clear();
-        self.deferred_checks.clear();
-        self.pending_checks.clear();
-        self.first_take_ayah = None;
+        if !saw_basmala {
+            self.archive_current_session();
+            let align_cfg = AlignerConfig {
+                check_mistakes: self.check_mistakes,
+                hold_for_judge: self.check_mistakes && enable_second_look,
+                resolve_on_restart: self.v1_constants.restart.on,
+                ..AlignerConfig::default()
+            };
+            self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
+            self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
+            self.session
+                .set_revealed_through(self.take_archive.revealed_through);
+            self.ayah_entered_s.clear();
+            self.word_times_s.clear();
+            self.timeline_path.clear();
+            self.deferred_checks.clear();
+            self.pending_checks.clear();
+            self.first_take_ayah = None;
+        }
         self.acquire = Some(AcquireState {
             buffered_tokens: seed_tokens,
             saw_basmala,
+            peeks: Vec::new(),
         });
-        self.noop_step_diff()
-    }
-
-    fn anchor_free_follow_to_hint(&mut self) {
-        let target = self
-            .free_follow
-            .as_ref()
-            .and_then(|f| f.hint.or_else(|| f.page_ayat.first().copied()))
-            .unwrap_or((1, 1));
-        let _ = self.complete_acquire_lock(target, 0, usize::MAX);
+        // The apps clear the page on this diff and read nothing else in it, so mistakes not yet
+        // reported stay for the next one.
+        StepDiff {
+            word_updates: Vec::new(),
+            new_mistakes: Vec::new(),
+            judge_requests: Vec::new(),
+            restarted_at: None,
+            summary: self.summary(),
+        }
     }
 
     fn complete_acquire_lock(
@@ -3360,6 +3478,11 @@ impl HifzPipeline {
         let Some(acq) = self.acquire.take() else {
             return self.noop_step_diff();
         };
+        // A passage left at a basmala is still in place: whatever was not answered shows now.
+        if !self.session.is_empty() {
+            let closed = self.fail_open_all_pending();
+            self.unreported.extend(closed.new_mistakes);
+        }
         let (hide_text, enable_second_look) = self
             .free_follow
             .as_ref()
@@ -3379,13 +3502,21 @@ impl HifzPipeline {
             ff.relocate_candidate = None;
             ff.relocate_streak = 0;
         }
-        self.lock_onto_ayah(
+        let mut diff = self.lock_onto_ayah(
             locked,
             start_word_in_ayah,
             replay,
             hide_text,
             enable_second_look,
-        )
+        );
+        if !acq.peeks.is_empty() {
+            for &(after, through) in &acq.peeks {
+                self.session.mark_peeked(after, through);
+            }
+            diff.word_updates = self.session.snapshot();
+            diff.summary = self.summary();
+        }
+        diff
     }
 
     fn lock_onto_ayah(
@@ -3440,6 +3571,16 @@ impl HifzPipeline {
         }
         self.session
             .set_revealed_through(self.take_archive.revealed_through);
+        // A dismissal holds for the whole take.
+        for e in self.take_archive.mistake_log.iter().filter(|e| e.dismissed) {
+            if let Some((ayah_start, _)) = self.reference.ayah_word_range(e.surah, e.ayah) {
+                let global = ayah_start + u32::from(e.word_in_ayah);
+                if (first..end).contains(&global) {
+                    self.session
+                        .seed_dismissed(global - first, e.kind == MistakeKind::Added);
+                }
+            }
+        }
         self.ayah_entered_s.clear();
         self.word_times_s.clear();
         self.timeline_path.clear();
@@ -3476,7 +3617,14 @@ impl HifzPipeline {
             && let Some((next_from, _)) = self.aligner.word_frames(i + 1)
             && next_from > from
         {
-            end = end.min(next_from);
+            // Sounds that fit no letter are not in the frames of a word said wrongly: such a word
+            // lasts until the next one, as `v1/engine.ts::onPosition` has it.
+            let said_wrong = self.aligner.held().contains(&(index, MistakeKind::Wrong));
+            end = if said_wrong {
+                next_from
+            } else {
+                end.min(next_from)
+            };
         }
         if end == u32::MAX {
             return None;
@@ -3760,7 +3908,6 @@ impl HifzPipeline {
 
     /// `promote` wakes the judge for deferred checks that are ready, or for all when `Some(true)`.
     fn apply_events_inner(&mut self, promote: Option<bool>) -> StepDiff {
-        let prev_live_log_len = self.session.active_log_len();
         let audio_ms = self.audio_clock_ms();
         self.record_timeline_events(audio_ms);
         let mut word_updates = Vec::new();
@@ -3797,17 +3944,9 @@ impl HifzPipeline {
         if let Some(force) = promote {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force);
         }
-        let live_mistakes: Vec<MistakeLogEntry> = self
-            .session
-            .all_log_entries()
-            .iter()
-            .filter(|e| !e.dismissed)
-            .copied()
-            .collect();
-        let new_mistakes = live_mistakes
-            .get(prev_live_log_len..)
-            .unwrap_or(&[])
-            .to_vec();
+        self.correct_reread_marks();
+        let word_updates = self.on_the_page(word_updates);
+        let new_mistakes = self.take_new_mistakes();
         let summary = self.summary();
         StepDiff {
             word_updates,
@@ -3815,6 +3954,45 @@ impl HifzPipeline {
             judge_requests,
             restarted_at,
             summary,
+        }
+    }
+
+    /// The restart rule across passages: a word read clean again corrects the mark an earlier
+    /// passage of the take left on it (the aligner only knows the mistakes of its own passage).
+    fn correct_reread_marks(&mut self) {
+        if !self.v1_constants.restart.on {
+            return;
+        }
+        let first = self.aligner.first_global();
+        let mut corrected = Vec::new();
+        for e in &mut self.take_archive.mistake_log {
+            if e.resolved || e.dismissed || e.kind == MistakeKind::Added {
+                continue;
+            }
+            let Some((ayah_start, _)) = self.reference.ayah_word_range(e.surah, e.ayah) else {
+                continue;
+            };
+            let Some(index) = (ayah_start + u32::from(e.word_in_ayah)).checked_sub(first) else {
+                continue;
+            };
+            let read_clean = (index as usize) < self.aligner.settled()
+                && self.session.state(index as usize).status == WordStatus::Revealed
+                && !self
+                    .aligner
+                    .held()
+                    .iter()
+                    .any(|&(i, k)| i == index && k != MistakeKind::Added);
+            if read_clean {
+                e.resolved = true;
+                corrected.push((e.surah, e.ayah, e.word_in_ayah));
+            }
+        }
+        for mark in &mut self.take_archive.marks {
+            if mark.kind != WordMarkKind::Added
+                && corrected.contains(&(mark.surah, mark.ayah, mark.word))
+            {
+                mark.status = WordMarkStatus::Corrected;
+            }
         }
     }
 
@@ -4223,17 +4401,24 @@ impl HifzPipeline {
                         self.aligner.confirm_kind(idx, true, &mut fo_events);
                     }
                     PendingCheckKind::SkippedPassage { word_indices } => {
-                        for &w_idx in word_indices.iter().take(MAX_SKIPPED_WORDS_MARKED) {
-                            self.aligner.confirm_kind(w_idx, false, &mut fo_events);
-                        }
-                        for &w_idx in word_indices.iter().skip(MAX_SKIPPED_WORDS_MARKED) {
-                            self.aligner.drop_held_kind(w_idx, false);
-                        }
+                        fail_open_skip(&mut self.aligner, &word_indices, &mut fo_events);
                     }
                 }
             }
             self.session.apply(&fo_events, audio_now_ms, word_updates);
         }
+    }
+}
+
+/// A skip nothing verified shows one mark, on its first word, and the other words count as passed
+/// (`v1/marks.ts::shownV1` without a `resumedAt`).
+fn fail_open_skip(aligner: &mut Aligner, word_indices: &[u32], out: &mut Vec<AlignEvent>) {
+    let Some((&first, rest)) = word_indices.split_first() else {
+        return;
+    };
+    aligner.confirm_kind(first, false, out);
+    for &idx in rest {
+        aligner.dismiss_kind(idx, false, out);
     }
 }
 
@@ -5602,6 +5787,30 @@ mod tests {
     }
 
     #[test]
+    fn second_look_slice_reaches_the_end_of_a_wrong_word_longer_than_the_expected_one() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        // The last sounds of what is said for word 2 match nothing in it.
+        let mut said = recited(&ref_idx, 0..2, &[], &[]);
+        said.extend_from_slice(ref_idx.primary_form(14));
+        let said_until = said.len() as u32 * 5;
+        said.extend(recited(&ref_idx, 3..9, &[], &[]));
+        let _ = feed(&mut pipe, &slow_logits_for(&said));
+        let (_, matched_until) = pipe.aligner.word_frames(2).expect("frames");
+        assert!(matched_until + 12 < said_until);
+        let check = pipe
+            .pending_checks
+            .iter()
+            .find(|c| c.word_index == 2)
+            .expect("pending check");
+        assert!(
+            check.slice_end_sample >= pipe.frontend.ctc_frame_to_sample(said_until) as usize,
+            "the slice ends before the reader finished the word"
+        );
+    }
+
+    #[test]
     fn second_look_after_a_restart_listens_to_the_new_reading() {
         let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
         let mut pipe = second_look_pipe(&ref_idx, (1, 5));
@@ -5797,6 +6006,448 @@ mod tests {
                 check.word_index
             );
         }
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn an_unverified_skip_marks_only_its_first_word() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        let mut said = recited(&ref_idx, 0..4, &[], &[]);
+        said.extend(recited(&ref_idx, 7..11, &[], &[]));
+        let requests = feed(&mut pipe, &slow_logits_for(&said));
+        assert!(
+            requests.iter().any(|r| r.word_index == 4),
+            "the skip is checked"
+        );
+
+        let _ = pipe.expire_timed_out_checks(pipe.audio_clock_ms() + CHECK_TIMEOUT_MS);
+
+        let marks = pipe.active_marks();
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(
+            (marks[0].ayah, marks[0].word, marks[0].kind),
+            (2, 0, WordMarkKind::Missed)
+        );
+        for word in [5, 6] {
+            assert_eq!(pipe.snapshot()[word].status, WordStatus::Revealed);
+        }
+        assert_eq!(pipe.summary().skipped, 1);
+    }
+    // @ai-end
+
+    // @ai-start
+    /// A checking free-recitation take on the mini corpus, without a second model.
+    fn free_take(ref_idx: &Arc<ReferenceIndex>) -> HifzPipeline {
+        HifzPipeline::new_free_follow_v1(
+            Arc::clone(ref_idx),
+            Arc::new(IdentifyIndex::build(ref_idx)),
+            Some((1, 1)),
+            vec![(1, 1), (1, 2), (1, 3)],
+            true,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        )
+    }
+
+    /// Feeds `ids` and returns what every step raised.
+    fn say(pipe: &mut HifzPipeline, ids: &[u8]) -> Vec<MistakeLogEntry> {
+        ctc_logits_for(ids)
+            .chunks(VOCAB_SIZE * 8)
+            .flat_map(|chunk| pipe.push_ctc_logits(chunk).new_mistakes)
+            .collect()
+    }
+
+    /// The words of 112:1..112:4, with word 1 of 112:3 said wrongly when `slip`.
+    fn ikhlas(ref_idx: &ReferenceIndex, slip: bool) -> Vec<u8> {
+        let (from, to) = ref_idx.passage_range((112, 1), (112, 4)).expect("112");
+        let wrong = ref_idx.ayah_word_range(112, 3).expect("112:3").0 + 1;
+        (from..to)
+            .flat_map(|g| {
+                if slip && g == wrong {
+                    "قaتuفaض".chars().filter_map(crate::tokens::id_of).collect()
+                } else {
+                    ref_idx.primary_form(g).to_vec()
+                }
+            })
+            .collect()
+    }
+
+    fn basmala(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let (from, to) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    /// The live passage index of `(surah, ayah, word)`.
+    fn passage_index(pipe: &HifzPipeline, surah: u16, ayah: u16, word: u16) -> u32 {
+        pipe.snapshot()
+            .iter()
+            .find(|w| (w.surah, w.ayah, w.word_in_ayah) == (surah, ayah, word))
+            .expect("word in passage")
+            .index
+    }
+
+    #[test]
+    fn a_dismissal_holds_after_the_reader_starts_the_surah_again() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let index = passage_index(&pipe, 112, 3, 1);
+        let _ = pipe.dismiss_mistake_with_kind(index, false);
+        assert_eq!(pipe.dismissed_mistakes().len(), 1);
+
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let raised = say(&mut pipe, &ikhlas(&ref_idx, true));
+        assert!(pipe.is_locked());
+
+        let slipped =
+            |e: &MistakeLogEntry| (e.surah, e.ayah, e.word_in_ayah) == (112, 3, 1) && !e.dismissed;
+        assert!(!raised.iter().any(slipped), "{raised:?}");
+        let summary = pipe.finish().summary;
+        assert!(!summary.mistake_log.iter().any(slipped));
+        assert_eq!(pipe.dismissed_mistakes().len(), 1);
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn a_mistake_shown_during_a_pcm_step_is_reported_by_the_next_diff() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        let requests = feed(
+            &mut pipe,
+            &slow_logits_for(&recited(&ref_idx, 0..9, &[2], &[])),
+        );
+        assert!(requests.iter().any(|r| r.word_index == 2), "word 2 waits");
+
+        // The check times out inside the next audio step.
+        let _ = pipe.push_pcm(&voiced_pcm(2.5));
+        assert_eq!(pipe.snapshot()[2].status, WordStatus::Mistake);
+
+        let now = pipe.audio_clock_ms();
+        let diff = pipe.expire_timed_out_checks(now);
+        assert!(
+            diff.new_mistakes.iter().any(|m| m.index == 2),
+            "{:?}",
+            diff.new_mistakes
+        );
+        assert!(pipe.expire_timed_out_checks(now).new_mistakes.is_empty());
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn reading_a_word_again_in_a_later_passage_corrects_its_mark() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mark_of = |pipe: &HifzPipeline| {
+            pipe.active_marks()
+                .into_iter()
+                .find(|m| (m.surah, m.ayah, m.word) == (112, 3, 1))
+                .expect("mark on 112:3 word 1")
+                .status
+        };
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        assert_eq!(mark_of(&pipe), WordMarkStatus::Mistake);
+
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, false));
+        let summary = pipe.finish().summary;
+
+        assert_eq!(mark_of(&pipe), WordMarkStatus::Corrected);
+        let logged = summary
+            .mistake_log
+            .iter()
+            .find(|e| (e.surah, e.ayah, e.word_in_ayah) == (112, 3, 1))
+            .expect("log row");
+        assert!(logged.resolved);
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn a_peek_while_finding_the_place_does_not_lock() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let phonemes = |from: (u16, u16), to: (u16, u16)| -> Vec<u8> {
+            let (a, b) = ref_idx.passage_range(from, to).expect("range");
+            (a..b)
+                .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+                .collect()
+        };
+        let _ = say(&mut pipe, &phonemes((112, 1), (112, 2)));
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let before = pipe.revealed_through();
+
+        assert!(pipe.peek_next_word().is_empty());
+
+        assert!(!pipe.is_locked());
+        assert_eq!(pipe.current_verse_location(), None);
+        assert!(pipe.revealed_through() > before);
+        assert_eq!(pipe.summary().peeks, 1);
+
+        let _ = say(&mut pipe, &phonemes((114, 1), (114, 2)));
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.snapshot()[0].surah, 114);
+        assert_eq!(pipe.summary().peeks, 1);
+    }
+
+    #[test]
+    fn a_word_peeked_before_the_lock_counts_as_peeked() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        // The take's hint is 1:1: the whole ayah, then the first word of the next.
+        let _ = pipe.peek_next_ayah();
+        let _ = pipe.peek_next_word();
+        assert!(!pipe.is_locked());
+
+        let (from, to) = ref_idx.passage_range((1, 1), (1, 2)).expect("1:1..1:2");
+        let fatiha: Vec<u8> = (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        let _ = say(&mut pipe, &fatiha);
+        assert!(pipe.is_locked());
+
+        let peeked: Vec<bool> = pipe.snapshot().iter().take(6).map(|w| w.peeked).collect();
+        assert_eq!(peeked, [true, true, true, true, true, false]);
+        assert_eq!(pipe.summary().peeks, 2);
+    }
+    // @ai-end
+
+    // @ai-start
+    /// The words of 112 with its last word replaced, then `after`.
+    fn ikhlas_with_a_wrong_end(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let mut said = ikhlas(ref_idx, false);
+        let last = ref_idx.ayah_word_range(112, 4).expect("112:4").1 - 1;
+        said.truncate(said.len() - ref_idx.primary_form(last).len());
+        said.extend("قaتuفaض".chars().filter_map(crate::tokens::id_of));
+        said
+    }
+
+    fn last_word_of_ikhlas(ref_idx: &ReferenceIndex) -> u16 {
+        ref_idx.words_in_ayah(112, 4).expect("112:4") - 1
+    }
+
+    fn marked(pipe: &HifzPipeline) -> Vec<(u16, u16, u16)> {
+        pipe.active_marks()
+            .iter()
+            .map(|m| (m.surah, m.ayah, m.word))
+            .collect()
+    }
+
+    fn nas(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let (from, to) = ref_idx.passage_range((114, 1), (114, 2)).expect("114");
+        (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    #[test]
+    fn a_wrong_last_word_is_marked_when_a_basmala_follows_at_once() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let raised = say(&mut pipe, &said);
+        assert!(!pipe.is_locked());
+
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+        assert_eq!(marked(&pipe), [end]);
+        assert!(
+            raised
+                .iter()
+                .any(|e| (e.surah, e.ayah, e.word_in_ayah) == end),
+            "{raised:?}"
+        );
+        let _ = say(&mut pipe, &nas(&ref_idx));
+        assert!(pipe.is_locked());
+        assert_eq!(marked(&pipe), [end]);
+    }
+
+    #[test]
+    fn sounds_between_a_surah_and_a_basmala_mark_nothing() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas(&ref_idx, false);
+        said.extend("شuخuغuصuط".chars().filter_map(crate::tokens::id_of));
+        said.extend(basmala(&ref_idx));
+        let _ = say(&mut pipe, &said);
+        assert!(!pipe.is_locked());
+        assert_eq!(marked(&pipe), []);
+    }
+
+    #[test]
+    fn a_check_still_waiting_at_a_basmala_is_not_lost() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        for answered in [true, false] {
+            let mut pipe = HifzPipeline::new_free_follow_v1(
+                Arc::clone(&ref_idx),
+                Arc::new(IdentifyIndex::build(&ref_idx)),
+                Some((112, 1)),
+                vec![(112, 1)],
+                true,
+                true,
+                true,
+                Arc::new(AlternativesTable::default()),
+                Arc::new(V1Constants::default()),
+                Arc::new(FollowerConstants::default()),
+            );
+            let _ = pipe.push_pcm(&voiced_pcm(30.0));
+            let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+            said.extend(basmala(&ref_idx));
+            let requests = feed(&mut pipe, &slow_logits_for(&said));
+            assert!(!pipe.is_locked());
+            let word = last_word_of_ikhlas(&ref_idx);
+            let check = requests
+                .iter()
+                .find(|r| (r.ayah, r.word_in_ayah) == (4, word))
+                .expect("the last word is checked");
+
+            if answered {
+                let _ = pipe.judge_fail_open(check.word_index);
+                assert_eq!(marked(&pipe), [(112, 4, word)]);
+            }
+            let _ = feed(&mut pipe, &slow_logits_for(&nas(&ref_idx)));
+            assert!(pipe.is_locked());
+            assert_eq!(marked(&pipe), [(112, 4, word)], "answered {answered}");
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    /// A checking free-recitation take on 112 with a second model whose audio is already in.
+    fn judged_free_take(ref_idx: &Arc<ReferenceIndex>) -> HifzPipeline {
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(ref_idx),
+            Arc::new(IdentifyIndex::build(ref_idx)),
+            Some((112, 1)),
+            vec![(112, 1)],
+            true,
+            true,
+            true,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let _ = pipe.push_pcm(&voiced_pcm(30.0));
+        pipe
+    }
+
+    fn passage(ref_idx: &ReferenceIndex, from: (u16, u16), to: (u16, u16)) -> Vec<u8> {
+        let (a, b) = ref_idx.passage_range(from, to).expect("range");
+        (a..b)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    #[test]
+    fn dismissing_an_earlier_passages_mark_holds_in_the_current_one() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        let _ = say(&mut pipe, &passage(&ref_idx, (112, 1), (112, 2)));
+        assert!(pipe.is_locked());
+        // The first reading's mark still shows; it is dismissed before the word is read again.
+        let index = passage_index(&pipe, 112, 3, 1);
+        let _ = pipe.dismiss_mistake_with_kind(index, false);
+        assert!(marked(&pipe).is_empty());
+
+        let slipped = ikhlas(&ref_idx, true);
+        let rest = slipped[passage(&ref_idx, (112, 1), (112, 2)).len()..].to_vec();
+        let raised = say(&mut pipe, &rest);
+
+        assert!(raised.is_empty(), "{raised:?}");
+        assert_eq!(pipe.snapshot()[index as usize].status, WordStatus::Revealed);
+        assert_eq!(pipe.finish().summary.wrong, 0);
+    }
+
+    #[test]
+    fn a_mistake_reported_after_the_passage_changed_names_no_other_word() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = judged_free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let _ = feed(&mut pipe, &slow_logits_for(&said));
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+
+        // The lock on the next surah shows the unanswered check.
+        let raised: Vec<MistakeLogEntry> = slow_logits_for(&nas(&ref_idx))
+            .chunks(VOCAB_SIZE * 8)
+            .flat_map(|chunk| pipe.push_ctc_logits(chunk).new_mistakes)
+            .collect();
+
+        let e = raised
+            .iter()
+            .find(|e| (e.surah, e.ayah, e.word_in_ayah) == end)
+            .expect("raised at the lock");
+        assert!(
+            pipe.snapshot().iter().all(|w| w.index != e.index),
+            "index {} is a word of the new passage",
+            e.index
+        );
+    }
+
+    #[test]
+    fn a_step_that_loses_the_lock_leaves_its_mistakes_to_the_next() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        said.extend(nas(&ref_idx));
+        let mut raised = Vec::new();
+        for chunk in ctc_logits_for(&said).chunks(VOCAB_SIZE * 8) {
+            let was_locked = pipe.is_locked();
+            let diff = pipe.push_ctc_logits(chunk);
+            if was_locked && !pipe.is_locked() {
+                // The apps clear the page here and read nothing else of this diff.
+                assert!(diff.new_mistakes.is_empty(), "{:?}", diff.new_mistakes);
+            }
+            raised.extend(diff.new_mistakes);
+        }
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+        assert!(
+            raised
+                .iter()
+                .any(|e| (e.surah, e.ayah, e.word_in_ayah) == end),
+            "{raised:?}"
+        );
+    }
+
+    #[test]
+    fn no_words_are_reported_while_the_place_is_being_found() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = judged_free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let requests = feed(&mut pipe, &slow_logits_for(&said));
+        assert!(!pipe.is_locked());
+        let word = last_word_of_ikhlas(&ref_idx);
+        let check = requests
+            .iter()
+            .find(|r| (r.ayah, r.word_in_ayah) == (4, word))
+            .expect("the last word is checked");
+
+        // The apps emptied the page at the basmala: an update now would be a lone word on it.
+        let answer = pipe.judge_fail_open(check.word_index);
+        assert!(answer.word_updates.is_empty(), "{:?}", answer.word_updates);
+        assert_eq!(marked(&pipe), [(112, 4, word)]);
+        let dismissed = pipe.dismiss_mistake_with_kind(check.word_index, false);
+        assert!(dismissed.word_updates.is_empty());
+        assert!(marked(&pipe).is_empty());
+        assert!(pipe.set_hide_text(false).is_empty());
+        assert!(pipe.set_mode(HifzMode::HideAll).is_empty());
     }
     // @ai-end
 }

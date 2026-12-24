@@ -40,6 +40,41 @@ enum TabletReciterPaneQueue {
         return surahs.filter { available.contains($0.id) }
     }
 
+    /// The rows of the reciter page for its saved sort and view (`reciterProfileSortOption`,
+    /// `reciterProfileViewMode`).
+    static func listRows(
+        of surahs: [SurahMeta],
+        sort: SurahBrowseSortOption,
+        viewMode: SurahBrowseViewMode,
+        engine: any BayaanEngineProtocol
+    ) -> [SurahListRowModel] {
+        let isList = viewMode == .list
+        return engine.buildSurahListItems(
+            mode: sort.sortModeKind,
+            surahIdsOverride: surahs.map(\.id),
+            isListView: isList,
+            numColumns: isList ? 1 : 2,
+            juzHeaders: isList && sort.sortModeKind.showsJuzHeaders
+        ).items
+    }
+
+    static func listedSurahs(_ rows: [SurahListRowModel], from surahs: [SurahMeta]) -> [SurahMeta] {
+        let byId = Dictionary(surahs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.flatMap { row -> [SurahMeta] in
+            guard case let .surahRow(ids, _, _, _) = row else { return [] }
+            return ids.compactMap { byId[$0] }
+        }
+    }
+
+    /// `isTrackForSurah`: the same surah of the shown reciter, in the same rewayah when both name one.
+    static func isCurrent(_ track: AudioTrack?, surah: UInt16, reciterId: String?, rewayatId: String?) -> Bool {
+        guard let track, track.surah == surah else { return false }
+        guard let reciterId else { return true }
+        guard track.reciterId == reciterId else { return false }
+        guard let rewayatId, let playing = track.rewayahId, !playing.isEmpty else { return true }
+        return playing == rewayatId
+    }
+
     /// Tracks for the tapped surah, the ones listed after it, then the ones listed before it.
     static func tracks(
         startingAt surah: SurahMeta,
@@ -99,6 +134,7 @@ struct TabletPlayerReciterPane: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.bayaanPlayerIsParked) private var isParked
 
     let player: BayaanAudioPlayer
     let engine: any BayaanEngineProtocol
@@ -107,6 +143,8 @@ struct TabletPlayerReciterPane: View {
     let onOpenAllReciters: () -> Void
 
     @State private var lovedSurahIds: Set<UInt16> = []
+    @State private var sortOption: SurahBrowseSortOption = .asc
+    @State private var viewMode: SurahBrowseViewMode = .list
 
     private var activeReciter: CatalogReciter? {
         guard let reciterId = player.currentTrackSummary?.reciterId, !reciterId.isEmpty else {
@@ -147,6 +185,17 @@ struct TabletPlayerReciterPane: View {
             surah: surah.id,
             reciterRewayahName: stream.displayName.isEmpty ? stream.rawName : stream.displayName
         )
+    }
+
+    private func loadListPreferences() {
+        if let raw = try? engine.getPreference(key: ReciterDetailView.sortOptionPrefKey),
+           let saved = SurahBrowseSortOption(rawValue: raw) {
+            sortOption = saved
+        }
+        if let raw = try? engine.getPreference(key: ReciterDetailView.viewModePrefKey),
+           let saved = SurahBrowseViewMode(rawValue: raw) {
+            viewMode = saved
+        }
     }
 
     // MARK: - Surah Options (`surahOptions.tsx`, without Go to Reciter)
@@ -358,22 +407,120 @@ struct TabletPlayerReciterPane: View {
 
     // MARK: - Surah Rows
 
+    @ViewBuilder
+    private func listRow(
+        _ row: SurahListRowModel,
+        in surahs: [SurahMeta],
+        reciter: CatalogReciter?,
+        stream: CatalogRewayatStream?
+    ) -> some View {
+        switch row {
+        case let .juzHeader(juz, _, labelEn, labelAr, _):
+            juzHeader(M5Formatting.juzLabel(juz: juz, labelEn: labelEn, labelAr: labelAr, language: language))
+        case let .surahRow(ids, _, _, _):
+            if viewMode == .card {
+                cardRow(ids, in: surahs, reciter: reciter, stream: stream)
+            } else {
+                ForEach(surahs.filter { ids.contains($0.id) }) { surah in
+                    surahRow(surah, in: surahs, reciter: reciter, stream: stream)
+                }
+            }
+        }
+    }
+
+    private func cardRow(
+        _ ids: [UInt16],
+        in surahs: [SurahMeta],
+        reciter: CatalogReciter?,
+        stream: CatalogRewayatStream?
+    ) -> some View {
+        HStack(spacing: 8) {
+            ForEach(surahs.filter { ids.contains($0.id) }) { surah in
+                surahCard(surah, in: surahs, reciter: reciter, stream: stream)
+                    .frame(maxWidth: .infinity)
+            }
+            if ids.count == 1 {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+        }
+    }
+
+    private func surahCard(
+        _ surah: SurahMeta,
+        in surahs: [SurahMeta],
+        reciter: CatalogReciter?,
+        stream: CatalogRewayatStream?
+    ) -> some View {
+        let isCurrent = isCurrentRow(surah, reciter: reciter, stream: stream)
+        let file = fileState(of: surah, reciter: reciter, stream: stream)
+        var menu: OptionsMenuModel?
+        if let reciter, let stream {
+            menu = surahMenu(
+                surah,
+                reciter: reciter,
+                stream: stream,
+                isDownloaded: file.isDownloaded,
+                activeDownload: file.running
+            )
+        }
+        return SurahGridCardView(
+            surah: surah,
+            theme: theme,
+            language: language,
+            engine: engine,
+            isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
+            isLoved: lovedSurahIds.contains(surah.id),
+            isDownloaded: file.isDownloaded,
+            isDownloading: file.running != nil,
+            downloadProgress: file.running?.progress ?? 0,
+            onTap: { play(surah, in: surahs) },
+            onPlayAudio: { play(surah, in: surahs) },
+            optionsMenu: menu
+        )
+    }
+
+    private func isCurrentRow(_ surah: SurahMeta, reciter: CatalogReciter?, stream: CatalogRewayatStream?) -> Bool {
+        TabletReciterPaneQueue.isCurrent(
+            player.currentTrackSummary,
+            surah: surah.id,
+            reciterId: reciter?.id,
+            rewayatId: stream?.id
+        )
+    }
+
+    private func fileState(
+        of surah: SurahMeta,
+        reciter: CatalogReciter?,
+        stream: CatalogRewayatStream?
+    ) -> (running: DownloadStatusModel?, isDownloaded: Bool) {
+        guard let reciter, let stream else { return (nil, false) }
+        return (
+            activeDownload(of: surah, reciter: reciter, stream: stream),
+            isDownloaded(surah, reciter: reciter, stream: stream)
+        )
+    }
+
+    private func juzHeader(_ label: String) -> some View {
+        Text(label)
+            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private func surahRow(
         _ surah: SurahMeta,
         in surahs: [SurahMeta],
         reciter: CatalogReciter?,
         stream: CatalogRewayatStream?
     ) -> some View {
-        let isCurrent = player.currentTrackSummary?.surah == surah.id
-        let running: DownloadStatusModel?
-        let hasFile: Bool
-        if let reciter, let stream {
-            running = activeDownload(of: surah, reciter: reciter, stream: stream)
-            hasFile = isDownloaded(surah, reciter: reciter, stream: stream)
-        } else {
-            running = nil
-            hasFile = false
-        }
+        let isCurrent = isCurrentRow(surah, reciter: reciter, stream: stream)
+        let file = fileState(of: surah, reciter: reciter, stream: stream)
+        let running = file.running
+        let hasFile = file.isDownloaded
         return HStack(spacing: 0) {
             Button {
                 play(surah, in: surahs)
@@ -472,9 +619,11 @@ struct TabletPlayerReciterPane: View {
         let allSurahs = engine.surahs()
         let shownReciter = activeReciter
         let shownStream = resolvedStream
-        let surahs: [SurahMeta] = shownStream.map {
+        let available: [SurahMeta] = shownStream.map {
             TabletReciterPaneQueue.availableSurahs(allSurahs, in: $0)
         } ?? allSurahs
+        let rows = TabletReciterPaneQueue.listRows(of: available, sort: sortOption, viewMode: viewMode, engine: engine)
+        let surahs = TabletReciterPaneQueue.listedSurahs(rows, from: available)
         let reciterTitle: String = activeReciter.map { M5Formatting.reciterDisplayName($0, language: language) }
             ?? player.currentTrackSummary.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
             ?? BayaanPlayerStudyL10n.t("common:terms.reciter", engine: engine, language: language, en: "Reciter", ar: "القارئ")
@@ -534,14 +683,19 @@ struct TabletPlayerReciterPane: View {
                 }
 
                 LazyVStack(spacing: 6) {
-                    ForEach(surahs) { surah in
-                        surahRow(surah, in: surahs, reciter: shownReciter, stream: shownStream)
+                    ForEach(rows) { row in
+                        listRow(row, in: surahs, reciter: shownReciter, stream: shownStream)
                     }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, bottomInset + 20)
+        }
+        .onAppear { loadListPreferences() }
+        // The closed player stays mounted, so the reciter page can change these in between.
+        .onChange(of: isParked) {
+            if !isParked { loadListPreferences() }
         }
         .task(id: "\(shownReciter?.id ?? "")|\(shownStream?.id ?? "")") { refreshLovedSurahs() }
         .onChange(of: player.lovedTrackIDs) { refreshLovedSurahs() }

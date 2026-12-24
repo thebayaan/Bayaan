@@ -6,6 +6,7 @@
 //! - Favorite Reciters, Favorite Surahs / Loved Tracks, and Favorite Adhkar
 //! - Daily Tasbih completion counts & streak stats (supporting `<super_id>:<dhikr_id>` keys)
 //! - Listening History & resume-last
+//! - Listening time per surah and day
 //! - Khatmah & Reading Plans (multi-plan, daily targets, reading logs, streaks & stats)
 //! - User Audio Uploads & Custom Reciters registry
 //! - Generalized Offline Download Registry (`AudioSurah` / `Translation` / `Tafseer` /
@@ -31,6 +32,7 @@ mod recent_reads;
 mod schema;
 mod search_history;
 mod share_extension;
+mod surah_listening;
 mod tasbih;
 mod uploads;
 
@@ -67,6 +69,8 @@ pub use share_extension::{
     ShareExtensionMediaFile, ShareExtensionPostImportAction, parse_share_extension_handoff_url,
     parse_share_extension_payload, share_extension_post_import_action,
 };
+pub use surah_listening::SurahPlayDays;
+pub(crate) use surah_listening::ensure_surah_listening_schema;
 pub use tasbih::{TasbihOp, TasbihProgress, TasbihStats};
 pub use uploads::{
     CustomReciter, FieldPatch, UPLOAD_ALLOWED_MIME_TYPES, UPLOAD_LARGE_FILE_WARNING_BYTES,

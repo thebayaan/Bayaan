@@ -281,7 +281,8 @@ public struct BayaanRootView: View {
         let resolvedNetworkMonitor = networkMonitor ?? NetworkStatusMonitor(
             engine: engine,
             autoStart: false,
-            onReconnectRetry: { [weak resolvedWidgetBridge, weak resolvedCarController] in
+            onReconnectRetry: { [weak resolvedWidgetBridge, weak resolvedCarController, weak resolvedPlayer] in
+                resolvedPlayer?.retryFailedTimestampsIfNeeded()
                 resolvedWidgetBridge?.scheduleSync(delayMilliseconds: 300)
                 resolvedCarController?.scheduleRefresh(delayMilliseconds: 600)
             }

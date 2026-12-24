@@ -358,6 +358,9 @@ pub fn build_reciters_cache_json<S: AsRef<str>>(pages: &[S]) -> BayaanResult<Opt
 ///
 /// Mirrors `dataService.ts:240, 406-413`:
 /// - Requires BOTH `api_base_url` AND `api_key` to be configured (open-source default without key = no-op).
+/// - Names the killswitch only then: it guards the API, so RN never asks it without a key
+///   (`dataService.ts:263`). Ask it when a download is about to start, which `should_refresh_now`
+///   or a reconnect decides.
 /// - Uses `FOREGROUND_RETRY_MS` (60 s) when `is_disrupted == true`, else `FOREGROUND_REFRESH_MS` (5 min).
 #[must_use]
 pub fn catalog_api_sync_plan(
@@ -400,7 +403,7 @@ pub fn catalog_api_sync_plan(
     CatalogApiSyncPlan {
         can_fetch_from_api,
         should_refresh_now,
-        killswitch_url: clean_ks,
+        killswitch_url: clean_ks.filter(|_| can_fetch_from_api),
         killswitch_timeout_ms: KILLSWITCH_TIMEOUT_MS,
         first_page_url,
         first_load_timeout_ms: CATALOG_FIRST_LOAD_TIMEOUT_MS,

@@ -233,14 +233,14 @@ impl CanonicalRewayah {
             Self::Qunbul => "Qunbul",
             Self::Warsh => "Warsh",
             Self::Qalun => "Qalun",
-            Self::AlDuriAbiAmr => "Al-Duri",
+            Self::AlDuriAbiAmr => "Al-Duri (Abu Amr)",
             Self::AlSusi => "Al-Susi",
             Self::Hisham => "Hisham",
             Self::IbnDhakwan => "Ibn Dhakwan",
             Self::KhalafAnHamzah => "Khalaf (Hamzah)",
             Self::Khallad => "Khallad",
-            Self::AlDuriAlKisai => "Al-Duri (Al-Kisa'i)",
-            Self::AbuAlHarith => "Abu Al-Harith",
+            Self::AlDuriAlKisai => "Al-Duri (al-Kisa'i)",
+            Self::AbuAlHarith => "Abu al-Harith",
             Self::IbnJammaz => "Ibn Jammaz",
             Self::IbnWardan => "Ibn Wardan",
             Self::Rawh => "Rawh",
@@ -252,7 +252,8 @@ impl CanonicalRewayah {
 
     /// Resolves a Postgres/API `rewayat.name` (including all `"Men Tariq"` aliases from
     /// `data/rewayat.ts`, canonical registry kebab IDs, and canonical slugs) to a
-    /// [`CanonicalRewayah`].
+    /// [`CanonicalRewayah`]. Also accepts the reciter catalog's slugs and English display
+    /// names (`bayaan-content`), which clients hand back as a track's rewayah name.
     ///
     /// Returns `None` for unrecognized names AND for combined field recordings like
     /// `"Rowis and Rawh A'n Yakoob Al Hadrami"` (`rowis-rawh-an-yakoob`), matching
@@ -280,7 +281,7 @@ impl CanonicalRewayah {
             }
             // Shu'bah
             "shu'bah a'n assem" | "shubah a'n assem" | "shubah an assem" | "shubah an asim"
-            | "shubah-an-assem" | "shouba" => Some(Self::Shubah),
+            | "shubah-an-assem" | "shouba" | "shu'bah" => Some(Self::Shubah),
             // Warsh
             "warsh a'n nafi'"
             | "warsh a'n nafi' men tariq alazraq"
@@ -315,7 +316,9 @@ impl CanonicalRewayah {
             | "al-duri a'n abi amr"
             | "aldori-an-abi-amr"
             | "doori"
-            | "duri" => Some(Self::AlDuriAbiAmr),
+            | "duri"
+            | "al-duri (abu amr)"
+            | "al-duri-amr" => Some(Self::AlDuriAbiAmr),
             // Al-Susi
             "assosi a'n abi amr"
             | "al-susi a'n abi amr"
@@ -323,27 +326,38 @@ impl CanonicalRewayah {
             | "soosi"
             | "susi" => Some(Self::AlSusi),
             // Ibn Dhakwan
-            "ibn thakwan a'n ibn amer" | "ibn dhakwan a'n ibn amir" | "ibn-thakwan-an-ibn-amer" => {
-                Some(Self::IbnDhakwan)
-            }
+            "ibn thakwan a'n ibn amer"
+            | "ibn dhakwan a'n ibn amir"
+            | "ibn-thakwan-an-ibn-amer"
+            | "ibn dhakwan" => Some(Self::IbnDhakwan),
             // Hisham
             "hesham a'n ibn amer" | "hisham a'n ibn amir" | "hesham-an-ibn-amer" => {
                 Some(Self::Hisham)
             }
             // Khalaf 'an Hamzah
-            "khalaf a'n hamzah" | "khalaf an hamzah" => Some(Self::KhalafAnHamzah),
+            "khalaf a'n hamzah" | "khalaf an hamzah" | "khalaf (hamzah)" | "khalaf" => {
+                Some(Self::KhalafAnHamzah)
+            }
             // Khallad
             "khallad a'n hamzah" | "khallad-an-hamzah" => Some(Self::Khallad),
             // Al-Duri (Al-Kisa'i)
-            "aldorai a'n al-kisa'ai" | "al-duri a'n al-kisa'i" | "aldorai-an-alkisaai" => {
-                Some(Self::AlDuriAlKisai)
-            }
+            "aldorai a'n al-kisa'ai"
+            | "al-duri a'n al-kisa'i"
+            | "aldorai-an-alkisaai"
+            | "al-duri (al-kisa'i)"
+            | "al-duri-kisai" => Some(Self::AlDuriAlKisai),
             // Abu Al-Harith
-            "abu al-harith a'n al-kisa'i" | "abu-al-harith-an-alkisai" => Some(Self::AbuAlHarith),
+            "abu al-harith a'n al-kisa'i" | "abu-al-harith-an-alkisai" | "abu al-harith" => {
+                Some(Self::AbuAlHarith)
+            }
             // Ibn Jammaz
-            "ibn jammaz a'n abi ja'far" | "ibn-jammaz-an-abi-jafar" => Some(Self::IbnJammaz),
+            "ibn jammaz a'n abi ja'far" | "ibn-jammaz-an-abi-jafar" | "ibn jammaz" => {
+                Some(Self::IbnJammaz)
+            }
             // Ibn Wardan
-            "ibn wardan a'n abi ja'far" | "ibn-wardan-an-abi-jafar" => Some(Self::IbnWardan),
+            "ibn wardan a'n abi ja'far" | "ibn-wardan-an-abi-jafar" | "ibn wardan" => {
+                Some(Self::IbnWardan)
+            }
             // Rawh
             "rawh a'n ya'qub" | "rawh-an-yaqub" => Some(Self::Rawh),
             // Ruwais
@@ -352,23 +366,23 @@ impl CanonicalRewayah {
             "idris a'n khalaf al-bazzar" | "idris-an-khalaf" => Some(Self::Idris),
             // Ishaq
             "ishaq a'n khalaf al-bazzar" | "ishaq-an-khalaf" => Some(Self::Ishaq),
-            // The labels the apps show (`content:rewayat.entries.*.displayName`) that are not slugs.
-            "shu'bah" | "شعبة" => Some(Self::Shubah),
+            // The labels the apps show (`content:rewayat.entries.*.displayName`) in Arabic.
+            "شعبة" => Some(Self::Shubah),
             "حفص" => Some(Self::Hafs),
             "ورش" => Some(Self::Warsh),
             "قالون" => Some(Self::Qalun),
             "البزي" => Some(Self::AlBazzi),
             "قنبل" => Some(Self::Qunbul),
-            "al-duri (abu amr)" | "الدوري (أبو عمرو)" => Some(Self::AlDuriAbiAmr),
+            "الدوري (أبو عمرو)" => Some(Self::AlDuriAbiAmr),
             "السوسي" => Some(Self::AlSusi),
-            "ibn dhakwan" | "ابن ذكوان" => Some(Self::IbnDhakwan),
+            "ابن ذكوان" => Some(Self::IbnDhakwan),
             "هشام" => Some(Self::Hisham),
-            "khalaf (hamzah)" | "خلف (حمزة)" => Some(Self::KhalafAnHamzah),
+            "خلف (حمزة)" => Some(Self::KhalafAnHamzah),
             "خلاد" => Some(Self::Khallad),
-            "al-duri (al-kisa'i)" | "الدوري (الكسائي)" => Some(Self::AlDuriAlKisai),
-            "abu al-harith" | "أبو الحارث" => Some(Self::AbuAlHarith),
-            "ibn jammaz" | "ابن جماز" => Some(Self::IbnJammaz),
-            "ibn wardan" | "ابن وردان" => Some(Self::IbnWardan),
+            "الدوري (الكسائي)" => Some(Self::AlDuriAlKisai),
+            "أبو الحارث" => Some(Self::AbuAlHarith),
+            "ابن جماز" => Some(Self::IbnJammaz),
+            "ابن وردان" => Some(Self::IbnWardan),
             "روح" => Some(Self::Rawh),
             "رويس" => Some(Self::Ruwais),
             "إدريس" => Some(Self::Idris),
@@ -1328,6 +1342,13 @@ impl AudioUnitTarget {
     }
 }
 
+/// Consecutive verse units `first..=last` of one rewayah, selected as a range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioUnitRange {
+    pub first: AudioUnitTarget,
+    pub last: AudioUnitTarget,
+}
+
 /// Maps Hafs verse keys into `rewayah`'s own verse-unit keys, deduplicated in order.
 pub fn hafs_keys_to_unit_keys(
     hafs_keys: &[String],
@@ -1621,7 +1642,75 @@ impl TimingNumbering {
         }
     }
 
+    /// Inclusive `(start_entry, end_entry)` span verse repeat plays as one unit around `entry_ayah`.
+    ///
+    /// Entries that are the `displayed` mushaf's own verses repeat one by one. Otherwise a Hafs
+    /// verse the reciter splits repeats whole (Warsh `2:255`), and an entry holding parts of
+    /// several Hafs verses belongs to the first of them only: each entry must be in exactly one
+    /// unit, or a repeat falls back into a unit whose passes are already played.
+    ///
+    /// `range_from` / `range_to` are the Hafs bounds of the selected range that lie in this surah.
+    /// One selected Hafs verse repeats all entries holding its words (`mushafPlayerStore.ts`
+    /// `verseLoopUnit`), and inside a longer range a unit never reaches beyond it.
+    pub(crate) fn verse_repeat_span(
+        &self,
+        displayed: CanonicalRewayah,
+        entry_ayah: u16,
+        range_from: Option<u16>,
+        range_to: Option<u16>,
+    ) -> (u16, u16) {
+        let single = (entry_ayah, entry_ayah);
+        if self.mode != TimingNumberingMode::Riwayah || self.numbers_verses_of(displayed) {
+            return single;
+        }
+        if let Some(from) = range_from
+            && range_from == range_to
+            && let Some(span) = self.entry_range_for_hafs_ayah(from)
+            && (span.start..=span.end).contains(&entry_ayah)
+        {
+            return (span.start, span.end);
+        }
+        let first_hafs_ayah = |entry: u16| {
+            self.hafs_keys_for_entry(entry)
+                .first()
+                .and_then(|key| parse_unbounded_verse_key(key))
+                .map(|(_, ayah)| ayah)
+        };
+        let Some(hafs_ayah) = first_hafs_ayah(entry_ayah) else {
+            return single;
+        };
+        let mut unit = self.entry_ayahs_for_hafs_ayah(hafs_ayah);
+        unit.retain(|&entry| first_hafs_ayah(entry) == Some(hafs_ayah));
+        let (Some(&start), Some(&end)) = (unit.first(), unit.last()) else {
+            return single;
+        };
+        let range_start = range_from
+            .and_then(|a| self.start_entry_for_hafs_ayah(a))
+            .map_or(0, |e| e.ayah_number);
+        let range_end = range_to
+            .and_then(|a| self.end_entry_ayah_for_hafs_ayah(a))
+            .unwrap_or(u16::MAX);
+        if (range_start..=range_end).contains(&entry_ayah) {
+            (start.max(range_start), end.min(range_end))
+        } else {
+            (start, end)
+        }
+    }
+
     // ── Rewayah Verse Unit Methods (Contract 4.2) ────────────────────────────
+
+    /// [`Self::verse_repeat_span`] for a range given as verse units (`mushafPlayerStore.ts`
+    /// `verseLoopUnit`): one selected unit repeats all of itself, and in a longer range each
+    /// entry repeats alone.
+    pub(crate) fn unit_repeat_span(&self, range: &AudioUnitRange, entry_ayah: u16) -> (u16, u16) {
+        if (range.first.surah, range.first.ayah) == (range.last.surah, range.last.ayah)
+            && let Some(span) = self.entry_range_for_unit(&range.first)
+            && (span.start..=span.end).contains(&entry_ayah)
+        {
+            return (span.start, span.end);
+        }
+        (entry_ayah, entry_ayah)
+    }
 
     /// True iff timing entries are exact 1:1 verses of `rewayah` (`mode == Riwayah` and same rewayah).
     pub fn numbers_verses_of(&self, rewayah: CanonicalRewayah) -> bool {

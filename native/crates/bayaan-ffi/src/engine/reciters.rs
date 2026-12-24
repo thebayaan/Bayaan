@@ -17,8 +17,8 @@ use bayaan_db::CATALOG_LAST_SEEN_VERSION_KEY;
 use bayaan_models::{BayaanError, RecitationStyle, VerseKey};
 
 use crate::assets::{
-    join_reciters_api_pages, load_bundled_fallback_reciters_from_paths, reciters_cache_path,
-    reciters_from_api_list, save_reciters_cache,
+    has_saved_reciters, join_reciters_api_pages, load_bundled_fallback_reciters_from_paths,
+    reciters_cache_path, reciters_from_api_list, save_reciters_cache,
 };
 use crate::content_types::{
     FfiCatalogApiSyncPlan, FfiCatalogKillswitchResult, FfiCatalogPollPlan, FfiCatalogReciter,
@@ -35,6 +35,8 @@ impl BayaanEngine {
     /// This only adds and updates reciters, for this session. A finished catalogue sync goes
     /// through [`Self::replace_reciters_from_api_pages`].
     pub fn load_reciters_json(&self, json: String) -> Result<u32, BayaanError> {
+        // Merged into nothing, a short or empty payload would stand in for the whole catalogue.
+        self.ensure_reciters()?;
         self.update_reciters(|live| match live {
             Some(live) => {
                 let mut catalog = live.clone();
@@ -268,12 +270,15 @@ impl BayaanEngine {
 
     /// Evaluates an HTTP response from `catalogVersionEndpoint` against persisted
     /// `bayaan:lastSeenCatalogVersion` (fail-open on non-2xx / malformed payloads).
+    ///
+    /// The stored version counts only while a saved catalogue is on disk. Without one the next
+    /// launch starts from the bundled list, so the same version has to be downloaded again.
     pub fn catalog_evaluate_version_poll_response(
         &self,
         http_status: u16,
         body: String,
     ) -> Result<FfiCatalogVersionPollDecision, BayaanError> {
-        let last_seen = self.user_db.get_user_meta(CATALOG_LAST_SEEN_VERSION_KEY)?;
+        let last_seen = self.trusted_catalog_version()?;
         Ok(parse_catalog_version_poll_decision(last_seen.as_deref(), http_status, &body).into())
     }
 
@@ -466,6 +471,18 @@ impl BayaanEngine {
             });
         }
         Ok(count)
+    }
+
+    /// The stored catalogue version, or `None` when the catalogue it stands for cannot be loaded
+    /// any more.
+    fn trusted_catalog_version(&self) -> Result<Option<String>, BayaanError> {
+        let last_seen = self.user_db.get_user_meta(CATALOG_LAST_SEEN_VERSION_KEY)?;
+        // Without a user directory the version lasts no longer than the catalogue in memory.
+        if last_seen.is_none() || self.content_db_dir.is_none() {
+            return Ok(last_seen);
+        }
+        let paths = self.snapshot_asset_paths()?.unwrap_or_default();
+        Ok(last_seen.filter(|_| has_saved_reciters(self.content_db_dir.as_deref(), &paths)))
     }
 
     /// Sets the saved list that an asset reload loads the catalogue from.

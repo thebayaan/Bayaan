@@ -266,3 +266,20 @@ fn a_reading_over_two_words_says_which_words() -> Result<(), BayaanError> {
     assert_eq!(single.merged_span, None);
     Ok(())
 }
+
+#[test]
+fn a_verse_is_transliterated_as_in_the_react_native_app() -> Result<(), BayaanError> {
+    let engine = engine()?;
+    let basmala = verse(1, 1)?;
+    assert_eq!(
+        engine.get_verse_transliteration_markup(basmala)?,
+        "Bismi All<u>a</u>hi a<b>l</b>rra<u>h</u>m<u>a</u>ni a<b>l</b>rra<u>h</u>eem<b>i</b>"
+    );
+    assert_eq!(
+        engine.get_verse_transliteration(basmala)?,
+        "Bismi Allahi alrrahmani alrraheemi"
+    );
+    let last = engine.get_verse_transliteration(verse(114, 6)?)?;
+    assert!(!last.is_empty() && !last.contains(['<', '>']));
+    Ok(())
+}

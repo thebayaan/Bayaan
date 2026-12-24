@@ -84,6 +84,7 @@ mod timestamps;
 mod timing_lookup;
 mod timings;
 mod translations;
+mod transliteration;
 mod universal_search;
 mod uploads;
 mod user_data;

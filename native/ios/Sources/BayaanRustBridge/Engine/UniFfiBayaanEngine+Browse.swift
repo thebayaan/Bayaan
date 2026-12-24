@@ -336,6 +336,20 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func resolveReciterForSystemPlaylist(
+        playlistId: String,
+        seed: Int64
+    ) throws -> BayaanCoreModels.ResolvedPlaylistReciterModel? {
+        try mapError {
+            try rawEngine.resolveReciterForSystemPlaylistSeeded(playlistId: playlistId, seed: seed).map {
+                BayaanCoreModels.ResolvedPlaylistReciterModel(
+                    reciter: $0.reciter.toCoreModel(),
+                    rewayah: $0.rewayah.toCoreModel()
+                )
+            }
+        }
+    }
+
     public func remapMergedReciterJson(_ json: String) -> String {
         rawEngine.remapMergedReciterJson(json: json)
     }

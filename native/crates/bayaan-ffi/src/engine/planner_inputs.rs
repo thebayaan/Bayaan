@@ -7,10 +7,11 @@ use bayaan_audio::UnifiedAudioTransition;
 use bayaan_content::widget_car_planner::{
     CarSnapshotDocument, CarSnapshotInput, CompleteWidgetBundleSnapshot, DEFAULT_TASBEEH_DHIKR_ID,
     PlannerDhikrCatalogInput, PlannerDownloadInput, PlannerLovedTrackInput,
-    PlannerPlaylistItemInput, PlannerReciterInput, PlannerRewayahInput, PlannerSystemPlaylistInput,
-    PlannerTrackInput, PlannerUploadInput, PlannerUserPlaylistInput, StaticAyahEntry,
-    WidgetAdhkarPlayback, WidgetBundleInput, WidgetThemeMode, build_adhkar_session_activity_state,
-    build_car_snapshot as planner_build_car_snapshot, build_complete_widget_bundle,
+    PlannerPlaylistItemInput, PlannerReciterInput, PlannerRewayahInput, PlannerSurahPlayCount,
+    PlannerSystemPlaylistInput, PlannerTrackInput, PlannerUploadInput, PlannerUserPlaylistInput,
+    StaticAyahEntry, WidgetAdhkarPlayback, WidgetBundleInput, WidgetThemeMode,
+    build_adhkar_session_activity_state, build_car_snapshot as planner_build_car_snapshot,
+    build_complete_widget_bundle,
 };
 use bayaan_content::{
     AdhkarEngine, ReciterCatalog, SYSTEM_PLAYLISTS, situational_surah_for_time, surah_of_the_day,
@@ -31,6 +32,9 @@ pub(crate) const WIDGET_LAST_READ_OPENING_TEXT_META_KEY: &str = "widget:last_rea
 pub(crate) const FEATURE_WIDGET_ADHKAR_PREF_KEY: &str = "feature:widget:adhkar";
 
 pub(crate) const FEATURE_WIDGET_BEDTIME_PREF_KEY: &str = "feature:widget:bedtime";
+
+/// How far back "On repeat" looks, today included (`CarSnapshotService.ts`).
+const ON_REPEAT_WINDOW_DAYS: u32 = 30;
 
 fn map_catalog_reciters_for_planner(
     reciters: Option<&ReciterCatalog>,
@@ -241,12 +245,22 @@ pub(crate) fn build_car_snapshot_document(
         })
         .collect();
 
+    let play_counts: Vec<PlannerSurahPlayCount> = user_db
+        .surah_play_days(&time.date_ymd(), ON_REPEAT_WINDOW_DAYS)?
+        .into_iter()
+        .map(|s| PlannerSurahPlayCount {
+            surah_id: s.surah_number,
+            days: s.days,
+            last_played_ms: s.last_day_ms,
+        })
+        .collect();
+
     let input = CarSnapshotInput {
         now_unix_ms: time_ffi.now_unix_ms,
         reciters: planner_reciters,
         default_reciter_id: resolve_default_reciter_id(reciters, default_reciter_id.as_deref()),
         recent_tracks,
-        play_counts: Vec::new(),
+        play_counts,
         loved_tracks,
         downloads,
         user_playlists,
