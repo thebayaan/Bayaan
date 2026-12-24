@@ -133,6 +133,9 @@ public struct MushafSettingsSubpageView: View {
                 store: store,
                 hifzController: IosRecitationController.activeShared,
                 onOpenRecitationModels: onOpenRecitationModels,
+                onSyncThemeMode: { mappedMode in
+                    themeMode = mappedMode
+                },
                 onOpenReadingTheme: onOpenReadingTheme,
                 isPushed: true,
                 appearanceMode: appearanceBinding

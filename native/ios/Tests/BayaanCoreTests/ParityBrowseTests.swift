@@ -353,29 +353,4 @@ final class ParityBrowseTests: XCTestCase {
         engine.setLanguage(.ar)
         XCTAssertEqual(SurahRowAccessibility.optionsLabel(engine: engine, language: .ar), "خيارات إضافية")
     }
-
-    @MainActor
-    func testExploreGridNeverHasFewerThanThreeColumns() {
-        for width: CGFloat in [0, 375, 500, 656] {
-            XCTAssertEqual(ExploreBentoView.tabletColumnCount(paneWidth: width), 3, "\(width)")
-        }
-        XCTAssertEqual(ExploreBentoView.tabletColumnCount(paneWidth: 944), 4)
-    }
-
-    func testSystemPlaylistTextsMatchRn() throws {
-        let engine = try makeEngine()
-        engine.setLanguage(.en)
-        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .en), "Bayaan Curated")
-        XCTAssertEqual(
-            SystemPlaylistText.withReciter("Mishary Alafasi", engine: engine, language: .en),
-            "with Mishary Alafasi"
-        )
-        // The engine still speaks English, so these come from the fallbacks.
-        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .ar), "مختارات Bayaan")
-        XCTAssertEqual(SystemPlaylistText.withReciter("مشاري", engine: engine, language: .ar), "بصوت مشاري")
-
-        engine.setLanguage(.ar)
-        XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .ar), "مختارات Bayaan")
-        XCTAssertEqual(SystemPlaylistText.withReciter("مشاري", engine: engine, language: .ar), "بصوت مشاري")
-    }
 }

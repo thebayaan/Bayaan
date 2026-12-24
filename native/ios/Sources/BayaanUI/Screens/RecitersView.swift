@@ -1240,18 +1240,27 @@ public struct ReciterPortraitFillView: View {
     public var body: some View {
         let lookupKey = Self.lookupKey(slug: slug, name: name)
         ZStack {
-            // The catalogue's photo wins over the bundled one (`ReciterImage.tsx`).
-            if let url = HomeReciterPortraitView.catalogPhotoURL(imageUrl) {
+            if let localImage = portrait.image(for: lookupKey) ?? BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360) {
+                #if os(iOS)
+                Image(uiImage: localImage)
+                    .resizable()
+                    .scaledToFill()
+                #elseif os(macOS)
+                Image(nsImage: localImage)
+                    .resizable()
+                    .scaledToFill()
+                #endif
+            } else if let raw = imageUrl, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()
                     default:
-                        bundledPortrait
+                        fallbackPlaceholder
                     }
                 }
             } else {
-                bundledPortrait
+                fallbackPlaceholder
             }
         }
         .task(id: lookupKey) {
@@ -1259,24 +1268,6 @@ public struct ReciterPortraitFillView: View {
             let loaded = await BayaanAssetResolver.shared.loadReciterPortraitAsync(slug: slug, name: name, maxPixelSize: 360)
             guard !Task.isCancelled else { return }
             portrait = LoadedReciterPortrait(key: lookupKey, image: loaded)
-        }
-    }
-
-    @ViewBuilder
-    private var bundledPortrait: some View {
-        let lookupKey = Self.lookupKey(slug: slug, name: name)
-        if let localImage = portrait.image(for: lookupKey) ?? BayaanAssetResolver.shared.cachedReciterPortrait(slug: slug, name: name, maxPixelSize: 360) {
-            #if os(iOS)
-            Image(uiImage: localImage)
-                .resizable()
-                .scaledToFill()
-            #elseif os(macOS)
-            Image(nsImage: localImage)
-                .resizable()
-                .scaledToFill()
-            #endif
-        } else {
-            fallbackPlaceholder
         }
     }
 
@@ -1320,18 +1311,27 @@ public struct ReciterAvatarView: View {
     public var body: some View {
         let px = max(120, Int(size * 3))
         Group {
-            // The catalogue's photo wins over the bundled one (`ReciterImage.tsx`).
-            if let url = HomeReciterPortraitView.catalogPhotoURL(imageUrl) {
+            if let localImage = portrait.image(for: name) ?? BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px) {
+                #if os(iOS)
+                Image(uiImage: localImage)
+                    .resizable()
+                    .scaledToFill()
+                #elseif os(macOS)
+                Image(nsImage: localImage)
+                    .resizable()
+                    .scaledToFill()
+                #endif
+            } else if let raw = imageUrl, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()
                     default:
-                        bundledPortrait
+                        placeholder
                     }
                 }
             } else {
-                bundledPortrait
+                placeholder
             }
         }
         .frame(width: size, height: size)
@@ -1341,24 +1341,6 @@ public struct ReciterAvatarView: View {
             let loaded = await BayaanAssetResolver.shared.loadReciterPortraitAsync(name: name, maxPixelSize: px)
             guard !Task.isCancelled else { return }
             portrait = LoadedReciterPortrait(key: name, image: loaded)
-        }
-    }
-
-    @ViewBuilder
-    private var bundledPortrait: some View {
-        let px = max(120, Int(size * 3))
-        if let localImage = portrait.image(for: name) ?? BayaanAssetResolver.shared.cachedReciterPortrait(name: name, maxPixelSize: px) {
-            #if os(iOS)
-            Image(uiImage: localImage)
-                .resizable()
-                .scaledToFill()
-            #elseif os(macOS)
-            Image(nsImage: localImage)
-                .resizable()
-                .scaledToFill()
-            #endif
-        } else {
-            placeholder
         }
     }
 
