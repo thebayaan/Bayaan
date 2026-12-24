@@ -20,7 +20,9 @@ use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
 };
-use crate::marks::{RecitationWordMark, RevealedThrough, WordMarkKind, advance_revealed};
+use crate::marks::{
+    RecitationWordMark, RevealedThrough, WordMarkKind, WordMarkStatus, advance_revealed,
+};
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
 use crate::session::{
@@ -1543,6 +1545,7 @@ impl HifzPipeline {
                 .apply(&self.ev_scratch, audio_ms, &mut word_updates);
             self.enqueue_suspects_from_events();
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, true);
+            self.correct_reread_marks();
             if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
                 word_updates = roll_diff.word_updates;
                 judge_requests = roll_diff.judge_requests;
@@ -3851,6 +3854,7 @@ impl HifzPipeline {
         if let Some(force) = promote {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force);
         }
+        self.correct_reread_marks();
         let new_mistakes = self.take_new_mistakes();
         let summary = self.summary();
         StepDiff {
@@ -3859,6 +3863,45 @@ impl HifzPipeline {
             judge_requests,
             restarted_at,
             summary,
+        }
+    }
+
+    /// The restart rule across passages: a word read clean again corrects the mark an earlier
+    /// passage of the take left on it (the aligner only knows the mistakes of its own passage).
+    fn correct_reread_marks(&mut self) {
+        if !self.v1_constants.restart.on {
+            return;
+        }
+        let first = self.aligner.first_global();
+        let mut corrected = Vec::new();
+        for e in &mut self.take_archive.mistake_log {
+            if e.resolved || e.dismissed || e.kind == MistakeKind::Added {
+                continue;
+            }
+            let Some((ayah_start, _)) = self.reference.ayah_word_range(e.surah, e.ayah) else {
+                continue;
+            };
+            let Some(index) = (ayah_start + u32::from(e.word_in_ayah)).checked_sub(first) else {
+                continue;
+            };
+            let read_clean = (index as usize) < self.aligner.settled()
+                && self.session.state(index as usize).status == WordStatus::Revealed
+                && !self
+                    .aligner
+                    .held()
+                    .iter()
+                    .any(|&(i, k)| i == index && k != MistakeKind::Added);
+            if read_clean {
+                e.resolved = true;
+                corrected.push((e.surah, e.ayah, e.word_in_ayah));
+            }
+        }
+        for mark in &mut self.take_archive.marks {
+            if mark.kind != WordMarkKind::Added
+                && corrected.contains(&(mark.surah, mark.ayah, mark.word))
+            {
+                mark.status = WordMarkStatus::Corrected;
+            }
         }
     }
 
@@ -6007,6 +6050,36 @@ mod tests {
             diff.new_mistakes
         );
         assert!(pipe.expire_timed_out_checks(now).new_mistakes.is_empty());
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn reading_a_word_again_in_a_later_passage_corrects_its_mark() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mark_of = |pipe: &HifzPipeline| {
+            pipe.active_marks()
+                .into_iter()
+                .find(|m| (m.surah, m.ayah, m.word) == (112, 3, 1))
+                .expect("mark on 112:3 word 1")
+                .status
+        };
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, true));
+        assert_eq!(mark_of(&pipe), WordMarkStatus::Mistake);
+
+        let _ = say(&mut pipe, &basmala(&ref_idx));
+        assert!(!pipe.is_locked());
+        let _ = say(&mut pipe, &ikhlas(&ref_idx, false));
+        let summary = pipe.finish().summary;
+
+        assert_eq!(mark_of(&pipe), WordMarkStatus::Corrected);
+        let logged = summary
+            .mistake_log
+            .iter()
+            .find(|e| (e.surah, e.ayah, e.word_in_ayah) == (112, 3, 1))
+            .expect("log row");
+        assert!(logged.resolved);
     }
     // @ai-end
 }
