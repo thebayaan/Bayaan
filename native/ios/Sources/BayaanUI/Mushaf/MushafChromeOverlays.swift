@@ -367,31 +367,14 @@ public struct MushafFloatingHeaderView: View {
             onShare()
             return
         }
-        #if os(iOS)
-        let appName = isRTL ? "بيان" : "Bayaan"
-        let pageDigits = MushafMetadata.localizedDigits(Int(currentPage), language: activeLanguage)
-        let summary = t(
-            "reader:mushaf.shareMessage",
-            params: [
-                TranslationParam(key: "page", value: "\(currentPage)"),
-                TranslationParam(key: "appName", value: appName),
-            ],
-            fallbackEn: "Check out page \(currentPage) of the Quran on \(appName)",
-            fallbackAr: "اطّلع على الصفحة \(pageDigits) من القرآن الكريم على \(appName)"
-        )
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-              let rootVC = scene.windows.first(where: \.isKeyWindow)?.rootViewController
+        guard let url = Self.pageShareURL(engine: store?.engine, page: currentPage, isDark: themeSpec.isDark)
         else { return }
-        var topVC = rootVC
-        while let presented = topVC.presentedViewController {
-            topVC = presented
-        }
-        let vc = UIActivityViewController(activityItems: [summary], applicationActivities: nil)
-        vc.popoverPresentationController?.sourceView = topVC.view
-        topVC.present(vc, animated: true)
-        #endif
+        M5ShareSheetPresenter.present(items: [url])
+    }
+
+    /// iOS shares the link alone, so the recipient sees its preview (`shareUrl`, `utils/shareUtils.ts`).
+    static func pageShareURL(engine: (any BayaanEngineProtocol)?, page: UInt16, isDark: Bool) -> URL? {
+        engine.flatMap { URL(string: $0.shareMushafUrl(page: page, isLightTheme: !isDark)) }
     }
 }
 
@@ -568,9 +551,11 @@ public struct MushafAudioOptionsSheetView: View {
     @State private var endPickStep: VersePickStep = .surahList
     @State private var selectedReciterId: String? = nil
     @State private var scrollContentHeight: CGFloat = 0
+    @State private var numbering: PlaybackRangeNumbering
 
     public init(store: MushafReaderStore) {
         self.store = store
+        _numbering = State(initialValue: PlaybackRangeNumbering(rewayah: store.rewayah, engine: store.engine))
     }
 
     private var activeLanguage: LanguageCode {
@@ -742,42 +727,17 @@ public struct MushafAudioOptionsSheetView: View {
         #endif
     }
 
-    private func windowMetrics() -> (height: CGFloat, topSafe: CGFloat, bottomSafe: CGFloat) {
-        #if os(iOS)
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
-        let keyWindow = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
-        let h = keyWindow?.bounds.height ?? scene?.screen.bounds.height ?? 874
-        let top = keyWindow?.safeAreaInsets.top ?? 62
-        let bot = keyWindow?.safeAreaInsets.bottom ?? 34
-        return (h, top, bot)
-        #else
-        return (874, 0, 0)
-        #endif
-    }
-
     public var body: some View {
         let theme = store.themeSpec
         let rowBg = theme.text.opacity(0.06)
         let activeChipBg = theme.text.opacity(0.15)
         // Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark)
         let tertiaryColor = theme.isDark ? Color(bayaanHex: "#888888") : Color(bayaanHex: "#48646b")
-        let metrics = windowMetrics()
         let footerBottomPad = BayaanScale.ms(14)
-        let dragHandleHeight = BayaanScale.ms(8) + 14.5
-        let footerTotalHeight = 0.5 + BayaanScale.ms(12) + BayaanScale.ms(42) + footerBottomPad
         // `MushafPlayerOptionsSheet.tsx:737` sets `maxHeight: '85%'` inside RN ActionsSheet while
         // native `UISheetPresentationController` owns the bottom safe area below our custom detent.
         let phoneMaxFraction: CGFloat = 0.85
-        let effectiveMaxCardHeight: CGFloat = isPad
-            ? 760
-            : min(metrics.height - metrics.topSafe - metrics.bottomSafe - 16, metrics.height * phoneMaxFraction - metrics.bottomSafe)
-        let availableScrollHeight = max(
-            180,
-            effectiveMaxCardHeight - dragHandleHeight - footerTotalHeight
-        )
         let measuredOrEstimated = scrollContentHeight > 0 ? scrollContentHeight : 606
-        let cappedScrollHeight = min(measuredOrEstimated, availableScrollHeight)
 
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
@@ -807,7 +767,7 @@ public struct MushafAudioOptionsSheetView: View {
                             // Starting Verse row
                             dropdownRow(
                                 label: t("sheets:mushafPlayer.startingVerse", fallbackEn: "Starting Verse", fallbackAr: "آية البداية"),
-                                value: "\(surahName(for: startSurah)) \(localizedDigits("\(startSurah):\(startAyah)"))",
+                                value: verseLabel(surah: startSurah, ayah: startAyah),
                                 expanded: expandedSection == .startVerse,
                                 rowBg: rowBg,
                                 theme: theme
@@ -842,7 +802,7 @@ public struct MushafAudioOptionsSheetView: View {
                             // Ending Verse row
                             dropdownRow(
                                 label: t("sheets:mushafPlayer.endingVerse", fallbackEn: "Ending Verse", fallbackAr: "آية النهاية"),
-                                value: "\(surahName(for: endSurah)) \(localizedDigits("\(endSurah):\(endAyah)"))",
+                                value: verseLabel(surah: endSurah, ayah: endAyah),
                                 expanded: expandedSection == .endVerse,
                                 rowBg: rowBg,
                                 theme: theme
@@ -1065,7 +1025,7 @@ public struct MushafAudioOptionsSheetView: View {
                         }
                     )
                 }
-                .frame(height: cappedScrollHeight)
+                .frame(maxHeight: measuredOrEstimated)
                 .onPreferenceChange(PlaybackOptionsScrollHeightKey.self) { height in
                     if abs(scrollContentHeight - height) > 0.5 {
                         scrollContentHeight = height
@@ -1078,23 +1038,24 @@ public struct MushafAudioOptionsSheetView: View {
                         .fill(theme.text.opacity(0.10))
                         .frame(height: 0.5)
                     Button {
-                        guard canPlay else { return }
+                        let pickedStart = VerseKey(surah: startSurah, ayah: startAyah)
+                        let pickedEnd = VerseKey(surah: endSurah, ayah: endAyah)
+                        guard canPlay, let range = numbering.hafsRange(from: pickedStart, to: pickedEnd)
+                        else { return }
                         if let chosen = selectedReciterId, !chosen.isEmpty, store.activeReciterId != chosen {
                             store.selectReciter(chosen)
                         }
-                        let start = VerseKey(surah: startSurah, ayah: startAyah)
-                        let end = VerseKey(surah: endSurah, ayah: endAyah)
                         if verseRepeat != 1 || rangeRepeat != 1 {
                             store.configureAbRepeat(
-                                startVerse: start,
-                                endVerse: end,
+                                startVerse: range.start,
+                                endVerse: range.end,
                                 verseRepeatCount: verseRepeat,
                                 rangeRepeatCount: rangeRepeat
                             )
                         } else {
                             // Even at `1x / 1x`, `playMushafSelection` enforces the chosen `end`
                             // boundary cleanly (both same-surah and cross-surah) and clears A-B repeat (`D3-03`).
-                            store.playMushafSelection(startVerse: start, endVerse: end)
+                            store.playMushafSelection(startVerse: range.start, endVerse: range.end)
                         }
                         dismiss()
                     } label: {
@@ -1130,6 +1091,10 @@ public struct MushafAudioOptionsSheetView: View {
             seedInitialRange()
             seedInitialReciter()
         }
+        .onChange(of: store.rewayah) { _, rewayah in
+            numbering = PlaybackRangeNumbering(rewayah: rewayah, engine: store.engine)
+            seedInitialRange()
+        }
         .onChange(of: expandedSection) { _, next in
             if next == .reciter {
                 sheetCoordinator?.registerInlineOverlay(sheetId: .mushafReciterPicker) {
@@ -1163,52 +1128,48 @@ public struct MushafAudioOptionsSheetView: View {
         selectedReciterId = nil
     }
 
+    /// The stored ranges and the page hold Hafs verses; the pickers show the mushaf's own numbers.
     private func seedInitialRange() {
-        if store.hasActiveAbRepeat,
+        if store.hasActiveAbRepeat || store.isAudioActive,
            let rangeStart = store.repeatRangeStart,
            let rangeEnd = store.repeatRangeEnd {
-            startSurah = rangeStart.surah
-            startAyah = rangeStart.ayah
-            endSurah = rangeEnd.surah
-            endAyah = rangeEnd.ayah
-            verseRepeat = store.verseRepeatCount
-            rangeRepeat = store.rangeRepeatCount
-            return
-        }
-        if store.isAudioActive,
-           let rangeStart = store.repeatRangeStart,
-           let rangeEnd = store.repeatRangeEnd {
-            startSurah = rangeStart.surah
-            startAyah = rangeStart.ayah
-            endSurah = rangeEnd.surah
-            endAyah = rangeEnd.ayah
+            setRange(fromHafs: rangeStart, to: rangeEnd)
             verseRepeat = store.verseRepeatCount
             rangeRepeat = store.rangeRepeatCount
             return
         }
         if let active = store.activePlayingVerse {
-            startSurah = active.surah
-            startAyah = active.ayah
-            endSurah = active.surah
-            endAyah = QuranCatalog.verseCount(forSurah: active.surah)
+            let lastAyah = QuranCatalog.verseCount(forSurah: active.surah)
+            setRange(fromHafs: active, to: VerseKey(surah: active.surah, ayah: lastAyah))
             return
         }
         if let layout = store.loadedPages[store.currentPage] {
             let keys = layout.lines.flatMap { $0.words.map(\.verseKey) }.filter { $0.ayah > 0 }
             if let first = keys.first, let last = keys.last {
-                startSurah = first.surah
-                startAyah = first.ayah
-                endSurah = last.surah
-                endAyah = last.ayah
+                setRange(fromHafs: first, to: last)
                 return
             }
         }
         if let primary = MushafMetadata.primarySurahForPage(store.currentPage, surahs: store.surahs, script: store.script) {
-            startSurah = primary.id
-            startAyah = 1
-            endSurah = primary.id
-            endAyah = primary.versesCount
+            setRange(
+                fromHafs: VerseKey(surah: primary.id, ayah: 1),
+                to: VerseKey(surah: primary.id, ayah: primary.versesCount)
+            )
         }
+    }
+
+    private func setRange(fromHafs start: VerseKey, to end: VerseKey) {
+        let first = numbering.firstVerse(holding: start)
+        let last = numbering.lastVerse(holding: end)
+        startSurah = first.surah
+        startAyah = first.ayah
+        endSurah = last.surah
+        endAyah = last.ayah
+    }
+
+    private func verseLabel(surah: UInt16, ayah: UInt16) -> String {
+        let label = "\(surahName(for: surah)) \(localizedDigits("\(surah):\(ayah)"))"
+        return numbering.isHafsFallback ? "\(label) (\(store.localizedShortRewayahLabel(.hafs)))" : label
     }
 
     private func dropdownRow(
@@ -1281,7 +1242,7 @@ public struct MushafAudioOptionsSheetView: View {
                     }
                 }
             case .ayahGrid(let surahId):
-                let count = max(1, Int(QuranCatalog.verseCount(forSurah: surahId)))
+                let count = numbering.verseCount(of: surahId)
                 VStack(alignment: .leading, spacing: 0) {
                     Button {
                         step.wrappedValue = .surahList
@@ -1305,7 +1266,7 @@ public struct MushafAudioOptionsSheetView: View {
                         columns: [GridItem(.adaptive(minimum: BayaanScale.ms(36)), spacing: BayaanScale.ms(8))],
                         spacing: BayaanScale.ms(8)
                     ) {
-                        ForEach(1...count, id: \.self) { ayah in
+                        ForEach(1..<(count + 1), id: \.self) { ayah in
                             Button {
                                 onSelect(surahId, UInt16(ayah))
                             } label: {
