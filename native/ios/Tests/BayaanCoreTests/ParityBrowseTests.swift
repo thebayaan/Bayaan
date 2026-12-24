@@ -192,6 +192,38 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertNil(player.currentTrackSummary)
     }
 
+    @MainActor
+    func testListeningHeroRestartsAFinishedRecitation() throws {
+        let engine = try makeEngine()
+        let backend = BrowseRecordingBackend()
+        let suiteName = "com.bayaan.tests.parity_browse.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)),
+            sessionPersistenceKey: "test.parity_browse.session"
+        )
+        let catalogue = try engine.listRecitersSortedByName(arabic: false)
+        let subject = try XCTUnwrap(catalogue.first { $0.rewayat.first?.surahList.contains(67) == true })
+
+        // A card imported from the old app at 100% holds its duration as the position.
+        let finished = ListeningHistoryRecord(
+            id: "finished",
+            reciterId: subject.id,
+            rewayatId: subject.rewayat.first?.id,
+            surahNumber: 67,
+            positionMs: 100_000,
+            durationMs: 100_000,
+            updatedAtMs: 1
+        )
+        SurahsListeningHero.resume(finished, engine: engine, player: player, language: .en)
+        XCTAssertEqual(backend.loads.last?.surah, 67)
+        XCTAssertEqual(backend.loads.last?.startPositionMs, 0)
+    }
+
     func testPortraitOfAnotherReciterIsNotShown() {
         let image = BayaanPlatformImage()
         let portrait = LoadedReciterPortrait(key: "Al-Husary", image: image)
