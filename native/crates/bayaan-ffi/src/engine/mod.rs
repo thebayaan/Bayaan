@@ -45,6 +45,7 @@ mod annotations;
 mod audio;
 mod browse;
 mod car;
+mod default_reciter;
 mod download_lists;
 mod downloads;
 mod events;

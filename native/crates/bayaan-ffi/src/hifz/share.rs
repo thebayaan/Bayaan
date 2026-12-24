@@ -14,6 +14,7 @@ use bayaan_hifz::share::{
     studio_add_verse_marker as core_studio_add_verse_marker, studio_card_colors,
     studio_qcf_surah_char, surah_share_url, verse_share_url, wrap_words,
 };
+use bayaan_models::RewayahId;
 
 use crate::types::FfiRect;
 
@@ -830,6 +831,15 @@ pub fn share_surah_url(surah: u16, ayah: Option<u16>) -> String {
     surah_share_url(surah, ayah)
 }
 
+/// The canonical id of a Mushaf rewayah named by any alias (`duri`), for share links. Rewayat
+/// without a Mushaf pass through unchanged.
+fn canonical_rewayah_id(rewayah: Option<String>) -> Option<String> {
+    rewayah.map(|raw| match RewayahId::parse(&raw) {
+        Ok(id) => id.canonical_slug().to_owned(),
+        Err(_) => raw,
+    })
+}
+
 /// Builds `https://app.thebayaan.com/quran/{surah}/{ayah}[?theme=light][&rewayah=...]`.
 #[uniffi::export]
 pub fn share_verse_url(
@@ -838,6 +848,7 @@ pub fn share_verse_url(
     is_light_theme: bool,
     rewayah: Option<String>,
 ) -> String {
+    let rewayah = canonical_rewayah_id(rewayah);
     verse_share_url(surah, ayah, is_light_theme, rewayah.as_deref())
 }
 
@@ -848,6 +859,7 @@ pub fn share_anchor_url(
     is_light_theme: bool,
     rewayah: Option<String>,
 ) -> Option<String> {
+    let rewayah = canonical_rewayah_id(rewayah);
     anchor_share_url(&anchor_key, is_light_theme, rewayah.as_deref())
 }
 

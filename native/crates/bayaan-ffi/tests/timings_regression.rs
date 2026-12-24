@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bayaan_db::{LocalTimestampCacheDb, RawAyahTiming, TIMESTAMPS_CACHE_DB_FILENAME};
 use bayaan_ffi::{
-    BayaanEngine, BayaanEngineConfig, FfiMushafPlaybackRequest, FfiMushafPlayerEffect,
-    FfiRawAyahTiming, FfiRepeatStudioRequest, FfiSurahTimingMapping, FfiTimingNumberingMode,
-    FfiTimingSetClass, FfiUnifiedAudioEffect, FfiUnifiedAudioTransition,
+    BayaanEngine, BayaanEngineConfig, FfiAudioNoticeKind, FfiMushafPlaybackRequest,
+    FfiMushafPlayerEffect, FfiRawAyahTiming, FfiRepeatStudioRequest, FfiSurahTimingMapping,
+    FfiTimingNumberingMode, FfiTimingSetClass, FfiUnifiedAudioEffect, FfiUnifiedAudioTransition,
 };
 use bayaan_models::{AudioSourceKind, AudioTrack, RewayahId};
 
@@ -456,6 +456,65 @@ fn a_readable_label_numbers_a_set_the_catalogue_does_not_list() {
     }
 }
 
+/// iOS starts the Mushaf player with the reciter's display name.
+#[test]
+fn the_mushaf_player_numbers_a_set_by_its_catalogue_rewayah() {
+    for label in [
+        None,
+        Some("Al-Duri (Abu Amr)"),
+        Some("الدوري (أبو عمرو)"),
+        Some("not a rewayah"),
+    ] {
+        let dir = TempDir::new("mushaf_label");
+        let engine = open_engine(&dir);
+        load_catalogue(&engine, &[("duri-set", "Aldori A'n Abi Amr")]);
+        store_download(&engine, "duri-set", 106, 5);
+        let start = engine
+            .mushaf_player_start(FfiMushafPlaybackRequest {
+                reciter_rewayah_name: label.map(str::to_owned),
+                verse_repeat: 2, // refused without verse tracking
+                ..mushaf_request("duri-set", 106, 1)
+            })
+            .expect("start");
+        assert!(start.mushaf_state.active, "label {label:?}");
+        assert_eq!(
+            start.mushaf_state.numbering_mode,
+            FfiTimingNumberingMode::Riwayah,
+            "label {label:?}"
+        );
+    }
+}
+
+/// `BayaanAudioPlayer.resolvedRewayah(for:)` passes the display name too.
+#[test]
+fn a_display_name_shows_the_mushaf_of_the_reciter() {
+    let engine = BayaanEngine::in_memory().expect("engine");
+    for (label, shown) in [
+        ("Al-Duri (Abu Amr)", RewayahId::Duri),
+        ("الدوري (أبو عمرو)", RewayahId::Duri),
+        ("ورش", RewayahId::Warsh),
+        ("Shu'bah", RewayahId::Shubah),
+    ] {
+        let resolved = engine.audio_resolve_track_rewayah(Some(label.to_owned()), None, true);
+        assert_eq!(resolved.rewayah, shown, "{label}");
+        assert!(!resolved.is_fallback, "{label}");
+    }
+}
+
+/// Every label of the registry names the rewayah it belongs to.
+#[test]
+fn every_registry_label_resolves() {
+    for entry in bayaan_content::CANONICAL_REWAYAT_REGISTRY {
+        for label in [entry.display_name, entry.display_name_ar] {
+            assert_eq!(
+                bayaan_audio::CanonicalRewayah::resolve_from_name(label).map(|r| r.as_slug()),
+                entry.canonical_rewayah_id,
+                "{label}"
+            );
+        }
+    }
+}
+
 // ── Stale timings in the Mushaf player ──────────────────────────────────────
 
 #[test]
@@ -579,6 +638,50 @@ fn stored_timings_only_start_the_session_that_waits_for_them() {
     assert!(ignored("hafs-set", 113), "the main player took over");
 }
 
+/// Both hosts report a failed timings download with `mushaf_player_on_load_failed`.
+#[test]
+fn a_failed_timings_download_plays_the_stale_timings() {
+    let dir = TempDir::new("load_failed");
+    store_stale_timings(&dir, "hafs-set", 112, 4);
+    let engine = open_engine(&dir);
+    engine
+        .mushaf_player_start(mushaf_request("hafs-set", 112, 3))
+        .expect("start");
+    let fallback = engine
+        .mushaf_player_on_load_failed("offline".to_owned())
+        .expect("timings failed");
+    assert_eq!(
+        audio_starts_at(&fallback),
+        Some(STALE_START_MS + 2 * AYAH_MS)
+    );
+    assert!(fallback.notices.is_empty());
+
+    let failed = engine
+        .mushaf_player_on_load_failed("no audio".to_owned())
+        .expect("audio failed");
+    assert!(!failed.mushaf_state.active);
+    assert!(
+        failed
+            .notices
+            .iter()
+            .any(|n| n.kind == FfiAudioNoticeKind::PlaybackFailure)
+    );
+}
+
+#[test]
+fn a_failed_timings_download_without_stored_timings_is_reported() {
+    let dir = TempDir::new("load_failed_nothing");
+    let engine = open_engine(&dir);
+    engine
+        .mushaf_player_start(mushaf_request("hafs-set", 112, 3))
+        .expect("start");
+    let failed = engine
+        .mushaf_player_on_load_failed("offline".to_owned())
+        .expect("timings failed");
+    assert!(!failed.mushaf_state.active);
+    assert_eq!(failed.notices.len(), 1);
+}
+
 /// Follow-along still reads stale timings while it upgrades them.
 #[test]
 fn stale_timings_stay_readable() {
@@ -631,6 +734,34 @@ fn an_unusable_download_never_replaces_stored_timings() {
         assert!(stored(113).is_err(), "{payload}");
         assert!(
             !engine.timestamps_is_surah_cached_locally("hafs-set".to_owned(), 113),
+            "{payload}"
+        );
+    }
+}
+
+#[test]
+fn the_mushaf_player_refuses_an_unusable_download() {
+    for payload in UNUSABLE_DOWNLOADS {
+        let dir = TempDir::new("mushaf_unusable");
+        store_stale_timings(&dir, "hafs-set", 112, 4);
+        let engine = open_engine(&dir);
+        engine
+            .mushaf_player_start(mushaf_request("hafs-set", 112, 3))
+            .expect("start");
+        assert!(
+            engine
+                .mushaf_player_provide_timestamps_json(
+                    "hafs-set".to_owned(),
+                    112,
+                    payload.to_owned()
+                )
+                .is_err(),
+            "{payload}"
+        );
+        assert!(
+            !engine
+                .timestamps_local_surah_status("hafs-set".to_owned(), 112)
+                .is_fresh,
             "{payload}"
         );
     }

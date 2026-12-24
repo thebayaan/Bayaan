@@ -3,12 +3,14 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use bayaan_hifz::aligner::WordStatus;
 use bayaan_hifz::constants::{AlternativesTable, FollowerConstants, V1Constants};
 use bayaan_hifz::engine::HifzPipeline;
 use bayaan_hifz::identify::{AyahIdentifyEngine, IdentifyIndex};
 use bayaan_hifz::marks::SessionLifecycleTracker;
 use bayaan_hifz::practice::PracticeEngine;
 use bayaan_hifz::reference::ReferenceIndex;
+use bayaan_hifz::session::WordState;
 use bayaan_hifz::tokens::VOCAB_SIZE;
 use bayaan_models::BayaanError;
 
@@ -23,6 +25,30 @@ pub(super) enum ActiveHifzSession {
     FollowAlong(Box<HifzPipeline>),
     Identify(Box<AyahIdentifyEngine>),
     Practice(Box<PracticeEngine>),
+}
+
+/// `(surah, ayah, word_in_ayah)` of a recited or expected word.
+pub(super) type WordLocation = (u16, u16, u16);
+
+pub(super) fn ayah_of((surah, ayah, _): WordLocation) -> (u16, u16) {
+    (surah, ayah)
+}
+
+/// The last word the reader recited, or `None` before the first.
+///
+/// Peeks do not count: they show a word without changing its status. The expected word stays on a
+/// suspected mistake until its check is answered, so words past it count too, from the second in
+/// a row on: a single one can be a chance match ahead of the reader.
+fn last_recited_word(words: &[WordState]) -> Option<WordLocation> {
+    let recited = |w: &WordState| matches!(w.status, WordStatus::Revealed | WordStatus::Mistake);
+    let expected = words
+        .iter()
+        .position(|w| w.status == WordStatus::Current)
+        .unwrap_or(words.len());
+    (0..words.len())
+        .rev()
+        .find(|&i| recited(&words[i]) && (i < expected || (i > 0 && recited(&words[i - 1]))))
+        .map(|i| (words[i].surah, words[i].ayah, words[i].word_in_ayah))
 }
 
 /// Monotonic wall-clock domain shared by `SessionLifecycleTracker` (`MIC_SILENT_MS`,
@@ -75,6 +101,12 @@ pub(super) struct HifzEngineState {
     pub(super) lifecycle: SessionLifecycleTracker,
     pub(super) wall_clock: SessionWallClock,
     pub(super) current_page: Option<u16>,
+    /// Set while a page the reader opened by hand stays open: the ayah last recited before that,
+    /// if any.
+    pub(super) page_hold: Option<Option<(u16, u16)>>,
+    /// Last word recited in this take. The pipeline starts over with no word recited when a free
+    /// recitation loses its place or rolls on to its next window.
+    pub(super) last_recited: Option<WordLocation>,
 }
 
 impl HifzEngineState {
@@ -88,6 +120,28 @@ impl HifzEngineState {
             lifecycle: SessionLifecycleTracker::new(),
             wall_clock: SessionWallClock::reset(),
             current_page: None,
+            page_hold: None,
+            last_recited: None,
+        }
+    }
+
+    pub(super) fn begin_session(&mut self, session: ActiveHifzSession) {
+        self.active = Some(session);
+        self.wall_clock = SessionWallClock::reset();
+        self.lifecycle.start_listening(0);
+        self.page_hold = None;
+        self.last_recited = None;
+    }
+
+    /// The last word recited in this take, or `None` before the first.
+    pub(super) fn recited_word(&mut self) -> Option<WordLocation> {
+        match self.active.as_ref()? {
+            ActiveHifzSession::FollowAlong(pipe) => {
+                self.last_recited = last_recited_word(&pipe.snapshot()).or(self.last_recited);
+                self.last_recited
+            }
+            ActiveHifzSession::Identify(engine) => engine.current_verse_location(),
+            ActiveHifzSession::Practice(engine) => engine.current_verse_location(),
         }
     }
 
@@ -328,9 +382,7 @@ impl FfiHifzEngine {
         })?;
         pipeline.set_clock_ms(0);
         let snap = pipeline.snapshot().into_iter().map(Into::into).collect();
-        guard.active = Some(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
-        guard.wall_clock = SessionWallClock::reset();
-        guard.lifecycle.start_listening(0);
+        guard.begin_session(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
         Ok(snap)
     }
 
@@ -368,9 +420,7 @@ impl FfiHifzEngine {
         })?;
         pipeline.set_clock_ms(0);
         let snap = pipeline.snapshot().into_iter().map(Into::into).collect();
-        guard.active = Some(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
-        guard.wall_clock = SessionWallClock::reset();
-        guard.lifecycle.start_listening(0);
+        guard.begin_session(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
         Ok(snap)
     }
 
@@ -414,9 +464,7 @@ impl FfiHifzEngine {
         );
         pipeline.set_clock_ms(0);
         let snap = pipeline.snapshot().into_iter().map(Into::into).collect();
-        guard.active = Some(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
-        guard.wall_clock = SessionWallClock::reset();
-        guard.lifecycle.start_listening(0);
+        guard.begin_session(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
         Ok(snap)
     }
 

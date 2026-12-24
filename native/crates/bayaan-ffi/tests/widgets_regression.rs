@@ -969,3 +969,55 @@ fn car_uploads_that_would_look_the_same_show_their_date() -> TestResult {
     assert_eq!(recent.subtitle.as_deref(), Some("Mishary Alafasi"));
     Ok(())
 }
+
+#[test]
+fn a_surah_asked_for_without_a_rewayah_plays_a_recording_that_has_it() -> TestResult {
+    let stream = |id: &str, name: &str, surahs: &str| {
+        format!(
+            r#"{{"id":"{id}","name":"{name}","style":"murattal","server":"https://cdn.example/{id}","surah_list":[{surahs}]}}"#
+        )
+    };
+    let all: Vec<String> = (1..=114).map(|surah| surah.to_string()).collect();
+    let mishary = format!(
+        r#"{{"id":"{MISHARY_ID}","name":"Mishary Alafasi","rewayat":[{},{}]}}"#,
+        stream("ad-dorai", "AlDorai A'n Al-Kisa'ai", "12,14,87"),
+        stream("hafs", "Hafs A'n Assem", &all.join(",")),
+    );
+    let other = format!(
+        r#"{{"id":"other","name":"Bandar Balilah","rewayat":[{}]}}"#,
+        stream("other-hafs", "Hafs A'n Assem", "1,2,3"),
+    );
+    let engine = engine_with_reciters(&[other, mishary])?;
+    let default_id = || -> Result<Option<String>, Box<dyn Error>> {
+        Ok(engine.get_default_reciter()?.map(|r| r.id))
+    };
+
+    // Nobody has picked a reciter: Mishary Alafasi, in the recording that has Al-Kahf.
+    assert_eq!(default_id()?.as_deref(), Some(MISHARY_ID));
+    let from_list = |surah, preferred: Option<&str>| {
+        engine.default_reciter_rewayat_id_for_surah(surah, preferred.map(str::to_owned))
+    };
+    assert_eq!(from_list(18, None)?.as_deref(), Some("hafs"));
+    assert_eq!(
+        from_list(12, Some("ad-dorai"))?.as_deref(),
+        Some("ad-dorai")
+    );
+    assert_eq!(from_list(18, Some("ad-dorai"))?.as_deref(), Some("hafs"));
+
+    let from_widget = |surah, reciter: Option<&str>, has_ayah| {
+        engine.widget_rewayat_id_for_surah(surah, reciter.map(str::to_owned), has_ayah)
+    };
+    assert_eq!(from_widget(12, None, false)?.as_deref(), Some("hafs"));
+    assert_eq!(
+        from_widget(12, Some(MISHARY_ID), true)?.as_deref(),
+        Some("hafs")
+    );
+    assert_eq!(from_widget(18, Some("other"), false)?, None);
+    assert_eq!(from_widget(18, Some("nobody"), false)?, None);
+
+    // A picked reciter who has not recorded the surah: the caller opens the reciter list.
+    pick_default_reciter(&engine, "other")?;
+    assert_eq!(default_id()?.as_deref(), Some("other"));
+    assert_eq!(from_list(18, None)?, None);
+    Ok(())
+}

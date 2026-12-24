@@ -5,11 +5,28 @@ use std::sync::Arc;
 use bayaan_hifz::practice::PracticeEngine;
 use bayaan_models::BayaanError;
 
-use super::engine::{ActiveHifzSession, FfiHifzEngine, SessionWallClock};
+use super::engine::{ActiveHifzSession, FfiHifzEngine, HifzEngineState, SessionWallClock};
 use super::{
     FfiHifzPcmStepLe, FfiHifzTailWindows, FfiHifzWordState, FfiPracticeSummary, FfiPracticeTarget,
     FfiPracticeUpdate, decode_i16_le, encode_f32_le,
 };
+
+impl HifzEngineState {
+    fn practice_push_pcm(
+        &mut self,
+        pcm: &[i16],
+        wall_ms: u64,
+    ) -> Result<FfiHifzPcmStepLe, BayaanError> {
+        let engine = self.practice_mut()?;
+        let step = engine.push_pcm(pcm);
+        let should_stop_reason = engine.should_stop_reason().map(Into::into);
+        self.lifecycle.on_pcm_chunk(wall_ms);
+        Ok(FfiHifzPcmStepLe {
+            should_stop_reason,
+            ..step.into()
+        })
+    }
+}
 
 #[uniffi::export]
 impl FfiHifzEngine {
@@ -26,13 +43,14 @@ impl FfiHifzEngine {
                 message: "invalid practice target passage".to_owned(),
             })?;
         let snap = engine.snapshot().into_iter().map(Into::into).collect();
-        guard.active = Some(ActiveHifzSession::Practice(Box::new(engine)));
-        guard.wall_clock = SessionWallClock::reset();
-        guard.lifecycle.start_listening(0);
+        guard.begin_session(ActiveHifzSession::Practice(Box::new(engine)));
         Ok(snap)
     }
 
     /// Feeds 16 kHz mono `i16` LE PCM into the active Practice session and returns Tilawa fbank windows.
+    ///
+    /// Stop the take once `should_stop_reason` is set: silence decodes no window, so
+    /// [`practice_feed_ctc_logits_le`] never gets to report it.
     pub fn practice_feed_pcm_chunk_le(
         &self,
         pcm_i16_le: Vec<u8>,
@@ -40,9 +58,7 @@ impl FfiHifzEngine {
         let pcm = decode_i16_le(&pcm_i16_le, "pcm_i16_le")?;
         let mut guard = self.lock_state()?;
         let wall_ms = guard.wall_clock.stamp_now_ms();
-        let step = guard.practice_mut()?.push_pcm(&pcm);
-        guard.lifecycle.on_pcm_chunk(wall_ms);
-        Ok(step.into())
+        guard.practice_push_pcm(&pcm, wall_ms)
     }
 
     /// Explicit wall-clock variant of [`practice_feed_pcm_chunk_le`].
@@ -55,9 +71,7 @@ impl FfiHifzEngine {
         let mut guard = self.lock_state()?;
         guard.sync_caller_clock(now_ms);
         let wall_ms = guard.wall_clock.stamp_now_ms();
-        let step = guard.practice_mut()?.push_pcm(&pcm);
-        guard.lifecycle.on_pcm_chunk(wall_ms);
-        Ok(step.into())
+        guard.practice_push_pcm(&pcm, wall_ms)
     }
 
     /// Drains trailing padded Tilawa fbank windows from the active Practice session.

@@ -2,16 +2,14 @@
 
 use std::sync::atomic::Ordering;
 
-use bayaan_audio::{
-    CanonicalRewayah, MushafAyahTiming, MushafPlaybackConfig, MushafVerseEndpoint,
-    RawAyahTimestamp, TimingSetClass, parse_raw_timestamps_json,
-};
+use bayaan_audio::{CanonicalRewayah, MushafPlaybackConfig, MushafVerseEndpoint, TimingSetClass};
 use bayaan_db::{RawAyahTiming, TIMESTAMP_DATA_VERSION};
 use bayaan_models::BayaanError;
 
 use crate::mushaf_native_ffi::FfiMushafPlaybackRequest;
 use crate::types::{FfiEngineEvent, FfiUnifiedAudioTransition};
 
+use super::timing_lookup::{parse_downloaded_timings, to_mushaf_timings};
 use super::{BayaanEngine, current_unix_ms, lock_state, read_lock};
 
 #[uniffi::export]
@@ -47,11 +45,8 @@ impl BayaanEngine {
         // actually fires (preventing 5-minute cooldown poisoning on cold caches, `MAJOR-1`).
         let resolved_rw = self
             .resolve_reciter_rewayah_for_id(&cfg.rewayat_id, cfg.reciter_rewayah_name.as_deref())?;
-        if cfg.reciter_rewayah_name.is_none()
-            && let Some(rw) = resolved_rw
-        {
-            cfg.reciter_rewayah_name = Some(rw.as_slug().to_owned());
-        }
+        // The controller numbers the set by this name, and a host may pass the label it shows.
+        cfg.reciter_rewayah_name = resolved_rw.map(|rw| rw.as_slug().to_owned());
         let known_set_class = match resolved_rw {
             Some(rw) if rw != CanonicalRewayah::Hafs => {
                 let now_ms = current_unix_ms().max(0) as u64;
@@ -86,18 +81,9 @@ impl BayaanEngine {
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
         let _ = self.ensure_timestamps();
         self.ensure_rn_timestamps_cache();
-        let parsed_raw: Vec<RawAyahTimestamp> = parse_raw_timestamps_json(&json)?
-            .into_iter()
-            .map(|mut r| {
-                if r.surah_number == 0 {
-                    r.surah_number = surah;
-                }
-                r
-            })
-            .collect();
+        let parsed_raw = parse_downloaded_timings(surah, &json)?;
         // Persist best-effort into local `timestamps_v5.db` BEFORE acquiring `audio`.
-        if !parsed_raw.is_empty()
-            && let Ok(guard) = read_lock(&self.timestamps_cache, "timestamps_cache")
+        if let Ok(guard) = read_lock(&self.timestamps_cache, "timestamps_cache")
             && let Some(db) = guard.as_ref()
         {
             let rows: Vec<RawAyahTiming> = parsed_raw
@@ -137,14 +123,7 @@ impl BayaanEngine {
             }
         };
         let catalog_surahs = self.snapshot_catalog_available_surahs(&rewayat_id);
-        let mushaf_timings: Vec<MushafAyahTiming> = parsed_raw
-            .into_iter()
-            .map(|r| MushafAyahTiming {
-                ayah: r.ayah_number,
-                start_ms: r.timestamp_from_ms,
-                end_ms: r.timestamp_to_ms,
-            })
-            .collect();
+        let mushaf_timings = to_mushaf_timings(parsed_raw);
         let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
             if known_set_class.is_some() {
@@ -272,6 +251,16 @@ impl BayaanEngine {
         &self,
         error_message: String,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
+        // Stale timings still play when the regenerated ones cannot be downloaded. A session that
+        // has its timings is not waiting for any, so a failure of the audio itself falls through.
+        let (rewayat_id, surah) = {
+            let audio = lock_state(&self.audio, "audio")?;
+            let player = audio.mushaf_player();
+            (player.rewayat_id().to_owned(), player.current_surah())
+        };
+        if let Some(transition) = self.mushaf_player_provide_cached_timestamps(rewayat_id, surah)? {
+            return Ok(transition);
+        }
         let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
             audio.mushaf_on_load_failed(error_message)

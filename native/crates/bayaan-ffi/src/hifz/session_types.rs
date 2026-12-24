@@ -15,6 +15,8 @@ use bayaan_hifz::session::{
 };
 use bayaan_models::BayaanError;
 
+use super::FfiPracticeStopReason;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, uniffi::Enum)]
 pub enum FfiHifzMode {
     #[default]
@@ -346,6 +348,10 @@ pub struct FfiHifzPcmStepLe {
     pub window_count: u32,
     pub word_updates: Vec<FfiHifzWordState>,
     pub judge_requests: Vec<FfiHifzJudgeRequestLe>,
+    /// Set by the practice PCM calls once the take should stop, even when no window was decoded
+    /// (`PRACTICE_TIMEOUT_MS` of silence). Always `None` for follow-along and Identify.
+    #[uniffi(default = None)]
+    pub should_stop_reason: Option<FfiPracticeStopReason>,
 }
 
 impl From<PcmStep> for FfiHifzPcmStepLe {
@@ -358,6 +364,7 @@ impl From<PcmStep> for FfiHifzPcmStepLe {
             window_count: s.window_count,
             word_updates: s.word_updates.into_iter().map(Into::into).collect(),
             judge_requests: s.judge_requests.into_iter().map(Into::into).collect(),
+            should_stop_reason: None,
         }
     }
 }
@@ -643,7 +650,8 @@ impl From<FfiHifzWordMarkStatus> for WordMarkStatus {
 pub struct FfiHifzWordMark {
     pub surah: u16,
     pub ayah: u16,
-    /// 0-based Tilawa word index within `(surah, ayah)`.
+    /// 0-based Tilawa word index within `(surah, ayah)`. Its place on the page is
+    /// [`hifz_mushaf_word_position`].
     pub word: u16,
     pub total_words: u16,
     pub kind: FfiHifzWordMarkKind,
@@ -802,6 +810,30 @@ pub fn hifz_mark_at_char(
     marks: Vec<FfiHifzWordMark>,
 ) -> Option<FfiHifzWordMark> {
     let core_spans: Vec<LineWordCharSpan> = spans.into_iter().map(Into::into).collect();
-    let core_marks: Vec<RecitationWordMark> = marks.into_iter().map(Into::into).collect();
-    mark_at_char(&core_spans, char_index, &core_marks).map(Into::into)
+    // `mark_at_char` compares `word + 1` with the span's Mushaf position.
+    let core_marks: Vec<RecitationWordMark> = marks
+        .iter()
+        .map(|&m| RecitationWordMark {
+            word: hifz_mushaf_word_position(m.surah, m.ayah, m.word) - 1,
+            ..m.into()
+        })
+        .collect();
+    let hit = mark_at_char(&core_spans, char_index, &core_marks)?;
+    let index = core_marks.iter().position(|m| *m == hit)?;
+    marks.get(index).copied()
+}
+
+/// 1-based Mushaf word position of Tilawa's 0-based `word`, for drawing and tapping marks and the
+/// word being recited (`components/mushaf/skia/recitedWord.ts::dkWordPosition`).
+///
+/// Both count the words of every ayah alike but `37:130`, where Tilawa splits `إِلْ يَاسِينَ` in
+/// two: its fourth word is still the Mushaf's third, not the ayah medallion after it.
+#[uniffi::export]
+pub fn hifz_mushaf_word_position(surah: u16, ayah: u16, word: u16) -> u16 {
+    let position = word.saturating_add(1);
+    if (surah, ayah) == (37, 130) {
+        position.min(3)
+    } else {
+        position
+    }
 }

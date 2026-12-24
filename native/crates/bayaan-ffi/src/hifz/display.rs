@@ -3,7 +3,7 @@
 use bayaan_hifz::marks::is_revealed;
 use bayaan_models::{BayaanError, MushafScript, VerseKey};
 
-use super::engine::{ActiveHifzSession, FfiHifzEngine};
+use super::engine::{ActiveHifzSession, FfiHifzEngine, WordLocation, ayah_of};
 use super::text_input::resolve_page_for_word;
 use super::{
     FfiHifzAutoPageTurn, FfiHifzMode, FfiHifzRevealedThrough, FfiHifzSessionSummary,
@@ -60,30 +60,50 @@ impl FfiHifzEngine {
     }
 
     /// Sets the currently displayed Mushaf page (1..=604) used by [`check_auto_page_turn`].
+    ///
+    /// A page other than the one last set or turned to is one the reader opened by hand:
+    /// [`check_auto_page_turn`] leaves it open until the recited ayah changes.
     pub fn set_current_mushaf_page(&self, page: u16) -> Result<(), BayaanError> {
         let mut guard = self.lock_state()?;
+        if guard.current_page.is_some_and(|open| open != page) {
+            guard.page_hold = Some(guard.recited_word().map(ayah_of));
+        }
         guard.current_page = Some(page);
         Ok(())
     }
 
-    /// Checks whether the active locked recitation cursor crossed onto a different Mushaf page
-    /// and emits an [`FfiHifzAutoPageTurn`] event when it did.
+    /// Checks whether the active locked recitation moved onto a different Mushaf page and emits
+    /// an [`FfiHifzAutoPageTurn`] event when it did (`hooks/useMushafAutoPageTurn.ts`).
+    ///
+    /// With the text shown, the page turns as its last word is recited. With the text hidden, it
+    /// turns on the next page's first word, so that page is not given away.
     pub fn check_auto_page_turn(
         &self,
         script: MushafScript,
     ) -> Result<Option<FfiHifzAutoPageTurn>, BayaanError> {
         let mut guard = self.lock_state()?;
-        let loc = match guard.active.as_ref() {
-            Some(ActiveHifzSession::FollowAlong(pipe)) => pipe.current_verse_location(),
-            Some(ActiveHifzSession::Identify(engine)) => engine.current_verse_location(),
-            Some(ActiveHifzSession::Practice(engine)) => engine.current_verse_location(),
-            None => None,
+        let recited = guard.recited_word();
+        let place = match guard.active.as_ref() {
+            Some(ActiveHifzSession::FollowAlong(pipe)) => match pipe.current_verse_location() {
+                Some(expected) if pipe.is_hide_text() => Some(recited.unwrap_or(expected)),
+                expected => expected,
+            },
+            _ => recited,
         };
-        let Some((surah, ayah, word_in_ayah)) = loc else {
+        let Some((surah, ayah, word_in_ayah)) = place else {
             return Ok(None);
         };
-        let key = VerseKey::new(surah, ayah)?;
-        let to_page = resolve_page_for_word(&self.reference, script, key, word_in_ayah)?;
+        let page_of = |(surah, ayah, word): WordLocation| {
+            resolve_page_for_word(&self.reference, script, VerseKey::new(surah, ayah)?, word)
+        };
+        let to_page = page_of((surah, ayah, word_in_ayah))?;
+        if let Some(held) = guard.page_hold {
+            let recited_page = recited.map(page_of).transpose()?;
+            if held == recited.map(ayah_of) && guard.current_page != recited_page {
+                return Ok(None);
+            }
+            guard.page_hold = None;
+        }
         match guard.current_page {
             Some(from_page) if from_page != to_page => {
                 guard.current_page = Some(to_page);

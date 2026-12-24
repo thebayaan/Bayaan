@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bayaan_hifz::identify::AyahIdentifyEngine;
 use bayaan_models::BayaanError;
 
-use super::engine::{ActiveHifzSession, FfiHifzEngine, SessionWallClock};
+use super::engine::{ActiveHifzSession, FfiHifzEngine};
 use super::{
     FfiHifzPcmStepLe, FfiHifzTailWindows, FfiIdentifyConfig, FfiIdentifySummary, FfiIdentifyUpdate,
     decode_i16_le, encode_f32_le,
@@ -18,9 +18,7 @@ impl FfiHifzEngine {
         let mut guard = self.lock_state()?;
         let index = guard.ensure_identify_index(&self.reference);
         let engine = AyahIdentifyEngine::new(Arc::clone(&self.reference), index, config.into());
-        guard.active = Some(ActiveHifzSession::Identify(Box::new(engine)));
-        guard.wall_clock = SessionWallClock::reset();
-        guard.lifecycle.start_listening(0);
+        guard.begin_session(ActiveHifzSession::Identify(Box::new(engine)));
         Ok(())
     }
 
