@@ -429,9 +429,10 @@ impl HifzSession {
 
     fn dismissed_before(&self, index: u32, added: bool) -> bool {
         self.dismissed_earlier.contains(&(index, added))
-            || self.log.iter().any(|e| {
-                e.index == index && (e.kind == MistakeKind::Added) == added && e.dismissed
-            })
+            || self
+                .log
+                .iter()
+                .any(|e| e.index == index && (e.kind == MistakeKind::Added) == added && e.dismissed)
     }
 
     /// Carries a dismissal over from an earlier passage of the take. It is not logged, so

@@ -1732,8 +1732,20 @@ impl HifzPipeline {
             if !at_expected_basmala
                 && let Some(basmala_start) = self.recent_tail_ends_with_basmala()
             {
+                // What was said before it still belongs to the passage being left.
+                let from = self
+                    .free_follow
+                    .as_ref()
+                    .and_then(|ff| ff.recent_tokens.get(basmala_start))
+                    .map(|t| t.start_frame);
                 self.ev_scratch.clear();
-                return self.drop_lock_to_acquire(Some(basmala_start));
+                if let Some(from) = from {
+                    self.aligner.close_before(from, &mut self.ev_scratch);
+                }
+                let mut diff = self.apply_events();
+                self.drop_lock_to_acquire(Some(basmala_start));
+                diff.summary = self.summary();
+                return diff;
             }
             if !at_expected_basmala {
                 let to_align = self.filter_or_hold_basmala_prefix();
@@ -1744,11 +1756,11 @@ impl HifzPipeline {
             }
             // Safety rollover BEFORE feeding incoming tokens if the previous window already hit
             // `settled >= word_count` (ensuring `aligner.rs:777` never discards incoming tokens).
-            if self.aligner.word_count() > 0 && self.aligner.settled() >= self.aligner.word_count()
+            if self.aligner.word_count() > 0
+                && self.aligner.settled() >= self.aligner.word_count()
+                && let Some(roll_diff) = self.maybe_extend_free_follow_window()
             {
-                if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
-                    self.unreported.extend(roll_diff.new_mistakes);
-                }
+                self.unreported.extend(roll_diff.new_mistakes);
             }
         }
         self.ev_scratch.clear();
@@ -1805,8 +1817,17 @@ impl HifzPipeline {
         out.retain(|e| {
             !e.dismissed
                 && !dismissed.iter().any(|d| {
-                    (d.surah, d.ayah, d.word_in_ayah, d.kind == MistakeKind::Added)
-                        == (e.surah, e.ayah, e.word_in_ayah, e.kind == MistakeKind::Added)
+                    (
+                        d.surah,
+                        d.ayah,
+                        d.word_in_ayah,
+                        d.kind == MistakeKind::Added,
+                    ) == (
+                        e.surah,
+                        e.ayah,
+                        e.word_in_ayah,
+                        e.kind == MistakeKind::Added,
+                    )
                 })
         });
         out
@@ -3361,11 +3382,13 @@ impl HifzPipeline {
     }
 
     /// Drops lock cleanly back into `"Finding your place…"` acquiring state after tracking loss
-    /// or a mid-take Surah-boundary Basmala, archiving all prior take progress and cancelling
-    /// untrustworthy pending suspects from the misfit window
-    /// (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`).
+    /// or a mid-take Surah-boundary Basmala.
+    ///
+    /// After a tracking loss the passage is archived at once, cancelling the untrustworthy
+    /// pending suspects from the misfit window
+    /// (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`). After a basmala it stays in
+    /// place until the next lock, so that its checks can still be answered.
     fn drop_lock_to_acquire(&mut self, basmala_start: Option<usize>) -> StepDiff {
-        self.archive_current_session();
         let saw_basmala = basmala_start.is_some();
         let (hide_text, enable_second_look, seed_tokens) =
             if let Some(ff) = self.free_follow.as_mut() {
@@ -3387,22 +3410,25 @@ impl HifzPipeline {
                 (self.session.is_hide_text(), false, Vec::new())
             };
 
-        let align_cfg = AlignerConfig {
-            check_mistakes: self.check_mistakes,
-            hold_for_judge: self.check_mistakes && enable_second_look,
-            resolve_on_restart: self.v1_constants.restart.on,
-            ..AlignerConfig::default()
-        };
-        self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
-        self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
-        self.session
-            .set_revealed_through(self.take_archive.revealed_through);
-        self.ayah_entered_s.clear();
-        self.word_times_s.clear();
-        self.timeline_path.clear();
-        self.deferred_checks.clear();
-        self.pending_checks.clear();
-        self.first_take_ayah = None;
+        if !saw_basmala {
+            self.archive_current_session();
+            let align_cfg = AlignerConfig {
+                check_mistakes: self.check_mistakes,
+                hold_for_judge: self.check_mistakes && enable_second_look,
+                resolve_on_restart: self.v1_constants.restart.on,
+                ..AlignerConfig::default()
+            };
+            self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
+            self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
+            self.session
+                .set_revealed_through(self.take_archive.revealed_through);
+            self.ayah_entered_s.clear();
+            self.word_times_s.clear();
+            self.timeline_path.clear();
+            self.deferred_checks.clear();
+            self.pending_checks.clear();
+            self.first_take_ayah = None;
+        }
         self.acquire = Some(AcquireState {
             buffered_tokens: seed_tokens,
             saw_basmala,
@@ -3420,6 +3446,11 @@ impl HifzPipeline {
         let Some(acq) = self.acquire.take() else {
             return self.noop_step_diff();
         };
+        // A passage left at a basmala is still in place: whatever was not answered shows now.
+        if !self.session.is_empty() {
+            let closed = self.fail_open_all_pending();
+            self.unreported.extend(closed.new_mistakes);
+        }
         let (hide_text, enable_second_look) = self
             .free_follow
             .as_ref()
@@ -6158,6 +6189,106 @@ mod tests {
         let peeked: Vec<bool> = pipe.snapshot().iter().take(6).map(|w| w.peeked).collect();
         assert_eq!(peeked, [true, true, true, true, true, false]);
         assert_eq!(pipe.summary().peeks, 2);
+    }
+    // @ai-end
+
+    // @ai-start
+    /// The words of 112 with its last word replaced, then `after`.
+    fn ikhlas_with_a_wrong_end(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let mut said = ikhlas(ref_idx, false);
+        let last = ref_idx.ayah_word_range(112, 4).expect("112:4").1 - 1;
+        said.truncate(said.len() - ref_idx.primary_form(last).len());
+        said.extend("قaتuفaض".chars().filter_map(crate::tokens::id_of));
+        said
+    }
+
+    fn last_word_of_ikhlas(ref_idx: &ReferenceIndex) -> u16 {
+        ref_idx.words_in_ayah(112, 4).expect("112:4") - 1
+    }
+
+    fn marked(pipe: &HifzPipeline) -> Vec<(u16, u16, u16)> {
+        pipe.active_marks()
+            .iter()
+            .map(|m| (m.surah, m.ayah, m.word))
+            .collect()
+    }
+
+    fn nas(ref_idx: &ReferenceIndex) -> Vec<u8> {
+        let (from, to) = ref_idx.passage_range((114, 1), (114, 2)).expect("114");
+        (from..to)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    #[test]
+    fn a_wrong_last_word_is_marked_when_a_basmala_follows_at_once() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+        said.extend(basmala(&ref_idx));
+        let raised = say(&mut pipe, &said);
+        assert!(!pipe.is_locked());
+
+        let end = (112, 4, last_word_of_ikhlas(&ref_idx));
+        assert_eq!(marked(&pipe), [end]);
+        assert!(
+            raised
+                .iter()
+                .any(|e| (e.surah, e.ayah, e.word_in_ayah) == end),
+            "{raised:?}"
+        );
+        let _ = say(&mut pipe, &nas(&ref_idx));
+        assert!(pipe.is_locked());
+        assert_eq!(marked(&pipe), [end]);
+    }
+
+    #[test]
+    fn sounds_between_a_surah_and_a_basmala_mark_nothing() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = free_take(&ref_idx);
+        let mut said = ikhlas(&ref_idx, false);
+        said.extend("شuخuغuصuط".chars().filter_map(crate::tokens::id_of));
+        said.extend(basmala(&ref_idx));
+        let _ = say(&mut pipe, &said);
+        assert!(!pipe.is_locked());
+        assert_eq!(marked(&pipe), []);
+    }
+
+    #[test]
+    fn a_check_still_waiting_at_a_basmala_is_not_lost() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        for answered in [true, false] {
+            let mut pipe = HifzPipeline::new_free_follow_v1(
+                Arc::clone(&ref_idx),
+                Arc::new(IdentifyIndex::build(&ref_idx)),
+                Some((112, 1)),
+                vec![(112, 1)],
+                true,
+                true,
+                true,
+                Arc::new(AlternativesTable::default()),
+                Arc::new(V1Constants::default()),
+                Arc::new(FollowerConstants::default()),
+            );
+            let _ = pipe.push_pcm(&voiced_pcm(30.0));
+            let mut said = ikhlas_with_a_wrong_end(&ref_idx);
+            said.extend(basmala(&ref_idx));
+            let requests = feed(&mut pipe, &slow_logits_for(&said));
+            assert!(!pipe.is_locked());
+            let word = last_word_of_ikhlas(&ref_idx);
+            let check = requests
+                .iter()
+                .find(|r| (r.ayah, r.word_in_ayah) == (4, word))
+                .expect("the last word is checked");
+
+            if answered {
+                let _ = pipe.judge_fail_open(check.word_index);
+                assert_eq!(marked(&pipe), [(112, 4, word)]);
+            }
+            let _ = feed(&mut pipe, &slow_logits_for(&nas(&ref_idx)));
+            assert!(pipe.is_locked());
+            assert_eq!(marked(&pipe), [(112, 4, word)], "answered {answered}");
+        }
     }
     // @ai-end
 }
