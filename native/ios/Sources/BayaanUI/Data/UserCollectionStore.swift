@@ -304,6 +304,8 @@ public final class UserCollectionStore {
     @ObservationIgnored private var audioImportsInFlight = 0
     @ObservationIgnored private var audioImportsStarted = 0
 
+    let savedDownloads = SavedDownloads()
+
     /// Set when creating a playlist from the Add to Collection sheet failed, so that sheet can say so when it reopens.
     var hasPendingCreatePlaylistFailure = false
 

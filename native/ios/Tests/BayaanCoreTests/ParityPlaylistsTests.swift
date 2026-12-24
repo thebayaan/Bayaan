@@ -523,4 +523,204 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertEqual(arabic.title, surah.nameArabic)
         XCTAssertEqual(arabic.artworkUrl, english.artworkUrl)
     }
+
+    // MARK: - Playing row and downloads
+
+    @MainActor
+    func testSavedRowIsCurrentOnlyForItsRewayah() {
+        func stream(_ id: String) -> CatalogRewayatStream {
+            CatalogRewayatStream(
+                id: id,
+                reciterId: "r",
+                rawName: id,
+                slug: id,
+                displayName: id,
+                serverUrl: "https://example.invalid/\(id)",
+                surahList: [1, 2]
+            )
+        }
+        let reciter = CatalogReciter(id: "r", name: "R", slug: "r", rewayat: [stream("hafs"), stream("warsh")])
+        func playing(id: String = "t", source: AudioSourceKind = .main, rewayah: String?) -> AudioTrack {
+            AudioTrack(
+                id: id, source: source, title: "", subtitle: "", artist: "", url: "",
+                surah: 1, reciterId: "r", rewayahId: rewayah
+            )
+        }
+        func isCurrent(_ rewayatId: String?, _ track: AudioTrack?) -> Bool {
+            SavedRowPlayback.isCurrent(surah: 1, reciterId: "r", rewayatId: rewayatId, reciter: reciter, track: track)
+        }
+        XCTAssertTrue(isCurrent("warsh", playing(rewayah: "warsh")))
+        XCTAssertFalse(isCurrent("hafs", playing(rewayah: "warsh")))
+        XCTAssertTrue(isCurrent(nil, playing(rewayah: "hafs")), "No rewayah means the first one")
+        XCTAssertFalse(isCurrent(nil, playing(rewayah: "warsh")))
+        XCTAssertTrue(isCurrent("hafs", playing(rewayah: nil)))
+        XCTAssertFalse(isCurrent("warsh", playing(id: "upload-1", rewayah: "warsh")))
+        XCTAssertFalse(isCurrent("warsh", nil))
+    }
+
+    private func downloadStatus(_ taskId: String, _ state: DownloadTaskState) -> DownloadStatusModel {
+        DownloadStatusModel(
+            taskId: taskId,
+            kind: .surahAudio,
+            state: state,
+            bytesDone: 0,
+            bytesTotal: 100,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: "/docs/\(taskId).mp3",
+            updatedAtMs: 0
+        )
+    }
+
+    func testSavedDownloadBatchCountsFailuresButNotCancellations() {
+        let batch = SavedDownloadBatch(taskIds: ["a", "b"])
+        func result(
+            _ a: DownloadTaskState,
+            _ b: DownloadTaskState,
+            of batch: SavedDownloadBatch
+        ) -> SavedDownloadResult? {
+            batch.result(in: ["a": downloadStatus("a", a), "b": downloadStatus("b", b)], isOffline: false)
+        }
+        XCTAssertEqual(result(.completed, .completed, of: batch), .complete(downloaded: 2))
+        XCTAssertEqual(result(.completed, .failed, of: batch), .partial(downloaded: 1, failed: 1))
+        XCTAssertEqual(result(.failed, .cancelled, of: batch), .failed(isOffline: false))
+        XCTAssertNil(result(.completed, .cancelled, of: batch))
+        XCTAssertNil(result(.cancelled, .cancelled, of: batch))
+
+        let unplanned = SavedDownloadBatch(taskIds: ["a", "b"], failedToStart: 1)
+        XCTAssertEqual(result(.completed, .completed, of: unplanned), .partial(downloaded: 2, failed: 1))
+        let running = ["a": downloadStatus("a", .completed), "b": downloadStatus("b", .downloading)]
+        XCTAssertEqual(unplanned.finishedCount(in: running), 2)
+        XCTAssertEqual(unplanned.total, 3)
+    }
+
+    @MainActor
+    func testSavedDownloadsSkipFilesOnDeviceAndRefuseOffline() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let subject = try XCTUnwrap(reciters(engine).first(where: { $0.rewayat.first?.surahList.contains(1) == true }))
+        let executor = BayaanDownloadExecutor(engine: engine, documentsDirectory: tempDir, cachesDirectory: tempDir)
+        defer { executor.invalidate() }
+        try playlist(
+            [
+                (id: "row", reciterId: subject.id, surah: 1, uploadId: nil),
+                (id: "upload", reciterId: subject.id, surah: 2, uploadId: "u"),
+            ],
+            engine: engine
+        )
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        let saved = try XCTUnwrap(store.playlists.first)
+        let recitations = store.downloadableRecitations(of: saved)
+        XCTAssertEqual(recitations.map(\.surah), [1], "Uploads are not downloaded")
+        XCTAssertNotNil(recitations.first?.rewayatId)
+
+        let network = NetworkStatusMonitor(autoStart: false)
+        network.applyPathStatus(isOnline: false, isConnected: false)
+        let downloads = SavedDownloads(network: network)
+        let source = SavedDownloadSource.playlist(id: saved.id)
+        XCTAssertEqual(downloads.state(of: source, recitations: recitations, executor: executor), .available)
+        XCTAssertEqual(downloads.state(of: source, recitations: [], executor: executor), .nothingToDownload)
+
+        downloads.start(source, recitations: recitations, executor: executor)
+        XCTAssertEqual(downloads.lastSummary?.result, .failed(isOffline: true))
+        XCTAssertTrue(executor.tasks.isEmpty)
+
+        let plan = try engine.downloadPlanSurah(
+            reciterId: subject.id,
+            rewayatId: recitations.first?.rewayatId,
+            surah: 1,
+            docsDir: tempDir.path
+        )
+        try Data("mp3".utf8).write(to: URL(fileURLWithPath: try XCTUnwrap(plan.specs.first).finalPath))
+        XCTAssertEqual(downloads.state(of: source, recitations: recitations, executor: executor), .downloaded)
+        downloads.start(source, recitations: recitations, executor: executor)
+        XCTAssertEqual(downloads.lastSummary?.result, .alreadyDownloaded)
+        XCTAssertTrue(downloads.batches.isEmpty)
+        XCTAssertTrue(executor.tasks.isEmpty)
+    }
+
+    @MainActor
+    func testStoppingOneBatchLeavesOtherDownloadsAlone() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let subject = try XCTUnwrap(reciters(engine).first(where: { reciter in
+            Set([1, 2, 3]).isSubset(of: reciter.rewayat.first?.surahList ?? [])
+        }))
+        let stream = try XCTUnwrap(subject.rewayat.first)
+        // One slot, taken by a surah picked on its own, so the batches only wait and nothing is fetched.
+        let executor = BayaanDownloadExecutor(
+            engine: engine,
+            documentsDirectory: tempDir,
+            cachesDirectory: tempDir,
+            maxConcurrentTransfers: 1
+        )
+        defer { executor.invalidate() }
+        func recitation(_ surah: UInt16) -> SavedRecitation {
+            SavedRecitation(reciterId: subject.id, rewayatId: stream.id, surah: surah)
+        }
+        func isRunning(_ surah: UInt16) -> Bool {
+            executor.activeSurahTasks.surahTask(reciterId: subject.id, rewayatId: stream.id, surah: surah) != nil
+        }
+        try executor.downloadSurah(
+            serverUrl: "https://example.invalid/a",
+            reciterId: subject.id,
+            rewayatId: stream.id,
+            surah: 1
+        )
+
+        let downloads = SavedDownloads(network: NetworkStatusMonitor(autoStart: false))
+        let first = SavedDownloadSource.playlist(id: "first")
+        downloads.start(first, recitations: [recitation(1), recitation(2), recitation(2)], executor: executor)
+        downloads.start(.loved, recitations: [recitation(2), recitation(3)], executor: executor)
+        XCTAssertEqual(downloads.batches[first]?.total, 2)
+        XCTAssertEqual(downloads.batches[.loved]?.total, 2)
+
+        downloads.stop(first)
+        XCTAssertNil(downloads.batches[first])
+        XCTAssertTrue(isRunning(1), "It was picked on its own")
+        XCTAssertTrue(isRunning(2), "Loved still waits for it")
+
+        downloads.stop(.loved)
+        XCTAssertTrue(isRunning(1))
+        XCTAssertFalse(isRunning(2))
+        XCTAssertFalse(isRunning(3))
+        XCTAssertNil(downloads.lastSummary, "Stopping gives no message")
+    }
+
+    @MainActor
+    func testSavedDownloadMessagesAreLocalized() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let playlists = [UserPlaylist(id: "p", name: "Fajr")]
+        func message(
+            _ result: SavedDownloadResult,
+            _ source: SavedDownloadSource,
+            _ language: LanguageCode
+        ) -> SavedDownloadResultModifier.Message? {
+            engine.setLanguage(language)
+            return SavedDownloadText.message(
+                SavedDownloads.Summary(source: source, result: result),
+                playlists: playlists,
+                engine: engine,
+                language: language
+            )
+        }
+        let mine = SavedDownloadSource.playlist(id: "p")
+        XCTAssertEqual(
+            message(.complete(downloaded: 1), mine, .en)?.text,
+            "Successfully downloaded 1 item from \"Fajr\"."
+        )
+        XCTAssertEqual(
+            message(.partial(downloaded: 2, failed: 1), mine, .en)?.text,
+            "Downloaded 2 of 3 from \"Fajr\". Try again to download the rest."
+        )
+        XCTAssertEqual(
+            message(.failed(isOffline: true), mine, .en)?.text,
+            "You're offline. Connect to the internet and try again."
+        )
+        XCTAssertEqual(message(.complete(downloaded: 2), .loved, .ar)?.text, "تم تنزيل جميع السور المحبّبة.")
+        XCTAssertEqual(message(.failed(isOffline: true), .loved, .en)?.title, "Download Error")
+        XCTAssertNil(message(.alreadyDownloaded, .playlist(id: "deleted"), .en))
+    }
 }
