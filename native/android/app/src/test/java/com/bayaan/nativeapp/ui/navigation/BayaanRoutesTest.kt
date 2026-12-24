@@ -107,4 +107,25 @@ class BayaanRoutesTest {
         )
         assertEquals(5, TopLevelTab.all.size)
     }
+
+    // @ai-start
+    @Test
+    fun wordStudyPlayStartsAtTheVerseAndRepeatLoopsOnlyThatVerse() {
+        val verse = VerseKey(2, 255)
+
+        val play = mushafPlaybackFromVerseCommand(verse, repeatVerse = false)
+        assertEquals(verse, play.start)
+        assertNull(play.rangeStart)
+        assertNull(play.rangeEnd)
+        assertEquals(1, play.verseRepeat)
+        assertEquals(1, play.rangeRepeat)
+
+        val repeat = mushafPlaybackFromVerseCommand(verse, repeatVerse = true)
+        assertEquals(verse, repeat.start)
+        assertEquals(verse, repeat.rangeStart)
+        assertEquals(verse, repeat.rangeEnd)
+        assertEquals(0, repeat.verseRepeat)
+        assertEquals(0, repeat.rangeRepeat)
+    }
+    // @ai-end
 }

@@ -1,0 +1,79 @@
+// @ai-generated
+import BayaanCoreModels
+import BayaanRustBridge
+@testable import BayaanUI
+import Foundation
+import XCTest
+
+final class ParityRootTests: XCTestCase {
+    @MainActor
+    func testRemainingWindowTakesOverWhenAnotherRootWindowCloses() {
+        let tracker = RootWindowTracker()
+        let first = UUID()
+        let second = UUID()
+        tracker.opened(first)
+        let one = tracker.openWindows
+        tracker.opened(second)
+        tracker.opened(second)
+        let both = tracker.openWindows
+        XCTAssertEqual(both, [first, second])
+        XCTAssertFalse(RootWindowTracker.shouldTakeOver(second, from: one, to: both))
+
+        tracker.closed(second)
+        XCTAssertEqual(tracker.openWindows, [first])
+        XCTAssertTrue(RootWindowTracker.shouldTakeOver(first, from: both, to: tracker.openWindows))
+        XCTAssertFalse(RootWindowTracker.shouldTakeOver(second, from: both, to: tracker.openWindows))
+
+        tracker.closed(first)
+        XCTAssertFalse(RootWindowTracker.shouldTakeOver(first, from: [first], to: tracker.openWindows))
+    }
+
+    @MainActor
+    func testWidgetEventsQueuedWhileOptedOutAreNeverSent() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let store = AppSettingsStore(engine: engine, initialSystemIsDark: false)
+        store.analyticsConsent = false
+        let analytics = BayaanAnalyticsPolicyCoordinator(
+            settingsStore: store,
+            buildAnalyticsEnabled: true,
+            initialLifecycleState: .background,
+            postHogTransport: { _ in throw URLError(.notConnectedToInternet) }
+        )
+
+        let suiteName = "bayaan.tests.widget-events.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent(suiteName, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: container)
+        }
+        let bridge = BayaanWidgetSyncBridge(
+            engine: engine,
+            appGroupSuiteName: suiteName,
+            overrideContainerURL: container
+        )
+        bridge.sendPendingEvents(to: analytics)
+
+        let name = "adhkar_session_completed"
+        let queued = #"[{"name":"adhkar_session_completed","props":{"period":"morning"},"completedAtMs":1797426000000}]"#
+        let key = BayaanWidgetAppGroup.pendingEventsKey
+
+        defaults.set(queued, forKey: key)
+        XCTAssertEqual(bridge.drainPendingEvents().count, 1)
+        XCTAssertNil(defaults.string(forKey: key))
+
+        store.analyticsConsent = true
+        analytics.syncConsentToSDK()
+        XCTAssertTrue(bridge.drainPendingEvents().isEmpty)
+        XCTAssertFalse(analytics.postHogClient.queuedEvents.contains { $0.event == name })
+
+        defaults.set(queued, forKey: key)
+        XCTAssertEqual(bridge.drainPendingEvents().count, 1)
+        let sent = analytics.postHogClient.queuedEvents.filter { $0.event == name }
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.properties["source"], "widget")
+        XCTAssertEqual(sent.first?.properties["period"], "morning")
+        XCTAssertEqual(sent.first?.properties["completed_at_ms"], "1797426000000")
+    }
+}

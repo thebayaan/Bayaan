@@ -419,6 +419,7 @@ public struct BayaanRootView: View {
     @State private var carController: BayaanCarSnapshotController
     @State private var whatsNewController: WhatsNewOnboardingController
     @State private var networkMonitor: NetworkStatusMonitor
+    @State private var windowID = UUID()
     @State private var analyticsCoordinator: BayaanAnalyticsPolicyCoordinator
     @State private var errorBoundary: AppErrorBoundaryState
 
@@ -1172,32 +1173,15 @@ public struct BayaanRootView: View {
                 #if os(iOS)
                 BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
                 #endif
+                RootWindowTracker.shared.opened(windowID)
                 networkMonitor.startIfNeeded()
                 AdhkarPlaybackCoordinator.shared.bindGlobalPlayer(player, engine: engine)
                 BayaanOrientationPolicy.shared.setMushafPresented(showMushafModal)
                 settingsStore.syncReadingThemeForSystemAppearance(systemIsDark: osColorScheme == .dark)
 
                 widgetSyncBridge.startObserving()
-                widgetSyncBridge.onDeepLinkRoute = { dest in
-                    applyDeepLink(dest)
-                }
-                widgetSyncBridge.isAnalyticsReadyToCapture = {
-                    analyticsCoordinator.policyStatus.canCapturePosthog
-                }
-                widgetSyncBridge.onWidgetPendingEvent = { event in
-                    var props: [String: String] = ["source": "widget"]
-                    if let data = event.propsJson.data(using: .utf8),
-                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                    {
-                        for (k, v) in dict {
-                            props[k] = String(describing: v)
-                        }
-                    }
-                    if let completedAt = event.completedAtMs {
-                        props["completed_at_ms"] = String(completedAt)
-                    }
-                    analyticsCoordinator.captureEvent(event.name, properties: props)
-                }
+                routeWidgetDeepLinksToThisWindow()
+                widgetSyncBridge.sendPendingEvents(to: analyticsCoordinator)
 
                 syncKeyboardShortcutLayers()
                 analyticsCoordinator.syncConsentToSDK()
@@ -1232,6 +1216,9 @@ public struct BayaanRootView: View {
                 if newPhase == .inactive || newPhase == .background {
                     player.flushListeningProgress()
                 }
+                if newPhase == .active {
+                    dropExpiredAdhkarSession()
+                }
                 analyticsCoordinator.handleScenePhase(newPhase)
             }
             .onChange(of: settingsStore.analyticsConsent) { _, _ in
@@ -1241,18 +1228,19 @@ public struct BayaanRootView: View {
             .onDisappear {
                 coldLaunchRestoreTask?.cancel()
                 coldLaunchRestoreTask = nil
-                widgetSyncBridge.stopObserving()
-                networkMonitor.stop()
                 sheetCoordinator.activeChildCoordinator = nil
-                BayaanKeyCommandRegistry.shared.removeLayer(.appBase)
-                BayaanKeyCommandRegistry.shared.removeLayer(.tabletSidebar)
-                BayaanKeyCommandRegistry.shared.removeLayer(.reader)
-                BayaanKeyCommandRegistry.shared.removeLayer(.player)
+                releaseWindowHandlers()
+            }
+            .background {
+                RootWindowTakeoverView(windowID: windowID) {
+                    routeWidgetDeepLinksToThisWindow()
+                    syncKeyboardShortcutLayers()
+                }
             }
         return withSceneSync
             .onChange(of: hydrationRevision) { _, _ in
                 AdhkarLayoutSettingsStore.shared.resetAndRehydrate(engine: engine, language: settingsStore.language)
-                AdhkarPlaybackCoordinator.shared.resetAndRehydrate(engine: engine)
+                AdhkarPlaybackCoordinator.shared.refreshAfterHydration(engine: engine)
                 AdhkarPlaybackCoordinator.shared.bindGlobalPlayer(player, engine: engine)
                 widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
                 carController.scheduleRefresh(delayMilliseconds: 600)
@@ -1267,6 +1255,37 @@ public struct BayaanRootView: View {
                 applyDeepLink(dest)
                 pendingDeepLink = nil
             }
+    }
+
+    private func routeWidgetDeepLinksToThisWindow() {
+        widgetSyncBridge.onDeepLinkRoute = { dest in
+            applyDeepLink(dest)
+        }
+    }
+
+    /// Removes what the closing window put into objects that every window shares. The network
+    /// monitor and the widget bridge keep running: the other windows, and playback commands that
+    /// arrive with no window open, still need them.
+    private func releaseWindowHandlers() {
+        widgetSyncBridge.onDeepLinkRoute = nil
+        let registry = BayaanKeyCommandRegistry.shared
+        registry.removeLayer(.appBase)
+        registry.removeLayer(.tabletSidebar)
+        registry.removeLayer(.player)
+        // The reader layer may belong to a Mushaf that is open in another window.
+        if showMushafModal {
+            registry.removeLayer(.reader)
+        }
+        RootWindowTracker.shared.closed(windowID)
+    }
+
+    private func dropExpiredAdhkarSession() {
+        let adhkar = AdhkarPlaybackCoordinator.shared
+        guard adhkar.session != nil else { return }
+        adhkar.dropStaleSession(engine: engine, player: player)
+        if adhkar.session == nil {
+            widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
+        }
     }
 
     /// Lazily constructed strictly inside `.fullScreenCover(isPresented: $showMushafModal)` /

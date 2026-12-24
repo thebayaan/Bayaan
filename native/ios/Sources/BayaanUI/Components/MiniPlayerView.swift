@@ -24,19 +24,31 @@ public struct MiniPlayerView: View {
     public let useGlassContainer: Bool
     public let hostedInBottomAccessory: Bool
     public let onDismiss: (() -> Void)?
+    /// Vertical translation of a swipe up that opens the player under the finger. Without it, the
+    /// player opens on release.
+    public let onExpandDragChanged: ((CGFloat) -> Void)?
+    /// Vertical translation and velocity (pt/s) at the end of that swipe.
+    public let onExpandDragEnded: ((CGFloat, CGFloat) -> Void)?
     public let onTapExpand: () -> Void
+
+    @State private var isExpandDragActive = false
+    @GestureState private var isDragging = false
 
     public init(
         player: BayaanAudioPlayer,
         useGlassContainer: Bool = true,
         hostedInBottomAccessory: Bool = false,
         onDismiss: (() -> Void)? = nil,
+        onExpandDragChanged: ((CGFloat) -> Void)? = nil,
+        onExpandDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         onTapExpand: @escaping () -> Void
     ) {
         self.player = player
         self.useGlassContainer = useGlassContainer
         self.hostedInBottomAccessory = hostedInBottomAccessory
         self.onDismiss = onDismiss
+        self.onExpandDragChanged = onExpandDragChanged
+        self.onExpandDragEnded = onExpandDragEnded
         self.onTapExpand = onTapExpand
     }
 
@@ -102,7 +114,7 @@ public struct MiniPlayerView: View {
             ? tr("common:status.loading", en: "Loading…", ar: "جارٍ التحميل…")
             : (isPlaying
                 ? tr("home:surahItem.a11yPlaying", en: "currently playing", ar: "قيد التشغيل")
-                : tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت"))
+                : "")
 
         return HStack(spacing: 10) {
                 // Separate VoiceOver hit target for expanding full player (`MiniPlayer/index.tsx:76-89`)
@@ -180,17 +192,48 @@ public struct MiniPlayerView: View {
                     borderColor: theme.text.opacity(0.10)
                 )
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 16)
-                    .onEnded { value in
-                        if value.translation.height < -20 {
-                            onTapExpand()
-                        } else if value.translation.height > 28, let onDismiss {
-                            onDismiss()
-                        }
-                    }
-            )
+            // High priority so that a swipe cancels the button it started on.
+            .highPriorityGesture(swipeGesture)
+            .onChange(of: isDragging) { _, dragging in
+                // A gesture the system cancels never reaches `onEnded`.
+                if !dragging { cancelExpandDrag() }
+            }
+            // Nor does one whose mini player goes away, which would leave the player half open.
+            .onDisappear { cancelExpandDrag() }
             .accessibilityElement(children: .contain)
+    }
+
+    private func cancelExpandDrag() {
+        guard isExpandDragActive else { return }
+        isExpandDragActive = false
+        onExpandDragEnded?(0, 0)
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .updating($isDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                guard let onExpandDragChanged else { return }
+                let translation = value.translation
+                if !isExpandDragActive {
+                    guard translation.height < 0, abs(translation.height) > abs(translation.width) else { return }
+                    isExpandDragActive = true
+                }
+                onExpandDragChanged(translation.height)
+            }
+            .onEnded { value in
+                let translationY = value.translation.height
+                if isExpandDragActive {
+                    isExpandDragActive = false
+                    onExpandDragEnded?(translationY, value.velocity.height)
+                } else if translationY < -20 {
+                    onTapExpand()
+                } else if translationY > 28, let onDismiss {
+                    onDismiss()
+                }
+            }
     }
 
     @ViewBuilder

@@ -298,6 +298,9 @@ public final class UserCollectionStore {
     private let searchScope = "quran"
     private var isShareImportRunning: Bool = false
 
+    /// Set when creating a playlist from the Add to Collection sheet failed, so that sheet can say so when it reopens.
+    var hasPendingCreatePlaylistFailure = false
+
     public init(engine: any BayaanEngineProtocol, uploadsDirectory: URL? = nil, documentsDirectory: URL? = nil) {
         self.engine = engine
         let docs = documentsDirectory
@@ -735,12 +738,31 @@ public final class UserCollectionStore {
         refreshCollectionCounts()
     }
 
+    /// Creates a playlist holding `item`. Throws when either the playlist or the track cannot be saved.
+    @discardableResult
+    public func createPlaylist(
+        name: String,
+        colorHex: String,
+        adding item: PlaylistTrackItem
+    ) throws -> UserPlaylist {
+        let created = try createPlaylistValidated(name: sanitizePlaylistName(name) ?? name, colorHex: colorHex)
+        try addTrackValidated(item, toPlaylist: created.id)
+        return playlists.first(where: { $0.id == created.id }) ?? created
+    }
+
     @discardableResult
     public func addTrack(_ item: PlaylistTrackItem, toPlaylist playlistId: String) -> Bool {
+        (try? addTrackValidated(item, toPlaylist: playlistId)) ?? false
+    }
+
+    /// Returns `false` when the playlist already holds the same track, and throws when it cannot be saved.
+    @discardableResult
+    public func addTrackValidated(_ item: PlaylistTrackItem, toPlaylist playlistId: String) throws -> Bool {
         let existingCount = (try? engine.listPlaylistTracks(playlistId: playlistId).count) ?? 0
         let nowMs = Self.nowMs()
         let track = PlaylistTrackRecord(
-            id: item.id,
+            // `item` can be a row of another playlist, whose id is already a primary key.
+            id: "item_\(nowMs)_\(UUID().uuidString.lowercased())",
             playlistId: playlistId,
             surahNumber: item.surahId,
             reciterId: item.reciterId,
@@ -749,7 +771,7 @@ public final class UserCollectionStore {
             orderIndex: UInt32(existingCount),
             addedAtMs: nowMs
         )
-        let inserted = (try? engine.addPlaylistTrackDedup(track, nowMs: nowMs)) ?? false
+        let inserted = try engine.addPlaylistTrackDedup(track, nowMs: nowMs)
         loadPlaylistsFromEngine()
         return inserted
     }
@@ -1510,28 +1532,84 @@ public final class UserCollectionStore {
         )
     }
 
+    /// The title an upload is listed and played under: the localized surah name for surah
+    /// uploads, else its own title, else its file name without the extension.
+    public func displayTitle(
+        for upload: UserAudioUpload,
+        language: LanguageCode? = nil
+    ) -> String {
+        if upload.uploadType == .surah,
+           let surahId = upload.surahId,
+           let surah = try? engine.surah(number: surahId)
+        {
+            return M5Formatting.surahDisplayName(surah, language: language ?? engine.currentLanguage())
+        }
+        return Self.uploadTitle(upload.title, originalFilename: upload.originalFilename)
+    }
+
+    /// `displayTitle(for:language:)` by upload id, or nil when the upload no longer exists.
+    public func displayTitle(
+        forUploadId uploadId: String,
+        language: LanguageCode? = nil
+    ) -> String? {
+        uploads.first(where: { $0.id == uploadId }).map { displayTitle(for: $0, language: language) }
+    }
+
+    private static func uploadTitle(_ title: String?, originalFilename: String) -> String {
+        if let title, title != originalFilename,
+           !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return title
+        }
+        return (originalFilename as NSString).deletingPathExtension
+    }
+
+    /// Uploads store their rewayah by name, but follow-along timings are keyed by the reciter's stream id.
+    private func catalogStreamId(for upload: UserAudioUpload) -> String? {
+        guard let reciterId = upload.reciterId, !reciterId.isEmpty,
+              let reciter = try? engine.reciter(id: reciterId)
+        else { return nil }
+        let style = upload.style ?? ""
+        let streams = reciter.rewayat.filter {
+            style.isEmpty || $0.rawStyle.caseInsensitiveCompare(style) == .orderedSame
+        }
+        let match = streams.first(where: { $0.rawName == upload.rewayahId })
+            ?? streams.first(where: { $0.slug == upload.rewayahId })
+        return match?.id
+    }
+
     public func audioTrack(for upload: UserAudioUpload) -> AudioTrack {
         let localURL = localURL(for: upload)
         let resolvedReciter = localizedReciterName(for: upload)
         return AudioTrack(
             id: "upload-\(upload.id)",
             source: .main,
-            title: upload.title,
+            title: displayTitle(for: upload),
             subtitle: resolvedReciter,
             artist: resolvedReciter,
             url: localURL.absoluteString,
             durationMs: upload.durationMs,
             surah: upload.surahId,
             localPath: localURL.path,
-            reciterId: upload.reciterId ?? upload.customReciterId,
-            rewayahId: upload.rewayahId
+            reciterId: upload.reciterId,
+            // Without a matching stream the name stays, so the player can still show the rewayah.
+            rewayahId: catalogStreamId(for: upload) ?? upload.rewayahId
         )
     }
 
     public func audioTrack(for queueItem: DownloadQueueItemModel) -> AudioTrack {
-        let surahName = (try? engine.surah(number: queueItem.surahNumber))?.name ?? "Surah \(queueItem.surahNumber)"
+        let language = engine.currentLanguage()
+        let surahName = (try? engine.surah(number: queueItem.surahNumber))
+            .map { M5Formatting.surahDisplayName($0, language: language) }
+            ?? "Surah \(queueItem.surahNumber)"
         let reciter = try? engine.reciter(id: queueItem.reciterId)
-        let reciterName = reciter?.name ?? queueItem.reciterId
+        let reciterName = reciter
+            .map { M5Formatting.reciterDisplayName($0, engine: engine, language: language) }
+            ?? queueItem.reciterId
+        // The player finds portraits by artist name, which only matches the English one.
+        let portraitUrl = reciter.flatMap {
+            BayaanAssetResolver.shared.reciterPortraitURL(slug: $0.slug, id: $0.id, name: $0.name)
+        }
         let fileURL = URL(fileURLWithPath: queueItem.resolvedLocalPath)
         return AudioTrack(
             id: "dl-\(queueItem.id)",
@@ -1539,7 +1617,7 @@ public final class UserCollectionStore {
             title: surahName,
             subtitle: reciterName,
             artist: reciterName,
-            artworkUrl: reciter?.imageUrl,
+            artworkUrl: portraitUrl?.absoluteString ?? reciter?.imageUrl,
             url: fileURL.absoluteString,
             surah: queueItem.surahNumber,
             localPath: queueItem.resolvedLocalPath,
@@ -1739,7 +1817,7 @@ public final class UserCollectionStore {
             }()
             return UserAudioUpload(
                 id: row.id,
-                title: row.title ?? row.originalFilename,
+                title: Self.uploadTitle(row.title, originalFilename: row.originalFilename),
                 reciterName: resolvedReciterName,
                 surahId: row.surahNumber,
                 startAyah: row.startVerse,

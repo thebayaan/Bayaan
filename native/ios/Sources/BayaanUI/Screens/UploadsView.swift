@@ -8,7 +8,10 @@ import UIKit
 
 // MARK: - Canonical Recitation Metadata Options (`constants/recitationOptions.ts` + `data/rewayat.ts`)
 
-private enum BayaanUploadMetadataOptions {
+enum BayaanUploadMetadataOptions {
+    static let defaultRewayah = "Hafs A'n Assem"
+    static let defaultStyle = "murattal"
+
     static let rewayat21: [(raw: String, slug: String)] = [
         ("Hafs A'n Assem", "hafs-an-assem"),
         ("Warsh A'n Nafi'", "warsh-an-nafi"),
@@ -494,7 +497,14 @@ public struct UploadsView: View {
                 CollectionCategoryKind.tWith(
                     engine,
                     "sheets:uploads.deleteMessage",
-                    params: [TranslationParam(key: "title", value: deletingUpload?.title ?? "")],
+                    params: [
+                        TranslationParam(
+                            key: "title",
+                            value: deletingUpload.map {
+                                collectionStore.displayTitle(for: $0, language: language)
+                            } ?? ""
+                        ),
+                    ],
                     fallback: "Are you sure you want to delete \"{{title}}\"?",
                     arFallback: "هل أنت متأكد من حذف «{{title}}»؟",
                     language: language
@@ -512,11 +522,11 @@ public struct UploadsView: View {
         let hasReciter = catalogReciter != nil || !(upload.customReciterId ?? "").isEmpty
         let surahMeta = upload.surahId.flatMap { try? engine.surah(number: $0) }
         let displayTitle: String = {
-            if let s = surahMeta {
+            if upload.uploadType == .surah, let s = surahMeta {
                 let sName = language == .ar ? s.nameArabic : s.name
                 return "\(s.id). \(sName)"
             }
-            return upload.title
+            return collectionStore.displayTitle(for: upload, language: language)
         }()
         let isCurrent = player.currentTrackSummary?.id == "upload-\(upload.id)"
         let isLoved = upload.surahId.map {
@@ -942,22 +952,11 @@ public struct OrganizeRecitationSheetView: View {
     public let onSaved: () -> Void
     public let onDeleted: () -> Void
 
-    @State private var uploadType: UserUploadTypeKind
-    @State private var titleText: String
-    @State private var selectedCategory: UserUploadCategoryKind
-    @State private var selectedSurahId: UInt16?
+    private let initialDraft: OrganizeUploadDraft
+    @State private var draft: OrganizeUploadDraft
     @State private var surahQuery: String = ""
-    @State private var startVerseText: String
-    @State private var endVerseText: String
-    @State private var recordingType: UploadRecordingTypeKind?
     @State private var reciterQuery: String = ""
-    @State private var selectedReciterId: String?
-    @State private var selectedCustomReciterId: String?
-    @State private var pendingCustomReciterName: String?
-    @State private var isPersonal: Bool
-    @State private var showMoreOptions: Bool = false
-    @State private var selectedRewayah: String
-    @State private var selectedStyle: String
+    @State private var showMoreOptions: Bool
     @State private var showDeleteConfirm: Bool = false
     @State private var saveErrorMessage: String?
 
@@ -974,28 +973,29 @@ public struct OrganizeRecitationSheetView: View {
         self.onSaved = onSaved
         self.onDeleted = onDeleted
 
-        let initialType: UserUploadTypeKind = upload.uploadType ?? (upload.surahId != nil ? .surah : .other)
-        self._uploadType = State(initialValue: initialType)
-        self._titleText = State(initialValue: upload.title)
-        self._selectedCategory = State(initialValue: upload.category ?? .other)
-        self._selectedSurahId = State(initialValue: upload.surahId)
-        self._startVerseText = State(initialValue: upload.startAyah.map(String.init) ?? "")
-        self._endVerseText = State(initialValue: upload.endAyah.map(String.init) ?? "")
-        self._recordingType = State(initialValue: upload.recordingType)
-        self._selectedReciterId = State(initialValue: upload.reciterId)
-        self._selectedCustomReciterId = State(initialValue: upload.customReciterId)
-        self._pendingCustomReciterName = State(initialValue: nil)
-        self._isPersonal = State(initialValue: upload.isPersonal)
-        self._selectedRewayah = State(
-            initialValue: upload.rewayahId.isEmpty || upload.rewayahId.lowercased() == "hafs"
-                ? "Hafs A'n Assem"
-                : upload.rewayahId
-        )
-        self._selectedStyle = State(initialValue: upload.style ?? "murattal")
+        let initialDraft = OrganizeUploadDraft(upload: upload)
+        self.initialDraft = initialDraft
+        self._draft = State(initialValue: initialDraft)
+        self._showMoreOptions = State(initialValue: !initialDraft.hasDefaultRecitationOptions)
+    }
+
+    private var hasChanges: Bool {
+        draft != initialDraft
+    }
+
+    private var fileInfoLine: String {
+        var parts: [String] = []
+        if let duration = collectionFormatDurationMs(upload.durationMs, language: language, engine: engine) {
+            parts.append(duration)
+        }
+        if upload.fileSizeBytes > 0 {
+            parts.append(collectionFormatStorageBytes(upload.fileSizeBytes, engine: engine, language: language))
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var selectedSurahMeta: SurahMeta? {
-        selectedSurahId.flatMap { try? engine.surah(number: $0) }
+        draft.surahId.flatMap { try? engine.surah(number: $0) }
     }
 
     private var filteredSurahs: [SurahMeta] {
@@ -1037,13 +1037,13 @@ public struct OrganizeRecitationSheetView: View {
     }
 
     private var selectedReciterDisplay: String? {
-        if let rid = selectedReciterId, let rec = try? engine.reciter(id: rid) {
+        if let rid = draft.reciterId, let rec = try? engine.reciter(id: rid) {
             return language == .ar ? (rec.nameArabic ?? rec.name) : rec.name
         }
-        if let pending = pendingCustomReciterName, !pending.isEmpty {
+        if let pending = draft.pendingCustomReciterName, !pending.isEmpty {
             return pending
         }
-        if let customId = selectedCustomReciterId, !customId.isEmpty {
+        if let customId = draft.customReciterId, !customId.isEmpty {
             if let existing = collectionStore.customReciters.first(where: { $0.id == customId }) {
                 return existing.name
             }
@@ -1114,6 +1114,8 @@ public struct OrganizeRecitationSheetView: View {
                             .foregroundStyle(theme.text)
                     }
                     .frame(minWidth: BayaanScale.ms(60), alignment: .trailing)
+                    .disabled(!hasChanges)
+                    .opacity(hasChanges ? 1 : 0.4)
                     .accessibilityIdentifier("organize_upload_save_button")
                 }
                 .padding(.horizontal, BayaanScale.ms(20))
@@ -1158,16 +1160,9 @@ public struct OrganizeRecitationSheetView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                                     .foregroundStyle(theme.text)
                                     .lineLimit(1)
-                                Text(
-                                    [
-                                        collectionFormatDurationMs(upload.durationMs, language: language, engine: engine),
-                                        collectionFormatStorageBytes(upload.fileSizeBytes, engine: engine, language: language),
-                                    ]
-                                        .compactMap { $0 }
-                                        .joined(separator: " · ")
-                                )
-                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                                .foregroundStyle(theme.textSecondary)
+                                Text(fileInfoLine)
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                                    .foregroundStyle(theme.textSecondary)
                             }
                             Spacer()
                         }
@@ -1196,9 +1191,9 @@ public struct OrganizeRecitationSheetView: View {
                                     arFallback: "سورة",
                                     language: language
                                 ),
-                                isSelected: uploadType == .surah
+                                isSelected: draft.uploadType == .surah
                             ) {
-                                uploadType = .surah
+                                draft.toggleType(.surah)
                             }
                             pillChip(
                                 CollectionCategoryKind.t(
@@ -1208,24 +1203,14 @@ public struct OrganizeRecitationSheetView: View {
                                     arFallback: "أخرى",
                                     language: language
                                 ),
-                                isSelected: uploadType == .other
+                                isSelected: draft.uploadType == .other
                             ) {
-                                uploadType = .other
+                                draft.toggleType(.other)
                             }
                         }
                         .padding(.bottom, BayaanScale.ms(24))
 
-                        if uploadType == .surah {
-                            surahModeFields
-                        } else {
-                            otherModeFields
-                        }
-
-                        // Reciter Picker (system + inline custom reciter)
-                        reciterPickerSection
-
-                        // Collapsible More Options (21 Rewayat + 4 Styles)
-                        moreOptionsSection
+                        typeSpecificFields
 
                         // Bottom Destructive Delete CTA (`OrganizeRecitationSheet.tsx:1770-1778`)
                         Button {
@@ -1302,7 +1287,12 @@ public struct OrganizeRecitationSheetView: View {
                 CollectionCategoryKind.tWith(
                     engine,
                     "sheets:uploads.deleteMessage",
-                    params: [TranslationParam(key: "title", value: upload.title)],
+                    params: [
+                        TranslationParam(
+                            key: "title",
+                            value: collectionStore.displayTitle(for: upload, language: language)
+                        ),
+                    ],
                     fallback: "Are you sure you want to delete \"{{title}}\"?",
                     arFallback: "هل أنت متأكد من حذف «{{title}}»؟",
                     language: language
@@ -1311,6 +1301,22 @@ public struct OrganizeRecitationSheetView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("organize_recitation_sheet")
+    }
+
+    /// Nothing until a type is chosen; More Options only once a reciter is chosen.
+    @ViewBuilder
+    private var typeSpecificFields: some View {
+        if let uploadType = draft.uploadType {
+            if uploadType == .surah {
+                surahModeFields
+            } else {
+                otherModeFields
+            }
+            reciterPickerSection
+            if selectedReciterDisplay != nil {
+                moreOptionsSection
+            }
+        }
     }
 
     // MARK: - Surah Mode Fields
@@ -1336,9 +1342,7 @@ public struct OrganizeRecitationSheetView: View {
                     .foregroundStyle(theme.text)
                 Spacer()
                 Button {
-                    selectedSurahId = nil
-                    startVerseText = ""
-                    endVerseText = ""
+                    draft.selectSurah(nil)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(theme.textSecondary)
@@ -1360,20 +1364,11 @@ public struct OrganizeRecitationSheetView: View {
                 )
             )
             HStack(spacing: BayaanScale.ms(12)) {
-                TextField(
+                verseField(
                     CollectionCategoryKind.t(engine, "sheets:repeat.from", fallback: "From", arFallback: "من", language: language),
-                    text: $startVerseText
+                    text: $draft.startVerseText,
+                    versesCount: surah.versesCount
                 )
-                    #if os(iOS)
-                    .keyboardType(.numberPad)
-                    #endif
-                    .multilineTextAlignment(.center)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
-                    .foregroundStyle(theme.text)
-                    .padding(.horizontal, BayaanScale.ms(12))
-                    .padding(.vertical, BayaanScale.ms(10))
-                    .frame(width: BayaanScale.ms(64))
-                    .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
 
                 Text(
                     CollectionCategoryKind.t(engine, "sheets:repeat.to", fallback: "To", arFallback: "إلى", language: language)
@@ -1381,17 +1376,11 @@ public struct OrganizeRecitationSheetView: View {
                     .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
                     .foregroundStyle(theme.textSecondary)
 
-                TextField(engine.formatNumber(Int64(surah.versesCount)), text: $endVerseText)
-                    #if os(iOS)
-                    .keyboardType(.numberPad)
-                    #endif
-                    .multilineTextAlignment(.center)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
-                    .foregroundStyle(theme.text)
-                    .padding(.horizontal, BayaanScale.ms(12))
-                    .padding(.vertical, BayaanScale.ms(10))
-                    .frame(width: BayaanScale.ms(64))
-                    .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
+                verseField(
+                    engine.formatNumber(Int64(surah.versesCount)),
+                    text: $draft.endVerseText,
+                    versesCount: surah.versesCount
+                )
 
                 Text(
                     CollectionCategoryKind.tPlural(
@@ -1423,7 +1412,7 @@ public struct OrganizeRecitationSheetView: View {
                 VStack(spacing: 0) {
                     ForEach(filteredSurahs) { surah in
                         Button {
-                            selectedSurahId = surah.id
+                            draft.selectSurah(surah.id)
                             surahQuery = ""
                         } label: {
                             HStack(spacing: BayaanScale.ms(10)) {
@@ -1470,9 +1459,9 @@ public struct OrganizeRecitationSheetView: View {
                     language: language
                 ),
                 systemImage: "mic",
-                isSelected: recordingType == .studio
+                isSelected: draft.recordingType == .studio
             ) {
-                recordingType = recordingType == .studio ? nil : .studio
+                draft.recordingType = draft.recordingType == .studio ? nil : .studio
             }
             pillChip(
                 CollectionCategoryKind.t(
@@ -1483,9 +1472,9 @@ public struct OrganizeRecitationSheetView: View {
                     language: language
                 ),
                 systemImage: "moon",
-                isSelected: recordingType == .salah
+                isSelected: draft.recordingType == .salah
             ) {
-                recordingType = recordingType == .salah ? nil : .salah
+                draft.recordingType = draft.recordingType == .salah ? nil : .salah
             }
         }
         .padding(.bottom, BayaanScale.ms(24))
@@ -1512,15 +1501,16 @@ public struct OrganizeRecitationSheetView: View {
                 arFallback: "مثال: أذكار الصباح",
                 language: language
             ),
-            text: $titleText
+            text: $draft.title
         )
             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
             .foregroundStyle(theme.text)
             .padding(.horizontal, BayaanScale.ms(14))
             .padding(.vertical, BayaanScale.ms(12))
             .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
-            .onChange(of: titleText) { _, val in
-                if val.count > 100 { titleText = String(val.prefix(100)) }
+            .onChange(of: draft.title) { _, val in
+                let limited = OrganizeUploadDraft.limitedTitle(val)
+                if limited != val { draft.title = limited }
             }
             .padding(.bottom, BayaanScale.ms(20))
             .accessibilityIdentifier("organize_title_field")
@@ -1544,9 +1534,9 @@ public struct OrganizeRecitationSheetView: View {
                             engine: engine,
                             language: language
                         ),
-                        isSelected: selectedCategory == cat
+                        isSelected: draft.category == cat
                     ) {
-                        selectedCategory = cat
+                        draft.toggleCategory(cat)
                     }
                 }
             }
@@ -1575,9 +1565,8 @@ public struct OrganizeRecitationSheetView: View {
                     .foregroundStyle(theme.text)
                 Spacer()
                 Button {
-                    selectedReciterId = nil
-                    selectedCustomReciterId = nil
-                    pendingCustomReciterName = nil
+                    draft.clearReciter()
+                    showMoreOptions = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(theme.textSecondary)
@@ -1604,10 +1593,7 @@ public struct OrganizeRecitationSheetView: View {
                 VStack(spacing: 0) {
                     ForEach(filteredReciters) { rec in
                         Button {
-                            selectedReciterId = rec.id
-                            selectedCustomReciterId = nil
-                            pendingCustomReciterName = nil
-                            isPersonal = false
+                            draft.selectReciter(id: rec.id)
                             reciterQuery = ""
                         } label: {
                             HStack(spacing: BayaanScale.ms(10)) {
@@ -1628,10 +1614,8 @@ public struct OrganizeRecitationSheetView: View {
 
                     ForEach(filteredCustomReciters) { custom in
                         Button {
-                            selectedReciterId = nil
-                            selectedCustomReciterId = custom.id
-                            pendingCustomReciterName = nil
-                            isPersonal = false
+                            draft.selectCustomReciter(id: custom.id)
+                            showMoreOptions = false
                             reciterQuery = ""
                         } label: {
                             HStack(spacing: BayaanScale.ms(10)) {
@@ -1653,10 +1637,8 @@ public struct OrganizeRecitationSheetView: View {
                     // Inline Create Custom Reciter option (`OrganizeRecitationSheet.tsx`)
                     if !collectionStore.customReciters.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
                         Button {
-                            selectedReciterId = nil
-                            selectedCustomReciterId = nil
-                            pendingCustomReciterName = trimmed
-                            isPersonal = false
+                            draft.selectNewReciter(name: trimmed)
+                            showMoreOptions = false
                             reciterQuery = ""
                         } label: {
                             HStack(spacing: BayaanScale.ms(8)) {
@@ -1740,9 +1722,9 @@ public struct OrganizeRecitationSheetView: View {
                                     engine: engine,
                                     language: language
                                 ),
-                                isSelected: selectedRewayah == rew.raw
+                                isSelected: draft.rewayah == rew.raw
                             ) {
-                                selectedRewayah = rew.raw
+                                draft.rewayah = rew.raw
                             }
                         }
                     }
@@ -1765,9 +1747,9 @@ public struct OrganizeRecitationSheetView: View {
                                 engine: engine,
                                 language: language
                             ),
-                            isSelected: selectedStyle == style.id
+                            isSelected: draft.style == style.id
                         ) {
-                            selectedStyle = style.id
+                            draft.style = style.id
                         }
                     }
                 }
@@ -1783,6 +1765,24 @@ public struct OrganizeRecitationSheetView: View {
             .bayaanTextStyle(size: BayaanScale.ms(13), weight: .semibold, language: language, tracking: 0.5)
             .foregroundStyle(theme.textSecondary)
             .padding(.bottom, BayaanScale.ms(10))
+    }
+
+    private func verseField(_ placeholder: String, text: Binding<String>, versesCount: UInt16) -> some View {
+        TextField(placeholder, text: text)
+            #if os(iOS)
+            .keyboardType(.numberPad)
+            #endif
+            .multilineTextAlignment(.center)
+            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, BayaanScale.ms(12))
+            .padding(.vertical, BayaanScale.ms(10))
+            .frame(width: BayaanScale.ms(64))
+            .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
+            .onChange(of: text.wrappedValue) { _, val in
+                let corrected = OrganizeUploadDraft.verseFieldText(val, max: versesCount)
+                if corrected != val { text.wrappedValue = corrected }
+            }
     }
 
     private func searchInputBox(placeholder: String, text: Binding<String>) -> some View {
@@ -1832,44 +1832,28 @@ public struct OrganizeRecitationSheetView: View {
 
     private func saveChanges() {
         saveErrorMessage = nil
-        let maxVerses = selectedSurahMeta?.versesCount ?? 286
-        let parsedStart: UInt16? = UInt16(startVerseText.trimmingCharacters(in: .whitespaces))
-            .map { min(maxVerses, max(1, $0)) }
-        let parsedEnd: UInt16? = UInt16(endVerseText.trimmingCharacters(in: .whitespaces))
-            .map { min(maxVerses, max(parsedStart ?? 1, $0)) }
-        let trimmedTitle = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
-
+        var resolved = draft
         do {
             // Persist any newly created custom reciter into Rust `UserDb.custom_reciters` FIRST
             // so `FOREIGN KEY(custom_reciter_id)` succeeds cleanly!
-            var resolvedCustomReciterId = selectedCustomReciterId
-            if let newCustomName = pendingCustomReciterName,
-               !newCustomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
+            if let newCustomName = draft.pendingCustomReciterName {
                 let created = try collectionStore.createCustomReciter(name: newCustomName)
-                resolvedCustomReciterId = created.id
+                resolved.resolvePendingReciter(id: created.id)
             }
-
-            let patch = UserUploadOrganizeUpdateModel(
-                uploadType: .set(uploadType),
-                title: trimmedTitle.isEmpty ? .keep : .set(trimmedTitle),
-                category: uploadType == .other ? .set(selectedCategory) : .clear,
-                reciterId: selectedReciterId.map { .set($0) } ?? .clear,
-                customReciterId: resolvedCustomReciterId.map { .set($0) } ?? .clear,
-                surahNumber: uploadType == .surah ? (selectedSurahId.map { .set($0) } ?? .clear) : .clear,
-                startVerse: uploadType == .surah ? (parsedStart.map { .set($0) } ?? .clear) : .clear,
-                endVerse: uploadType == .surah ? (parsedEnd.map { .set($0) } ?? .clear) : .clear,
-                rewayah: .set(selectedRewayah),
-                style: .set(selectedStyle),
-                recordingType: uploadType == .surah ? (recordingType.map { .set($0) } ?? .clear) : .clear,
-                durationMs: .keep,
-                isPersonal: selectedReciterId == nil && resolvedCustomReciterId == nil
+            _ = try collectionStore.organizeUploadThrowing(
+                uploadId: upload.id,
+                update: resolved.update(versesCount: selectedSurahMeta?.versesCount ?? 286)
             )
-            _ = try collectionStore.organizeUploadThrowing(uploadId: upload.id, update: patch)
             onSaved()
             dismiss()
         } catch {
-            saveErrorMessage = error.localizedDescription
+            saveErrorMessage = CollectionCategoryKind.t(
+                engine,
+                "content:errors.unexpected",
+                fallback: "An unexpected error occurred. Please try again.",
+                arFallback: "حدث خطأ غير متوقع. يُرجى المحاولة مرة أخرى.",
+                language: language
+            )
         }
     }
 }

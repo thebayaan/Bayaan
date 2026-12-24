@@ -375,31 +375,22 @@ public final class BayaanCarSnapshotController {
         startAt: Double?,
         player: BayaanAudioPlayer
     ) {
-        let clampedSurah = max(UInt16(1), min(UInt16(114), surahId))
-        guard let surah = try? engine.surah(number: clampedSurah) else { return }
-        let reciter = (try? engine.reciter(id: reciterId))
-            ?? (try? engine.reciter(id: BayaanAudioPlayer.defaultReciterId))
-        let chosenReciterId = reciter?.id ?? (reciterId.isEmpty ? BayaanAudioPlayer.defaultReciterId : reciterId)
-        let chosenReciterName = reciter?.name ?? BayaanAudioPlayer.defaultReciterName
-        let rewayah = reciter?.rewayat.first(where: { $0.id == rewayatId })
-            ?? reciter?.rewayat.first(where: { $0.surahList.contains(clampedSurah) })
-            ?? reciter?.rewayat.first
-        let chosenRewayahId = rewayah?.id ?? (rewayatId.isEmpty ? BayaanAudioPlayer.defaultRewayahId : rewayatId)
-        let chosenServer = rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer
+        guard let reciter = try? engine.reciter(id: reciterId),
+              let rewayah = Self.rewayah(of: reciter, id: rewayatId)
+        else { return }
+        // The whole rewayah is queued, rotated to start at the chosen surah.
+        let surahIds = Self.availableSurahIds(rewayah)
+        guard let start = surahIds.firstIndex(of: surahId) else { return }
+        let ordered = Array(surahIds[start...]) + Array(surahIds[..<start])
+        let tracks = ordered.compactMap { buildTrack(surahId: $0, reciter: reciter, rewayah: rewayah) }
+        guard let first = tracks.first, first.surah == surahId else { return }
 
-        player.playSurah(
-            surah,
-            reciterId: chosenReciterId,
-            reciterName: chosenReciterName,
-            rewayahId: chosenRewayahId,
-            audioBaseUrl: chosenServer,
-            rewayahSubtitle: rewayah?.displayName
-        )
-
-        if let startAt, startAt > 0 {
-            let ms = UInt64((startAt * 1000.0).rounded())
-            player.dispatch(.seekTo(positionMs: ms))
+        var startPositionMs: UInt64 = 0
+        if let startAt {
+            let plannedMs = startAt.isFinite && startAt > 0 ? UInt64((startAt * 1_000).rounded()) : 0
+            startPositionMs = resumePositionMs(for: first, plannedMs: plannedMs, player: player)
         }
+        startQueue(tracks, startPositionMs: startPositionMs, player: player)
     }
 
     private func playPlaylist(
@@ -413,57 +404,62 @@ public final class BayaanCarSnapshotController {
             guard let spec = snapshot?.systemPlaylists.first(where: { $0.id == playlistId }) else {
                 return
             }
-            let preferredReciterId = snapshot?.topReciterId ?? BayaanAudioPlayer.defaultReciterId
-            let tracks = spec.surahIds.compactMap { surahId in
-                buildTrack(surahId: surahId, reciterId: preferredReciterId, rewayatId: nil)
-            }
-            guard !tracks.isEmpty else { return }
-            let clamped = min(startIndex, UInt32(tracks.count - 1))
-            player.playPlaylist(tracks: tracks, startIndex: clamped, autoPlay: true)
+            // Same reciter, rewayah and surah filter as the Rust snapshot, so `startIndex`
+            // points at the row the car is showing.
+            let topReciterId = snapshot?.topReciterId ?? BayaanAudioPlayer.defaultReciterId
+            let history = (try? engine.listListeningHistory(limit: 50)) ?? []
+            let recent = history.first(where: { !$0.isUserUpload })
+            let recentRewayatId = recent?.reciterId == topReciterId ? recent?.rewayatId : nil
+            guard let reciter = try? engine.reciter(id: topReciterId),
+                  let rewayah = Self.rewayah(of: reciter, id: recentRewayatId)
+            else { return }
+            let available = Set(Self.availableSurahIds(rewayah))
+            let tracks = spec.surahIds
+                .filter { available.contains($0) }
+                .compactMap { buildTrack(surahId: $0, reciter: reciter, rewayah: rewayah) }
+            startQueue(tracks, startIndex: startIndex, player: player)
             return
         }
 
-        let items = (try? engine.listPlaylistTracks(playlistId: playlistId)) ?? []
+        // The database lists newest first; the car list is ascending with ties in database order.
+        let items = ((try? engine.listPlaylistTracks(playlistId: playlistId)) ?? [])
+            .filter { $0.userRecitationId == nil }
+            .enumerated()
+            .sorted { ($0.element.orderIndex, $0.offset) < ($1.element.orderIndex, $1.offset) }
+            .map(\.element)
         let tracks = items.compactMap { item in
-            buildTrack(surahId: item.surahNumber, reciterId: item.reciterId, rewayatId: item.rewayatId)
+            buildListTrack(surahId: item.surahNumber, reciterId: item.reciterId, rewayatId: item.rewayatId)
         }
-        guard !tracks.isEmpty else { return }
-        let clamped = min(startIndex, UInt32(tracks.count - 1))
-        player.playPlaylist(tracks: tracks, startIndex: clamped, autoPlay: true)
+        startQueue(tracks, startIndex: startIndex, player: player)
     }
 
     private func playLoved(shuffle: Bool, startIndex: UInt32, player: BayaanAudioPlayer) {
-        let favorites = (try? engine.listFavoriteSurahs()) ?? []
-        var tracks = favorites.compactMap { fav in
-            buildTrack(surahId: fav.surahNumber, reciterId: fav.reciterId, rewayatId: fav.rewayatId)
+        let favorites = ((try? engine.listFavoriteSurahs()) ?? []).filter { $0.userRecitationId == nil }
+        let tracks = favorites.compactMap { fav in
+            buildListTrack(surahId: fav.surahNumber, reciterId: fav.reciterId, rewayatId: fav.rewayatId)
         }
-        guard !tracks.isEmpty else { return }
         if shuffle {
-            tracks.shuffle()
-            player.playPlaylist(tracks: tracks, startIndex: 0, autoPlay: true)
+            startQueue(tracks.shuffled(), player: player)
         } else {
-            let clamped = min(startIndex, UInt32(tracks.count - 1))
-            player.playPlaylist(tracks: tracks, startIndex: clamped, autoPlay: true)
+            startQueue(tracks, startIndex: startIndex, player: player)
         }
     }
 
     private func playDownloads(startIndex: UInt32, player: BayaanAudioPlayer) {
         let downloads = (try? engine.listDownloadedSurahs()) ?? []
         let tracks = downloads.compactMap { dl in
-            buildTrack(
+            buildListTrack(
                 surahId: dl.surahNumber,
                 reciterId: dl.reciterId,
                 rewayatId: dl.rewayatId,
                 localPath: dl.localPath
             )
         }
-        guard !tracks.isEmpty else { return }
-        let clamped = min(startIndex, UInt32(tracks.count - 1))
-        player.playPlaylist(tracks: tracks, startIndex: clamped, autoPlay: true)
+        startQueue(tracks, startIndex: startIndex, player: player)
     }
 
     private func playUploads(startIndex: UInt32, player: BayaanAudioPlayer) {
-        let uploads = (try? engine.listUserUploads()) ?? []
+        let uploads = playableUploads()
         guard !uploads.isEmpty else { return }
         let idx = min(Int(startIndex), uploads.count - 1)
         let target = uploads[idx]
@@ -477,97 +473,181 @@ public final class BayaanCarSnapshotController {
             player.dispatch(.play)
             return
         }
-        let history = (try? engine.listListeningHistory(limit: 20)) ?? []
-        let matched: ListeningHistoryRecord? = {
-            if let recitationId, !recitationId.isEmpty {
-                return history.first(where: { $0.id == recitationId }) ?? history.first
-            }
-            return history.first
-        }()
+        let history = (try? engine.listListeningHistory(limit: 50)) ?? []
+        let uploads = playableUploads()
+        // Same rule as the Jump back in rows: catalogue entries, and uploads that still exist.
+        let matched = history.first { entry in
+            guard entry.isUserUpload else { return recitationId == nil }
+            guard let uploadId = entry.userRecitationId else { return false }
+            return uploads.contains { $0.id == uploadId } && (recitationId == nil || recitationId == uploadId)
+        }
         guard let matched else {
-            playRandom(player: player)
+            if recitationId == nil {
+                playRandom(player: player)
+            }
             return
         }
-        if matched.isUserUpload, let uploadId = matched.userRecitationId,
-           let upload = (try? engine.listUserUploads())?.first(where: { $0.id == uploadId })
-        {
+        if matched.isUserUpload {
+            guard let upload = uploads.first(where: { $0.id == matched.userRecitationId }) else { return }
             let surahMeta = upload.surahNumber.flatMap { try? engine.surah(number: $0) }
             let reciterName = upload.reciterId.flatMap { try? engine.reciter(id: $0)?.name }
-            _ = player.playUploadedRecitation(upload, reciterName: reciterName, surahMeta: surahMeta)
-            if matched.positionMs > 0 {
-                player.dispatch(.seekTo(positionMs: matched.positionMs))
-            }
+            let state = player.playbackState
+            let isCurrent = state.currentTrack?.id == "upload-\(upload.id)" && state.status != .ended
+            _ = player.playUploadedRecitation(
+                upload,
+                reciterName: reciterName,
+                surahMeta: surahMeta,
+                startPositionMs: isCurrent ? state.positionMs : matched.positionMs
+            )
             return
         }
         guard let surahNumber = matched.surahNumber else {
             playRandom(player: player)
             return
         }
-        let reciterId = matched.reciterId.isEmpty ? BayaanAudioPlayer.defaultReciterId : matched.reciterId
-        let rewayatId = matched.rewayatId ?? BayaanAudioPlayer.defaultRewayahId
-        let startSec = matched.positionMs > 0 ? Double(matched.positionMs) / 1000.0 : nil
         playSurah(
-            reciterId: reciterId,
-            rewayatId: rewayatId,
+            reciterId: matched.reciterId,
+            rewayatId: matched.rewayatId ?? "",
             surahId: surahNumber,
-            startAt: startSec,
+            startAt: Double(matched.positionMs) / 1_000,
             player: player
         )
     }
 
     private func playRandom(player: BayaanAudioPlayer) {
-        let snapshot = latestSnapshot ?? refreshSnapshot(allowWhenDisconnected: true)
-        let surahId = snapshot?.surahOfTheDay ?? UInt16.random(in: 1 ... 114)
-        let reciterId = snapshot?.topReciterId
-            ?? snapshot?.reciters.first?.id
-            ?? BayaanAudioPlayer.defaultReciterId
-        let rewayatId = snapshot?.reciters.first(where: { $0.id == reciterId })?.rewayat.first?.id
-            ?? BayaanAudioPlayer.defaultRewayahId
-        playSurah(
-            reciterId: reciterId,
-            rewayatId: rewayatId,
-            surahId: surahId,
-            startAt: nil,
-            player: player
+        let seed = Int64(Date().timeIntervalSince1970 * 1_000) ^ Int64.random(in: 1 ... 999_999)
+        let picks = (try? engine.pickRandomRecitations(count: Self.randomQueueCount, seed: seed)) ?? []
+        let tracks = picks.compactMap { pick in
+            buildListTrack(surahId: pick.surahId, reciterId: pick.reciterId, rewayatId: pick.rewayatId)
+        }
+        startQueue(tracks, player: player)
+    }
+
+    // MARK: - Queue Building (`resolveCarRequest.ts`)
+
+    private static let randomQueueCount: UInt32 = 15
+
+    private func startQueue(
+        _ tracks: [AudioTrack],
+        startIndex: UInt32 = 0,
+        startPositionMs: UInt64 = 0,
+        player: BayaanAudioPlayer
+    ) {
+        guard !tracks.isEmpty else { return }
+        player.loadQueue(
+            source: .main,
+            tracks: tracks,
+            startIndex: Int(startIndex) < tracks.count ? startIndex : 0,
+            autoPlay: true,
+            startPositionMs: startPositionMs,
+            allowAutoResume: false
         )
     }
 
-    private func buildTrack(
+    /// Where a resume starts. A row's own position is as old as the row, so the player's
+    /// position wins, then the listening history, then the row (`liveResumePosition`).
+    private func resumePositionMs(
+        for track: AudioTrack,
+        plannedMs: UInt64,
+        player: BayaanAudioPlayer
+    ) -> UInt64 {
+        let state = player.playbackState
+        if let current = state.currentTrack,
+           current.source == .main,
+           !current.id.hasPrefix("upload-"),
+           current.surah == track.surah,
+           current.reciterId == track.reciterId,
+           current.rewayahId == track.rewayahId
+        {
+            return state.status == .ended ? 0 : state.positionMs
+        }
+        let history = (try? engine.listListeningHistory(limit: 50)) ?? []
+        let recent = history.first { entry in
+            !entry.isUserUpload
+                && entry.surahNumber == track.surah
+                && entry.reciterId == track.reciterId
+                && entry.rewayatId == track.rewayahId
+        }
+        return recent?.positionMs ?? plannedMs
+    }
+
+    private func playableUploads() -> [UserUploadRecord] {
+        ((try? engine.listUserUploads()) ?? []).filter {
+            !$0.localPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private static func availableSurahIds(_ rewayah: CatalogRewayatStream) -> [UInt16] {
+        guard !rewayah.surahList.isEmpty else { return Array(1 ... 114) }
+        return Set(rewayah.surahList.filter { (1 ... 114).contains($0) }).sorted()
+    }
+
+    /// The rewayah with `id`, else the reciter's fullest one (the first wins a tie).
+    private static func rewayah(of reciter: CatalogReciter, id: String?) -> CatalogRewayatStream? {
+        if let exact = reciter.rewayat.first(where: { $0.id == id }) {
+            return exact
+        }
+        var best: CatalogRewayatStream?
+        var bestCount = -1
+        for candidate in reciter.rewayat {
+            let count = availableSurahIds(candidate).count
+            if count > bestCount {
+                best = candidate
+                bestCount = count
+            }
+        }
+        return best
+    }
+
+    /// A row of a car list. Returns nil exactly where the snapshot leaves the row out, so that
+    /// start indices stay aligned. The id check matters because the engine also resolves merged
+    /// legacy reciter ids, which the snapshot does not list.
+    private func buildListTrack(
         surahId: UInt16,
         reciterId: String?,
         rewayatId: String?,
         localPath: String? = nil
     ) -> AudioTrack? {
+        guard let reciterId,
+              let reciter = try? engine.reciter(id: reciterId),
+              reciter.id == reciterId,
+              let rewayah = Self.rewayah(of: reciter, id: rewayatId)
+        else { return nil }
+        return buildTrack(surahId: surahId, reciter: reciter, rewayah: rewayah, localPath: localPath)
+    }
+
+    private func buildTrack(
+        surahId: UInt16,
+        reciter: CatalogReciter,
+        rewayah: CatalogRewayatStream,
+        localPath: String? = nil
+    ) -> AudioTrack? {
         guard let surah = try? engine.surah(number: surahId) else { return nil }
-        let reciter = reciterId.flatMap { try? engine.reciter(id: $0) }
-            ?? (try? engine.reciter(id: BayaanAudioPlayer.defaultReciterId))
-        let chosenReciterId = reciter?.id ?? reciterId ?? BayaanAudioPlayer.defaultReciterId
-        let chosenReciterName = reciter?.name ?? BayaanAudioPlayer.defaultReciterName
-        let rewayah = reciter?.rewayat.first(where: {
-            if let rewayatId, !rewayatId.isEmpty { return $0.id == rewayatId }
-            return $0.surahList.contains(surahId)
-        }) ?? reciter?.rewayat.first
-        let chosenRewayahId = rewayah?.id ?? rewayatId ?? BayaanAudioPlayer.defaultRewayahId
-        let serverUrl = rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer
+        let isArabic = engine.currentLanguage() == .ar
+        let title = isArabic && !surah.nameArabic.isEmpty ? surah.nameArabic : surah.name
+        let displayName = try? engine.reciterDisplayName(reciterId: reciter.id, arabic: isArabic)
+        let artist = displayName.flatMap { $0.isEmpty ? nil : $0 } ?? reciter.name
+        let serverUrl = rewayah.serverUrl
         let remoteUrl = (try? engine.buildSurahAudioUrlFromServer(
             serverUrl: serverUrl,
-            rewayatId: chosenRewayahId,
+            rewayatId: rewayah.id,
             surah: surah.id
         )) ?? "\(serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/\(String(format: "%03d", surah.id)).mp3"
 
         return AudioTrack(
-            id: "\(chosenReciterId)-\(chosenRewayahId)-\(surah.id)",
+            id: "\(reciter.id)-\(rewayah.id)-\(surah.id)",
             source: .main,
-            title: surah.name,
-            subtitle: rewayah?.displayName ?? surah.nameArabic,
-            artist: chosenReciterName,
+            title: title,
+            subtitle: rewayah.displayName,
+            artist: artist,
+            artworkUrl: reciter.imageUrl,
             url: remoteUrl,
             durationMs: UInt64(surah.versesCount) * 8_000,
             surah: surah.id,
             ayah: 1,
             localPath: localPath,
-            reciterId: chosenReciterId,
-            rewayahId: chosenRewayahId
+            reciterId: reciter.id,
+            rewayahId: rewayah.id
         )
     }
 
@@ -581,6 +661,57 @@ public final class BayaanCarSnapshotController {
                 _ = await self.refreshSnapshotAsync(forceNotify: true)
             }
         }
+    }
+}
+
+// MARK: - CarPlay Tab Signatures (`CarTemplateBuilder.swift`)
+
+/// What each CarPlay tab shows, so a snapshot refresh rebuilds only the tabs whose content
+/// changed and the others keep their rows and scroll position.
+enum BayaanCarTabSignature {
+    /// Progress counts in tenths, the step at which the RN app rebuilds its snapshot.
+    static func home(_ snapshot: CarSnapshotModel?) -> String {
+        let sections = snapshot?.homeSections ?? []
+        return sections.map { section in
+            let rows = section.items.map { row in
+                "\(item(row))|\(target(row))|\(Int(min(1, max(0, row.progress ?? 0)) * 10))"
+            }
+            return "\(section.id)|\(section.title)|\(section.style.rawValue)\n" + rows.joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
+
+    static func library(_ snapshot: CarSnapshotModel?) -> String {
+        (snapshot?.libraryItems ?? []).map(item).joined(separator: "\n")
+    }
+
+    static func reciters(_ snapshot: CarSnapshotModel?) -> String {
+        let reciters = snapshot?.reciters ?? []
+        return reciters.map { reciter in
+            let rewayat = "\(reciter.rewayat.count)|\(reciter.rewayat.first?.name ?? "")"
+            return "\(reciter.id)|\(reciter.name)|\(reciter.isFavorite)|\(reciter.artwork)|\(rewayat)"
+        }.joined(separator: "\n")
+    }
+
+    static func surahs(_ snapshot: CarSnapshotModel?) -> String {
+        guard let snapshot else { return "" }
+        let groups = (snapshot.juz30Groups + snapshot.juzGroups).map { group in
+            "\(group.number):\(group.title):\(group.surahIds)"
+        }
+        return groups.joined(separator: ",") + "|\(snapshot.surahs.count)|\(snapshot.surahArtworkBase)"
+    }
+
+    static func search(_ recents: [CarItemModel]) -> String {
+        recents.map(item).joined(separator: "\n")
+    }
+
+    /// The Friday and bedtime cards keep their id and texts when the reciter behind them changes.
+    private static func target(_ item: CarItemModel) -> String {
+        guard case let .play(.surah(reciterId, rewayatId, surahId, _)) = item.action else { return "" }
+        return "\(reciterId):\(rewayatId):\(surahId)"
+    }
+
+    private static func item(_ item: CarItemModel) -> String {
+        "\(item.id)|\(item.title)|\(item.subtitle ?? "")|\(item.artwork)|\(item.isDownloaded)"
     }
 }
 
@@ -598,12 +729,13 @@ public final class BayaanCarArtworkCache {
 
     private let memoryCache = NSCache<NSString, UIImage>()
     private var failedUntil: [String: Date] = [:]
-    private var inFlight: Set<String> = []
+    /// Everyone waiting for a running load. A row keeps its placeholder for good if its callback is lost.
+    private var inFlight: [String: [@MainActor (UIImage) -> Void]] = [:]
     private let diskDirectory: URL?
 
     private init() {
-        memoryCache.countLimit = 180
-        memoryCache.totalCostLimit = 16 * 1024 * 1024 // 16 MB decoded tile ceiling
+        memoryCache.countLimit = 400
+        memoryCache.totalCostLimit = 64 * 1024 * 1024 // 64 MB decoded tile ceiling
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
         self.diskDirectory = caches?.appendingPathComponent("bayaan-car/artwork", isDirectory: true)
     }
@@ -687,11 +819,17 @@ public final class BayaanCarArtworkCache {
         if let retryAfter = failedUntil[cacheKey], retryAfter > Date() {
             return placeholder
         }
-        guard !inFlight.contains(cacheKey), let url = URL(string: urlString) else {
+        if inFlight[cacheKey] != nil {
+            if let onLoaded {
+                inFlight[cacheKey]?.append(onLoaded)
+            }
+            return placeholder
+        }
+        guard let url = URL(string: urlString) else {
             return placeholder
         }
 
-        inFlight.insert(cacheKey)
+        inFlight[cacheKey] = onLoaded.map { [$0] } ?? []
         let diskDir = diskDirectory
         Task { @MainActor [weak self] in
             // Perform disk lookup, network fetch, rounded tile render, PNG encode, atomic write,
@@ -711,7 +849,7 @@ public final class BayaanCarArtworkCache {
             }.value
 
             guard let self else { return }
-            self.inFlight.remove(cacheKey)
+            let waiting = self.inFlight.removeValue(forKey: cacheKey) ?? []
             if let loadedImage {
                 self.memoryCache.setObject(
                     loadedImage,
@@ -719,7 +857,9 @@ public final class BayaanCarArtworkCache {
                     cost: Self.estimatedImageCost(loadedImage)
                 )
                 self.failedUntil.removeValue(forKey: cacheKey)
-                onLoaded?(loadedImage)
+                for callback in waiting {
+                    callback(loadedImage)
+                }
             } else {
                 self.failedUntil[cacheKey] = Date().addingTimeInterval(Self.failureBackoffSeconds)
             }

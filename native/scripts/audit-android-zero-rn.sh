@@ -272,20 +272,33 @@ REQUIRED_LEGAL_LICENSES: dict[str, tuple[int, str]] = {
 }
 
 # All 12 canonical Jetpack Glance AppWidget receivers
-REQUIRED_GLANCE_WIDGET_RECEIVERS: tuple[str, ...] = (
-    "com.bayaan.nativeapp.widget.continuelistening.ContinueListeningReceiver",
-    "com.bayaan.nativeapp.widget.continuereading.ContinueReadingReceiver",
-    "com.bayaan.nativeapp.widget.quicksurah.QuickSurahReceiver",
-    "com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterReceiver",
-    "com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayReceiver",
-    "com.bayaan.nativeapp.widget.tasbeeh.TasbeehReceiver",
-    "com.bayaan.nativeapp.widget.recentlyplayed.RecentlyPlayedReceiver",
-    "com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfReceiver",
-    "com.bayaan.nativeapp.widget.bedtime.BedtimeReceiver",
-    "com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightReceiver",
-    "com.bayaan.nativeapp.widget.adhkar.AdhkarReceiver",
-    "com.bayaan.nativeapp.widget.bayaannow.BayaanNowReceiver",
+# Android ties a placed widget to its receiver's class name, so the native receivers may keep the
+# names the React Native app registered. Every other class under expo.modules stays forbidden.
+WIDGET_RECEIVER_CLASSES: tuple[str, ...] = (
+    "continuelistening.ContinueListeningReceiver",
+    "continuereading.ContinueReadingReceiver",
+    "quicksurah.QuickSurahReceiver",
+    "pinnedreciter.PinnedReciterReceiver",
+    "ayahoftheday.AyahOfTheDayReceiver",
+    "tasbeeh.TasbeehReceiver",
+    "recentlyplayed.RecentlyPlayedReceiver",
+    "libraryshelf.LibraryShelfReceiver",
+    "bedtime.BedtimeReceiver",
+    "spotlight.ReciterSpotlightReceiver",
+    "adhkar.AdhkarReceiver",
+    "bayaannow.BayaanNowReceiver",
 )
+UPGRADE_WIDGET_PACKAGE = "expo.modules.bayaanwidgets"
+WIDGET_RECEIVER_PACKAGE = "com.bayaan.nativeapp.widget"
+REQUIRED_GLANCE_WIDGET_RECEIVERS: tuple[str, ...] = tuple(
+    f"{WIDGET_RECEIVER_PACKAGE}.{name}" for name in WIDGET_RECEIVER_CLASSES
+)
+_UPGRADE_WIDGET_NAMES = "|".join(
+    rf"{package}(?:\.{cls})?" for package, cls in (name.split(".") for name in WIDGET_RECEIVER_CLASSES)
+)
+FORBIDDEN_EXPO_MODULES = rf"expo\.modules(?!\.bayaanwidgets\.(?:{_UPGRADE_WIDGET_NAMES})(?![\w.]))"
+_UPGRADE_WIDGET_TYPES = "|".join(name.replace(".", "/") for name in WIDGET_RECEIVER_CLASSES)
+FORBIDDEN_EXPO_DEX_TYPE = rf"Lexpo/modules/(?!bayaanwidgets/(?:{_UPGRADE_WIDGET_TYPES})(?:\$[\w$]*)?;)"
 
 # All 5 canonical APPWIDGET_CONFIGURE activities
 REQUIRED_WIDGET_CONFIG_ACTIVITIES: tuple[str, ...] = (
@@ -457,7 +470,9 @@ FORBIDDEN_MANIFEST_DEPS_RE = re.compile(
     r"(react[-._]?native|com\.facebook\.react|com\.facebook\.hermes|"
     r"\bhermes\b|libhermes|libfbjni|\bfbjni\b|\bmetro\b|reanimated|"
     r"worklets|\bskia\b|rnskia|jsc-android|libjsc|processphoenix|"
-    r"process-phoenix|exp\+bayaan|expo-|expo_public_|expo\.modules|host\.exp\.exponent|"
+    r"process-phoenix|exp\+bayaan|expo-|expo_public_|"
+    + FORBIDDEN_EXPO_MODULES
+    + r"|host\.exp\.exponent|"
     r"node_modules|\byoga\b)",
     re.IGNORECASE,
 )
@@ -466,7 +481,8 @@ FORBIDDEN_KOTLIN_IMPORT_RE = re.compile(
     r"^\s*import\s+("
     r"com\.facebook\.react|com\.facebook\.hermes|com\.facebook\.jni|"
     r"com\.facebook\.yoga|com\.facebook\.soloader|"
-    r"expo\.modules|host\.exp|"
+    + FORBIDDEN_EXPO_MODULES
+    + r"|host\.exp|"
     r"com\.jakewharton\.processphoenix|"
     r"com\.swmansion\.reanimated|com\.shopify\.reactnative\.skia|"
     r"org\.chromium"
@@ -475,7 +491,8 @@ FORBIDDEN_KOTLIN_IMPORT_RE = re.compile(
 
 FORBIDDEN_SOURCE_FQCN_RE = re.compile(
     r"(?:com\.facebook\.(?:hermes|jni|yoga|soloader)|"
-    r"expo\.modules|host\.exp\.exponent|"
+    + FORBIDDEN_EXPO_MODULES
+    + r"|host\.exp\.exponent|"
     r"com\.jakewharton\.processphoenix|"
     r"com\.swmansion\.reanimated|com\.shopify\.reactnative\.skia|"
     r"\b(?:libreactnative|libhermes|libjsi|libfbjni|libskia|libreanimated|libworklets)\b|"
@@ -552,7 +569,9 @@ FORBIDDEN_ARCHIVE_ENTRY_RE = re.compile(
 )
 
 FORBIDDEN_MANIFEST_COMPONENT_RE = re.compile(
-    r"(?:com\.facebook\.react|expo\.modules|host\.exp|processphoenix|"
+    r"(?:com\.facebook\.react|"
+    + FORBIDDEN_EXPO_MODULES
+    + r"|host\.exp|processphoenix|"
     r"Khatmah|ReminderReceiver|ReminderBootReceiver|"
     r"DailyVerseWidgetProvider|QuickAdhkarWidgetProvider|WidgetUpdateReceiver|"
     r"BayaanWidgetProvider|PreviewBayaanRepository|QuranCatalog|BayaanAudioArbiter)",
@@ -580,7 +599,7 @@ def build_forbidden_dex_regex(allow_recitation: bool) -> re.Pattern[str]:
         r"Lcom/facebook/jni/",
         r"Lcom/facebook/yoga/",
         r"Lcom/facebook/soloader/",
-        r"Lexpo/modules/",
+        FORBIDDEN_EXPO_DEX_TYPE,
         r"Lhost/exp/",
         r"Lorg/chromium/",
         r"Lcom/jakewharton/processphoenix/",
@@ -625,7 +644,7 @@ def build_forbidden_dex_string_regex(allow_recitation: bool) -> re.Pattern[str]:
         r"\blibreanimated\b",
         r"\blibworklets\b",
         r"com\.jakewharton\.processphoenix",
-        r"expo\.modules\.",
+        FORBIDDEN_EXPO_MODULES,
         r"com\.facebook\.react\.",
     ]
     if not allow_recitation:
@@ -640,7 +659,7 @@ def build_forbidden_mapping_regex(allow_recitation: bool) -> re.Pattern[str]:
         r"^com\.facebook\.jni\.",
         r"^com\.facebook\.yoga\.",
         r"^com\.facebook\.soloader\.",
-        r"^expo\.modules\.",
+        "^" + FORBIDDEN_EXPO_MODULES,
         r"^host\.exp\.",
         r"^org\.chromium\.",
         r"^com\.jakewharton\.processphoenix\.",

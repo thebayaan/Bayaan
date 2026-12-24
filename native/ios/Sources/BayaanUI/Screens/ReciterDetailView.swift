@@ -62,6 +62,11 @@ public struct ReciterDetailView: View {
     @State private var showUploadFileImporter: Bool = false
     @State private var uploadImportError: String?
     @State private var editingUpload: UserAudioUpload?
+    @State private var deletingUpload: UserAudioUpload?
+    /// Delete chosen in the options sheet, confirmed once that sheet has closed.
+    @State private var pendingDeleteUpload: UserAudioUpload?
+    @State private var selectPlaylistTrack: PlaylistTrackItem?
+    @State private var surahInfoTarget: SurahMeta?
     @State private var cachedSurahById: [UInt16: SurahMeta] = [:]
     @State private var cachedFilteredSurahIds: [UInt16] = []
     @State private var cachedBuiltList: BuiltSurahListModel = BuiltSurahListModel(items: [], stickyIndices: [])
@@ -120,18 +125,14 @@ public struct ReciterDetailView: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return collectionStore.uploads.filter { upload in
             guard upload.reciterId == resolvedReciter.id else { return false }
-            if lovedOnlyFilter {
-                let isLoved = collectionStore.isLovedRecitation(
-                    surahNumber: upload.surahId ?? 0,
-                    reciterId: resolvedReciter.id,
-                    rewayatId: upload.rewayahId,
-                    userRecitationId: upload.id
-                )
-                guard isLoved else { return false }
-            }
+            if lovedOnlyFilter, !isUploadLoved(upload) { return false }
             guard !q.isEmpty else { return true }
-            return upload.title.localizedCaseInsensitiveContains(q)
-                || upload.originalFilename.localizedCaseInsensitiveContains(q)
+            return ReciterUploadText.matches(
+                upload,
+                query: q,
+                displayTitle: uploadDisplayTitle(upload),
+                engine: engine
+            )
         }
     }
 
@@ -326,6 +327,7 @@ public struct ReciterDetailView: View {
                     }
                     .background(theme.background.ignoresSafeArea())
                 }
+                .modifier(uploadPresentations)
             }
         }
         #if os(iOS)
@@ -1727,224 +1729,168 @@ public struct ReciterDetailView: View {
     }
 
     private func uploadListRow(_ upload: UserAudioUpload, allUploads: [UserAudioUpload]) -> some View {
-        let isCurrent = player.playbackState.currentTrack?.id == "upload-\(upload.id)"
-        let isLoved = collectionStore.isLovedRecitation(
-            surahNumber: upload.surahId ?? 0,
-            reciterId: resolvedReciter.id,
-            rewayatId: upload.rewayahId,
-            userRecitationId: upload.id
+        ReciterUploadRowView(
+            upload: upload,
+            displayTitle: uploadDisplayTitle(upload),
+            isLoved: isUploadLoved(upload),
+            engine: engine,
+            player: player,
+            menu: uploadOptionsMenu(upload, allUploads: allUploads),
+            onPlay: { playUpload(upload, in: allUploads) },
+            onPhoneOptions: sheetCoordinator == nil
+                ? nil
+                : { presentUploadOptions(upload, allUploads: allUploads) }
         )
-        let durationLabel = M5Formatting.formatUploadDuration(ms: upload.durationMs)
-
-        return HStack(spacing: BayaanScale.ms(12)) {
-            ZStack {
-                RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
-                    .fill(theme.text.opacity(0.08))
-                M5FeatherIconView(.music, size: BayaanScale.ms(18), color: theme.text)
-            }
-            .frame(width: BayaanScale.ms(40), height: BayaanScale.ms(40))
-
-            VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
-                HStack(spacing: BayaanScale.ms(6)) {
-                    Text(upload.title)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .bold, language: language))
-                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                        .lineLimit(1)
-
-                    if isLoved {
-                        M5FeatherIconView(.heart, size: BayaanScale.ms(12), color: theme.text, filled: true)
-                    }
-                }
-
-                // Tag pills: verse range, recording type, category, duration
-                HStack(spacing: BayaanScale.ms(5)) {
-                    if let s = upload.surahId, let start = upload.startAyah {
-                        let endPart = upload.endAyah.map { "-\($0)" } ?? ""
-                        uploadTagPill("\(s):\(start)\(endPart)")
-                    }
-                    if let recType = upload.recordingType {
-                        uploadTagPill(
-                            recType == .salah
-                                ? BayaanLocalizedText.t(
-                                    engine,
-                                    "player:uploads.recordingType.salah",
-                                    language: language,
-                                    en: "Salah",
-                                    ar: "صلاة"
-                                )
-                                : BayaanLocalizedText.t(
-                                    engine,
-                                    "player:uploads.recordingType.studio",
-                                    language: language,
-                                    en: "Studio",
-                                    ar: "استوديو"
-                                )
-                        )
-                    }
-                    if let cat = upload.category {
-                        let catAr: String = {
-                            switch cat.rawValue.lowercased() {
-                            case "dua": return "دعاء"
-                            case "lecture": return "محاضرة"
-                            case "tafsir": return "تفسير"
-                            default: return "أخرى"
-                            }
-                        }()
-                        uploadTagPill(
-                            BayaanLocalizedText.t(
-                                engine,
-                                "sheets:uploads.categories.\(cat.rawValue.lowercased())",
-                                language: language,
-                                en: cat.rawValue.capitalized,
-                                ar: catAr
-                            )
-                        )
-                    }
-                    if let durationLabel {
-                        Text(durationLabel)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if isCurrent {
-                PlayerNowPlayingIndicator(isPlaying: player.isActivelyPlaying, surahId: Int(upload.surahId ?? 1))
-            } else {
-                Menu {
-                    Button {
-                        playUpload(upload, in: allUploads)
-                    } label: {
-                        Label(
-                            BayaanLocalizedText.t(
-                                engine,
-                                "common:actions.play",
-                                language: language,
-                                en: "Play",
-                                ar: "تشغيل"
-                            ),
-                            systemImage: "play.fill"
-                        )
-                    }
-                    Button {
-                        presentOrganizeUpload(upload)
-                    } label: {
-                        Label(
-                            BayaanLocalizedText.t(
-                                engine,
-                                "sheets:options.editDetails",
-                                language: language,
-                                en: "Edit Details",
-                                ar: "تعديل التفاصيل"
-                            ),
-                            systemImage: "slider.horizontal.3"
-                        )
-                    }
-                    Button {
-                        _ = collectionStore.toggleLovedRecitation(
-                            surahNumber: upload.surahId ?? 0,
-                            reciterId: resolvedReciter.id,
-                            rewayatId: upload.rewayahId,
-                            userRecitationId: upload.id
-                        )
-                    } label: {
-                        Label(
-                            isLoved
-                                ? BayaanLocalizedText.t(
-                                    engine,
-                                    "sheets:options.removeFromLoved",
-                                    language: language,
-                                    en: "Remove from Loved",
-                                    ar: "إزالة من المحبّبة"
-                                )
-                                : BayaanLocalizedText.t(
-                                    engine,
-                                    "sheets:options.addToLoved",
-                                    language: language,
-                                    en: "Add to Loved",
-                                    ar: "إضافة إلى المحبّبة"
-                                ),
-                            systemImage: isLoved ? "heart.slash" : "heart"
-                        )
-                    }
-                    Button(role: .destructive) {
-                        let filePath = collectionStore.uploadsDirectory.appendingPathComponent(upload.localFilename).path
-                        _ = try? engine.deleteUserUploadsCascade(uploadIds: [upload.id])
-                        player.purgeDeletedUploads(uploadIds: [upload.id], filePaths: [filePath])
-                        collectionStore.refreshFromEngine()
-                    } label: {
-                        Label(
-                            BayaanLocalizedText.t(
-                                engine,
-                                "common:actions.delete",
-                                language: language,
-                                en: "Delete",
-                                ar: "حذف"
-                            ),
-                            systemImage: "trash"
-                        )
-                    }
-                } label: {
-                    M5FeatherIconView(.moreHorizontal, size: BayaanScale.ms(18), color: theme.text)
-                        .frame(width: BayaanScale.ms(34), height: BayaanScale.ms(34))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, BayaanScale.ms(16))
-        .padding(.vertical, BayaanScale.ms(10))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            playUpload(upload, in: allUploads)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("reciter_upload_row_\(upload.id)")
     }
 
     private func uploadCardTile(_ upload: UserAudioUpload, allUploads: [UserAudioUpload]) -> some View {
-        let palette = SurahMeshPalettes.palette(forKey: upload.id)
-        return Button {
-            playUpload(upload, in: allUploads)
-        } label: {
-            ZStack {
-                SurahGradientMesh(palette: palette, isDark: theme.isDarkMode)
-                VStack(spacing: BayaanScale.ms(6)) {
-                    M5FeatherIconView(.music, size: BayaanScale.ms(22), color: theme.text)
-                    Text(upload.title)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .bold, language: language))
-                        .foregroundStyle(theme.text)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                    if let dur = M5Formatting.formatUploadDuration(ms: upload.durationMs) {
-                        Text(dur)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                }
-                .padding(BayaanScale.ms(12))
-            }
-            .frame(height: BayaanScale.ms(116))
-            .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(18), style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BayaanScale.ms(18), style: .continuous)
-                    .stroke(theme.text.opacity(0.08), lineWidth: 1)
-            )
-        }
-        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
-        .accessibilityIdentifier("reciter_upload_card_\(upload.id)")
+        ReciterUploadCardView(
+            upload: upload,
+            displayTitle: uploadDisplayTitle(upload),
+            engine: engine,
+            player: player,
+            menu: uploadOptionsMenu(upload, allUploads: allUploads),
+            onPlay: { playUpload(upload, in: allUploads) }
+        )
     }
 
-    private func uploadTagPill(_ text: String) -> some View {
-        Text(text)
-            .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .semibold, language: language))
-            .foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, BayaanScale.ms(6))
-            .padding(.vertical, BayaanScale.ms(2))
-            .background(
-                theme.text.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: BayaanScale.ms(5), style: .continuous)
+    private func uploadSurah(_ upload: UserAudioUpload) -> SurahMeta? {
+        upload.surahId.flatMap { surahById[$0] }
+    }
+
+    private func uploadDisplayTitle(_ upload: UserAudioUpload) -> String {
+        collectionStore.displayTitle(for: upload, language: language)
+    }
+
+    private func isUploadLoved(_ upload: UserAudioUpload) -> Bool {
+        guard let surahId = upload.surahId else { return false }
+        return collectionStore.isLovedRecitation(
+            surahNumber: surahId,
+            reciterId: resolvedReciter.id,
+            rewayatId: nil,
+            userRecitationId: upload.id
+        )
+    }
+
+    // MARK: - Upload Options
+
+    private func uploadOptionsMenu(
+        _ upload: UserAudioUpload,
+        allUploads: [UserAudioUpload],
+        inSheet: Bool = false
+    ) -> OptionsMenuModel {
+        CollectionOptionsPayload(
+            title: uploadDisplayTitle(upload),
+            subtitle: reciterDisplayName,
+            options: ReciterUploadOptions.items(
+                hasSurah: uploadSurah(upload) != nil,
+                isLoved: isUploadLoved(upload),
+                engine: engine,
+                language: language,
+                perform: { performUploadAction($0, on: upload, allUploads: allUploads, inSheet: inSheet) }
             )
+        ).buildMenuModel()
+    }
+
+    private func presentUploadOptions(_ upload: UserAudioUpload, allUploads: [UserAudioUpload]) {
+        pendingDeleteUpload = nil
+        sheetCoordinator?.present(
+            .uploadOptions(model: uploadOptionsMenu(upload, allUploads: allUploads, inSheet: true)),
+            onDismiss: {
+                guard let pending = pendingDeleteUpload else { return }
+                pendingDeleteUpload = nil
+                deletingUpload = pending
+            }
+        )
+    }
+
+    private func performUploadAction(
+        _ action: ReciterUploadAction,
+        on upload: UserAudioUpload,
+        allUploads: [UserAudioUpload],
+        inSheet: Bool
+    ) {
+        switch action {
+        case .play:
+            playUpload(upload, in: allUploads)
+        case .organize:
+            presentOrganizeUpload(upload)
+        case .queue:
+            player.addToQueue([uploadTrack(upload)], source: .main)
+        case .love:
+            guard let surahId = upload.surahId else { return }
+            _ = collectionStore.toggleLovedRecitation(
+                surahNumber: surahId,
+                reciterId: resolvedReciter.id,
+                rewayatId: nil,
+                userRecitationId: upload.id
+            )
+        case .collection:
+            presentSelectPlaylist(for: upload)
+        case .surahInfo:
+            presentSurahInfo(for: upload)
+        case .delete:
+            // UIKit drops a dialog presented while the options sheet is still closing. The coordinator
+            // can't tell: its `activeSheet` is already nil by the time the sheet reports the choice.
+            if inSheet {
+                pendingDeleteUpload = upload
+            } else {
+                deletingUpload = upload
+            }
+        }
+    }
+
+    private func presentSelectPlaylist(for upload: UserAudioUpload) {
+        guard let surahId = upload.surahId else { return }
+        let track = PlaylistTrackItem(
+            surahId: surahId,
+            surahName: uploadDisplayTitle(upload),
+            reciterId: resolvedReciter.id,
+            reciterName: reciterDisplayName,
+            rewayahId: "",
+            audioUrl: collectionStore.localURL(for: upload).absoluteString,
+            userRecitationId: upload.id
+        )
+        if let sheetCoordinator {
+            sheetCoordinator.present(.selectPlaylist(track: track), replaceActive: true)
+        } else {
+            selectPlaylistTrack = track
+        }
+    }
+
+    private func presentSurahInfo(for upload: UserAudioUpload) {
+        guard let surah = uploadSurah(upload) else { return }
+        if let sheetCoordinator {
+            sheetCoordinator.present(
+                .surahOptions(
+                    model: OptionsMenuModel(title: uploadDisplayTitle(upload), entries: [], onSelect: { _ in }),
+                    surahInfo: surah,
+                    showInfoInitially: true
+                ),
+                replaceActive: true
+            )
+        } else {
+            surahInfoTarget = surah
+        }
+    }
+
+    private func deleteUpload(_ upload: UserAudioUpload) {
+        let path = collectionStore.localURL(for: upload).path
+        _ = collectionStore.deleteUploadsCascade(ids: [upload.id])
+        player.purgeDeletedUploads(uploadIds: [upload.id], filePaths: [path])
+    }
+
+    private var uploadPresentations: ReciterUploadPresentationsModifier {
+        ReciterUploadPresentationsModifier(
+            engine: engine,
+            collectionStore: collectionStore,
+            onOpenSurahInMushaf: onOpenSurahInMushaf,
+            displayTitle: { uploadDisplayTitle($0) },
+            onDelete: { deleteUpload($0) },
+            deletingUpload: $deletingUpload,
+            selectPlaylistTrack: $selectPlaylistTrack,
+            surahInfoTarget: $surahInfoTarget
+        )
     }
 
     // MARK: - Rust Profile Hydration, Off-Main Surah Search & Deep-Link `?t=<seconds>` Jump
@@ -2286,24 +2232,27 @@ public struct ReciterDetailView: View {
         }
     }
 
+    /// The store's track with this reciter's portrait, which the store leaves out.
+    private func uploadTrack(_ upload: UserAudioUpload) -> AudioTrack {
+        let track = collectionStore.audioTrack(for: upload)
+        return AudioTrack(
+            id: track.id,
+            source: track.source,
+            title: track.title,
+            subtitle: track.subtitle,
+            artist: track.artist,
+            artworkUrl: resolvedReciter.imageUrl,
+            url: track.url,
+            durationMs: track.durationMs,
+            surah: track.surah,
+            localPath: track.localPath,
+            reciterId: track.reciterId,
+            rewayahId: track.rewayahId
+        )
+    }
+
     private func playUpload(_ upload: UserAudioUpload, in uploads: [UserAudioUpload]) {
-        let tracks: [AudioTrack] = uploads.map { item in
-            let url = collectionStore.uploadsDirectory.appendingPathComponent(item.localFilename)
-            return AudioTrack(
-                id: "upload-\(item.id)",
-                source: .main,
-                title: item.title,
-                subtitle: reciterDisplayName,
-                artist: reciterDisplayName,
-                artworkUrl: resolvedReciter.imageUrl,
-                url: url.absoluteString,
-                durationMs: item.durationMs,
-                surah: item.surahId,
-                localPath: item.localFilename,
-                reciterId: resolvedReciter.id,
-                rewayahId: item.rewayahId
-            )
-        }
+        let tracks = uploads.map { uploadTrack($0) }
         let idx = uploads.firstIndex(where: { $0.id == upload.id }) ?? 0
         guard !tracks.isEmpty else { return }
         player.loadQueue(source: .main, tracks: tracks, startIndex: UInt32(min(idx, tracks.count - 1)), autoPlay: true)

@@ -1,0 +1,194 @@
+// @ai-generated
+import BayaanCoreModels
+import BayaanRustBridge
+@testable import BayaanUI
+import Foundation
+import XCTest
+
+@MainActor
+private final class BrowseRecordingBackend: AudioExecutionBackend {
+    var loads: [(surah: UInt16?, startPositionMs: UInt64)] = []
+
+    func execute(effect: AudioEffect) {
+        if case let .loadAndPlay(_, track, startPositionMs, _) = effect {
+            loads.append((track.surah, startPositionMs))
+        }
+    }
+
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+
+    func currentPositionMs() -> UInt64 { 0 }
+}
+
+final class ParityBrowseTests: XCTestCase {
+    private static let hafs = "Hafs A'n Assem"
+    private static let warsh = "Warsh A'n Nafi'"
+    private static let qalon = "Qalon A'n Nafi'"
+
+    private func makeEngine() throws -> UniFfiBayaanEngine {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_browse_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return try UniFfiBayaanEngine(userDbPath: dir.appendingPathComponent("user.db").path)
+    }
+
+    private func stream(_ id: String, rawName: String = ParityBrowseTests.hafs, surahs: [UInt16] = []) -> CatalogRewayatStream {
+        CatalogRewayatStream(
+            id: id,
+            reciterId: "rec",
+            rawName: rawName,
+            slug: id,
+            displayName: rawName,
+            serverUrl: "https://example.com/\(id)",
+            surahList: surahs
+        )
+    }
+
+    private func reciter(_ id: String, _ rewayat: [CatalogRewayatStream]) -> CatalogReciter {
+        CatalogReciter(id: id, name: id, slug: id, rewayat: rewayat)
+    }
+
+    private func row(
+        _ id: String,
+        reciter: String = "rec",
+        rewayat: String? = "hafs",
+        surah: UInt16? = 67,
+        positionMs: UInt64 = 0,
+        isUpload: Bool = false
+    ) -> ListeningHistoryRecord {
+        ListeningHistoryRecord(
+            id: id,
+            reciterId: reciter,
+            rewayatId: rewayat,
+            surahNumber: surah,
+            positionMs: positionMs,
+            isUserUpload: isUpload,
+            userRecitationId: isUpload ? id : nil,
+            updatedAtMs: 1
+        )
+    }
+
+    private func track(
+        reciter: String = "rec",
+        rewayah: String? = "hafs",
+        surah: UInt16 = 67,
+        source: AudioSourceKind = .main
+    ) -> AudioTrack {
+        AudioTrack(
+            id: "track",
+            source: source,
+            title: "",
+            subtitle: "",
+            artist: "",
+            url: "https://example.com/067.mp3",
+            surah: surah,
+            reciterId: reciter,
+            rewayahId: rewayah
+        )
+    }
+
+    // MARK: - Rewayah of a picked reciter
+
+    func testBrowseFilterPicksTheMatchingRewayah() throws {
+        let engine = try makeEngine()
+        let streams = [
+            stream("hafs"),
+            stream("qalon", rawName: Self.qalon),
+            stream("warsh", rawName: Self.warsh),
+        ]
+        let wanted = try XCTUnwrap(engine.resolveRewayatTeacherStudent(rawName: Self.warsh))
+
+        func match(teacher: String?, student: String?) -> String? {
+            ReciterRewayahPick.matchingRewayatId(in: streams, teacher: teacher, student: student, engine: engine)
+        }
+        XCTAssertEqual(match(teacher: wanted.teacher, student: wanted.student), "warsh")
+        XCTAssertEqual(match(teacher: wanted.teacher, student: nil), "qalon")
+        XCTAssertEqual(match(teacher: wanted.teacher, student: "Nobody"), "qalon")
+        XCTAssertNil(match(teacher: "Nobody", student: nil))
+        XCTAssertNil(match(teacher: nil, student: nil))
+    }
+
+    func testBrowseForSurahPicksOnlyStreamsThatHaveTheSurah() {
+        let streams = [stream("a", surahs: [1]), stream("b", surahs: [1, 67]), stream("c")]
+        func pick(_ filtered: String?, _ preferred: String?) -> String? {
+            ReciterRewayahPick.stream(forSurah: 67, in: streams, filteredId: filtered, preferredId: preferred)?.id
+        }
+        XCTAssertEqual(pick(nil, nil), "b")
+        XCTAssertEqual(pick(nil, "c"), "c")
+        XCTAssertEqual(pick("b", "c"), "b")
+        XCTAssertEqual(pick("a", "uploads"), "b")
+        XCTAssertNil(ReciterRewayahPick.stream(
+            forSurah: 67,
+            in: [stream("a", surahs: [1])],
+            filteredId: nil,
+            preferredId: "a"
+        ))
+    }
+
+    // MARK: - iPad Continue Listening hero
+
+    func testListeningHeroSkipsRowsItCannotPlay() {
+        let catalogue = ["rec": reciter("rec", [stream("hafs")])]
+        func newest(_ rows: [ListeningHistoryRecord]) -> String? {
+            SurahsListeningHero.newestResumable(in: rows, reciter: { catalogue[$0] })?.record.id
+        }
+        XCTAssertEqual(
+            newest([
+                row("upload", isUpload: true),
+                row("no-surah", surah: nil),
+                row("bad-surah", surah: 115),
+                row("no-reciter", reciter: ""),
+                row("reciter-gone", reciter: "gone"),
+                row("rewayah-gone", rewayat: "gone"),
+                row("good"),
+                row("older"),
+            ]),
+            "good"
+        )
+        XCTAssertEqual(newest([row("no-rewayah", rewayat: nil)]), "no-rewayah")
+        XCTAssertNil(newest([row("upload", isUpload: true)]))
+    }
+
+    func testListeningHeroKnowsWhichTrackIsItsOwn() {
+        let record = row("r")
+        XCTAssertTrue(SurahsListeningHero.isCurrent(record, track: track()))
+        XCTAssertTrue(SurahsListeningHero.isCurrent(row("r", rewayat: nil), track: track()))
+        XCTAssertFalse(SurahsListeningHero.isCurrent(record, track: nil))
+        XCTAssertFalse(SurahsListeningHero.isCurrent(record, track: track(surah: 68)))
+        XCTAssertFalse(SurahsListeningHero.isCurrent(record, track: track(reciter: "other")))
+        XCTAssertFalse(SurahsListeningHero.isCurrent(record, track: track(rewayah: "warsh")))
+        XCTAssertFalse(SurahsListeningHero.isCurrent(record, track: track(source: .mushaf)))
+    }
+
+    func testListeningHeroProgressStaysInRange() {
+        XCTAssertEqual(SurahsListeningHero.progressFraction(positionMs: 5, durationMs: 0), 0)
+        XCTAssertEqual(SurahsListeningHero.progressFraction(positionMs: 25, durationMs: 100), 0.25)
+        XCTAssertEqual(SurahsListeningHero.progressFraction(positionMs: 200, durationMs: 100), 1)
+    }
+
+    @MainActor
+    func testListeningHeroSaysSoWhenTheReciterIsGone() throws {
+        let engine = try makeEngine()
+        let backend = BrowseRecordingBackend()
+        let suiteName = "com.bayaan.tests.parity_browse.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)),
+            sessionPersistenceKey: "test.parity_browse.session"
+        )
+        SurahsListeningHero.resume(
+            row("r", reciter: "not-in-catalogue", positionMs: 90_000),
+            engine: engine,
+            player: player,
+            language: .en
+        )
+        XCTAssertEqual(player.activeNotice?.preset, .error)
+        XCTAssertTrue(backend.loads.isEmpty)
+        XCTAssertNil(player.currentTrackSummary)
+    }
+}

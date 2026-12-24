@@ -54,7 +54,9 @@ enum WidgetCommandQueue {
   /// for `waitUntilHandled(enqueuedAt:)`.
   @discardableResult
   static func enqueue(_ command: [String: Any]) -> Double {
-    let enqueuedAt = Date().timeIntervalSince1970 * 1000
+    // Whole milliseconds: the host app stores `handledKey` as an integer, so a
+    // fraction here would never be reached and the wait would run to its timeout.
+    let enqueuedAt = (Date().timeIntervalSince1970 * 1000).rounded(.down)
     guard let defaults = BayaanAppGroup.defaults else { return enqueuedAt }
     WidgetQueueLock.withLock {
       var queue: [[String: Any]] = []

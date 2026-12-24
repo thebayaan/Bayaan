@@ -955,7 +955,7 @@ private struct SearchViewInnerContent: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
                             .foregroundStyle(theme.textSecondary)
                         Text("«\(swapped)»")
-                            .font(BayaanFont.quranArabic(size: BayaanScale.ms(16)))
+                            .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(16)))
                             .foregroundStyle(theme.text)
                     }
                     .padding(.horizontal, BayaanScale.ms(18))
@@ -978,6 +978,7 @@ private struct SearchViewInnerContent: View {
                         matchKind: quranText.matchKind,
                         showHafsNote: rewayah != .hafs,
                         engine: engine,
+                        renderer: MushafRenderer.from(script: script),
                         player: player,
                         collectionStore: collectionStore,
                         downloadExecutor: downloadExecutor,
@@ -1109,7 +1110,7 @@ private struct SearchViewInnerContent: View {
 
                 let displayed = Array(textResult.hits.prefix(state.visibleQuranCount))
                 ForEach(displayed) { hit in
-                    QuranVerseHitRowView(hit: hit, engine: engine) {
+                    QuranVerseHitRowView(hit: hit, engine: engine, renderer: MushafRenderer.from(script: script)) {
                         openVerseFromSearch(hit)
                     }
                 }
@@ -1138,7 +1139,7 @@ private struct SearchViewInnerContent: View {
                 let activeHits = (state.selectedRootLemmaId != nil ? state.lemmaFilteredHits : nil) ?? rootHits.hits
                 let displayed = Array(activeHits.prefix(state.visibleQuranCount))
                 ForEach(displayed) { hit in
-                    QuranVerseHitRowView(hit: hit, engine: engine) {
+                    QuranVerseHitRowView(hit: hit, engine: engine, renderer: MushafRenderer.from(script: script)) {
                         openVerseFromSearch(hit)
                     }
                 }

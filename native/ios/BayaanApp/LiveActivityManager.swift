@@ -51,6 +51,8 @@ private actor LiveActivityOperationQueue {
                 await extra.end(nil, dismissalPolicy: .immediate)
             }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+            // One that ended with a delayed dismissal can still be on screen.
+            await endAllAdhkar()
             _ = try? Activity<AdhkarSessionAttributes>.request(
                 attributes: AdhkarSessionAttributes(),
                 content: content,
@@ -59,9 +61,13 @@ private actor LiveActivityOperationQueue {
         }
     }
 
-    func endAllAdhkar() async {
+    func endAllAdhkar(dismissAt: Date? = nil) async {
         for activity in Activity<AdhkarSessionAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
+            if let dismissAt {
+                await activity.end(nil, dismissalPolicy: .after(dismissAt))
+            } else {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
 }
@@ -99,6 +105,10 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
         self.fallbackDriver = BayaanAppGroupLiveActivityPayloadDriver(directoryURL: directoryURL)
         self.quranLiveActivityMode = quranLiveActivityMode
         self.adhkarLiveActivityEnabled = adhkarLiveActivityEnabled
+        // An activity left by a killed process shows a session that is no longer playing.
+        enqueueOperation { queue in
+            await queue.endAllAdhkar()
+        }
     }
 
     func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?) {
@@ -204,6 +214,15 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
         let staleDate = Date().addingTimeInterval(payload.isPlaying ? 10 * 60 : 15 * 60)
         enqueueOperation { queue in
             await queue.applyAdhkarSession(state: state, staleDate: staleDate)
+        }
+    }
+
+    func endAdhkarSession(dismissAt: Date) {
+        guard lastAdhkarSession != nil else { return }
+        lastAdhkarSession = nil
+        fallbackDriver.updateAdhkarSession(nil)
+        enqueueOperation { queue in
+            await queue.endAllAdhkar(dismissAt: dismissAt)
         }
     }
 

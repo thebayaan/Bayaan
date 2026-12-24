@@ -175,8 +175,35 @@ public struct RecentVerseRowView: View {
 
 // MARK: - Quran Verse Hit Row (`develop-ref/components/search/quran/VerseHitRow.tsx` 1:1)
 
+/// Maps the words of a `SearchHit.arabicSnippet` to the 1-based word positions Rust reports.
+enum QuranSnippetWords {
+    /// Ranges of the words at `positions`, where `firstPosition` is the position of the snippet's first word.
+    static func highlightRanges(
+        in snippet: String,
+        verseKey: VerseKey,
+        positions: [UInt32],
+        firstPosition: UInt32 = 1
+    ) -> [Range<String.Index>] {
+        let matched = Set(positions)
+        guard !matched.isEmpty else { return [] }
+        return wordRanges(in: snippet, verseKey: verseKey).enumerated().compactMap { index, range in
+            matched.contains(firstPosition + UInt32(index)) ? range : nil
+        }
+    }
+
+    private static func wordRanges(in snippet: String, verseKey: VerseKey) -> [Range<String.Index>] {
+        var ranges = snippet.split(whereSeparator: \.isWhitespace).map { $0.startIndex ..< $0.endIndex }
+        // 37:130 word 3 (إِلْ يَاسِينَ) is the only Digital Khatt word that holds a space.
+        if verseKey.surah == 37, verseKey.ayah == 130, ranges.count == 4 {
+            let last = ranges.removeLast()
+            ranges[2] = ranges[2].lowerBound ..< last.upperBound
+        }
+        return ranges
+    }
+}
+
 /// Exact 1:1 port of `VerseHitRow.tsx`:
-/// Renders verse reference (`SurahName S:A`) + page label, RTL Uthmanic Arabic text at `@ms(22)`
+/// Renders verse reference (`SurahName S:A`) + match-count badge, RTL Digital Khatt Arabic text at `@ms(22)`
 /// with matched-term highlight fill (`theme.text @ 0.22/0.25`), and optional translation snippet.
 public struct QuranVerseHitRowView: View {
     @Environment(\.bayaanTheme) private var theme
@@ -184,15 +211,22 @@ public struct QuranVerseHitRowView: View {
 
     public let hit: SearchHit
     public let engine: any BayaanEngineProtocol
+    public let renderer: MushafRenderer
+    /// The verse as the surface names it; `nil` shows the surah name and `S:A`.
+    public let label: String?
     public let onPress: () -> Void
 
     public init(
         hit: SearchHit,
         engine: any BayaanEngineProtocol,
+        renderer: MushafRenderer = .dkV2,
+        label: String? = nil,
         onPress: @escaping () -> Void
     ) {
         self.hit = hit
         self.engine = engine
+        self.renderer = renderer
+        self.label = label
         self.onPress = onPress
     }
 
@@ -206,16 +240,69 @@ public struct QuranVerseHitRowView: View {
     }
 
     private var formattedRef: String {
+        if let label { return label }
         let s = M5Formatting.formatInt(Int(hit.verseKey.surah), engine: engine)
         let a = M5Formatting.formatInt(Int(hit.verseKey.ayah), engine: engine)
         return "\(surahTitle) \(s):\(a)"
     }
 
-    public var body: some View {
-        let pageLabel = language == .ar
-            ? "صفحة \(M5Formatting.formatInt(Int(hit.pageNumber), engine: engine))"
-            : "Page \(M5Formatting.formatInt(Int(hit.pageNumber), engine: engine))"
+    /// Badge text (`quranSearch.matchCount`), shown only when the ayah matches more than once.
+    static func matchCountBadge(
+        count: Int,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String? {
+        guard count > 1 else { return nil }
+        return BayaanPlayerStudyL10n.tPlural(
+            "reader:quranSearch.matchCount",
+            count: count,
+            engine: engine,
+            language: language,
+            enOne: "{{count}} match",
+            enOther: "{{count}} matches",
+            arZero: "لا مواضع",
+            arOne: "موضع واحد",
+            arTwo: "موضعان",
+            arFew: "{{count}} مواضع",
+            arMany: "{{count}} موضعًا",
+            arOther: "{{count}} موضع"
+        )
+    }
 
+    @ViewBuilder
+    private var matchCountBadgeView: some View {
+        if let badge = Self.matchCountBadge(count: hit.matches.count, engine: engine, language: language) {
+            Text(badge)
+                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, BayaanScale.ms(8))
+                .padding(.vertical, BayaanScale.ms(2))
+                .background(
+                    theme.text.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+                )
+        }
+    }
+
+    // Inside the right-to-left environment `.leading` is the right edge.
+    private var arabicText: some View {
+        Text(highlightedArabicAttributed(hit.arabicSnippet))
+            .font(
+                MushafFontLoader.shared.digitalKhattReadingFont(
+                    for: renderer,
+                    rewayah: .hafs,
+                    size: BayaanScale.ms(22)
+                )
+            )
+            .lineSpacing(BayaanScale.ms(6))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    public var body: some View {
         Button(action: onPress) {
             VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                 HStack(alignment: .center) {
@@ -226,18 +313,11 @@ public struct QuranVerseHitRowView: View {
 
                     Spacer()
 
-                    Text(pageLabel)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary.opacity(0.65))
+                    matchCountBadgeView
                 }
 
                 if !hit.arabicSnippet.isEmpty {
-                    Text(highlightedArabicAttributed(hit.arabicSnippet))
-                        .font(BayaanFont.quranArabic(size: BayaanScale.ms(22)))
-                        .lineSpacing(BayaanScale.ms(6))
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .environment(\.layoutDirection, .rightToLeft)
+                    arabicText
                 }
 
                 let translation = hit.translationSnippet.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -270,21 +350,16 @@ public struct QuranVerseHitRowView: View {
         var result = AttributedString(raw)
         result.foregroundColor = theme.text
 
-        let matchedWordPositions = Set(hit.matchedPositions)
-        guard !matchedWordPositions.isEmpty else { return result }
-
         let highlightBg = theme.text.opacity(theme.isDarkMode ? 0.22 : 0.25)
-        let tokens = raw.split(whereSeparator: \.isWhitespace)
-        var cursor = raw.startIndex
-        for (idx, token) in tokens.enumerated() {
-            guard let range = raw.range(of: token, range: cursor..<raw.endIndex) else { continue }
-            cursor = range.upperBound
-            let oneBasedPosition = UInt32(idx + 1)
-            if matchedWordPositions.contains(oneBasedPosition) {
-                if let attrStart = AttributedString.Index(range.lowerBound, within: result),
-                   let attrEnd = AttributedString.Index(range.upperBound, within: result) {
-                    result[attrStart..<attrEnd].backgroundColor = highlightBg
-                }
+        let ranges = QuranSnippetWords.highlightRanges(
+            in: raw,
+            verseKey: hit.verseKey,
+            positions: hit.matchedPositions
+        )
+        for range in ranges {
+            if let attrStart = AttributedString.Index(range.lowerBound, within: result),
+               let attrEnd = AttributedString.Index(range.upperBound, within: result) {
+                result[attrStart ..< attrEnd].backgroundColor = highlightBg
             }
         }
         return result
@@ -404,7 +479,7 @@ public struct QuranRootSuggestionsView: View {
                                 .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
                                 .foregroundStyle(theme.textSecondary)
                             Text(displayRoot)
-                                .font(BayaanFont.quranArabic(size: BayaanScale.ms(16)))
+                                .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(16)))
                                 .foregroundStyle(theme.text)
                             Text("(\(countStr))")
                                 .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
@@ -454,7 +529,7 @@ public struct QuranRootHeaderView: View {
 
         HStack(alignment: .center, spacing: BayaanScale.ms(12)) {
             Text(displayRoot)
-                .font(BayaanFont.quranArabic(size: BayaanScale.ms(26)))
+                .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(26)))
                 .foregroundStyle(theme.text)
                 .environment(\.layoutDirection, .rightToLeft)
 
@@ -547,7 +622,7 @@ public struct QuranRootLemmaChipsView: View {
                 Text(label)
                     .font(
                         isArabicUthmani
-                            ? BayaanFont.quranArabic(size: BayaanScale.ms(18))
+                            ? MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(18))
                             : BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language)
                     )
                 Text(countStr)
@@ -651,6 +726,7 @@ public struct TabletSearchResultsView: View {
     public let matchKind: QuranTextMatchKindModel?
     public let showHafsNote: Bool
     public let engine: any BayaanEngineProtocol
+    public let renderer: MushafRenderer
     public let player: BayaanAudioPlayer?
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
@@ -676,6 +752,7 @@ public struct TabletSearchResultsView: View {
         matchKind: QuranTextMatchKindModel? = nil,
         showHafsNote: Bool = false,
         engine: any BayaanEngineProtocol,
+        renderer: MushafRenderer = .dkV2,
         player: BayaanAudioPlayer?,
         collectionStore: UserCollectionStore,
         downloadExecutor: BayaanDownloadExecutor,
@@ -698,6 +775,7 @@ public struct TabletSearchResultsView: View {
         self.matchKind = matchKind
         self.showHafsNote = showHafsNote
         self.engine = engine
+        self.renderer = renderer
         self.player = player
         self.collectionStore = collectionStore
         self.downloadExecutor = downloadExecutor
@@ -1038,6 +1116,7 @@ public struct TabletSearchResultsView: View {
                 QuranVerseHitRowView(
                     hit: hit,
                     engine: engine,
+                    renderer: renderer,
                     onPress: { onSelectVerse(hit) }
                 )
             }

@@ -20,6 +20,23 @@ public enum AdhkarMetadataLookup {
         return category.title
     }
 
+    /// Title of a playable list (a super-category or `"saved"`) in the app's language. For display
+    /// only: look lists up by `listId`.
+    public static func listDisplayTitle(
+        listId: String,
+        title: String,
+        arabicTitle: String?,
+        engine: any BayaanEngineProtocol
+    ) -> String {
+        if listId == "saved" {
+            return t(engine, "home:adhkar.saved", fallback: title)
+        }
+        if engine.currentLanguage() == .ar, let arabicTitle, !arabicTitle.isEmpty {
+            return arabicTitle
+        }
+        return title
+    }
+
     /// Delegates to Rust `engine.adhkarCountKey(dhikrId:superCategoryId:)`.
     public static func countKey(
         dhikrId: String,
@@ -265,6 +282,8 @@ public final class AdhkarLayoutSettingsStore {
 public final class AdhkarPlaybackCoordinator {
     public static let shared = AdhkarPlaybackCoordinator()
     private static let sessionPrefKey = "adhkar-session-v1"
+    /// Lists recited by Alafasy (`ALAFASY_LISTS` in `LockScreenService.ts:125`).
+    private static let alafasyListIds: Set<String> = ["morning-adhkar", "evening-adhkar", "quranic-duas"]
 
     public private(set) var session: AdhkarPlaybackSessionModel?
     /// Per-dhikr pre-armed repeat flags when user taps Repeat before starting single playback.
@@ -367,17 +386,47 @@ public final class AdhkarPlaybackCoordinator {
         }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let tzOffset = Int32(TimeZone.current.secondsFromGMT())
-        if let restored = try? engine.adhkarRestoreSession(
-            decoded,
-            tzOffsetSeconds: tzOffset,
-            nowMs: nowMs
-        ) {
-            session = restored
+        let result: AdhkarPlaybackSessionModel?
+        do {
+            result = try engine.adhkarRestoreSession(decoded, tzOffsetSeconds: tzOffset, nowMs: nowMs)
+        } catch {
+            // The adhkar catalog is not available yet: keep the saved session for
+            // `refreshAfterHydration`.
+            return
+        }
+        if let restored = result {
+            session = relocalized(restored, engine: engine)
             sessionRevision += 1
         } else {
             _ = try? engine.deletePreference(key: Self.sessionPrefKey)
             session = nil
         }
+    }
+
+    /// Restores the saved session once the background catalog load has finished, for the case where
+    /// it could not be restored before. A session that already exists wins, so audio never stops.
+    public func refreshAfterHydration(engine: any BayaanEngineProtocol) {
+        guard session == nil else { return }
+        hasHydrated = false
+        hydrateIfNeeded(engine: engine)
+    }
+
+    /// Ends a paused session whose period has passed (`dropStaleSession`, `sessionPersistence.ts:180`).
+    /// Call when the app becomes active and when a screen showing the session appears.
+    public func dropStaleSession(
+        engine: any BayaanEngineProtocol,
+        player: BayaanAudioPlayer,
+        nowMs: Int64? = nil
+    ) {
+        guard let session, session.status == .paused,
+              engine.adhkarIsSessionExpired(
+                  listId: session.listId,
+                  lastActiveAtMs: session.lastActiveAtMs,
+                  tzOffsetSeconds: Int32(TimeZone.current.secondsFromGMT()),
+                  nowMs: nowMs ?? Int64(Date().timeIntervalSince1970 * 1000)
+              )
+        else { return }
+        stop(engine: engine, player: player)
     }
 
     /// Resets in-memory session & hydration state and re-hydrates cleanly from Rust `UserDb`.
@@ -416,10 +465,50 @@ public final class AdhkarPlaybackCoordinator {
     // MARK: - Intents -> Rust Reducer -> Unified M4 Audio Player
 
     private func buildQueue(listId: String, engine: any BayaanEngineProtocol) -> AdhkarPlayAllQueueModel? {
+        let built: AdhkarPlayAllQueueModel?
         if listId == "saved" {
-            return try? engine.adhkarBuildPlayAllQueueForSaved()
+            built = try? engine.adhkarBuildPlayAllQueueForSaved()
+        } else {
+            built = try? engine.adhkarBuildPlayAllQueueForSuperCategory(listId)
         }
-        return try? engine.adhkarBuildPlayAllQueueForSuperCategory(listId)
+        guard let queue = built else { return nil }
+        return AdhkarPlayAllQueueModel(
+            listId: queue.listId,
+            listTitle: AdhkarMetadataLookup.listDisplayTitle(
+                listId: listId,
+                title: queue.listTitle,
+                arabicTitle: queue.listArabicTitle,
+                engine: engine
+            ),
+            listArabicTitle: queue.listArabicTitle,
+            items: queue.items,
+            playableCount: queue.playableCount,
+            firstPlayableIndex: queue.firstPlayableIndex
+        )
+    }
+
+    /// Rust restores a session with the list's English title.
+    private func relocalized(
+        _ restored: AdhkarPlaybackSessionModel,
+        engine: any BayaanEngineProtocol
+    ) -> AdhkarPlaybackSessionModel {
+        guard let title = buildQueue(listId: restored.listId, engine: engine)?.listTitle,
+              title != restored.listTitle
+        else { return restored }
+        return AdhkarPlaybackSessionModel(
+            listId: restored.listId,
+            listTitle: title,
+            items: restored.items,
+            index: restored.index,
+            mode: restored.mode,
+            loopSingle: restored.loopSingle,
+            status: restored.status,
+            error: restored.error,
+            trackToken: restored.trackToken,
+            positionSec: restored.positionSec,
+            durationSec: restored.durationSec,
+            lastActiveAtMs: restored.lastActiveAtMs
+        )
     }
 
     public func pressPlayAll(
@@ -458,7 +547,8 @@ public final class AdhkarPlaybackCoordinator {
         else {
             return
         }
-        let loopSingle = armedRepeatDhikrIds.contains(dhikrId)
+        // The press uses the arm up: from here on the session carries the loop.
+        let loopSingle = armedRepeatDhikrIds.remove(dhikrId) != nil
         let previous = session
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let reduced = engine.adhkarReduceSession(
@@ -474,6 +564,39 @@ public final class AdhkarPlaybackCoordinator {
             nowMs: nowMs
         )
         applyReduction(previous: previous, next: next, engine: engine, player: player)
+    }
+
+    /// The Adhkar widget's play button (`widgetPlayEvents`, `widgetPlay.ts:9`). It always plays, never
+    /// pauses: it starts Play All from the widget's dhikr (or the next one with audio), or resumes and
+    /// moves an existing Play All of that list there.
+    public func playFromWidget(
+        listId: String,
+        dhikrId: String?,
+        engine: any BayaanEngineProtocol,
+        player: BayaanAudioPlayer
+    ) {
+        // A tap can launch the app; a later first hydration would replace the session started here.
+        hydrateIfNeeded(engine: engine)
+        guard let queue = buildQueue(listId: listId, engine: engine) else { return }
+        let requested = dhikrId.flatMap { id in queue.items.firstIndex(where: { $0.dhikrId == id }) } ?? 0
+        guard let targetId = queue.items.dropFirst(requested).first(where: { $0.playable })?.dhikrId else { return }
+
+        let previous = session
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        var next = previous
+        if previous?.mode != .all || previous?.listId != listId {
+            next = engine.adhkarReduceSession(state: previous, event: .pressPlayAll(queue: queue), nowMs: nowMs)
+        } else if isDhikrCurrent(listId: listId, dhikrId: targetId) {
+            guard previous?.status == .paused else { return }
+            next = engine.adhkarReduceSession(state: previous, event: .toggle, nowMs: nowMs)
+        }
+        // Plays the target even when paused; does nothing when it is already the current dhikr.
+        next = engine.adhkarReduceSession(
+            state: next,
+            event: .trackSkipped(listId: listId, dhikrId: targetId),
+            nowMs: nowMs
+        )
+        applyReduction(previous: previous, next: next, engine: engine, player: player, resumeRestored: true)
     }
 
     public func toggle(engine: any BayaanEngineProtocol, player: BayaanAudioPlayer) {
@@ -497,6 +620,11 @@ public final class AdhkarPlaybackCoordinator {
         applyReduction(previous: previous, next: next, engine: engine, player: player)
     }
 
+    /// Repeat armed before playing lasts only as long as the reader it was armed in.
+    public func clearArmedRepeat() {
+        armedRepeatDhikrIds = []
+    }
+
     public func toggleRepeat(
         listId: String,
         dhikrId: String,
@@ -512,15 +640,8 @@ public final class AdhkarPlaybackCoordinator {
             let next = engine.adhkarReduceSession(state: previous, event: .toggleLoop, nowMs: nowMs)
             session = next
             sessionRevision += 1
-            if let next {
-                if next.loopSingle {
-                    armedRepeatDhikrIds.insert(dhikrId)
-                } else {
-                    armedRepeatDhikrIds.remove(dhikrId)
-                }
-                if player.activeChannel == .adhkar {
-                    player.dispatch(.setRepeatMode(mode: next.loopSingle ? .one : .off))
-                }
+            if let next, player.activeChannel == .adhkar {
+                player.dispatch(.setRepeatMode(mode: next.loopSingle ? .one : .off))
             }
             persistSession(engine: engine)
         } else {
@@ -554,17 +675,24 @@ public final class AdhkarPlaybackCoordinator {
         player: BayaanAudioPlayer
     ) {
         guard let previous = session else { return }
-        let clampedMs = UInt64(max(0, seconds) * 1000.0)
-        if player.activeChannel == .adhkar {
-            player.dispatch(.seekTo(positionMs: clampedMs))
-        }
-        let durMs = max(player.effectiveDurationMs, player.timeClock.durationMs)
+        let expectedTrackId = currentItem.map { "adhkar:\($0.dhikrId)" }
+        // Otherwise the player's clip and duration belong to other audio: only keep the position, as
+        // the place where this clip will start.
+        let isLoaded = player.activeChannel == .adhkar
+            && (player.currentTrackSummary == nil || player.currentTrackSummary?.id == expectedTrackId)
+        let durMs = isLoaded ? max(player.effectiveDurationMs, player.timeClock.durationMs) : 0
         let durationSec = durMs > 0
             ? Double(durMs) / 1000.0
             : previous.durationSec
-        let clampedSec = max(0, seconds)
-        if let item = currentItem {
-            lastKnownAdhkarTrackId = "adhkar:\(item.dhikrId)"
+        var clampedSec = max(0, seconds)
+        if let durationSec, durationSec > 0 {
+            clampedSec = min(clampedSec, durationSec)
+        }
+        if isLoaded {
+            player.dispatch(.seekTo(positionMs: UInt64(clampedSec * 1000.0)))
+        }
+        if let expectedTrackId {
+            lastKnownAdhkarTrackId = expectedTrackId
         }
         lastKnownAdhkarPositionSec = clampedSec
         if let durationSec {
@@ -848,7 +976,7 @@ public final class AdhkarPlaybackCoordinator {
 
         if session.mode == .all {
             let playablePairs: [(originalIndex: Int, spec: AdhkarItemSpecModel)] = session.items.enumerated().compactMap { offset, item in
-                guard let spec = makeAudioSpec(for: item, session: session, engine: engine) else { return nil }
+                guard let spec = makeAudioSpec(for: item, at: offset, session: session, engine: engine) else { return nil }
                 return (offset, spec)
             }
             guard !playablePairs.isEmpty else { return }
@@ -856,7 +984,7 @@ public final class AdhkarPlaybackCoordinator {
             let mappedStart = playablePairs.firstIndex(where: { $0.originalIndex == idx }) ?? 0
             startIdx = UInt32(mappedStart)
         } else {
-            guard let spec = makeAudioSpec(for: activeItem, session: session, engine: engine) else { return }
+            guard let spec = makeAudioSpec(for: activeItem, at: idx, session: session, engine: engine) else { return }
             specs = [spec]
             startIdx = 0
         }
@@ -885,8 +1013,39 @@ public final class AdhkarPlaybackCoordinator {
         }
     }
 
+    /// "Morning Adhkar · 4 of 23" (`adhkarLockScreenTitle`, `LockScreenService.ts:116`): the place in the
+    /// session's list, since a single dhikr is the only item in the player's own queue.
+    private func lockScreenTitle(
+        itemIndex: Int,
+        session: AdhkarPlaybackSessionModel,
+        engine: any BayaanEngineProtocol
+    ) -> String {
+        let current = engine.formatNumber(Int64(itemIndex + 1))
+        let total = engine.formatNumber(Int64(session.items.count))
+        let position = AdhkarMetadataLookup.tWith(
+            engine,
+            "home:adhkar.position",
+            params: [
+                TranslationParam(key: "current", value: current),
+                TranslationParam(key: "total", value: total),
+            ],
+            fallback: engine.currentLanguage() == .ar ? "\(current) من \(total)" : "\(current) of \(total)"
+        )
+        return "\(session.listTitle) · \(position)"
+    }
+
+    private func lockScreenArtist(listId: String, engine: any BayaanEngineProtocol) -> String {
+        guard Self.alafasyListIds.contains(listId) else { return "Bayaan" }
+        return AdhkarMetadataLookup.t(
+            engine,
+            "settings:credits.items.alafasyTitle",
+            fallback: "Mishary Rashid Alafasy"
+        )
+    }
+
     private func makeAudioSpec(
         for item: AdhkarPlayAllItemModel,
+        at itemIndex: Int,
         session: AdhkarPlaybackSessionModel,
         engine: any BayaanEngineProtocol
     ) -> AdhkarItemSpecModel? {
@@ -909,9 +1068,9 @@ public final class AdhkarPlaybackCoordinator {
         let track = AudioTrack(
             id: "adhkar:\(item.dhikrId)",
             source: .adhkar,
-            title: session.listTitle,
+            title: lockScreenTitle(itemIndex: itemIndex, session: session, engine: engine),
             subtitle: subtitle,
-            artist: "Hisnul Muslim",
+            artist: lockScreenArtist(listId: session.listId, engine: engine),
             url: source
         )
         return AdhkarItemSpecModel(track: track, repeatCount: 1)

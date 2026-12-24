@@ -6,6 +6,8 @@ import UIKit
 /// Authoritative iPhone/iPad interface orientation policy matching `develop-ref/app/_layout.tsx:277-279`
 /// (`usePhoneOrientation('portrait')`) and `mushaf.tsx` (landscape allowed inside Mushaf):
 /// - **iPad (`.pad`)**: rotates freely (`.all`) everywhere.
+/// - **Unfolded iPhone Duo** (a tablet window on the phone idiom): rotates freely everywhere, within
+///   the orientations Info.plist allows an iPhone.
 /// - **iPhone outside Mushaf**: strictly locked to `.portrait` across all 5 tabs & modals.
 /// - **iPhone inside Mushaf**: follows `MushafOrientationLock` (`.auto` -> `.allButUpsideDown`,
 ///   `.portrait` -> `.portrait`, `.landscape` -> `.landscape`).
@@ -21,30 +23,26 @@ public final class BayaanOrientationPolicy {
 
     #if os(iOS)
     public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return .all
-        }
-        guard isMushafPresented else {
-            return .portrait
-        }
-        switch mushafOrientationLock {
-        case .auto:
-            return [.portrait, .landscapeLeft, .landscapeRight]
-        case .portrait:
-            return .portrait
-        case .landscape:
-            return .landscape
-        }
+        Self.resolvedMask(
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            isTabletWindow: BayaanTabletSidebarMetrics.isTabletWindow,
+            isMushafPresented: isMushafPresented,
+            mushafOrientationLock: mushafOrientationLock
+        )
     }
 
     /// Pure testable calculation matching `supportedInterfaceOrientations`.
     public static func resolvedMask(
         isPad: Bool,
+        isTabletWindow: Bool = false,
         isMushafPresented: Bool,
         mushafOrientationLock: MushafOrientationLock
     ) -> UIInterfaceOrientationMask {
         if isPad {
             return .all
+        }
+        if isTabletWindow {
+            return [.portrait, .landscapeLeft, .landscapeRight]
         }
         guard isMushafPresented else {
             return .portrait

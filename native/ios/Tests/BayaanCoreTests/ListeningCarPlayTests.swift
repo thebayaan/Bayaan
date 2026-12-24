@@ -1,0 +1,363 @@
+// @ai-generated
+import BayaanCoreModels
+import BayaanRustBridge
+@testable import BayaanUI
+import Foundation
+import XCTest
+
+@MainActor
+private final class CarPlayRecordingBackend: AudioExecutionBackend {
+    var effects: [AudioEffect] = []
+
+    func execute(effect: AudioEffect) {
+        effects.append(effect)
+    }
+
+    func configureRemoteCommands(handler: @escaping @MainActor (PlayerCommand) -> Void) {}
+
+    func currentPositionMs() -> UInt64 { 0 }
+
+    var lastLoad: (track: AudioTrack, startPositionMs: UInt64)? {
+        for effect in effects.reversed() {
+            if case let .loadAndPlay(_, track, startPositionMs, _) = effect {
+                return (track, startPositionMs)
+            }
+        }
+        return nil
+    }
+
+    var seekCount: Int {
+        effects.filter { effect in
+            if case .seekToMs = effect { return true }
+            return false
+        }.count
+    }
+}
+
+/// What a CarPlay tap puts in the player, checked against the rows of the same Rust snapshot.
+@MainActor
+final class ListeningCarPlayTests: XCTestCase {
+    private struct Car {
+        let engine: any BayaanEngineProtocol
+        let player: BayaanAudioPlayer
+        let backend: CarPlayRecordingBackend
+        let controller: BayaanCarSnapshotController
+        let documents: URL
+
+        @MainActor
+        func play(_ item: CarItemModel) throws {
+            guard case let .play(request) = item.action else {
+                return XCTFail("\(item.id) is not playable")
+            }
+            controller.execute(playRequest: request)
+        }
+
+        @MainActor
+        func snapshot() throws -> CarSnapshotModel {
+            try XCTUnwrap(controller.refreshSnapshot(time: ListeningCarPlayTests.time, allowWhenDisconnected: true))
+        }
+    }
+
+    // A Wednesday morning, outside the Friday and bedtime windows.
+    private nonisolated static let time = LocalTimeContext(
+        nowUnixMs: 1_797_426_000_000,
+        localYmd: "2026-12-16",
+        localHour: 10,
+        localWeekday: 4,
+        tzOffsetMinutes: 0
+    )
+
+    /// `full` has a three-surah rewayah listed before its complete one.
+    private static let catalogue: String = {
+        let all = (1 ... 114).map(String.init).joined(separator: ",")
+        func rewayah(_ id: String, _ surahs: String, _ total: Int) -> String {
+            #"{"id":"\#(id)","name":"Hafs A'n Assem","style":"murattal","server":"https://example.com/\#(id)/","surah_total":\#(total),"surah_list":[\#(surahs)]}"#
+        }
+        let full = #"{"id":"full","name":"Full Reciter","rewayat":[\#(rewayah("short", "1,36,114", 3)),\#(rewayah("complete", all, 114))]}"#
+        let other = #"{"id":"other","name":"Other Reciter","rewayat":[\#(rewayah("other-rw", all, 114))]}"#
+        return "[\(full),\(other)]"
+    }()
+
+    private func makeCar() throws -> Car {
+        let engine: any BayaanEngineProtocol = try UniFfiBayaanEngine.inMemory()
+        XCTAssertEqual(try engine.loadRecitersJson(Self.catalogue), 2)
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_car_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let suite = "bayaan.car.tests.\(UUID().uuidString)"
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let backend = CarPlayRecordingBackend()
+        let coordinator = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coordinator),
+            audioSessionCoordinator: coordinator,
+            documentsDirectory: root,
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suite))
+        )
+        let controller = BayaanCarSnapshotController(
+            engine: engine,
+            player: player,
+            overrideStorageDirectoryURL: root.appendingPathComponent("car", isDirectory: true)
+        )
+        return Car(engine: engine, player: player, backend: backend, controller: controller, documents: root)
+    }
+
+    private func recordHistory(
+        _ engine: any BayaanEngineProtocol,
+        surah: UInt16,
+        rewayatId: String = "complete",
+        positionMs: UInt64,
+        durationMs: UInt64 = 7_200_000,
+        uploadId: String? = nil,
+        at updatedAtMs: Int64
+    ) throws {
+        try engine.recordListeningHistory(
+            ListeningHistoryRecord(
+                id: uploadId.map { "upload-\($0)" } ?? "full-\(rewayatId)-\(surah)",
+                reciterId: uploadId == nil ? "full" : "user-upload",
+                rewayatId: uploadId == nil ? rewayatId : nil,
+                surahNumber: surah,
+                positionMs: positionMs,
+                durationMs: durationMs,
+                isUserUpload: uploadId != nil,
+                userRecitationId: uploadId,
+                playCount: 1,
+                updatedAtMs: updatedAtMs
+            ),
+            incrementPlays: false
+        )
+    }
+
+    private func surahOnRow(_ item: CarItemModel) throws -> UInt16 {
+        var surah: UInt16?
+        if case let .surah(surahId) = item.artwork {
+            surah = surahId
+        }
+        return try XCTUnwrap(surah, "\(item.id) has no surah artwork")
+    }
+
+    private func assertEveryRowPlaysItself(_ car: Car, listId: String, rows expected: [UInt16]) throws {
+        let list = try XCTUnwrap(try car.snapshot().lists.first(where: { $0.id == listId }))
+        XCTAssertEqual(try list.items.map(surahOnRow), expected)
+        for item in list.items {
+            try car.play(item)
+            XCTAssertEqual(car.player.playbackState.currentTrack?.surah, try surahOnRow(item), item.id)
+            XCTAssertEqual(car.player.playbackState.currentTrack?.artist, item.subtitle, item.id)
+            XCTAssertEqual(car.player.queueTracks.count, expected.count)
+        }
+    }
+
+    // MARK: - Lists
+
+    func testPlaylistRowsPlayTheSurahOnTheRow() throws {
+        let car = try makeCar()
+        try car.engine.createPlaylist(
+            UserPlaylistRecord(id: "pl", name: "Mine", createdAtMs: 1, updatedAtMs: 1)
+        )
+        // An upload and a reciter who left the catalogue sit between the rows the car shows.
+        let rows: [(surah: UInt16, reciter: String, upload: String?)] = [
+            (67, "full", nil), (18, "other", "upload"), (36, "other", nil), (2, "gone", nil), (55, "full", nil),
+        ]
+        for (index, row) in rows.enumerated() {
+            try car.engine.addPlaylistTrack(
+                PlaylistTrackRecord(
+                    id: "item-\(index)",
+                    playlistId: "pl",
+                    surahNumber: row.surah,
+                    reciterId: row.reciter,
+                    rewayatId: row.reciter == "full" ? "complete" : "other-rw",
+                    userRecitationId: row.upload,
+                    orderIndex: UInt32(index),
+                    addedAtMs: Int64(index)
+                )
+            )
+        }
+        try assertEveryRowPlaysItself(car, listId: "playlist:pl", rows: [67, 36, 55])
+    }
+
+    func testLovedRowsSkipUploadsAndUnknownReciters() throws {
+        let car = try makeCar()
+        let loved: [(surah: UInt16, reciter: String, rewayah: String, upload: String?)] = [
+            (1, "full", "complete", nil), (36, "other", "other-rw", nil),
+            (2, "gone", "gone-rw", nil), (67, "full", "complete", nil), (18, "gone", "", "my-upload"),
+        ]
+        for (index, entry) in loved.enumerated() {
+            try car.engine.toggleFavoriteSurah(
+                surahNumber: entry.surah,
+                reciterId: entry.reciter,
+                rewayatId: entry.rewayah,
+                userRecitationId: entry.upload,
+                nowMs: Int64(1_000 + index)
+            )
+        }
+        try assertEveryRowPlaysItself(car, listId: "loved", rows: [67, 36, 1])
+
+        car.controller.execute(playRequest: .loved(shuffle: true, startIndex: nil))
+        XCTAssertEqual(Set(car.player.queueTracks.compactMap(\.surah)), [1, 36, 67])
+    }
+
+    func testSystemPlaylistRowsMatchAReciterWithAnIncompleteRewayah() throws {
+        let car = try makeCar()
+        try recordHistory(car.engine, surah: 36, rewayatId: "short", positionMs: 0, at: 1_000)
+        let snapshot = try car.snapshot()
+        var checked = 0
+        for playlist in snapshot.systemPlaylists {
+            let expected = playlist.surahIds.filter { [1, 36, 114].contains($0) }
+            guard !expected.isEmpty, expected.count < playlist.surahIds.count else { continue }
+            try assertEveryRowPlaysItself(car, listId: "system:\(playlist.id)", rows: expected)
+            XCTAssertEqual(car.player.playbackState.currentTrack?.rewayahId, "short")
+            // The taps above are plays of "short" as well, so the top rewayah does not change.
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    // MARK: - A surah
+
+    func testASurahQueuesTheWholeRewayahFromTheChosenSurah() throws {
+        let car = try makeCar()
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "complete", surahId: 18, startAt: nil)
+        )
+        XCTAssertEqual(car.player.queueTracks.count, 114)
+        XCTAssertEqual(car.player.playbackState.currentTrack?.surah, 18)
+        XCTAssertEqual(car.player.queueTracks[1].surah, 19)
+        XCTAssertEqual(car.player.queueTracks.last?.surah, 17)
+
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "short", surahId: 36, startAt: nil)
+        )
+        XCTAssertEqual(car.player.queueTracks.compactMap(\.surah), [36, 114, 1])
+
+        // An unknown rewayah falls back to the fullest one, not to the first.
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "gone", surahId: 2, startAt: nil)
+        )
+        XCTAssertEqual(car.player.playbackState.currentTrack?.rewayahId, "complete")
+    }
+
+    func testStartPositionIsNotClampedToTheEstimatedLength() throws {
+        let car = try makeCar()
+        // Al-Baqarah is estimated at 286 x 8 s = 2_288_000 ms until the player knows its length.
+        car.controller.execute(
+            playRequest: .surah(reciterId: "full", rewayatId: "complete", surahId: 2, startAt: 3_600)
+        )
+        XCTAssertEqual(car.backend.lastLoad?.track.surah, 2)
+        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 3_600_000)
+        XCTAssertEqual(car.backend.seekCount, 0)
+    }
+
+    func testAnOldRowResumesWhereTheListenerIsNow() throws {
+        let car = try makeCar()
+        try recordHistory(car.engine, surah: 2, positionMs: 720_000, at: 1_000)
+        let row = try XCTUnwrap(
+            try car.snapshot().homeSections.first(where: { $0.id == "jump-back-in" })?.items.first
+        )
+        try recordHistory(car.engine, surah: 2, positionMs: 1_200_000, at: 2_000)
+        try car.play(row)
+        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 1_200_000)
+    }
+
+    // MARK: - Resume and Surprise me
+
+    func testAnUploadRowResumesThatUpload() throws {
+        let car = try makeCar()
+        let uploads = car.documents.appendingPathComponent("user-recitations", isDirectory: true)
+        try FileManager.default.createDirectory(at: uploads, withIntermediateDirectories: true)
+        try Data([0]).write(to: uploads.appendingPathComponent("mine.mp3"))
+        try car.engine.upsertUserUpload(
+            UserUploadRecord(
+                id: "mine",
+                localPath: "mine.mp3",
+                originalFilename: "mine.mp3",
+                surahNumber: 18,
+                createdAtMs: 1,
+                updatedAtMs: 1
+            )
+        )
+        try recordHistory(car.engine, surah: 18, positionMs: 90_000, durationMs: 600_000, uploadId: "mine", at: 1_000)
+        try recordHistory(car.engine, surah: 2, positionMs: 720_000, at: 2_000)
+
+        let rows = try XCTUnwrap(
+            try car.snapshot().homeSections.first(where: { $0.id == "jump-back-in" })?.items
+        )
+        XCTAssertEqual(rows.count, 2)
+        try car.play(rows[1])
+        XCTAssertEqual(car.backend.lastLoad?.track.id, "upload-mine")
+        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 90_000)
+
+        let loads = car.backend.effects.count
+        car.controller.execute(playRequest: .resume(recitationId: "deleted"))
+        XCTAssertEqual(car.backend.effects.count, loads, "A deleted upload must not start something else")
+    }
+
+    func testSurpriseMeQueuesFifteenRandomRecitations() throws {
+        let car = try makeCar()
+        _ = try car.snapshot()
+        car.controller.execute(playRequest: .random)
+        XCTAssertEqual(car.player.queueTracks.count, 15)
+        XCTAssertGreaterThan(Set(car.player.queueTracks.compactMap(\.surah)).count, 1)
+    }
+
+    // MARK: - Tab signatures
+
+    func testOnlyTheTabThatChangedGetsANewSignature() throws {
+        let car = try makeCar()
+        func signatures() throws -> [String: String] {
+            let snapshot = try car.snapshot()
+            return [
+                "home": BayaanCarTabSignature.home(snapshot),
+                "library": BayaanCarTabSignature.library(snapshot),
+                "reciters": BayaanCarTabSignature.reciters(snapshot),
+                "surahs": BayaanCarTabSignature.surahs(snapshot),
+                "search": BayaanCarTabSignature.search(snapshot.searchRecents),
+            ]
+        }
+        func changed(_ before: [String: String], _ after: [String: String]) -> Set<String> {
+            Set(before.keys.filter { before[$0] != after[$0] })
+        }
+
+        try recordHistory(car.engine, surah: 2, positionMs: 100_000, durationMs: 1_000_000, at: 1_000)
+        let start = try signatures()
+        try recordHistory(car.engine, surah: 2, positionMs: 105_000, durationMs: 1_000_000, at: 2_000)
+        let fiveSecondsLater = try signatures()
+        XCTAssertEqual(changed(start, fiveSecondsLater), [])
+
+        try recordHistory(car.engine, surah: 2, positionMs: 250_000, durationMs: 1_000_000, at: 3_000)
+        let nextTenth = try signatures()
+        XCTAssertEqual(changed(fiveSecondsLater, nextTenth), ["home"])
+
+        try car.engine.toggleFavoriteReciter(reciterId: "other", rewayatId: nil, nowMs: 4_000)
+        // Home and Library list favourite reciters too.
+        XCTAssertEqual(changed(nextTenth, try signatures()), ["home", "library", "reciters"])
+    }
+
+    func testTheBedtimeCardIsRebuiltWhenItsReciterChanges() throws {
+        let car = try makeCar()
+        let night = LocalTimeContext(
+            nowUnixMs: Self.time.nowUnixMs + 12 * 3_600_000,
+            localYmd: Self.time.localYmd,
+            localHour: 22,
+            localWeekday: Self.time.localWeekday,
+            tzOffsetMinutes: 0
+        )
+        func home(defaultReciterId: String) throws -> String {
+            _ = try car.engine.updateAppSettings(
+                AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: defaultReciterId)
+            )
+            let snapshot = try XCTUnwrap(
+                car.controller.refreshSnapshot(time: night, allowWhenDisconnected: true)
+            )
+            XCTAssertEqual(snapshot.topReciterId, defaultReciterId)
+            XCTAssertTrue(snapshot.homeSections.contains { $0.items.contains { $0.id == "now:mulk" } })
+            return BayaanCarTabSignature.home(snapshot)
+        }
+        // The card reads the same for both reciters, but a tap plays its own one.
+        XCTAssertNotEqual(try home(defaultReciterId: "full"), try home(defaultReciterId: "other"))
+    }
+}

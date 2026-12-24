@@ -19,9 +19,7 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.SystemTextShareCardPresenter
 import com.bayaan.nativeapp.core.appSettingsPatch
-import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import kotlinx.coroutines.launch
@@ -310,30 +308,7 @@ internal fun DeepLinkWordStudyOverlay(
     }
 
     fun startMushafPlaybackFromVerse(targetVerse: VerseKey, repeatVerse: Boolean) {
-        coroutineScope.launch {
-            if (repeatVerse) {
-                scope.playerBridge.dispatch(AudioCommand.SetRepeatMode(RepeatMode.AYAH_RANGE))
-            }
-            val currentPrefs = scope.repository.observePreferences().value
-            val track = runCatching {
-                scope.repository.buildSurahTrack(
-                    surahId = targetVerse.surah,
-                    reciterId = currentPrefs.reciterId,
-                ).copy(
-                    source = AudioSourceKind.MUSHAF,
-                    ayah = targetVerse.ayah,
-                    subtitle = targetVerse.asKeyString(),
-                )
-            }.getOrNull() ?: return@launch
-            scope.playerBridge.dispatch(
-                AudioCommand.LoadQueue(
-                    source = AudioSourceKind.MUSHAF,
-                    tracks = listOf(track),
-                    startIndex = 0,
-                    autoPlay = true,
-                ),
-            )
-        }
+        scope.playerBridge.dispatch(mushafPlaybackFromVerseCommand(targetVerse, repeatVerse))
     }
 
     VerseActionsSheet(
@@ -406,3 +381,23 @@ internal fun DeepLinkWordStudyOverlay(
         },
     )
 }
+
+/**
+ * Play starts at [verse] and reads on. Repeat keeps to that one verse and loops it until stopped,
+ * like the Mushaf verse sheet in the React Native app (range = the verse, both counts `0`).
+ */
+internal fun mushafPlaybackFromVerseCommand(
+    verse: VerseKey,
+    repeatVerse: Boolean,
+): AudioCommand.PlayMushafFromVerse =
+    if (repeatVerse) {
+        AudioCommand.PlayMushafFromVerse(
+            start = verse,
+            rangeStart = verse,
+            rangeEnd = verse,
+            verseRepeat = 0,
+            rangeRepeat = 0,
+        )
+    } else {
+        AudioCommand.PlayMushafFromVerse(start = verse)
+    }

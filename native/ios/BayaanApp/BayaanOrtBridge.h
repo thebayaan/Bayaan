@@ -19,7 +19,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// Native ONNX Runtime C API session manager with strict dual-mutex isolation
 /// (`_tilawaMutex` vs `_judgeMutex`), direct packed Little-Endian `NSData` transfer,
 /// 5-minute idle unload timer, and automatic `UIApplicationDidReceiveMemoryWarningNotification`
-/// session eviction (`ADR-005`, `FFI_SPEC.md` §1.2).
+/// session eviction (`ADR-005`, `FFI_SPEC.md` §1.2). While `isInUse` returns `YES`, the timer
+/// unloads nothing and a memory warning unloads only the judge.
 ///
 /// - **Tilawa (`tilawa-v2-full-c16-l128-int8-1.onnx`):** CoreML EP (`COREML_FLAG_ENABLE_ON_SUBGRAPH`)
 ///   with automatic 2-thread CPU EP fallback.
@@ -31,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, nonatomic, readonly) BOOL isAvailable;
 @property (nonatomic, readonly) BOOL isTilawaLoaded;
 @property (nonatomic, readonly) BOOL isJudgeLoaded;
+
+/// Whether a take is using Tilawa. Called on the main queue.
+@property (atomic, copy, nullable) BOOL (^isInUse)(void);
 
 /// Idle duration in seconds before loaded ORT sessions are automatically unloaded (default `300.0` = 5 min).
 @property (nonatomic) NSTimeInterval idleUnloadSeconds;
@@ -58,6 +62,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)unloadTilawa;
 - (void)unloadJudge;
+/// Asynchronous: `isInUse` is asked on the main queue first.
 - (void)handleMemoryWarning;
 - (void)close;
 
