@@ -265,7 +265,7 @@ public struct ReciterChoiceSettingsView: View {
         }
         .buttonStyle(SettingsRowPressStyle(pressedColor: isSelected ? Color.clear : theme.text.opacity(0.06)))
         .clipShape(cardShape)
-        .accessibilityLabel(title)
+        .accessibilityLabel("\(title), \(description)")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityIdentifier("reciter_choice_option_\(option.action.rawValue)")
     }

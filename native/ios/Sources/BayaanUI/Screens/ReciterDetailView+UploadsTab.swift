@@ -53,7 +53,10 @@ extension ReciterDetailView {
             .padding(.horizontal, BayaanScale.ms(16))
             .accessibilityIdentifier("reciter_uploads_add_button")
 
-            if uploads.isEmpty {
+            if uploads.isEmpty && !allReciterUploads.isEmpty {
+                // Only a search hides uploads.
+                uploadsNoResults
+            } else if uploads.isEmpty {
                 VStack(spacing: BayaanScale.ms(8)) {
                     M5FeatherIconView(.music, size: BayaanScale.ms(32), color: theme.textSecondary.opacity(0.30))
                     Text(
@@ -107,6 +110,22 @@ extension ReciterDetailView {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reciter_uploads_tab_content")
+    }
+
+    private var uploadsNoResults: some View {
+        Text(
+            BayaanLocalizedText.t(
+                engine,
+                "common:status.noResults",
+                language: language,
+                en: "No results found",
+                ar: "لا توجد نتائج"
+            )
+        )
+        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+        .foregroundStyle(theme.textSecondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BayaanScale.ms(48))
     }
 
     private func uploadListRow(_ upload: UserAudioUpload, allUploads: [UserAudioUpload]) -> some View {

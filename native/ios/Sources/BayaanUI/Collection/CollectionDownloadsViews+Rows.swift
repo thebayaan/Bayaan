@@ -1,6 +1,87 @@
 import BayaanCoreModels
 import SwiftUI
 
+// MARK: - Row Texts
+
+enum DownloadRowText {
+    /// A reciter who left the catalogue keeps the downloads, so they can still be removed. Never the id.
+    static func reciterName(id: String, engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        (try? engine.reciterDisplayName(reciterId: id, arabic: language == .ar))
+            ?? (try? engine.reciter(id: id))?.name
+            ?? CollectionCategoryKind.t(
+                engine,
+                "common:terms.reciter",
+                fallback: "Reciter",
+                arFallback: "القارئ",
+                language: language
+            )
+    }
+
+    /// `ReciterDownloadsListItem.tsx`: "Downloaded • 5 surahs".
+    static func groupSubtitle(count: Int, engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        let surahs = CollectionCategoryKind.tPlural(
+            engine,
+            "common:counts.surahs",
+            count: count,
+            fallback: count == 1 ? "{{count}} surah" : "{{count}} surahs",
+            arFallback: "{{count}} سورة",
+            language: language
+        )
+        return CollectionCategoryKind.tWith(
+            engine,
+            "collection:reciterDownloadsItem.subtitle",
+            params: [TranslationParam(key: "surahs", value: surahs)],
+            fallback: "Downloaded • {{surahs}}",
+            arFallback: "منزّلة • {{surahs}}",
+            language: language
+        )
+    }
+
+    /// `DownloadOptionsSheet.tsx`: the meaning of the surah under its name, or nothing.
+    static func optionsSubtitle(
+        surahNumber: UInt16,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String? {
+        (try? engine.surah(number: surahNumber)).flatMap {
+            M5Formatting.surahMeaning($0, language: language)
+        }
+    }
+}
+
+// MARK: - Queues
+
+extension UserCollectionStore {
+    /// Play All and Shuffle over every reciter leave out those who left the catalogue.
+    func listedDownloads(_ queue: [DownloadQueueItemModel]) -> [DownloadQueueItemModel] {
+        queue.filter { (try? engine.reciter(id: $0.reciterId)) != nil }
+    }
+
+    /// The tracks of a downloads queue, with no reciter id shown as a name.
+    func downloadTracks(_ queue: [DownloadQueueItemModel], language: LanguageCode) -> [AudioTrack] {
+        queue.map { item in
+            let track = audioTrack(for: item)
+            guard (try? engine.reciter(id: item.reciterId)) == nil else { return track }
+            let name = DownloadRowText.reciterName(id: item.reciterId, engine: engine, language: language)
+            return AudioTrack(
+                id: track.id,
+                source: track.source,
+                title: track.title,
+                subtitle: name,
+                artist: name,
+                artworkUrl: track.artworkUrl,
+                url: track.url,
+                durationMs: track.durationMs,
+                surah: track.surah,
+                ayah: track.ayah,
+                localPath: track.localPath,
+                reciterId: track.reciterId,
+                rewayahId: track.rewayahId
+            )
+        }
+    }
+}
+
 // MARK: - Now Playing
 
 enum DownloadRowPlayback {
@@ -382,7 +463,7 @@ struct DownloadTransferRow: View, Equatable {
         case .downloading:
             return CollectionCategoryKind.t(engine, "common:status.downloading", fallback: "Downloading…", arFallback: "جارٍ التنزيل…", language: language)
         case .paused:
-            return CollectionCategoryKind.t(engine, "common:status.paused", fallback: "Paused", arFallback: "متوقف مؤقتًا", language: language)
+            return CollectionCategoryKind.t(engine, "native:downloads.paused", fallback: "Paused", arFallback: "متوقف مؤقتًا", language: language)
         case .completed:
             return CollectionCategoryKind.t(engine, "common:status.downloaded", fallback: "Downloaded", arFallback: "تم التنزيل", language: language)
         case .failed:

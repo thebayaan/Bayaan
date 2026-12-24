@@ -7,8 +7,8 @@
 mod widget_car_planner;
 
 // @ai-start
-// The planner source included above reads `crate::adhkar`.
-use bayaan_content::adhkar;
+// The planner source included above reads `crate::adhkar` and `crate::catalog_data`.
+use bayaan_content::{adhkar, catalog_data};
 // @ai-end
 
 use std::collections::{BTreeMap, BTreeSet};

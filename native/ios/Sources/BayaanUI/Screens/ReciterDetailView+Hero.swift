@@ -98,6 +98,50 @@ extension ReciterDetailView {
         }
     }
 
+    private func downloadPercentLabel(_ progress: Double) -> String {
+        let value = engine.formatNumber(Int64((progress * 100).rounded()))
+        return BayaanLocalizedText.tWith(
+            engine,
+            "sheets:percent",
+            params: [TranslationParam(key: "value", value: value)],
+            language: language,
+            en: "\(value)%",
+            ar: "\(value)٪"
+        )
+    }
+
+    /// The button is read as the download, not as the percentage it shows while Download all runs.
+    private func downloadAccessibility(
+        _ stats: (isDownloading: Bool, progress: Double, allDownloaded: Bool)
+    ) -> ReciterDownloadAccessibility {
+        let label = stats.allDownloaded
+            ? BayaanLocalizedText.t(
+                engine,
+                "player:reciterProfile.downloaded",
+                language: language,
+                en: "Downloaded",
+                ar: "تم التنزيل"
+            )
+            : BayaanLocalizedText.t(
+                engine,
+                "common:actions.download",
+                language: language,
+                en: "Download",
+                ar: "تنزيل"
+            )
+        guard stats.isDownloading else {
+            return ReciterDownloadAccessibility(label: label, value: "", hint: "")
+        }
+        let cancel = BayaanLocalizedText.t(
+            engine,
+            "common:actions.cancel",
+            language: language,
+            en: "Cancel",
+            ar: "إلغاء"
+        )
+        return ReciterDownloadAccessibility(label: label, value: downloadPercentLabel(stats.progress), hint: cancel)
+    }
+
     // MARK: - Phone `ActionButtons` (`ActionButtons/index.tsx` 1:1)
 
     var phoneActionButtons: some View {
@@ -145,15 +189,7 @@ extension ReciterDetailView {
             en: "Downloaded",
             ar: "تم التنزيل"
         )
-        let pctValue = engine.formatNumber(Int64((dlStats.progress * 100).rounded()))
-        let pctLabel = BayaanLocalizedText.tWith(
-            engine,
-            "sheets:percent",
-            params: [TranslationParam(key: "value", value: pctValue)],
-            language: language,
-            en: "\(pctValue)%",
-            ar: "\(pctValue)٪"
-        )
+        let pctLabel = downloadPercentLabel(dlStats.progress)
 
         return VStack(spacing: BayaanScale.ms(8)) {
             // Full-width solid `Play all` button (`h = ms(50), r = ms(12)`)
@@ -267,6 +303,7 @@ extension ReciterDetailView {
                     )
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
+                .modifier(downloadAccessibility(dlStats))
                 .accessibilityIdentifier("reciter_download_all_button")
             }
         }
@@ -281,8 +318,6 @@ extension ReciterDetailView {
 
     func tabletHeroView(viewportWidth: CGFloat, layout: TabletHeroLayoutMode) -> some View {
         let photoSize: CGFloat = viewportWidth >= Self.expandedHeroMinWidth ? 240 : 200
-        let isFav = collectionStore.favoriteReciterIds.contains(resolvedReciter.id)
-        let dlStats = activeDownloadStats
         let metaText = reciterMetaSummary
 
         let avatar = ReciterPortraitFillView(
@@ -302,35 +337,6 @@ extension ReciterDetailView {
             ar: "القارئ"
         )
         let reciterOverline = language.isRTL ? reciterOverlineRaw : reciterOverlineRaw.uppercased()
-        let tabletPlayAllLabel = BayaanLocalizedText.t(
-            engine,
-            "player:reciterProfile.playAll",
-            language: language,
-            en: "Play all",
-            ar: "تشغيل الكل"
-        )
-        let tabletShuffleLabel = BayaanLocalizedText.t(
-            engine,
-            "common:actions.shuffle",
-            language: language,
-            en: "Shuffle",
-            ar: "تشغيل عشوائي"
-        )
-        let tabletFavoriteLabel = BayaanLocalizedText.t(
-            engine,
-            "player:reciterProfile.favorite",
-            language: language,
-            en: "Favorite",
-            ar: "المفضلة"
-        )
-        let tabletDownloadAllLabel = BayaanLocalizedText.t(
-            engine,
-            "collection:lovedScreen.downloadAll",
-            language: language,
-            en: "Download All",
-            ar: "تنزيل الكل"
-        )
-
         let details = VStack(alignment: .leading, spacing: 6) {
             Text(reciterOverline)
                 .font(BayaanFont.ui(size: 12, weight: .bold, language: language))
@@ -350,84 +356,8 @@ extension ReciterDetailView {
                     .lineLimit(1)
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    playAll(shuffled: false)
-                } label: {
-                    HStack(spacing: 8) {
-                        BayaanIconView(.play, size: 15, color: theme.background)
-                        Text(tabletPlayAllLabel)
-                            .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
-                            .foregroundStyle(theme.background)
-                    }
-                    .padding(.horizontal, 22)
-                    .frame(minWidth: 140, minHeight: 44)
-                    .background(theme.text, in: Capsule())
-                }
-                .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
-                .accessibilityIdentifier("reciter_play_all_button")
-
-                Button {
-                    playAll(shuffled: true)
-                } label: {
-                    HStack(spacing: 8) {
-                        BayaanIconView(.shuffle, size: 15, color: theme.text)
-                        Text(tabletShuffleLabel)
-                            .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
-                            .foregroundStyle(theme.text)
-                    }
-                    .padding(.horizontal, 18)
-                    .frame(minHeight: 44)
-                    .background(theme.text.opacity(0.06), in: Capsule())
-                    .overlay(Capsule().stroke(theme.text.opacity(0.16), lineWidth: 1))
-                }
-                .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
-                .accessibilityIdentifier("reciter_shuffle_button")
-
-                Button {
-                    collectionStore.toggleFavoriteReciter(resolvedReciter.id)
-                } label: {
-                    BayaanExtendedIconView(
-                        isFav ? .ioniconsStarFilled : .ioniconsStarOutline,
-                        size: 20,
-                        color: isFav ? Color(bayaanHex: Self.goldStarHex) : theme.text
-                    )
-                    .frame(width: 44, height: 44)
-                    .background(theme.text.opacity(0.06), in: Circle())
-                    .overlay(Circle().stroke(theme.text.opacity(0.16), lineWidth: 1))
-                }
-                .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.95))
-                .accessibilityLabel(tabletFavoriteLabel)
-                .accessibilityIdentifier("reciter_favorite_button")
-
-                Button {
-                    handleDownloadAllTap()
-                } label: {
-                    Group {
-                        if dlStats.isDownloading {
-                            M5CircularProgressRing(
-                                progress: dlStats.progress,
-                                size: 20,
-                                strokeWidth: 2,
-                                color: theme.text
-                            )
-                        } else if dlStats.allDownloaded {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.system(size: 21))
-                                .foregroundStyle(theme.text)
-                        } else {
-                            BayaanIconView(.download, size: 19, color: theme.text)
-                        }
-                    }
-                    .frame(width: 44, height: 44)
-                    .background(theme.text.opacity(0.06), in: Circle())
-                    .overlay(Circle().stroke(theme.text.opacity(0.16), lineWidth: 1))
-                }
-                .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.95))
-                .accessibilityLabel(tabletDownloadAllLabel)
-                .accessibilityIdentifier("reciter_download_all_button")
-            }
-            .padding(.top, 10)
+            tabletActionButtons
+                .padding(.top, 10)
         }
 
         return Group {
@@ -453,5 +383,155 @@ extension ReciterDetailView {
         .background(theme.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reciter_header")
+    }
+
+    /// One row, or two where the window is too narrow for it, as RN's wrapping row does.
+    private var tabletActionButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                tabletPlayButton
+                tabletShuffleButton
+                tabletFavoriteButton
+                tabletDownloadButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    tabletPlayButton
+                    tabletShuffleButton
+                }
+                HStack(spacing: 10) {
+                    tabletFavoriteButton
+                    tabletDownloadButton
+                }
+            }
+        }
+    }
+
+    private var tabletPlayButton: some View {
+        Button {
+            playAll(shuffled: false)
+        } label: {
+            HStack(spacing: 8) {
+                BayaanIconView(.play, size: 15, color: theme.background)
+                Text(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "player:reciterProfile.playAll",
+                        language: language,
+                        en: "Play all",
+                        ar: "تشغيل الكل"
+                    )
+                )
+                .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                .foregroundStyle(theme.background)
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 22)
+            .frame(minWidth: 140, minHeight: 44)
+            .background(theme.text, in: Capsule())
+        }
+        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
+        .accessibilityIdentifier("reciter_play_all_button")
+    }
+
+    private var tabletShuffleButton: some View {
+        Button {
+            playAll(shuffled: true)
+        } label: {
+            HStack(spacing: 8) {
+                BayaanIconView(.shuffle, size: 15, color: theme.text)
+                Text(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "common:actions.shuffle",
+                        language: language,
+                        en: "Shuffle",
+                        ar: "تشغيل عشوائي"
+                    )
+                )
+                .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 18)
+            .frame(minHeight: 44)
+            .background(theme.text.opacity(0.06), in: Capsule())
+            .overlay(Capsule().stroke(theme.text.opacity(0.16), lineWidth: 1))
+        }
+        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
+        .accessibilityIdentifier("reciter_shuffle_button")
+    }
+
+    private var tabletFavoriteButton: some View {
+        let isFav = collectionStore.favoriteReciterIds.contains(resolvedReciter.id)
+
+        return Button {
+            collectionStore.toggleFavoriteReciter(resolvedReciter.id)
+        } label: {
+            BayaanExtendedIconView(
+                isFav ? .ioniconsStarFilled : .ioniconsStarOutline,
+                size: 20,
+                color: isFav ? Color(bayaanHex: Self.goldStarHex) : theme.text
+            )
+            .frame(width: 44, height: 44)
+            .background(theme.text.opacity(0.06), in: Circle())
+            .overlay(Circle().stroke(theme.text.opacity(0.16), lineWidth: 1))
+        }
+        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.95))
+        .accessibilityLabel(
+            BayaanLocalizedText.t(
+                engine,
+                "player:reciterProfile.favorite",
+                language: language,
+                en: "Favorite",
+                ar: "المفضلة"
+            )
+        )
+        .accessibilityAddTraits(isFav ? .isSelected : [])
+        .accessibilityIdentifier("reciter_favorite_button")
+    }
+
+    private var tabletDownloadButton: some View {
+        let dlStats = activeDownloadStats
+
+        return Button {
+            handleDownloadAllTap()
+        } label: {
+            Group {
+                if dlStats.isDownloading {
+                    M5CircularProgressRing(
+                        progress: dlStats.progress,
+                        size: 20,
+                        strokeWidth: 2,
+                        color: theme.text
+                    )
+                } else if dlStats.allDownloaded {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 21))
+                        .foregroundStyle(theme.text)
+                } else {
+                    BayaanIconView(.download, size: 19, color: theme.text)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .background(theme.text.opacity(0.06), in: Circle())
+            .overlay(Circle().stroke(theme.text.opacity(0.16), lineWidth: 1))
+        }
+        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.95))
+        .modifier(downloadAccessibility(dlStats))
+        .accessibilityIdentifier("reciter_download_all_button")
+    }
+}
+
+private struct ReciterDownloadAccessibility: ViewModifier {
+    let label: String
+    let value: String
+    let hint: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            .accessibilityHint(hint)
     }
 }

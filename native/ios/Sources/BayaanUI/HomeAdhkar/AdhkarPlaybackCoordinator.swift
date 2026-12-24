@@ -771,7 +771,7 @@ public final class AdhkarPlaybackCoordinator {
         lastKnownAdhkarPositionSec = Double(startPositionMs) / 1000.0
         lastKnownAdhkarDurationSec = session.durationSec
 
-        _ = try? player.startAdhkarSession(
+        let transition = try? player.startAdhkarSession(
             categoryId: session.listId,
             categoryTitle: session.listTitle,
             items: specs,
@@ -779,6 +779,8 @@ public final class AdhkarPlaybackCoordinator {
             autoPlay: autoPlay,
             startPositionMs: startPositionMs
         )
+        // After a failed start the repeat mode would go to the Quran player.
+        guard transition != nil, player.activeChannel == .adhkar else { return }
         if session.mode == .single {
             player.dispatch(.setRepeatMode(mode: session.loopSingle ? .one : .off))
         } else {

@@ -73,11 +73,14 @@ extension SearchViewInnerContent {
     // MARK: - Rust Recents & Catalog Hydration
 
     func hydrateRecentsAndCatalog() async {
+        // First, so the list does not wait for the catalogue. Read on the main actor, where the
+        // writes are made, so it cannot land over a newer list.
+        state.recentItems = (try? engine.recentSearchItemsList()) ?? []
+        state.hasLoadedRecents = true
+        guard !state.hasHydratedCatalog else { return }
+
         let eng = engine
-        let needsCatalog = !state.hasHydratedCatalog
-        let loaded = await Task.detached(priority: .userInitiated) { () -> ([RecentSearchItemModel], [String: CatalogReciter]?, [UInt16: SurahMeta]?) in
-            let recents = (try? eng.recentSearchItemsList()) ?? []
-            guard needsCatalog else { return (recents, nil, nil) }
+        let loaded = await Task.detached(priority: .userInitiated) { () -> ([String: CatalogReciter], [UInt16: SurahMeta]) in
             var recMap: [String: CatalogReciter] = [:]
             if let allReciters = try? eng.listRecitersSortedByName(arabic: false) {
                 for r in allReciters {
@@ -85,18 +88,13 @@ extension SearchViewInnerContent {
                 }
             }
             let surahMap = Dictionary(uniqueKeysWithValues: eng.surahs().map { ($0.id, $0) })
-            return (recents, recMap, surahMap)
+            return (recMap, surahMap)
         }.value
 
         guard !Task.isCancelled else { return }
-        state.recentItems = loaded.0
-        if let recMap = loaded.1 {
-            state.recitersById = recMap
-        }
-        if let surahMap = loaded.2 {
-            state.surahsById = surahMap
-            state.hasHydratedCatalog = true
-        }
+        state.recitersById = loaded.0
+        state.surahsById = loaded.1
+        state.hasHydratedCatalog = true
     }
 
     func resolveReciter(id: String) -> CatalogReciter? {
@@ -107,6 +105,16 @@ extension SearchViewInnerContent {
     func openSurahFromSearch(_ surah: SurahMeta) {
         recordRecentSurah(surah)
         onOpenSurah(surah.id)
+    }
+
+    /// A long press or play button on a surah result: it plays by the Reciter choice setting.
+    func playSurahFromSearch(_ surah: SurahMeta) {
+        #if os(iOS)
+        // The keyboard would cover the player.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        recordRecentSurah(surah)
+        player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
     }
 
     func openVerseFromSearch(_ hit: SearchHit) {
