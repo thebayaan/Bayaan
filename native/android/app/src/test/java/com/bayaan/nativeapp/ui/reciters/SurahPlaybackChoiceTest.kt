@@ -1,6 +1,8 @@
 // @ai-generated
 package com.bayaan.nativeapp.ui.reciters
 
+import com.bayaan.nativeapp.core.resolveDefaultReciter
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.models.RecitationStyle
 import com.bayaan.core.models.RewayahId
@@ -91,6 +93,11 @@ class SurahPlaybackChoiceTest {
             val play = resolveDefaultReciterPlayback(engine, null, 2) as SurahPlaybackTarget.Play
             assertEquals(RewayahId.HAFS, play.stream.mushafRewayah)
             assertTrue(streamHasSurah(play.stream, 2))
+            // The catalogue lists a non-Hafs stream with these surahs first; it must not be taken.
+            for (surah in listOf(12, 14, 25, 87, 97, 99)) {
+                val target = resolveDefaultReciterPlayback(engine, null, surah) as SurahPlaybackTarget.Play
+                assertEquals("surah $surah", RewayahId.HAFS, target.stream.mushafRewayah)
+            }
 
             // A saved rewayah is used, and the app's own key outranks the migrated one.
             val abdulbasit = "2821b3d7-ef99-49b2-9f45-bac57f8c3235"
@@ -100,6 +107,14 @@ class SurahPlaybackChoiceTest {
             assertEquals(streams[2].id, savedRewayatIdForReciter(engine, abdulbasit))
             saveRewayatIdForReciter(engine, abdulbasit, streams[0].id)
             assertEquals(streams[0].id, savedRewayatIdForReciter(engine, abdulbasit))
+            assertEquals(streams[0].id, engine.getPreference("reciterPreferences:$abdulbasit"))
+            assertNull(engine.getPreference("reciter_pref:$abdulbasit"))
+            // A key left by an earlier build wins and is moved to the canonical one.
+            engine.setPreference("reciter_pref:$abdulbasit", streams[1].id, 2L)
+            assertEquals(streams[1].id, savedRewayatIdForReciter(engine, abdulbasit))
+            assertEquals(streams[1].id, engine.getPreference("reciterPreferences:$abdulbasit"))
+            assertNull(engine.getPreference("reciter_pref:$abdulbasit"))
+            saveRewayatIdForReciter(engine, abdulbasit, streams[0].id)
             val saved = resolveDefaultReciterPlayback(engine, abdulbasit, 1) as SurahPlaybackTarget.Play
             assertEquals(streams[0].id, saved.stream.id)
 

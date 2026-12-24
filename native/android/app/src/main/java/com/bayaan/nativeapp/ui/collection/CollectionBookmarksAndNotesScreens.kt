@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.collection
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Edit
@@ -33,17 +36,22 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +70,9 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class BookmarksSectionTab {
     BOOKMARKS,
@@ -158,39 +169,41 @@ fun BookmarksScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomChrome + 32.dp),
             ) {
-                item(key = "bookmarks_hero") {
-                    CollectionHeroHeader(
-                        title = topTitle,
-                        subtitle = heroSubtitle,
-                        topPadding = 24.dp,
-                        bottomPadding = 24.dp,
-                        titleSizeSp = 22f,
-                        subtitleSizeSp = 14f,
-                        titleBottomGap = 4.dp,
-                        subtitleColor = colors.textSecondary,
-                        icon = {
-                            when (activeTab) {
-                                BookmarksSectionTab.BOOKMARKS -> Icon(
-                                    imageVector = BayaanMushafIcons.BookmarkOutline,
-                                    contentDescription = null,
-                                    tint = colors.text,
-                                    modifier = Modifier.size(30.dp),
-                                )
-                                BookmarksSectionTab.HIGHLIGHTS -> BayaanIconImage(
-                                    icon = BayaanIcon.Highlight,
-                                    contentDescription = null,
-                                    tint = colors.text,
-                                    modifier = Modifier.size(30.dp),
-                                )
-                            }
-                        },
-                    )
+                if (!isEmptyActive) {
+                    item(key = "bookmarks_hero") {
+                        CollectionHeroHeader(
+                            title = topTitle,
+                            subtitle = heroSubtitle,
+                            topPadding = 24.dp,
+                            bottomPadding = 24.dp,
+                            titleSizeSp = 22f,
+                            subtitleSizeSp = 14f,
+                            titleBottomGap = 4.dp,
+                            subtitleColor = colors.textSecondary,
+                            icon = {
+                                when (activeTab) {
+                                    BookmarksSectionTab.BOOKMARKS -> Icon(
+                                        imageVector = BayaanMushafIcons.BookmarkOutline,
+                                        contentDescription = null,
+                                        tint = colors.text,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                    BookmarksSectionTab.HIGHLIGHTS -> BayaanIconImage(
+                                        icon = BayaanIcon.Highlight,
+                                        contentDescription = null,
+                                        tint = colors.text,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
 
                 when (activeTab) {
                     BookmarksSectionTab.BOOKMARKS -> {
                         if (state.bookmarks.isEmpty()) {
-                            item(key = "bookmarks_empty") {
+                            collectionEmptyItem(key = "bookmarks_empty") {
                                 CollectionEmptyState(
                                     title = strings.get(
                                         "collection:collectionScreen.empty.bookmarks",
@@ -212,7 +225,7 @@ fun BookmarksScreen(
                             }
                         } else {
                             items(state.bookmarks, key = { it.id }) { bm ->
-                                val ref = formatSingleVerseRef(strings, bm.surahNumber, bm.ayahNumber)
+                                val ref = formatSavedVerseRef(strings, bm)
                                 val actions = listOf(
                                     CollectionOptionAction(
                                         label = strings.get("collection:notesScreen.openVerse", "Open Verse"),
@@ -250,32 +263,38 @@ fun BookmarksScreen(
                     }
 
                     BookmarksSectionTab.HIGHLIGHTS -> {
-                        item(key = "highlights_filter_bar") {
-                            HighlightColorFilterRow(
-                                palette = state.highlightPalette,
-                                selected = selectedColorFilter,
-                                onSelect = { selectedColorFilter = it },
+                        val emptyHighlights: @Composable () -> Unit = {
+                            CollectionEmptyState(
+                                title = strings.get("common:status.empty", "Nothing here yet"),
+                                subtitle = strings.get("sheets:highlight.chooseColor", "CHOOSE COLOR"),
+                                icon = {
+                                    BayaanIconImage(
+                                        icon = BayaanIcon.Highlight,
+                                        contentDescription = null,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                },
                             )
                         }
 
-                        if (filteredHighlights.isEmpty()) {
-                            item(key = "highlights_empty") {
-                                CollectionEmptyState(
-                                    title = strings.get("common:status.empty", "Nothing here yet"),
-                                    subtitle = strings.get("sheets:highlight.chooseColor", "CHOOSE COLOR"),
-                                    icon = {
-                                        BayaanIconImage(
-                                            icon = BayaanIcon.Highlight,
-                                            contentDescription = null,
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(48.dp),
-                                        )
-                                    },
+                        if (!isEmptyActive) {
+                            item(key = "highlights_filter_bar") {
+                                HighlightColorFilterRow(
+                                    palette = state.highlightPalette,
+                                    selected = selectedColorFilter,
+                                    onSelect = { selectedColorFilter = it },
                                 )
                             }
+                        }
+
+                        if (isEmptyActive) {
+                            collectionEmptyItem(key = "highlights_empty", content = emptyHighlights)
+                        } else if (filteredHighlights.isEmpty()) {
+                            item(key = "highlights_no_match") { emptyHighlights() }
                         } else {
                             items(filteredHighlights, key = { it.id }) { hl ->
-                                val ref = formatSingleVerseRef(strings, hl.surahNumber, hl.ayahNumber)
+                                val ref = formatSavedVerseRef(strings, hl)
                                 val washColor = Color(hl.colorArgb)
                                 val actions = listOf(
                                     CollectionOptionAction(
@@ -425,7 +444,7 @@ private fun HighlightColorPickerSheet(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val ref = formatSingleVerseRef(strings, highlight.surahNumber, highlight.ayahNumber)
+    val ref = formatSavedVerseRef(strings, highlight)
 
     CollectionAdaptiveSheet(
         onDismiss = onDismiss,
@@ -498,11 +517,12 @@ fun NotesScreen(
     showBack: Boolean,
     onBack: () -> Unit,
     onOpenVerse: (VerseKey) -> Unit,
-    onCreateNote: (surah: Int, fromAyah: Int, toAyah: Int, content: String) -> Unit,
-    onUpdateNote: (noteId: String, content: String) -> Unit,
+    onCreateNote: suspend (surah: Int, fromAyah: Int, toAyah: Int, content: String) -> Boolean,
+    onUpdateNote: suspend (noteId: String, content: String) -> Boolean,
     onDeleteNote: (noteId: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSavedVerse: ((VerseKey, FfiRewayahId?, Int?) -> Unit)? = null,
+    ayahCountForSurah: (suspend (surah: Int) -> Int?)? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -512,6 +532,37 @@ fun NotesScreen(
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<ResolvedNote?>(null) }
     var deletingNote by remember { mutableStateOf<ResolvedNote?>(null) }
+
+    val context = LocalContext.current
+    val saveScope = rememberCoroutineScope()
+    // The running save. Closing its editor clears it, so a late result cannot close another editor.
+    var activeSave by remember { mutableStateOf<Any?>(null) }
+
+    fun closeEditor() {
+        activeSave = null
+        showCreateSheet = false
+        editingNote = null
+    }
+
+    /** Runs [write] to its end and closes the editor only if the note was saved. */
+    fun saveNote(write: suspend () -> Boolean) {
+        if (activeSave != null) return
+        val save = Any()
+        activeSave = save
+        saveScope.launch {
+            val saved = withContext(NonCancellable) { write() }
+            if (!saved) {
+                Toast.makeText(
+                    context.applicationContext,
+                    strings.get("common:status.error", "Something went wrong"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            if (activeSave === save) {
+                if (saved) closeEditor() else activeSave = null
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
     val headerTitleAlpha by remember(state.notes.isEmpty()) {
@@ -544,28 +595,7 @@ fun NotesScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomChrome + 32.dp),
             ) {
-                item(key = "notes_hero") {
-                    CollectionHeroHeader(
-                        title = title,
-                        subtitle = subtitle,
-                        topPadding = 24.dp,
-                        bottomPadding = 24.dp,
-                        titleSizeSp = 22f,
-                        subtitleSizeSp = 14f,
-                        titleBottomGap = 4.dp,
-                        subtitleColor = colors.textSecondary,
-                        icon = {
-                            Icon(
-                                imageVector = BayaanMushafIcons.FileText,
-                                contentDescription = null,
-                                tint = colors.text,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        },
-                    )
-                }
-
-                item(key = "notes_add_bar") {
+                val addNoteBar: @Composable () -> Unit = {
                     CollectionActionBar(
                         label = strings.get("sheets:verseActions.addNote", "Add Note"),
                         onClick = { showCreateSheet = true },
@@ -574,7 +604,7 @@ fun NotesScreen(
                 }
 
                 if (state.notes.isEmpty()) {
-                    item(key = "notes_empty") {
+                    collectionEmptyItem(key = "notes_empty", header = addNoteBar) {
                         CollectionEmptyState(
                             title = strings.get("collection:collectionScreen.empty.notes", "No notes yet"),
                             subtitle = strings.get(
@@ -592,8 +622,31 @@ fun NotesScreen(
                         )
                     }
                 } else {
+                    item(key = "notes_hero") {
+                        CollectionHeroHeader(
+                            title = title,
+                            subtitle = subtitle,
+                            topPadding = 24.dp,
+                            bottomPadding = 24.dp,
+                            titleSizeSp = 22f,
+                            subtitleSizeSp = 14f,
+                            titleBottomGap = 4.dp,
+                            subtitleColor = colors.textSecondary,
+                            icon = {
+                                Icon(
+                                    imageVector = BayaanMushafIcons.FileText,
+                                    contentDescription = null,
+                                    tint = colors.text,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            },
+                        )
+                    }
+
+                    item(key = "notes_add_bar") { addNoteBar() }
+
                     items(state.notes, key = { it.id }) { note ->
-                        val refLabel = formatMultiVerseRef(strings, note)
+                        val refLabel = formatSavedVerseRef(strings, note)
                         val actions = listOf(
                             CollectionOptionAction(
                                 label = strings.get("collection:notesScreen.openVerse", "Open Verse"),
@@ -650,13 +703,15 @@ fun NotesScreen(
         VerseNoteEditorSheet(
             existingNote = null,
             surahs = state.surahs,
-            onDismiss = { showCreateSheet = false },
+            onDismiss = ::closeEditor,
             onSaveNew = { surah, fromAyah, toAyah, text ->
-                onCreateNote(surah, fromAyah, toAyah, text)
-                showCreateSheet = false
+                saveNote { onCreateNote(surah, fromAyah, toAyah, text) }
             },
             onUpdate = { _, _ -> },
             onDelete = {},
+            isSaving = activeSave != null,
+            rewayahLabel = state.activeRewayahShortLabel.takeIf { state.activeRewayah != FfiRewayahId.HAFS },
+            ayahCountForSurah = ayahCountForSurah.takeIf { state.activeRewayah != FfiRewayahId.HAFS },
         )
     }
 
@@ -665,16 +720,15 @@ fun NotesScreen(
         VerseNoteEditorSheet(
             existingNote = editing,
             surahs = state.surahs,
-            onDismiss = { editingNote = null },
+            onDismiss = ::closeEditor,
             onSaveNew = { _, _, _, _ -> },
-            onUpdate = { noteId, text ->
-                onUpdateNote(noteId, text)
-                editingNote = null
-            },
+            onUpdate = { noteId, text -> saveNote { onUpdateNote(noteId, text) } },
             onDelete = { noteId ->
                 onDeleteNote(noteId)
-                editingNote = null
+                closeEditor()
             },
+            isSaving = activeSave != null,
+            rewayahLabel = editing.rewayahShortLabel.takeIf { editing.rewayahId != FfiRewayahId.HAFS },
         )
     }
 
@@ -682,7 +736,7 @@ fun NotesScreen(
     if (deleting != null) {
         CollectionDestructiveDialog(
             title = strings.get("collection:notesScreen.deleteNote", "Delete Note"),
-            message = "${deleting.surahName} · ${formatMultiVerseRef(strings, deleting)}",
+            message = "${deleting.surahName} · ${formatSavedVerseRef(strings, deleting)}",
             confirmLabel = strings.get("common:actions.delete", "Delete"),
             cancelLabel = strings.get("common:actions.cancel", "Cancel"),
             onDismiss = { deletingNote = null },
@@ -693,6 +747,8 @@ fun NotesScreen(
 
 /**
  * Multi-verse note create/edit sheet supporting single verses (`2:255`) and verse ranges (`2:255-257`).
+ * [ayahCountForSurah] gives the verse count of a surah in the rewayah named by [rewayahLabel]. Without
+ * it, or when it returns null, the Hafs counts of [surahs] are used.
  */
 @Composable
 fun VerseNoteEditorSheet(
@@ -702,13 +758,18 @@ fun VerseNoteEditorSheet(
     onSaveNew: (surah: Int, fromAyah: Int, toAyah: Int, content: String) -> Unit,
     onUpdate: (noteId: String, content: String) -> Unit,
     onDelete: (noteId: String) -> Unit,
+    isSaving: Boolean = false,
+    rewayahLabel: String? = null,
+    ayahCountForSurah: (suspend (surah: Int) -> Int?)? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val isArabic = strings.isRtl
 
     var selectedSurah by rememberSaveable(existingNote?.id) { mutableIntStateOf(existingNote?.surahNumber ?: 1) }
-    val maxAyahForSurah = remember(surahs, selectedSurah) {
+    var rewayahAyahCount by remember(selectedSurah, rewayahLabel) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selectedSurah, rewayahLabel) { rewayahAyahCount = ayahCountForSurah?.invoke(selectedSurah) }
+    val maxAyahForSurah = rewayahAyahCount ?: remember(surahs, selectedSurah) {
         surahs.firstOrNull { it.id.toInt() == selectedSurah }?.versesCount?.toInt()?.coerceAtLeast(1) ?: 7
     }
     var fromAyah by rememberSaveable(existingNote?.id) { mutableIntStateOf(existingNote?.ayahNumber ?: 1) }
@@ -729,7 +790,7 @@ fun VerseNoteEditorSheet(
     val sheetTitle = if (existingNote != null) {
         strings.format(
             key = "sheets:note.editTitle",
-            params = mapOf("ref" to formatMultiVerseRef(strings, existingNote)),
+            params = mapOf("ref" to formatSavedVerseRef(strings, existingNote)),
             fallback = strings.get("sheets:note.editTitleWithoutRef", "Edit Note"),
         )
     } else {
@@ -745,90 +806,114 @@ fun VerseNoteEditorSheet(
         )
     }
 
+    val focusRequester = remember { FocusRequester() }
+
     CollectionAdaptiveSheet(
         onDismiss = onDismiss,
         title = sheetTitle,
-        subtitle = selectedSurahName,
+        subtitle = listOfNotNull(selectedSurahName, rewayahLabel?.takeIf { it.isNotBlank() }).joinToString(" · "),
     ) {
-        if (existingNote == null) {
-            // Surah stepper + From/To multi-verse range controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NoteRangeStepper(
-                    label = strings.get("common:terms.surah", "Surah"),
-                    valueText = strings.formatNumber(selectedSurah),
-                    canDecrement = selectedSurah > 1,
-                    canIncrement = selectedSurah < 114,
-                    onDecrement = {
-                        selectedSurah = (selectedSurah - 1).coerceAtLeast(1)
-                        fromAyah = 1
-                        toAyah = 1
-                    },
-                    onIncrement = {
-                        selectedSurah = (selectedSurah + 1).coerceAtMost(114)
-                        fromAyah = 1
-                        toAyah = 1
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                NoteRangeStepper(
-                    label = strings.get("sheets:repeat.from", "From"),
-                    valueText = strings.formatNumber(clampedFrom),
-                    canDecrement = clampedFrom > 1,
-                    canIncrement = clampedFrom < maxAyahForSurah,
-                    onDecrement = {
-                        val next = (clampedFrom - 1).coerceAtLeast(1)
-                        fromAyah = next
-                        if (toAyah < next) toAyah = next
-                    },
-                    onIncrement = {
-                        val next = (clampedFrom + 1).coerceAtMost(maxAyahForSurah)
-                        fromAyah = next
-                        if (toAyah < next) toAyah = next
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                NoteRangeStepper(
-                    label = strings.get("sheets:repeat.to", "To"),
-                    valueText = strings.formatNumber(clampedTo),
-                    canDecrement = clampedTo > clampedFrom,
-                    canIncrement = clampedTo < maxAyahForSurah,
-                    onDecrement = { toAyah = (clampedTo - 1).coerceAtLeast(clampedFrom) },
-                    onIncrement = { toAyah = (clampedTo + 1).coerceAtMost(maxAyahForSurah) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        OutlinedTextField(
-            value = content,
-            onValueChange = { content = it },
-            placeholder = {
-                Text(
-                    text = strings.get("sheets:note.placeholder", "Write your note here..."),
-                    style = Bayaan.type.style(14f, FontWeight.Normal),
-                    color = colors.textTertiary,
-                )
-            },
-            textStyle = Bayaan.type.style(14.5f, FontWeight.Normal, lineHeight = 22f).copy(color = colors.text),
-            minLines = 4,
-            maxLines = 8,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.text(0.30f),
-                unfocusedBorderColor = colors.text(0.12f),
-                focusedContainerColor = colors.text(0.03f),
-                unfocusedContainerColor = colors.text(0.03f),
-                cursorColor = colors.text,
-            ),
+        // Only this part scrolls, so the buttons below stay visible above the keyboard.
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 120.dp),
-        )
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (existingNote == null) {
+                NoteSurahPicker(
+                    surahs = surahs,
+                    selectedSurah = selectedSurah,
+                    onSelect = {
+                        selectedSurah = it
+                        fromAyah = 1
+                        toAyah = 1
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NoteRangeStepper(
+                        label = strings.get("sheets:repeat.from", "From"),
+                        shown = clampedFrom,
+                        max = maxAyahForSurah,
+                        canDecrement = clampedFrom > 1,
+                        canIncrement = clampedFrom < maxAyahForSurah,
+                        onDecrement = {
+                            val next = (clampedFrom - 1).coerceAtLeast(1)
+                            fromAyah = next
+                            if (toAyah < next) toAyah = next
+                        },
+                        onIncrement = {
+                            val next = (clampedFrom + 1).coerceAtMost(maxAyahForSurah)
+                            fromAyah = next
+                            if (toAyah < next) toAyah = next
+                        },
+                        onType = { next ->
+                            fromAyah = next
+                            if (toAyah < next) toAyah = next
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    NoteRangeStepper(
+                        label = strings.get("sheets:repeat.to", "To"),
+                        shown = clampedTo,
+                        max = maxAyahForSurah,
+                        canDecrement = clampedTo > clampedFrom,
+                        canIncrement = clampedTo < maxAyahForSurah,
+                        onDecrement = { toAyah = (clampedTo - 1).coerceAtLeast(clampedFrom) },
+                        onIncrement = { toAyah = (clampedTo + 1).coerceAtMost(maxAyahForSurah) },
+                        // A first digit below From is kept until the rest is typed.
+                        onType = { toAyah = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (existingNote != null && existingNote.arabicPreview.isNotBlank()) {
+                CollectionArabicPreview(
+                    text = existingNote.arabicPreview,
+                    font = rememberCollectionPreviewFont(existingNote.rewayahId),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.text(0.04f))
+                        .padding(16.dp),
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+
+            OutlinedTextField(
+                value = content,
+                onValueChange = { content = it },
+                placeholder = {
+                    Text(
+                        text = strings.get("sheets:note.placeholder", "Write your note here..."),
+                        style = Bayaan.type.style(14f, FontWeight.Normal),
+                        color = colors.textTertiary,
+                    )
+                },
+                textStyle = Bayaan.type.style(14.5f, FontWeight.Normal, lineHeight = 22f).copy(color = colors.text),
+                minLines = 4,
+                maxLines = 8,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.text(0.30f),
+                    unfocusedBorderColor = colors.text(0.12f),
+                    focusedContainerColor = colors.text(0.03f),
+                    unfocusedContainerColor = colors.text(0.03f),
+                    cursorColor = colors.text,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp)
+                    .focusRequester(focusRequester),
+            )
+            // A new note starts at the verse steppers above the field, which the keyboard would cover.
+            LaunchedEffect(Unit) { if (existingNote != null) focusRequester.requestFocus() }
+        }
 
         Spacer(Modifier.height(16.dp))
 
@@ -839,6 +924,7 @@ fun VerseNoteEditorSheet(
         ) {
             if (existingNote != null) {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = { onDelete(existingNote.id) },
                 ) {
                     Text(
@@ -857,7 +943,7 @@ fun VerseNoteEditorSheet(
                 )
             }
             Button(
-                enabled = content.trim().isNotEmpty(),
+                enabled = content.isNotBlank() && !isSaving,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.text,
@@ -887,64 +973,6 @@ fun VerseNoteEditorSheet(
     }
 }
 
-@Composable
-private fun NoteRangeStepper(
-    label: String,
-    valueText: String,
-    canDecrement: Boolean,
-    canIncrement: Boolean,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Bayaan.colors
-    val shape = RoundedCornerShape(10.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(colors.text(0.04f), shape)
-            .border(1.dp, colors.text(0.08f), shape)
-            .padding(vertical = 6.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = label,
-            style = Bayaan.type.style(11f, FontWeight.Medium),
-            color = colors.textSecondary,
-            maxLines = 1,
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "−",
-                style = Bayaan.type.style(16f, FontWeight.Bold),
-                color = if (canDecrement) colors.text else colors.textTertiary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = canDecrement, role = Role.Button, onClick = onDecrement)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-            Text(
-                text = valueText,
-                style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
-                color = colors.text,
-            )
-            Text(
-                text = "+",
-                style = Bayaan.type.style(16f, FontWeight.Bold),
-                color = if (canIncrement) colors.text else colors.textTertiary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = canIncrement, role = Role.Button, onClick = onIncrement)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-    }
-}
-
 internal fun formatSingleVerseRef(strings: BayaanStrings, surah: Int, ayah: Int): String =
     strings.format(
         key = "common:labels.verseKey",
@@ -955,11 +983,11 @@ internal fun formatSingleVerseRef(strings: BayaanStrings, surah: Int, ayah: Int)
         fallback = "${strings.formatNumber(surah)}:${strings.formatNumber(ayah)}",
     )
 
-internal fun formatMultiVerseRef(strings: BayaanStrings, note: ResolvedNote): String {
-    if (note.verseKeys.size <= 1) {
+internal fun formatMultiVerseRef(strings: BayaanStrings, note: SavedVerse): String {
+    if (note.savedKeys.size <= 1) {
         return formatSingleVerseRef(strings, note.surahNumber, note.ayahNumber)
     }
-    val parsedAyahs = note.verseKeys.mapNotNull { key ->
+    val parsedAyahs = note.savedKeys.mapNotNull { key ->
         val segs = key.split(':')
         val s = segs.getOrNull(0)?.toIntOrNull()
         val a = segs.getOrNull(1)?.toIntOrNull()

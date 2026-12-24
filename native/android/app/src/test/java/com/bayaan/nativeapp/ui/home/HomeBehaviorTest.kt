@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.bayaan.core.ffi.FfiAdhkarSessionState
+import com.bayaan.core.ffi.FfiEngineEvent // @ai
+import com.bayaan.core.ffi.FfiHomeFeedOptions // @ai
+import com.bayaan.core.ffi.FfiLocalTimeContext // @ai
 import com.bayaan.core.ffi.FfiRandomRecitationPick
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -181,4 +184,23 @@ class HomeBehaviorTest : HomeScreenTestBase() {
         )
         assertTrue(bridge.commands.none { it is AudioCommand.LoadQueue })
     }
+
+    // @ai-start
+    @Test
+    fun aDownloadedCatalogueRebuildsTheFeed() = withSession { session, engine ->
+        var feedBuilds = 0
+        val counting = object : HomeFeedEngine by engine {
+            override fun buildRichHomeFeed(time: FfiLocalTimeContext, options: FfiHomeFeedOptions) =
+                engine.buildRichHomeFeed(time, options).also { feedBuilds++ }
+        }
+        showHome(session, counting, RecordingPlayerBridge())
+        composeRule.waitForIdle()
+        val before = feedBuilds
+        assertTrue(before > 0)
+
+        session.nativeEngine.dispatchEngineEvent(FfiEngineEvent.CatalogUpdated("api"))
+        composeRule.waitForIdle()
+        assertEquals(before + 1, feedBuilds)
+    }
+    // @ai-end
 }

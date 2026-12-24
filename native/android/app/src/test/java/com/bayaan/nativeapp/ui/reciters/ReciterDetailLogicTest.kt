@@ -5,19 +5,8 @@ import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.ffi.FfiUserUploadType
 import com.bayaan.core.models.RecitationStyle
-import com.bayaan.nativeapp.core.AudioCommand
-import com.bayaan.nativeapp.core.InMemoryPlayerBridge
-import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.PlayerUiState
-import com.bayaan.nativeapp.core.model.AudioSourceKind
-import com.bayaan.nativeapp.core.model.AudioTrack
-import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RevelationPlace
 import com.bayaan.nativeapp.core.model.SurahMeta
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -119,64 +108,30 @@ class ReciterDetailLogicTest {
         assertEquals("u", uploadDisplayTitle(upload(null, null), null, false))
     }
 
-    private fun track(id: String, source: AudioSourceKind = AudioSourceKind.MAIN) =
-        AudioTrack(id = id, source = source, title = id, subtitle = "", artist = "", url = id)
-
-    /** Handles the commands of one burst in reverse, as nothing guarantees their order. */
-    private class ReorderingBridge(
-        private val scope: CoroutineScope,
-        private val delegate: InMemoryPlayerBridge,
-    ) : PlayerBridge by delegate {
-        val commands = mutableListOf<AudioCommand>()
-        private val pending = ArrayDeque<AudioCommand>()
-
-        override fun dispatch(command: AudioCommand) {
-            commands += command
-            pending.addFirst(command)
-            scope.launch {
-                delay(10L)
-                pending.removeFirstOrNull()?.let(delegate::dispatch)
-            }
-        }
-    }
-
-    private fun removeUpload(ids: List<String>, index: Int, source: AudioSourceKind) = runBlocking {
-        val queue = ids.map { track(it, source) }
-        val bridge = ReorderingBridge(
-            this,
-            InMemoryPlayerBridge(
-                PlayerUiState(
-                    activeSource = source,
-                    status = PlaybackStatus.PLAYING,
-                    currentTrack = queue[index],
-                    queue = queue,
-                    queueIndex = index,
-                ),
-            ),
-        )
-        removeUploadFromQueue(bridge, "u")
-        bridge.uiState.value.queue.map { it.id } to bridge.commands.toList()
+    // @ai-start
+    @Test
+    fun aTappedSurahIsFollowedByTheRestOfTheListAndThenTheOnesAbove() {
+        val ids = listOf(1, 2, 3, 4)
+        assertEquals(ids, rotateFromSurah(ids, 1))
+        assertEquals(listOf(3, 4, 1, 2), rotateFromSurah(ids, 3))
+        assertEquals(listOf(4, 1, 2, 3), rotateFromSurah(ids, 4))
+        assertNull(rotateFromSurah(ids, 5))
+        assertNull(rotateFromSurah(emptyList(), 1))
     }
 
     @Test
-    fun removingAnUploadTakesOutEveryCopyAndNothingElse() {
-        val (left, _) = removeUpload(
-            listOf("a", "upload-u", "upload-u2", "upload:u", "b", "upload-u"), 1, AudioSourceKind.MAIN,
-        )
-        assertEquals(listOf("a", "upload-u2", "b"), left)
-    }
+    fun aSwipeMovesOneTabPastAQuarterOfTheWidthOrWithAFling() {
+        fun target(current: Int, drag: Float, velocity: Float = 0f) =
+            swipeTargetTab(current, tabCount = 3, dragPx = drag, velocityDpPerSecond = velocity, widthPx = 400f)
 
-    @Test
-    fun removingTheOnlyTrackClearsTheQueue() {
-        val (left, commands) = removeUpload(listOf("upload-u"), 0, AudioSourceKind.MAIN)
-        assertEquals(emptyList<String>(), left)
-        assertEquals(listOf<AudioCommand>(AudioCommand.ClearQueue(AudioSourceKind.MAIN)), commands)
+        assertEquals(1, target(1, drag = -100f))
+        assertEquals(2, target(1, drag = -101f))
+        assertEquals(0, target(1, drag = 101f))
+        assertEquals(2, target(1, drag = -10f, velocity = -1_001f))
+        assertEquals(0, target(1, drag = 10f, velocity = 1_001f))
+        assertEquals(1, target(1, drag = 10f, velocity = 1_000f))
+        assertEquals(0, target(0, drag = 300f))
+        assertEquals(2, target(2, drag = -300f))
     }
-
-    @Test
-    fun removingAnUploadLeavesTheQueueOfAnotherSourceAlone() {
-        val (left, commands) = removeUpload(listOf("a", "upload-u"), 0, AudioSourceKind.ADHKAR)
-        assertEquals(listOf("a", "upload-u"), left)
-        assertEquals(emptyList<AudioCommand>(), commands)
-    }
+    // @ai-end
 }

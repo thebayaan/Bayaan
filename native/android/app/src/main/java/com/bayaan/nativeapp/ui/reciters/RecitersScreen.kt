@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,7 @@ import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiQiraatTeacherInfo
+import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
@@ -99,6 +102,32 @@ internal fun pickStreamForSurah(
     surahId: Int,
 ): FfiCatalogRewayahStream? =
     pickRewayatStream(reciter.rewayat, listOf(matched?.id, savedRewayatId), surahId)
+
+/** Keeps the filter sheet's choices while the screen is off the back stack's top. */
+internal val ReciterAdvancedFiltersSaver: Saver<ReciterAdvancedFilters, Any> =
+    listSaver<ReciterAdvancedFilters, Any>(
+        save = { listOf(ArrayList(it.styles), ArrayList(it.rewayatKeys), it.sortBy.name) },
+        restore = { saved ->
+            ReciterAdvancedFilters(
+                styles = (saved[0] as List<*>).filterIsInstance<String>().toSet(),
+                rewayatKeys = (saved[1] as List<*>).filterIsInstance<String>().toSet(),
+                sortBy = FfiReciterBrowseSortMode.entries.firstOrNull { it.name == saved[2] }
+                    ?: ReciterAdvancedFilters().sortBy,
+            )
+        },
+    )
+
+/** Identifies what the user asked to see: it differs exactly when the query or a filter does. */
+private fun reciterFilterKey(filter: FfiBrowseRecitersFilter): String =
+    listOf(
+        filter.surahId?.toString().orEmpty(),
+        filter.query.orEmpty(),
+        filter.teacher.orEmpty(),
+        filter.student.orEmpty(),
+        filter.styles.sorted().joinToString(","),
+        filter.rewayatChipKeys.sorted().joinToString(","),
+        filter.sortBy.name,
+    ).joinToString("\u001F")
 
 /**
  * Production Browse Reciters screen matching `develop-ref/components/browse/BrowseReciters.tsx`
@@ -149,7 +178,9 @@ fun RecitersScreen(
     var initialFilterApplied by rememberSaveable(initialTeacher, initialStudent) {
         mutableStateOf(initialStudent.isNullOrBlank() || !initialTeacher.isNullOrBlank())
     }
-    var advancedFilters by remember { mutableStateOf(ReciterAdvancedFilters()) }
+    var advancedFilters by rememberSaveable(stateSaver = ReciterAdvancedFiltersSaver) {
+        mutableStateOf(ReciterAdvancedFilters())
+    }
     var filterModalOpen by remember { mutableStateOf(false) }
 
     var reciters by remember { mutableStateOf<List<FfiCatalogReciter>>(emptyList()) }
@@ -159,6 +190,9 @@ fun RecitersScreen(
     var studentsForSelectedTeacher by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var availableRewayat by remember { mutableStateOf<List<FfiAvailableRewayatChip>>(emptyList()) }
     var surahTitleName by remember { mutableStateOf<String?>(null) }
+    val gridState = rememberLazyGridState()
+    // The filter behind the results last shown; saved so returning to the screen keeps its place.
+    var appliedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     // B-04 & R2-m2: Resolve initialStudent-only navigation strictly once to canonical (teacher, student) in Rust
     LaunchedEffect(resolvedEngine, initialTeacher, initialStudent, initialFilterApplied) {
@@ -278,11 +312,17 @@ fun RecitersScreen(
             rewayatChipKeys = advancedFilters.rewayatKeys.toList(),
             sortBy = advancedFilters.sortBy,
         )
+        val filterKey = reciterFilterKey(filter)
         withContext(Dispatchers.Main.immediate) {
             try {
                 val result = withCancellableFfi { token ->
                     eng.browseReciters(filter = filter, arabic = strings.isRtl, cancel = token)
                 }
+                // New results start at the top; the grid would otherwise follow its old first card.
+                if (appliedFilterKey != null && appliedFilterKey != filterKey) {
+                    gridState.requestScrollToItem(0)
+                }
+                appliedFilterKey = filterKey
                 reciters = result
                 loaded = true
             } catch (cancelled: CancellationException) {
@@ -405,8 +445,6 @@ fun RecitersScreen(
         selectedStudent != null ||
         advancedFilters.activeCount > 0 ||
         searchQuery.isNotBlank()
-
-    val gridState = rememberLazyGridState()
 
     val resolvedTitle = when {
         !title.isNullOrBlank() -> title

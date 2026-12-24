@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -217,7 +218,7 @@ fun AdaptiveActionSheet(
             val cardWidthModifier = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> Modifier
                     .widthIn(max = AdaptiveSheetMetrics.SheetMaxWidth)
-                    .fillMaxWidth(0.92f)
+                    .fillMaxWidth()
                 TabletSheetPresentation.MENU -> Modifier
                     .width(AdaptiveSheetMetrics.MenuWidth)
             }
@@ -264,52 +265,62 @@ fun AdaptiveActionSheet(
                         menu = MenuSizeDp(widthDp = menuW, heightDp = menuH),
                         area = MenuSizeDp(widthDp = maxWidth.value, heightDp = maxHeight.value),
                     )
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = placed.xDp.dp, y = placed.yDp.dp)
+                    Modifier.offset(x = placed.xDp.dp, y = placed.yDp.dp)
                 } else {
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(AdaptiveSheetMetrics.EdgeMargin)
+                    Modifier.padding(AdaptiveSheetMetrics.EdgeMargin)
                 }
 
-                Surface(
-                    modifier = placementModifier
-                        .then(modifier)
-                        .then(cardWidthModifier)
-                        .heightIn(max = AdaptiveSheetMetrics.SheetMaxHeight)
-                        .onSizeChanged { measuredMenuPx = it }
-                        .testTag(
-                            if (tabletPresentation == TabletSheetPresentation.MENU) {
-                                "adaptive_sheet_tablet_menu"
-                            } else {
-                                "adaptive_sheet_tablet_card"
-                            },
-                        ),
-                    shape = RoundedCornerShape(AdaptiveSheetMetrics.CornerRadius),
-                    color = colors.background,
-                    contentColor = colors.text,
-                    border = BorderStroke(1.dp, colors.text(0.10f)),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 16.dp,
+                // A centered card keeps clear of the system bars and the keyboard. This box takes no
+                // touches, so taps beside the card still reach the scrim.
+                val insets = if (tabletPresentation == TabletSheetPresentation.CARD) {
+                    Modifier.safeDrawingPadding()
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(insets),
+                    contentAlignment = if (resolvedMenuAnchor != null) Alignment.TopStart else Alignment.Center,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = contentHorizontalPadding)
-                            .padding(top = 16.dp, bottom = cardBottomPadding),
+                    Surface(
+                        modifier = placementModifier
+                            .then(modifier)
+                            .then(cardWidthModifier)
+                            .heightIn(max = AdaptiveSheetMetrics.SheetMaxHeight)
+                            .onSizeChanged { measuredMenuPx = it }
+                            .testTag(
+                                if (tabletPresentation == TabletSheetPresentation.MENU) {
+                                    "adaptive_sheet_tablet_menu"
+                                } else {
+                                    "adaptive_sheet_tablet_card"
+                                },
+                            ),
+                        shape = RoundedCornerShape(AdaptiveSheetMetrics.CornerRadius),
+                        color = colors.background,
+                        contentColor = colors.text,
+                        border = BorderStroke(1.dp, colors.text(0.10f)),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 16.dp,
                     ) {
-                        if (!title.isNullOrBlank()) {
-                            Text(
-                                text = title,
-                                style = Bayaan.type.style(18f, FontWeight.Bold),
-                                color = colors.text,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp),
-                            )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = contentHorizontalPadding)
+                                .padding(top = 16.dp, bottom = cardBottomPadding),
+                        ) {
+                            if (!title.isNullOrBlank()) {
+                                Text(
+                                    text = title,
+                                    style = Bayaan.type.style(18f, FontWeight.Bold),
+                                    color = colors.text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 12.dp),
+                                )
+                            }
+                            content()
                         }
-                        content()
                     }
                 }
             }

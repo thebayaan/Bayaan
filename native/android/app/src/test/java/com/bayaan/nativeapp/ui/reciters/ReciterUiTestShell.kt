@@ -26,6 +26,9 @@ internal class ReciterUiTestShell(
     val session: StagedRustSession,
     val i18n: BayaanLocalizationController,
     private val fontProvider: LocaleFontProvider,
+    // @ai-start
+    private val language: LanguageCode = LanguageCode.EN,
+    // @ai-end
 ) {
     val engine get() = session.nativeEngine.engine
     val strings get() = i18n.strings.value
@@ -38,13 +41,22 @@ internal class ReciterUiTestShell(
             LocalReciterSyncImageLoad provides true,
         ) {
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
-                BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog, content = content)
+                // @ai-start
+                BayaanTheme(
+                    readingTheme = catalog.defaultLight,
+                    language = language,
+                    themeCatalog = catalog,
+                    content = content,
+                )
+                // @ai-end
             }
         }
     }
 
     companion object {
-        fun use(tempRoot: File, block: (ReciterUiTestShell) -> Unit) {
+        // @ai-start
+        fun use(tempRoot: File, language: LanguageCode = LanguageCode.EN, block: (ReciterUiTestShell) -> Unit) {
+            // @ai-end
             val context = ApplicationProvider.getApplicationContext<Context>()
             StagedRustTestHarness.openHydratedSession(
                 tempRoot = tempRoot,
@@ -54,13 +66,13 @@ internal class ReciterUiTestShell(
                 StagedRustTestHarness.stageFontsIntoContext(context, session.assetsDir)
                 val i18n = BayaanLocalizationController(
                     rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
-                    initialLanguage = LanguageCode.EN,
+                    initialLanguage = language,
                 )
                 val fonts = LocaleFontProvider(
                     fontsDir = File(context.filesDir, "bayaan_data/fonts"),
                     assetManager = context.assets,
                 )
-                block(ReciterUiTestShell(session, i18n, fonts))
+                block(ReciterUiTestShell(session, i18n, fonts, language))
             }
         }
     }

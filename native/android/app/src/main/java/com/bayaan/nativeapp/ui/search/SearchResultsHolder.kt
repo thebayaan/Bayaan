@@ -32,6 +32,19 @@ internal class SearchResultsHolder : ViewModel() {
         private set
     private var snippetsWhileHydrated = false
 
+    /** The Explore tiles, kept so the grid has them on its first frame when it is shown again. */
+    var systemPlaylists by mutableStateOf<List<SearchSystemPlaylistTile>>(emptyList())
+        private set
+
+    /** True after the first load, also an empty one: Explore is composed only then. */
+    var playlistsLoaded by mutableStateOf(false)
+        private set
+
+    fun storePlaylists(loaded: List<SearchSystemPlaylistTile>) {
+        if (loaded.isNotEmpty()) systemPlaylists = loaded
+        playlistsLoaded = true
+    }
+
     /** The query the phone list was last scrolled to the top for. */
     var scrolledQuery by mutableStateOf<String?>(null)
 

@@ -9,21 +9,27 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.SystemTextShareCardPresenter
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.VerseKey
-import kotlinx.coroutines.launch
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.adhkar.AdhkarScreen
 import com.bayaan.nativeapp.ui.browse.BrowseAllScreen
 import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
@@ -33,12 +39,17 @@ import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
+import com.bayaan.nativeapp.ui.reciters.buildSurahPlaybackTrack
+import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.search.SearchScreen
+import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.settings.SettingsScreen
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.surahs.SurahsScreen
+import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.uploads.UploadsScreen
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
+import kotlinx.coroutines.launch
 
 /** Navigation callbacks handed to every destination so screens never touch `NavController` directly. */
 @Immutable
@@ -69,9 +80,13 @@ class BayaanNavActions(
     val openUploads: () -> Unit = {},
     val openUploadsWithOrganize: (organizeUploadId: String?) -> Unit = { _ -> openUploads() },
     val openCollectionDestination: (CollectionDestination) -> Unit = { _ -> selectTab(BayaanRoutes.COLLECTION) },
+    /** Pushes a user playlist over what is open. Until a host does, it opens in Collection. */
+    val openPlaylist: (playlistId: String) -> Unit = { id ->
+        openCollectionDestination(CollectionDestination.PlaylistDetail(id))
+    },
     val openShareCard: (verse: VerseKey, endAyah: Int?) -> Unit = { _, _ -> },
-    /** Opens the reading settings over the Full Player; does nothing while the player is closed. */
-    val openPlayerReadingSettings: () -> Unit = {},
+    /** Pushes one settings page (a `SettingsRoutes` value) over what is open, so Back returns there. */
+    val openSettingsPage: (route: String) -> Unit = { _ -> selectTab(BayaanRoutes.SETTINGS) },
 )
 
 /** [BayaanNavActions] for slots that get no [BayaanDestinationScope], such as the Full Player. */
@@ -80,6 +95,9 @@ val LocalBayaanNavActions = staticCompositionLocalOf<BayaanNavActions?> { null }
 /** Told which Collection section is on show, since Collection keeps its own stack inside one route. */
 val LocalCollectionDestinationObserver =
     staticCompositionLocalOf<((CollectionDestination) -> Unit)?> { null }
+
+/** True on a page pushed outside Collection, which shows no list of Collection's sections beside it. */
+val LocalCollectionSinglePane = staticCompositionLocalOf { false }
 
 /** Everything a destination slot needs. */
 @Immutable
@@ -99,6 +117,8 @@ class BayaanDestinationScope(
 @Immutable
 class BayaanScreenSlots(
     val home: @Composable (BayaanDestinationScope) -> Unit = { scope ->
+        val context = LocalContext.current
+        val strings = LocalBayaanStrings.current
         HomeScreen(
             repository = scope.repository,
             playerBridge = scope.playerBridge,
@@ -118,12 +138,19 @@ class BayaanScreenSlots(
                     listId.equals("saved", ignoreCase = true),
                 )
             },
-            onOpenPlaylist = { playlistId ->
-                scope.actions.openCollectionDestination(CollectionDestination.PlaylistDetail(playlistId))
-            },
+            onOpenPlaylist = scope.actions.openPlaylist,
             onOpenRewayah = { canonicalName ->
                 scope.actions.openBrowseReciters(
-                    BayaanRoutes.BrowseRecitersArgs(initialStudent = canonicalName),
+                    BayaanRoutes.BrowseRecitersArgs(
+                        initialStudent = canonicalName,
+                        title = localizedRewayahShortName(
+                            rawName = canonicalName,
+                            slug = null,
+                            fallbackDisplayName = canonicalName,
+                            engine = resolveBayaanEngine(context, null),
+                            strings = strings,
+                        ),
+                    ),
                 )
             },
             onOpenBrowseAll = {
@@ -132,19 +159,24 @@ class BayaanScreenSlots(
         )
     },
     val surahs: @Composable (BayaanDestinationScope) -> Unit = { scope ->
+        val openSurah = rememberOpenSurah(scope)
         SurahsScreen(
             repository = scope.repository,
             playerBridge = scope.playerBridge,
-            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+            onOpenSurah = openSurah,
             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
+            onBrowseRecitersForSurah = { surah ->
+                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
+            },
         )
     },
     val search: @Composable (BayaanDestinationScope) -> Unit = { scope ->
+        val openSurah = rememberOpenSurah(scope)
         SearchScreen(
             repository = scope.repository,
             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
             onOpenVerse = scope.actions.openVerse,
-            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+            onOpenSurah = openSurah,
             onOpenReciter = scope.actions.openReciter,
             onOpenAdhkar = { catId -> scope.actions.openAdhkarTarget(catId, null, false) },
             onOpenBrowseReciters = {
@@ -152,6 +184,9 @@ class BayaanScreenSlots(
             },
             onOpenBrowseSurahs = scope.actions.openBrowseSurahs,
             onOpenSystemPlaylist = scope.actions.openSystemPlaylist,
+            onBrowseRecitersForSurah = { surah ->
+                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
+            },
         )
     },
     val collection: @Composable (BayaanDestinationScope) -> Unit = { scope ->
@@ -182,6 +217,7 @@ class BayaanScreenSlots(
             initialCategoryId = args.categoryId,
             initialDhikrId = args.dhikrId,
             openSavedInitially = args.openSaved,
+            focusDhikrInList = args.focusInList,
         )
     },
     val mushaf: @Composable (BayaanDestinationScope, BayaanRoutes.MushafArgs) -> Unit = { scope, args ->
@@ -208,6 +244,7 @@ class BayaanScreenSlots(
         )
     },
     val browseReciters: (@Composable (BayaanDestinationScope, BayaanRoutes.BrowseRecitersArgs) -> Unit)? = { scope, args ->
+        val playPicked = rememberPlayPickedSurah(scope, args.surahId)
         BrowseAllScreen(
             repository = scope.repository,
             onBack = scope.actions.back,
@@ -217,21 +254,16 @@ class BayaanScreenSlots(
             initialStudent = args.initialStudent,
             collectionKind = args.collectionKind,
             title = args.title,
-            onPickReciterForSurah = if (args.surahId != null) {
-                { reciter, rewayah ->
-                    scope.actions.openReciterDetail(reciter.id, rewayah.id, args.surahId, null)
-                }
-            } else {
-                null
-            },
+            onPickReciterForSurah = playPicked,
         )
     },
     val browseSurahs: (@Composable (BayaanDestinationScope) -> Unit)? = { scope ->
+        val openSurah = rememberOpenSurah(scope)
         BrowseAllSurahsScreen(
             repository = scope.repository,
             playerBridge = scope.playerBridge,
             onBack = scope.actions.back,
-            onOpenSurahInMushaf = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+            onOpenSurahInMushaf = openSurah,
             onPickReciterForSurah = { surah ->
                 scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
             },
@@ -239,16 +271,18 @@ class BayaanScreenSlots(
         )
     },
     val systemPlaylist: (@Composable (BayaanDestinationScope, playlistId: String) -> Unit)? = { scope, playlistId ->
+        val openSurah = rememberOpenSurah(scope)
         SystemPlaylistDetailScreen(
             repository = scope.repository,
             playerBridge = scope.playerBridge,
             playlistId = playlistId,
             onBack = scope.actions.back,
-            onOpenSurahInMushaf = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
+            onOpenSurahInMushaf = openSurah,
             onOpenReciter = scope.actions.openReciter,
         )
     },
     val reciterDetail: (@Composable (BayaanDestinationScope, BayaanRoutes.ReciterDetailArgs) -> Unit)? = { scope, args ->
+        val openSurah = rememberOpenSurah(scope)
         ReciterDetailScreen(
             repository = scope.repository,
             playerBridge = scope.playerBridge,
@@ -257,8 +291,7 @@ class BayaanScreenSlots(
             initialRewayatId = args.initialRewayatId,
             initialSurahId = args.initialSurahId,
             initialStartSeconds = args.initialStartSeconds,
-            onOpenSurah = { surah -> scope.actions.openVerse(VerseKey(surah.id, 1)) },
-            onRequestImportUpload = { scope.actions.openUploadsWithOrganize(null) },
+            onOpenSurah = openSurah,
         )
     },
     val uploads: (@Composable (BayaanDestinationScope, organizeUploadId: String?) -> Unit)? = { scope, organizeUploadId ->
@@ -270,7 +303,67 @@ class BayaanScreenSlots(
         )
     },
     val shareCard: (@Composable (BayaanDestinationScope, BayaanRoutes.ShareCardArgs) -> Unit)? = null,
+    /** The content of [BayaanRoutes.SETTINGS_PAGE_PATTERN]. */
+    val settingsPage: @Composable (BayaanDestinationScope, route: String) -> Unit = { scope, route ->
+        SettingsPageDestination(scope, route)
+    },
 )
+
+/** Opens the reader where [surahId] starts; only a verse the user asked for is flashed. */
+internal suspend fun openSurahInReader(
+    repository: BayaanRepository,
+    actions: BayaanNavActions,
+    surahId: Int,
+) {
+    val script = repository.observePreferences().value.mushafScript
+    actions.openMushafPage(repository.getPageForVerse(VerseKey(surahId, 1), script), null)
+}
+
+@Composable
+private fun rememberOpenSurah(scope: BayaanDestinationScope): (SurahMeta) -> Unit {
+    val coroutineScope = rememberCoroutineScope()
+    return { surah ->
+        coroutineScope.launch { openSurahInReader(scope.repository, scope.actions, surah.id) }
+    }
+}
+
+/**
+ * What picking a reciter for [surahId] does: plays that surah and closes the picker, as the app's
+ * own slot does. `null` when no surah is being picked for.
+ */
+@Composable
+private fun rememberPlayPickedSurah(
+    scope: BayaanDestinationScope,
+    surahId: Int?,
+): ((FfiCatalogReciter, FfiCatalogRewayahStream) -> Unit)? {
+    val context = LocalContext.current
+    val strings = LocalBayaanStrings.current
+    val coroutineScope = rememberCoroutineScope()
+    // A second tap before the picker has closed would pop one more screen.
+    var picked by remember { mutableStateOf(false) }
+    if (surahId == null) return null
+    return pick@{ reciter, stream ->
+        if (picked) return@pick
+        picked = true
+        coroutineScope.launch {
+            val surah = RustQuranMetadata.surahById(surahId)
+            val engine = resolveBayaanEngine(context, null)
+            if (surah != null && engine != null) {
+                buildSurahPlaybackTrack(surah, reciter, stream, engine, scope.repository, strings)?.let { track ->
+                    scope.playerBridge.dispatch(
+                        AudioCommand.LoadQueue(
+                            source = AudioSourceKind.MAIN,
+                            tracks = listOf(track),
+                            startIndex = 0,
+                            autoPlay = true,
+                        ),
+                    )
+                }
+            }
+            scope.actions.back()
+        }
+    }
+}
 
 /**
  * Presents [VerseActionsSheet] directly on [VerseSheetScreen.WORD_STUDY] when a Quran deep link
@@ -290,7 +383,9 @@ internal fun DeepLinkWordStudyOverlay(
     // tapping Play/Repeat never cancels the in-flight repository track build or playback dispatch.
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    var activeWordPosition by remember(verse, initialWord) { mutableStateOf<Int?>(initialWord) }
+    var activeWordPosition by rememberSaveable(verse.surah, verse.ayah, initialWord) {
+        mutableStateOf<Int?>(initialWord)
+    }
     val wordPos = activeWordPosition ?: return
 
     val prefs by scope.repository.observePreferences().collectAsStateWithLifecycle()
@@ -299,7 +394,8 @@ internal fun DeepLinkWordStudyOverlay(
     val highlights by scope.repository.observeHighlights().collectAsStateWithLifecycle(initialValue = emptyList())
     val isBookmarked = remember(bookmarks, verse) { bookmarks.any { it.verseKey == verse } }
     val activeHighlight = remember(highlights, verse) { highlights.firstOrNull { it.verseKey == verse } }
-    val activeRewayah = prefs.rewayah
+    // A link's rewayah is for this reader only; the saved one is untouched.
+    val activeRewayah = args.rewayah ?: prefs.rewayah
     val selectedTranslationIds = remember(
         appSettings.activeTranslationIds,
         prefs.activeTranslationIds,
@@ -387,7 +483,7 @@ internal fun DeepLinkWordStudyOverlay(
         },
         onOpenContentSettings = {
             activeWordPosition = null
-            scope.actions.selectTab(BayaanRoutes.SETTINGS)
+            scope.actions.openSettingsPage(SettingsRoutes.TRANSLATIONS)
         },
     )
 }

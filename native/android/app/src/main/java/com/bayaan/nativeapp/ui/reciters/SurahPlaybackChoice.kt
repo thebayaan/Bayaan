@@ -5,8 +5,9 @@ import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
-import com.bayaan.core.models.RewayahId
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.resolveDefaultReciter
+import com.bayaan.nativeapp.core.streamForSurah
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
@@ -15,12 +16,6 @@ import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private const val PREF_RECITER_REWAYAH_PREFIX = "reciter_pref:"
-private const val PREF_MIGRATED_RECITER_REWAYAH_PREFIX = "reciterPreferences:"
-
-/** Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`). */
-const val BUILT_IN_DEFAULT_RECITER_ID = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
 /** What to do when the user asks to play a surah without picking a reciter. */
 enum class SurahPlaybackAction {
@@ -74,44 +69,11 @@ fun pickRewayatStream(
 
 /** The rewayah the user last chose for this reciter, including the one migrated from the RN app. */
 fun savedRewayatIdForReciter(engine: BayaanEngine, reciterId: String): String? =
-    sequenceOf(PREF_RECITER_REWAYAH_PREFIX, PREF_MIGRATED_RECITER_REWAYAH_PREFIX)
-        .mapNotNull { prefix -> runCatching { engine.getPreference("$prefix$reciterId") }.getOrNull() }
-        .map { it.trim().trim('"').trim() }
-        .firstOrNull { it.isNotEmpty() }
+    readReciterRewayahPreference(engine, reciterId)
 
 /** Saves the rewayah to open and play for this reciter from now on (`setReciterPreference`). */
-fun saveRewayatIdForReciter(engine: BayaanEngine, reciterId: String, rewayatId: String) {
-    runCatching {
-        engine.setPreference(
-            key = "$PREF_RECITER_REWAYAH_PREFIX$reciterId",
-            value = rewayatId,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-    }
-}
-
-/**
- * The default reciter for a picked id (`store/reciterStore.ts`): the picked reciter when it is in
- * the catalogue, otherwise the built-in default, otherwise any Hafs reciter. The first Hafs stream
- * is moved to the front. Null while the catalogue is not loaded.
- */
-fun resolveDefaultReciter(engine: BayaanEngine, pickedId: String?): FfiCatalogReciter? {
-    fun byId(id: String?): FfiCatalogReciter? =
-        id?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { engine.getReciter(it) }.getOrNull() }
-
-    val reciter = byId(pickedId) ?: byId(BUILT_IN_DEFAULT_RECITER_ID) ?: run {
-        val all = runCatching { engine.listRecitersSortedByName(false) }.getOrDefault(emptyList())
-        all.firstOrNull { r -> r.rewayat.any(::isHafsStream) } ?: all.firstOrNull()
-    }
-    return reciter?.let(::withHafsFirst)
-}
-
-private fun isHafsStream(stream: FfiCatalogRewayahStream): Boolean = stream.mushafRewayah == RewayahId.HAFS
-
-private fun withHafsFirst(reciter: FfiCatalogReciter): FfiCatalogReciter {
-    val hafs = reciter.rewayat.firstOrNull(::isHafsStream) ?: return reciter
-    return reciter.copy(rewayat = listOf(hafs) + reciter.rewayat.filter { it.id != hafs.id })
-}
+fun saveRewayatIdForReciter(engine: BayaanEngine, reciterId: String, rewayatId: String) =
+    saveReciterRewayahPreference(engine, reciterId, rewayatId)
 
 /** The recording to play for a surah the user did not pick a reciter for. */
 sealed interface SurahPlaybackTarget {
@@ -134,10 +96,9 @@ fun resolveDefaultReciterPlayback(
     surahId: Int,
 ): SurahPlaybackTarget {
     val reciter = resolveDefaultReciter(engine, pickedId) ?: return SurahPlaybackTarget.None
-    val stream = pickRewayatStream(
-        rewayat = reciter.rewayat,
-        candidateIds = listOf(savedRewayatIdForReciter(engine, reciter.id)),
+    val stream = reciter.streamForSurah(
         surahId = surahId,
+        savedId = savedRewayatIdForReciter(engine, reciter.id),
     ) ?: return SurahPlaybackTarget.Unavailable(reciter)
     return SurahPlaybackTarget.Play(reciter, stream)
 }

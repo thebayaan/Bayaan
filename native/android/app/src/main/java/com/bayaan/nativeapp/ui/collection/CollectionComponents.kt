@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +20,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,19 +56,21 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -75,17 +80,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
 import com.bayaan.core.models.RewayahId as FfiRewayahId
-import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
-import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
+import com.bayaan.nativeapp.ui.surahs.NowPlayingBars
+import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 /** Single menu / sheet action entry matching `CollectionOptionsPayload` in `develop-ref`. */
@@ -150,46 +155,56 @@ fun CollectionAdaptiveSheet(
     if (isTablet) {
         Dialog(
             onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            // The dialog fills the window so that the card can move above the keyboard.
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 560.dp)
-                    .heightIn(max = 760.dp)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.background,
-                border = BorderStroke(1.dp, colors.text(0.08f)),
-                shadowElevation = 12.dp,
+                    .fillMaxSize()
+                    .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+                    .safeDrawingPadding(),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
+                Surface(
                     modifier = Modifier
+                        .padding(24.dp)
+                        .widthIn(max = 560.dp)
+                        .heightIn(max = 760.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 18.dp, bottom = 20.dp),
+                        .pointerInput(Unit) { detectTapGestures {} },
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.background,
+                    border = BorderStroke(1.dp, colors.text(0.08f)),
+                    shadowElevation = 12.dp,
                 ) {
-                    if (title != null) {
-                        Text(
-                            text = title,
-                            style = Bayaan.type.style(18f, FontWeight.Bold),
-                            color = colors.text,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 18.dp, bottom = 20.dp),
+                    ) {
+                        if (title != null) {
                             Text(
-                                text = subtitle,
-                                style = Bayaan.type.style(12.5f, FontWeight.Normal),
-                                color = colors.textSecondary,
+                                text = title,
+                                style = Bayaan.type.style(18f, FontWeight.Bold),
+                                color = colors.text,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            if (!subtitle.isNullOrBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = subtitle,
+                                    style = Bayaan.type.style(12.5f, FontWeight.Normal),
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Spacer(Modifier.height(14.dp))
                         }
-                        Spacer(Modifier.height(14.dp))
+                        content()
                     }
-                    content()
                 }
             }
         }
@@ -239,6 +254,8 @@ fun CollectionOptionsTrigger(
     contentDescription: String? = null,
     buttonWidth: Dp = 40.dp,
     buttonHeight: Dp = 40.dp,
+    /** Drawn instead of the dots; the tap target and the menu stay the same. */
+    indicator: (@Composable () -> Unit)? = null,
 ) {
     val isTablet = isCollectionTablet()
     val colors = Bayaan.colors
@@ -256,12 +273,16 @@ fun CollectionOptionsTrigger(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            BayaanIconImage(
-                icon = BayaanIcon.MoreHorizontal,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier.size(iconSize),
-            )
+            if (indicator != null) {
+                indicator()
+            } else {
+                BayaanIconImage(
+                    icon = BayaanIcon.MoreHorizontal,
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
 
         if (isTablet) {
@@ -819,6 +840,41 @@ fun CollectionEmptyState(
 }
 
 /**
+ * Lazy item that centres the [content] of an empty list in the space below the top bar, under an
+ * optional [header]. It is as high as the list, or higher when a small window needs scrolling.
+ */
+internal fun LazyListScope.collectionEmptyItem(
+    key: String,
+    header: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    item(key = key) {
+        Layout(
+            content = {
+                Spacer(Modifier.fillParentMaxHeight())
+                Column(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(top = CollectionTopBarHeight),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box { header?.invoke() }
+                    Box { content() }
+                    Spacer(Modifier)
+                }
+            },
+        ) { (list, body), constraints ->
+            val listHeight = list.measure(constraints).height
+            val placeable = body.measure(constraints.copy(minHeight = listHeight))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+    }
+}
+
+/** Height kept free for [CollectionTopBar] below the status bar. */
+private val CollectionTopBarHeight = 56.dp
+
+/**
  * Shared ornate verse card shell matching `BookmarkItem.tsx` & `NoteItem.tsx`:
  * - `20.dp` radius, `theme.colors.card`, `1.dp` border `textSecondary @ 15%`
  * - Top bar (`textSecondary @ 5%`) with localized verse pill, non-Hafs rewayah pill,
@@ -843,10 +899,7 @@ fun CollectionVerseCard(
     notePreview: String? = null,
     maxArabicLines: Int = Int.MAX_VALUE,
     surahGlyphFont: FontFamily = rememberSurahNamesGlyphFontFamily(),
-    arabicReadingFont: FontFamily = rememberMushafFontFamily(
-        script = MushafScript.MADANI_1421,
-        rewayah = rewayahId.toAppRewayah(),
-    ),
+    arabicReadingFont: FontFamily = rememberCollectionPreviewFont(rewayahId),
 ) {
     val colors = Bayaan.colors
     val haptics = LocalHapticFeedback.current
@@ -967,25 +1020,10 @@ fun CollectionVerseCard(
                 )
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp),
         ) {
-            Text(
+            CollectionArabicPreview(
                 text = arabicPreview.ifBlank { optionsTitle },
-                fontFamily = arabicReadingFont,
-                fontSize = 22.sp,
-                lineHeight = 38.sp,
-                letterSpacing = 0.sp,
-                color = colors.text,
-                textAlign = TextAlign.Right,
+                font = arabicReadingFont,
                 maxLines = maxArabicLines,
-                overflow = if (maxArabicLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    textDirection = TextDirection.Rtl,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
-                    ),
-                ),
-                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -1144,6 +1182,12 @@ fun CollectionTrackRow(
     showSurahNumberPrefix: Boolean = true,
     reciterLookupName: String? = null,
     tabletInset: Dp = collectionRowTabletInset(),
+    /** The player is on this row's recitation. */
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
+    nowPlayingPalette: List<String> = emptyList(),
+    /** How far its running download is, 0..1; null when none is. */
+    downloadProgress: Float? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -1159,6 +1203,7 @@ fun CollectionTrackRow(
         }
     }
 
+    val nowPlayingState = strings.get("player:queue.nowPlaying", "Now Playing")
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1170,6 +1215,9 @@ fun CollectionTrackRow(
                 },
             )
             .background(colors.card)
+            .then(
+                if (isCurrent) Modifier.semantics { stateDescription = nowPlayingState } else Modifier,
+            )
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
@@ -1205,10 +1253,16 @@ fun CollectionTrackRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val titleStyle = Bayaan.type.style(14f, FontWeight.SemiBold)
                 Text(
                     text = displayTitle,
-                    style = Bayaan.type.style(14f, FontWeight.SemiBold),
-                    color = colors.text,
+                    // The playing row's title takes the surah's own gradient (`GradientText`).
+                    style = if (isCurrent) {
+                        activeSurahTitleStyle(titleStyle, surahNumber.coerceIn(1, 114))
+                    } else {
+                        titleStyle
+                    },
+                    color = if (isCurrent) Color.Unspecified else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1228,7 +1282,26 @@ fun CollectionTrackRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (isDownloaded) {
+                if (downloadProgress != null) {
+                    val ring = Modifier
+                        .size(13.dp)
+                        .testTag("track_download_progress")
+                    if (downloadProgress > 0f) {
+                        CircularProgressIndicator(
+                            progress = { downloadProgress },
+                            modifier = ring,
+                            color = colors.textSecondary,
+                            trackColor = colors.text(0.08f),
+                            strokeWidth = 1.5.dp,
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = ring,
+                            color = colors.textSecondary,
+                            strokeWidth = 1.5.dp,
+                        )
+                    }
+                } else if (isDownloaded) {
                     Icon(
                         imageVector = A5FeatherIcons.ArrowDownCircle,
                         contentDescription = null,
@@ -1264,6 +1337,11 @@ fun CollectionTrackRow(
             actions = optionsActions,
             iconTint = colors.text,
             iconSize = 18.dp,
+            indicator = if (isCurrent) {
+                { CollectionNowPlayingBars(isPlaying, nowPlayingPalette) }
+            } else {
+                null
+            },
         )
     }
 
@@ -1275,6 +1353,19 @@ fun CollectionTrackRow(
             onDismiss = { showLongPressSheet = false },
         )
     }
+}
+
+/** The equalizer in the options button of the playing row. */
+@Composable
+internal fun CollectionNowPlayingBars(isPlaying: Boolean, paletteHexColors: List<String>) {
+    NowPlayingBars(
+        isPlaying = isPlaying,
+        paletteHexColors = paletteHexColors,
+        modifier = Modifier.testTag("collection_now_playing"),
+        barWidth = 2.dp,
+        maxHeight = 14.dp,
+        gap = 1.2.dp,
+    )
 }
 
 /**

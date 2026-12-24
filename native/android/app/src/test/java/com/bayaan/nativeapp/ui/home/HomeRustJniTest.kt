@@ -555,6 +555,17 @@ class HomeRustJniTest {
                 )
             }
             assertEquals("حفص", localizedRewayahDisplayName("hafs", "Hafs", arStrings))
+            // @ai-start
+            // The tariq variants of a stream show the name of their rewayah.
+            mapOf(
+                "warsh-azraq" to "ورش",
+                "warsh-asbahani" to "ورش",
+                "qalon-nasheet" to "قالون",
+                "al-bazzi-qunbul" to "البزي",
+            ).forEach { (slug, expected) ->
+                assertEquals(expected, localizedRewayahDisplayName(slug, "English", arStrings))
+            }
+            // @ai-end
 
             // Switch shared Rust engine back to EN for English option-sheet assertions
             val enStringsAgain = BayaanLocalizationController(

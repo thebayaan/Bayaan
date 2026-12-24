@@ -37,10 +37,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
@@ -90,7 +93,7 @@ class AdhkarRustJniTest {
         override val miniPlayerState: StateFlow<MiniPlayerState> = _miniPlayerState.asStateFlow()
         private val _activeVerseKey = MutableStateFlow<VerseKey?>(null)
         override val activeVerseKey: StateFlow<VerseKey?> = _activeVerseKey.asStateFlow()
-        val commands = mutableListOf<AudioCommand>()
+        val commands: MutableList<AudioCommand> = java.util.concurrent.CopyOnWriteArrayList()
 
         override fun dispatch(command: AudioCommand) {
             commands += command
@@ -1428,6 +1431,401 @@ class AdhkarRustJniTest {
             clock[0] = localMs(2, 7)
             store.resetTasbeeh(ids[0], "morning-adhkar")
             assertEquals("A reset also starts the new day", 0, store.countFor(ids[1], "morning-adhkar"))
+        }
+    }
+
+    private fun RecordingPlayerBridge.emitAdhkar(
+        dhikrId: String,
+        positionMs: Long,
+        status: PlaybackStatus = PlaybackStatus.PLAYING,
+    ) {
+        emit(status, dhikrId)
+        setState(uiState.value.copy(positionMs = positionMs, durationMs = 45_000L))
+    }
+
+    private fun RecordingPlayerBridge.emitQuran(status: PlaybackStatus, positionMs: Long) = setState(
+        PlayerUiState(
+            activeSource = AudioSourceKind.MAIN,
+            status = status,
+            currentTrack = AudioTrack(
+                id = "main:alafasy:hafs:1",
+                source = AudioSourceKind.MAIN,
+                title = "Al-Fatihah",
+                subtitle = "Hafs",
+                artist = "Alafasy",
+                url = "https://cdn.thebayaan.com/001.mp3",
+            ),
+            positionMs = positionMs,
+            durationMs = 45_000L,
+        ),
+    )
+
+    private val RecordingPlayerBridge.starts: List<AudioCommand.StartAdhkarSession>
+        get() = commands.filterIsInstance<AudioCommand.StartAdhkarSession>()
+
+    private fun AudioCommand.StartAdhkarSession.startTrackId(): String = items[startIndex].track.id
+
+    private fun AdhkarStore.currentDhikrId(): String? =
+        coordinator.session.value?.let { it.items[it.index.toInt()].dhikrId }
+
+    private fun AdhkarStore.sessionStatus(): FfiAdhkarPlaybackStatus? = coordinator.session.value?.status
+
+    private fun freshCoordinator(backend: AdhkarBackend, bridge: PlayerBridge, clock: LongArray) =
+        AdhkarPlaybackCoordinator(
+            backend = backend,
+            playerBridge = bridge,
+            clockMs = { clock[0] },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+
+    @Test
+    fun widgetPlayStartsPlayAllAtTheDhikrWithEachClipOnce() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_widget_start", clock) { store, _, bridge ->
+            assertTrue(store.coordinator.playFromWidget("morning-adhkar", "91"))
+            val start = bridge.starts.last()
+            assertEquals("adhkar:91", start.startTrackId())
+            assertTrue(start.autoPlay)
+            assertTrue("The clip itself holds the repeats", start.items.all { it.repeatCount.toInt() == 1 })
+            val session = store.state.value.session!!
+            assertEquals("morning-adhkar", session.listId)
+            assertEquals(FfiAdhkarPlaybackMode.ALL, session.mode)
+            assertEquals("91", store.currentDhikrId())
+
+            // Already playing that dhikr: nothing to do.
+            bridge.emitAdhkar("91", 5_000L)
+            bridge.commands.clear()
+            assertTrue(store.coordinator.playFromWidget("morning-adhkar", "91"))
+            assertTrue(bridge.commands.isEmpty())
+            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.sessionStatus())
+
+            // Another list replaces the session; without a dhikr it plays from the start.
+            assertTrue(store.coordinator.playFromWidget("evening-adhkar", null))
+            assertEquals("evening-adhkar", store.state.value.session!!.listId)
+            assertEquals(0, store.state.value.session!!.index.toInt())
+            assertEquals("evening-adhkar", bridge.starts.single().categoryId)
+
+            assertFalse(store.coordinator.playFromWidget("no-such-list", null))
+        }
+    }
+
+    @Test
+    fun widgetPlayResumesAPausedSessionOfItsListAtItsPlace() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_widget_resume", clock) { store, backend, bridge ->
+            store.coordinator.playFromWidget("morning-adhkar", "91")
+            bridge.emitAdhkar("91", 18_000L)
+            store.toggleSessionPlayback(artistLabel = "Adhkar")
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+
+            // The app was killed; the widget starts a new process.
+            val coldBridge = RecordingPlayerBridge()
+            val cold = freshCoordinator(backend, coldBridge, clock)
+            assertTrue(cold.playFromWidget("morning-adhkar", "91"))
+            assertEquals("adhkar:91", coldBridge.starts.single().startTrackId())
+            assertTrue(coldBridge.commands.contains(AudioCommand.SeekTo(18_000L)))
+            cold.close()
+
+            // Alive and paused: the loaded clip simply goes on.
+            bridge.commands.clear()
+            assertTrue(store.coordinator.playFromWidget("morning-adhkar", "91"))
+            assertEquals(listOf<AudioCommand>(AudioCommand.Play), bridge.commands)
+        }
+    }
+
+    @Test
+    fun widgetPlaySkipsADhikrWithoutAudioAndNeverWraps() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_widget_silent", clock) { _, backend, _ ->
+            val silent = object : AdhkarBackend by backend {
+                override fun buildPlayAllQueueForSuperCategory(superId: String) =
+                    backend.buildPlayAllQueueForSuperCategory(superId).let { queue ->
+                        queue.copy(
+                            items = queue.items.mapIndexed { i, item ->
+                                if (i == 2 || i == queue.items.lastIndex) item.copy(playable = false) else item
+                            },
+                        )
+                    }
+            }
+            val items = silent.buildPlayAllQueueForSuperCategory("morning-adhkar").items
+            val bridge = RecordingPlayerBridge()
+            val coordinator = freshCoordinator(silent, bridge, clock)
+            assertFalse(coordinator.playFromWidget("morning-adhkar", items.last().dhikrId))
+            assertTrue(bridge.commands.isEmpty())
+            assertTrue(coordinator.playFromWidget("morning-adhkar", items[2].dhikrId))
+            assertEquals("adhkar:${items[3].dhikrId}", bridge.starts.single().startTrackId())
+            coordinator.close()
+        }
+    }
+
+    @Test
+    fun dhikrUnsavedInTheSavedReaderCanStillBePausedAndPlayed() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_unsaved_card", clock) { store, backend, bridge ->
+            store.toggleFavorite("75")
+            store.toggleFavorite("76")
+            store.pressCard(SAVED_ADHKAR_LIST_ID, "75", isSaved = true, artistLabel = "Adhkar")
+            bridge.emitAdhkar("75", 9_000L)
+            store.toggleFavorite("75")
+
+            store.pressCard(SAVED_ADHKAR_LIST_ID, "75", isSaved = true, artistLabel = "Adhkar")
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+            assertEquals(9.0, store.state.value.session!!.positionSec, 0.01)
+            assertEquals(AudioCommand.Pause, bridge.commands.last())
+
+            // No session at all: the card's own dhikr is played.
+            store.stopSession()
+            bridge.setState(PlayerUiState())
+            bridge.commands.clear()
+            store.pressCard(SAVED_ADHKAR_LIST_ID, "75", isSaved = true, artistLabel = "Adhkar")
+            assertTrue("Unknown without the card's dhikr", bridge.commands.isEmpty())
+            val dhikr = backend.getAdhkarByIds(listOf("75")).single()
+            store.pressCard(
+                SAVED_ADHKAR_LIST_ID,
+                "75",
+                isSaved = true,
+                artistLabel = "Adhkar",
+                fallbackDhikr = dhikr,
+            )
+            assertEquals("adhkar:75", bridge.starts.single().startTrackId())
+            assertEquals(SAVED_ADHKAR_LIST_ID, store.state.value.session!!.listId)
+        }
+    }
+
+    @Test
+    fun dhikrUnsavedDuringSavedPlayAllIsStillReachableFromItsCard() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_unsaved_play_all", clock) { store, _, bridge ->
+            listOf("75", "76", "77").forEach { store.toggleFavorite(it) }
+            store.pressPlayAll(SAVED_ADHKAR_LIST_ID, isSaved = true, artistLabel = "Adhkar")
+            val current = store.currentDhikrId()!!
+            val other = store.state.value.session!!.items.last().dhikrId
+            assertNotEquals(current, other)
+            bridge.emitAdhkar(current, 1_000L)
+            store.toggleFavorite(other)
+            store.pressCard(SAVED_ADHKAR_LIST_ID, other, isSaved = true, artistLabel = "Adhkar")
+            assertEquals(other, store.currentDhikrId())
+            assertEquals(FfiAdhkarPlaybackMode.ALL, store.state.value.session!!.mode)
+            assertEquals(3, store.state.value.session!!.items.size)
+        }
+    }
+
+    @Test
+    fun stoppingThePlayerFromOutsidePausesTheSessionAtItsPlace() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_outside_stop", clock) { store, _, bridge ->
+            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            bridge.emitAdhkar(store.currentDhikrId()!!, 18_000L)
+            bridge.setState(PlayerUiState())
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+            assertEquals(18.0, store.state.value.session!!.positionSec, 0.01)
+
+            bridge.commands.clear()
+            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            assertEquals("The first tap plays again", 1, bridge.starts.size)
+            assertTrue(bridge.commands.contains(AudioCommand.SeekTo(18_000L)))
+        }
+    }
+
+    @Test
+    fun idlePlayerDoesNotPauseASessionThatIsStillStarting() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_idle_start", clock) { store, _, bridge ->
+            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            store.syncFromPlayerState(PlayerUiState())
+            assertEquals(FfiAdhkarPlaybackStatus.LOADING, store.sessionStatus())
+
+            // The idle state after our own stop belongs to the old session.
+            bridge.emitAdhkar(store.currentDhikrId()!!, 1_000L)
+            store.stopSession()
+            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            bridge.setState(PlayerUiState())
+            assertEquals(FfiAdhkarPlaybackStatus.LOADING, store.sessionStatus())
+        }
+    }
+
+    @Test
+    fun quranTicksDoNotPauseADhikrThatIsStillStarting() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_quran_ticks", clock) { store, _, bridge ->
+            bridge.emitQuran(PlaybackStatus.PLAYING, 1_000L)
+            store.pressCard("morning-adhkar", "91", isSaved = false, artistLabel = "Adhkar")
+            bridge.emitQuran(PlaybackStatus.PLAYING, 1_050L)
+            assertEquals(FfiAdhkarPlaybackStatus.LOADING, store.sessionStatus())
+            bridge.emitAdhkar("91", 100L)
+            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.sessionStatus())
+
+            // A real takeover still pauses, and the first adhkar state after it resumes.
+            bridge.emitQuran(PlaybackStatus.LOADING, 0L)
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+            bridge.emitQuran(PlaybackStatus.PLAYING, 0L)
+            bridge.emitAdhkar("91", 200L)
+            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.sessionStatus())
+        }
+    }
+
+    @Test
+    fun quranResumedWhileADhikrIsStartingPausesTheDhikr() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_quran_resumed", clock) { store, _, bridge ->
+            bridge.emitQuran(PlaybackStatus.PAUSED, 1_000L)
+            store.pressCard("morning-adhkar", "91", isSaved = false, artistLabel = "Adhkar")
+            bridge.emitQuran(PlaybackStatus.PLAYING, 1_000L)
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+        }
+    }
+
+    @Test
+    fun quickPlayThenPauseSendsThePauseAfterTheStart() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_quick_pause", clock) { store, _, bridge ->
+            store.pressCard("morning-adhkar", "91", isSaved = false, artistLabel = "Adhkar")
+            store.pressCard("morning-adhkar", "91", isSaved = false, artistLabel = "Adhkar")
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.sessionStatus())
+            assertTrue(bridge.commands.first() is AudioCommand.StartAdhkarSession)
+            assertEquals(1, bridge.starts.size)
+            assertEquals(AudioCommand.Pause, bridge.commands.last())
+        }
+    }
+
+    @Test
+    fun aPauseWaitsForThePlayThatIsStillBeingSaved() = runBlocking {
+        val clock = longArrayOf(localMs(0, 8))
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("adhkar_intent_order"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val real = RustAdhkarBackend(session.nativeEngine.engine)
+            val saving = CompletableDeferred<Unit>()
+            val allowSave = CompletableDeferred<Unit>()
+            val slow = object : AdhkarBackend by real {
+                override fun setPreference(key: String, value: String, updatedAtMs: Long) {
+                    if (saving.complete(Unit)) runBlocking { allowSave.await() }
+                    real.setPreference(key, value, updatedAtMs)
+                }
+            }
+            val bridge = RecordingPlayerBridge()
+            val coordinator = AdhkarPlaybackCoordinator(slow, bridge, { clock[0] }, Dispatchers.IO)
+            coordinator.pressCard("morning-adhkar", "91", isSaved = false, artistLabel = "Adhkar")
+            saving.await()
+            coordinator.toggleSessionPlayback(artistLabel = "Adhkar")
+            assertTrue(bridge.commands.isEmpty())
+            allowSave.complete(Unit)
+            withTimeout(10_000L) {
+                coordinator.session.first { it?.status == FfiAdhkarPlaybackStatus.PAUSED }
+                while (bridge.commands.lastOrNull() != AudioCommand.Pause) delay(5L)
+            }
+            assertTrue(bridge.commands.first() is AudioCommand.StartAdhkarSession)
+            coordinator.close()
+        }
+    }
+
+    @Test
+    fun placeInAPlayingDhikrIsSavedEveryTenSeconds() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_periodic_save", clock) { store, backend, bridge ->
+            fun savedSec(): Double = Json.parseToJsonElement(backend.getPreference(ADHKAR_SESSION_PREF_KEY)!!)
+                .jsonObject["positionSec"]!!.jsonPrimitive.double
+
+            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            val dhikrId = store.currentDhikrId()!!
+            bridge.emitAdhkar(dhikrId, 5_000L)
+            clock[0] += 9_000L
+            bridge.emitAdhkar(dhikrId, 14_000L)
+            assertEquals("Not on every tick", 0.0, savedSec(), 0.01)
+            clock[0] += 1_000L
+            bridge.setState(bridge.uiState.value.copy(positionMs = 15_000L))
+            assertEquals(15.0, savedSec(), 0.01)
+            clock[0] += 1_000L
+            bridge.setState(bridge.uiState.value.copy(positionMs = 16_000L))
+            assertEquals(15.0, savedSec(), 0.01)
+            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.sessionStatus())
+        }
+    }
+
+    @Test
+    fun restoredSavedSessionIsDroppedWhenItsDhikrWasUnsaved() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_restore_unsaved", clock) { store, backend, bridge ->
+            listOf("75", "76", "77").forEach { store.toggleFavorite(it) }
+            store.pressCard(SAVED_ADHKAR_LIST_ID, "76", isSaved = true, artistLabel = "Adhkar")
+            bridge.emitAdhkar("76", 6_000L)
+            store.toggleSessionPlayback(artistLabel = "Adhkar")
+
+            store.toggleFavorite("77")
+            val kept = freshCoordinator(backend, RecordingPlayerBridge(), clock)
+            val restored = kept.hydrateSessionIfNeeded()!!
+            assertEquals("76", restored.items[restored.index.toInt()].dhikrId)
+            assertEquals(6.0, restored.positionSec, 0.01)
+            kept.close()
+
+            store.toggleFavorite("76")
+            val dropped = freshCoordinator(backend, RecordingPlayerBridge(), clock)
+            assertNull(dropped.hydrateSessionIfNeeded())
+            assertNull(backend.getPreference(ADHKAR_SESSION_PREF_KEY))
+            dropped.close()
+        }
+    }
+
+    @Test
+    fun repeatEndsWithItsSessionAndWithTheReader() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_repeat_scope", clock) { store, _, _ ->
+            val list = "morning-adhkar"
+            store.pressCard(list, "91", isSaved = false, artistLabel = "Adhkar")
+            store.toggleRepeat(list, "91")
+            assertTrue(store.isRepeatActive(list, "91"))
+            store.pressCard(list, "93", isSaved = false, artistLabel = "Adhkar")
+            assertFalse(store.isRepeatActive(list, "91"))
+            assertFalse(store.isRepeatActive(list, "93"))
+
+            store.toggleRepeat(list, "96")
+            assertTrue(store.isRepeatActive(list, "96"))
+            store.clearArmedRepeat()
+            assertFalse(store.isRepeatActive(list, "96"))
+            assertTrue(store.state.value.armedRepeatDhikrIds.isEmpty())
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun lockScreenPlaceCountsTheWholeListAlsoForOneDhikr() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_list_position", clock) { store, backend, bridge ->
+            val ids = backend.buildPlayAllQueueForSuperCategory("morning-adhkar").items.map { it.dhikrId }
+            assertNull(store.coordinator.listPosition("morning-adhkar", "adhkar:${ids[3]}"))
+
+            store.pressCard("morning-adhkar", ids[3], isSaved = false, artistLabel = "Adhkar")
+            val start = bridge.starts.single()
+            assertEquals("The player holds one clip", 1, start.items.size)
+            assertEquals(
+                4 to ids.size,
+                store.coordinator.listPosition(start.categoryId, start.items[0].track.id),
+            )
+            assertNull(store.coordinator.listPosition("evening-adhkar", start.items[0].track.id))
+            assertNull(store.coordinator.listPosition("morning-adhkar", "adhkar:no-such-dhikr"))
+            assertNull(store.coordinator.listPosition("morning-adhkar", null))
+
+            // Play All leaves out a row without audio; the place still counts it.
+            val silent = object : AdhkarBackend by backend {
+                override fun buildPlayAllQueueForSuperCategory(superId: String) =
+                    backend.buildPlayAllQueueForSuperCategory(superId).let { queue ->
+                        queue.copy(
+                            items = queue.items.mapIndexed { i, item ->
+                                if (i == 1) item.copy(playable = false) else item
+                            },
+                        )
+                    }
+            }
+            val silentBridge = RecordingPlayerBridge()
+            val coordinator = freshCoordinator(silent, silentBridge, clock)
+            coordinator.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            val all = silentBridge.starts.single()
+            assertEquals(ids.size - 1, all.items.size)
+            assertEquals(3 to ids.size, coordinator.listPosition("morning-adhkar", all.items[1].track.id))
+            coordinator.close()
         }
     }
     // @ai-end

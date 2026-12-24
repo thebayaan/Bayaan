@@ -463,8 +463,6 @@ internal fun TabletSettingsListColumn(
                         text = strings.get("settings:index.analytics.title"),
                         style = Bayaan.type.style(16f, FontWeight.Medium),
                         color = colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!isSplitMode) {
                         Spacer(Modifier.height(2.dp))
@@ -582,8 +580,6 @@ private fun TabletSettingsCardRow(
                 text = title,
                 style = Bayaan.type.style(16f, FontWeight.Medium),
                 color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (!isSplitMode && !description.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -591,8 +587,6 @@ private fun TabletSettingsCardRow(
                     text = description,
                     style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
                     color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,21 +18,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,9 +67,9 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.collection.CollectionAdaptiveSheet
 import com.bayaan.nativeapp.ui.collection.CollectionHeroHeader
 import com.bayaan.nativeapp.ui.collection.CollectionMaxWidthWrapper
 import com.bayaan.nativeapp.ui.collection.CollectionOptionAction
@@ -83,22 +78,19 @@ import com.bayaan.nativeapp.ui.collection.CollectionOptionsTrigger
 import com.bayaan.nativeapp.ui.collection.CollectionProfileIconFilled
 import com.bayaan.nativeapp.ui.collection.CollectionReciterImage
 import com.bayaan.nativeapp.ui.collection.CollectionTopBar
-import com.bayaan.nativeapp.ui.collection.parseHexColor
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
+import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
+import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-
-/** Longest wait for the player to confirm that a deleted upload left the queue. */
-private const val QUEUE_REMOVAL_TIMEOUT_MS = 2_000L
 
 /** Pre-hydrated immutable upload row model built strictly off the main thread (`Dispatchers.IO`). */
 @Immutable
@@ -110,11 +102,7 @@ private data class ResolvedUploadRow(
     val isLoved: Boolean,
     val localizedRewayah: String?,
     val reciterLookupName: String? = null,
-)
-
-private data class UploadsSnapshot(
-    val rows: List<ResolvedUploadRow>,
-    val playlists: List<UploadPlaylistSummary>,
+    val surah: SurahMeta? = null,
 )
 
 /**
@@ -157,7 +145,6 @@ fun UploadsScreen(
     val isArabic = strings.isRtl
 
     var rows by remember(resolvedRepository) { mutableStateOf<List<ResolvedUploadRow>>(emptyList()) }
-    var playlists by remember(resolvedRepository) { mutableStateOf<List<UploadPlaylistSummary>>(emptyList()) }
     var isImporting by remember { mutableStateOf(false) }
     var newlyImported by remember { mutableStateOf<ImportResult.Success?>(null) }
     var organizingUpload by remember { mutableStateOf<UserUpload?>(null) }
@@ -166,27 +153,24 @@ fun UploadsScreen(
     var playlistTargetUpload by remember { mutableStateOf<UserUpload?>(null) }
     var deletingRow by remember { mutableStateOf<ResolvedUploadRow?>(null) }
     var showRemoveAllDialog by remember { mutableStateOf(false) }
+    var surahInfoTarget by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The route keeps its argument, so the sheet of a shared file is remembered as shown.
+    var handledOrganizeId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    suspend fun loadSnapshotOffMain(repo: UploadsRepository): UploadsSnapshot = withContext(ioDispatcher) {
+    suspend fun loadRowsOffMain(repo: UploadsRepository): List<ResolvedUploadRow> = withContext(ioDispatcher) {
         val rawUploads = runCatching { repo.listUploads() }.getOrDefault(emptyList())
         val customById = runCatching { repo.listCustomReciters() }
             .getOrDefault(emptyList())
             .associateBy { it.id }
         val lovedIds = runCatching { repo.lovedUploadIds() }.getOrDefault(emptySet())
         val canonicalRewayat = runCatching { repo.canonicalRewayatOptions() }.getOrDefault(emptyList())
-        val loadedPlaylists = runCatching { repo.listPlaylists() }.getOrDefault(emptyList())
 
         val catalogCache = mutableMapOf<String, CatalogReciterSummary?>()
-        val surahCache = mutableMapOf<Int, String?>()
+        val surahCache = mutableMapOf<Int, SurahMeta?>()
 
-        val hydrated = rawUploads.map { upload ->
-            val surahName = upload.surahNumber?.let { num ->
-                surahCache.getOrPut(num) {
-                    repo.surahById(num)?.let { meta ->
-                        if (isArabic) meta.nameArabic.ifBlank { meta.name } else meta.name
-                    }
-                }
-            }
+        rawUploads.map { upload ->
+            val surah = upload.surahNumber?.let { num -> surahCache.getOrPut(num) { repo.surahById(num) } }
+            val surahName = surah?.let { if (isArabic) it.nameArabic.ifBlank { it.name } else it.name }
             val (reciterName, reciterArt, reciterLookup) = when {
                 !upload.customReciterId.isNullOrBlank() -> {
                     val custom = customById[upload.customReciterId]
@@ -215,17 +199,16 @@ fun UploadsScreen(
                 isLoved = upload.id in lovedIds,
                 localizedRewayah = localizedRewayah,
                 reciterLookupName = reciterLookup,
+                surah = surah,
             )
         }
-        UploadsSnapshot(rows = hydrated, playlists = loadedPlaylists)
     }
 
     suspend fun reloadRows() {
         val repo = resolvedRepository ?: return
-        val snapshot = loadSnapshotOffMain(repo)
+        val loaded = loadRowsOffMain(repo)
         withContext(Dispatchers.Main.immediate) {
-            rows = snapshot.rows
-            playlists = snapshot.playlists
+            rows = loaded
         }
     }
 
@@ -251,18 +234,18 @@ fun UploadsScreen(
     // Background 7-day orphan check + initial Share-In organize handoff + full snapshot hydration
     LaunchedEffect(resolvedRepository, initialOrganizeUploadId, isArabic) {
         val repo = resolvedRepository ?: return@LaunchedEffect
-        val (snapshot, targetOrganize) = withContext(ioDispatcher) {
+        val (loadedRows, targetOrganize) = withContext(ioDispatcher) {
             runCatching { repo.runOrphanCheckIfDue() }
-            val loaded = loadSnapshotOffMain(repo)
-            val target = initialOrganizeUploadId?.takeIf { it.isNotBlank() }?.let { id ->
-                loaded.rows.firstOrNull { it.upload.id == id }?.upload ?: runCatching { repo.getUpload(id) }.getOrNull()
+            val loaded = loadRowsOffMain(repo)
+            val target = initialOrganizeUploadId?.takeIf { it.isNotBlank() && it != handledOrganizeId }?.let { id ->
+                loaded.firstOrNull { it.upload.id == id }?.upload ?: runCatching { repo.getUpload(id) }.getOrNull()
             }
             loaded to target
         }
         withContext(Dispatchers.Main.immediate) {
-            rows = snapshot.rows
-            playlists = snapshot.playlists
+            rows = loadedRows
             if (targetOrganize != null) {
+                handledOrganizeId = targetOrganize.id
                 organizingUpload = targetOrganize
             }
         }
@@ -285,7 +268,7 @@ fun UploadsScreen(
             },
         ) {
             isImporting = true
-            val (batch, action, snapshot) = withContext(ioDispatcher) {
+            val (batch, action, loadedRows) = withContext(ioDispatcher) {
                 val res = imp.importUris(uris)
                 val ids = res.imported.map { it.upload.id }
                 val nextAction = if (ids.isNotEmpty()) {
@@ -293,11 +276,10 @@ fun UploadsScreen(
                 } else {
                     FfiShareExtensionPostImportAction.None
                 }
-                Triple(res, nextAction, loadSnapshotOffMain(repo))
+                Triple(res, nextAction, loadRowsOffMain(repo))
             }
             withContext(Dispatchers.Main.immediate) {
-                rows = snapshot.rows
-                playlists = snapshot.playlists
+                rows = loadedRows
                 isImporting = false
                 when (action) {
                     is FfiShareExtensionPostImportAction.OpenOrganizeSheet -> {
@@ -390,62 +372,30 @@ fun UploadsScreen(
     }
 
     fun addUploadToQueue(row: ResolvedUploadRow) {
+        // With nothing queued this starts playback, so it is recorded like any other play.
+        if (playerBridge.uiState.value.queue.isEmpty()) {
+            playUploads(listOf(row), 0)
+            return
+        }
         val track = buildTrack(row) ?: return
-        val state = playerBridge.uiState.value
-        if (state.queue.isEmpty()) {
-            playerBridge.dispatch(
-                AudioCommand.LoadQueue(
-                    source = AudioSourceKind.MAIN,
-                    tracks = listOf(track),
-                    startIndex = 0,
-                    autoPlay = true,
-                ),
-            )
-        } else {
-            playerBridge.dispatch(
-                AudioCommand.AddToQueue(
-                    source = AudioSourceKind.MAIN,
-                    tracks = listOf(track),
-                ),
-            )
-        }
+        playerBridge.dispatch(
+            AudioCommand.AddToQueue(
+                source = AudioSourceKind.MAIN,
+                tracks = listOf(track),
+            ),
+        )
     }
 
     /**
-     * Takes uploads that are about to be deleted out of the play queue. The player moves on to the next
-     * track, or stops when nothing is left. Commands run asynchronously and in no guaranteed order, so
-     * each removal is confirmed before the next index is computed from the fresh queue.
-     */
-    suspend fun removeFromPlayQueue(uploadIds: Set<String>) {
-        while (true) {
-            val state = playerBridge.uiState.value
-            // Queue commands act on the active source: never touch the queue of another one.
-            if (state.activeSource != AudioSourceKind.MAIN) return
-            val indices = queueIndicesToRemove(state.queue, state.queueIndex, uploadIds)
-            if (indices.isEmpty()) return
-            playerBridge.dispatch(
-                if (indices.size == state.queue.size) {
-                    AudioCommand.ClearQueue(AudioSourceKind.MAIN)
-                } else {
-                    AudioCommand.RemoveQueueItem(indices.first())
-                },
-            )
-            withTimeoutOrNull(QUEUE_REMOVAL_TIMEOUT_MS) {
-                playerBridge.uiState.first { it.queue.size < state.queue.size }
-            } ?: return
-        }
-    }
-
-    /**
-     * Deletes uploads with [delete] and reloads the list, also when it fails. A confirmed deletion is
-     * finished even if the user leaves the screen while the play queue is still being cleaned.
+     * Deletes uploads with [delete], takes them out of the play queue and reloads the list, also when
+     * it fails. A confirmed deletion is finished even if the user leaves the screen meanwhile.
      */
     fun deleteUploads(uploadIds: Set<String>, delete: () -> Unit) {
         launchGuarded {
             try {
                 withContext(NonCancellable) {
-                    removeFromPlayQueue(uploadIds)
                     withContext(ioDispatcher) { delete() }
+                    playerBridge.dispatch(AudioCommand.RemoveUploadsFromQueue(uploadIds))
                 }
             } finally {
                 reloadRows()
@@ -554,8 +504,12 @@ fun UploadsScreen(
                             val isActiveTrack =
                                 UserUpload.isTrackFor(playerState.currentTrack?.id, upload.id)
                             val rowTitle = formatUploadRowTitle(row, strings)
-                            val rowSubtitle = row.reciterName
-                                ?: strings.get("collection:uploadsScreen.untagged", "Untagged")
+                            val rowSubtitle = formatUploadRowSubtitle(
+                                reciterName = row.reciterName,
+                                uploadType = upload.uploadType,
+                                originalFilename = upload.originalFilename,
+                                untaggedLabel = strings.get("collection:uploadsScreen.untagged", "Untagged"),
+                            )
 
                             // Loved and playlist rows need a surah and a catalogue reciter
                             // (`uploadOptions.tsx`). An upload saved earlier can still be unloved.
@@ -620,6 +574,18 @@ fun UploadsScreen(
                                         ),
                                     )
                                 }
+                                if (row.surah != null) {
+                                    add(
+                                        CollectionOptionAction(
+                                            label = strings.get(
+                                                "sheets:options.learnAboutSurah",
+                                                "Learn About Surah",
+                                            ),
+                                            vectorIcon = A5FeatherIcons.LearnAbout,
+                                            onClick = { surahInfoTarget = row.surah.id },
+                                        ),
+                                    )
+                                }
                                 add(
                                     CollectionOptionAction(
                                         label = strings.get("common:actions.delete", "Delete"),
@@ -657,54 +623,27 @@ fun UploadsScreen(
         }
     }
 
-    // Add Upload to Playlist / Collection Sheet
+    rows.firstOrNull { it.surah != null && it.surah.id == surahInfoTarget }?.surah?.let { surah ->
+        SurahInfoSheet(surah = surah, onDismiss = { surahInfoTarget = null })
+    }
+
+    // Add to Collection: the shared picker, which also offers Loved.
     val playlistUpload = playlistTargetUpload
-    if (playlistUpload != null && resolvedRepository != null) {
-        AddUploadToPlaylistSheet(
-            playlists = playlists,
-            strings = strings,
-            onDismiss = { playlistTargetUpload = null },
-            onSelectPlaylist = { playlist ->
+    val playlistSurah = playlistUpload?.surahNumber
+    val playlistReciter = playlistUpload?.reciterId
+    if (playlistUpload != null && playlistSurah != null && playlistReciter != null) {
+        PlaylistPickerDialog(
+            surahId = playlistSurah,
+            reciterId = playlistReciter,
+            // As in React Native, an upload is stored without a rewayah: its own id names it.
+            rewayatId = null,
+            onDismiss = {
                 playlistTargetUpload = null
-                launchGuarded {
-                    val added = withContext(ioDispatcher) {
-                        resolvedRepository.addUploadToPlaylist(playlist.id, playlistUpload)
-                    }
-                    val updated = loadSnapshotOffMain(resolvedRepository)
-                    withContext(Dispatchers.Main.immediate) {
-                        rows = updated.rows
-                        playlists = updated.playlists
-                        if (!added) {
-                            snackbar.showSnackbar(
-                                strings.get("sheets:selectPlaylist.addFailed", "Failed to add surah to playlist"),
-                            )
-                        }
-                    }
-                }
+                // Loved can have changed in the sheet.
+                launchGuarded { reloadRows() }
             },
-            onCreateAndAdd = { name ->
-                playlistTargetUpload = null
-                launchGuarded {
-                    val ok = withContext(ioDispatcher) {
-                        val created = resolvedRepository.createPlaylist(name)
-                        if (created != null) {
-                            resolvedRepository.addUploadToPlaylist(created.id, playlistUpload)
-                        } else {
-                            false
-                        }
-                    }
-                    val updated = loadSnapshotOffMain(resolvedRepository)
-                    withContext(Dispatchers.Main.immediate) {
-                        rows = updated.rows
-                        playlists = updated.playlists
-                        if (!ok) {
-                            snackbar.showSnackbar(
-                                strings.get("sheets:selectPlaylist.createFailed", "Failed to create playlist"),
-                            )
-                        }
-                    }
-                }
-            },
+            engine = (resolvedRepository as? RustUploadsRepository)?.engine,
+            userRecitationId = playlistUpload.id,
         )
     }
 
@@ -933,6 +872,18 @@ private fun formatUploadRowTitle(row: ResolvedUploadRow, strings: BayaanStrings)
     return upload.displayTitle(row.surahName)
 }
 
+/** `getDisplaySubtitle` of `uploads.tsx`: the reciter and "Untagged", else the file name. */
+internal fun formatUploadRowSubtitle(
+    reciterName: String?,
+    uploadType: UploadType?,
+    originalFilename: String,
+    untaggedLabel: String,
+): String = listOfNotNull(
+    reciterName?.takeIf { it.isNotBlank() },
+    untaggedLabel.takeIf { uploadType == null },
+).joinToString(" · ")
+    .ifEmpty { originalFilename.substringBeforeLast('.').ifBlank { originalFilename } }
+
 @Composable
 private fun EmptyUploadsState(
     isImporting: Boolean,
@@ -1131,7 +1082,7 @@ private fun UploadListRow(
         if (upload.reciterId != null) {
             CollectionReciterImage(
                 imageUrl = row.reciterArtworkUrl,
-                contentDescription = subtitle,
+                contentDescription = row.reciterName ?: subtitle,
                 size = 44.dp,
                 cornerRadius = 10.dp,
                 iconSize = 18.dp,
@@ -1230,138 +1181,6 @@ private fun UploadTagBadge(text: String) {
             color = colors.textSecondary,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun AddUploadToPlaylistSheet(
-    playlists: List<UploadPlaylistSummary>,
-    strings: BayaanStrings,
-    onDismiss: () -> Unit,
-    onSelectPlaylist: (UploadPlaylistSummary) -> Unit,
-    onCreateAndAdd: (String) -> Unit,
-) {
-    val colors = Bayaan.colors
-    val type = Bayaan.type
-    var newName by remember { mutableStateOf("") }
-
-    CollectionAdaptiveSheet(
-        onDismiss = onDismiss,
-        title = strings.get("sheets:selectPlaylist.yourPlaylists", "Your Playlists"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = newName,
-                onValueChange = { if (it.length <= 50) newName = it },
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        text = strings.get("sheets:createPlaylist.namePlaceholder", "e.g., Morning Recitations"),
-                        style = type.style(13f),
-                    )
-                },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                enabled = newName.trim().isNotEmpty(),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.text,
-                    contentColor = colors.background,
-                    disabledContainerColor = colors.text(0.12f),
-                    disabledContentColor = colors.textSecondary,
-                ),
-                onClick = { onCreateAndAdd(newName.trim()) },
-            ) {
-                Text(
-                    text = strings.get("common:actions.create", "Create"),
-                    style = type.style(13f, FontWeight.SemiBold),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        if (playlists.isEmpty()) {
-            Text(
-                text = strings.get(
-                    "sheets:selectPlaylist.empty",
-                    "No playlists yet. Create your first playlist above!",
-                ),
-                style = type.style(13f),
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 20.dp),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 300.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(playlists, key = { it.id }) { pl ->
-                    val accent = parseHexColor(pl.colorHex)
-                    val iconShape = RoundedCornerShape(10.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) { onSelectPlaylist(pl) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(iconShape)
-                                .background(accent.copy(alpha = 0.15f), iconShape)
-                                .border(1.dp, accent.copy(alpha = 0.30f), iconShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BayaanIconImage(
-                                icon = BayaanIcon.Playlist,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pl.name,
-                                style = type.style(14f, FontWeight.SemiBold),
-                                color = colors.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = strings.plural(
-                                    key = "common:counts.surahs",
-                                    count = pl.itemCount.toLong(),
-                                    params = mapOf("count" to strings.formatNumber(pl.itemCount)),
-                                ),
-                                style = type.style(12f),
-                                color = colors.textSecondary,
-                            )
-                        }
-                        BayaanIconImage(
-                            icon = BayaanIcon.Plus,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
