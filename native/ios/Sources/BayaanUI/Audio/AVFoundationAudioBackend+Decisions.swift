@@ -92,6 +92,12 @@ enum AudioPlaybackDecisions {
         }
     }
 
+    /// The status the ambient sounds follow. RN ties them to the Quran player and the Mushaf only
+    /// (`ExpoAudioProvider.tsx`), so adhkar never count as playing or ending, and a failed load pauses them.
+    static func ambientPrimaryStatus(channel: AudioChannelKind, status: PlaybackStatus) -> PlaybackStatus {
+        channel == .adhkar || status == .error ? .paused : status
+    }
+
     /// Releasing the session lets other apps' audio resume, but would cut off anything still playing.
     static func shouldReleaseSession(
         mode: AudioSessionModeKind,

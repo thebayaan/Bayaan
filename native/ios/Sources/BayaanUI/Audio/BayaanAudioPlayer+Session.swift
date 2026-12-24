@@ -97,12 +97,31 @@ extension BayaanAudioPlayer {
         guard !isReadOnlyPreview, !isHydratingPreferences else { return }
         let clamped = min(2.0, max(0.5, rate))
         _ = try? engine.updateAppSettings(AppSettingsPatchModel(playbackSpeed: clamped))
+        updatePersistedSession(rate: clamped)
     }
 
     func persistRepeatModeToEngine(_ mode: RepeatMode) {
         guard !isReadOnlyPreview, !isHydratingPreferences, mode != .ayahRange else { return }
         let nowMs = clockMsProvider()
         try? engine.setPreference(key: Self.repeatModePrefKey, value: mode.rawValue, updatedAtMs: nowMs)
+        updatePersistedSession(repeatMode: mode)
+    }
+
+    /// Main saves no snapshot while another source plays or nothing does, and the next launch must not
+    /// bring back a speed or repeat mode that was changed meanwhile.
+    private func updatePersistedSession(rate: Float? = nil, repeatMode: RepeatMode? = nil) {
+        guard let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey),
+              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
+        else { return }
+        savePersistedSession(PersistedMainPlayerSession(
+            tracks: session.tracks,
+            currentIndex: session.currentIndex,
+            positionMs: session.positionMs,
+            durationMs: session.durationMs,
+            playbackRate: rate ?? session.playbackRate,
+            repeatModeRaw: repeatMode?.rawValue ?? session.repeatModeRaw,
+            updatedAtMs: clockMsProvider()
+        ))
     }
 
     func persistFollowAlongEnabled(_ enabled: Bool) {
@@ -184,13 +203,13 @@ extension BayaanAudioPlayer {
         startSleepTimerPollingTask()
     }
 
-    /// Stops playback and resets ALL cached/persisted player state (`Storage -> Clear Cache`, D1-01):
-    /// active queue, session snapshot (`UserDefaults` + `UserDb`), in-memory saved positions,
-    /// active sleep timer, playback speed -> `1.0`, and repeat mode -> `.off`.
+    /// `Storage -> Clear Cache`: resets the Quran player as `playerStore.cleanup` does (queue, saved
+    /// session and positions, sleep timer, speed, repeat). Adhkar and Mushaf audio go on.
     public func resetPlayerCacheState() {
         guard !isReadOnlyPreview else { return }
 
-        if repeatStudio.isActive {
+        // The reader's repeat range is its own.
+        if repeatStudio.isActive && !readerOwnsPlayback {
             stopVerseRepeatStudio()
         }
         cancelSleepTimer()
@@ -201,7 +220,9 @@ extension BayaanAudioPlayer {
         persistedRepeatMode = .off
         _ = try? engine.deletePreference(key: Self.repeatModePrefKey)
 
-        dispatch(.stop)
+        if isMainPlayerActive {
+            dispatch(.stop)
+        }
         clearQueue(source: .main)
 
         // Ensure all previously queued async history/session writes finish before clearing keys.
@@ -213,17 +234,18 @@ extension BayaanAudioPlayer {
         _ = try? engine.deletePreference(key: "player-store")
 
         savedPositionsByKey.removeAll()
+        finishedPositionsByKey.removeAll()
         hasHydratedSavedPositions = false
         lastHistoryPersistMs = 0
         lastHistoryPersistTrackId = nil
         lastHistoryPersistWallMs = 0
         hasRestoredPersistedSession = false
-        activeTrackDurationMs = 0
-        livePositionMs = 0
-
-        let idleState = engine.audioState()
-        setPlaybackState(idleState, immediateClock: true)
-        syncMiniPlayerMetadata(from: idleState)
+        // Otherwise the clock belongs to the adhkar or the reader that is loaded.
+        if playbackState.activeSource == nil {
+            activeTrackDurationMs = 0
+            setPlaybackState(engine.audioState(), immediateClock: true)
+        }
+        syncMiniPlayerMetadata(from: playbackState)
     }
 
     // MARK: - Listening Position Save & Resume (`recentlyPlayedStore.ts` Parity)
@@ -241,11 +263,30 @@ extension BayaanAudioPlayer {
         return (track.id, nil)
     }
 
+    private static func isHeardToEnd(positionMs: UInt64, durationMs: UInt64) -> Bool {
+        positionMs > 0 && positionMs <= durationMs && durationMs - positionMs <= 3_000
+    }
+
+    /// Whether `positionMs` is the end of `track` as it was saved.
+    func isSavedEnd(_ positionMs: UInt64, of track: AudioTrack) -> Bool {
+        guard positionMs > 0 else { return false }
+        ensureSavedPositionsHydrated()
+        guard let end = finishedPositionsByKey[Self.historyKeys(for: track).primaryId] else { return false }
+        return Self.isHeardToEnd(positionMs: positionMs, durationMs: end)
+    }
+
     private func ensureSavedPositionsHydrated() {
         guard !hasHydratedSavedPositions else { return }
         hasHydratedSavedPositions = true
         guard let entries = try? engine.listListeningHistory(limit: 200) else { return }
         for entry in entries where entry.positionMs > 0 {
+            // Heard to the end: there is no place to go on from.
+            if Self.isHeardToEnd(positionMs: entry.positionMs, durationMs: entry.durationMs) {
+                if finishedPositionsByKey[entry.id] == nil {
+                    finishedPositionsByKey[entry.id] = entry.positionMs
+                }
+                continue
+            }
             if savedPositionsByKey[entry.id] == nil {
                 savedPositionsByKey[entry.id] = entry.positionMs
             }
@@ -639,9 +680,10 @@ extension BayaanAudioPlayer {
         }
     }
 
+    /// - Parameter finished: the track played to its end, and is saved as complete.
     func persistCurrentTrackProgress(
         force: Bool,
-        resetToZero: Bool = false,
+        finished: Bool = false,
         overridePositionMs: UInt64? = nil
     ) {
         guard !isReadOnlyPreview else { return }
@@ -650,9 +692,12 @@ extension BayaanAudioPlayer {
               track.source != .adhkar
         else { return }
 
+        // Nothing more is heard of an ended track, and Rust may have put it back at 0:00.
+        if !finished && overridePositionMs == nil && playbackState.status == .ended { return }
+
         let nowWallMs = Int64(Date().timeIntervalSince1970 * 1000)
         let rawPosMs: UInt64 = {
-            if resetToZero { return 0 }
+            if finished { return effectiveDurationMs }
             if let overridePositionMs { return overridePositionMs }
             return activeSourcePositionMs
         }()
@@ -668,25 +713,22 @@ extension BayaanAudioPlayer {
             }
         }
 
-        // If user finished within final 3 seconds of the surah, reset saved position to 0 so next play restarts cleanly.
-        let clampedPosMs: UInt64 = {
-            if resetToZero { return 0 }
-            if durMs > 10_000 && rawPosMs + 3_000 >= durMs { return 0 }
-            return rawPosMs
-        }()
+        // The final 3 seconds count as the end: the card shows the whole of it (`handleTrackEnd`) and
+        // the next play starts over.
+        let savedPosMs = durMs > 10_000 && rawPosMs + 3_000 >= durMs ? durMs : rawPosMs
 
-        lastHistoryPersistMs = clampedPosMs
+        lastHistoryPersistMs = savedPosMs
         lastHistoryPersistTrackId = track.id
         lastHistoryPersistWallMs = nowWallMs
 
         updateListenClock(flush: true)
         persistTrackProgressRecord(
             track: track,
-            positionMs: clampedPosMs,
+            positionMs: savedPosMs,
             durationMs: durMs,
             incrementPlays: false
         )
-        persistMainSessionSnapshot(overridePositionMs: clampedPosMs)
+        persistMainSessionSnapshot(overridePositionMs: finished ? 0 : savedPosMs)
     }
 
     func persistTrackProgressRecord(
@@ -700,10 +742,13 @@ extension BayaanAudioPlayer {
         ensureSavedPositionsHydrated()
 
         let keys = Self.historyKeys(for: track)
-        savedPositionsByKey[keys.primaryId] = positionMs
-        savedPositionsByKey[track.id] = positionMs
+        let finished = Self.isHeardToEnd(positionMs: positionMs, durationMs: durationMs)
+        finishedPositionsByKey[keys.primaryId] = finished ? positionMs : nil
+        let resumeMs = finished ? 0 : positionMs
+        savedPositionsByKey[keys.primaryId] = resumeMs
+        savedPositionsByKey[track.id] = resumeMs
         if let secondary = keys.secondaryKey {
-            savedPositionsByKey[secondary] = positionMs
+            savedPositionsByKey[secondary] = resumeMs
         }
 
         let isUpload = track.id.hasPrefix("upload-")

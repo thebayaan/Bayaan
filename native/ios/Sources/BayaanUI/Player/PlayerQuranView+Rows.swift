@@ -38,59 +38,64 @@ private final class PlayerQuranContentCache {
 }
 
 extension PlayerQuranView {
+    /// Always the calligraphic `basm=1` form, at a size of its own (`BasmalaHeader.tsx`).
     func basmalaHeader(_ text: String) -> some View {
-        Text(text)
-            .font(basmalaDigitalKhattFont)
-            .foregroundStyle(theme.text)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, BayaanScale.vs(12))
-            .padding(.horizontal, BayaanScale.ms(8))
-            .background(
-                (followAlongLocked && isBasmalaActive) ? theme.text.opacity(0.12) : Color.clear,
-                in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
-            )
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(theme.text.opacity(0.10))
-                    .frame(height: 0.5)
-            }
-            .id(basmalaScrollId)
-            .accessibilityIdentifier("player_basmala_header")
+        let isHafsSpelling = DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text)
+        let shown = isHafsSpelling ? defaultVerseModeBasmallah : text
+        return ReadingBasmalaHeaderView(
+            text: shown,
+            fontFilename: BayaanSurahHeaderGlyphs.fontFilename(for: textStyle.renderer, rewayah: displayedRewayah),
+            fontSize: BayaanScale.ms(26),
+            width: listWidth,
+            textColor: theme.text,
+            inks: basmalaInks(shown, isHafsSpelling: isHafsSpelling),
+            arabicTextWeight: textStyle.weight,
+            useBasmFeature: true
+        )
+        .frame(maxWidth: .infinity)
+        .background(
+            (followAlongLocked && isBasmalaActive) ? theme.text.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+        )
+        .id(basmalaScrollId)
+        .accessibilityIdentifier("player_basmala_header")
     }
 
-    func unnumberedFatihaBasmalaRow(_ row: PlayerRewayahVerseModel) -> some View {
-        let words = row.words
+    /// Tajweed colours (Hafs only), then the name of Allah over them.
+    private func basmalaInks(_ text: String, isHafsSpelling: Bool) -> [ReadingBasmalaInk] {
+        let isDark = theme.isDarkMode
+        var inks: [ReadingBasmalaInk] = []
+        if isHafsSpelling {
+            for span in basmalaTajweedSpans where span.endChar > span.startChar {
+                let color = TajweedRule.fromRuleKey(span.ruleKey)?.color(isDarkMode: isDark)
+                    ?? Color(argb: span.colorArgb)
+                inks.append(ReadingBasmalaInk(range: Int(span.startChar)..<Int(span.endChar), ink: color))
+            }
+        }
+        if let palette = textStyle.allahNames, let name = ReadingListBasmala.divineName(in: text) {
+            inks.append(ReadingBasmalaInk(range: name, ink: palette.color(isDark: isDark)))
+        }
+        return inks
+    }
 
-        return VStack(spacing: 8) {
-            if showWordByWord && !words.isEmpty {
-                RtlFlowLayout(horizontalSpacing: 6, verticalSpacing: 8) {
-                    ForEach(words) { word in
-                        wordText(word)
-                            .font(arabicDigitalKhattFont)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 2)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                openBasmalaWordStudy(word)
-                            }
-                            .highPriorityGesture(
-                                LongPressGesture(minimumDuration: 0.35).onEnded { _ in
-                                    triggerMediumHaptic()
-                                    openBasmalaWordStudy(word)
-                                }
-                            )
-                            .accessibilityIdentifier("player_basmala_word_\(word.position)")
-                    }
+    /// No verse of its rewayah: no number and no verse actions, but the same words and the same
+    /// Hafs 1:1 meanings and translation as a verse row (`VerseItem.tsx`).
+    func unnumberedFatihaBasmalaRow(_ row: PlayerRewayahVerseModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if showWordByWord && !row.words.isEmpty {
+                wordGrid(row, medallion: nil, identifierPrefix: "player_basmala_word_", isBasmala: true) { word in
+                    openBasmalaWordStudy(word)
                 }
-                .environment(\.layoutDirection, .rightToLeft)
-                .frame(maxWidth: .infinity)
             } else {
                 verseText(row, medallion: nil)
                     .font(arabicDigitalKhattFont)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .rightToLeft)
+            }
+
+            if showTranslation {
+                translationBlock(for: row)
             }
         }
         .padding(.vertical, BayaanScale.vs(12))
@@ -105,7 +110,7 @@ extension PlayerQuranView {
                 .frame(height: 0.5)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTapVerse)
+        .onTapGesture { tapRow() }
     }
 
     func rewayahVerseRow(verse: PlayerRewayahVerseModel, isActive: Bool) -> some View {
@@ -114,12 +119,6 @@ extension PlayerQuranView {
         let parsedHafsKeys = PlayerVerseRows.hafsKeys(of: verse)
         let anchorKey = parsedHafsKeys[0]
         let marks = marksByRow[verse.rowKey] ?? PlayerVerseMarks()
-        let glosses = wordByWordTexts(of: verse, field: \.translation, shown: textStyle.wordMeaning)
-        let transliterations = wordByWordTexts(
-            of: verse,
-            field: \.transliteration,
-            shown: textStyle.wordTransliteration && displayedRewayah == .hafs
-        )
         // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
         let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayAyahNum)))"
 
@@ -183,28 +182,16 @@ extension PlayerQuranView {
 
             // Whole-verse follow-along ONLY — NO word-level karaoke highlight (`VerseItem.tsx`, `VISUAL_SPEC_M2_M3_M4.json:1367`)
             if showWordByWord && !verse.words.isEmpty {
-                if displayedRewayah != .hafs {
-                    wordByWordNotice(verse)
+                wordGrid(
+                    verse,
+                    medallion: ayahMedallion,
+                    identifierPrefix: "player_word_\(surahNumber)_\(displayAyahNum)_",
+                    isBasmala: false
+                ) { word in
+                    onOpenVerseStudy?(
+                        PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah, word: word)
+                    )
                 }
-                RtlFlowLayout(horizontalSpacing: 16, verticalSpacing: 8) {
-                    ForEach(verse.words) { word in
-                        let slot = PlayerVerseRows.WordSlot(verseKey: word.verseKey, position: word.position)
-                        wordCell(word, gloss: glosses[slot] ?? "", transliteration: transliterations[slot] ?? "")
-                            .onTapGesture {
-                                onOpenVerseStudy?(
-                                    PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah, word: word)
-                                )
-                            }
-                            .accessibilityIdentifier("player_word_\(surahNumber)_\(displayAyahNum)_\(word.position)")
-                    }
-
-                    Text(ayahMedallion)
-                        .font(arabicDigitalKhattFont)
-                        .foregroundStyle(theme.text)
-                        .padding(.horizontal, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.layoutDirection, .rightToLeft)
             } else {
                 verseText(verse, medallion: ayahMedallion)
                     .font(arabicDigitalKhattFont)
@@ -232,13 +219,11 @@ extension PlayerQuranView {
                 .frame(height: 0.5)
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            let now = DispatchTime.now().uptimeNanoseconds
-            guard now &- lastVerseLongPressUptimeNs >= 350_000_000 else { return }
-            onTapVerse()
-        }
+        .onTapGesture { tapRow() }
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                // A long press on a word is the word's, and opens Word Study alone.
+                guard DispatchTime.now().uptimeNanoseconds &- lastWordLongPressUptimeNs >= 350_000_000 else { return }
                 lastVerseLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
                 triggerMediumHaptic()
                 onOpenVerseStudy?(PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah))
@@ -246,6 +231,85 @@ extension PlayerQuranView {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
+    }
+
+    private func tapRow() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard now &- lastVerseLongPressUptimeNs >= 350_000_000 else { return }
+        onTapVerse()
+    }
+
+    /// The word-by-word grid of a row's own words, each with the meaning of its own Hafs verse.
+    /// A tap on a word is the row's tap, a long press opens Word Study at it (`WBWVerseView.tsx`).
+    private func wordGrid(
+        _ row: PlayerRewayahVerseModel,
+        medallion: String?,
+        identifierPrefix: String,
+        isBasmala: Bool,
+        onStudy: @escaping (WbwWord) -> Void
+    ) -> some View {
+        let glosses = wordByWordTexts(of: row, field: \.translation, shown: textStyle.wordMeaning)
+        let transliterations = wordByWordTexts(
+            of: row,
+            field: \.transliteration,
+            shown: textStyle.wordTransliteration && displayedRewayah == .hafs
+        )
+        return VStack(alignment: .leading, spacing: 0) {
+            if displayedRewayah != .hafs {
+                wordByWordNotice(row)
+            }
+            RtlFlowLayout(horizontalSpacing: 16, verticalSpacing: 8) {
+                ForEach(row.words) { word in
+                    let slot = PlayerVerseRows.WordSlot(verseKey: word.verseKey, position: word.position)
+                    gridWord(
+                        word,
+                        gloss: glosses[slot] ?? "",
+                        transliteration: transliterations[slot] ?? "",
+                        isStudied: PlayerVerseRows.isStudied(word, by: studiedWord, inBasmala: isBasmala),
+                        onStudy: { onStudy(word) }
+                    )
+                    .accessibilityIdentifier("\(identifierPrefix)\(word.position)")
+                }
+
+                if let medallion {
+                    Text(medallion)
+                        .font(arabicDigitalKhattFont)
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+
+    private func gridWord(
+        _ word: WbwWord,
+        gloss: String,
+        transliteration: String,
+        isStudied: Bool,
+        onStudy: @escaping () -> Void
+    ) -> some View {
+        let traits: AccessibilityTraits = isStudied ? [.isButton, .isSelected] : .isButton
+        return wordCell(word, gloss: gloss, transliteration: transliteration)
+            .background {
+                if isStudied {
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+                        .fill(theme.text.opacity(0.08))
+                        .padding(.horizontal, -BayaanScale.ms(4))
+                }
+            }
+            .onTapGesture { tapRow() }
+            .onLongPressGesture(minimumDuration: 0.35) {
+                let now = DispatchTime.now().uptimeNanoseconds
+                lastVerseLongPressUptimeNs = now
+                lastWordLongPressUptimeNs = now
+                triggerMediumHaptic()
+                onStudy()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(traits)
+            .accessibilityAction { onStudy() }
     }
 
     private func wordByWordTexts(
@@ -403,7 +467,7 @@ extension PlayerQuranView {
                 if !htmlParts.isEmpty {
                     results.append(
                         PlayerVerseTranslationRecord(
-                            rawHtml: htmlParts.joined(separator: " "),
+                            rawHtml: htmlParts.joined(separator: "\n"),
                             footnotes: mergedFootnotes,
                             editionName: editionName,
                             isRTL: isRTL
@@ -433,7 +497,7 @@ extension PlayerQuranView {
                     parts.append(text)
                 }
             }
-            return parts.joined(separator: " ")
+            return parts.joined(separator: "\n")
         }
     }
 

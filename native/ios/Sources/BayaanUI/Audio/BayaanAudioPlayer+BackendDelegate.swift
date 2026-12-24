@@ -21,6 +21,8 @@ extension BayaanAudioPlayer {
             }
         }
 
+        settlePendingSeek(atMs: ms)
+
         // High-precision 50 ms word & verse sync on every periodic tick (minimal latency/jitter).
         let previousAyah = currentAyahTimestamp?.ayahNumber
         let previousWord = currentWordSegment?.wordPosition
@@ -170,7 +172,7 @@ extension BayaanAudioPlayer {
     }
 
     public func audioBackendDidFinishCurrentItem() {
-        persistCurrentTrackProgress(force: true, resetToZero: true)
+        persistCurrentTrackProgress(force: true, finished: true)
         if activeChannel == .mushaf && mushafState.active {
             if let transition = try? engine.mushafPlayerOnSurahEnded() {
                 applyOwnedUnifiedTransition(transition)
@@ -193,6 +195,7 @@ extension BayaanAudioPlayer {
             return
         }
         if activeChannel == .mushaf && mushafState.active {
+            lastMushafErrorMessage = MushafPlaybackErrorCode.audioLoadFailed.rawValue
             if let transition = try? engine.mushafPlayerOnLoadFailed(errorMessage: message) {
                 applyOwnedUnifiedTransition(transition)
                 return

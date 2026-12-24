@@ -103,12 +103,12 @@ final class BayaanCoreTests: XCTestCase {
         let backend = RecordingAudioBackend()
         let player = BayaanAudioPlayer(engine: engine, backend: backend)
 
-        XCTAssertFalse(player.isMiniPlayerVisible)
+        XCTAssertNil(player.mainPlayerTrack)
 
         // 1. Play Main surah -> emits loadAndPlay + updateLockScreen
         let fatiha = try! engine.surah(number: 1)
         player.playSurah(fatiha)
-        XCTAssertTrue(player.isMiniPlayerVisible)
+        XCTAssertNotNil(player.mainPlayerTrack)
         XCTAssertEqual(player.playbackState.activeSource, .main)
         XCTAssertEqual(player.playbackState.status, .playing)
         XCTAssertTrue(backend.recordedEffects.contains { effect in

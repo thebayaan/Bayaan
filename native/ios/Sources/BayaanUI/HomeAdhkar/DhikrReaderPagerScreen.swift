@@ -569,7 +569,7 @@ private struct DhikrReaderPageView: View {
 
                 Spacer(
                     minLength: AdhkarReaderMetrics.bottomSpace(
-                        isMiniPlayerVisible: player.isMiniPlayerVisible,
+                        isMiniPlayerVisible: player.mainPlayerTrack != nil,
                         miniPlayerCoversContent: Self.miniPlayerCoversContent
                     )
                 )

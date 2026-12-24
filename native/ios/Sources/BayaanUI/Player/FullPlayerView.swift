@@ -10,7 +10,7 @@ import UIKit
 ///
 /// - **Phone**:
 ///   - Edge-to-edge follow-along `PlayerQuranView` (or `PlayerUploadPlaceholderView` or inline `PlayerQueueListView`)
-///     with word-level & verse-level active sync + word tap/long-press opening Word Study (`initialScreen: .words`,
+///     with word-level & verse-level active sync + word long-press opening Word Study (`initialScreen: .words`,
 ///     and `wordStudyOnly: true` for unnumbered Fatiha Basmala `1:0` in Medinan/Basran rewayat).
 ///   - Tapping any verse card background toggles **300ms Immersive Mode** hiding Top Header & Bottom Controls.
 ///   - Floating `38pt` continuous frosted Top Header (`44pt` close | Surah calligraphy | `44pt` options).
@@ -154,6 +154,8 @@ public struct FullPlayerView: View {
     /// options. `unitKey` names the verse of a non-Hafs rewayah. Without it the player shows its own.
     let onOpenMushafPlayerOptions: ((_ start: VerseKey, _ end: VerseKey, _ unitKey: String?) -> Void)?
     public let onJumpToVerse: (VerseKey) -> Void
+    /// A verse opened with some of its words marked, as from a root search in the verse sheet.
+    public let onJumpToVerseWords: ((VerseKey, [UInt32]) -> Void)?
     public let onOpenMushafLayout: (() -> Void)?
     public let onGoToReciter: ((String) -> Void)?
     public let onDownloadTrack: ((AudioTrack) -> Void)?
@@ -179,6 +181,7 @@ public struct FullPlayerView: View {
     /// The verses the repeat options open on; nil starts at the verse being recited.
     @State var repeatStudioVerses: (start: VerseKey, end: VerseKey)?
     @State var selectedVerseStudyPayload: VerseSelectionPayload?
+    @State var studiedWord: VerseSelectionPayload?
     @State var shareActivityURL: URL?
     @State var cachedMushafScript: MushafScript
     @State var cachedActiveTranslationIds: [String]
@@ -218,6 +221,7 @@ public struct FullPlayerView: View {
         onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         onEditUploadTrack: ((AudioTrack) -> Void)? = nil,
         onOpenMushafPlayerOptions: ((_ start: VerseKey, _ end: VerseKey, _ unitKey: String?) -> Void)? = nil,
+        onJumpToVerseWords: ((VerseKey, [UInt32]) -> Void)? = nil,
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
         self.player = player
@@ -236,6 +240,7 @@ public struct FullPlayerView: View {
         self.onInteractiveDragChanged = onInteractiveDragChanged
         self.onInteractiveDragEnded = onInteractiveDragEnded
         self.onOpenMushafPlayerOptions = onOpenMushafPlayerOptions
+        self.onJumpToVerseWords = onJumpToVerseWords
         self.onJumpToVerse = onJumpToVerse
 
         let cached = MainActor.assumeIsolated { FullPlayerSessionCache.entry(for: engine) }
@@ -258,13 +263,18 @@ public struct FullPlayerView: View {
     public var body: some View {
         playerSurface
             .environment(\.playerStudyService, studyService)
+            .environment(\.playerStudiedWord, studiedWord)
             .environment(\.playerTranslationFontSize, translationFontSize)
             .environment(\.playerVerseTrackingUnavailable, Self.isVerseTrackingUnavailable(player: player))
             .onChange(of: sheetCoordinator?.activeSheet == nil) { _, isNil in
                 if isNil {
+                    studiedWord = nil
                     refreshCachedMushafScript()
                     refreshPersistedDisplayOptions()
                 }
+            }
+            .onChange(of: selectedVerseStudyPayload == nil) { _, isNil in
+                if isNil { studiedWord = nil }
             }
             .onChange(of: followAlongKeyPresses) { _, _ in
                 handleFollowAlongTap()
@@ -453,7 +463,8 @@ public struct FullPlayerView: View {
                     openRepeatOptions(from: start, to: end, payload: payload)
                 },
                 onToggleTranslationEdition: { toggleTranslation($0) },
-                onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) }
+                onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) },
+                onOpenVerseWords: openVerseWordsAction { selectedVerseStudyPayload = nil }
             )
             .presentationDetents([.medium, .large])
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)

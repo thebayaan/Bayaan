@@ -73,7 +73,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     /// First catalogue rewayah of a reciter, which is what a download saved without a rewayah holds.
     var unkeyedRewayatId: ((_ reciterId: String) -> String?)?
     var recordedDownload: (@MainActor (_ track: AudioTrack) -> URL?)?
-    /// The stream of a catalogue track whose downloaded file is gone.
+    /// The catalogue's address of a track now, for a removed download or a file replaced since it was queued.
     var catalogueStream: (@MainActor (_ track: AudioTrack) -> URL?)?
     var reciterEnglishName: (@MainActor (_ reciterId: String) -> String?)?
 

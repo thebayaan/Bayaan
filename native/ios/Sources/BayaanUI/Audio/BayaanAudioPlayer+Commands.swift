@@ -91,7 +91,7 @@ extension BayaanAudioPlayer {
         }
     }
 
-    private func syncPersistedRateAndRepeatIntoActiveMainIfNeeded() {
+    func syncPersistedRateAndRepeatIntoActiveMainIfNeeded() {
         guard playbackState.activeSource == .main else { return }
         if abs(playbackState.playbackRate - persistedPlaybackRate) > 0.01 {
             if let unified = try? engine.audioUnifiedDispatchM4(command: .setRate(rate: persistedPlaybackRate)) {
@@ -102,9 +102,10 @@ extension BayaanAudioPlayer {
                 apply(engine.audioDispatch(command: .setRate(rate: persistedPlaybackRate)))
             }
         }
+        // Off is pushed too: Rust keeps the channel's mode through Clear Cache and a change made while idle.
         if !repeatStudio.isActive,
-           persistedRepeatMode != .off,
            persistedRepeatMode != .ayahRange,
+           playbackState.repeatMode != .ayahRange || persistedRepeatMode != .off,
            playbackState.repeatMode != persistedRepeatMode
         {
             if let unified = try? engine.audioUnifiedDispatchM4(command: .setRepeatMode(mode: persistedRepeatMode)) {
@@ -153,6 +154,11 @@ extension BayaanAudioPlayer {
             if saved >= 2_000 {
                 resolvedStartPositionMs = saved
             }
+        }
+
+        // A card of a finished recitation gives its full length as the place to go on from.
+        if source == .main, let targetTrack, isSavedEnd(resolvedStartPositionMs, of: targetTrack) {
+            resolvedStartPositionMs = 0
         }
 
         // A catalogue duration is a guess (verses x 8 s). A start beyond it proves it too short, and it
@@ -618,18 +624,29 @@ extension BayaanAudioPlayer {
         } else {
             UserCollectionStore.uploadTitle(upload.title, originalFilename: upload.originalFilename)
         }
-        let artist = reciterName ?? BayaanLocalizedText.t(
+        let artist: String = if let reciterName, !reciterName.isEmpty {
+            reciterName
+        } else {
+            BayaanLocalizedText.t(
+                engine,
+                "home:home.myRecitations",
+                language: language,
+                en: "My Recitations",
+                ar: "تلاواتي"
+            )
+        }
+        let subtitle = upload.rewayah ?? upload.style ?? BayaanLocalizedText.t(
             engine,
-            "home:home.myRecitations",
+            "home:home.upload",
             language: language,
-            en: "My Recitations",
-            ar: "تلاواتي"
+            en: "Upload",
+            ar: "ملف مرفوع"
         )
         return AudioTrack(
             id: "upload-\(upload.id)",
             source: .main,
             title: title,
-            subtitle: upload.rewayah ?? upload.style ?? "Upload",
+            subtitle: subtitle,
             artist: artist,
             url: fileURL.absoluteString,
             durationMs: upload.durationMs,
@@ -718,7 +735,8 @@ extension BayaanAudioPlayer {
         let orderedPrefs: [String?] = preferMushafReciter
             ? [savedMushafId, savedDefaultId, Self.defaultReciterId]
             : [savedDefaultId, Self.defaultReciterId]
-        let candidates: [String] = ([explicitReciterId?.trimmingCharacters(in: .whitespacesAndNewlines)] + orderedPrefs)
+        let explicitId = explicitReciterId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates: [String] = ([explicitId] + orderedPrefs)
             .compactMap { val in
                 guard let val, !val.isEmpty else { return nil }
                 return val
@@ -739,7 +757,10 @@ extension BayaanAudioPlayer {
                     if preferTimestamps, let timed = preferredStream(for: rec, surah: surah, needsTimings: true) {
                         return timed
                     }
-                    return preferredStream(for: rec, surah: surah) ?? rec.rewayat.first
+                    // The caller's reciter stays: its id goes with whatever stream is returned here. Any other
+                    // one without the surah gives way to the next.
+                    return preferredStream(for: rec, surah: surah)
+                        ?? (candidateId == explicitId ? rec.rewayat.first : nil)
                 }()
                 if let stream, !stream.serverUrl.isEmpty {
                     let isArabic = engine.currentLanguage() == .ar
