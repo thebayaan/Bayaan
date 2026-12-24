@@ -24,6 +24,12 @@ enum DownloadRowPlayback {
         }
         return resolved(download.rewayatId) == resolved(track.rewayahId)
     }
+
+    /// The rewayah a download plays. Saved without one, it holds the reciter's first; passed on as
+    /// none, the player would name it Hafs.
+    static func rewayahId(of download: DownloadedSurahModel, reciter: CatalogReciter?) -> String? {
+        download.rewayatId.isEmpty ? reciter?.rewayat.first?.id : download.rewayatId
+    }
 }
 
 // MARK: - Reciter Group Press Zone

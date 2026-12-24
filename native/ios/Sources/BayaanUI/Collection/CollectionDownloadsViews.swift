@@ -357,6 +357,7 @@ public struct CollectionDownloadsView: View {
 
         let menu = buildDownloadTrackOptionsMenu(
             download: download,
+            reciter: reciter,
             surahName: surahName,
             reciterName: reciterName,
             fileURL: fileURL,
@@ -373,7 +374,7 @@ public struct CollectionDownloadsView: View {
                     surah: download.surahNumber,
                     localPath: fileURL.path,
                     reciterId: download.reciterId,
-                    rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
+                    rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
                 )
                 player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, allowAutoResume: false)
             },
@@ -423,7 +424,7 @@ public struct CollectionDownloadsView: View {
                 surah: download.surahNumber,
                 localPath: fileURL.path,
                 reciterId: download.reciterId,
-                rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
+                rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
             )
             player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true, allowAutoResume: false)
         }
@@ -444,6 +445,7 @@ public struct CollectionDownloadsView: View {
 
     private func buildDownloadTrackOptionsMenu(
         download: DownloadedSurahModel,
+        reciter: CatalogReciter?,
         surahName: String,
         reciterName: String,
         fileURL: URL,
@@ -462,7 +464,7 @@ public struct CollectionDownloadsView: View {
             surah: download.surahNumber,
             localPath: fileURL.path,
             reciterId: download.reciterId,
-            rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
+            rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
         )
 
         return CollectionOptionsPayload(
@@ -904,7 +906,7 @@ public struct ReciterDownloadsDetailView: View {
                         surah: download.surahNumber,
                         localPath: fileURL.path,
                         reciterId: download.reciterId,
-                        rewayahId: download.rewayatId.isEmpty ? nil : download.rewayatId
+                        rewayahId: DownloadRowPlayback.rewayahId(of: download, reciter: reciter)
                     )
                     player.addToQueue([t], source: .main)
                 },

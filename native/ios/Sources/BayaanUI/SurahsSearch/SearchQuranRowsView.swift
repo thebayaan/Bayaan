@@ -101,17 +101,23 @@ public struct RecentVerseRowView: View {
 
     public let item: RecentSearchItemModel
     public let engine: any BayaanEngineProtocol
+    /// The rewayah in the mushaf, whose verse the row names.
+    public let rewayah: RewayahId
     public let onPress: () -> Void
     public let onRemove: (() -> Void)?
+
+    @State private var units: [VerseUnitModel] = []
 
     public init(
         item: RecentSearchItemModel,
         engine: any BayaanEngineProtocol,
+        rewayah: RewayahId = .hafs,
         onPress: @escaping () -> Void,
         onRemove: (() -> Void)? = nil
     ) {
         self.item = item
         self.engine = engine
+        self.rewayah = rewayah
         self.onPress = onPress
         self.onRemove = onRemove
     }
@@ -119,12 +125,25 @@ public struct RecentVerseRowView: View {
     private var formattedTitle: String {
         if let key = try? VerseKey.parse(item.targetId),
            let surah = try? engine.surah(number: key.surah) {
-            let name = M5Formatting.surahDisplayName(surah, language: language)
-            let sNum = M5Formatting.formatInt(Int(key.surah), engine: engine)
-            let aNum = M5Formatting.formatInt(Int(key.ayah), engine: engine)
-            return "\(name) \(sNum):\(aNum)"
+            return M5Formatting.verseLabel(
+                surahName: M5Formatting.surahDisplayName(surah, language: language),
+                hafsKey: key,
+                positions: item.positions,
+                rewayah: rewayah,
+                // Units of the rewayah shown before must not name a verse of this one.
+                units: units.first?.rewayah == rewayah ? units : [],
+                engine: engine,
+                language: language
+            )
         }
         return item.displayLabel ?? item.targetId
+    }
+
+    private func loadUnits() async {
+        guard let surah = (try? VerseKey.parse(item.targetId))?.surah else { return }
+        let loaded = await M5Formatting.loadVerseUnits(rewayah: rewayah, surahs: [surah], engine: engine)
+        guard !Task.isCancelled else { return }
+        units = loaded[surah] ?? []
     }
 
     private var openZone: some View {
@@ -135,20 +154,11 @@ public struct RecentVerseRowView: View {
             .frame(width: BayaanScale.ms(60), height: BayaanScale.ms(45))
             .padding(.trailing, BayaanScale.ms(4))
 
-            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                Text(formattedTitle)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-
-                if let label = item.displayLabel, !label.isEmpty, label != formattedTitle {
-                    Text(label)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(formattedTitle)
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .bold, language: language))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(formattedTitle)
@@ -179,6 +189,7 @@ public struct RecentVerseRowView: View {
         .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
         .contentShape(Rectangle())
         .onTapGesture(perform: onPress)
+        .task(id: "\(rewayah.rawValue)|\(item.targetId)") { await loadUnits() }
     }
 }
 
@@ -284,7 +295,7 @@ public struct QuranVerseHitRowView: View {
 
     // Inside the right-to-left environment `.leading` is the right edge.
     private var arabicText: some View {
-        Text(highlightedArabicAttributed(hit.arabicSnippet))
+        Text(snippetText(hit.verseSnippet))
             .font(
                 MushafFontLoader.shared.digitalKhattReadingFont(
                     for: renderer,
@@ -338,11 +349,24 @@ public struct QuranVerseHitRowView: View {
                 .padding(.horizontal, BayaanScale.ms(18))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(formattedRef), \(hit.arabicSnippet)")
+        .accessibilityLabel("\(formattedRef), \(hit.verseSnippet.text)")
         .accessibilityIdentifier("search_verse_hit_\(hit.verseKey.keyString)")
     }
 
-    private func highlightedArabicAttributed(_ raw: String) -> AttributedString {
+    /// The words around the first match, with "…" where the ayah was cut.
+    private func snippetText(_ snippet: SearchVerseSnippetModel) -> AttributedString {
+        var ellipsis = AttributedString("…")
+        ellipsis.font = BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language)
+        ellipsis.foregroundColor = theme.textSecondary.opacity(0.8)
+        let space = AttributedString(" ")
+        var line = tintedWords(snippet)
+        if snippet.cutStart { line = ellipsis + space + line }
+        if snippet.cutEnd { line = line + space + ellipsis }
+        return line
+    }
+
+    private func tintedWords(_ snippet: SearchVerseSnippetModel) -> AttributedString {
+        let raw = snippet.text
         var result = AttributedString(raw)
         result.foregroundColor = theme.text
 
@@ -350,7 +374,7 @@ public struct QuranVerseHitRowView: View {
         let ranges = QuranSnippetWords.highlightRanges(
             in: raw,
             verseKey: hit.verseKey,
-            positions: hit.matchedPositions
+            positions: snippet.matchedPositions
         )
         for range in ranges {
             if let attrStart = AttributedString.Index(range.lowerBound, within: result),

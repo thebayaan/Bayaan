@@ -253,4 +253,183 @@ final class ParitySearchTests: XCTestCase {
             "Try different keywords or check the spelling"
         )
     }
+
+    // MARK: Verse labels in another rewayah
+
+    private func warshUnit(_ ayah: UInt16, anchor: String) -> VerseUnitModel {
+        VerseUnitModel(
+            rewayah: .warsh,
+            surah: 106,
+            ayah: ayah,
+            key: "106:\(ayah)",
+            index: UInt32(ayah),
+            firstWordId: 0,
+            lastWordId: 0,
+            hafsKeys: [],
+            anchorKey: anchor
+        )
+    }
+
+    private func quraysh(
+        _ positions: [UInt32],
+        rewayah: RewayahId = .warsh,
+        units: [VerseUnitModel],
+        language: LanguageCode = .en
+    ) -> String {
+        M5Formatting.verseLabel(
+            surahName: "Quraysh",
+            hafsKey: VerseKey(surah: 106, ayah: 4),
+            positions: positions,
+            rewayah: rewayah,
+            units: units,
+            engine: nil,
+            language: language
+        )
+    }
+
+    func testSearchVerseLabelNamesTheVerseHoldingTheFirstMatchedWord() {
+        // Hafs 106:4 is two Warsh verses: 106:4 (words 1-4) and 106:5 (words 5-8).
+        let units = [
+            warshUnit(3, anchor: "106:3"),
+            warshUnit(4, anchor: "106:4:1"),
+            warshUnit(5, anchor: "106:4:5"),
+        ]
+        XCTAssertEqual(quraysh([7], units: units), "Quraysh 106:5 · Warsh")
+        XCTAssertEqual(quraysh([5], units: units), "Quraysh 106:5 · Warsh")
+        XCTAssertEqual(quraysh([7, 2], units: units), "Quraysh 106:4 · Warsh")
+        XCTAssertEqual(quraysh([], units: units), "Quraysh 106:4 · Warsh")
+        XCTAssertEqual(quraysh([7], units: units, language: .ar), "Quraysh ١٠٦:٥ · ورش")
+    }
+
+    func testSearchVerseLabelSaysHafsWhenNoVerseOfTheRewayahIsKnown() {
+        XCTAssertEqual(quraysh([7], units: []), "Quraysh 106:4 · Hafs")
+        XCTAssertEqual(quraysh([7], rewayah: .hafs, units: []), "Quraysh 106:4")
+
+        // The unnumbered Fatihah basmala: the first verse starts at Hafs 1:2.
+        let first = VerseUnitModel(
+            rewayah: .warsh,
+            surah: 1,
+            ayah: 1,
+            key: "1:1",
+            index: 0,
+            firstWordId: 0,
+            lastWordId: 0,
+            hafsKeys: ["1:2"],
+            anchorKey: "1:2"
+        )
+        XCTAssertNil(M5Formatting.verseUnit(holding: VerseKey(surah: 1, ayah: 1), slot: 2, in: [first]))
+        XCTAssertEqual(
+            M5Formatting.verseUnit(holding: VerseKey(surah: 1, ayah: 2), slot: 1, in: [first])?.key,
+            "1:1"
+        )
+    }
+
+    func testSearchVerseLabelWithTheWarshUnitsOfTheEngine() async throws {
+        let units = await M5Formatting.loadVerseUnits(rewayah: .warsh, surahs: [106], engine: try openEngine())
+        XCTAssertEqual(quraysh([7], units: units[106] ?? []), "Quraysh 106:5 · Warsh")
+        XCTAssertEqual(quraysh([2, 3], units: units[106] ?? []), "Quraysh 106:4 · Warsh")
+    }
+
+    // MARK: Shared labels
+
+    private func openEngine(filePath: StaticString = #filePath) throws -> UniFfiBayaanEngine {
+        let dataDir = URL(fileURLWithPath: "\(filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_search_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        _ = try engine.hydrateBackground(cancel: nil)
+        return engine
+    }
+
+    func testSearchCountLabelsUseTheArabicPluralForms() throws {
+        let engine = try openEngine()
+        XCTAssertEqual(M5Formatting.versesCountLabel(7, engine: engine, language: .en), "7 verses")
+        XCTAssertEqual(M5Formatting.surahCountLabel(1, engine: engine, language: .en), "1 surah")
+
+        // The strings kept in Swift, used while the engine is in another language.
+        XCTAssertEqual(M5Formatting.surahCountLabel(2, engine: engine, language: .ar), "سورتان")
+        XCTAssertTrue(M5Formatting.surahCountLabel(6, engine: engine, language: .ar).hasSuffix(" سور"))
+        XCTAssertTrue(M5Formatting.surahCountLabel(37, engine: engine, language: .ar).hasSuffix(" سورة"))
+
+        engine.setLanguage(.ar)
+        XCTAssertEqual(
+            [7, 29, 286].map { M5Formatting.versesCountLabel($0, engine: engine, language: .ar) },
+            ["٧ آيات", "٢٩ آيةً", "٢٨٦ آيةً"]
+        )
+        XCTAssertEqual(
+            M5Formatting.versesCountLabel(29, engine: engine, language: .ar, key: "common:counts.ayahs"),
+            "٢٩ آية"
+        )
+        XCTAssertEqual(
+            [1, 2, 6, 114].map { M5Formatting.surahCountLabel($0, engine: engine, language: .ar) },
+            ["سورة واحدة", "سورتان", "٦ سور", "١١٤ سورة"]
+        )
+        XCTAssertEqual(M5Formatting.rewayatCountLabel(13, engine: engine, language: .ar), "١٣ روايةً")
+        XCTAssertEqual(
+            M5Formatting.rewayatCountLabel(
+                13,
+                engine: engine,
+                language: .ar,
+                key: "player:reciterProfile.rewayatCount"
+            ),
+            "١٣ رواية"
+        )
+    }
+
+    func testSearchNumberedRecitationStylesKeepTheirNumber() {
+        func label(_ raw: String, _ language: LanguageCode) -> String {
+            M5Formatting.localizedRecitationStyleRaw(raw, optionalEngine: nil, language: language)
+        }
+        XCTAssertEqual(label("murattal 2", .en), "Murattal 2")
+        XCTAssertEqual(label("murattal 1", .ar), "مرتل ١")
+        XCTAssertEqual(label("mojawwad2", .ar), "مجوّد ٢")
+        XCTAssertEqual(label("murattal", .en), "Murattal")
+        XCTAssertEqual(label("4", .en), "Murattal")
+    }
+
+    func testSearchJuzAndPlaylistLabelsUseArabicDigits() throws {
+        func juz(_ juz: UInt8, ar: String, _ language: LanguageCode) -> String {
+            M5Formatting.juzLabel(juz: juz, labelEn: "", labelAr: ar, language: language)
+        }
+        XCTAssertEqual(juz(3, ar: "الجزء 3", .ar), "الجزء ٣")
+        XCTAssertEqual(juz(12, ar: "", .ar), "الجزء ١٢")
+        XCTAssertEqual(juz(30, ar: "", .ar), "جزء عمّ")
+        XCTAssertEqual(juz(3, ar: "", .en), "Juz 3")
+
+        let playlist = SystemPlaylistLocalizedMetaModel(
+            id: "quick-listen",
+            titleEn: "Quick Listen",
+            subtitleEn: "5–15 minutes",
+            descriptionEn: "",
+            titleAr: "استماع سريع",
+            subtitleAr: "5–15 دقيقة",
+            descriptionAr: "",
+            backgroundColor: "#000000",
+            surahIds: [],
+            heightMultiplier: 1,
+            column: .left,
+            order: 0,
+            estimatedDurationSecs: 0
+        )
+        XCTAssertEqual(M5Formatting.playlistSubtitle(playlist, language: .ar), "٥–١٥ دقيقة")
+        XCTAssertEqual(M5Formatting.playlistSubtitle(playlist, language: .en), "5–15 minutes")
+    }
+
+    func testSearchShareSendsLinksAsURLs() {
+        let link = "https://app.thebayaan.com/share/surah/2"
+        let items = M5ShareSheetPresenter.shareItems([link, "Listen: \(link)", "\(link) now", "mailto:a@b.c"])
+        XCTAssertEqual(items.first as? URL, URL(string: link))
+        XCTAssertEqual(items.dropFirst().compactMap { $0 as? String }.count, 3)
+    }
 }
