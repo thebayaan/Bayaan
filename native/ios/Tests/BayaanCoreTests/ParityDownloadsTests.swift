@@ -288,7 +288,205 @@ final class ParityDownloadsTests: XCTestCase {
         }
     }
 
+    // MARK: - Finding a downloaded file
+
+    private static let catalogue = """
+    [
+      {
+        "id": "b5312425-cc6b-4e53-b862-5b389c5dea94",
+        "name": "Yasser Salamah",
+        "slug": "yasser-salamah",
+        "rewayat": [
+          {"id": "rw-first", "name": "Warsh", "style": "Murattal",
+           "server": "https://example.invalid/first", "surah_list": [1, 2, 18]},
+          {"id": "rw-second", "name": "Hafs", "style": "Murattal",
+           "server": "https://example.invalid/second", "surah_list": [1, 2, 18]}
+        ]
+      }
+    ]
+    """
+    private static let reciterId = "b5312425-cc6b-4e53-b862-5b389c5dea94"
+    private static let mergedReciterId = "37761060-bd83-4b46-8fec-e71627eb0531"
+
+    private func makeCatalogueExecutor() throws -> BayaanDownloadExecutor {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        _ = try executor.engine.loadRecitersJson(Self.catalogue)
+        return executor
+    }
+
+    private func saveDownload(
+        _ fileName: String,
+        rewayatId: String,
+        surah: UInt16,
+        with executor: BayaanDownloadExecutor
+    ) throws {
+        try Data("mp3".utf8).write(to: docs.appendingPathComponent(fileName))
+        try executor.engine.upsertDownloadedSurah(
+            DownloadedSurahModel(
+                reciterId: Self.reciterId,
+                rewayatId: rewayatId,
+                surahNumber: surah,
+                localPath: fileName,
+                fileSizeBytes: 3,
+                downloadedAtMs: 1
+            )
+        )
+    }
+
+    private func localName(_ executor: BayaanDownloadExecutor, _ rewayatId: String?, _ surah: UInt16) -> String? {
+        executor.localSurahAudioURLIfDownloaded(
+            reciterId: Self.reciterId,
+            rewayatId: rewayatId,
+            surah: surah
+        )?.lastPathComponent
+    }
+
+    func testDownloadWithoutARewayahCountsOnlyForTheFirstOne() throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        let name = "018_\(Self.reciterId).mp3"
+        try saveDownload(name, rewayatId: "", surah: 18, with: executor)
+
+        XCTAssertEqual(localName(executor, "rw-first", 18), name)
+        XCTAssertEqual(localName(executor, nil, 18), name)
+        XCTAssertNil(localName(executor, "rw-second", 18))
+        XCTAssertNil(localName(executor, "rw-first", 2))
+        XCTAssertEqual(executor.downloadedSurahIds(reciterId: Self.reciterId, rewayatId: "rw-first"), [18])
+        XCTAssertEqual(executor.downloadedSurahIds(reciterId: Self.reciterId, rewayatId: "rw-second"), [])
+
+        try FileManager.default.removeItem(at: docs.appendingPathComponent(name))
+        XCTAssertNil(localName(executor, "rw-first", 18))
+    }
+
+    func testDownloadIsFoundByItsRecordWhenTheFileHasAMergedReciterId() throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        let name = "001_\(Self.mergedReciterId)_rw-second.mp3"
+        try saveDownload(name, rewayatId: "rw-second", surah: 1, with: executor)
+
+        XCTAssertEqual(localName(executor, "rw-second", 1), name)
+        XCTAssertNil(localName(executor, "rw-first", 1))
+        XCTAssertEqual(
+            executor.localSurahAudioURLIfDownloaded(
+                reciterId: Self.mergedReciterId,
+                rewayatId: "rw-second",
+                surah: 1
+            )?.lastPathComponent,
+            name
+        )
+    }
+
+    func testRecordWithoutAPathIsNotADownload() throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        try executor.engine.upsertDownloadedSurah(
+            DownloadedSurahModel(
+                reciterId: Self.reciterId,
+                rewayatId: "rw-first",
+                surahNumber: 1,
+                localPath: "",
+                fileSizeBytes: 0,
+                downloadedAtMs: 1
+            )
+        )
+        XCTAssertNil(localName(executor, "rw-first", 1))
+    }
+
+    func testRewayahThatLeftTheCatalogueIsNotReplaced() throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        try saveDownload("002_\(Self.reciterId)_rw-first.mp3", rewayatId: "rw-first", surah: 2, with: executor)
+        XCTAssertNil(localName(executor, "rw-gone", 2))
+        XCTAssertThrowsError(
+            try executor.downloadSurah(reciterId: Self.reciterId, rewayatId: "rw-gone", surah: 2)
+        ) { error in
+            XCTAssertEqual(error as? BayaanDownloadExecutor.ExecutorError, .rewayahNotFound("rw-gone"))
+        }
+        XCTAssertTrue(executor.tasks.isEmpty)
+
+        let ownFile = "002_\(Self.reciterId)_rw-gone.mp3"
+        try Data("mp3".utf8).write(to: docs.appendingPathComponent(ownFile))
+        XCTAssertEqual(localName(executor, "rw-gone", 2), ownFile)
+
+        let plan = try executor.downloadSurah(reciterId: Self.mergedReciterId, rewayatId: "rw-second", surah: 2)
+        XCTAssertEqual(plan.specs.first?.taskId, "surah:\(Self.reciterId):rw-second:002")
+    }
+
+    func testFinishedDownloadIsFoundAfterAnEarlierLookup() async throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        XCTAssertNil(localName(executor, "rw-first", 1))
+        XCTAssertNotNil(executor.downloadRecordsBySurah)
+
+        let source = root.appendingPathComponent("source.mp3")
+        try Data("mp3".utf8).write(to: source)
+        let spec = makeSpec("surah:\(Self.reciterId):rw-first:001", kind: .surahAudio, url: source.absoluteString)
+        try executor.execute(spec: spec)
+        try await waitForState(.completed, of: spec.taskId, in: executor)
+        XCTAssertNil(executor.downloadRecordsBySurah)
+        XCTAssertEqual(localName(executor, "rw-first", 1), URL(fileURLWithPath: spec.finalPath).lastPathComponent)
+    }
+
+    // MARK: - Starting a surah
+
+    private func startSurah(
+        _ surah: UInt16,
+        isBatch: Bool = false,
+        with executor: BayaanDownloadExecutor
+    ) throws -> String {
+        let plan = try executor.downloadSurah(
+            serverUrl: "https://example.invalid/afs",
+            reciterId: "rec1",
+            rewayatId: "rw1",
+            surah: surah,
+            isBatch: isBatch
+        )
+        return try XCTUnwrap(plan.specs.first).taskId
+    }
+
+    func testSurahDownloadStartedOfflineIsRefused() throws {
+        let executor = try makeCatalogueExecutor()
+        defer { executor.invalidate() }
+        executor.isConnected = { false }
+        XCTAssertThrowsError(try startSurah(1, with: executor)) { error in
+            XCTAssertEqual(error as? BayaanDownloadExecutor.ExecutorError, .offline)
+        }
+        XCTAssertThrowsError(
+            try executor.downloadSurah(reciterId: Self.reciterId, rewayatId: nil, surah: 1)
+        ) { error in
+            XCTAssertEqual(error as? BayaanDownloadExecutor.ExecutorError, .offline)
+        }
+        XCTAssertTrue(executor.tasks.isEmpty)
+    }
+
+    func testSurahStartIsReportedOnceWhileItRuns() throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        var started: [String] = []
+        executor.onSurahDownloadStarted = { started.append($0.taskId) }
+        let first = try startSurah(1, with: executor)
+        let second = try startSurah(2, isBatch: true, with: executor)
+        XCTAssertEqual(try startSurah(1, with: executor), first)
+        try executor.execute(spec: makeSpec("font"))
+        XCTAssertEqual(started, [first, second])
+
+        executor.cancel(taskId: first)
+        _ = try startSurah(1, with: executor)
+        XCTAssertEqual(started, [first, second, first])
+    }
+
     // MARK: - Downloads Screens
+
+    func testDownloadWithoutARewayahPlaysAsTheFirstOne() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.catalogue)
+        let reciter = try XCTUnwrap(try engine.reciter(id: Self.reciterId))
+        XCTAssertEqual(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: ""), reciter: reciter), "rw-first")
+        XCTAssertEqual(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: "x"), reciter: reciter), "x")
+        XCTAssertNil(DownloadRowPlayback.rewayahId(of: makeDownload(rewayatId: ""), reciter: nil))
+    }
 
     private func makeDownload(rewayatId: String) -> DownloadedSurahModel {
         DownloadedSurahModel(

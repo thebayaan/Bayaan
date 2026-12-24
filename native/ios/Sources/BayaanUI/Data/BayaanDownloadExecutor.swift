@@ -311,11 +311,15 @@ public final class BayaanDownloadExecutor {
     public enum ExecutorError: Error, LocalizedError, Equatable {
         case invalidRemoteURL(String)
         case httpStatus(Int)
+        case offline
+        case rewayahNotFound(String)
 
         public var errorDescription: String? {
             switch self {
             case let .invalidRemoteURL(raw): return "Invalid remote URL: \(raw)"
             case let .httpStatus(code): return "HTTP request failed with status \(code)"
+            case .offline: return "No internet connection"
+            case let .rewayahNotFound(id): return "Rewayah not found: \(id)"
             }
         }
     }
@@ -467,6 +471,15 @@ public final class BayaanDownloadExecutor {
     /// Optional callback invoked on `@MainActor` after Rust verifies and commits a file.
     public var onFileCommitted: (@MainActor (_ spec: DownloadSpecModel, _ finalURL: URL) -> Void)?
 
+    /// Called when a surah download starts, on its own or as part of a batch.
+    @ObservationIgnored public var onSurahDownloadStarted: (@MainActor (_ spec: DownloadSpecModel) -> Void)?
+
+    /// Whether a surah download may start. Offline, `URLSession` would wait at 0% without an error.
+    @ObservationIgnored public var isConnected: @MainActor () -> Bool = { true }
+
+    /// Cache of `localSurahAudioURLIfDownloaded`.
+    @ObservationIgnored var downloadRecordsBySurah: [UInt16: [DownloadedSurahModel]]?
+
     private var specsByTaskId: [String: DownloadSpecModel] = [:]
     private var activeURLTasks: [String: (task: URLSessionDownloadTask, lane: DownloadSessionLane)] = [:]
     private var pendingTransferQueue: [String] = []
@@ -570,9 +583,17 @@ public final class BayaanDownloadExecutor {
         surah: UInt16,
         isBatch: Bool = false
     ) throws -> DownloadPlanModel {
+        guard isConnected() else { throw ExecutorError.offline }
+        let asked = Self.trimmedRewayatId(rewayatId)
+        // The engine would plan the reciter's first rewayah in place of one that left the catalogue.
+        if let reciter = try? engine.reciter(id: reciterId),
+           Self.stream(in: reciter, rewayatId: asked, surah: surah) == nil
+        {
+            throw ExecutorError.rewayahNotFound(asked)
+        }
         let plan = try engine.downloadPlanSurah(
             reciterId: reciterId,
-            rewayatId: rewayatId,
+            rewayatId: asked.isEmpty ? nil : asked,
             surah: surah,
             docsDir: documentsDirectory.path
         )
@@ -589,6 +610,7 @@ public final class BayaanDownloadExecutor {
         surah: UInt16,
         isBatch: Bool = false
     ) throws -> DownloadPlanModel {
+        guard isConnected() else { throw ExecutorError.offline }
         let plan = try engine.downloadPlanSurahWithServer(
             serverUrl: serverUrl,
             reciterId: reciterId,
@@ -612,7 +634,9 @@ public final class BayaanDownloadExecutor {
                 pendingTransferQueue.removeAll { $0 == spec.taskId }
             }
         }
+        let started = plan.specs.filter { tasks[$0.taskId]?.state.isTerminal ?? true }
         try execute(plan: plan)
+        started.forEach { onSurahDownloadStarted?($0) }
     }
 
     @discardableResult
@@ -867,21 +891,6 @@ public final class BayaanDownloadExecutor {
         let urlString = try engine.buildTimestampsCdnUrl(rewayahId: rewayahId, surah: surah)
         let data = try await fetchData(from: urlString)
         return String(decoding: data, as: UTF8.self)
-    }
-
-    /// Checks whether a Rust-planned surah MP3 already exists on disk.
-    public func localSurahAudioURLIfDownloaded(reciterId: String, rewayatId: String?, surah: UInt16) -> URL? {
-        guard let plan = try? engine.downloadPlanSurah(
-            reciterId: reciterId,
-            rewayatId: rewayatId,
-            surah: surah,
-            docsDir: documentsDirectory.path
-        ), let spec = plan.specs.first else {
-            return nil
-        }
-        return FileManager.default.fileExists(atPath: spec.finalPath)
-            ? URL(fileURLWithPath: spec.finalPath)
-            : nil
     }
 
     // MARK: - Session Lane Routing & Test Seams
@@ -1314,11 +1323,13 @@ public final class BayaanDownloadExecutor {
                     switch commitAction {
                     case let .commitAtomicRename(_, finalPath, _, _):
                         self.specsByTaskId.removeValue(forKey: taskId)
+                        self.downloadRecordsBySurah = nil
                         self.refreshTasksFromEngine()
                         self.onFileCommitted?(spec, URL(fileURLWithPath: finalPath))
 
                     case let .alreadyComplete(finalPath, _):
                         self.specsByTaskId.removeValue(forKey: taskId)
+                        self.downloadRecordsBySurah = nil
                         self.refreshTasksFromEngine()
                         self.onFileCommitted?(spec, URL(fileURLWithPath: finalPath))
 
