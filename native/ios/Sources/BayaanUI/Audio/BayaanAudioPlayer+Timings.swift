@@ -666,7 +666,8 @@ extension BayaanAudioPlayer {
             }
         guard !mapped.isEmpty else { return }
         let didSeekForRepeatStudio = applySurahTimestamps(mapped, fromRustCache: true)
-        if !didSeekForRepeatStudio, let targetAyah = seekToAyah, targetAyah > 1 {
+        // A start verse is the Quran player's; the reader may have taken over since.
+        if !didSeekForRepeatStudio, !readerOwnsPlayback, let targetAyah = seekToAyah, targetAyah > 1 {
             if let rewayatId = activeRewayatIdForTimings,
                let startEntry = (try? engine.timingStartEntryForHafsAyah(
                    rewayatId: rewayatId,
@@ -677,7 +678,7 @@ extension BayaanAudioPlayer {
                 // First the verse, so that the lock screen update of the seek already names it.
                 updateActiveTimestamp(atMs: startEntry.timestampFromMs)
                 dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
-            } else if currentSurahMapping?.needsSetClass == true, !readerOwnsPlayback,
+            } else if currentSurahMapping?.needsSetClass == true,
                       let trackId = playbackState.currentTrack?.id {
                 pendingStartVerse = (trackId, targetAyah)
             } else {
@@ -710,7 +711,8 @@ extension BayaanAudioPlayer {
         }
         guard !mapped.isEmpty else { return }
         let didSeekForRepeatStudio = applySurahTimestamps(mapped, fromRustCache: true)
-        if !didSeekForRepeatStudio, let targetAyah = seekToAyah, targetAyah > 1 {
+        // A start verse is the Quran player's; the reader may have taken over since.
+        if !didSeekForRepeatStudio, !readerOwnsPlayback, let targetAyah = seekToAyah, targetAyah > 1 {
             self.seekToAyah(targetAyah, notify: false)
         }
     }

@@ -3294,6 +3294,15 @@ public final class IosRecitationController {
                         guard let self, self.activeMode == .practice else { return }
                         self.applyPracticeUpdate(update)
                     }
+                } else if step.windowCount == 0 {
+                    // A pause can settle the last word without a new window: the empty feed brings that news.
+                    let update = self.engine.practiceFeedCtcLogitsLe(Data(), frames: 0, vocab: vocab)
+                    if update.completedGraceStarted || update.shouldStopReason != nil {
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeMode == .practice else { return }
+                            self.applyPracticeUpdate(update)
+                        }
+                    }
                 }
                 // Silence decodes no window, so only the audio step can end such a take.
                 if let reason = step.shouldStopReason {
