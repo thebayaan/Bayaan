@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use bayaan_hifz::identify::{AyahIdentifyEngine, IdentifyConfig, IdentifyIndex, IdentifySummary};
+use bayaan_hifz::identify::{
+    AyahIdentifyEngine, IdentifyConfig, IdentifyIndex, IdentifyStatus, IdentifySummary,
+};
 use bayaan_hifz::reference::ReferenceIndex;
 use bayaan_hifz::tokens::{BLANK, VOCAB_SIZE, WORD_BOUNDARY, id_of};
 
@@ -243,4 +245,40 @@ fn one_large_push_follows_like_many_small_ones() {
     assert_eq!(summary.current, Some((107, 7)));
     let recited: Vec<Ayah> = summary.recited_ayat.iter().map(|r| (r.0, r.1)).collect();
     assert_eq!(recited, h.hear(&tokens).recited());
+}
+
+#[test]
+fn a_whole_ayah_recited_alone_is_named_when_the_take_ends() {
+    let h = Harness::new();
+    // Other ayat contain these words: 10:10 and 40:65 end with 1:2, and 37:182 puts "wa" before it.
+    for ayah in [(1, 2), (37, 182), (36, 1), (55, 1), (103, 1)] {
+        let tokens = h.phonemes(&[ayah]);
+        assert_eq!(h.hear(&tokens).summary.matched, Some(ayah));
+    }
+    let tokens = h.phonemes(&[(1, 2)]);
+    assert_eq!(h.engine().push_ctc_logits(&logits(&tokens)).matched, None);
+}
+
+#[test]
+fn a_whole_ayah_is_named_at_the_timeout_too() {
+    let h = Harness::new();
+    let config = IdentifyConfig {
+        timeout_ms: 0,
+        ..IdentifyConfig::default()
+    };
+    let mut engine = AyahIdentifyEngine::new(h.reference.clone(), h.index.clone(), config);
+    let update = engine.push_ctc_logits(&logits(&h.phonemes(&[(1, 2)])));
+    assert_eq!(update.matched, Some((1, 2)));
+    assert_eq!(update.status, IdentifyStatus::Found);
+}
+
+#[test]
+fn part_of_an_ayah_is_not_named_when_the_take_ends() {
+    let h = Harness::new();
+    // "ya ayyuha allatheena amanoo" opens many ayat and is none by itself.
+    let (first, _) = h.reference.ayah_word_range(2, 153).expect("2:153");
+    let opening: Vec<u8> = (first..first + 3)
+        .flat_map(|w| h.reference.primary_form(w).to_vec())
+        .collect();
+    assert_eq!(h.hear(&opening).summary.matched, None);
 }
