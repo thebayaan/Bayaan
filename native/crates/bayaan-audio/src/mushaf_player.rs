@@ -256,6 +256,9 @@ pub struct MushafPlaybackController {
     /// set-level vote are outstanding and the host still holds the previous item (if any).
     audio_loaded: bool,
     pending_target_last_entry: bool,
+    /// `true` until the surah the session starts with is activated: only there is a repeat
+    /// refused for lack of verse tracking. Later surahs without it are recited untracked.
+    starting: bool,
     rewayat_id: String,
     reciter_id: Option<String>,
     reciter_name: String,
@@ -305,6 +308,7 @@ impl MushafPlaybackController {
             buffering: false,
             audio_loaded: false,
             pending_target_last_entry: false,
+            starting: false,
             rewayat_id: String::new(),
             reciter_id: None,
             reciter_name: String::new(),
@@ -706,6 +710,7 @@ impl MushafPlaybackController {
         self.paused = false;
         self.buffering = false;
         self.pending_target_last_entry = false;
+        self.starting = true;
         self.rewayat_id = config.rewayat_id;
         self.reciter_id = config.reciter_id.and_then(|id| {
             let trimmed = id.trim();
@@ -861,8 +866,9 @@ impl MushafPlaybackController {
             &verse_map,
         );
 
-        // Enforce `mushafPlayerStore.ts`: refuse verse/range repeat on an untracked surah.
-        if numbering.mode() == TimingNumberingMode::Disabled
+        // Enforce `mushafPlayerStore.ts`: refuse to start a verse/range repeat on an untracked surah.
+        if std::mem::take(&mut self.starting)
+            && numbering.mode() == TimingNumberingMode::Disabled
             && (self.verse_repeat_count != 1 || self.range_repeat_count != 1)
         {
             let mut fx = self.stop();
@@ -1405,6 +1411,7 @@ impl MushafPlaybackController {
         self.buffering = false;
         self.audio_loaded = false;
         self.pending_target_last_entry = false;
+        self.starting = false;
         self.range_start = None;
         self.range_end = None;
         self.verse_play_count = 1;
@@ -1541,6 +1548,7 @@ impl MushafPlaybackController {
         let surah = surah.clamp(1, 114);
         let target_ayah = target_ayah.clamp(1, ayah_count_for_surah(surah));
         let outgoing_audible = self.begin_surah_load();
+        self.starting = false;
         self.current_surah = surah;
         self.current_ayah = target_ayah;
         self.pending_target_ayah = target_ayah;
@@ -2554,6 +2562,7 @@ mod tests {
     }
 
     const HAFS: &str = "Hafs A'n Assem";
+    const SHUBAH: &str = "Shu'bah A'n Assem";
 
     fn loaded_auto_play(effects: &[MushafPlayerEffect]) -> Option<bool> {
         effects.iter().find_map(|e| match e {
@@ -2747,6 +2756,73 @@ mod tests {
                 end_ms,
             })
             .collect()
+    }
+
+    fn loaded(effects: &[MushafPlayerEffect]) -> Option<(u16, u16, u64)> {
+        effects.iter().find_map(|e| match e {
+            MushafPlayerEffect::LoadSurahAudio {
+                surah,
+                ayah,
+                seek_ms,
+                ..
+            } => Some((*surah, *ayah, *seek_ms)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_repeated_range_recites_a_later_surah_without_verse_tracking() {
+        // Surah 112 lacks verse 3, so its verses cannot be told apart.
+        let lookup = |_: &str, surah: u16| match surah {
+            111 | 113 => Some(even_timings(5)),
+            _ => Some(entries(&[
+                (1, 0, 2_000),
+                (2, 2_000, 4_000),
+                (4, 4_000, 6_000),
+            ])),
+        };
+        let mut config = session_config(111, Some(((111, 5), (113, 2))), SHUBAH);
+        config.start_ayah = 5;
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        ctrl.start_with_lookup(config, lookup);
+        ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(ctrl.verse_play_count(), 2);
+
+        let fx = ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(loaded(&fx), Some((112, 0, 0)), "{fx:?}");
+        assert_eq!(loaded_auto_play(&fx), Some(true));
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Disabled);
+
+        // Recited once, then the range goes on with verse repeats.
+        let fx = ctrl.on_surah_ended_with_lookup(lookup);
+        assert_eq!(loaded(&fx), Some((113, 1, 0)), "{fx:?}");
+        assert_eq!(ctrl.numbering_mode(), TimingNumberingMode::Hafs);
+        assert_eq!(ctrl.verse_repeat_count(), 2);
+    }
+
+    #[test]
+    fn starting_a_repeat_without_verse_tracking_is_refused_even_after_a_timing_vote() {
+        let refused = |fx: &[MushafPlayerEffect]| {
+            fx.iter().any(|e| {
+                matches!(e, MushafPlayerEffect::EmitError { message }
+                    if message == VERSE_TIMING_UNAVAILABLE_ERROR)
+            })
+        };
+        let mut config = session_config(112, None, SHUBAH);
+        config.verse_repeat = 2;
+        let mut ctrl = MushafPlaybackController::new();
+        assert!(refused(&ctrl.start(config, Some(even_timings(3)))));
+        assert!(!ctrl.is_active());
+
+        let mut config = session_config(1, None, "Warsh A'n Nafi'");
+        config.verse_repeat = 2;
+        ctrl.start(config, Some(even_timings(7)));
+        assert!(ctrl.is_loading());
+        assert!(refused(
+            &ctrl.complete_timing_vote("rw", TimingSetClass::Unknown)
+        ));
+        assert!(!ctrl.is_active());
     }
 
     #[test]
