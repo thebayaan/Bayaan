@@ -126,6 +126,7 @@ public struct CollectionView: View {
         Group {
             if useDirectCategoryRoot, let initialCategory {
                 destinationView(for: .category(initialCategory))
+                    .environment(\.collectionWindowWidth, windowWidth)
             } else if BayaanScale.isTablet {
                 TabletCollectionHomeView(
                     engine: engine,
@@ -159,6 +160,7 @@ public struct CollectionView: View {
         #endif
         .navigationDestination(item: $activeRoute) { route in
             destinationView(for: route)
+                .environment(\.collectionWindowWidth, windowWidth)
         }
         .onAppear {
             if !useDirectCategoryRoot, let initialCategory, lastConsumedPushToken != pushCategoryToken {
@@ -169,7 +171,7 @@ public struct CollectionView: View {
             Task { @MainActor in
                 await Task.yield()
                 collectionStore.refreshFromEngine()
-                handlePendingShareExtensionHandoffs()
+                await handlePendingShareExtensionHandoffs()
                 collectionStore.runUploadOrphanCheckIfDue()
             }
         }
@@ -195,7 +197,7 @@ public struct CollectionView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 collectionStore.refreshFromEngine()
-                handlePendingShareExtensionHandoffs()
+                Task { @MainActor in await handlePendingShareExtensionHandoffs() }
             }
         }
         .sheet(isPresented: sheetCoordinator == nil ? $showAddSheet : .constant(false)) {
@@ -554,19 +556,16 @@ public struct CollectionView: View {
 
     private func importPickedURLs(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        var imported: [UserAudioUpload] = []
-        for url in urls {
-            if let item = try? collectionStore.importAudioFile(from: url) {
-                imported.append(item)
+        Task { @MainActor in
+            let imported = await collectionStore.importAudioFilesAsync(from: urls).imported
+            if imported.count == 1 {
+                singleImportedUpload = imported[0]
             }
-        }
-        if imported.count == 1 {
-            singleImportedUpload = imported[0]
         }
     }
 
-    private func handlePendingShareExtensionHandoffs() {
-        let action = collectionStore.pickupPendingShareExtensionImports()
+    private func handlePendingShareExtensionHandoffs() async {
+        let action = await collectionStore.pickupPendingShareExtensionImportsAsync()
         switch action {
         case let .openOrganizeSheet(uploadId):
             if let match = collectionStore.uploads.first(where: { $0.id == uploadId }) {
@@ -574,8 +573,8 @@ public struct CollectionView: View {
             }
             collectionStore.pendingShareExtensionAction = .none
         case .navigateToUploadsList:
+            // The uploads screen reads the action, to say how many files were imported.
             activeRoute = .category(.uploads)
-            collectionStore.pendingShareExtensionAction = .none
         case .none:
             break
         }
