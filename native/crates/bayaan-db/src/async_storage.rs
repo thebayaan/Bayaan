@@ -275,11 +275,10 @@ pub fn md5_digest(input: &[u8]) -> [u8; 16] {
     }
     msg.extend_from_slice(&bit_len.to_le_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut m = [0u32; 16];
-        for (i, word_bytes) in chunk.chunks_exact(4).enumerate() {
-            let arr: [u8; 4] = [word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]];
-            m[i] = u32::from_le_bytes(arr);
+        for (word, bytes) in m.iter_mut().zip(chunk.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(*bytes);
         }
 
         let mut a = a0;
